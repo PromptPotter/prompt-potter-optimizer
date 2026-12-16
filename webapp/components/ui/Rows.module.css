@@ -1,0 +1,33 @@
+@layer ui {
+.scroll {
+  --rows-row: 30px;
+  overflow: auto;
+  position: relative;
+}
+
+.body {
+  position: relative;
+  min-width: min-content;
+}
+
+/* A windowed row is placed by its transform and measured as drawn, so its height is its content's. */
+.item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  min-height: var(--rows-row);
+  /* Base's ring, drawn inside the row: a scroller clips one drawn outside it. */
+  outline-offset: -2px;
+}
+
+.flow .item {
+  position: relative;
+}
+
+@media (pointer: coarse) {
+  .scroll {
+    --rows-row: var(--touch-target-min);
+  }
+}
+}

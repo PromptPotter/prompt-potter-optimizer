@@ -1,0 +1,38 @@
+@layer ui {
+/* Inline, never an atomic box: a Term inside running text keeps its line, and a clipped line
+   ellipsizes through it. */
+.inline,
+.control {
+  display: inline;
+}
+
+.block {
+  display: block;
+}
+
+/* A tap target of its own: on a touch screen a 44px box, as a button is (`responsive.css`). */
+@media (pointer: coarse) {
+  .control {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--touch-target-min);
+    min-inline-size: var(--touch-target-min);
+  }
+}
+
+/* Pointer events stay ON: the operator points into the card to select an id out of it. A host caps
+   the card with `--hovercard-max-w` / `-h`; the placement's free space (`--overlay-room-*`,
+   `overlay.ts::room`) caps it too. */
+.card {
+  z-index: 1100;
+  max-width: min(var(--hovercard-max-w, 100vw), var(--overlay-room-w));
+  max-height: min(var(--hovercard-max-h, 100vh), var(--overlay-room-h));
+  overflow-y: auto;
+  background: var(--color-background-secondary);
+  border: 0.5px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  padding: var(--space-8) var(--space-12);
+  min-width: 96px;
+}
+}

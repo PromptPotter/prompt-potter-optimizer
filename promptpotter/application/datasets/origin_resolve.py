@@ -1,0 +1,209 @@
+import json
+from typing import Any, NamedTuple
+
+from pydantic import ValidationError
+
+from promptpotter.application.bench.task_context import CheckinOutput, checkin_output, run_checkin
+from promptpotter.application.datasets.draft_build import checkin_provider
+from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
+from promptpotter.application.datasets.origin_readiness import checklist_field, origin_readiness
+from promptpotter.application.jobs.launcher.admission import paid_call
+from promptpotter.application.pipeline_resolve import Resolution
+from promptpotter.domain.checkin_draft import (
+    CheckinQuestion,
+    DraftFile,
+    OriginLastResolution,
+    OriginResolution,
+    RaisedCommand,
+)
+from promptpotter.domain.command_payloads import EditDraftCampaignPayload
+from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS
+from promptpotter.domain.origin_provenance import Provenance
+from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.errors import validation_reason
+
+
+class OriginProposal(NamedTuple):
+    field: str
+    confident: bool
+    # The one edit writing the value at its checklist row's path, which the turn applies or raises.
+    patch: EditDraftPatch
+    label: str
+    evidence: str
+
+
+class OriginConsultation(NamedTuple):
+    user_content: str
+    instruction: str
+    # Offers only the prompt fields the chain's prompt nodes declare: the ones a turn may write.
+    response_model: type[CheckinOutput]
+
+
+def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginConsultation:
+    """Deterministic (no timestamp, no id), so an unchanged turn replays free."""
+    response_model = checkin_output(f for node in pipeline.chain.prompt_nodes() for f in node.authored_prompt_fields)
+    state: dict[str, Any] = {
+        "uploaded_columns": list(draft.headers),
+        "n_samples": draft.n_samples,
+        "sample_rows": [dict(row) for row in draft.sample_preview[:PREVIEW_ROWS]],
+        "current_values": {
+            "column.query": draft.column_query,
+            "column.ground_truth": draft.column_ground_truth,
+            "task_description": draft.raw_task_description,
+        },
+        "provenance": {key: said.value for key, said in draft.field_provenance.items()},
+        # The step is the screen's: the prompt names the gap, never the fold that closes it.
+        "open_gaps": [gap.model_dump(exclude={"step"}) for gap in origin_readiness(draft, pipeline).gaps],
+    }
+    if pipeline.labels is not None:
+        state["answer_space"] = {"target_column": draft.column_ground_truth, "labels": list(pipeline.labels)}
+    user_content = (
+        "DRAFT-CAMPAIGN ORIGIN to resolve. Propose values for the OPEN gaps "
+        "below, each with cited evidence; write a plain-language "
+        "task_description grounded in the sample rows.\n\n"
+        f"{json.dumps(state, indent=2, ensure_ascii=False)}"
+    )
+    if draft.raw_task_description is not None:
+        user_content += f"\n\nOperator's stated framing so far:\n{draft.raw_task_description}"
+    instruction = (
+        "This is a draft-campaign origin. Fill 'assessment', 'findings', and 'next_action' (and 'recap' only when "
+        "ready). ALSO decompose the task_description you propose this turn into "
+        + (
+            "the Layer 1 prompt fields + task_context — that decomposition seeds the campaign's starting prompt."
+            if response_model.offered
+            else "task_context."
+        )
+    )
+    return OriginConsultation(user_content, instruction, response_model)
+
+
+async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Resolution) -> DraftFile:
+    """Keeps no draft: its caller keeps the turn's once the answer is built."""
+    consultation = build_origin_consultation(draft, pipeline)
+    # No launch admitted this call and no run's book watches it; a check-in has no producer.
+    with scoped(ledger=draft_ledger(stores, draft.draft_id)):
+        async with paid_call(stores=stores, bucket="turn", provider=checkin_provider(stores)):
+            raw, repair_attempts = await run_checkin(
+                response_model=consultation.response_model,
+                consultation_instruction=consultation.instruction,
+                user_content=consultation.user_content,
+                stores=stores,
+            )
+    raised, refused = raised_commands(draft, raw)
+    updated = _apply_findings(draft, raw, raised, pipeline)
+    questions = []
+    for asked in raw.next_action.questions:
+        if (row := checklist_field(asked.field)) is not None:
+            questions.append(
+                CheckinQuestion(
+                    field=asked.field,
+                    path=list(row.patch_path),
+                    step=row.step,
+                    prompt=asked.prompt,
+                    options=asked.options or (list(updated.headers) if row.of_headers else []),
+                )
+            )
+    resolution = OriginResolution(
+        last_resolution=OriginLastResolution(assessment=raw.assessment, questions=questions, recap=raw.recap),
+        raised=[
+            RaisedCommand(
+                payload=EditDraftCampaignPayload(draft_id=updated.draft_id, patch=proposal.patch),
+                label=proposal.label,
+                evidence=proposal.evidence,
+            )
+            for proposal in raised
+            if updated.field_provenance.get(proposal.field) is not Provenance.CONFIRMED
+        ],
+        degraded_cause=_degraded_cause(raw, updated is not draft, repair_attempts, refused),
+    )
+    return updated.patch(resolver_ran=True, resolution=resolution)
+
+
+def _degraded_cause(output: CheckinOutput, applied: bool, repair_attempts: int, refused: list[str]) -> str | None:
+    """Served, never raised: the turn was paid, so its answer is kept with the cause beside it,
+    each proposal the draft refused said by its reason."""
+    asking = output.next_action.kind == "ask" and bool(output.next_action.questions)
+    causes = [f"the draft refused {said}" for said in refused]
+    if not applied and not asking and not output.recap.strip():
+        reasons = ["it produced no usable setup, recap, or question"]
+        if repair_attempts > 0:
+            reasons.append("the retry after the empty/truncated first response also failed to recover")
+        causes.insert(0, "the check-in model returned an empty/degraded response — " + "; ".join(reasons))
+    elif repair_attempts > 0:
+        causes.insert(
+            0,
+            "the model's first response was empty or truncated and was retried "
+            "(~2x cost and latency); the resulting setup may be thin",
+        )
+    return "; ".join(causes) or None
+
+
+def raised_commands(draft: DraftFile, output: CheckinOutput) -> tuple[list[OriginProposal], list[str]]:
+    """The turn's proposals, and each one whose patch the draft refuses, said by its reason."""
+    raised: list[OriginProposal] = []
+    refused: list[str] = []
+    for finding in output.findings:
+        row, value = checklist_field(finding.field), finding.proposed_value.strip()
+        # A settled field takes only a confident finding; dropped whole, or CONFIRMED would be
+        # stranded on an unvouched value.
+        settled = draft.field_provenance.get(finding.field) is Provenance.CONFIRMED
+        if row is None:
+            refused.append(f"{finding.field}: no such field")
+        elif not finding.evidence.strip():
+            refused.append(f"{finding.field}: no evidence")
+        elif settled and finding.confidence != "high":
+            continue
+        elif not value or (row.of_headers and value not in draft.headers):
+            said = "not one of the uploaded headers" if value else "blank"
+            refused.append(f"{finding.field} = {value!r}: {said}")
+        else:
+            body: dict[str, object] = {row.patch_path[-1]: value}
+            for key in reversed(row.patch_path[:-1]):
+                body = {key: body}
+            try:
+                patch = EditDraftPatch.model_validate(body)
+            except ValidationError as fault:
+                refused.append(f"{finding.field} = {value!r} ({validation_reason(fault, shown=1)})")
+                continue
+            raised.append(
+                OriginProposal(
+                    finding.field, finding.confidence == "high", patch, row.proposal.format(value), finding.evidence
+                )
+            )
+    return raised, refused
+
+
+def _apply_findings(
+    draft: DraftFile, output: CheckinOutput, raised: list[OriginProposal], pipeline: Resolution
+) -> DraftFile:
+    values: dict[str, Any] = {}
+    provenance: dict[str, Provenance] = {}
+    for proposal in raised:
+        # A node's model moves spend: it lands only as its raised edit, whose route refusal the
+        # draft serves (`draft_build.py::draft_wire`'s `launch_refusal`).
+        if proposal.patch.config is None:
+            values.update(proposal.patch.model_dump(exclude_unset=True))
+            provenance[proposal.field] = Provenance.CONFIRMED if proposal.confident else Provenance.PROPOSED
+    written = {
+        node.name: fields
+        for node in pipeline.chain.prompt_nodes()
+        if (
+            fields := {
+                name: text
+                for name in node.authored_prompt_fields
+                if name in PROMPT_FIELDS and (text := getattr(output, name)).strip()
+            }
+        )
+    }
+    if written:
+        values["origin_prompts"] = {
+            **draft.origin_prompts,
+            **{step: {**draft.origin_prompts.get(step, {}), **f} for step, f in written.items()},
+        }
+        provenance["origin_prompts"] = Provenance.CONFIRMED
+    decomposed = output.task_context.model_dump()
+    if any(str(value).strip() for value in decomposed.values()):
+        values["decomposed_task_context"] = decomposed
+    return draft.patch(provenance, **values) if values else draft

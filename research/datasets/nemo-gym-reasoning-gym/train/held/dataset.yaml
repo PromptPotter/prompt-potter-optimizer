@@ -1,0 +1,5 @@
+# The holdout, cut from train: the next row of each family's same draw, so it shares none.
+source:
+  task_prefix: rg-held
+  cut: held
+  held_per_stratum: 1

@@ -1,0 +1,4 @@
+# The example rows with no answer written: each cell is the verifier's grade of an empty reply.
+source:
+  task_prefix: rg-example-nop
+  agent: nop

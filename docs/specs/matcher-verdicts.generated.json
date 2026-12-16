@@ -1,0 +1,29 @@
+{
+  "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
+  "matchers": {
+    "aime_match": {
+      "digest": "8926575d",
+      "revision": 2
+    },
+    "em_match": {
+      "digest": "e1fc8e32",
+      "revision": 2
+    },
+    "gsm8k_match": {
+      "digest": "8926575d",
+      "revision": 2
+    },
+    "label_match": {
+      "digest": "d0894d33",
+      "revision": 1
+    },
+    "list_rr": {
+      "digest": "ffd1b78c",
+      "revision": 1
+    },
+    "math_match": {
+      "digest": "15eb9b46",
+      "revision": 1
+    }
+  }
+}

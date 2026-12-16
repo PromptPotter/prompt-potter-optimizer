@@ -1,0 +1,125 @@
+@layer ui {
+.table {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  background: var(--color-background-primary);
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-10);
+  background: var(--color-background-secondary);
+  border-bottom: 1px solid var(--color-border);
+  /* The rows' size, so a `ch` track resolves to the same width in the header as in every row. */
+  font-size: var(--text-sm);
+  /* The template's floors, never its content: an `fr` track shares what the box has left. */
+  min-width: min-content;
+}
+
+.th {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row {
+  display: grid;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-10);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-background-primary);
+  font-size: var(--text-sm);
+}
+
+/* The first column stays while the others scroll under it, wearing its row's ground. */
+.th:first-child,
+.td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: inherit;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover {
+  background: var(--color-background-hover);
+}
+
+.active,
+.active:hover {
+  background: var(--color-background-tint-active);
+}
+
+.td {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-primary);
+}
+
+.wrap {
+  white-space: normal;
+  overflow: visible;
+  padding-block: var(--space-4);
+}
+
+.end {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.group {
+  /* A group header truncates; it must never set the table's width. */
+  contain: inline-size;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-10);
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-background-secondary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.group:hover {
+  background: var(--color-background-hover);
+}
+
+.group.open {
+  background: var(--color-background-tint);
+}
+
+.caret {
+  flex: 0 0 auto;
+  width: 1em;
+  color: var(--color-text-secondary);
+}
+
+.empty {
+  padding: var(--space-12);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+}

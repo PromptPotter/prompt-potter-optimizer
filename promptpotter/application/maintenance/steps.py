@@ -1,0 +1,2503 @@
+"""Every step from v0.9.1's landing key on (`migration.py`): the one place an old shape is named. A step reads the
+files of the shapes it leaves and writes the shapes it enters; what it cannot translate refuses, named."""
+
+import copy
+import functools
+import itertools
+import json
+import os
+import re
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any, Protocol
+
+from pydantic import TypeAdapter
+
+from promptpotter.application.datasets.authored import read_dataset_definition
+from promptpotter.application.datasets.prompts import held_form
+from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
+from promptpotter.config.paths import MEASUREMENTS_DIR
+from promptpotter.domain.campaign_config import LaidSpan
+from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.pipeline_params import NodeCall, NodeChain, lay_nodes
+from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, config_key, reply_slot
+from promptpotter.domain.record_kinds import RECORDS
+from promptpotter.domain.records.run_wiring import ResolvedRunRecord
+from promptpotter.domain.records.workspace import BankedStop, TombstoneRecord
+from promptpotter.infrastructure.data_root import archive_glob
+from promptpotter.infrastructure.holders import producer_alive
+from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, origin_layer, tenant_dataset
+from promptpotter.infrastructure.store.file_kinds import Scope
+from promptpotter.infrastructure.store.io import parse_yaml, probe_lock, rmtree_robust, yaml_text
+from promptpotter.infrastructure.store.layout import inner_tree_owner
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.shared.errors import FILED_STATUS, OperatorInputError, PotterError, is_error_result
+from promptpotter.shared.hashing import stable_hash
+
+# Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner tree's.
+_WORKSPACES = ("projects/*", ".inner/*/*")
+_RUNTIME = ".runtime"
+# A pop's default where the key, never its value, says whether a line moved: a null one goes too.
+_ABSENT = object()
+
+
+def _ledgers(tree: StepTree, name: str) -> list[Path]:
+    """Every cycle's and draft's ledger file called *name*."""
+    return tree.files(
+        *(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{name}" for ws in _WORKSPACES),
+        *(f"{ws}/drafts/*/{_RUNTIME}/{name}" for ws in _WORKSPACES),
+    )
+
+
+def _repointed(line: dict[str, Any], old: str, new: str) -> dict[str, Any]:
+    """*line* with each ledger path it names under the ledger's new file name: JSON writes a path's slashes as
+    they are, so the path is replaced in the line's text."""
+    text = json.dumps(line, separators=(",", ":"))
+    repointed: dict[str, Any] = json.loads(text.replace(f"/{_RUNTIME}/{old}", f"/{_RUNTIME}/{new}"))
+    return repointed
+
+
+def _renamed_ledgers(tree: StepTree, old: str, new: str) -> None:
+    for ledger in _ledgers(tree, old):
+        tree.move(ledger, ledger.with_name(new))
+        tree.did[f"ledger(s) renamed to {new}"] += 1
+
+
+def _renamed_book(
+    tree: StepTree, book: Path, new: str, lines: list[dict[str, Any]], *, ledger: tuple[str, str]
+) -> None:
+    """*book*'s *lines* under its new name, every ledger path on them re-pointed to the ledger's new name."""
+    repointed = [_repointed(line, *ledger) for line in lines]
+    tree.did["book line(s) re-pointed"] += sum(1 for was, now in zip(lines, repointed, strict=True) if was != now)
+    tree.move(book, book.with_name(new), repointed)
+    tree.did[f"book(s) renamed to {new}"] += 1
+
+
+class _Mend(Protocol):
+    """What a step does to a ledger's lines, read in file order: each line edited in place, and whether it moved
+    (``None`` drops it)."""
+
+    def mended(self, line: dict[str, Any]) -> bool | None: ...
+
+    def forked(self, ledger: Path, /) -> _Mend:
+        """The mend a fork of this ledger, cut at the line read next, goes on with: what it has read so far."""
+        ...
+
+
+class _EachLine:
+    """A mend that reads no line beside the one it mends."""
+
+    def __init__(self, mend: Callable[[dict[str, Any]], bool | None]) -> None:
+        self.mended = mend
+
+    def forked(self, _ledger: Path, /) -> _EachLine:
+        return self
+
+
+def _parent_ledger(ledger: Path, minted: dict[str, Any]) -> Path | None:
+    """The ledger a fork's mint names as its parent's (`CycleMintedRecord.parent`, from the fork's cycle)."""
+    if minted.get("record_type") != "cycle_minted" or (parent := minted.get("parent")) is None:
+        return None
+    return Path(os.path.normpath(ledger.parent.parent / parent)) / _RUNTIME / ledger.name
+
+
+def _mend_ledgers(tree: StepTree, name: str, start: Callable[[Path], _Mend]) -> None:
+    """Each ledger called *name* through its mend, a fork's after its parent's, going on with what its parent's mend
+    had read at its cut. A fork cuts its parent by line (`CycleMintedRecord.forked_at_offset`): a dropped parent line
+    re-points it; a moved ledger is written. All are read first, then each as its mend starts (`translated`)."""
+    firsts = {ledger: next(iter(tree.lines(ledger)), {}) for ledger in _ledgers(tree, name)}
+    forks: dict[Path, list[Path]] = {}
+    for ledger, first in firsts.items():
+        if (parent := _parent_ledger(ledger, first)) in firsts:
+            forks.setdefault(parent, []).append(ledger)
+    born = {fork for held in forks.values() for fork in held}
+
+    def mend_chain(ledger: Path, mend: _Mend, cut_to: int | None = None) -> None:
+        lines = tree.lines(ledger)
+        if moved := cut_to is not None and cut_to != lines[0]["forked_at_offset"]:
+            lines[0]["forked_at_offset"] = cut_to
+        cuts = {fork: int(firsts[fork]["forked_at_offset"]) for fork in forks.get(ledger, ())}
+        inherited: dict[Path, _Mend] = {}
+        kept: list[dict[str, Any]] = []
+        kept_before: list[int] = []
+        for at, line in enumerate(lines):
+            inherited |= {fork: mend.forked(fork) for fork, cut in cuts.items() if cut == at}
+            kept_before.append(len(kept))
+            if (said := mend.mended(line)) is None:
+                tree.did[f"{line['record_type']} line(s) dropped"] += 1
+                moved = True
+                continue
+            if said:
+                tree.did[f"{line['record_type']} line(s) carried"] += 1
+                moved = True
+            kept.append(line)
+        kept_before.append(len(kept))
+        if moved:
+            tree.write_lines(ledger, kept)
+        for fork, cut in cuts.items():
+            if cut > len(lines):
+                raise StepRefusedError(fork, f"a fork cut past its parent's last line ({cut} of {len(lines)})")
+            if (now := kept_before[cut]) != cut:
+                tree.did["fork cut(s) re-pointed past dropped parent lines"] += 1
+            mend_chain(fork, inherited.get(fork) or mend.forked(fork), now)
+
+    for ledger in firsts:
+        if ledger not in born:
+            mend_chain(ledger, start(ledger))
+
+
+def _mend_lines(tree: StepTree, name: str, mend: Callable[[Path, dict[str, Any]], bool | None]) -> None:
+    """Each ledger called *name* through *mend*, which reads one line at a time (and the ledger, to name a refusal)."""
+    _mend_ledgers(tree, name, lambda ledger: _EachLine(functools.partial(mend, ledger)))
+
+
+# ---- 6d8b3a3b → 3a9f387d: a walk is a filed subject ---------------------------------------------------------------
+
+# The roles whose cells an arm's walk draws (`pass_kinds.py::PASSES`, `arm=True`).
+_ARM_ROLES = frozenset({"origin", "panel", "parent"})
+
+
+class _ArmWalks:
+    """One ledger's arms as its lines open and conclude their walks, read in file order: the ordinal each walk of an
+    arm's round opens on, the cells each walk drew as its own, and those its race caught the arm up on."""
+
+    def __init__(self, ledger: Path) -> None:
+        self._ledger = ledger
+        # The last state each arm of a round filed past `proposed`: a walk opens past its ordinal.
+        self._latest: dict[tuple[int, str], dict[str, Any]] = {}
+        self._own_cells: Counter[tuple[int, str, int]] = Counter()
+        self.caught: dict[int, dict[str, list[str]]] = {}
+
+    def file_state(self, rnd: int, arm: str, state: dict[str, Any]) -> None:
+        """A `measuring` opens the walk after the arm's last; a conclusion names the walk it ends, a skip its depth."""
+        latest = self._latest.get((rnd, arm))
+        match state["state"]:
+            case "proposed":
+                return
+            case "measuring":
+                state["walk"] = 0 if latest is None else latest["walk"] + 1
+            case _ if latest is None:
+                raise StepRefusedError(self._ledger, f"arm {arm} of round {rnd} concludes a walk it never opened")
+            case _:
+                state["walk"] = latest["walk"]
+                if (reason := state.get("reason")) is not None and reason["kind"] == "skipped":
+                    reason["depth"] = self._own_cells[rnd, arm, state["walk"]]
+        self._latest[rnd, arm] = state
+
+    def file_cell(self, line: dict[str, Any]) -> None:
+        """A cell drawn while its arm's walk is open is its own; one drawn on a concluded arm (or before its walk
+        opens) is a catch-up, filed under the arm's walk of the round."""
+        if line["role"] not in _ARM_ROLES:
+            line["walk"] = line["draw"] = None
+            return
+        rnd, arm = line["round"], line["individual_id"]
+        latest = self._latest.get((rnd, arm))
+        own = latest is not None and latest["state"] == "measuring"
+        line["walk"], line["draw"] = (0 if latest is None else latest["walk"]), "own" if own else "catch_up"
+        if line["record_type"] != "sample_scored":
+            return
+        if own:
+            self._own_cells[rnd, arm, line["walk"]] += 1
+        else:
+            self.caught.setdefault(rnd, {}).setdefault(arm, []).append(line["result"]["sample_key"])
+
+    def close_round(self, line: dict[str, Any]) -> None:
+        """A close names each concluded arm's walk (a skip its depth, as its line filed them) and the cells its race
+        caught it up on; no panel precision."""
+        rnd = line["round"]
+        line.pop("panel_precision", None)
+        for arm, state in line["arms"].items():
+            if state["state"] == "proposed":
+                continue
+            filed = self._latest[rnd, arm]
+            state["walk"] = filed["walk"]
+            if (reason := state.get("reason")) is not None and reason["kind"] == "skipped":
+                reason["depth"] = filed["reason"]["depth"]
+        line["caught"] = {arm: ids for arm, ids in self.caught.get(rnd, {}).items() if arm in line["arms"]}
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        match line["record_type"]:
+            case "arm":
+                self.file_state(line["round"], line["arm"], line["state"])
+            case "sample_started" | "sample_scored":
+                self.file_cell(line)
+            case "round_closed":
+                self.close_round(line)
+            case _:
+                return False
+        return True
+
+    def forked(self, ledger: Path) -> _ArmWalks:
+        fork = copy.deepcopy(self)
+        fork._ledger = ledger
+        return fork
+
+
+def _walks_are_filed(tree: StepTree) -> None:
+    """An arm's walk is filed: each state past `proposed` names its walk's ordinal in the round, a skip the depth its
+    walk had taken, each cell of an arm's role its walk and draw, a round's close the cells each arm was caught up on
+    and no panel precision. All read off the ledger's own lines, in order."""
+    _mend_ledgers(tree, "ledger.jsonl", _ArmWalks)
+
+
+def _drafts(tree: StepTree) -> list[Path]:
+    return tree.files(*(f"{ws}/drafts/*/draft.json" for ws in _WORKSPACES))
+
+
+def _mend_export_benches(tree: StepTree, mend: Callable[[Path, dict[str, Any]], object]) -> None:
+    """Each cycle's and draft's export that files a bench, its bench through *mend* (which edits it in place), written
+    as its store writes it."""
+    for export in tree.files(
+        *(f"{ws}/campaigns/*/cycles/*/export.json" for ws in _WORKSPACES),
+        *(f"{ws}/drafts/*/export.json" for ws in _WORKSPACES),
+    ):
+        if (bench := (doc := tree.json(export)).get("bench")) is None:
+            continue
+        mend(export, bench)
+        tree.write_json(export, doc)
+        tree.did["export(s) carried"] += 1
+
+
+def _mend_drafts(tree: StepTree, mend: Callable[[dict[str, Any]], bool]) -> None:
+    """Each draft file through *mend*, which edits it in place and says whether it moved: only a moved one is
+    written, as its store writes it."""
+    for path in _drafts(tree):
+        if mend(draft := tree.json(path)):
+            tree.write_json(path, draft)
+            tree.did["draft(s) carried"] += 1
+
+
+# ---- 3a9f387d → a85d789f: the reply form is the scorer's -----------------------------------------------------------
+
+
+def _reply_form_is_the_scorers(tree: StepTree) -> None:
+    """A draft keeps no column label sets: the bank's closed labels are its scorer's reply form, laid at resolve."""
+    _mend_drafts(tree, lambda draft: draft.pop("column_label_sets", _ABSENT) is not _ABSENT)
+
+
+# ---- a85d789f → cbe02cbf: a round's health is the pipeline's; the origin reads apart --------------------------------
+
+
+def _health_is_the_pipelines(tree: StepTree) -> None:
+    """A close's health is its pipeline's alone: its constant floor goes, and it files no start reading (unknown),
+    since that reading (the floor's own side, none right, headroom) is an exact test over cells the old close never
+    ran. A close graded `origin_none_right`, a cause the health no longer reads, refuses."""
+
+    def origin_reads_apart(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed":
+            return False
+        health = line["health"]
+        if health.get("cause") == "origin_none_right":
+            raise StepRefusedError(ledger, f"round {line['round']}'s health reads origin_none_right, no pipeline cause")
+        if health.pop("constant_floor", None) is not None:
+            tree.did["origin constant floor(s) not carried: no start reading filed"] += 1
+        line["start"] = None
+        return True
+
+    _mend_lines(tree, "ledger.jsonl", origin_reads_apart)
+
+
+# ---- cbe02cbf → 4e7597d9: drift reads the laid floor -----------------------------------------------------------------
+
+# `pipeline_schema.py::_EFFORT_LADDER_ORDER` as the move left it: a floor is the lowest rung a node is offered.
+_EFFORT_LADDER = ("none", "minimal", "low", "medium", "high")
+
+
+def _effort_floor(node: dict[str, Any], laid: dict[str, Any], menu: dict[str, dict[str, Any]]) -> str | None:
+    """`Resolution._floors` for one node: none where its laid params name an effort or it takes none, else the lowest
+    rung its declared ladder keeps once the model's card strikes its refused efforts (`PipelineSchema.effort_floor`)."""
+    if "reasoning_effort" in laid or "reasoning_effort" not in {*node["param_keys"], *node["param_keys_held"]}:
+        return None
+    route = node["current_config"]
+    card = menu.get(route.get("provider") or "", {}).get(route.get("model") or "")
+    declared = node["param_allowed_values"].get("reasoning_effort")
+    if card is not None and card["reasoning_efforts"] is not None:
+        offered = card["reasoning_efforts"]
+        if "reasoning_effort" in node["param_values_narrowed"] and declared:
+            offered = [rung for rung in offered if rung in declared]
+    else:
+        struck = set(card["refused_efforts"]) if card is not None else set()
+        offered = [rung for rung in declared or () if rung not in struck]
+    return next((rung for rung in _EFFORT_LADDER if rung in offered), None)
+
+
+def _drift_reads_the_laid_floor(tree: StepTree) -> None:
+    """A resolved run files the effort floor it laid per node (`model_floors`) in place of the capability menu it
+    read: each floor read off that menu and the run's chain as its fold basis filed it, by the move's own rule."""
+
+    def floors_of(ledger: Path) -> _Mend:
+        chains = [line["basis"]["chain"] for line in tree.lines(ledger) if line["record_type"] == "fold_basis"]
+
+        def laid_floor(line: dict[str, Any]) -> bool:
+            if line["record_type"] != "resolved_run":
+                return False
+            menu, laid = line.pop("model_capabilities"), line["read"]["dataset_overlay"]
+            if not chains and laid:
+                raise StepRefusedError(ledger, "a resolved run with no fold basis to read its chain off")
+            floors = {}
+            for node in chains[0]["declared_nodes"] if chains else ():
+                if (floor := _effort_floor(node, laid.get(node["name"]) or {}, menu)) is not None:
+                    floors[node["name"]] = {"reasoning_effort": floor}
+            line["model_floors"] = floors
+            return True
+
+        return _EachLine(laid_floor)
+
+    _mend_ledgers(tree, "ledger.jsonl", floors_of)
+
+
+# ---- 4e7597d9 → 66f642bf: a round is headlined by its deciding reading ----------------------------------------------
+
+
+class _DecidingHeadlines:
+    """One line's closes, read in file order: how each round's selector ended it, as the round's last close filed
+    it."""
+
+    def __init__(self, ledger: Path) -> None:
+        self._ledger = ledger
+        self._selector_endings: dict[int, str] = {}
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed" or (election := line["election"]) is None:
+            return False
+        moved = election.pop("verdict_reason", _ABSENT) is not _ABSENT
+        rnd = line["round"]
+        if (stated := election.get("reelection")) is not None and "displaced" not in stated:
+            # The restatement overwrote the selector's ending, which the round's close before it on the line keeps.
+            if (displaced := self._selector_endings.get(rnd)) is None:
+                raise StepRefusedError(self._ledger, f"round {rnd}'s re-election follows no close of the round")
+            stated["displaced"], election["ending"] = displaced, "reelected"
+            moved = True
+        self._selector_endings[rnd] = election["ending"] if stated is None else stated["displaced"]
+        return moved
+
+    def forked(self, ledger: Path) -> _DecidingHeadlines:
+        fork = _DecidingHeadlines(ledger)
+        fork._selector_endings = dict(self._selector_endings)
+        return fork
+
+
+def _headlined_by_its_deciding_reading(tree: StepTree) -> None:
+    """An election files no verdict sentence: its deciding pair is its headline, and a selector that filed none
+    reads none. A layer's re-election is the round's ending, `reelected`, filing the selector's ending it displaces;
+    its deciding pair stays as filed (none)."""
+    _mend_ledgers(tree, "ledger.jsonl", _DecidingHeadlines)
+
+
+# ---- 3ffc8a93 → 3ed11bad: a started cell files whether its press expires -------------------------------------------
+
+# The passes that run at Max speed (`pass_kinds.py::PASSES`, `max_speed=True`): no operator press reaches them.
+_MAX_SPEED_ROLES = frozenset({"verify", "bench", "noise_floor"})
+_LOOKAHEAD = "set-sample-lookahead"
+
+
+def _presses(tree: StepTree) -> dict[str, list[tuple[str, bool, str | None]]]:
+    """Each cycle's sample look-ahead presses (by `cycle:<campaign>/<cycle>`), as its workspace's command log filed
+    them: when, whether it stands every round (`LookaheadPress.auto`), and when it was voided or cancelled. The run
+    read a press live from its filing, so one voided later (a run boundary closing it unapplied) stood until then."""
+    presses: dict[str, list[tuple[str, bool, str | None]]] = {}
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(log)
+        withdrawn = {
+            line["command_id"]: line["timestamp"]
+            for line in lines
+            if line["record_type"] == "command_ack" and line["status"] in ("voided", "cancelled")
+        }
+        for line in lines:
+            if line["record_type"] == "command" and line["kind"] == _LOOKAHEAD:
+                press = (line["timestamp"], bool(line["payload"]["auto"]), withdrawn.get(line["command_id"]))
+                presses.setdefault(line["subject"], []).append(press)
+    return presses
+
+
+def _presses_file_whether_they_expire(tree: StepTree) -> None:
+    """A started cell files whether its look-ahead expires as its round finishes scoring: one at a time never armed,
+    a Max-speed pass never pressed, else the cycle's press standing at the line, which expires unless filed to stand
+    every round. An armed cell no press of its cycle explains refuses."""
+    presses = _presses(tree)
+
+    def expires(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "sample_started":
+            return False
+        armed = (line.get("sample_lookahead", 1), line.get("sample_abreast", 1)) != (1, 1)
+        if not armed or line["role"] in _MAX_SPEED_ROLES:
+            line["lookahead_expires"] = False
+            return True
+        cycle = ledger.parent.parent
+        subject = f"cycle:{cycle.parent.parent.name}/{cycle.name}"
+        at = line["timestamp"]
+        pressed = presses.get(subject, ())
+        standing = [auto for filed, auto, gone in pressed if filed <= at and (gone is None or at < gone)]
+        if not standing:
+            raise StepRefusedError(ledger, f"an armed cell at {line['timestamp']} that no press of {subject} filed")
+        line["lookahead_expires"] = not standing[-1]
+        return True
+
+    _mend_lines(tree, "ledger.jsonl", expires)
+
+
+# ---- 6f74f727 → 12b6b2d4: a shot no demo pool holds strays ----------------------------------------------------------
+
+
+def _dicts(node: object) -> Iterator[dict[str, Any]]:
+    """Every JSON object in *node*, itself included, depth first."""
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _dicts(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _dicts(value)
+
+
+def _shots_stray_from_an_empty_pool(tree: StepTree) -> None:
+    """A run with no demo pool reads an empty one: a failure filed `shots_without_demo_pool` is the one
+    `shot_not_in_demo_pool` files there, on the same shots and the same empty allowed set."""
+
+    def strays(_ledger: Path, line: dict[str, Any]) -> bool:
+        moved = False
+        for failure in _dicts(line):
+            if failure.get("reason") == "shots_without_demo_pool" and "axis" in failure:
+                failure["reason"] = "shot_not_in_demo_pool"
+                moved = True
+        return moved
+
+    _mend_lines(tree, "ledger.jsonl", strays)
+
+
+# ---- 12b6b2d4 → fdd3e921: a held-out reading names its arm and re-election ------------------------------------------
+
+
+class _ArmsRead:
+    """One ledger's held-out readings as its lines file them, read in file order: each names the arm its pass graded
+    (the pass's own `verification.arm`, by its searchpoint) and the re-election its arm's round filed, in place of
+    the round alone."""
+
+    def __init__(self, ledger: Path, held: dict[Path, _ArmsRead]) -> None:
+        self._ledger = ledger
+        self._held = held
+        held[ledger] = self
+        self._arms: dict[str, dict[str, Any]] = {}
+        self._reelected: dict[int, Any] = {}
+
+    def named(self, reading: dict[str, Any] | None) -> None:
+        """*reading* names its arm, by the searchpoint it read; one no pass filed before it refuses."""
+        if reading is None:
+            return
+        rnd = reading.pop("round")
+        if (arm := self._arms.get(reading["sp_hash"])) is None or arm["round"] != rnd:
+            raise StepRefusedError(self._ledger, f"a reading of {reading['sp_hash']} no pass of round {rnd} graded")
+        reading["arm"], reading["reelection"] = arm, self._reelected.get(rnd)
+
+    def named_in(self, bench: dict[str, Any]) -> None:
+        self.named(bench["origin"])
+        self.named(bench["selected"])
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        match line["record_type"]:
+            case "round_closed" if line["election"] is not None:
+                self._reelected[line["round"]] = line["election"]["reelection"]
+                return False
+            case "pass_graded":
+                if (pass_ := line["verification"])["kind"] != "bench":
+                    return False
+                self._arms[pass_["sp_hash"]] = pass_["arm"]
+                if line["reading"] is None:
+                    return False
+                self.named(line["reading"])
+                return True
+            case "bench_scored":
+                self.named_in(line["bench"])
+                return True
+            case _:
+                return False
+
+    def forked(self, ledger: Path) -> _ArmsRead:
+        fork = _ArmsRead(ledger, self._held)
+        fork._arms, fork._reelected = dict(self._arms), dict(self._reelected)
+        return fork
+
+
+def _readings_name_their_arm(tree: StepTree) -> None:
+    """A held-out reading names the arm its pass graded and the re-election that arm's round filed, not its round:
+    on each graded pass and bench line, and on each cycle's and draft's export, as its ledger read last."""
+    held: dict[Path, _ArmsRead] = {}
+    _mend_ledgers(tree, "ledger.jsonl", lambda ledger: _ArmsRead(ledger, held))
+
+    def named_as_its_ledger_read_last(export: Path, bench: dict[str, Any]) -> None:
+        if (read := held.get(export.parent / _RUNTIME / "ledger.jsonl")) is None:
+            raise StepRefusedError(export, "an export's bench with no ledger beside it to name its arms")
+        read.named_in(bench)
+
+    _mend_export_benches(tree, named_as_its_ledger_read_last)
+
+
+# ---- e1d941c7 → b3df4596: a draw files its connector's two-valued observations; bank-snippet goes ------------------
+
+_BANK_SNIPPET = "bank-snippet"
+
+
+def _draws_file_two_valued_observations(tree: StepTree) -> None:
+    """A draw files the observation keys its connector declares two-valued: none, for every draw before the move,
+    since the one connector that declares any (harbor) does so only under `binary_reward`, a panel word the move
+    brought. A workspace's bank-snippet asks go with their acks: each banked its version where it stands, and the
+    kind has no sender since a prompt edit banks what it supersedes."""
+
+    def declared_none(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "bank_partition":
+            return False
+        line["two_valued_observations"] = []
+        return True
+
+    _mend_lines(tree, "ledger.jsonl", declared_none)
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(log)
+        asked = {line["command_id"] for line in lines if line.get("kind") == _BANK_SNIPPET}
+        if not asked:
+            continue
+        tree.write_lines(log, [line for line in lines if line.get("command_id") not in asked])
+        tree.did["bank-snippet ask(s) dropped, their versions banked"] += len(asked)
+
+
+# ---- 298bfa9a → 589e21a6: a round's walk ceiling counts the pool its races take; a bench files no scopes ----------
+
+# The one sampler a race takes pool rows past its panel from (`potter/members.py::AdaptiveQueue.drawn`), by its knob.
+_POOLED_PANEL = "optimization.nodes.adaptive_queue.config.sp_budget_round"
+
+
+class _WalkCeilings:
+    """One ledger's wirings, read in file order: each bounds its round's walks as the move does, off the bank its
+    draw filed and the panel knob its resolved run stamped."""
+
+    def __init__(self, ledger: Path, tree: StepTree) -> None:
+        self._ledger = ledger
+        self._campaign = ledger.parent.parent.parent.parent / "campaign.json"
+        self._tree = tree
+        self._bank_rows: int | None = None
+        self._stamp: str | None = None
+
+    def _asked_panel(self) -> int:
+        """The panel the campaign's declaration asks a round for: its file holds the folded spec, whichever layer
+        (a dataset's definition, the campaign's own) the stamp says laid it; a declaration without it refuses, and
+        `ceiling`'s sum checks the value against the bound the old wiring filed."""
+        held: Any = self._tree.json(self._campaign)["declaration"]["spec"]["loop"]
+        for key in _POOLED_PANEL.split("."):
+            if not isinstance(held, dict) or key not in held:
+                raise StepRefusedError(self._ledger, f"a round panel laid by {self._stamp}, which no file here holds")
+            held = held[key]
+        return int(held)
+
+    def ceiling(self, old: int) -> int:
+        """The arms' walks and the parent's whole-panel read (`Selector.adopted_read`), as the old bound summed
+        them, plus each pool row past the panel an arm's race may take (`_walk_ceiling`)."""
+        if self._stamp is None:
+            return old
+        if self._bank_rows is None:
+            raise StepRefusedError(self._ledger, "a wiring before any draw filed its bank")
+        asked = self._asked_panel()
+        panel, pool = min(asked, self._bank_rows), max(self._bank_rows - asked, 0)
+        walks = old - panel
+        if panel == 0 or walks < 0 or walks % panel:
+            raise StepRefusedError(self._ledger, f"a round ceiling of {old} no walk of {panel}-cell panels sums to")
+        return old + min(walks, pool)
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        match line["record_type"]:
+            case "bank_partition":
+                self._bank_rows = len(line["search_ids"]) + len(line["bench_ids"]) + len(line["demo_ids"])
+                return False
+            case "resolved_run":
+                self._stamp = line["read"]["laid"]["stamps"].get(_POOLED_PANEL)
+                return False
+            case "run_wiring":
+                line["round_walk_cells_ceiling"] = self.ceiling(line.pop("round_cells_ceiling"))
+                return True
+            case "bench_scored":
+                del line["bench"]["scopes"]
+                return True
+            case _:
+                return False
+
+    def forked(self, ledger: Path) -> _WalkCeilings:
+        fork = copy.copy(self)
+        fork._ledger = ledger
+        return fork
+
+
+def _walks_bound_their_pool(tree: StepTree) -> None:
+    """A wiring files the ceiling of a round's walks, which now counts each pool row an arm's race may take past
+    its panel; a bench reading files no per-benchmark scopes (it had no reader), on its line and its export."""
+    _mend_ledgers(tree, "ledger.jsonl", lambda ledger: _WalkCeilings(ledger, tree))
+    _mend_export_benches(tree, lambda _export, bench: bench.pop("scopes"))
+
+
+# ---- 6af47ef7 → f61d4c93: money is the book's; a price says how it was read ----------------------------------------
+
+
+def _price_as_read(price: dict[str, Any], where: Path) -> dict[str, Any]:
+    """A price by how it was read: a bill the provider reported, our rate's price of a call none reported (who
+    priced it unfiled), or neither. A reported bill below zero is kept as said, unread."""
+    bill, rated = price.pop("cost_usd"), price.pop("rate_priced_usd")
+    if bill is not None and rated is not None:
+        raise StepRefusedError(where, "a price both billed and rate-priced")
+    if bill is not None and bill < 0:
+        return {**price, "read": "unread", "usd": None, "priced_by": None, "said": repr(bill)}
+    read = "reported" if bill is not None else "rate_priced" if rated is not None else "unread"
+    return {**price, "read": read, "usd": bill if bill is not None else rated, "priced_by": None, "said": None}
+
+
+def _held(hold: dict[str, Any], **on: Any) -> dict[str, Any]:
+    """*hold* as the move files it: what it is on, and the fields that say so, in the writer's order."""
+    head = {key: hold[key] for key in ("record_type", "hold_id")}
+    rest = {key: hold[key] for key in ("parent", "key_source", "bound", "resource", "node", "ledger")}
+    filed = {"on": "account", "spawned": False, "job": None, "asked": {}} | on
+    return head | {"on": filed.pop("on")} | rest | filed | {"timestamp": hold["timestamp"]}
+
+
+class _BookLines:
+    """What the account's ledgers hand its book: each cycle's claims, as the job holding it filed them, and each
+    campaign root's ceiling, with what the operator asked of it."""
+
+    def __init__(self) -> None:
+        self.claimed: dict[Path, list[dict[str, Any]]] = {}
+
+    def claim(self, account: Path, line: dict[str, Any], held_on: str) -> None:
+        job = line["hold_id"]
+        self.claimed.setdefault(account, []).append(
+            _held(line, hold_id=f"{job}@{held_on}", on="cycle", parent=None, ledger=held_on, job=job)
+        )
+
+    def ceiling(self, account: Path, line: dict[str, Any], campaign: str, asked: dict[str, Any]) -> None:
+        self.claimed.setdefault(account, []).append(
+            _held(line, hold_id=campaign, on="campaign", ledger=campaign, asked=asked)
+        )
+
+    def spawners(self, account: Path) -> dict[str, list[tuple[str, str]]]:
+        """Each job's cycles as its claims name them, in time order: where a run it spawned files its sends."""
+        spawners: dict[str, list[tuple[str, str]]] = {}
+        for claim in self.claimed.get(account, ()):
+            if claim["on"] == "cycle":
+                spawners.setdefault(claim["job"], []).append((claim["timestamp"], claim["ledger"]))
+        return spawners
+
+
+class _MoneyOnTheBook:
+    """One ledger's money lines, read in file order: a send names its part of the call, whose bill the book holds;
+    a replay's price says how it was read; a claim goes to the book, its holder kept; a ceiling goes to the book with
+    what the operator asked of it, folded off the root's standing budgets."""
+
+    def __init__(self, ledger: Path, tree: StepTree, book: _BookLines) -> None:
+        self._ledger = ledger
+        self._account = _account_of(tree, ledger)
+        self._book = book
+        self._parts: Counter[str] = Counter()
+        self._asked: dict[str, Any] = {}
+
+    def held(self, line: dict[str, Any]) -> bool | None:
+        """A claim (drawn on its campaign's ceiling) leaves its holder here; a ceiling (drawn on nothing) leaves."""
+        held_on = _held_on(self._account, self._ledger)
+        if line["parent"] is None:
+            campaign = _held_on(self._account, self._ledger.parent.parent.parent.parent)
+            self._book.ceiling(self._account, line, campaign, dict(self._asked))
+            return None
+        self._book.claim(self._account, line, held_on)
+        job = line["hold_id"]
+        holder = _held(line, on="cycle", parent=None, bound={}, ledger=None, job=job)
+        line.clear()
+        line |= holder
+        return True
+
+    def sent(self, line: dict[str, Any]) -> None:
+        """A send's part of its call, at its run's kind; its root filing names no kind (its spawned hold's)."""
+        bill = line["money"]
+        hold = bill["hold_id"]
+        line["money"] = {
+            "record_type": "sent",
+            "hold_id": hold,
+            "part": self._parts[hold],
+            "kind": bill["price"]["kind"],
+        }
+        self._parts[hold] += 1
+        if (filing := line["root_filing"]) is not None:
+            filing["kind"] = None
+
+    def mended(self, line: dict[str, Any]) -> bool | None:
+        match line["record_type"]:
+            case "hold":
+                return self.held(line)
+            case "standing_budget":
+                self._asked |= line.pop("asked")
+                return True
+            case "token_usage" if line["money"].get("record_type") == "bill":
+                self.sent(line)
+                return True
+            case "token_usage":
+                line["money"] = _price_as_read(line["money"], self._ledger)
+                return True
+            case _:
+                return False
+
+    def forked(self, ledger: Path) -> _MoneyOnTheBook:
+        fork = copy.deepcopy(self)
+        fork._ledger, fork._book = ledger, self._book
+        return fork
+
+
+def _job_ids(tree: StepTree) -> set[str]:
+    """Every job the box filed, by its file's name: live, ended or refused."""
+    return {path.stem for path in tree.files(f"{_JOBS}/*.json", f"{_JOBS}/ended/*.json", f"{_JOBS}/refused/*.json")}
+
+
+def _spawner_ledger(spawners: dict[str, list[tuple[str, str]]], hold: dict[str, Any], book: Path) -> str:
+    """The cycle the spawning job held when it spawned *hold*'s run: its last claim filed by then, else its first."""
+    claims = spawners.get(hold["parent"], [])
+    before = [ledger for stamp, ledger in claims if stamp <= hold["timestamp"]]
+    if not claims:
+        raise StepRefusedError(book, f"spawned run {hold['hold_id']}'s spawner {hold['parent']} claims no cycle")
+    return before[-1] if before else claims[0][1]
+
+
+def _book_translated(
+    tree: StepTree, book: Path, lines: list[dict[str, Any]], money: _BookLines
+) -> list[dict[str, Any]]:
+    """The book's own lines as the move files them, the account's claims and ceilings merged in by their time."""
+    jobs, spawners = _job_ids(tree), money.spawners(book.parent)
+    parts: Counter[str] = Counter()
+    kept: list[dict[str, Any]] = []
+    for line in lines:
+        match line["record_type"]:
+            case "hold" if line["hold_id"] in jobs and line["parent"] is not None and line["resource"] is not None:
+                kept.append(_held(line, ledger=_spawner_ledger(spawners, line, book), spawned=True))
+                tree.did["spawned run hold(s) filed on their spawner's ledger"] += 1
+            case "hold":
+                kept.append(_held(line))
+            case "bill":
+                price = _price_as_read(line["price"], book)
+                kept.append({**line, "part": parts[line["hold_id"]], "price": price})
+                parts[line["hold_id"]] += 1
+            case "lapse":
+                kept.append({"record_type": "release", "hold_id": line["hold_id"], "timestamp": line["timestamp"]})
+                tree.did["lapse(s) filed as releases"] += 1
+            case _:
+                kept.append(line)
+    moved = sorted(money.claimed.get(book.parent, ()), key=lambda hold: str(hold["timestamp"]))
+    tree.did["claim(s) and ceiling(s) moved onto the book"] += len(moved)
+    return _merged(kept, moved)
+
+
+def _stops_meter_replays_alone(tree: StepTree) -> None:
+    """A tombstone's banked stop meters only its replays: its sends' bills are the book's. A stop that spent or
+    metered anything refuses, since its replays' share cannot be told from its sends'."""
+    for ledger in tree.files(*(f"{ws}/.workspace/events.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(ledger)
+        stops = [stop for line in lines if line.get("record_type") == "tombstone" for stop in line.get("stops", ())]
+        for stop in stops:
+            spent, metered = stop.pop("spent"), stop.pop("metered")
+            if spent or any(budget for budget in metered.values()):
+                raise StepRefusedError(
+                    ledger, "a deleted cycle's meter, which no step can split into sends and replays"
+                )
+            stop["replays_metered"] = metered
+        if stops:
+            tree.write_lines(ledger, lines)
+            tree.did["tombstone stop(s) metering replays alone"] += len(stops)
+
+
+def _money_is_the_books(tree: StepTree) -> None:
+    """The account's book holds a call's bill alone (its ledger line names the part), each cycle's claim (its ledger
+    keeps the holder) and each campaign's ceiling with what was asked of it; a hold says what it is on, a spawned
+    run's names its spawner's ledger, a lapse is a release, and a price says how it was read."""
+    money = _BookLines()
+    _mend_ledgers(tree, "ledger.jsonl", lambda ledger: _MoneyOnTheBook(ledger, tree, money))
+    for book in tree.files("projects/*/charges.jsonl"):
+        tree.write_lines(book, _book_translated(tree, book, tree.lines(book), money))
+        tree.did["book(s) carried"] += 1
+    _stops_meter_replays_alone(tree)
+
+
+# ---- bed2839e → c88d15d3: x25 limits, a cycle's holder is its claim on the book ----------------------------------
+
+
+def _limits_are_holds(tree: StepTree) -> None:
+    """`charges.jsonl` becomes `charge_book.jsonl`; a ledger's holder line goes, since the book's claim of the cycle
+    names its holder, and the ledger becomes `cycle_ledger.jsonl`."""
+    _mend_lines(tree, "ledger.jsonl", lambda _ledger, line: None if line["record_type"] == "hold" else False)
+    _renamed_ledgers(tree, "ledger.jsonl", "cycle_ledger.jsonl")
+    for book in tree.files("projects/*/charges.jsonl"):
+        _renamed_book(tree, book, "charge_book.jsonl", tree.lines(book), ledger=("ledger.jsonl", "cycle_ledger.jsonl"))
+
+
+# ---- c88d15d3 → 547f0284: x25 boxlog, a job is the fold of its lines in one box log --------------------------------
+
+_JOBS = "jobs"
+# A v0.9.1 job file's every field; one it does not name refuses.
+_JOB_FIELDS = frozenset(
+    {
+        "job_id",
+        "user_id",
+        "principal_id",
+        "workspace",
+        "hop",
+        "holder",
+        "stage",
+        "created_at",
+        "started_at",
+        "released_at",
+        "code_revision",
+        "admitted_at",
+        "producer_id",
+    }
+)
+
+
+def _job_lines(tree: StepTree, path: Path, refusal: object) -> Iterator[dict[str, Any]]:
+    """A job file's history as box lines: asked, admitted, started, ended. One with no live process ended at its
+    last stamp; a live one refuses, as the landing does."""
+    job = tree.json(path)
+    if not isinstance(job, dict) or (unnamed := set(job) - _JOB_FIELDS):
+        raise StepRefusedError(path, f"a job file with field(s) no step names: {sorted(unnamed) if job else job!r}")
+    if job["released_at"] is None and producer_alive(tree.home / _JOBS, job.get("producer_id") or ""):
+        raise StepRefusedError(path, "a live job: pause or stop it, then land")
+    job_id = job["job_id"]
+    yield {
+        "event": "asked",
+        **{key: job[key] for key in ("job_id", "user_id", "principal_id", "workspace", "hop", "holder")},
+        "stage": "queued" if job["stage"] == "queued" else "starting",
+        **{key: job[key] for key in ("created_at", "producer_id", "code_revision")},
+    }
+    if job.get("admitted_at") is not None:
+        yield {"event": "admitted", "job_id": job_id, "at": job["admitted_at"]}
+    if job.get("started_at") is not None:
+        yield {"event": "started", "job_id": job_id, "at": job["started_at"]}
+    ended = job["released_at"]
+    if ended is None:
+        ended = job.get("started_at") or job.get("admitted_at") or job["created_at"]
+        tree.did["unreleased job(s) with no live process ended at their last stamp"] += 1
+    yield {"event": "ended", "job_id": job_id, "at": ended, "refusal": refusal}
+
+
+def _jobs_are_box_lines(tree: StepTree) -> None:
+    """Every job file (live, ended) becomes its lines in `jobs/box.jsonl`, its refusal on its ended line, and each
+    periodic step's unswept faults a `step_passed` line; the live-jobs index, the queued asks of ended jobs and the
+    landing marker go, each counted."""
+    jobs = tree.home / _JOBS
+    refusals = {path.stem: tree.json(path) for path in tree.files(f"{_JOBS}/refused/*.json")}
+    lines: list[dict[str, Any]] = []
+    docs = tree.files(f"{_JOBS}/*.json", f"{_JOBS}/ended/*.json")
+    for path in sorted(docs, key=lambda path: (str(tree.json(path).get("created_at")), path.stem)):
+        lines += _job_lines(tree, path, refusals.pop(path.stem, None))
+        tree.did["job file(s) folded into box lines"] += 1
+    if refusals:
+        raise StepRefusedError(jobs / "refused" / f"{sorted(refusals)[0]}.json", "a refusal whose job file is gone")
+    for path in tree.files(f"{_JOBS}/unswept/*.json"):
+        lines.append({"event": "step_passed", "step": path.stem, "faults": tree.json(path)})
+        tree.did["unswept step(s) filed as their last pass"] += 1
+    asked = {line["job_id"] for line in lines if line["event"] == "asked"}
+    for path in tree.files(f"{_JOBS}/queued/*.json"):
+        if path.stem not in asked:
+            raise StepRefusedError(path, "a queued ask whose job file is gone")
+        tree.did["queued ask(s) of ended jobs dropped"] += 1
+    box = jobs / "box.jsonl"
+    if box in tree.files(f"{_JOBS}/box.jsonl"):
+        raise StepRefusedError(box, "a box log beside the job files it would replace")
+    tree.write_lines(box, lines)
+    for path in tree.files(
+        f"{_JOBS}/*.json", f"{_JOBS}/ended/*", f"{_JOBS}/refused/*", f"{_JOBS}/queued/*", f"{_JOBS}/unswept/*"
+    ):
+        tree.remove(path)
+    for marker in tree.files(f"{_JOBS}/.live-jobs", f"{_JOBS}/..live-jobs.lock", f"{_JOBS}/.landing"):
+        tree.remove(marker)
+        tree.did["job index and landing marker(s) dropped"] += 1
+
+
+# ---- fc303fdb → 1f3028dd: x26 limits2, every limit is a line on the one book --------------------------------------
+
+
+def _account_of(tree: StepTree, ledger: Path) -> Path:
+    """The account whose book a ledger's money is on: its workspace's, an inner tree's tenant's."""
+    parts = ledger.relative_to(tree.home).parts
+    return tree.home / "projects" / (parts[1] if parts[0] == "projects" else parts[2])
+
+
+def _held_on(account: Path, ledger: Path) -> str:
+    """A ledger as the account's book names it (`ChargeBook.held_on`)."""
+    return PurePosixPath(Path(os.path.relpath(ledger, account))).as_posix()
+
+
+def _claimant(claims: list[tuple[str, str]], at: str, ledger: Path) -> str:
+    """The job holding a cycle when a replay was filed on it: its last claim filed by then, else its first."""
+    before = [job for stamp, job in claims if stamp <= at]
+    if before:
+        return before[-1]
+    if claims:
+        return claims[0][1]
+    raise StepRefusedError(ledger, "a replay on a cycle no claim on the book names")
+
+
+def _replay_meters(tree: StepTree, book: Path, lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each replay the account's ledgers filed with its price, as the book's `replay_metered` line under the hold of
+    the job that held its cycle, merged into the book by its time."""
+    account = book.parent
+    claims: dict[str, list[tuple[str, str]]] = {}
+    for line in lines:
+        if line.get("record_type") == "hold" and line.get("on") == "cycle":
+            claims.setdefault(line["ledger"], []).append((line["timestamp"], line["job"]))
+    meters: list[dict[str, Any]] = []
+    for ledger in _ledgers(tree, "cycle_ledger.jsonl"):
+        if _account_of(tree, ledger) != account:
+            continue
+        held_on = _held_on(account, ledger)
+        on_ledger = claims.get(held_on, [])
+        for line in tree.lines(ledger):
+            if line.get("record_type") != "token_usage" or "record_type" in line["money"]:
+                continue
+            stamp = line["timestamp"]
+            meters.append(
+                {
+                    "record_type": "replay_metered",
+                    "hold_id": _claimant(on_ledger, stamp, ledger),
+                    "ledger": held_on,
+                    "price": line["money"],
+                    "timestamp": stamp,
+                }
+            )
+    tree.did["replay(s) metered on the book"] += len(meters)
+    return _merged(lines, sorted(meters, key=lambda meter: str(meter["timestamp"])))
+
+
+def _merged(lines: list[dict[str, Any]], meters: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """*meters* (in time order) each before the first book line filed after it; the book's own order kept."""
+    merged: list[dict[str, Any]] = []
+    waiting = iter(meters)
+    meter = next(waiting, None)
+    for line in lines:
+        while meter is not None and str(meter["timestamp"]) < str(line["timestamp"]):
+            merged.append(meter)
+            meter = next(waiting, None)
+        merged.append(line)
+    return [*merged, *([] if meter is None else [meter]), *waiting]
+
+
+def _tombstones_meter_no_replays(tree: StepTree) -> None:
+    """A tombstone's banked stops lose their replay meters: a replay's meter is the book's. One that metered a replay
+    refuses, its prices gone with its deleted ledger."""
+    for ledger in tree.files(*(f"{ws}/.workspace/events.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(ledger)
+        moved = False
+        for line in lines:
+            for stop in line.get("stops", ()) if line.get("record_type") == "tombstone" else ():
+                if stop.pop("replays_metered", {}):
+                    raise StepRefusedError(ledger, "a deleted cycle's replay meter, which no step can price per replay")
+                moved = True
+        if moved:
+            tree.write_lines(ledger, lines)
+            tree.did["workspace ledger(s) whose tombstones meter no replays"] += 1
+
+
+def _grants_on_the_book(tree: StepTree) -> None:
+    """Each account's coupon (`grant.json`) filed on its book as the `granted` line every coupon read takes."""
+    for grant in tree.files("projects/*/grant.json"):
+        book = grant.parent / "money_book.jsonl"
+        lines = tree.lines(book) if tree.files(book.relative_to(tree.home).as_posix()) else []
+        coupon = tree.json(grant)
+        since = coupon["granted_at"]
+        granted = {"record_type": "granted", "face": coupon["face"], "since": since, "timestamp": since}
+        tree.write_lines(book, [*lines, granted])
+        tree.did["coupon grant(s) filed on the book"] += 1
+
+
+def _every_limit_on_the_book(tree: StepTree) -> None:
+    """`charge_book.jsonl` becomes `money_book.jsonl` with each replay's meter and its coupon on it, a ledger
+    `cycle_ledger.jsonl` becomes `cycle_events.jsonl`, and a tombstone meters no replay."""
+    for book in tree.files("projects/*/charge_book.jsonl"):
+        metered = _replay_meters(tree, book, tree.lines(book))
+        _renamed_book(tree, book, "money_book.jsonl", metered, ledger=("cycle_ledger.jsonl", "cycle_events.jsonl"))
+    _grants_on_the_book(tree)
+    _renamed_ledgers(tree, "cycle_ledger.jsonl", "cycle_events.jsonl")
+    _tombstones_meter_no_replays(tree)
+
+
+# ---- 1f3028dd → 4c572343: x26 money3, a replay's price is filed once, on the book ---------------------------------
+
+
+def _replays_named_by_id(tree: StepTree) -> None:
+    """Each replay's ledger line names its book meter by a `replay_id` in place of its price, paired in order per
+    ledger with price checked; a root filing loses its kind. A ledger replay with no meter refuses."""
+    books = {book.parent: tree.lines(book) for book in tree.files("projects/*/money_book.jsonl")}
+    unpaired: dict[tuple[Path, str], list[dict[str, Any]]] = {}
+    for account, lines in books.items():
+        for line in lines:
+            if line.get("record_type") == "replay_metered":
+                unpaired.setdefault((account, line["ledger"]), []).append(line)
+    for ledger in _ledgers(tree, "cycle_events.jsonl"):
+        account = _account_of(tree, ledger)
+        held_on = _held_on(account, ledger)
+        meters = unpaired.get((account, held_on), [])
+        lines = tree.lines(ledger)
+        moved = False
+        for line in lines:
+            if line.get("record_type") != "token_usage":
+                continue
+            if (filing := line.get("root_filing")) is not None and "kind" in filing:
+                del filing["kind"]
+                moved = True
+            price = line["money"]
+            if "record_type" in price:
+                continue
+            if not meters:
+                raise StepRefusedError(ledger, f"a replay at {line['timestamp']} with no meter on the account's book")
+            meter = meters.pop(0)
+            if meter["price"] != price:
+                raise StepRefusedError(ledger, f"a replay at {line['timestamp']} priced unlike its book meter")
+            meter["replay_id"] = stable_hash([held_on, meter["timestamp"], line["timestamp"]], length=32)
+            line["money"] = {"record_type": "replayed", "replay_id": meter["replay_id"], "kind": price["kind"]}
+            tree.did["replay(s) paired with their book meter"] += 1
+            moved = True
+        if moved:
+            tree.write_lines(ledger, lines)
+    for (_account, held_on), meters in unpaired.items():
+        for meter in meters:
+            # A deleted run's meter: no ledger line names it.
+            meter["replay_id"] = stable_hash([held_on, meter["timestamp"]], length=32)
+            tree.did["meter(s) of a deleted run's replays named"] += 1
+    for account, lines in books.items():
+        tree.write_lines(account / "money_book.jsonl", lines)
+
+
+# ---- 4c572343 → a7051508: x26 worker and fork, the command rides the ask; a fork is its mint and supersede ---------
+
+
+def _commands_ride_the_ask(tree: StepTree) -> None:
+    """A box log's asked line names its command (none, for a launch from before), a queued line its job alone, an
+    admitted and a landed line what was granted (none filed then); a ledger's `fork_cut` decision goes, its fork the
+    mint and the supersede already filed. A queued launch still waiting refuses."""
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        lines = tree.lines(box)
+        ended = {line["job_id"] for line in lines if line.get("event") == "ended"}
+        for line in lines:
+            match line.get("event"):
+                case "asked":
+                    line.setdefault("command", None)
+                case "queued":
+                    if line["job_id"] not in ended:
+                        raise StepRefusedError(box, f"job {line['job_id']} waits queued: let it run or withdraw it")
+                    line.pop("ask", None)
+                case "admitted" | "landed":
+                    line.setdefault("granted", None)
+        tree.write_lines(box, lines)
+        tree.did["box log line(s) carried"] += len(lines)
+    _mend_lines(tree, "cycle_events.jsonl", _no_fork_cut)
+
+
+def _no_fork_cut(_ledger: Path, line: dict[str, Any]) -> bool | None:
+    """A `fork_cut` decision drops (its fork the mint and the supersede already filed); every other line stands."""
+    return None if line["record_type"] == "decision" and line["kind"] == "fork_cut" else False
+
+
+# ---- 8c7e1a0b → 125c9866: S2a arm spend, a send names the arm whose pass it is, a root filing its host pass; -------
+# ---- an origin leaves its reply form to the scorer                                                          -------
+
+
+def _sends_name_their_arm(tree: StepTree) -> None:
+    _mend_lines(tree, "cycle_events.jsonl", _arm_unknown)
+    _origins_leave_the_form_to_the_scorer(tree)
+
+
+def _arm_unknown(_ledger: Path, line: dict[str, Any]) -> bool | None:
+    """A token row names no arm, and its root filing no host pass: filed before they were, which is unknown."""
+    if line["record_type"] != "token_usage":
+        return False
+    line["arm"] = None
+    if (filing := line["root_filing"]) is not None:
+        filing |= {"role": None, "arm": None}
+    return True
+
+
+# The line v0.9.0's check-in appends to a closed bank's answer_format: the scorer's laid form enumerates it again.
+_V090_LABELS_LINE = "Choose exactly one of these labels: "
+
+
+def _origins_leave_the_form_to_the_scorer(tree: StepTree) -> None:
+    """A workspace origin's reply form on the node its scorer's is laid on (`prompts.py::held_form`) ends that node's
+    instruction, less v0.9.0's labels line; one whose node only its backend's graph names stays, read unproven."""
+    for path in tree.files(*(f"{workspace}/datasets/**/{ORIGIN_FILE}" for workspace in _WORKSPACES)):
+        origin = origin_layer(tree.read(path)) or {}
+        if not any(REPLY_FORM_FIELD in fields for fields in origin.values()):
+            continue
+        try:
+            definition = read_dataset_definition(
+                tenant_dataset(path.parent.name, path.parent, tree.install_datasets_root)
+            )
+            held = None if definition is None else held_form(definition)
+        except (PotterError, ValueError) as unread:
+            raise StepRefusedError(path, f"its definition does not read: {unread}") from unread
+        if held is None or held.scored is None:
+            continue
+        fields = origin.get(held.scored, {})
+        if (said := fields.pop(REPLY_FORM_FIELD, None)) is None:
+            continue
+        if not isinstance(said, str) or not isinstance(instruction := fields.get("instruction", ""), str):
+            raise StepRefusedError(
+                path, f"node {held.scored!r} holds a {REPLY_FORM_FIELD} or instruction that is no text"
+            )
+        lines = said.rstrip().splitlines()
+        if lines and lines[-1].startswith(_V090_LABELS_LINE):
+            lines.pop()
+            tree.did[f"origin(s) dropped the labels line v0.9.0 appended to their {REPLY_FORM_FIELD}"] += 1
+        if kept := "\n".join(lines).strip():
+            tree.did[f"origin(s) moved their {REPLY_FORM_FIELD} into the instruction"] += 1
+        if joined := "\n\n".join(text for text in (instruction.rstrip(), kept) if text):
+            fields["instruction"] = joined
+        tree.write(path, yaml_text(origin).encode("utf-8"))
+
+
+# ---- 9bc56f87 → 29d8a752: the adopted's re-read is named for what it holds -----------------------------------------
+
+
+def _adopted_reads_named(tree: StepTree) -> None:
+    """An archive answer filed as the round's ``parent`` read was the adopted's re-read (wb1-election's bar):
+    the role names it. Run data is wiped at this landing, so the archive is all that holds the old word."""
+    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in Scope.ARCHIVE_HOME.prefixes)):
+        rows = tree.lines(cells)
+        renamed = [row for row in rows if row.get("role") == "parent"]
+        for row in renamed:
+            row["role"] = "adopted"
+        if renamed:
+            tree.did["archive answer(s) filed as the adopted's re-read"] += len(renamed)
+            tree.write_lines(cells, rows)
+
+
+# ---- 125c9866 → c7125c2e: a cell states how its reply was asked ----------------------------------------------------
+
+
+def _cells_state_how_their_reply_was_asked(tree: StepTree) -> None:
+    """Each archive cell that answered states the slot it was asked to answer in alone, else ``""``, read off the
+    last call of the configuration it files (the chain's last, which scoring reads). An errored cell is never graded,
+    so it states none, as at its birth."""
+    homes = Scope.ARCHIVE_HOME.prefixes
+    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in homes)):
+        rows = tree.lines(cells)
+        slots: dict[str, str] = {}
+        for row in rows:
+            if is_error_result(row):
+                tree.did["errored archive cell(s) left stating none"] += 1
+                continue
+            if (key := row["config_key"]) not in slots:
+                slots[key] = _asked_slot(tree, cells, key)
+            row["pipeline_data"] = {**(row["pipeline_data"] or {}), "reply_slot": slots[key]}
+            tree.did["archive cell(s) asked in one JSON slot" if slots[key] else "archive cell(s) asked otherwise"] += 1
+        tree.write_lines(cells, rows)
+
+
+def _asked_slot(tree: StepTree, cells: Path, key: str) -> str:
+    config = cells.parent.parent / ArchiveFile.CONFIG.folder / f"{key}{ArchiveFile.CONFIG.suffix}"
+    if ArchiveFile.CONFIG.key_of(config.name) != key or not config.is_file():
+        raise StepRefusedError(cells, f"a cell files under configuration {key!r}, which no config file describes")
+    chain = tree.json(config)["node_configs"]
+    try:
+        call = NodeCall.model_validate(chain[-1][1])
+    except (IndexError, ValueError) as unread:
+        raise StepRefusedError(config, f"its last call does not read: {unread}") from unread
+    if (slot := reply_slot(call, None)) != reply_slot(call, NodeOutputSchema()):
+        raise StepRefusedError(config, "its last call answers in one slot only on a schema its backend declared")
+    return slot or ""
+
+
+def _inner_trees_wiped(tree: StepTree) -> None:
+    """Every inner tree the key it leaves wrote was named by a hash beside its owner.json: the run data it holds is
+    wiped, never renamed, so each goes whole, named."""
+    for path in tree.files(".inner/**"):
+        tree.remove(path)
+    for inner in sorted((tree.home / ".inner").glob("*")):
+        rmtree_robust(inner)
+        tree.did[f"inner tree {inner.name} wiped"] += 1
+
+
+# ---- s2 holders: a job's slot is its holder's value; a cycle's hold is its job's claim ----------------------------------
+
+_SLOT_OF = {"inner_run": "spawner", "embedded_run": "host", "campaign_launch": "machine"}
+_SLOTLESS = frozenset({"scoring_pass", "paid_call"})
+
+
+def _s2_holders(tree: StepTree) -> None:
+    """Each box log asked line's holder states its slot, by its own kind: an inner run's its spawner's, an embedded
+    run's its host's, a campaign launch's the machine's; a pass and a paid call stand. Any other kind refuses. Each
+    cycle's producer and pass lock file goes, counted."""
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        lines = tree.lines(box)
+        for line in lines:
+            if line.get("event") != "asked" or (kind := line["holder"]["kind"]) in _SLOTLESS:
+                continue
+            if (slot := _SLOT_OF.get(kind)) is None:
+                raise StepRefusedError(box, f"job {line['job_id']}'s holder is a {kind!r}, which names no slot")
+            line["holder"] |= {"kind": "campaign_launch", "slot": slot}
+            tree.did[f"box log {kind} holder(s) re-kinded onto the {slot}'s slot"] += 1
+        tree.write_lines(box, lines)
+    # A cycle's hold is its job's claim: its producer and pass lock files go, never one a live process holds.
+    for lock in _ledgers(tree, "producer.lock") + _ledgers(tree, "pass.lock"):
+        with probe_lock(lock) as held:
+            if held:
+                raise StepRefusedError(lock, "a live process holds it: pause or stop its run first")
+        tree.remove(lock)
+        tree.did[f"cycle {lock.name}(s) removed: a hold is its job's claim"] += 1
+
+
+# ---- 92fefb1c → 476996b6: a close files no origin-panel cells ---------------------------------------------------------
+
+
+def _closes_file_no_panel(tree: StepTree) -> None:
+    """A close's `panel_cells` goes: the origin panel has read no cell since wb1-election, so each one filed is
+    empty. A close holding one refuses, named: its rows are no arm's."""
+
+    def panel_dropped(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed":
+            return False
+        if line.pop("panel_cells"):
+            raise StepRefusedError(ledger, f"round {line['round']}'s close files origin-panel cells")
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", panel_dropped)
+
+
+# ---- 476996b6 → 2e00b613: a round's advance and stall are its election's ----------------------------------------
+
+
+def _stall_is_the_elections(tree: StepTree) -> None:
+    """A close's panel reading drops its `advance` (the election's ending on its crown derives it), hands its
+    `stall` to the election and is the close's `origin_panel` itself. A close with no election refuses, named: its
+    stall has no home."""
+
+    def stall_moved(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed":
+            return False
+        line["origin_panel"] = reading = line["origin_panel"]["reading"]
+        del reading["advance"]
+        if line["election"] is None:
+            raise StepRefusedError(ledger, f"round {line['round']}'s close stalls on no election")
+        line["election"]["stall"] = reading.pop("stall")
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", stall_moved)
+
+
+# ---- an install's optimizer manifest is carried by its lines, never re-emitted --------------------------------------
+
+_ROW_KEY = re.compile(r"(?P<indent> +)(?P<key>[\w-]+):[^\r\n]*(?:\r?\n)?")
+
+
+class _ManifestLines:
+    """An install's optimizer manifest as its lines, each block-style key under `nodes` found by its path from its row
+    down: a row is a key under `nodes`, a key's depth its indent's. An edit rewords one key's line or adds lines under
+    it, at its indent and line ending, and moves no other byte (the comments are its operator's). An edit naming a key
+    no line holds does nothing, which `_carry_manifests`' proof then refuses."""
+
+    def __init__(self, text: str) -> None:
+        self._lines = text.splitlines(keepends=True)
+        self._eol = "\r\n" if "\r\n" in text else "\n"
+        self._at: dict[tuple[Any, ...], int] = {}
+        inside, path = False, list[tuple[int, str]]()
+        for at, line in enumerate(self._lines):
+            if line[:1] not in (" ", "#", "\r", "\n"):
+                inside, path = line.startswith("nodes:"), []
+            elif inside and (key := _ROW_KEY.fullmatch(line)) is not None:
+                depth = len(key["indent"])
+                path = [*(above for above in path if above[0] < depth), (depth, key["key"])]
+                self._at.setdefault(tuple(name for _, name in path), at)
+
+    def reworded(self, path: tuple[Any, ...], was: re.Pattern[str], now: str | Callable[[re.Match[str]], str]) -> None:
+        """The key line at *path* with its first *was* reading *now*."""
+        if (at := self._at.get(path)) is not None:
+            self._lines[at] = was.sub(now, self._lines[at], count=1)
+
+    def under(self, path: tuple[Any, ...], *made: str) -> None:
+        """*made* on lines of their own under the key line at *path*, at its indent and line ending."""
+        if (at := self._at.get(path)) is None:
+            return
+        line = self._lines[at]
+        indent = line[: len(line) - len(line.lstrip(" "))]
+        if eol := line[len(line.rstrip("\r\n")) :]:
+            self._lines[at] = line + "".join(f"{indent}{said}{eol}" for said in made)
+        else:  # the file's last line, ended by nothing: neither is the last line made
+            self._lines[at] = line + "".join(f"{self._eol}{indent}{said}" for said in made)
+
+    @property
+    def text(self) -> str:
+        return "".join(self._lines)
+
+
+def _carry_manifests(
+    tree: StepTree, carry: Callable[[dict[Any, Any], _ManifestLines], int], *, did: str, cannot: str
+) -> None:
+    """Each install's optimizer manifest that holds rows through *carry*, which edits its parsed rows to what they now
+    say and its lines to say so, and counts what it moved as *did*; a switch holds no rows. Only a moved file is
+    written, so a second walk writes nothing, and one whose edited lines do not read as exactly the edited rows
+    refuses, named, with what it *cannot* place."""
+    for path in tree.files("optimizers/*/pipeline.yaml"):
+        text = tree.read(path).decode("utf-8")
+        try:
+            held = parse_yaml(text)
+        except ValueError as unread:
+            raise StepRefusedError(path, f"not YAML: {unread}") from unread
+        rows = held.get("nodes") if isinstance(held, dict) else None
+        lines = _ManifestLines(text)
+        if not isinstance(rows, dict) or not (moved := carry(rows, lines)):
+            continue
+        try:
+            proven = parse_yaml(lines.text) == held
+        except ValueError:
+            proven = False
+        if not proven:
+            raise StepRefusedError(path, cannot)
+        tree.write(path, lines.text.encode("utf-8"))
+        tree.did[did] += moved
+
+
+def _row_config(rows: dict[Any, Any], node: str) -> dict[Any, Any]:
+    """Row *node*'s `config` mapping, edited in place; an empty one of no row's where it holds none."""
+    row = rows.get(node)
+    config = row.get("config") if isinstance(row, dict) else None
+    return config if isinstance(config, dict) else {}
+
+
+# ---- window-c: a close files the statistic its selector's bar crowns on ---------------------------------------------
+
+# The statistics a crown on which IS the advance, from the key this step enters on (`CONFIDENCE_CROWNS` then).
+_CONFIDENCE_CROWNS = frozenset({"sign_test", "e_process"})
+
+
+class _CrownedOn:
+    """One ledger's closes as its `round_winner` decisions precede them (a round's decisions flush before its close):
+    each close's election takes its round's `bar.statistic`, none where no selector's bar decided it, and each decision
+    states the parent it pooled, which none did. A close past the origin a ledger of `round_winner`s holds none for
+    refuses, named. A crown on a confidence statistic takes none either: the key the step leaves read every crown's
+    advance on its interval and filed the close's `stall` from that, so the close goes on reading as it was filed."""
+
+    def __init__(self, ledger: Path, bars: dict[int, str] | None = None) -> None:
+        self._ledger = ledger
+        self._bars: dict[int, str] = {} if bars is None else bars
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        if line["record_type"] == "decision" and line["kind"] == "round_winner":
+            self._bars[line["round"]] = line["inputs"]["bar"]["statistic"]
+            line["inputs"]["parent"] = None
+            return True
+        if line["record_type"] != "round_closed":
+            return False
+        rnd = line["round"]
+        if self._bars and rnd > 0 and rnd not in self._bars:
+            raise StepRefusedError(self._ledger, f"round {rnd}'s close follows no `round_winner` decision")
+        bar = self._bars.get(rnd)
+        line["election"]["crowned_on"] = None if bar in _CONFIDENCE_CROWNS else bar
+        return True
+
+    def forked(self, ledger: Path, /) -> _CrownedOn:
+        return _CrownedOn(ledger, dict(self._bars))
+
+
+def _closes_file_their_bar(tree: StepTree) -> None:
+    _mend_ledgers(tree, "cycle_events.jsonl", _CrownedOn)
+
+
+# ---- window-c: the race's switch names the statistic it stops on ----------------------------------------------------
+
+_EPSILON_STOP = "epsilon_stop"
+_STOPS_ON = {True: "p_best", False: "off"}
+
+
+def _stops_on(held: object) -> int:
+    """Each `_EPSILON_STOP` an overlay under *held* declares, as the `stops_on` it meant (on: ``p_best``, off:
+    ``off``), and each stamp keyed by the knob's path re-keyed, in place; how many moved."""
+    if isinstance(held, list):
+        return sum(_stops_on(item) for item in held)
+    if not isinstance(held, dict):
+        return 0
+    moved = sum(_stops_on(value) for value in held.values())
+    for key in [key for key in held if key == _EPSILON_STOP or key.endswith(f".{_EPSILON_STOP}")]:
+        value = held.pop(key)
+        named = key == _EPSILON_STOP
+        held[f"{key.removesuffix(_EPSILON_STOP)}stops_on"] = _STOPS_ON[value] if named else value
+        moved += 1
+    return moved
+
+
+def _races_name_their_statistic(tree: StepTree) -> None:
+    """A stored overlay's on/off switch of the `pobb` race (`_EPSILON_STOP`) becomes `stops_on`, wherever a declaration is filed: a campaign's
+    file, the command that asked it, and the resolution its cycle stamped."""
+    for path in tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)):
+        if _stops_on(doc := tree.json(path)):
+            tree.write_json(path, doc)
+            tree.did["campaign declaration(s) carried"] += 1
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(log)
+        if moved := sum(1 for line in lines if _stops_on(line)):
+            tree.write_lines(log, lines)
+            tree.did["command(s) carried"] += moved
+    _mend_drafts(tree, lambda draft: bool(_stops_on(draft)))
+    _mend_lines(tree, "cycle_events.jsonl", lambda _ledger, line: bool(_stops_on(line)))
+
+
+def _panels_drop_the_previous_pick(tree: StepTree) -> None:
+    """A close's origin-panel reading drops `vs_previous_pick` where it files one (a root carried from before the key held none): the pick over the one it displaced is its crowning
+    round's `crown`, already filed. Beside it, the overlays the same key wrote name their race's statistic."""
+
+    def dropped(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed":
+            return False
+        return line["origin_panel"].pop("vs_previous_pick", _ABSENT) is not _ABSENT
+
+    _mend_lines(tree, "cycle_events.jsonl", dropped)
+    _races_name_their_statistic(tree)
+
+
+# The statistic each switch meant, as a manifest spells it: YAML reads a bare `off` as a boolean.
+_STOPS_ON_SPELT = {"true": "p_best", "false": "'off'"}
+_SWITCH = re.compile(rf"{_EPSILON_STOP}: (?P<on>true|false)(?=\s|$)")
+
+
+def _potter_knobs_moved(rows: dict[Any, Any], lines: _ManifestLines) -> int:
+    """A manifest's `pobb` row names its race's statistic where it held the on/off switch, on the switch's own line,
+    and its `paired_election` row states `pool_parent` under its last knob, off: what no election pooled."""
+    race, election = _row_config(rows, "pobb"), _row_config(rows, "paired_election")
+    if switched := _EPSILON_STOP in race:
+        on = race.pop(_EPSILON_STOP)
+        race["stops_on"] = _STOPS_ON[on] if isinstance(on, bool) else on
+        lines.reworded(
+            ("pobb", "config", _EPSILON_STOP), _SWITCH, lambda said: f"stops_on: {_STOPS_ON_SPELT[said['on']]}"
+        )
+    if pools := bool(election) and "pool_parent" not in election:
+        lines.under(("paired_election", "config", next(reversed(election))), "pool_parent: false")
+        election["pool_parent"] = False
+    return switched + pools
+
+
+def _window_c(tree: StepTree) -> None:
+    """The window's moves in the order their keys were cut, none of which reached a disk alone: a close holds its
+    election (as every one filed), files its bar's statistic, then drops the panel's previous pick; an install's
+    potter manifest holds the knobs the window renamed and added."""
+    _closes_file_their_bar(tree)
+    _panels_drop_the_previous_pick(tree)
+    _carry_manifests(
+        tree,
+        _potter_knobs_moved,
+        did="optimizer manifest knob(s) renamed or added at their shipped value",
+        cannot="its `pobb` and `paired_election` rows hold no `config` block of one knob a line, so no knob can be placed",
+    )
+
+
+# ---- s3 read models: one fold checkpoint per file ------------------------------------------------------------------
+
+
+def _fold_checkpoints_are_one_per_file(tree: StepTree) -> None:
+    """The ledger snapshots (one per ledger signature) and the line checkpoints the key it leaves cached go, every file
+    under their dirs (a crashed write's temporary too), each listed, removed and counted: a cache, refolded at the first
+    read."""
+    for path in tree.files(".cache/ledger-folds/**/*", ".cache/line-folds/**/*"):
+        tree.remove(path)
+        tree.did["retired fold cache file(s) removed"] += 1
+    # Only the emptied directories are left to go.
+    for retired in (tree.home / ".cache" / "ledger-folds", tree.home / ".cache" / "line-folds"):
+        if retired.is_dir():
+            rmtree_robust(retired)
+
+
+# ---- 121f955d → 353f1422: an archive's locks are one keyed file --------------------------------------------------------
+
+
+def _archive_locks_are_one_file(tree: StepTree) -> None:
+    """Every lock file under an archive the key it leaves wrote (a `.name.lock` beside each archive file, the walks'
+    `claims.lock`) goes, listed, removed and counted as one set: the archive's keys lock in one file, made at its
+    first hold."""
+    for lock in tree.files(*(f"{home}/{MEASUREMENTS_DIR}/**/*.lock" for home in Scope.ARCHIVE_HOME.prefixes)):
+        tree.remove(lock)
+        tree.did["archive lock file(s) removed: the archive's keys lock in one file"] += 1
+
+
+# ---- 973c27ee → 302cc714: key-window-2, three arcs' moves in one step ----------------------------------------------
+
+# kind-row: a manifest row names the member it instantiates.
+
+# The row types whose name the key it leaves read as the member answering it.
+_MEMBER_ROW_TYPES = frozenset({"llm", "sampler", "eliminator", "selector", "algorithm", "controller"})
+# What the two rewrites that key registered by name were made of (`capo/members.py::MEMBERS` then): `rewrite` rows now.
+_REWRITES_BY_NAME = {
+    "capo_crossover": ("form: tag", "slots: {mother: 0, father: 1}", "changes: null"),
+    "capo_mutate": ("form: tag", "slots: {instruction: proposal}", "changes: '{was}, rephrased'"),
+}
+
+
+def _members_named(rows: dict[Any, Any], lines: _ManifestLines) -> int:
+    """Each row typed llm or a member kind gains `member` under its `type`: its name, which the key the step leaves
+    read as its member, and for the two rewrites that key registered by name, `rewrite` and the data they were made
+    of. A row that names its member stands."""
+    named = 0
+    for node, row in rows.items():
+        if not isinstance(row, dict) or row.get("type") not in _MEMBER_ROW_TYPES or "member" in row:
+            continue
+        if (made := _REWRITES_BY_NAME.get(node)) is None:
+            row["member"] = node
+            lines.under((node, "type"), f"member: {node}")
+        else:
+            row |= {"member": "rewrite", "member_data": parse_yaml("\n".join(made))}
+            lines.under((node, "type"), "member: rewrite", "member_data:", *(f"  {datum}" for datum in made))
+        named += 1
+    return named
+
+
+# accept-knobs: the acceptance gate declares its bar. What the gate ran under the key the step leaves, as shipped.
+_GATE = "minibatch_gate"
+_GATE_KNOBS = ("bar: parent", "thresholds: []")
+_INLINE_EMPTY = re.compile(r" \{\}(?=\s|$)")
+
+
+def _bar_declared(rows: dict[Any, Any], lines: _ManifestLines) -> int:
+    """The `minibatch_gate` row states the shipped `bar: parent` and no threshold, what that gate ran, in each form the
+    key the step leaves read its empty config in: an inline `config: {}` opened into a block (a comment on its line
+    kept), or no `config` key, the block then made under the row's `member`. A gate declaring its bar stands; any
+    other config is left as it reads, which the edited lines then do not."""
+    gate = rows.get(_GATE)
+    if not isinstance(gate, dict) or "bar" in _row_config(rows, _GATE):
+        return 0
+    knobs = [f"  {knob}" for knob in _GATE_KNOBS]
+    if "config" in gate:
+        lines.reworded((_GATE, "config"), _INLINE_EMPTY, "")
+        lines.under((_GATE, "config"), *knobs)
+    else:
+        lines.under((_GATE, "member"), "config:", *knobs)
+    if gate.get("config", {}) == {}:
+        gate["config"] = parse_yaml("\n".join(_GATE_KNOBS))
+    return 1
+
+
+# fork-ask: a fork's edge is its mint's.
+
+
+def _fork_edges_are_the_mints(tree: StepTree) -> None:
+    """A fork's mint holds the arm it branches from, moved off its ask; one whose ask names none refuses, and one
+    that holds it already stands."""
+
+    def carried(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "cycle_minted" or (ask := line.get("fork")) is None or "from_candidate" in line:
+            return False
+        if "from_candidate" not in ask:
+            raise StepRefusedError(ledger, "a fork's mint names no arm it branches from")
+        line["from_candidate"] = ask.pop("from_candidate")
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", carried)
+
+
+def _key_window_2(tree: StepTree) -> None:
+    """The window's moves, none of which reached a disk alone: a manifest row names its member, its acceptance gate
+    then declares its bar (under that row's `member` line), and a fork's mint holds its edge. Each reads what it
+    leaves as done, so a walk killed inside the step is walked again whole."""
+    _carry_manifests(
+        tree,
+        _members_named,
+        did="optimizer manifest row(s) named their member",
+        cannot="its rows are not each a block key under `nodes` holding a `type` line, so no `member` line can be placed",
+    )
+    _carry_manifests(
+        tree,
+        _bar_declared,
+        did="optimizer manifest gate(s) declared their shipped bar",
+        cannot="its `minibatch_gate` row holds a `config` that is no empty one, so no `bar` line can be placed",
+    )
+    _fork_edges_are_the_mints(tree)
+
+
+# ---- 302cc714 → c3870e7f: box-lines, a job's workspace is filed under its home -------------------------------------
+
+# A workspace under a home, as the key this step enters files it (`domain/job.py::HomeWorkspace` then).
+_HOME_WORKSPACE = re.compile(r"(projects|\.inner/[A-Za-z0-9_.~-]+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
+
+
+def _under_its_home(workspace: object) -> str | None:
+    """An absolute workspace's shortest tail that is a workspace under a home, POSIX; ``None`` where it has none. Read
+    off the path's own structure, on either OS's separators: the home it names may be another machine's or gone (a
+    root landed on the other OS, a restored backup, the proof's clone), so no home on this disk says where it ends."""
+    parts = PureWindowsPath(workspace).parts if isinstance(workspace, str) else ()
+    tails = ("/".join(parts[at:]) for at in reversed(range(len(parts))))
+    return next((tail for tail in tails if _HOME_WORKSPACE.fullmatch(tail)), None)
+
+
+def _jobs_ask_under_their_home(tree: StepTree) -> None:
+    """Each `asked` line of the box log files its job's workspace under the home, where the key it leaves filed the
+    home's absolute path; one that names no workspace under a home refuses, by its line, as does a line that is no
+    JSON. Every other line stands byte for byte, and a log that asks no job is not rewritten."""
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        lines = tree.read(box).decode("utf-8").split("\n")
+        for at, line in enumerate(lines):
+            try:
+                row = json.loads(line) if line.strip() else None
+            except ValueError as exc:
+                raise StepRefusedError(box, f"line {at + 1} is not JSON: {exc}") from exc
+            if not isinstance(row, dict) or row.get("event") != "asked":
+                continue
+            if (under := _under_its_home(row.get("workspace"))) is None:
+                raise StepRefusedError(
+                    box, f"line {at + 1} asks a job in {row.get('workspace')!r}, a workspace under no home"
+                )
+            row["workspace"] = under
+            lines[at] = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+            tree.did["asked line(s) re-rooted under the home"] += 1
+        if tree.did["asked line(s) re-rooted under the home"]:
+            tree.write(box, "\n".join(lines).encode("utf-8"))
+
+
+# Every move of the landing key from v0.9.1's on, in order.
+# ---- r13: a fact is filed once ---------------------------------------------------------------------------------------
+
+
+def _crowns_file_their_leaders_pairing(tree: StepTree) -> None:
+    """A close whose bar-declaring selector named a leader files the pairing it read that leader on, whatever its
+    state: the key the step leaves filed one only where it was read. The close's own `vs_reference` holds it, so it
+    is carried from there as filed; a close holding none for its leader stays null (no reading filed) and is counted.
+    The origin's seat and a ranking selector declare no bar (`crowned_on` null), and a re-election restates its own."""
+
+    def pairing_carried(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed" or (election := line["election"]) is None:
+            return False
+        decided_on_a_bar = election["crowned_on"] is not None and election["reelection"] is None
+        if not decided_on_a_bar or election["leading"] is None or election["deciding_pair"] is not None:
+            return False
+        if (pairing := election["vs_reference"].get(election["leading"])) is None:
+            tree.did["close(s) left with no deciding pair: none filed for the leader"] += 1
+            return False
+        election["deciding_pair"] = copy.deepcopy(pairing)
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", pairing_carried)
+
+
+def _bench_rows_name_their_bank(tree: StepTree) -> None:
+    """A drawn partition's bench rows name the bank they are rows of, the record's own `dataset_hash`: the key the
+    step leaves filed them under none, and two campaigns compare on the set as filed."""
+
+    def bank_named(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "bank_partition" or line["bench_rows"]["dataset_hash"] == line["dataset_hash"]:
+            return False
+        line["bench_rows"]["dataset_hash"] = line["dataset_hash"]
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", bank_named)
+
+
+def _facts_filed_once(tree: StepTree) -> None:
+    """Each line carries what it filed. An origin bench pairing (`origin_bench_paired`) is filed for no pair of
+    passes already banked: reading one takes the archive's rows under a compiled scorer, which no line holds, so
+    such a pair reads unread."""
+    _crowns_file_their_leaders_pairing(tree)
+    _bench_rows_name_their_bank(tree)
+
+
+# ---- r17: a kept refusal is its `Refusal` alone -----------------------------------------------------------------------
+
+
+def _filed_codes(tree: StepTree) -> None:
+    """Each command-log ack that keeps its refusal beside the status it was served with keeps the refusal alone, where
+    today's table gives that status back for its code; every other line stands byte for byte, so a second walk writes
+    nothing. The filed status is the one record of what a door served, so it is dropped unread nowhere: a code no
+    group holds refuses, by its line (its whole fix is one literal in that status's retired group), and a code whose
+    group is another status's today is carried and named, since no literal mends it and its kept refusal is served
+    under its code's status from here on. A box line files no status: its code reads as filed."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines = tree.read(log).decode("utf-8").split("\n")
+        flattened = 0
+        for at, line in enumerate(lines, start=1):
+            try:
+                row = json.loads(line) if line.strip() else None
+            except ValueError as exc:
+                raise StepRefusedError(log, f"line {at} is not JSON: {exc}") from exc
+            if not isinstance(row, dict) or row.get("record_type") != "command_ack":
+                continue
+            if not isinstance(kept := row.get("refusal"), dict) or "http_status" not in kept:
+                continue
+            code, filed = kept["refusal"]["code"], kept["http_status"]
+            if (today := FILED_STATUS.get(code)) is None:
+                raise StepRefusedError(
+                    log,
+                    f"line {at} keeps a refusal filed {filed} under the code `{code}`, which no group of "
+                    f"`shared/errors.py` holds: add it to `Retired{filed}`",
+                )
+            if today != filed:
+                named = f"{log.relative_to(tree.home).as_posix()}:{at} `{code}` filed {filed}, a {today} today"
+                tree.did[f"kept refusal(s) served under their code's status of today ({named})"] += 1
+            row["refusal"] = kept["refusal"]
+            lines[at - 1] = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+            flattened += 1
+        if flattened:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+            tree.did["kept refusal(s) flattened to the refusal served"] += flattened
+
+
+# ---- r23: a drift names its laid leaves ---------------------------------------------------------------------------------
+
+
+def _drift_names_laid_leaves(tree: StepTree) -> None:
+    """A resolved run files the value of each leaf the defaults laid at its mint, and a wiring's drift names the
+    leaves that moved. The key the step leaves filed a hash of the defaults whole, which holds no value: a resolved
+    run reads `default_laid` null (unknown, counted), and a drift whose bench pin moved reads its leaves unknown."""
+
+    def leaves_named(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] == "resolved_run" and "default_laid" not in line:
+            line["default_laid"] = None
+            tree.did["resolved run(s) whose laid defaults read unknown: none filed"] += 1
+            return True
+        drift = line.get("defaults_drift") if line["record_type"] == "run_wiring" else None
+        if drift is None or "bench" in drift:
+            return False
+        declared, running = drift["declared"], drift["running"]
+        line["defaults_drift"] = {
+            "bench": [] if declared["bench"] == running["bench"] else None,
+            "declared": declared["treatment"],
+            "running": running["treatment"],
+        }
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", leaves_named)
+
+
+# ---- r05: a fork's mint files its ask and what its cut read -----------------------------------------------------------
+
+_LEDGER = "cycle_events.jsonl"
+_OPERATOR_FORKS = frozenset({"operator_steered", "operator_rewind"})
+# What a start of the shape it leaves holds that no ask can be read back out of.
+_RESOLVED_START = ("origin_params", "pipeline_overlay", "optimizer_narrowing")
+
+
+class _MintedCycle:
+    """One campaign cycle as the step reads it: its ledger, its lines as they stood, and its address."""
+
+    def __init__(self, tree: StepTree, ledger: Path) -> None:
+        self.ledger = ledger
+        self.lines = tree.lines(ledger)
+        self.dir = ledger.parent.parent
+        self.cycle_id = self.dir.name
+        self.campaign_id = self.dir.parent.parent.name
+        self.hop = CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
+        self.workspace = self.dir.parents[3]
+        self.minted = next((line for line in self.lines if line["record_type"] == "cycle_minted"), None)
+        self.parent = None if self.minted is None else _parent_ledger(ledger, self.minted)
+        fork = None if self.minted is None else self.minted.get("fork")
+        self.operator = fork is not None and fork["trigger"] in _OPERATOR_FORKS
+
+    @property
+    def named(self) -> str:
+        return f"campaign {self.campaign_id}, cycle {self.cycle_id}"
+
+    def refused(self, why: str) -> StepRefusedError:
+        """Every refusal names the act that clears it: no product act removes one cycle that ran, so it is the campaign's
+        delete, a command no terminal verb spells."""
+        act = (
+            f"the `delete-campaign` command on campaign {self.campaign_id} (REST `/commands/delete-campaign`, or Delete "
+            "on its menu in the webapp) removes it; then land"
+        )
+        return StepRefusedError(self.ledger, f"{self.named}: {why}; {act}")
+
+    def spent(self) -> str:
+        """Its closed rounds and what its last stop reported spent, in the columns its rollup holds: a token no rate
+        priced is counted, never read as $0."""
+        rounds = len({line["round"] for line in self.lines if line["record_type"] == "round_closed"})
+        spends = [s for line in self.lines if line["record_type"] == "run_phase" and (s := line.get("spend"))]
+        if not spends:
+            return f"{rounds} round(s) closed, its spend unknown (no stop reported one)"
+        spent = spends[-1]["spent"]
+        return (
+            f"{rounds} round(s) closed; at its last stop ${spent['total_used_usd']:.5f} billed, "
+            f"${spent['total_rate_priced_usd']:.5f} rate-priced, {spent['unpriced_tokens']:,} token(s) unpriced"
+        )
+
+
+def _filed_fork_asks(tree: StepTree, boxes: dict[Path, list[dict[str, Any]]]) -> dict[Path, dict[str, Any]]:
+    """Each fork's `fork-cycle` payload as its account's command log filed it, by the fork's ledger: a job's LAND names
+    the fork it cut, its ASK the command."""
+    found: dict[Path, dict[str, Any]] = {}
+    logs: dict[Path, dict[str, dict[str, Any]]] = {}
+    for lines in boxes.values():
+        asked = {
+            line["job_id"]: (line["workspace"], line["command"]["command_id"])
+            for line in lines
+            if line.get("event") == "asked" and line.get("command")
+        }
+        for line in lines:
+            if line.get("event") != "landed" or line["job_id"] not in asked or not (hop := line.get("hop")):
+                continue
+            workspace, command_id = asked[line["job_id"]]
+            log = tree.home / workspace / ".workspace" / "commands.jsonl"
+            if log not in logs:
+                filed = tree.lines(log) if log.is_file() else []
+                logs[log] = {
+                    c["command_id"]: c["payload"]
+                    for c in filed
+                    if c.get("record_type") == "command" and c.get("kind") == "fork-cycle"
+                }
+            if (payload := logs[log].get(command_id)) is not None:
+                cycle_dir = tree.home / workspace / "campaigns" / hop["campaign_id"] / "cycles" / hop["cycle_id"]
+                found[cycle_dir / _RUNTIME / _LEDGER] = payload
+    return found
+
+
+def _stood_at_cut(cycles: dict[Path, _MintedCycle], fork: _MintedCycle) -> Iterator[dict[str, Any]]:
+    """The lines of *fork*'s parent's chain as they stood at its cut: each ancestor's under its child's cut."""
+
+    def under(ledger: Path | None, cut: int) -> Iterator[dict[str, Any]]:
+        if ledger is None or (cycle := cycles.get(ledger)) is None:
+            return
+        if cycle.minted is not None and cycle.parent is not None:
+            yield from under(cycle.parent, int(cycle.minted["forked_at_offset"]))
+        yield from cycle.lines[:cut]
+
+    assert fork.minted is not None
+    return under(fork.parent, int(fork.minted["forked_at_offset"]))
+
+
+def _start_as_asked(fork: _MintedCycle, payload: dict[str, Any], stood: list[dict[str, Any]]) -> dict[str, Any]:
+    """The mint's new parts (`start`, `cut`) from the fork's filed ask, laid as every read lays them (`LaidSpan`, on
+    the arm it names and the pipeline its chain declared, as they stood at its cut) and proven to rebuild the start its
+    line filed, field for field. A mismatch refuses: the line is what the fork ran."""
+    assert fork.minted is not None
+    old, named = fork.minted["start"], None
+    if payload.get("candidate_id"):
+        named = {"round": payload["round"], "arm": payload["candidate_id"]}
+    candidate, resolved = None, None
+    for line in stood:
+        kind = line["record_type"]
+        if named and kind == "arm" and (line["round"], line["arm"]) == (named["round"], named["arm"]):
+            candidate = line["state"]
+        elif kind == "resolved_run":
+            resolved = line
+    overrides = copy.deepcopy(old["config_overrides"])
+    rounds = overrides["budget"].pop("rounds", None)
+    cut = {"candidate": named, "rows": {}, "rounds": rounds}
+    # A step reads its tree alone: the chain's lines stand in for `cut_span`'s folds, typed by a span on no pipeline.
+    held = LaidSpan.model_validate(
+        {"start": payload["start"], "scoring_lock": None, "cut": cut, "candidate": candidate}
+    )
+    assert held.start is not None and held.cut is not None
+    ran_on = None if resolved is None else ResolvedRunRecord.model_validate(resolved)
+    span = LaidSpan.at_cut(held.start, held.cut, held.candidate, ran_on)
+    try:
+        typed = {n: call.model_dump(mode="json", exclude_unset=True) for n, call in span.typed.items()}
+        ran = {
+            "origin_prompts": (
+                old["origin_prompts"],
+                {n: p.model_dump(mode="json") for n, p in span.origin_prompts.items()},
+            ),
+            # The leaving code filed the candidate's documents under the clears, its typed values apart.
+            "origin_params": (
+                old["origin_params"] and json.loads(json.dumps(lay_nodes(old["origin_params"], typed))),
+                json.loads(json.dumps(span.runs)) if span.walked else None,
+            ),
+            "pipeline_overlay": (old["pipeline_overlay"], typed),
+            "config_overrides": (overrides, payload["start"]["config_overrides"]),
+            "budget.rounds": (None if payload.get("keep_rounds") else rounds, rounds),
+        }
+    except OperatorInputError as exc:
+        raise fork.refused(f"its filed ask does not lay on its chain as it stood at its cut ({exc})") from exc
+    for field, (filed, rebuilt) in ran.items():
+        if filed != rebuilt:
+            raise fork.refused(f"its filed ask does not lay to the `{field}` its mint filed, so it is no translation")
+    return {"start": payload["start"], "cut": cut}
+
+
+def _start_off_its_line(cycle: _MintedCycle) -> dict[str, Any]:
+    """The new parts of a mint whose start IS its ask: a root's origin, a rebase's or a divergence's overrides, a rewind
+    cut beside a door. One holding what only a resolved ask leaves refuses: no ask can be read back out of it."""
+    assert cycle.minted is not None
+    old, operator = cycle.minted["start"], cycle.operator
+    if old is None:
+        return {"start": None, "cut": None}
+    held = [name for name in _RESOLVED_START if old.get(name)]
+    if operator and old.get("origin_prompts"):
+        held.append("origin_prompts")
+    if held:
+        what = (
+            "an operator fork whose `fork-cycle` command no file holds" if operator else "a root's or a rebase's mint"
+        )
+        raise cycle.refused(f"{what}, yet its start holds {', '.join(held)}: no ask is invented for it")
+    overrides = copy.deepcopy(old["config_overrides"])
+    start = {
+        "snippet_versions": None,
+        "origin_prompts": old["origin_prompts"],
+        "pipeline_overlay": {},
+        "config_overrides": overrides,
+        "node_narrowing": {},
+    }
+    if not operator:
+        return {"start": start, "cut": None}
+    return {"start": start, "cut": {"candidate": None, "rows": {}, "rounds": overrides["budget"].pop("rounds", None)}}
+
+
+class _ForkMend:
+    """One ledger's mend: its mint in the new shape, and a wiped superseding fork's take off its parent: its
+    `cycle_superseded` line, and the `REBASED` ending declared with it unless a kept take follows with no `run_phase`
+    line between (that take found the parent ended, so it declared none, and the parent stays ended as it found it)."""
+
+    def __init__(
+        self, cycles: dict[Path, _MintedCycle], minted: dict[Path, dict[str, Any]], wiped: set[Path], ledger: Path
+    ) -> None:
+        self._cycles, self._minted, self._wiped, self._ledger = cycles, minted, wiped, ledger
+        self._at, self._took = 0, False
+
+    def forked(self, ledger: Path, /) -> _ForkMend:
+        return _ForkMend(self._cycles, self._minted, self._wiped, ledger)
+
+    def _wiped_take(self, line: dict[str, Any]) -> bool:
+        fork = self._ledger.parents[2] / line["successor_cycle_id"] / _RUNTIME / _LEDGER
+        return fork in self._wiped
+
+    def _kept_take_follows(self, at: int) -> bool:
+        for line in self._cycles[self._ledger].lines[at + 1 :]:
+            if line["record_type"] == "run_phase":
+                return False
+            if line["record_type"] == "cycle_superseded" and not self._wiped_take(line):
+                return True
+        return False
+
+    def mended(self, line: dict[str, Any]) -> bool | None:
+        (at, self._at), (took, self._took) = (self._at, self._at + 1), (self._took, False)
+        kind = line["record_type"]
+        if kind == "cycle_minted" and "cut" not in line:
+            line |= self._minted[self._ledger]
+            return True
+        if kind == "cycle_superseded" and self._wiped_take(line):
+            self._took = True
+            return None
+        rebased = kind == "run_phase" and line["state"].get("stop_reason") == "rebased_to_fork"
+        return None if took and rebased and not self._kept_take_follows(at) else False
+
+
+def _fork_asks_are_starts(tree: StepTree) -> None:
+    """A mint's start becomes the ask as sent, beside what its cut read (`CycleMintedRecord.cut`); `origin_source`,
+    `origin_params` and `optimizer_narrowing` leave the line. A mint whose `cut` key stands is translated already.
+
+    An operator fork's ask is its `fork-cycle` filing. Wiped, with every cycle on top of one and each L4 inner tree it
+    owns: (a) one whose ask drew `node_narrowing` (the rows it was served are in no file); (c) one whose ask cleared a
+    key and named no walked candidate (it ran without the clear, which the lay now applies). (b), an ask setting a
+    value, translates: the lay types it by the pipeline its chain's ledgers declare. A fork with no filing that holds
+    `config_overrides` alone is translated, never refused: it cannot be told from a fork whose cleared key the leaving
+    code dropped. A wiped cycle leaves a tombstone, its take mended off its parent (`_ForkMend`) and the pointer on
+    its nearest surviving ancestor. A producer that held the parent at the take filed its own stop: that stop stays."""
+    cycles = {
+        ledger: _MintedCycle(tree, ledger)
+        for ledger in tree.files(*(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}" for ws in _WORKSPACES))
+    }
+    old = {ledger: c for ledger, c in cycles.items() if c.minted is not None and "cut" not in c.minted}
+    if not old:
+        return
+    boxes = {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")}
+    asks = _filed_fork_asks(tree, boxes)
+
+    def clears(payload: dict[str, Any], *, to: bool) -> bool:
+        """Whether the ask's patch holds a null clear (*to* true) or a set value."""
+        return any((v is None) is to for keys in payload["start"]["pipeline_overlay"].values() for v in keys.values())
+
+    wiped: dict[Path, str] = {}
+
+    def read(ledger: Path) -> _MintedCycle:
+        """*ledger*'s cycle read again as it is translated, so a stray error in its lines names its own file."""
+        cycles[ledger] = cycle = _MintedCycle(tree, ledger)
+        return cycle
+
+    for ledger in old:
+        if not (cycle := read(ledger)).operator or (payload := asks.get(ledger)) is None:
+            continue
+        assert cycle.minted is not None
+        if payload["start"]["node_narrowing"]:
+            wiped[ledger] = "class (a): its ask drew node_narrowing, and the rows it was served are in no file"
+        elif clears(payload, to=True) and cycle.minted["start"]["origin_params"] is None:
+            wiped[ledger] = (
+                "class (c): its ask cleared a key and named no walked candidate, so it ran without the clear"
+            )
+
+    def on_top(ledger: Path) -> str | None:
+        """The wiped cycle *ledger*'s mint chain passes through. A chain that leaves its campaign refuses: no door
+        cuts a campaign's root from a fork (`cut_fork` mints a sibling), and wiping it would strand its campaign."""
+        parent = cycles[ledger].parent
+        while parent is not None and parent in cycles:
+            if parent in wiped:
+                if (below := cycles[parent]).campaign_id != cycles[ledger].campaign_id:
+                    raise cycles[ledger].refused(f"its campaign stands on {below.named}, which this landing wipes")
+                return below.cycle_id
+            parent = cycles[parent].parent
+        return None
+
+    wiped |= {ledger: f"on top of {below}" for ledger in cycles if ledger not in wiped and (below := on_top(ledger))}
+    minted: dict[Path, dict[str, Any]] = {}
+    for ledger in old:
+        if ledger in wiped:
+            continue
+        if not (cycle := read(ledger)).operator:
+            minted[ledger] = _start_off_its_line(cycle)
+            tree.did["root, rebase or divergence mint(s) translated"] += 1
+        elif ".inner" in cycle.workspace.relative_to(tree.home).parts:
+            raise cycle.refused("an operator fork inside an inner tree, which no door cuts")
+        elif (payload := asks.get(ledger)) is None:
+            minted[ledger] = _start_off_its_line(cycle)
+            tree.did["operator fork mint(s) translated, ask read from its line"] += 1
+        else:
+            minted[ledger] = _start_as_asked(cycle, payload, list(_stood_at_cut(cycles, cycle)))
+            tree.did["operator fork mint(s) translated, ask read from its filed command"] += 1
+            if clears(payload, to=False):
+                tree.did["of them class (b), an ask setting a value: typed by its chain's filed pipeline"] += 1
+    if wiped:
+        _wipe_cycles(tree, cycles, wiped, boxes)
+    _mend_ledgers(tree, _LEDGER, functools.partial(_ForkMend, cycles, minted, set(wiped)))
+
+
+def _wipe_cycles(
+    tree: StepTree, cycles: dict[Path, _MintedCycle], wiped: dict[Path, str], boxes: dict[Path, list[dict[str, Any]]]
+) -> None:
+    """Each wiped cycle's tombstone and one per inner campaign of each inner tree it owns (banked as
+    `campaign_store.py::delete_inner_tree` banks them), then those trees; the pointer that named one moves to its
+    nearest surviving ancestor. Each tombstone is stamped at its wiped cycle's last ledger line: a step has no clock,
+    and nothing under that cycle ran past it. Every line is read and every tombstone built before the first write, so
+    a refusal removes nothing. A job in flight on one, or on a parent its take is mended off, refuses first: a box
+    line naming no job (a landing's close, a periodic step's pass) is no job's."""
+    held = set(wiped) | {
+        parent for ledger in wiped if (parent := cycles[ledger].parent) is not None and parent in cycles
+    }
+    for box, lines in boxes.items():
+        ended = {line["job_id"] for line in lines if line.get("event") == "ended"}
+        asked = {line["job_id"]: line["workspace"] for line in lines if line.get("event") == "asked"}
+        for line in lines:
+            if not (hop := line.get("hop")) or line["job_id"] in ended or line["job_id"] not in asked:
+                continue
+            cycle_dir = (
+                tree.home / asked[line["job_id"]] / "campaigns" / hop["campaign_id"] / "cycles" / hop["cycle_id"]
+            )
+            if (ledger := cycle_dir / _RUNTIME / _LEDGER) in held:
+                raise StepRefusedError(
+                    box,
+                    f"job {line['job_id']} is in flight on {cycles[ledger].named}, which this landing wipes or "
+                    "mends: pause or stop it, then land",
+                )
+
+    def stops(ledgers: Iterable[Path]) -> Iterator[BankedStop]:
+        for cycle in (_MintedCycle(tree, ledger) for ledger in ledgers):
+            phases = (RECORDS.parse(kind, line) for line in cycle.lines if (kind := line["record_type"]) == "run_phase")
+            yield from (stop for record in phases if (stop := BankedStop.of(cycle.hop, record)))
+
+    banks: dict[Path, list[dict[str, Any]]] = {}
+    pointers: dict[Path, CycleHop | None] = {}
+    roots: list[Path] = []
+    for ledger, why in wiped.items():
+        cycle, stamp = cycles[ledger], cycles[ledger].lines[-1]["timestamp"]
+        tombstones = [TombstoneRecord.banking(Subject(cycle.campaign_id, cycle.cycle_id), stops([ledger]), stamp)]
+        tree.did[f"cycle(s) wiped: {cycle.named}: {why}; {cycle.spent()}"] += 1
+        roots.append(cycle.dir)
+        for inner in sorted((tree.home / ".inner").glob("*")):
+            owner, root = inner_tree_owner(inner), inner / cycle.workspace.name
+            if not owner or cycle.hop not in owner or root in roots or not root.is_dir():
+                continue
+            roots.append(root)
+            ledgers = tree.files(f"{root.relative_to(tree.home).as_posix()}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}")
+            for campaign_id, held_by in itertools.groupby(ledgers, key=lambda held: held.parents[3].name):
+                tombstones.append(TombstoneRecord.banking(Subject(campaign_id, inside=owner), stops(held_by), stamp))
+                tree.did["inner campaign(s) of a wiped cycle banked"] += 1
+        events = cycle.workspace / ".workspace" / "events.jsonl"
+        if events not in banks:
+            listed = tree.files("*/*/.workspace/events.jsonl", ".inner/*/*/.workspace/events.jsonl")
+            banks[events] = tree.lines(events) if events in listed else []
+        standing = {
+            TombstoneRecord.model_validate(line).subject for line in banks[events] if line["record_type"] == "tombstone"
+        }
+        filed = [t.model_dump(mode="json") for t in tombstones if t.subject not in standing]
+        banks[events] += filed
+        tree.did["tombstone(s) filed for a wiped cycle and its inner campaigns"] += len(filed)
+        pointer = cycle.workspace / ".workspace" / "active_session.json"
+        if pointer.is_file() and tree.json(pointer) == cycle.hop.model_dump(mode="json"):
+            up = cycle.parent
+            while up is not None and up in wiped:
+                up = cycles[up].parent
+            pointers[pointer] = None if up is None or up not in cycles else cycles[up].hop
+            tree.did["active pointer(s) moved to the nearest surviving ancestor"] += 1
+    for events, lines in banks.items():
+        tree.write_lines(events, lines)
+    for pointer, survivor in pointers.items():
+        if survivor is None:
+            tree.remove(pointer)
+        else:
+            tree.write(pointer, survivor.model_dump_json().encode("utf-8"))
+    for root in roots:
+        for path in tree.files(f"{root.relative_to(tree.home).as_posix()}/**"):
+            tree.remove(path)
+        rmtree_robust(root)
+        if root.parent.parent.name == ".inner":
+            tree.did["inner tree(s) of a wiped cycle wiped"] += 1
+            if not any(root.parent.iterdir()):
+                root.parent.rmdir()
+
+
+# ---- r18b: a job line names no commit; no line closes admission -------------------------------------------------------
+
+_NAMED_A_COMMIT = frozenset({"asked", "claimed", "adopted"})
+
+
+def _no_line_names_a_commit(tree: StepTree) -> None:
+    """Each `asked`, `claimed` and `adopted` line of the box log loses its `code_revision`, and each `landing_closed`
+    line goes: a deploy's lock closes admission now (`jobs/interlock.py::admission_closed`). Every other line stands
+    byte for byte, and a log holding neither is not rewritten."""
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        kept: list[str] = []
+        lines = tree.read(box).decode("utf-8").split("\n")
+        for at, line in enumerate(lines):
+            try:
+                row = json.loads(line) if line.strip() else None
+            except ValueError as exc:
+                raise StepRefusedError(box, f"line {at + 1} is not JSON: {exc}") from exc
+            if isinstance(row, dict) and row.get("event") == "landing_closed":
+                tree.did["closure line(s) dropped"] += 1
+                continue
+            if isinstance(row, dict) and row.get("event") in _NAMED_A_COMMIT and "code_revision" in row:
+                del row["code_revision"]
+                line = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+                tree.did["job line(s) no longer naming a commit"] += 1
+            kept.append(line)
+        if kept != lines:
+            tree.write(box, "\n".join(kept).encode("utf-8"))
+
+
+# ---- r01c: a listing is a read; no command files one --------------------------------------------------------------
+
+_LISTING = "list-api-tokens"
+
+
+def _raw_rows(tree: StepTree, log: Path) -> Iterator[tuple[int, str, Any]]:
+    """Each line of *log* as read, by its number, with its JSON (None where blank); a line that is not JSON refuses."""
+    for at, line in enumerate(tree.read(log).decode("utf-8").split("\n"), start=1):
+        try:
+            yield at, line, json.loads(line) if line.strip() else None
+        except ValueError as exc:
+            raise StepRefusedError(log, f"line {at} is not JSON: {exc}") from exc
+
+
+def _names_listing(value: object) -> bool:
+    if isinstance(value, dict):
+        return any(_names_listing(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_names_listing(v) for v in value)
+    return bool(value == _LISTING)
+
+
+def _listings_are_reads(tree: StepTree) -> None:
+    """The token listing is a read now, so no command line of its kind would load (`CommandRecord.kind` refuses an
+    unknown kind): each listing's ask goes with its acks. A listing acted on nothing, so nothing done is lost, and
+    the account trail loses its line. Every other line stands byte for byte, and a log holding no listing is not
+    rewritten. A kept line naming the kind anywhere else (a remedy's kind, a kept answer) refuses, as does a box
+    line naming it: the box log's digest moves with the enum, and no such line is known to exist."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows = list(_raw_rows(tree, log))
+        asked = {row["command_id"] for _, _, row in rows if isinstance(row, dict) and row.get("kind") == _LISTING}
+        kept = [one for one in rows if not (isinstance(one[2], dict) and one[2].get("command_id") in asked)]
+        for at, _, row in kept:
+            if _names_listing(row):
+                raise StepRefusedError(log, f"line {at} names {_LISTING} outside a listing's ask and acks")
+        if asked:
+            tree.write(log, "\n".join(line for _, line, _ in kept).encode("utf-8"))
+            tree.did["listing(s) no longer filed"] += len(asked)
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        for at, _, row in _raw_rows(tree, box):
+            if _names_listing(row):
+                raise StepRefusedError(box, f"line {at} names {_LISTING}, a kind no longer filed")
+
+
+def _rounds_name_their_press(tree: StepTree) -> None:
+    """A round banked on the operator's answer names the press it answers (`RoundProposedRecord.command_id`): an
+    answer banked before that is its press unknown, null, never recovered by pairing the log and the ledger by time;
+    `submitted` keeps what was known. A line already naming it stands, so a second walk counts nothing."""
+
+    def named(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_proposed" or "command_id" in line:
+            return False
+        line["command_id"] = None
+        tree.did["round(s) filed before a round named its press"] += 1
+        return True
+
+    _mend_lines(tree, _LEDGER, named)
+
+
+def _bench_read_is_one_sum(tree: StepTree) -> None:
+    """A bench read is one sum of two variants: the keys of its `status` sit beside its own, and `status` goes, on
+    each `bench_scored` line and each cycle's and draft's export. A bench with no `status` stands, so a second walk
+    counts nothing. A bench that reads and names no origin or selection refuses: the old type forbade it."""
+
+    def flat(path: Path, bench: dict[str, Any]) -> bool:
+        if "status" not in bench:
+            return False
+        status = bench.pop("status")
+        if status["state"] == "read" and (bench["origin"] is None or bench["selected"] is None):
+            raise StepRefusedError(path, "a bench that reads names no origin or no selection")
+        kept = dict(bench)
+        bench.clear()
+        bench.update({k: kept[k] for k in ("bench_size", "scorer_id", "headline")})
+        bench.update(status)
+        bench.update({k: kept[k] for k in ("origin", "selected", "vs_origin", "cost")})
+        tree.did["bench read(s) filed with a status beside their levels"] += 1
+        return True
+
+    _mend_lines(
+        tree, _LEDGER, lambda ledger, line: line["record_type"] == "bench_scored" and flat(ledger, line["bench"])
+    )
+    _mend_export_benches(tree, flat)
+
+
+# ---- 2fe054c2 → r21: a node's params are one map; a draft names its opener; a config's key is derived -----------------
+
+# The seven per-key fields a node filed before `PipelineNode.params`.
+_PARAM_FIELDS = (
+    "param_keys",
+    "param_keys_held",
+    "prompt_fields_held",
+    "param_values_narrowed",
+    "param_types",
+    "param_descriptions",
+    "param_allowed_values",
+)
+
+
+def _one_map(ledger: Path, line: dict[str, Any]) -> bool:
+    """Each declared node of a `fold_basis` line, its seven per-key fields as one `params` map over their keys, in
+    the order `_parsed` builds it (the replaced lists first)."""
+    if line["record_type"] != "fold_basis":
+        return False
+    moved = False
+    for node in line["basis"]["chain"]["declared_nodes"]:
+        if not (old := {f: node.pop(f) for f in _PARAM_FIELDS if f in node}):
+            continue
+        if "params" in node:
+            raise StepRefusedError(ledger, f"node {node['name']!r} files `params` beside {sorted(old)}")
+        opened, narrowed = set(old.get("param_keys", ())), set(old.get("param_values_narrowed", ()))
+        held = {*old.get("param_keys_held", ()), *old.get("prompt_fields_held", ())}
+        types, said, allowed = (old.get(f, {}) for f in ("param_types", "param_descriptions", "param_allowed_values"))
+        keys = dict.fromkeys([*allowed, *types, *said, *sorted(opened), *sorted(held), *sorted(narrowed)])
+        node["params"] = {
+            key: {
+                "json_type": types.get(key),
+                "description": said.get(key),
+                "allowed": allowed.get(key),
+                "open": key in opened,
+                "held": key in held,
+                "narrowed": key in narrowed,
+            }
+            for key in keys
+        }
+        moved = True
+    return moved
+
+
+def _opener_of(tree: StepTree, path: Path, draft: dict[str, Any]) -> str | None:
+    """The origin a `dataset`-basis draft was opened from, off the APPLIED `draft_opened` acks of its workspace's
+    command log naming it and each ack's command: `None` where only a dataset pick opened it."""
+    if path.relative_to(tree.home).parts[0] == ".inner":
+        raise StepRefusedError(path, "a dataset draft in an inner tree, which no command log opens")
+    log = path.parent.parent.parent / ".workspace" / "commands.jsonl"
+    lines = tree.lines(log) if log.is_file() else []
+    commands = {line["command_id"]: line for line in lines if line["record_type"] == "command"}
+    kinds = [
+        commands[ack["command_id"]]
+        for ack in lines
+        if ack["record_type"] == "command_ack"
+        and ack["status"] == "applied"
+        and (ack.get("effect") or {}).get("kind") == "draft_opened"
+        and ack["effect"]["draft_id"] == draft["draft_id"]
+    ]
+    if not kinds:
+        raise StepRefusedError(path, "no applied command opened this draft, so its opener is unknown")
+    if origins := {str(c["payload"]["origin_id"]) for c in kinds if c["kind"] == "open-origin-draft"}:
+        if len(origins) > 1:
+            raise StepRefusedError(path, f"two origins opened this draft: {sorted(origins)}")
+        return origins.pop()
+    return None
+
+
+def _keyed_as_derived(where: Path, row: dict[str, Any], key: str | None) -> bool:
+    """*row*'s stored `config_key` dropped, refused where it, or the key *where* files it under, is not its chain's."""
+    if "config_key" not in row:
+        return False
+    try:
+        derived = config_key(TypeAdapter(NodeChain).validate_python(row["node_configs"]))
+    except ValueError as unread:
+        raise StepRefusedError(where, f"its node configs do not read: {unread}") from unread
+    if {row.pop("config_key"), key} - {derived}:
+        raise StepRefusedError(where, f"a configuration filed under a key other than its chain's {derived!r}")
+    return True
+
+
+def _params_are_one_map(tree: StepTree) -> None:
+    """A node's params are one map (`PipelineNode.params`) on each `fold_basis` line; a `dataset`-basis draft names
+    the origin it was opened from, joined off its workspace's command log; an archive config's key is derived from
+    its chain, never stored. What already stands is left, so a second walk counts nothing."""
+    _mend_lines(tree, _LEDGER, _one_map)
+    for path in _drafts(tree):
+        draft = tree.json(path)
+        if draft["basis"]["kind"] != "dataset" or "opened_from_origin" in draft["basis"]:
+            continue
+        draft["basis"]["opened_from_origin"] = _opener_of(tree, path, draft)
+        tree.write_json(path, draft)
+        tree.did["dataset draft(s) naming their opener"] += 1
+    homes = Scope.ARCHIVE_HOME.prefixes
+    for config in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CONFIG)}" for home in homes)):
+        if _keyed_as_derived(config, doc := tree.json(config), ArchiveFile.CONFIG.key_of(config.name)):
+            tree.write_json(config, doc)
+            tree.did["archive config(s) keyed by their chain"] += 1
+    for index in tree.files(*(f"{home}/{archive_glob(ArchiveFile.INDEX)}" for home in homes)):
+        rows = tree.lines(index)
+        moved = [_keyed_as_derived(index, row, row["k"].partition("|")[0]) for row in rows]
+        if any(moved):
+            tree.write_lines(index, rows)
+            tree.did["archive index line(s) keyed by their chain"] += sum(moved)
+
+
+STEPS: tuple[Step, ...] = (
+    Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
+    Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
+    Step("a85d789f6dd0228e", "cbe02cbfe9ee1082", "health: the origin reads apart", _health_is_the_pipelines),
+    Step("cbe02cbfe9ee1082", "4e7597d9d6a05d96", "doors: drift reads the laid floor", _drift_reads_the_laid_floor),
+    Step("4e7597d9d6a05d96", "66f642bfb8fac717", "scoring: a deciding headline", _headlined_by_its_deciding_reading),
+    Step("66f642bfb8fac717", "3ffc8a9399d0dcab", "errors: a refused input's author typed; no file's shape"),
+    Step("3ffc8a9399d0dcab", "3ed11bad868ef68e", "records: a press files expiry", _presses_file_whether_they_expire),
+    Step("3ed11bad868ef68e", "6f74f727b02d2bdf", "refusal, potter: a grounding's row defaults unread"),
+    Step("6f74f727b02d2bdf", "12b6b2d4b94f494a", "admit: a pool-less shot strays", _shots_stray_from_an_empty_pool),
+    Step("12b6b2d4b94f494a", "fdd3e921d313c149", "election: a reading names its arm", _readings_name_their_arm),
+    Step("fdd3e921d313c149", "43727276130f424d", "llm, identity: a contract reads closed; words only"),
+    Step("43727276130f424d", "e1d941c752c8c3e3", "l4: an outer row files its scale; the archive re-cuts it"),
+    Step(
+        "e1d941c752c8c3e3",
+        "b3df459667bbb7c0",
+        "conn: a draw files two-valued keys",
+        _draws_file_two_valued_observations,
+    ),
+    Step("b3df459667bbb7c0", "298bfa9a5de5c1d2", "stop, h2h: a stop reason added; no filed shape moves"),
+    Step("298bfa9a5de5c1d2", "589e21a6a3066726", "walk, cap: a walk ceiling counts its pool", _walks_bound_their_pool),
+    Step("589e21a6a3066726", "9bf7f1d88b3c9378", "knobs: a coupling's severity typed, as every one filed"),
+    Step("9bf7f1d88b3c9378", "6af47ef7f9288c63", "landing: the key hashes schemas without their words"),
+    Step("6af47ef7f9288c63", "f61d4c9329e8295a", "money: the book's alone; a price says how read", _money_is_the_books),
+    Step("f61d4c9329e8295a", "182ecf6accd6304f", "x23 book, box, launch verbs: every v0.9.1 line still reads"),
+    Step("182ecf6accd6304f", "ad06599d5968c9e1", "x23 rows and readings: a wider unread pair, every line reads"),
+    Step("ad06599d5968c9e1", "bed2839e795911e9", "x24 money, journal, terminal: rows renamed, no file's shape"),
+    Step("bed2839e795911e9", "c88d15d3f80c0a58", "x25 limits: a cycle's holder is its claim", _limits_are_holds),
+    Step("c88d15d3f80c0a58", "547f028473e4248b", "x25 boxlog: the job files become the box log", _jobs_are_box_lines),
+    Step("547f028473e4248b", "fc303fdbbde0f00c", "x25 potter: one counter, one window; no file's shape"),
+    Step("fc303fdbbde0f00c", "1f3028dd2379af42", "x26 limits2: every limit on the book", _every_limit_on_the_book),
+    Step("1f3028dd2379af42", "4c5723430cdfc331", "x26 money3: a replay's price filed once", _replays_named_by_id),
+    Step("4c5723430cdfc331", "a70515085973ae8a", "x26 worker, fork: command on the ask", _commands_ride_the_ask),
+    Step("a70515085973ae8a", "8c7e1a0b21afb091", "landing: a proof's clone is a machine row; no file's shape"),
+    Step(
+        "8c7e1a0b21afb091",
+        "125c98666e150acb",
+        "s2a arm spend: a send names its arm; an origin's form is its scorer's",
+        _sends_name_their_arm,
+    ),
+    Step(
+        "125c98666e150acb",
+        "c7125c2e868e00bd",
+        "reply: a cell states how its reply was asked",
+        _cells_state_how_their_reply_was_asked,
+    ),
+    # A filed repair attempt states `reasoning_chars`; run data is wiped, not translated (operator, 2026-12-09).
+    Step("c7125c2e868e00bd", "7293087f3bc58f8d", "y1 rows: a repair attempt files its reasoning; run data wiped"),
+    # An origin's start reading files its hits beside its misses; run data is wiped, not translated (operator, 2026-12-09).
+    Step("7293087f3bc58f8d", "59a58937eb1432d1", "scorer presets: an origin reading counts hits; run data wiped"),
+    # An inner tree's directory is its owner's path and owner.json goes; run data is wiped (brief s1-store-walk).
+    Step(
+        "59a58937eb1432d1",
+        "16828393b8a91c38",
+        "s1 inner: a tree named by its owner path; run data wiped",
+        _inner_trees_wiped,
+    ),
+    # Run data is wiped (operator, 2026-12-09); the box log is a SURVIVOR (brief s2-holders).
+    Step(
+        "16828393b8a91c38", "9bc56f87920216fe", "s2 holders: a slot is the holder's; a hold is the claim", _s2_holders
+    ),
+    # The vote, OriginPanel.raced and RoundWinner's reference go; run data is wiped (brief wb1-election).
+    Step(
+        "9bc56f87920216fe",
+        "29d8a75284c6a81e",
+        "wb1 election: every arm reads the adopted; run data wiped",
+        _adopted_reads_named,
+    ),
+    Step("29d8a75284c6a81e", "f952d0c35a22e87a", "fx-night-b ladder: an election files the arms it read; data wiped"),
+    Step("f952d0c35a22e87a", "92fefb1c9bd8c615", "fx-night-b role: a proposer's parent read added; no file's shape"),
+    Step("92fefb1c9bd8c615", "476996b607d1cfaf", "fx-night-c: a close files no panel cells", _closes_file_no_panel),
+    Step("476996b607d1cfaf", "2e00b613b590f205", "fx-night-d: the stall is the election's", _stall_is_the_elections),
+    Step(
+        "2e00b613b590f205",
+        "121f955d139af983",
+        "s3 read models: one fold checkpoint per subject; old caches go",
+        _fold_checkpoints_are_one_per_file,
+    ),
+    Step(
+        "121f955d139af983",
+        "353f1422993a65fc",
+        "s3c locks: an archive locks in one keyed file",
+        _archive_locks_are_one_file,
+    ),
+    Step("353f1422993a65fc", "b8dc6f35352bd8bf", "money: a ledger's fold banks its priced rounds; no file's shape"),
+    Step(
+        "b8dc6f35352bd8bf",
+        "973c27ee2973b68d",
+        "window-c: a close files its bar and no previous pick; a race's switch names its statistic",
+        _window_c,
+    ),
+    Step(
+        "973c27ee2973b68d",
+        "302cc7149db54116",
+        "key-window-2: a row names its member; a gate declares its bar; a fork's edge is its mint's",
+        _key_window_2,
+    ),
+    Step(
+        "302cc7149db54116",
+        "c3870e7f5298550d",
+        "box-lines: a job's workspace is under its home",
+        _jobs_ask_under_their_home,
+    ),
+    Step(
+        "c3870e7f5298550d",
+        "d4c452904aee18dc",
+        "landing: the key hashes each shipped member's knobs (a defaulted one too) and data model; no file's shape",
+    ),
+    Step(
+        "d4c452904aee18dc",
+        "9ab505120376e654",
+        "box-lines: an inner tree's workspace is one segment, whatever named it; no file's shape",
+    ),
+    Step(
+        "9ab505120376e654", "93d406c1512eecb4", "r13: a fact is filed once, on the line that made it", _facts_filed_once
+    ),
+    Step(
+        "93d406c1512eecb4",
+        "55b5506b7a494050",
+        "r04: a job names its arm seat and what its exit could not do; no file's shape",
+    ),
+    Step("55b5506b7a494050", "ef3160c3827c2b4d", "r17: a kept refusal is its refusal alone", _filed_codes),
+    Step("ef3160c3827c2b4d", "437e5045d3700d5a", "r23: a drift names its laid leaves", _drift_names_laid_leaves),
+    Step("437e5045d3700d5a", "3a8fc9644951b8a3", "fates: a wipe keeps an account's charges, coupon and datasets"),
+    Step(
+        "3a8fc9644951b8a3",
+        "03f23c97cd1c9e0c",
+        "r05: a fork's mint files its ask and what its cut read",
+        _fork_asks_are_starts,
+    ),
+    Step(
+        "03f23c97cd1c9e0c",
+        "f07af957b0466967",
+        "landing: a job line names no commit; no line closes admission; the deploy lock is a row",
+        _no_line_names_a_commit,
+    ),
+    Step("f07af957b0466967", "a0c717d2e13faede", "charges: a claim is its own fold"),
+    Step(
+        "a0c717d2e13faede", "094c51294fe855fd", "r01c: a listing is a read; no command files one", _listings_are_reads
+    ),
+    Step("094c51294fe855fd", "145770652fd15082", "r01f: a banked round names its press", _rounds_name_their_press),
+    Step("145770652fd15082", "fa075e04952748be", "r18d: the key hashes each command's payload and answer; no shape"),
+    Step("fa075e04952748be", "2fe054c24283340f", "r22: a bench read is one sum", _bench_read_is_one_sum),
+    Step(
+        "2fe054c24283340f",
+        "dafe383017228e10",
+        "r21: a node's params are one map; a draft names its opener; a config's key is derived",
+        _params_are_one_map,
+    ),
+    Step("dafe383017228e10", "88d7a519e9b05eae", "r21 link 2: a node document at rest is a NodeCall", translate=None),
+)

@@ -1,0 +1,751 @@
+{
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        256,
+        160
+      ],
+      "id": "908e5b41-ac5a-4232-bcb9-a66605f0aa9f",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7260ee96-cb1b-42c8-9888-8931e0de3a44",
+              "name": "message",
+              "value": "You are a prompt optimization machine named potter",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        384,
+        160
+      ],
+      "id": "683d42de-717f-43d3-9734-65b6e6c3b1bb",
+      "name": "context_input"
+    },
+    {
+      "parameters": {
+        "content": "# Initialization\n\ntraining, test, context (json)\nplan\n**Prompt**: expert persona*, task intent*, problem description, instruction, thinking style, +/- {{strategy, ...}}\nreasoning\noptimized fewshot",
+        "height": 304,
+        "width": 912
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        0
+      ],
+      "id": "ebc34716-5a1e-4800-a66b-b0f45fdf2a77",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "36547e56-9db5-4dbe-bd45-de9e836429ba",
+              "name": "training",
+              "value": "excel_trainig",
+              "type": "string"
+            },
+            {
+              "id": "41445480-a547-4357-acf6-53366e7a9ad7",
+              "name": "test",
+              "value": "excel_test",
+              "type": "string"
+            },
+            {
+              "id": "9ac93035-405e-4961-897b-287840fd866e",
+              "name": "context",
+              "value": "message",
+              "type": "string"
+            },
+            {
+              "id": "d893f324-d357-4182-9ac5-2bc1a44fc195",
+              "name": "counter",
+              "value": 0,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1072,
+        160
+      ],
+      "id": "3e47bdad-998b-41b2-8392-7bf705956986",
+      "name": "full_input"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "36547e56-9db5-4dbe-bd45-de9e836429ba",
+              "name": "persona",
+              "value": "A biology professor",
+              "type": "string"
+            },
+            {
+              "id": "41445480-a547-4357-acf6-53366e7a9ad7",
+              "name": "task_intent",
+              "value": "Solving a domain specific problem.",
+              "type": "string"
+            },
+            {
+              "id": "9ac93035-405e-4961-897b-287840fd866e",
+              "name": "problem_description",
+              "value": "FOund out in analysis:",
+              "type": "string"
+            },
+            {
+              "id": "1ead2cd8-3e60-42e4-9aaf-baffbb146c13",
+              "name": "instruction",
+              "value": "found out in analysis",
+              "type": "string"
+            },
+            {
+              "id": "9b4af823-a4c9-48ff-b740-327ac2c68486",
+              "name": "thinking style",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "f7ec5d1a-40fb-49ec-82a3-9000b6135dc3",
+              "name": "plan",
+              "value": "run this until valuebelow 0.5",
+              "type": "string"
+            },
+            {
+              "id": "ae99088a-825d-47c3-9c2a-9e0c72af5f99",
+              "name": "counter",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        64,
+        416
+      ],
+      "id": "26ca9326-afdd-4b7a-93ea-5bb3791cecc3",
+      "name": "main_data"
+    },
+    {
+      "parameters": {
+        "content": "# Grow/Filter",
+        "height": 208,
+        "width": 224
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        352
+      ],
+      "id": "b8317f62-9711-4694-b127-9d5e5f0254d8",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "36547e56-9db5-4dbe-bd45-de9e836429ba",
+              "name": "persona",
+              "value": "A biology professor",
+              "type": "string"
+            },
+            {
+              "id": "41445480-a547-4357-acf6-53366e7a9ad7",
+              "name": "task_intent",
+              "value": "Solving a domain specific problem.",
+              "type": "string"
+            },
+            {
+              "id": "9ac93035-405e-4961-897b-287840fd866e",
+              "name": "problem_description",
+              "value": "FOund out in analysis:",
+              "type": "string"
+            },
+            {
+              "id": "1ead2cd8-3e60-42e4-9aaf-baffbb146c13",
+              "name": "instruction",
+              "value": "found out in analysis",
+              "type": "string"
+            },
+            {
+              "id": "9b4af823-a4c9-48ff-b740-327ac2c68486",
+              "name": "thinking style",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "f7ec5d1a-40fb-49ec-82a3-9000b6135dc3",
+              "name": "plan",
+              "value": "run this until valuebelow 0.5",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        464,
+        416
+      ],
+      "id": "0250b362-4373-47b7-b8c9-1a09ad9c2971",
+      "name": "main_data_plus"
+    },
+    {
+      "parameters": {
+        "content": "# Analysis + Evaluation",
+        "height": 208
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        624,
+        352
+      ],
+      "id": "39020986-f6a2-4b9a-bc00-f03f2d994669",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('report').item.json.next_action }}",
+                    "rightValue": "generate",
+                    "operator": {
+                      "type": "array",
+                      "operation": "contains",
+                      "rightType": "any"
+                    },
+                    "id": "b2c79b02-e292-4f37-b75c-49679004e24c"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3dd919d9-61f0-48a1-ba6f-cd07a16a0a2c",
+                    "leftValue": "={{ $('report').item.json.next_action }}",
+                    "rightValue": "modify plan",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "91cf37d5-38ca-4e7d-ba61-2dde301d4a25",
+                    "leftValue": "={{ $('report').item.json.next_action }}",
+                    "rightValue": "refine context",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        112,
+        672
+      ],
+      "id": "bb4b4e52-1257-46a6-9e8a-d1b693c0c55f",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3735af1f-7cd9-408a-abea-9fc7082b030b",
+              "name": "scores",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "291d4707-200b-4624-bb21-8cf5152667fe",
+              "name": "next_action",
+              "value": "[\"generate\", \"todo\"]",
+              "type": "array"
+            },
+            {
+              "id": "aa940c25-ec3d-49b5-aa85-eeebcfdf12e9",
+              "name": "",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1008,
+        416
+      ],
+      "id": "8871ae23-88c9-4715-946f-0bc51d6e6c47",
+      "name": "report"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d26b1e9a-61cc-44de-b937-94eb6d017d94",
+              "name": "",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        688,
+        688
+      ],
+      "id": "f3b5aa17-7f5f-4e9b-9d36-742766b481c0",
+      "name": "updated_plan"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        384,
+        720
+      ],
+      "id": "afbefce5-98ac-448d-b656-b396ce73823d",
+      "name": "updated_context"
+    },
+    {
+      "parameters": {
+        "content": "# Modify plan",
+        "height": 256,
+        "width": 272
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        592,
+        608
+      ],
+      "id": "67d09b86-1938-4b6e-9e79-96db2c37c8e7",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# Refine context\n\nincl. critiques and applied metrices",
+        "height": 256,
+        "width": 304
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        256,
+        608
+      ],
+      "id": "ab9dd667-46bd-4279-9e69-e8ec21921c90",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0c5a96e2-e407-48be-97ca-eef22c8a16b6",
+              "leftValue": "={{ $json.counter }}",
+              "rightValue": 2,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1216,
+        416
+      ],
+      "id": "3c8c39f3-0534-4172-a0cb-e5c7ab93a249",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1504,
+        400
+      ],
+      "id": "faf953d6-af15-4b36-b4d2-e74f62d02978",
+      "name": "output"
+    },
+    {
+      "parameters": {
+        "jsCode": "let previousData;\n\ntry {\n  // Try to get the previous output from this node\n  previousData = $('count_plus_one').last().json;\n} catch (error) {\n  // If it doesn't exist yet (first run), use full_input\n  previousData = $('full_input').item.json;\n}\n\nreturn [{ \n  json: { \n    ...previousData, \n    counter: (previousData.counter || 0) + 1 \n  } \n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        416
+      ],
+      "id": "8c983081-0b6a-440a-9167-381c1acf4595",
+      "name": "count_plus_one"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=From the context given, reflect and come to an answer. Your task is to restructure the given context into elements destined for a prompt optimization process.\n\n\n[context]  {{ $json.context }}\n\n\n[example]",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1072,
+        160
+      ],
+      "id": "dc44b311-5a9e-45b9-a0fb-be5b971b8ec3",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n\t\"type\": \"object\",\n\t\"properties\": {\n\t\t\"task_description\": {\n\t\t\t\"type\": \"string\",\n            \"description\": \"Description of the task\"\n\t\t},\n        \"base_instruction\": {\n\t\t\t\"type\": \"string\",\n            \"description\": \"Let's think step by step.\"\n\t\t},\n        \"answer_format\": {\n\t\t\t\"type\": \"string\",\n            \"description\": \"At the end, wrap only your final option between <ANS> and </ANS> tags.\"\n\t\t}\n\t}\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1232,
+        272
+      ],
+      "id": "d88b049b-7498-41ef-bce3-394163c354f7",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "model": "meta-llama/llama-4-maverick-17b-128e-instruct",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1056,
+        272
+      ],
+      "id": "6af24d3e-a106-41b2-9755-dd1da48ace6f",
+      "name": "Groq Chat Model"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "1vcr07PWuWg7w-NfRSvjQOjnNeQj6IAn6",
+          "mode": "list",
+          "cachedResultName": "TermNorm_Eval_251110.jsonl",
+          "cachedResultUrl": "https://drive.google.com/file/d/1vcr07PWuWg7w-NfRSvjQOjnNeQj6IAn6/view?usp=drivesdk"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        528,
+        160
+      ],
+      "id": "088c98e3-13ae-4f44-859c-e0359bc7bfa7",
+      "name": "Download file"
+    },
+    {
+      "parameters": {
+        "jsCode": "const binaryData = $input.item.binary.data;\nconst text = Buffer.from(binaryData.data, 'base64').toString('utf-8');\n\n// Split by finding complete JSON objects\nconst objects = [];\nlet braceCount = 0;\nlet currentObject = '';\nlet inString = false;\nlet escapeNext = false;\n\nfor (let i = 0; i < text.length; i++) {\n  const char = text[i];\n  \n  if (escapeNext) {\n    currentObject += char;\n    escapeNext = false;\n    continue;\n  }\n  \n  if (char === '\\\\') {\n    escapeNext = true;\n    currentObject += char;\n    continue;\n  }\n  \n  if (char === '\"') {\n    inString = !inString;\n  }\n  \n  currentObject += char;\n  \n  if (!inString) {\n    if (char === '{') braceCount++;\n    if (char === '}') braceCount--;\n    \n    if (braceCount === 0 && currentObject.trim()) {\n      objects.push(JSON.parse(currentObject.trim()));\n      currentObject = '';\n    }\n  }\n}\n\nreturn objects.map(obj => ({ json: obj }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        160
+      ],
+      "id": "cb0f25a9-b12c-41a0-9936-2780a170f027",
+      "name": "Code in JavaScript1"
+    }
+  ],
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "context_input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "context_input": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "main_data": {
+      "main": [
+        [
+          {
+            "node": "main_data_plus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "main_data_plus": {
+      "main": [
+        [
+          {
+            "node": "report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "main_data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "updated_plan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "updated_context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "report": {
+      "main": [
+        [
+          {
+            "node": "count_plus_one",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "updated_plan": {
+      "main": [
+        [
+          {
+            "node": "updated_context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "updated_context": {
+      "main": [
+        [
+          {
+            "node": "main_data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "count_plus_one": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "main_data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "full_input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "09a80676641fdc883fcaa67648f06322bebbd00adb281b1cf481107091bcc026"
+  }
+}

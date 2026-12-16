@@ -1,0 +1,31 @@
+pipeline:
+  description: >-
+    The instrument at the family's 600+ row geometry on TREC coarse question classification
+    (`trec-coarse-8b`, 1,083 rows): twelve search seats and one held out, each seat's origin and
+    four rounds reading five disjoint 120-row draws past its 100 bench rows.
+
+campaign:
+  optimization:
+    # A contrast reads every arm on every search seat: no seat is left out of a round's draw and no
+    # arm is cut before it has met all twelve.
+    elimination_n_min: 12
+    nodes:
+      adaptive_queue:
+        config:
+          sp_budget_round: 12
+
+panel:
+  tasks:
+    - {kind: seat, id: trec-coarse-8b/seed-1, inner_dataset: trec-coarse-8b, run_seed: 1}
+    - {kind: seat, id: trec-coarse-8b/seed-2, inner_dataset: trec-coarse-8b, run_seed: 2}
+    - {kind: seat, id: trec-coarse-8b/seed-3, inner_dataset: trec-coarse-8b, run_seed: 3}
+    - {kind: seat, id: trec-coarse-8b/seed-4, inner_dataset: trec-coarse-8b, run_seed: 4}
+    - {kind: seat, id: trec-coarse-8b/seed-5, inner_dataset: trec-coarse-8b, run_seed: 5}
+    - {kind: seat, id: trec-coarse-8b/seed-6, inner_dataset: trec-coarse-8b, run_seed: 6}
+    - {kind: seat, id: trec-coarse-8b/seed-7, inner_dataset: trec-coarse-8b, run_seed: 7}
+    - {kind: seat, id: trec-coarse-8b/seed-8, inner_dataset: trec-coarse-8b, run_seed: 8}
+    - {kind: seat, id: trec-coarse-8b/seed-9, inner_dataset: trec-coarse-8b, run_seed: 9}
+    - {kind: seat, id: trec-coarse-8b/seed-10, inner_dataset: trec-coarse-8b, run_seed: 10}
+    - {kind: seat, id: trec-coarse-8b/seed-11, inner_dataset: trec-coarse-8b, run_seed: 11}
+    - {kind: seat, id: trec-coarse-8b/seed-12, inner_dataset: trec-coarse-8b, run_seed: 12}
+    - {kind: seat, id: trec-coarse-8b/seed-13, held_out: true, inner_dataset: trec-coarse-8b, run_seed: 13}

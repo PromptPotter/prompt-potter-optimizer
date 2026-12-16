@@ -1,0 +1,10 @@
+card:
+  title: JustLogic — deductive reasoning
+  summary: Given logical premises and a claim, answer TRUE, FALSE or Uncertain.
+
+source:
+  strata: [2, 3, 4]
+
+campaign:
+  optimization:
+    budget: {usd: 0.15}

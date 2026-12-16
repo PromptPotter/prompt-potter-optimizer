@@ -1,0 +1,45 @@
+.run-header{border-bottom:0.5px solid var(--color-border);padding:var(--space-10) var(--space-18) var(--space-8)}
+/* `stretch`, not `flex-start`: otherwise every `%` max-width below resolves against nothing. */
+.run-header-inner{display:flex;flex-direction:column;align-items:stretch;gap:var(--space-4);width:100%}
+.run-title{display:flex;align-items:baseline;gap:var(--space-8);min-width:0}
+.run-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-3xl);font-weight:700;letter-spacing:-0.015em;color:var(--color-text-primary)}
+.run-actions{flex:0 0 auto;margin-left:auto;display:inline-flex;align-items:center}
+.run-id{flex:0 0 auto;display:inline-flex;align-items:center;gap:var(--space-4);white-space:nowrap;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-secondary)}
+.run-setup{min-width:0;font-size:var(--text-xs);color:var(--color-text-secondary)}
+.run-models{display:inline-flex;align-items:baseline;gap:var(--space-6);min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-mono);color:var(--color-text-secondary)}
+.run-model{display:inline-flex;align-items:baseline;gap:2px}
+.run-setup .said{margin-inline-start:var(--space-8)}
+.run-setup-toggle{display:none;flex:0 0 auto;padding:0 var(--space-4);border:0;background:none;font:inherit;color:var(--color-accent);cursor:pointer}
+/* The header's own rule closes it: the figure row draws none here, and wraps at the column's width. */
+.run-header .figure-row{margin-top:var(--space-6);padding-block:0;border-block:0;display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-12)}
+.run-header .figure-value{white-space:nowrap}
+/* No line under any figure: its Term leads with it. */
+.run-header .figure-sub{display:none}
+.figure-btn{padding:2px var(--space-8);font-size:var(--text-xs)}
+.run-back{display:none}
+/* A figure's label is its view's door. */
+.figure-door{all:unset;display:inline-flex;align-items:center;padding:2px var(--space-4);border-radius:2px;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+.figure-door:hover:not(.is-lit){color:var(--color-text-primary)}
+.figure-door.is-lit{color:var(--color-accent)}
+
+/* A wide screen's sidebar names the bare workspace. */
+@media not all and (max-width:880px){.run-header.is-bare{display:none}}
+
+/* The phone's masthead: its title row leads with the way back. */
+@media (max-width:880px){
+  .run-header{padding:var(--safe-top) var(--space-8) var(--space-6)}
+  /* The dataset and model ids are read whole: the row wraps before either is cut. */
+  .run-title{align-items:center;flex-wrap:wrap;row-gap:0}
+  .run-name,.run-models{flex:0 1 auto;max-width:100%}
+  .run-models{font-size:var(--text-xs)}
+  .run-back{display:inline-flex;align-items:center;gap:2px;padding:var(--space-8)}
+  .run-name{font-size:var(--text-md);font-weight:500}
+  .run-setup-lines{flex:1 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+  .run-setup.is-whole .run-setup-lines{display:block}
+  .run-setup-toggle{display:inline-flex}
+  /* A phone reads the figures as ONE line, each label then value, scrolled sideways whole: no served
+     length or count moves what sits under the glance (an overlay anchored there flips over it). */
+  .run-header .figure-row{flex-wrap:nowrap;overflow-x:auto}
+  .run-header .figure{flex:0 0 auto;flex-direction:row;align-items:center;gap:var(--space-4)}
+  .run-header .figure-value{font-size:var(--text-md)}
+}

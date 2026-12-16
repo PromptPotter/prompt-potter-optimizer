@@ -1,0 +1,88 @@
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from promptpotter.domain.arms import degradation_reading
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.results_health import classify_result, is_deprecated
+from promptpotter.domain.scoring import GradedCell
+from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
+
+
+def terminal_ranking(pipeline_data: Mapping[str, Any], schema: PipelineSchema | None) -> list[Any]:
+    """Decided by key PRESENCE: an empty terminal list is NO_RESULT, never an earlier node's pool."""
+    if not schema:
+        return []
+    for node in reversed(schema.nodes):
+        if node.emits_ranking and (ranking := node.ranking_in(pipeline_data)) is not None:
+            return ranking
+    return []
+
+
+class DegradationCheck:
+    name = "degradation"
+
+    def __init__(self, threshold: float = 0.4, min_samples: int = 3, *, fatal_fastpath: bool = True) -> None:
+        self.threshold = threshold
+        self.min_samples = min_samples
+        self.fatal_fastpath = fatal_fastpath
+
+    def check(self, results: Sequence[GradedCell]) -> StopSignal | None:
+        n = len(results)
+        # Deprecated samples only: an advisory transient must not eliminate a candidate.
+        degraded = sum(1 for r in results if is_deprecated(r.facts))
+        if self.fatal_fastpath and results:
+            classification = classify_result(results[-1].facts)
+            fatal = classification.dominant_fatal
+            if fatal is not None:
+                return BrokenSignal(
+                    self.name,
+                    "broken",
+                    degradation_reading(
+                        source=self.name,
+                        degraded_count=degraded,
+                        total_scored=n,
+                        warning_types=dict.fromkeys(classification.fatal_codes, 1),
+                        dominant_warning=fatal,
+                        fatal=True,
+                    ),
+                )
+
+        if n < self.min_samples or degraded / n < self.threshold:
+            return None
+
+        wtypes: Counter[str] = Counter()
+        for r in results:
+            wtypes.update(classify_result(r.facts).all_codes)
+        dominant = max(wtypes, key=wtypes.get) if wtypes else "unknown"  # type: ignore[arg-type]
+        return BrokenSignal(
+            self.name,
+            "broken",
+            degradation_reading(
+                source=self.name,
+                degraded_count=degraded,
+                total_scored=n,
+                warning_types=wtypes,
+                dominant_warning=dominant,
+            ),
+        )
+
+    def earliest_stop(
+        self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, GradedCell | None]]
+    ) -> int | None:
+        """The RATE alone — the fatal fast-path fires on one row's content."""
+        degraded = sum(1 for r in results if is_deprecated(r.facts))
+        for m, (_, row) in enumerate(upcoming, start=len(results) + 1):
+            degraded += row is None or is_deprecated(row.facts)
+            if m >= self.min_samples and degraded / m >= self.threshold:
+                return m
+        return None
+
+
+def build_degradation_checks(config: CampaignConfig) -> list[StopRule]:
+    opt = config.optimization
+    if opt.degradation_threshold <= 0:
+        return []
+    return [DegradationCheck(threshold=opt.degradation_threshold, fatal_fastpath=opt.degradation_fatal_fastpath)]

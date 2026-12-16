@@ -1,0 +1,72 @@
+# NeMo Gym's `reasoning_gym` environment as a Harbor panel, graded by its own resources server
+# (`assets/panels/nemo-gym/README.md`); licence, availability and departures are README.md's.
+source:
+  recipe: harbor_tasks
+  template: [nemo-gym/native]
+  environment: docker
+  # The panel's question is the row's; the prompt the agent reads is its Responses message list;
+  # the gold reaches only `{row}` and the oracle's `solution/`, never the panel.
+  fields:
+    question: question
+    prompt: responses_create_params.input
+    gold: answer
+  # `environments/reasoning_gym/manifest.yaml@8b431d9a`: its `resources_server` and the domain
+  # NeMo Gym's config requires of one.
+  values:
+    server: reasoning_gym
+    domain: knowledge
+    gym_rev: 8b431d9a17dfeeadbebcf93839df1c0865b05fb4
+    # The server keeps upstream's unreviewed default, `reverify_mode` UNKNOWN, which `gym eval reverify`
+    # refuses unforced; its verify is stateless (`checkpoint_mode = "stateless"`). README.md states it.
+    reverify_force: "true"
+pipeline:
+  version: v0.1
+  backend_name: Harbor
+  connector: harbor
+  available_models:
+  - qwen/qwen3.7-flash:nitro
+  description: >-
+    NeMo Gym reasoning_gym: procedurally generated reasoning tasks (104 families), one Harbor
+    episode per row, scored by the family's own reasoning_gym checker through `gym eval reverify`.
+  nodes:
+    agent:
+      type: agent
+      runtime: backend
+      description: >-
+        One Harbor episode. The rendered prompt becomes `SKILL.md` in the container (or, under
+        `config.skill_delivery: system_prompt`, heads the agent's own prompt); the task and its
+        answer path arrive from the task's own instruction.
+      config:
+        provider: openrouter
+        # Not a Nemotron model: Nemotron 3 trained on selected rows of this dataset.
+        model: qwen/qwen3.7-flash:nitro
+        temperature: 0.0
+        max_turns: 4
+        max_tokens: 4096
+        enable_summarize: false
+        skill_delivery: agent_skill
+      prompt_info:
+        family: harbor_agent_skill
+        template_variables: []
+        fields: [persona, task_intent, problem_description, instruction, thinking_style, answer_format]
+        rewrite_field: instruction
+        description: The Agent Skill, as SKILL.md in the trial container or in the agent's prompt
+      optimizer:
+        param_keys:
+        - persona
+        - task_intent
+        - problem_description
+        - instruction
+        - thinking_style
+        - answer_format
+        - temperature
+        observation_name: agent
+        observation_mappings:
+        # The server's reward, in [0, 1] (`manifest.yaml::reward.range`): the score itself.
+        - pipeline_key: env_reward
+          output_field: env_reward
+          is_llm: true
+        - pipeline_key: skill_opened
+          output_field: skill_opened
+campaign:
+  scoring: max(0.0, min(1.0, env_reward))

@@ -1,0 +1,47 @@
+# Onboarding a dataset that has never run
+
+No campaign, no loader, or a cold machine. A registered benchmark skips all of it: `new <name>`.
+
+## The flow — upload → context → origin → select · modify · start
+
+One check-in, one origin, no hand-written loader. Web: `#/new` → upload → a durable draft at `#/d/<draft id>`
+→ one `checkin` turn proposes column map, prompt fields and `task_context` → a checklist gate (no LLM)
+blocks mint until query + ground_truth + framing are CONFIRMED and every active LLM node owns a model → C0
+→ the picker → mint. The CLI rides the same seam:
+
+```bash
+python -m promptpotter new <file.csv> --set raw_task_description='what the prompt does'
+```
+
+Omit `--set` to let the resolver propose the framing and ask; `--set` takes `EditDraftPatch`'s own
+dotted paths: `--set config.optimization.optimizer=capo` and
+`--set config.optimization.nodes.<node>.config.<knob>=V` are the picker's answers. A run stopping short
+of a complete origin keeps its check-in: `new --draft <draft_id> --set …` edits, resolves and starts it
+(an `open-dataset-draft` / `open-origin-draft` one too); Discard is `discard-draft <draft_id>`.
+
+## Fast path — Claude-simulated check-in
+
+When the operator says the data is ready **and it loads cleanly**, author the origin yourself:
+
+1. **Test the load first**: raw file → `POST /commands/ingest-upload` (a form); a registered dataset →
+   `POST /commands/open-dataset-draft`; a prior origin → `POST /commands/open-origin-draft`.
+   **If the load fails, do NOT simulate.**
+2. **Author the origin** via `POST /commands/edit-draft-campaign`: prompt fields, `task_context`, the
+   column map, a plain `task_description`. The closed-label answer space stays code-owned.
+3. **Gate, then start**: `origin_readiness` complete, then `POST /commands/start-checkin` with `{draft_id}`.
+
+## Cold machine
+
+- **Missing `.env`.** Ask for `GROQ_API_KEY`; add OpenAI/Anthropic/OpenRouter only if named. `.env.example` is the template.
+- **Backend unreachable.** TermNorm is the canonical test backend: `git clone
+  https://github.com/runfish5/TermNorm-excel` beside this repo, record it as `termnorm_checkout` in
+  `CLAUDE.local.md` (`promptpotter/connectors/CLAUDE.md` § TermNorm is not a third party), start
+  `start-server-py-LLMs.bat` (the autonomy mode says who), wait for `/status` 200.
+- **No loader.** A tenant dataset is ingested, never given a loader. A new fetched benchmark (rare): a
+  field mapping in its `source:` on the `columns` recipe, never code, and a dataset folder drafted from
+  `justlogic/d234`, per `docs/operations/datasets.md` § Adding a dataset.
+
+## First-run smoke
+
+If `{name}` has never produced a measurement, one round (it mints, so the autonomy mode decides):
+`python -m promptpotter new {name} --max-rounds 1 --set config.optimization.nodes.l1_generate.config.n_variants=3 --set config.optimization.nodes.adaptive_queue.config.sp_budget_round=5 --set config.optimization.nodes.escalation.config.l1_patience=1`.

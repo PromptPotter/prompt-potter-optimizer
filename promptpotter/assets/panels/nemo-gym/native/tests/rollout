@@ -1,0 +1,31 @@
+"""`write`: the row and the answer artifact as one Gym rollout, joined on its two indices.
+`read`: the reverified reward, as Harbor's `reward.json`."""
+
+import json
+import sys
+from pathlib import Path
+
+NG = Path("/tmp/ng")
+KEYS = {{"_ng_task_index": 0, "_ng_rollout_index": 0, "agent_ref": {{"name": "promptpotter"}}}}
+
+if sys.argv[1] == "write":
+    answer = Path("/logs/artifacts/answer.txt")
+    text = answer.read_text(encoding="utf-8").strip() if answer.is_file() else ""
+    # Its length alone: the agent's text in this log would read as the verifier's own words.
+    print(f"answer: {{len(text)}} chars")
+    content = [{{"type": "output_text", "text": text, "annotations": []}}]
+    message = {{"id": "msg_promptpotter", "type": "message", "role": "assistant", "status": "completed", "content": content}}
+    response = {{
+        "id": "resp_promptpotter", "created_at": 0.0, "model": "promptpotter", "object": "response",
+        "output": [message], "parallel_tool_calls": True, "tool_choice": "auto", "tools": [],
+    }}
+    row = json.loads(Path("/tests/row.json").read_text(encoding="utf-8"))
+    NG.mkdir(parents=True, exist_ok=True)
+    (NG / "rollouts_materialized_inputs.jsonl").write_text(json.dumps(row | KEYS) + "\n", encoding="utf-8")
+    (NG / "rollouts.jsonl").write_text(json.dumps(KEYS | {{"response": response}}) + "\n", encoding="utf-8")
+else:
+    # A forced reverify writes `unsafe_reverified.jsonl`: read the one file it wrote.
+    (out,) = NG.glob("*reverified.jsonl")
+    graded = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    print(f"reward ({{out.name}}): {{graded['reward']}}")
+    Path("/logs/verifier/reward.json").write_text(json.dumps({{"reward": graded["reward"]}}), encoding="utf-8")

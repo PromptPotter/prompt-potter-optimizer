@@ -1,0 +1,323 @@
+from collections.abc import Mapping, Sequence
+from functools import reduce
+from typing import Any, Literal, Self
+
+from pydantic import ConfigDict, Field, model_validator
+
+from promptpotter.domain.arm_reading import (
+    ArmElection,
+    ArmReading,
+    DisplayMetric,
+    ScoreboardRankKey,
+    ScoreboardRow,
+    scoreboard_rank_key,
+)
+from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_eligible
+from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.crowning_bar import CrowningStatistic
+from promptpotter.domain.optimizer_state import OptimizerState
+from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
+from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk
+from promptpotter.domain.round_ending import (
+    NotSeparatedStall,
+    Reelection,
+    RoundAdvance,
+    RoundEnding,
+    StallEffect,
+    round_advance,
+)
+from promptpotter.domain.round_health import DegradationHealth, OriginReading
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
+from promptpotter.shared.hashing import stable_hash
+from promptpotter.shared.measurement_context import RoleScope
+
+
+def round_document_digest(rr: Round) -> str:
+    """The WHOLE round, never a chosen subset: under-firing goes stale in silence."""
+    rows = rr.held_rows
+    outcome = filed_dump(rr, exclude={"at_offset", "sheets"})
+    return stable_hash([outcome, rows.addresses()])
+
+
+class OptimizerFact(FrozenModel):
+    """One labelled reading an optimizer reports about a round, worded by its own runtime."""
+
+    key: str
+    label: str
+    text: str
+    value: float | None
+    # A `stat` reads on one line; a `note` is prose the optimizer carries into its next round.
+    kind: Literal["stat", "note"]
+
+
+def round_walks[C: tuple[Any, ...]](arms: Mapping[ArmKey, Sequence[C]]) -> list[IndividualWalk[C]]:
+    """The WALK's role, never the answer's `role` stamp: that names who FILED it, and a replay reads
+    it. An arm's cells are its individual's: a refused arm walked none, so its slot key holds none."""
+    return [IndividualWalk(key, SCOPE_ROLES[RoleScope.DECISION], cells) for key, cells in arms.items()]
+
+
+class Election(FrozenModel):
+    """What a round's selector decided over its arms: its `leading` arm and how the round ended."""
+
+    leading: ArmKey | None = Field(description="The one arm this round is read off, as its selector named it, or null.")
+    ending: RoundEnding = Field(description="How the round ended on `leading`, its selector or a reelection.")
+    adopted: RoundArm | None = Field(description="The adopted the round read its arms against, on its cells.")
+    # The arms the election read. None says the proposer made no testable variant, not a stall.
+    electable: list[ArmKey]
+    # Each arm (`b`) over the individual it was judged against (`a`): the round carries its pairings.
+    vs_reference: dict[ArmKey, PairedReading] = Field(default_factory=dict)
+    # `Selector.elects_on`: the column of `RoundView.candidates` the round was WON on.
+    elects_on: DisplayMetric
+    deciding_pair: PairedReading | None = Field(
+        default=None, description="The reading the round was decided on; null where none."
+    )
+    # Set exactly where the round ended ``reelected``.
+    reelection: Reelection | None = None
+    crowned_on: CrowningStatistic | None = Field(
+        description="The statistic its selector's bar crowns on (`CrowningBar.statistic`); null where it declares no bar."
+    )
+    stall: StallEffect = Field(description="What `advance` did to the stall clock, under `not_separated_stall`.")
+
+    @classmethod
+    def closed(cls, *, not_separated: NotSeparatedStall | None, **fields: Any) -> Election:
+        """The election on *fields*, its `stall` its advance's: *not_separated* is the switch a crown
+        its draw did not separate reads (`OptimizationConfig.not_separated_stall`), and no other."""
+        unstalled = cls.model_construct(**fields)
+        return cls(**fields, stall=unstalled.advance.stall(not_separated))
+
+    @model_validator(mode="after")
+    def _ends_on_an_arm(self) -> Self:
+        held = self.ending is RoundEnding.HELD
+        if not held and self.leading is None:
+            raise ValueError(f"a round {self.ending.value} on its leader, and it names none")
+        if held and self.adopted is None:
+            raise ValueError("a held round ends on the adopted, and it names none")
+        if (self.ending is RoundEnding.REELECTED) != (self.reelection is not None):
+            raise ValueError("a re-election is its round's ending, and only it states one")
+        return self
+
+    @property
+    def crown(self) -> PairedReading:
+        """The leading arm over the adopted, on the round's draw: unasked where the election names none."""
+        pair = None if self.leading is None else self.vs_reference.get(self.leading)
+        return UnreadPair(state=ReadingState.NOT_ASKED) if pair is None else pair
+
+    @property
+    def advance(self) -> RoundAdvance:
+        """Whether the round advanced the line: its ending, on its `crown`."""
+        return round_advance(self.ending, self.crown, self.crowned_on)
+
+    @property
+    def selected(self) -> ArmKey | None:
+        """THE pick: round 0 selects the origin it adopted, a re-election the arm it named."""
+        picks = (RoundEnding.ADOPTED, RoundEnding.CROWNED, RoundEnding.REELECTED)
+        return self.leading if self.ending in picks else None
+
+    @property
+    def rungs(self) -> dict[ArmKey, ReadPair]:
+        """The ladder's rungs: each arm the election read, by its pairing on two cells or more; no other."""
+        return {key: pair for key in self.electable if isinstance(pair := self.vs_reference.get(key), ReadPair)}
+
+    @property
+    def selector_ending(self) -> RoundEnding:
+        """How the round's selector ended it, whatever a layer restated after."""
+        return self.ending if self.reelection is None else self.reelection.displaced
+
+    @property
+    def ended_on(self) -> ArmKey:
+        """WHOSE numbers the round's headline carries: a held round's are the adopted's, re-read on its draw."""
+        if self.ending is not RoundEnding.HELD:
+            assert self.leading is not None
+            return self.leading
+        assert self.adopted is not None
+        return self.adopted.arm
+
+
+class RoundRows(FrozenModel):
+    """What a round holds beyond its statement: its graded rows, by arm, then by measured individual."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    # By arm: a reference re-read on the round's cells is an arm, so a held round's head is here.
+    cells: dict[ArmKey, CellSheet] = Field(default_factory=dict)
+
+    def addresses(self) -> dict[ArmKey, list[WalkedCell]]:
+        """Its arms' rows as archive addresses, in walk order."""
+        return {k: v.addresses() for k, v in self.cells.items()}
+
+
+class Round(FrozenModel):
+    """THE round, stated once: its close (`RoundClosedRecord`) is it on the ledger with its rows'
+    addresses, and its file is it with its rows."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    round: int
+    # Its proposed arms in slot order, then each reference the round re-read: one key, one state.
+    arms: dict[ArmKey, ArmState] = Field(default_factory=dict)
+    # Each arm's fold of the cells the round files for it; none for an arm refused before a cell.
+    folds: dict[ArmKey, ScoreSummary]
+    # Of each arm's cells, those its lines drew as its race's catch-up (`StandingArm.caught`).
+    caught: dict[ArmKey, list[str]]
+    election: Election
+    # Not `improved`, the selector's point estimate. Its reading is `pending` until the line's pass lands.
+    origin_panel: OverlapReading
+    # Graded against the rounds before it, so it is stamped, never re-derived from this one.
+    health: DegradationHealth
+    # How the origin reads as a start, on its permanent read alone (`results_health.py::compute_round_health`).
+    start: OriginReading | None
+    # Built once, at the round's close (`Cycle.close_state`); `None` from its election until then.
+    optimizer_state: OptimizerState | None = None
+    optimizer_facts: list[OptimizerFact] = Field(default_factory=list)
+    # The rule its controller banked off it, acted on as the next round opens: a re-entry re-acts.
+    controller_rule: str | None = None
+    # Offset of the close it stands on. ``None`` where no ledger was bound: 0 is a real offset.
+    at_offset: int | None = None
+    # ``None`` on its statement, which files addresses: `closed_rounds` reads its rows back.
+    sheets: RoundRows | None = None
+
+    @property
+    def held_rows(self) -> RoundRows:
+        if self.sheets is None:
+            raise ValueError(
+                f"round {self.round} is read off its statement, which files addresses: its rows "
+                "are read back through `closed_rounds`"
+            )
+        return self.sheets
+
+    @property
+    def closed_state(self) -> OptimizerState:
+        if self.optimizer_state is None:
+            raise ValueError(
+                f"round {self.round} holds no optimizer state: it has not closed, or it is a "
+                "member's view, whose parts open through `NodeContext.recall`"
+            )
+        return self.optimizer_state
+
+    @property
+    def head(self) -> Concluded:
+        """The arm the round ENDED on: the headline is its numbers."""
+        arm = self.arms[self.election.ended_on]
+        assert isinstance(arm, Concluded), "a round ends on an arm it concluded"
+        return arm
+
+    @property
+    def fold(self) -> ScoreSummary | None:
+        """The headline: the fold of the arm the round ENDED on, never a field of its own."""
+        return self.folds.get(self.election.ended_on)
+
+    @property
+    def improved(self) -> bool:
+        """A promotion: the round's selector crowned an arm; an adopted origin and a layer's
+        re-election promote nothing."""
+        return self.election.selector_ending is RoundEnding.CROWNED
+
+    @property
+    def proposed(self) -> dict[ArmKey, ArmState]:
+        """The arms the round PROPOSED, in slot order: never a reference it re-read, nor one it read
+        as the adopted (round 0's origin, so round 0 proposed none)."""
+        adopted = self.election.adopted
+        reference = None if adopted is None or adopted.round != self.round else adopted.arm
+        return {key: arm for key, arm in self.arms.items() if arm.role.is_proposal and key != reference}
+
+    @property
+    def candidates_scored(self) -> int:
+        return sum(1 for arm in self.proposed.values() if is_leader_eligible(arm))
+
+    @property
+    def origin(self) -> Concluded:
+        assert self.round == 0, "round 0 ends on the origin"
+        return self.head
+
+    def vs_reference(self, key: ArmKey) -> PairedReading | None:
+        return self.election.vs_reference.get(key)
+
+    @staticmethod
+    def read_arm(
+        rnd: int, key: ArmKey, arm: ArmState, *, fold: ScoreSummary | None, caught: int, election: Election | None
+    ) -> ArmReading:
+        """THE `ArmReading` of one arm of round *rnd*, closed or in flight: *election* is its
+        round's, ``None`` until held."""
+        e = election
+        return ArmReading.of(
+            arm_name(key, arm, rnd),
+            arm,
+            fold=fold,
+            caught=caught,
+            election=ArmElection.of(
+                key,
+                held=e is not None,
+                selected=None if e is None else e.selected,
+                leading=None if e is None else e.leading,
+                electable=None if e is None else len(e.electable),
+            ),
+            vs_reference=None if e is None else e.vs_reference.get(key),
+        )
+
+    def arm_readings(self) -> list[ArmReading]:
+        line = line_by_individual(self.origin_panel)
+        return [
+            self.read_arm(
+                self.round,
+                key,
+                arm,
+                fold=self.folds.get(key),
+                caught=len(self.caught.get(key, ())),
+                election=self.election,
+            ).on_line(line)
+            for key, arm in self.arms.items()
+        ]
+
+    def ranked(self) -> list[ScoreboardRow]:
+        """THE rank: the leading arm first, then composite, then fitness."""
+        leading = self.election.leading
+
+        def rank(reading: ArmReading) -> ScoreboardRankKey:
+            own = reading.own
+            return scoreboard_rank_key(
+                None if own is None or own.composite is None else own.composite.value,
+                None if own is None or own.fitness is None else own.fitness.value,
+                is_leading=reading.arm.key == leading,
+                # A winner that stopped by winning is never partial.
+                is_partial=reading.samples.short and reading.end != "locked_in",
+            )
+
+        ranked = sorted(self.arm_readings(), key=rank, reverse=True)
+        return [ScoreboardRow(rank=i, reading=r) for i, r in enumerate(ranked, start=1)]
+
+    @property
+    def results(self) -> CellSheet:
+        """The rows of the arm the round ENDED on: the headline's own."""
+        return self.rows(self.election.ended_on)
+
+    def rows(self, key: ArmKey) -> CellSheet:
+        return self.held_rows.cells.get(key, NO_CELLS)
+
+    def reference_rows(self, key: ArmKey) -> CellSheet:
+        """The rows of the arm *key* was judged against, re-read on this round's cells."""
+        pair = self.vs_reference(key)
+        against = None if pair is None else pair.a
+        return NO_CELLS if against is None else self.rows(ArmKey(against.address.individual_id))
+
+    @property
+    def headline(self) -> ArmReading | None:
+        """The arm the round ENDED on (`election.ended_on`), read."""
+        return next((r for r in self.arm_readings() if r.arm.key == self.election.ended_on), None)
+
+    def sheet_of(self, individual_id: str) -> CellSheet:
+        return InRunCells([self]).sheet(individual_id)
+
+
+class InRunCells:
+    """Each round's graded rows as it holds them, a restated round in its number's place: every
+    in-run walk is a decision walk (`round_walks`), so no scope narrows them."""
+
+    def __init__(self, rounds: Sequence[Round]) -> None:
+        self._rounds = {rr.round: rr for rr in rounds}
+
+    def sheet(self, individual_id: str) -> CellSheet:
+        key = ArmKey(individual_id)
+        sheets = [rows for rr in self._rounds.values() if (rows := rr.held_rows.cells.get(key))]
+        return reduce(CellSheet.merged, sheets).standing() if sheets else NO_CELLS

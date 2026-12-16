@@ -1,0 +1,128 @@
+from collections.abc import Sequence
+from typing import Any
+
+from promptpotter.application.scoring.paired import origin_floor
+from promptpotter.application.scoring.row_diagnostics import extract_sample_diagnostics
+from promptpotter.domain.arms import ArmState, Concluded
+from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.origin_panel import OverlapReading
+from promptpotter.domain.paired_reading import ArmKey, UnreadState
+from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.results_health import UNKNOWN_STEP, compute_round_health
+from promptpotter.domain.round import Election, Round, RoundRows
+from promptpotter.domain.round_diagnostics import NearMiss, RoundDiagnostics, SampleDiag
+from promptpotter.domain.scoring import GradedCell, graded_answer
+from promptpotter.shared.answer_text import tail
+
+_RANK_BUCKET_KEYS: tuple[str, ...] = ("1", "2-5", "6-10", "11-20", "not_found")
+_TOP_K_LEVELS: tuple[int, ...] = (1, 3, 5, 10)
+
+
+def ended_on(
+    election: Election,
+    *,
+    round: int,
+    arms: dict[ArmKey, ArmState],
+    folds: dict[ArmKey, ScoreSummary],
+    caught: dict[ArmKey, list[str]],
+    rows: RoundRows,
+    priors: Sequence[Round],
+    panel: UnreadState,
+    permanent: bool,
+) -> Round:
+    """A round ending on *election* (its health and panel read off that arm, *permanent* its plan's
+    `ReferenceRead`), stated once for its selector's close and a layer re-electing it
+    (`node_context.py::BenchLineage.reelected`)."""
+    head = arms[election.ended_on]
+    assert isinstance(head, Concluded), "a round ends on an arm it concluded"
+    sheet = rows.cells[election.ended_on]
+    health, start = compute_round_health(
+        sheet=sheet,
+        prior_healths=[r.health for r in priors if r.round < round],
+        not_attempted=max(0, head.expected_samples - len(sheet)) if election.selected is not None else 0,
+        permanent=permanent,
+        constant_floor=origin_floor(sheet) if permanent else None,
+    )
+    return Round(
+        round=round,
+        arms=arms,
+        folds=folds,
+        caught=caught,
+        sheets=rows,
+        election=election,
+        health=health,
+        start=start,
+        origin_panel=OverlapReading.unpaired(panel),
+    )
+
+
+# Potter's prompt renders it at its own render, off the rows of the arm a round ended on.
+def compute_round_diagnostics(round_result: Round, pipeline_schema: PipelineSchema | None) -> RoundDiagnostics:
+    results = round_result.results.cells
+    rank_buckets, top_k, near_misses, n_valid = _rank_analysis(results)
+    errored = sum(1 for r in results if r.facts.errored)
+    warned = sum(1 for r in results if r.facts.pipeline.diagnostics.warnings)
+    return RoundDiagnostics(
+        rank_buckets=rank_buckets,
+        top_k_accuracy=top_k,
+        near_misses=near_misses,
+        n_valid=n_valid,
+        error_rate=errored / len(results) if results else None,
+        warning_rate=warned / len(results) if results else None,
+        samples=_sample_diagnostics(results, pipeline_schema),
+    )
+
+
+def _rank_analysis(results: Sequence[GradedCell]) -> tuple[dict[str, int], dict[int, float], list[NearMiss], int]:
+    answered = [r for r in results if not r.facts.errored]
+    n_valid = len(answered)
+    # A formula reading no ranking leaves absence, never `not_found` and a 0.0 top-k.
+    ranked = [r for r in answered if r.grade.n_candidates is not None]
+    if not ranked:
+        return {}, {}, [], n_valid
+    ranks = [r.grade.ground_truth_rank for r in ranked]
+    buckets: dict[str, int] = dict.fromkeys(_RANK_BUCKET_KEYS, 0)
+    near_misses: list[NearMiss] = []
+    for r, rank in zip(ranked, ranks, strict=True):
+        if rank == 1:
+            buckets["1"] += 1
+        elif rank is not None and rank <= 10:
+            buckets["2-5" if rank <= 5 else "6-10"] += 1
+            near_misses.append(
+                NearMiss(
+                    query=r.facts.query[:80],
+                    ground_truth=r.facts.ground_truth[:60],
+                    rank=rank,
+                    predicted=tail(graded_answer(r.facts, r.grade) or "?", 60),
+                )
+            )
+        elif rank is not None and rank <= 20:
+            buckets["11-20"] += 1
+        else:
+            buckets["not_found"] += 1
+    top_k = {k: sum(1 for rank in ranks if rank is not None and rank <= k) / len(ranks) for k in _TOP_K_LEVELS}
+    return buckets, top_k, near_misses, n_valid
+
+
+def _sample_diagnostics(results: Sequence[GradedCell], pipeline_schema: PipelineSchema | None) -> list[SampleDiag]:
+    out: list[SampleDiag] = []
+    for r in results:
+        facts, fitness = r.facts, r.grade.fitness
+        if facts.errored or fitness is None:
+            continue
+        sd: dict[str, Any] = {} if pipeline_schema is None else extract_sample_diagnostics(facts, pipeline_schema)
+        out.append(
+            SampleDiag(
+                query=facts.query[:80],
+                ground_truth=facts.ground_truth[:60],
+                predicted=tail(graded_answer(facts, r.grade) or "?", 60),
+                rank=r.grade.ground_truth_rank,
+                terminal_node=facts.pipeline.terminal_node or UNKNOWN_STEP,
+                gt_in_source=sd.get("gt_in_source"),
+                gt_in_ranked=sd.get("gt_in_ranked"),
+                warnings=[f"{w.step or 'unknown'}:{w.code or 'unknown'}" for w in facts.pipeline.diagnostics.warnings],
+                # CORRECTNESS, never the composite: `panels.py::_r_diagnostics` thresholds it with `is_hit`.
+                fitness=float(fitness),
+            )
+        )
+    return out

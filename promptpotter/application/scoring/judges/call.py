@@ -1,0 +1,109 @@
+import time
+import uuid
+from collections.abc import Callable, Mapping
+
+from promptpotter.domain.judges import JudgeStage, JudgeVerdict
+from promptpotter.domain.scoring import NO_RESULT, MeasuredCell
+from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
+from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
+from promptpotter.infrastructure.llm.reuse_cache import hash_call
+from promptpotter.infrastructure.llm.send_failure import FailedSendError
+from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
+from promptpotter.infrastructure.llm.spend_book import CallLabel
+from promptpotter.infrastructure.llm.telemetry import current_round
+from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client
+from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.shared.errors import CellSendRefusedError, SendRefusedError, UngeneratedRequestError
+
+
+async def ask(stage: JudgeStage, prompt: str, *, judge: str) -> tuple[str, str]:
+    """``(reply, error)``, exactly one non-empty: a provider's failure is the error half, any other raises.
+
+    The REPLY is cached, never the verdict — keyed by ``hash_call`` over the rendered prompt and model / provider /
+    temperature / max_tokens, so a changed ``_parse`` or ``to_score`` re-derives. The cache replays, meters and keeps it
+    (`LLMReuseCache.answer`): the bound account's `judge_reuse`, whose keys the judge sends on.
+    """
+    started = time.monotonic()
+    cache = account_stores(f"judge {judge}").judge_reuse
+
+    async def send() -> LLMResponse:
+        # The catch covers the provider's reply alone: the cache's own replay, meter and keep raise.
+        try:
+            return await _sample(stage, prompt, judge=judge, started=started)
+        except SendRefusedError as exc:
+            # `spent` is empty: `measure_sample` bills the backend spend before any judge runs.
+            raise CellSendRefusedError(str(exc), category=exc.category, spent={}) from exc
+        except (FailedSendError, UngeneratedRequestError, ValueError) as exc:
+            raise _ProviderFailedError(exc) from exc
+
+    try:
+        response = (
+            await cache.answer(
+                hash_call(_request(stage, prompt), provider=stage.provider),
+                send,
+                node=f"{judge}:{stage.role}",
+                kind="judge",
+                provider=stage.provider,
+                model=stage.model,
+            )
+        ).response
+    except _ProviderFailedError as failed:
+        exc = failed.cause
+        return "", f"{type(exc).__name__}: {exc}"
+
+    return response.content or "", ""
+
+
+class _ProviderFailedError(Exception):
+    """The provider's reply failed: the one failure `ask` turns into an absent grade."""
+
+    def __init__(self, cause: Exception) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+
+
+def absent(judge: str, reason: str) -> JudgeVerdict:
+    return JudgeVerdict(name=judge, score=None, error=reason)
+
+
+def judge_answer(result: MeasuredCell) -> str | None:
+    predicted = result.predicted.strip()
+    return None if not predicted or predicted == NO_RESULT else predicted
+
+
+def judge_question(result: MeasuredCell) -> str:
+    return result.pipeline.question or result.query
+
+
+async def graded(
+    stage: JudgeStage, prompt: str, *, judge: str, parse: Callable[[str], str | None], to_score: Mapping[str, float]
+) -> JudgeVerdict:
+    reply, error = await ask(stage, prompt, judge=judge)
+    if error:
+        return absent(judge, error)
+    label = parse(reply)
+    if label is None:
+        return absent(judge, f"grader returned no verdict in {sorted(to_score)}: {reply[:120]!r}")
+    return JudgeVerdict(name=judge, score=to_score[label], label=label, explanation=f"graded {label} by {stage.model}")
+
+
+def _request(stage: JudgeStage, prompt: str) -> ChatRequest:
+    return ChatRequest(
+        messages=[{"role": "user", "content": prompt}],
+        model=stage.model,
+        temperature=stage.temperature,
+        max_tokens=stage.max_tokens,
+    )
+
+
+async def _sample(stage: JudgeStage, prompt: str, *, judge: str, started: float) -> LLMResponse:
+    client = keyed_client(stage.provider)
+    label = f"{judge}:{stage.role}"
+    async with heartbeat(
+        CallBeat(uuid.uuid4().hex, label),
+        round_num=current_round(),
+        start_monotonic=started,
+        detail_fn=lambda: client.silence_detail(stage.model, role="grader"),
+    ):
+        with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
+            return await client.chat(_request(stage, prompt), label=CallLabel(label, "judge"))

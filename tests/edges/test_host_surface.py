@@ -1,0 +1,65 @@
+"""A caller is refused at the dispatcher's gate whatever its door, when it lacks the rung or the door its kind
+is filed at (`promptpotter/application/commands/dispatcher.py::CommandDispatcher.open`)."""
+
+import asyncio
+import dataclasses
+
+import pytest
+from factories import fact_root, workspace
+from pydantic import SecretStr
+
+from edges.security_world import _command, _HostTenant, _tree, _uploader, _who
+from promptpotter.application.account import blocked_emails
+from promptpotter.application.caller import Caller
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.embedded_run import host_dispatcher
+from promptpotter.application.host_surface import CallTool, HostSession
+from promptpotter.domain.command_events import WORKSPACE_SUBJECT
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import (
+    BlockEmailPayload,
+    CancelPayload,
+    DeleteAccountPayload,
+    MintCampaignPayload,
+    SetApiKeyPayload,
+)
+from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.errors import BadRequestError, NotFoundError, PayloadInvalidError
+from promptpotter.shared.identity import CAMPAIGN_RUN_CAP
+
+
+async def test_a_caller_without_the_rung_is_refused_at_the_dispatchers_gate_whatever_the_door(
+    host_tenant: _HostTenant,
+) -> None:
+    # A host session serves the stdio door and the HTTP one alike; nothing of its upload is kept.
+    _, caller, _, _, keyed, upload = host_tenant
+    stores = caller.stores
+    unranked = dataclasses.replace(stores.identity, capabilities=frozenset())
+    session = HostSession(Caller.holding(dataclasses.replace(stores, identity=unranked)))
+    before = await asyncio.to_thread(_tree, stores)
+    with pytest.raises(NotFoundError):
+        await session.answer(CallTool("ingest-upload", keyed(upload)))
+    assert await asyncio.to_thread(_tree, stores) == before, "a refused upload was kept"
+    # A cancel needs the rung of the kind it cancels: a delegate holding another is refused, never told it exists.
+    owner = workspace(_who("owner-1"))
+    minted = _command(MintCampaignPayload(dataset_name="d"), "2026-01-01T00:00:00Z", WORKSPACE_SUBJECT)
+    owner.commands.append(minted)
+
+    def delegate(held: str) -> Stores:
+        acting = {"principal": "delegate-1", "delegated_by": "owner-1"}
+        return workspace(dataclasses.replace(_who("owner-1"), claims=acting, capabilities=frozenset({held})))
+
+    cancel = CommandCall(CancelPayload(command_id=minted.command_id), door=Door.API)
+    host, ada = workspace(), _uploader("ada")
+    held_from_hosts = SetApiKeyPayload(provider="openrouter", secret=SecretStr("sk-host-aaaa"))
+    for row, sender, call, refused, code in (
+        ("a host's kind its press keeps from hosts", await host_dispatcher(host), CommandCall(held_from_hosts, door=Door.HOST), BadRequestError, None),
+        ("the host's administration at the API", CommandDispatcher(host), CommandCall(BlockEmailPayload(email="eve@x.com"), door=Door.API), PayloadInvalidError, "administered_by_host"),
+        ("an account deleting another at the API", CommandDispatcher(ada), CommandCall(DeleteAccountPayload(user_id="bo"), door=Door.API), PayloadInvalidError, "administered_by_host"),
+        ("a delegate's cancel past its rung", CommandDispatcher(delegate(CAMPAIGN_RUN_CAP)), cancel, NotFoundError, None),
+    ):  # fmt: skip
+        with pytest.raises(refused) as raised:
+            await sender.dispatch(call)
+        assert code in (None, raised.value.code), f"{row}: refused as {raised.value.code}"
+    assert not host.api_keys.load() and not blocked_emails(fact_root()), "a refused act landed"
+    await CommandDispatcher(delegate(minted.kind.capability)).dispatch(cancel)

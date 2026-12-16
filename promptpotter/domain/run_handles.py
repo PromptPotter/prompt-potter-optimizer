@@ -1,0 +1,70 @@
+"""The handles the run scope (`infrastructure/run_scope.py::RunScope`) lends a call deep in a backend
+that holds no session, each typed by what tells it apart, so the scope imports none of the modules
+reading it back. A handle's own module narrows it at its one reader (`run_scope.py::held`)."""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from promptpotter.domain.paired_reading import MeasuredPass
+from promptpotter.domain.records.money import CallPrice, ReplayPart, RootFiling
+from promptpotter.domain.spend import TokenUsageKind
+from promptpotter.shared.identity import TenantId
+
+
+class LedgerHandle(Protocol):  # `ledger.py::CycleEventLog`
+    @property
+    def path(self) -> Path: ...
+
+
+class AccountHandle(Protocol):  # `stores.py::Stores`: the keys, coupon and rate share sent on
+    @property
+    def tenant_id(self) -> TenantId: ...
+
+
+class SpendHandle(Protocol):  # `spend_book.py::SpendBook`
+    def root_filing(self) -> RootFiling | None: ...
+
+    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice) -> None: ...
+
+
+class PauseHandle(Protocol):  # `run_phase_control.py::RunControl`
+    def pause_requested(self) -> bool: ...
+
+    @property
+    def rung_by(self) -> tuple[Path, ...]: ...
+
+
+class FlightHandle(Protocol):  # `run_phase_control.py::FlightGauge`
+    def touch(self) -> None: ...
+
+
+class SendBudgetHandle(Protocol):  # `send_pacing.py::SendBudget`
+    attempts: int
+
+
+class MemoryHandle(Protocol):  # `archive_queries.py::MemoryScope`
+    @property
+    def walks(self) -> object: ...
+
+
+@dataclass(frozen=True)
+class LaunchClock:
+    """A launch's one instant, taken where its scope opens: ISO for the launch's record, monotonic for
+    the wall-clock axis its book meters."""
+
+    started_at: str
+    monotonic: float
+
+
+@dataclass(frozen=True)
+class Spawner:
+    """An L4 inner cell's spawner (`tasks.py::enter_inner_cell`): its book, the kind it files the
+    cell's sends as, the ROOT's round and the outer pass whose cell it is, the ledger it files them
+    on. Its seat's job holds on it (`money_admit.py::job_hold`); the cell's run's book nests in it."""
+
+    book: SpendHandle
+    kind: TokenUsageKind
+    root_round: int | None
+    root_pass: MeasuredPass | None
+    ledger: Path

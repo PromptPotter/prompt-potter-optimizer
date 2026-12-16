@@ -1,0 +1,7 @@
+/* A dotted rule, NOT `cursor:help` — the OS glyph reads as an error state. */
+@layer ui {
+.hint {
+  text-decoration: underline dotted var(--color-border);
+  text-underline-offset: 3px;
+}
+}

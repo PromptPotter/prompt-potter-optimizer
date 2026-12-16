@@ -1,0 +1,110 @@
+:root{
+  color-scheme:dark;
+  /* Tertiary is the ground, primary a raised surface, secondary a well cut into either. */
+  --color-background-primary:#1f1f1f; --color-background-secondary:#141414; --color-background-tertiary:#181818;
+  --color-background-hover:#2a2a2a;
+  --color-background-tint-active:#2a1f10;
+  --color-background-tint-icon:#3a2a10;
+  /* Both clear 4.5:1 on every background above, hover included. */
+  --color-text-primary:#ede9e1; --color-text-secondary:#b5afa5;
+  --color-text-on-accent:#0d0d0d;
+  --color-border:#333333;
+  --color-accent:#f59e0b; --color-accent-strong:#ea580c;
+  --color-accent-rgb:245,158,11;
+  --color-accent-glow:rgba(var(--color-accent-rgb),0.30);
+  --color-selection:#dc2626;
+  --color-ci:#b5afa5;
+  --color-cache:#a78bfa;
+  --color-overlap:#2dd4bf;
+  /* Resolved by `components/candidates/series.ts` off the served `display_metric`; a fourth alpha is lost on ~6px bars. */
+  --series-elected:var(--color-accent);
+  --series-reading:rgba(var(--color-accent-rgb),0.45);
+  --series-counterfactual:rgba(var(--color-accent-rgb),0.70);
+  /* Categorical inks in the theme's own register (BRAND.md: molten on dark, no rainbow, green is gain only); neighbours alternate lightness. */
+  --chart-series-1:#f59e0b; --chart-series-2:#ea580c;
+  --chart-series-3:#ede9e1; --chart-series-4:#b45309;
+  --chart-series-5:#fcd34d; --chart-series-6:#9a3412;
+  --chart-series-7:#b5afa5; --chart-series-8:#fb923c;
+  --box-min:26rem;
+  --box-gap:var(--space-14);
+  /* A box's own scroller is a wide screen's: on a phone the pane is the one scroller. */
+  --box-scroll-max:none;
+  --chart-h:clamp(140px,22dvh,220px);
+  --reading-measure:980px;
+
+  /* @media cannot read custom properties: these name the only allowed breakpoints, repeated as literals. */
+  --bp-sm:640px;
+  --bp-md:880px;
+
+  --touch-target-min:44px;
+
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+
+  /* Text inputs do NOT read this scale: below 16px, iOS zooms the page on their focus. */
+  --input-text-floor:16px;
+  --text-xs:11px;
+  --text-sm:12px;
+  --text-base:13px;
+  --text-md:14px;
+  --text-lg:15px;
+  --text-xl:16px;
+  --text-2xl:18px;
+  --text-3xl:clamp(18px,calc(16.5px + 0.4vw),22px);
+  --text-4xl:clamp(22px,calc(20.5px + 0.4vw),26px);
+
+  /* Named by DESKTOP value (exact at >=1400px); steps from 10 up are fluid. */
+  --space-4:4px;
+  --space-6:6px;
+  --space-8:8px;
+  --space-10:clamp(8px,calc(7.27px + 0.195vw),10px);
+  --space-12:clamp(9px,calc(7.9px + 0.293vw),12px);
+  --space-14:clamp(10px,calc(8.54px + 0.39vw),14px);
+  --space-16:clamp(11px,calc(9.17px + 0.488vw),16px);
+  --space-18:clamp(12px,calc(9.8px + 0.585vw),18px);
+  --space-24:clamp(14px,calc(10.34px + 0.976vw),24px);
+  --space-40:clamp(18px,calc(9.95px + 2.146vw),40px);
+  --space-72:clamp(24px,calc(6.44px + 4.683vw),72px);
+
+  /* `vh` first as the fallback; `dvh` follows iOS Safari's address-bar resize without layout shift. */
+  --vh-full:100vh;
+  --vh-full:100dvh;
+  --color-background-tint:rgba(255,255,255,0.04);
+  --color-background-tint-strong:rgba(255,255,255,0.12);
+  /* The -bg / -border fills derive here and re-resolve per theme: :root and [data-theme] are both <html>. */
+  --status-tint:0.12; --status-edge:0.35;
+  --color-success:#10b981; --color-success-rgb:16,185,129;
+  /* A run in flight: a lighter green than the gain green, never colour alone (its glyph and pulse). */
+  --color-live:#6ee7b7; --color-live-rgb:110,231,183; --color-live-text:var(--color-live);
+  --color-danger:#C53030;  --color-danger-rgb:197,48,48;
+  --color-warn:#f59e0b;    --color-warn-rgb:245,158,11;
+  --color-new:#3b82f6;     --color-new-rgb:59,130,246;
+  /* Browser-blue: the dark accent is orange, and an orange link reads as a button. */
+  --color-link:#3b82f6; --color-link-hover:#60a5fa;
+  --color-success-bg:rgba(var(--color-success-rgb),var(--status-tint));
+  --color-success-border:rgba(var(--color-success-rgb),var(--status-edge));
+  --color-danger-bg:rgba(var(--color-danger-rgb),var(--status-tint));
+  --color-danger-border:rgba(var(--color-danger-rgb),var(--status-edge));
+  --color-warn-bg:rgba(var(--color-warn-rgb),var(--status-tint));
+  --color-warn-border:rgba(var(--color-warn-rgb),var(--status-edge));
+  --color-new-bg:rgba(var(--color-new-rgb),var(--status-tint));
+  --color-new-border:rgba(var(--color-new-rgb),var(--status-edge));
+  --border-radius-sm:4px; --border-radius-md:6px; --border-radius-lg:10px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --font-mono:"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
+  --scrollbar-thumb:rgba(121,121,121,.4);
+  --scrollbar-thumb-hover:rgba(100,100,100,.7);
+  --scrollbar-thumb-active:rgba(191,191,191,.4);
+}
+@media not all and (max-width:880px){:root{--box-scroll-max:60dvh}}
+
+*{scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb) transparent}
+*::-webkit-scrollbar{width:16px;height:16px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);border-radius:0}
+*::-webkit-scrollbar-thumb:hover{background:var(--scrollbar-thumb-hover)}
+*::-webkit-scrollbar-thumb:active{background:var(--scrollbar-thumb-active)}
+*::-webkit-scrollbar-corner{background:transparent}
+

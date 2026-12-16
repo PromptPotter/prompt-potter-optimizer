@@ -1,0 +1,9 @@
+# The training rows under terminus-2, two per task family (`metadata.source_dataset`).
+source:
+  hub: nvidia/Nemotron-RL-ReasoningGym-v1
+  rev: 83f1d4a1
+  path: data/train.jsonl
+  task_prefix: rg-train
+  agent: terminus-2
+  stratum: metadata.source_dataset
+  per_stratum: 2

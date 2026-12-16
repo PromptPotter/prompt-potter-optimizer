@@ -1,0 +1,51 @@
+source:
+  hub: lukaemon/bbh
+  rev: 982bb89fd79532a8ac676a61fc42eb1aeec63f99
+  recipe: columns
+  shuffled: true
+  config: word_sorting
+  split: test
+  query: input
+  truth: target
+pipeline:
+  version: v0.1
+  backend_name: TermNorm
+  connector: termnorm
+  available_models:
+  - inception/mercury-2.5
+  - meta-llama/llama-3.1-8b-instruct:nitro
+  - openai/gpt-oss-20b:nitro
+  - xiaomi/mimo-v2.6-flash
+  description: 'BIG-Bench Hard word_sorting (Suzgun et al. 2022): sort a word list alphabetically. Routes through TermNorm /matches with the llm_only pipeline.'
+  nodes:
+    llm_only:
+      type: llm
+      runtime: backend
+      node_role: ranker
+      description: Direct LLM generation on the TermNorm backend.
+      config:
+        model: meta-llama/llama-3.1-8b-instruct:nitro
+        temperature: 0.0
+        max_tokens: 1536
+        provider: openrouter
+        reasoning_effort: none
+      optimizer:
+        param_keys:
+        - persona
+        - task_intent
+        - problem_description
+        - instruction
+        - thinking_style
+        - answer_format
+        observation_name: llm_only
+        observation_mappings:
+        - pipeline_key: final_ranking
+          output_field: generated_text
+          is_llm: true
+campaign:
+  scoring: label_match(predicted, ground_truth)
+  dataset_split:
+    bench: 100
+  optimization:
+    degradation_threshold: 0.4
+    elimination_n_min: 4

@@ -1,0 +1,217 @@
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import NamedTuple, assert_never
+
+from pydantic import Field
+
+from promptpotter.application.account import account_of, account_or_opening
+from promptpotter.application.jobs.capacity import SlotBound
+from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.config.settings import settings
+from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.job import CampaignLaunch, JobHolder, PaidCall, ScoringPass, launch_campaign
+from promptpotter.domain.strict_model import StrictModel
+from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.user_store import User
+from promptpotter.shared.errors import ConflictError, LaunchRefusalReason, OperatorInputError, RateLimitedError
+from promptpotter.shared.identity import CAMPAIGN_BUDGET_CAP, IdentityContext, acting_principal, has_capability
+from promptpotter.shared.worded import Worded
+
+# Per process: survives the request scope, not a restart, and each server grants a stranger its
+# own rate — abuse-bound, not audit-bound.
+_rate_buckets: dict[str, tuple[float, float]] = {}  # bucket key → (tokens, last_refill_ts)
+_rate_lock = threading.Lock()
+
+
+def _draw(bucket: str, *, burst: float, per_s: float, asked: float, take: bool) -> float:
+    """What *bucket* holds now, *asked* tokens taken from it where it holds them and *take*: a refused
+    ask takes nothing."""
+    now = time.monotonic()
+    with _rate_lock:
+        held, last = _rate_buckets.get(bucket, (burst, now))
+        held = min(burst, held + (now - last) * per_s)
+        if take and held >= asked:
+            _rate_buckets[bucket] = (held - asked, now)
+        return held
+
+
+class _Meter(NamedTuple):
+    """An admission's rate bucket: asked before anything can refuse, debited only on admission."""
+
+    bucket: str
+    refusal: str
+
+
+def _new_campaign(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> bool:
+    """A stranger's fresh mint, a check-in's Start included (it names no cycle yet), never a fork
+    (it names its campaign): what the launch rate (per server process) and the daily ceiling (per
+    home) meter. The host is exempt: they bound a stranger on its key."""
+    return not stores.identity.host and launch_campaign(holder, hop) is None
+
+
+def _slot_meter(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> _Meter | None:
+    user = stores.identity.user_id
+    match holder:
+        case CampaignLaunch(slot="machine"):
+            if not _new_campaign(stores, holder, hop):
+                return None
+            return _Meter(f"launch:{user}", "Too many campaign launches; slow down and retry shortly.")
+        # Its spawner or its host meters it.
+        case CampaignLaunch():
+            return None
+        case ScoringPass(pass_kind=verb) | PaidCall(bucket=verb):
+            if stores.identity.host:
+                return None
+            return _Meter(f"{verb}:{user}", f"Too many {verb} requests; slow down and retry shortly.")
+        case _:
+            assert_never(holder)
+
+
+@contextmanager
+def slot_rate(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, asked: int) -> Iterator[None]:
+    """Refused at the slot door, debited *asked* tokens when its body admits: the caller holds the
+    admission gate across both, so no two asks read one bucket; a refused ask spends no token."""
+    if (meter := _slot_meter(stores, holder, hop)) is None:
+        yield
+        return
+    per_min = settings.USER_RATE_PER_MIN
+    rate = {"burst": settings.USER_RATE_BURST, "per_s": per_min / 60.0, "asked": asked}
+    if (held := _draw(meter.bucket, **rate, take=False)) < asked:
+        raise RateLimitedError(meter.refusal, retry_after_s=(asked - held) * 60.0 / per_min)
+    yield
+    _draw(meter.bucket, **rate, take=True)
+
+
+# A read is what a poll repeats, so it has the wider bucket: sized above a person opening every tab in
+# a row, each mount firing its reads at once, then two tabs re-asking what the feed moved. A write is every other request, a free verb's included:
+# sized above a person working a check-in by hand, each committed edit one write, none on a timer.
+_REQUEST_RATES = {  # by `read`: (bucket, burst, per second, refusal)
+    True: ("read", 300.0, 20.0, "Too many reads, faster than the dashboard polls; slow down and retry shortly."),
+    False: ("write", 60.0, 1.0, "Too many changes in a row; slow down and retry shortly."),
+}
+
+
+def refuse_request_rate(identity: IdentityContext, *, read: bool) -> None:
+    """The host is exempt, as from every bucket that meters a stranger. Each bucket is this server
+    process's (`_rate_buckets`): N servers over one home grant N times the rate."""
+    if identity.host:
+        return
+    bucket, burst, per_s, refusal = _REQUEST_RATES[read]
+    if _draw(f"{bucket}:{acting_principal(identity).id}", burst=burst, per_s=per_s, asked=1, take=True) < 1:
+        raise RateLimitedError(refusal, retry_after_s=1 / per_s)
+
+
+def check_launch_quotas(
+    *, stores: Stores, job_registry: JobRegistry, holder: CampaignLaunch, hop: CycleHop | None, launches: int
+) -> None:
+    """Runs BEFORE ``JobRegistry.request_slot``, same gate: it counts prior launches, then the
+    *launches* asked together — a head-to-head's arms, all admitted or none."""
+    user = account_of(stores)
+    asking = "" if launches == 1 else f", and this head-to-head starts {launches} at once"
+
+    # A queued launch counts, or an account queues without bound and the drain order can starve.
+    # A scoring pass does not: the limit is on campaigns, and a pass that finds no slot is refused.
+    in_flight = len(job_registry.list_launches(user_id=user.user_id))
+    if in_flight + launches > user.max_concurrent_cycles:
+        raise ConflictError(
+            code="quota_exceeded",
+            message=(
+                f"Concurrent-cycles ceiling reached ({in_flight}/{user.max_concurrent_cycles}{asking}); stop or cancel "
+                "one before starting another."
+            ),
+        )
+
+    if _new_campaign(stores, holder, hop):
+        today = campaigns_today(stores, job_registry, user.user_id)
+        if today + launches > user.max_campaigns_per_day:
+            raise ConflictError(
+                code="quota_exceeded",
+                message=(
+                    f"Daily campaigns ceiling reached ({today}/{user.max_campaigns_per_day} today{asking}); resets at "
+                    "UTC midnight."
+                ),
+            )
+
+
+def campaigns_today(stores: Stores, job_registry: JobRegistry, user_id: str) -> int:
+    """The daily quota's count: each campaign minted today by a launch admitted or still in flight
+    (`JobRegistry.in_flight`), once however often it ran; a refused, withdrawn or orphaned launch
+    spent nothing, and a resume or fork of an older campaign mints none. A deleted one counts."""
+    minted: set[str] = set()
+    for job in job_registry.list_launched_today(user_id=user_id):
+        if not (job.admitted or job_registry.in_flight(job)):
+            continue
+        on = launch_campaign(job.holder, job.hop)
+        campaign = None if on is None else stores.campaigns.load_campaign(on)
+        if campaign is None and job_registry.refusal(job) is not None:
+            continue  # refused at its release, past admission: no campaign was minted
+        if campaign is None or campaign.created_at[:10] == job.created_at[:10]:
+            minted.add(job.job_id if campaign is None else campaign.campaign_id)
+    return len(minted)
+
+
+LAUNCH_REFUSAL_LABELS: Worded[LaunchRefusalReason, str] = Worded(
+    {
+        LaunchRefusalReason.USED_UP: "Allowance used up",
+        LaunchRefusalReason.HELD: "Allowance held",
+        LaunchRefusalReason.OVER_DECLARED: "Ceiling past the allowance",
+        LaunchRefusalReason.NO_KEY: "No key for a provider",
+        LaunchRefusalReason.UNPRICED: "No rate bounds the cells",
+    }
+)
+assert LAUNCH_REFUSAL_LABELS.keys() == set(LaunchRefusalReason)
+
+
+class QuotaStatus(StrictModel):
+    """Usage against the next launch's machine gates; the money is `/auth/coupon`'s."""
+
+    concurrent_running: int
+    concurrent_queued: int = Field(description="This account's queued launches; they count as running ones do.")
+    max_concurrent_cycles: int
+    max_concurrent_cycles_writable: bool = Field(description="Whether this caller may `set-concurrent-cycles`.")
+    ceiling: int = Field(description="The machine's `MACHINE_RUN_CAPACITY`.")
+    bound: SlotBound | None = Field(description="`machine` while `max_concurrent_cycles` passes `ceiling`, else null.")
+    campaigns_today: int
+    max_campaigns_per_day: int
+
+
+def quota_status(*, stores: Stores, job_registry: JobRegistry) -> QuotaStatus:
+    user = account_or_opening(stores)
+    # The launches `max_concurrent_cycles` binds: a scoring pass is not among them.
+    launches = job_registry.list_launches(user_id=user.user_id)
+    ceiling = settings.MACHINE_RUN_CAPACITY
+    return QuotaStatus(
+        concurrent_running=sum(j.holds_slot for j in launches),
+        concurrent_queued=sum(j.queued for j in launches),
+        max_concurrent_cycles=user.max_concurrent_cycles,
+        max_concurrent_cycles_writable=concurrent_cycles_writable(stores),
+        ceiling=ceiling,
+        bound=SlotBound.MACHINE if user.max_concurrent_cycles > ceiling else None,
+        campaigns_today=campaigns_today(stores, job_registry, user.user_id),
+        max_campaigns_per_day=user.max_campaigns_per_day,
+    )
+
+
+def concurrent_cycles_writable(stores: Stores) -> bool:
+    return stores.identity.host and has_capability(stores.identity, CAMPAIGN_BUDGET_CAP)
+
+
+def set_concurrent_cycles(*, stores: Stores, limit: int) -> User:
+    """Refused rather than clamped: a limit written lower than asked is a ceiling nobody chose."""
+    if not concurrent_cycles_writable(stores):
+        raise OperatorInputError(
+            "This account's concurrent-cycles limit is set by whoever runs this box.", code="concurrency_set_by_host"
+        )
+    ceiling = settings.MACHINE_RUN_CAPACITY
+    if limit > ceiling:
+        raise OperatorInputError(
+            f"This machine runs at most {ceiling} campaigns at once, so an account limit of "
+            f"{limit} could never bind. That ceiling is MACHINE_RUN_CAPACITY in .env, read when "
+            "the process starts: raise it there and restart the server.",
+            code="concurrency_above_machine",
+            details={"requested": limit, "machine_ceiling": ceiling},
+        )
+    account_of(stores)
+    return stores.users.update(lambda user: user.model_copy(update={"max_concurrent_cycles": limit}))

@@ -1,0 +1,63 @@
+@layer ui {
+.group {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  border: 0.5px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  overflow: hidden;
+}
+
+.segment {
+  font-family: inherit;
+  font-size:var(--text-xs);
+  letter-spacing: 0.04em;
+  padding: 3px var(--space-10);
+  background: transparent;
+  color: var(--color-text-secondary);
+  border: 0;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+/* A hinted segment sits in its HoverCard's span, so the divider follows the group's own child. */
+.group > .segment:not(:last-child),
+.group > :not(:last-child) > .segment {
+  border-right: 0.5px solid var(--color-border);
+}
+
+.lg .segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-md);
+  letter-spacing: 0;
+  padding: var(--space-8) var(--space-14);
+}
+
+.segment:hover:not(:disabled) {
+  background: var(--color-background-hover);
+  color: var(--color-text-primary);
+}
+
+.segment:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Gauge levels — before `.on`, so the chosen segment keeps its own fill. */
+.full {
+  background: rgba(var(--color-accent-rgb), 0.55);
+  color: var(--color-text-primary);
+}
+
+.part {
+  background: rgba(var(--color-accent-rgb), 0.18);
+}
+
+.on {
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  font-weight: 600;
+}
+}

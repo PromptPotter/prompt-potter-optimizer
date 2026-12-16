@@ -1,0 +1,743 @@
+import asyncio
+import random
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
+
+from pydantic import BaseModel
+
+from promptpotter.application.bench.children import (
+    admission_failures,
+    carried_writes,
+    length_failures,
+    overlay_failures,
+    placeholder_failures,
+    skill_body_failures,
+)
+from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call, routed
+from promptpotter.application.intelligence.earned_blocks import answer_space_signature, earned_blocks_for
+from promptpotter.application.mask.backprop import select_branch_round
+from promptpotter.application.mask.load import load_lineage_spine
+from promptpotter.application.optimizer_contract import (
+    AxisMemory,
+    Bounds,
+    Calls,
+    Children,
+    CycleRead,
+    Lineage,
+    NodeContext,
+    Parent,
+    Progress,
+    ReadArm,
+    Replay,
+    RoundPanel,
+    Ruler,
+    Target,
+    Transcript,
+)
+from promptpotter.application.optimizer_manifest import running_prompt
+from promptpotter.application.pipeline_resolve import configured
+from promptpotter.application.scoring.arm_states import conclude, measuring
+from promptpotter.application.scoring.formula.matchers import admits
+from promptpotter.application.scoring.paired import MemberRows
+from promptpotter.application.scoring.round_analysis import ended_on
+from promptpotter.application.scoring.search_point_scorer import drive_pass
+from promptpotter.application.scoring.walk import WalkOpening, filed_entry
+from promptpotter.domain.arms import ArmRole, Proposal, Proposed, arm_name, walked_short
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.campaign import run_clamp
+from promptpotter.domain.connector import MeasuredUnit
+from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, ValidationReason
+from promptpotter.domain.fork import ForkDecline
+from promptpotter.domain.l4.proxies import nodes_banked
+from promptpotter.domain.opt_search_point import (
+    OPERATOR_SOURCE,
+    EvidenceGrounding,
+    Locus,
+    OptSearchPoint,
+    Variation,
+    loci_of,
+    node_source,
+    taken,
+)
+from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
+from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
+from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, ReadPair, RoundArm
+from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
+from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
+from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
+from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.records.decision import DecisionInputs, decision
+from promptpotter.domain.records.passes import RaceStandingRecord
+from promptpotter.domain.records.rounds import (
+    ArmRecord,
+    LevelSeriesRecord,
+    RoundClosedRecord,
+    RoundProposedRecord,
+    WalkRead,
+)
+from promptpotter.domain.records.run_phase import PhaseRecord
+from promptpotter.domain.round import Election, Round, round_document_digest
+from promptpotter.domain.round_ending import Reelection, RoundEnding
+from promptpotter.domain.ruler import AbilityReading, DeltaRuler
+from promptpotter.domain.run_standing import walked_position
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
+from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
+from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.value_tree import Delivery
+from promptpotter.infrastructure.ledger import append_record
+from promptpotter.infrastructure.llm.spend_book import require_spend_book
+from promptpotter.infrastructure.store.archive_queries import buying_cycle
+from promptpotter.shared.errors import SendRefusedError
+from promptpotter.shared.measurement_context import MeasurementRole
+
+if TYPE_CHECKING:
+    from promptpotter.application.bench.cycle import Cycle, RoundContext
+    from promptpotter.application.bench.difficulty import DifficultyView
+    from promptpotter.application.optimizer_contract import Controller, NodeMember, Proposer, RaceSnapshot
+
+
+def own_rows(line: Sequence[Round], parent: ArmKey) -> CellSheet:
+    """Each sample's latest cell of *parent* ITSELF, panel top-ups included, never another's."""
+    rows = NO_CELLS
+    for rr in line:
+        rows = rows.merged(rr.rows(parent))
+    return rows
+
+
+def line_series(closing: Round, prior: Sequence[Round], difficulty: DifficultyView) -> LevelSeriesRecord:
+    """*closing*'s line read on the δ scale at its close, banked beside the close."""
+    line = [*(rr for rr in prior if rr.round < closing.round), closing]
+    [series] = difficulty.level_series([line])
+    return LevelSeriesRecord(round=closing.round, series=series)
+
+
+def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, command_id: str | None) -> None:
+    """Banked beside what they were composed from, so a resume asks whether that round still says the same;
+    *command_id* is the press whose answer they are, none on a proposer's."""
+    cycle, rnd, session = round_.cycle, round_.round_num, round_.cycle.session
+    key_of = {int(s.id): s.key for s in session.drawn.search}
+    standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+    append_record(
+        RoundProposedRecord(
+            round=rnd,
+            consumed=round_document_digest(cycle.rounds[-1]) if cycle.rounds else "",
+            proposals=list(proposals),
+            walked=cycle.round_state(rnd),
+            reads=[
+                WalkRead(
+                    individual_id=arm.state.individual.id, cells=[key_of[sid] for sid in arm.asked], role=arm.state.role
+                )
+                for (at, _), arm in standing.arms.items()
+                if at == rnd
+            ],
+            opened_on=cycle.difficulty.stamp.reach,
+            submitted=command_id is not None,
+            command_id=command_id,
+        )
+    )
+
+
+async def reread_walk(round_: RoundContext, reads: Sequence[WalkRead]) -> None:
+    """A replayed walk makes the reads its first walk made, each a replay off the archive."""
+    cycle = round_.cycle
+    pool = {s.key: s for s in cycle.session.drawn.search}
+    for read in reads:
+        arm = cycle.measured(read.individual_id)
+        cells = [pool[key] for key in read.cells]
+        await measure_reference(round_, arm.individual, cycle.points.measured(arm), cells, role=read.role)
+
+
+async def measure_reference(
+    round_: RoundContext, individual: OptSearchPoint, sp: JobSearchPoint, cells: list[Sample], *, role: ArmRole
+) -> ReadArm:
+    """A reference read is an arm of the round whoever asked, and a walk of its own: its lines file under an
+    ordinal no walk of the arm holds."""
+    cycle, rnd = round_.cycle, round_.round_num
+    session = cycle.session
+    key = ArmKey(individual.id)
+    # The walk so far is what its lines file: the arm's state and the ids its openers asked.
+    standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+    held = None if (walking := standing.arms.get((rnd, key))) is None else walking.state
+    kept = NO_CELLS
+    # A proposed arm keeps its own state: a read of it adds only its cells' records, and a cell its
+    # walk scored already is read off its row, never filed again.
+    announce, ordinal = True, standing.walk(rnd, key)
+    if walking is not None and not isinstance(held, Proposed | None) and held.role.is_proposal:
+        announce = False
+        kept = walking.rows.where(lambda cell: cell.scored and cell.key in {s.key for s in cells})
+        cells = [s for s in cells if s.key not in {cell.key for cell in kept}]
+    arm = measuring(
+        Proposed(role=role, position=walked_position(cycle.rounds, key), individual=individual),
+        sp,
+        filed_entry(sp, session),
+        walk=ordinal,
+        expected=len({*standing.asked(rnd, key), *(int(s.id) for s in cells)}),
+        sample_order=[s.id for s in cells],
+    )
+    # Only an announced walk files its end, so only its skip stands to be replayed.
+    skip_at = standing.skip_at(rnd, key, ordinal) if announce else None
+    if announce:
+        append_record(ArmRecord(round=rnd, arm=key, state=arm))
+    walk = None
+    if cells:
+        opening = WalkOpening(sp, cells, individual.id, skip_at, walk=ordinal)
+        driven = await drive_pass({key: opening}, session, kind=role)
+        if (stop := driven.stop) is not None:
+            raise stop
+        walk = driven.only
+    # A partial pass is kept: `RoundPairs.read` pairs each arm on the cells both scored.
+    rows = kept if walk is None else kept.filled_from(walk.sheet)
+    read = ReadArm(key, conclude(arm, walk, round_num=rnd), rows)
+    if announce:
+        append_record(ArmRecord(round=rnd, arm=key, state=read.state))
+    return read
+
+
+def _drawn(round_: RoundContext, member: NodeMember, kind: type[Pool]) -> tuple[Any, ...]:
+    """The one reading of a pool, by its reader's draw: its entries in draw order, none where it draws none."""
+    cycle = round_.cycle
+    if kind not in round_.optimizer.draws(member):
+        return ()
+    demo = cycle.session.drawn.demo
+    return cycle.slices.get(kind).drawn({s.key: s for s in demo})
+
+
+def _parents(cycle: Cycle, child: OptSearchPoint) -> list[OptSearchPoint]:
+    """The individuals *child*'s lineage names: population members first, else arms a closed round measured."""
+    carried = {individual.id: individual for individual in cycle.population}
+    pool = cycle.measured_pool()
+    return [carried[pid] if pid in carried else pool[pid][0] for pid in child.lineage.parent_ids]
+
+
+class _BenchRead:
+    def __init__(self, round_: RoundContext, member: NodeMember) -> None:
+        self._round = round_
+        self._cycle = round_.cycle
+        self._member = member
+
+    def prompt_delivery(self, individual: OptSearchPoint) -> Delivery:
+        """Read off *individual*'s own params: they choose whether its body ships as a `SKILL.md`."""
+        return self._cycle.session.backend_client.connector.prompt_delivery(individual.pipeline_params)
+
+    def _body_failures(self, individual: OptSearchPoint, schema: PipelineSchema) -> list[ValidationFailure]:
+        connector = self._cycle.session.backend_client.connector
+        return skill_body_failures(
+            individual, schema, self.prompt_delivery(individual), max_lines=connector.prompt_body_max_lines
+        )
+
+
+class BenchLineage(_BenchRead, Lineage):
+    @property
+    def parent(self) -> OptSearchPoint:
+        return self._cycle.parent
+
+    @property
+    def adopted(self) -> OptSearchPoint:
+        return self._cycle.adopted.individual
+
+    @property
+    def origin(self) -> OptSearchPoint:
+        return self._cycle.origin
+
+    @property
+    def population(self) -> Sequence[OptSearchPoint]:
+        return self._cycle.population
+
+    def parents(self, child: OptSearchPoint) -> list[OptSearchPoint]:
+        return _parents(self._cycle, child)
+
+    @property
+    def measured(self) -> tuple[OptSearchPoint, ...]:
+        return tuple(individual for individual, _ in self._cycle.measured_pool().values())
+
+    def own_rows(self, individual_id: str) -> CellSheet:
+        return own_rows(self._cycle.rounds, ArmKey(individual_id))
+
+    @property
+    def lift_levels(self) -> Mapping[str, float]:
+        session = self._cycle.session
+        return session.store.campaigns.lift_levels(session.hop).fitness_lift
+
+    @property
+    def rounds(self) -> Sequence[Round]:
+        return self._cycle.sealed_rounds
+
+    def stood_on_reading(self, at: RoundArm) -> PairedReading:
+        cycle = self._cycle
+        pairs, rounds = cycle.pairs, cycle.rounds
+
+        def member(key: ArmKey) -> MemberRows:
+            rr = next(rr for rr in reversed(rounds) if key in rr.arms)
+            arm = rr.arms[key]
+            return pairs.member(
+                key, own_rows(rounds, key), name=arm_name(key, arm, rr.round), role=None, cut=walked_short(arm)
+            )
+
+        return pairs.read(
+            member(ArmKey(cycle.parent.id)),
+            member(at.arm),
+            cell_set=CellSetName.MEASURED_BY_BOTH,
+            cells=None,
+            measurands=pairs.measurands[:1],
+        )
+
+    def reelected(self, at: RoundArm, reelection: Reelection, reading: ReadPair) -> RoundClosedRecord:
+        cycle = self._cycle
+        session = cycle.session
+        held = next(rr for rr in cycle.rounds if rr.round == at.round)
+        kept = {name: value for name, value in held.election if name != "stall"}
+        restated = {"leading": at.arm, "ending": RoundEnding.REELECTED, "deciding_pair": reading}
+        election = Election.closed(not_separated=None, **kept | restated | {"reelection": reelection})
+        stated = ended_on(
+            election,
+            round=held.round,
+            arms=held.arms,
+            folds=held.folds,
+            caught=held.caught,
+            rows=held.held_rows,
+            priors=cycle.rounds,
+            panel=ReadingState.NOT_ASKED,
+            permanent=cycle.session.optimizer.plan.reference.permanent,
+        )
+        rr = held.model_copy(
+            update={
+                "election": stated.election,
+                "health": stated.health,
+                "origin_panel": stated.origin_panel,
+                "optimizer_state": held.closed_state.model_copy(update={"population": [held.arms[at.arm].individual]}),
+            }
+        )
+        standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+        return RoundClosedRecord.of(rr, position_of=session.bank.position_of, outlay=standing.rounds[at.round].outlay)
+
+    def branch_round(self, *, changing: bool) -> int | ForkDecline:
+        return select_branch_round(
+            load_lineage_spine(self._cycle.session.store, self._cycle.session.campaign_id),
+            cycle_id=self._cycle.session.cycle_id,
+            # The last close: a layer fires in the opening of the round after it.
+            current_round=self._cycle.rounds[-1].round,
+            origin_id=self.origin.id,
+            changing=changing,
+        )
+
+
+class BenchParent(_BenchRead, Parent):
+    @property
+    def point(self) -> JobSearchPoint:
+        return self._cycle.parent_point
+
+    @property
+    def fitness(self) -> FitnessFact | None:
+        at = self._cycle.line_reference
+        return fold_fitness(next(rr for rr in self._cycle.rounds if rr.round == at.round).folds.get(at.arm))
+
+    async def measure(self, individual_id: str, cells: list[Sample]) -> CellSheet:
+        arm = self._cycle.measured(individual_id)
+        read = await measure_reference(
+            self._round, arm.individual, self._cycle.points.measured(arm), cells, role=MeasurementRole.PROPOSER
+        )
+        return read.rows
+
+
+class BenchRuler(_BenchRead, Ruler):
+    @property
+    def delta_ruler(self) -> DeltaRuler | None:
+        return self._cycle.difficulty.ruler
+
+    def frontier(self, sheet: CellSheet) -> AbilityReading | None:
+        return self._cycle.difficulty.judging.frontier(sheet)
+
+    @property
+    def axes(self) -> AxisMemory | None:
+        return self._cycle.axes()
+
+    @property
+    def position_of(self) -> Mapping[str, int]:
+        return self._cycle.session.bank.position_of
+
+
+class BenchBounds(_BenchRead, Bounds):
+    @property
+    def elimination_n_min(self) -> int:
+        return self._cycle.config.optimization.elimination_n_min
+
+    @property
+    def admission(self) -> float | None:
+        return self._round.optimizer.admission
+
+    @property
+    def budget_rounds(self) -> int | None:
+        return self._cycle.session.run_budget().rounds
+
+    def spend_cap_usd(self) -> float | None:
+        return require_spend_book("the run's spend cap").allotment.usd
+
+    def spend_used_usd(self) -> float:
+        return require_spend_book("the run's spend").spent.sent_usd
+
+
+class BenchTarget(_BenchRead, Target):
+    def __init__(self, round_: RoundContext, member: NodeMember) -> None:
+        super().__init__(round_, member)
+        self._inner_runs: dict[str, str | None] = {}
+
+    def transcript(self, cell: GradedCell) -> Transcript | None:
+        pipeline = cell.facts.pipeline
+        client = self._cycle.session.backend_client
+        if (read := client.connector.cell_transcript) is not None:
+            seen = cell.facts.answer or cell.key
+            if seen not in self._inner_runs:
+                # Read off the ledgers, never memory: Optimize and Compare read a replay's buyer alike.
+                answer, store = cell.facts.answer, self._cycle.session.store
+                buyer = None if answer is None else buying_cycle(store, answer)
+                self._inner_runs[seen] = read(client.workload, buyer, pipeline)
+            if (said := self._inner_runs[seen]) is not None:
+                return Transcript("INNER RUN", said)
+        trace = pipeline.reasoning_trace
+        return Transcript("MODEL REASONING", trace) if trace else None
+
+    @property
+    def schema(self) -> PipelineSchema:
+        return self._cycle.session.bound_resolution.chain
+
+    @property
+    def prompt_node(self) -> PipelineNode:
+        (node,) = self.schema.prompt_nodes()
+        return node
+
+    @property
+    def framing(self) -> TaskDecomposition:
+        return self._cycle.framing
+
+    @property
+    def demo_split(self) -> tuple[Sample, ...]:
+        return self._cycle.session.drawn.demo
+
+    @property
+    def measured_unit(self) -> MeasuredUnit:
+        return self._cycle.session.backend_client.connector.measured_unit
+
+    def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
+        return self._cycle.session.scoring.scorer.graded(cells)
+
+    @property
+    def cell_formula(self) -> str:
+        return self._cycle.session.scoring.scorer.cell_formula
+
+    @property
+    def matcher(self) -> str | None:
+        return self._cycle.session.scoring.scorer.matcher
+
+    def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
+        admitted = admits(self.schema, self.matcher)
+        return self._cycle.session.store.block_packs.entries(names, admits=admitted)
+
+    def runtime_failures(self) -> list[RuntimeFailure]:
+        return self._cycle.runtime_failures()
+
+    def earned_blocks(self) -> Mapping[str, tuple[str, ...]]:
+        session = self._cycle.session
+        signature = answer_space_signature(
+            (cell.facts.ground_truth for cell in self._cycle.rounds[0].results), dataset=session.measured_dataset
+        )
+        return earned_blocks_for(session.store, self._cycle.survey, signature)
+
+    @property
+    def nodes_ran(self) -> frozenset[str] | None:
+        # A remote backend's cell stays unobserved: a node its reply leaves out may have answered from a cache.
+        if self._cycle.session.backend_client.connector.in_process_run is None:
+            return None
+        cells = (cell.facts.pipeline for rnd in self._cycle.rounds for cell in rnd.results)
+        return frozenset(node for pipeline in cells for node in nodes_banked(pipeline)) or None
+
+
+class BenchCalls(_BenchRead, Calls):
+    """Its own node's model, called under the run's ledger and reuse cache."""
+
+    def prompt(self, node: str | None = None) -> OptimizerPromptTemplate:
+        node, selected = node or self._member.name, self._round.optimizer
+        return running_prompt(node, selected.node_config(node), selected.manifest)
+
+    def levers(self, node: str | None = None) -> dict[str, Any]:
+        return self._round.optimizer.levers(node or self._member.name)
+
+    def _context(self, idx: int | None) -> LLMCallContext:
+        session, node, round_num = self._cycle.session, self._member.name, self._round.round_num
+        return LLMCallContext(
+            node=node,
+            config=routed(self._round.optimizer.node_config(node), session.bound_resolution.schema.default_routes),
+            template=self.prompt(),
+            round_num=round_num,
+            candidate_idx=idx,
+            cache=session.store.optimizer_reuse,
+            clamp=run_clamp(self._cycle.config.optimization.determinism, session.purpose),
+            # A resume replays its reply, a repeat anywhere else samples.
+            seed=self._cycle.rng(round_num, f"{node}:{idx}:request").getrandbits(31),
+        )
+
+    async def ask(self, prompt: str, idx: int | None = None) -> str:
+        response = await llm_call([{"role": "user", "content": prompt}], context=self._context(idx))
+        return response.content
+
+    async def answer[M: BaseModel](
+        self, reply: type[M], filled: FilledPrompt, *, response_schema: dict[str, Any] | None = None
+    ) -> M:
+        bound, _repairs = await answer(self._context(None), reply, filled, response_schema=response_schema)
+        return bound
+
+    async def ask_each(self, prompts: Mapping[int, str]) -> list[str]:
+        landed = await asyncio.gather(
+            *(self.ask(prompt, idx) for idx, prompt in prompts.items()), return_exceptions=True
+        )
+        replies: list[str] = []
+        for (idx, prompt), reply in zip(prompts.items(), landed, strict=True):
+            if isinstance(reply, SendRefusedError):
+                reply = await self.ask(prompt, idx)
+            if isinstance(reply, BaseException):
+                raise reply
+            replies.append(reply)
+        return replies
+
+
+class BenchChildren(_BenchRead, Children):
+    """The ONE way a child is written, so the bench admits it as it is made."""
+
+    def child(
+        self,
+        parents: Sequence[OptSearchPoint],
+        *,
+        overlay: dict[str, dict[str, Any]] | None = None,
+        failures: Sequence[ValidationFailure] = (),
+        take: Mapping[Locus, int] | None = None,
+        prompt_loci: Mapping[Locus, Any] | None = None,
+        changes_description: str = "",
+        evidence_grounding: EvidenceGrounding | None = None,
+        hosted_by: str | None = None,
+    ) -> Proposal:
+        schema = self._cycle.session.bound_resolution.chain
+        variation = (
+            self._variation
+            if hosted_by is None
+            else Variation(node=node_source(self._cycle.session.optimizer.name, hosted_by), mode="llm")
+        )
+        asked = overlay or {}
+        prompts, config, carried = carried_writes(
+            schema,
+            writer=variation.mode,
+            prompt_loci=prompt_loci or {},
+            overlay=asked,
+            demo=self._demo_keys(prompt_loci or {}, lambda: parents),
+        )
+        derived = OptSearchPoint.derive(
+            parents,
+            schema=schema,
+            variation=variation,
+            take=take,
+            changes={**loci_of(config), **prompts},
+            changes_description=changes_description,
+            evidence_grounding=evidence_grounding,
+        )
+        individual = configured(derived, schema)
+        admitted = [
+            *admission_failures(individual, config, schema, carried=carried),
+            *self._body_failures(individual, schema),
+        ]
+        bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
+        return Proposal(individual=individual, overlay=config, validation_failures=[*bounded, *failures, *admitted])
+
+    def edit(
+        self,
+        proposal: Proposal,
+        *,
+        prompt_loci: Mapping[Locus, Any] | None = None,
+        overlay: dict[str, dict[str, Any]] | None = None,
+        take: Mapping[Locus, int] | None = None,
+        changes_description: str | None = None,
+    ) -> Proposal:
+        schema = self._cycle.session.bound_resolution.chain
+        asked = {node: dict(keyed) for node, keyed in (overlay or {}).items()}
+        prompt_loci = dict(prompt_loci or {})
+        donors = _parents(self._cycle, proposal.individual) if take else []
+        for locus, value in taken(donors, take or {}, schema).items():
+            if schema.locus_kind(*locus) == "config":
+                asked.setdefault(locus.node, {})[locus.key] = value
+            else:
+                prompt_loci[locus] = value
+        prompts, config, carried = carried_writes(
+            schema,
+            writer=self._variation.mode,
+            prompt_loci=prompt_loci,
+            overlay=asked,
+            demo=self._demo_keys(prompt_loci, lambda: _parents(self._cycle, proposal.individual)),
+        )
+        edited = proposal.individual.edited(
+            self._variation,
+            schema=schema,
+            changes={**loci_of(config), **prompts},
+            donated=take or {},
+            changes_description=changes_description,
+        )
+        individual = configured(edited, schema)
+        failures = [
+            *proposal.validation_failures,
+            *carried,
+            *overlay_failures(config, schema, running=individual.pipeline_params),
+        ]
+        if individual.prompts != proposal.individual.prompts:
+            # The verdicts its prompts were read for are replaced, never stacked.
+            body = self._body_failures(proposal.individual, schema)
+            failures = [
+                *(f for f in failures if f.reason != ValidationReason.DROPPED_MANDATORY_PLACEHOLDER and f not in body),
+                *placeholder_failures(individual, schema),
+                *self._body_failures(individual, schema),
+            ]
+            if (budget := self._round.optimizer.length_budget) is not None:
+                # The verdict its mint booked is replaced, never stacked.
+                main = _parents(self._cycle, proposal.individual)[0]
+                stale = length_failures(proposal.individual, main, budget)
+                fresh = length_failures(individual, main, budget)
+                failures = [*(f for f in failures if f not in stale), *fresh]
+        held = proposal.overlay
+        merged = {n: {**held.get(n, {}), **config.get(n, {})} for n in (*held, *config)}
+        return proposal.model_copy(
+            update={"individual": individual, "overlay": merged, "validation_failures": failures}
+        )
+
+    def _demo_keys(self, loci: Mapping[Locus, Any], parents: Callable[[], Sequence[OptSearchPoint]]) -> frozenset[str]:
+        """The shots this member may write, asked only where *loci* write one: what it draws of
+        the demo pool, else what its child's *parents* hold there (a recombination, read through
+        the `Lineage` a member drawing no pool sees: `optimizer_contract.py::_validate`)."""
+        member = self._member
+        if not (shots := [locus for locus in loci if locus.key == SHOTS_KEY]):
+            return frozenset()
+        if DemoPool in self._round.optimizer.draws(member):
+            return frozenset(s.key for s in _drawn(self._round, member, DemoPool))
+        return frozenset(k for p in parents() for at in shots for k in p.prompt(at.node).shots)
+
+    @property
+    def _variation(self) -> Variation:
+        mode = cast("Proposer", self._member).variation_mode
+        node = (
+            OPERATOR_SOURCE
+            if mode == "operator"
+            else node_source(self._cycle.session.optimizer.name, self._member.name)
+        )
+        return Variation(node=node, mode=mode)
+
+
+class BenchReplay(_BenchRead, Replay):
+    """What a resume re-derives as the run first did: its seeded draws and its decisions."""
+
+    def rng(self, tag: str = "") -> random.Random:
+        return self._cycle.rng(self._round.round_num, f"{self._member.name}{tag}")
+
+    def decide[O](self, inputs: DecisionInputs, outcome: O) -> O:
+        self._cycle.pending_decisions.append(
+            decision(inputs, outcome, node=self._member.name, round=self._round.round_num)
+        )
+        return outcome
+
+
+class BenchProgress(_BenchRead, Progress):
+    """What the operator watches it do: its phases and its race's standing."""
+
+    def phase(self, phase: str, step: Literal["enter", "exit"], act: StepOpened | StepClosed) -> None:
+        append_record(PhaseRecord(phase=phase, step=step, round=self._round.round_num, act=act))
+
+    def race_standing(self, snapshot: RaceSnapshot) -> None:
+        append_record(
+            RaceStandingRecord(
+                round=self._round.round_num,
+                member=self._member.name,
+                current=snapshot.current,
+                n_samples=int(snapshot.n_samples),
+                p_best=float(snapshot.p_best),
+                paired_breakdown=dict(snapshot.paired_breakdown),
+            )
+        )
+
+
+class BenchRoundPanel(_BenchRead, RoundPanel):
+    def block(self) -> list[Sample]:
+        panel = self._round.panel
+        return panel.order[: panel.block_size]
+
+
+_IMPLEMENTED: dict[type[CycleRead], type[_BenchRead]] = {
+    Lineage: BenchLineage,
+    Parent: BenchParent,
+    Ruler: BenchRuler,
+    Bounds: BenchBounds,
+    Target: BenchTarget,
+    Calls: BenchCalls,
+    Children: BenchChildren,
+    Replay: BenchReplay,
+    Progress: BenchProgress,
+    RoundPanel: BenchRoundPanel,
+}
+
+
+class BenchContext(NodeContext):
+    def __init__(self, round_: RoundContext, member: NodeMember) -> None:
+        self._round = round_
+        self._member = member
+
+    @property
+    def node(self) -> str:
+        return self._member.name
+
+    def read[R: CycleRead](self, kind: type[R]) -> R:
+        if kind not in self._member.sees:
+            raise KeyError(f"{self.node!r} reads the cycle's {kind.__name__} and does not see it")
+        return cast("R", _IMPLEMENTED[kind](self._round, self._member))
+
+    @property
+    def round_num(self) -> int:
+        return self._round.round_num
+
+    def knobs[T: StrictModel](self, kind: type[T]) -> T:
+        return self._round.optimizer.reached_knobs(self._member, kind)
+
+    def fire(self, member: type) -> NodeContext:
+        if member not in cast("Controller", self._member).fires:
+            raise KeyError(f"{self.node!r} fires {member.__name__} and does not declare it")
+        selected = self._round.optimizer
+        return BenchContext(self._round, selected.member(selected.roster_one(member)))
+
+    def _declares(self, kind: type[StatePart], *, writes: bool) -> None:
+        member = self._member
+        if kind not in (member.writes if writes else member.reads | member.writes):
+            verb = "writes" if writes else "reads"
+            raise KeyError(f"{self.node!r} {verb} the {kind.kind!r} state and does not declare it")
+
+    def slice[S: StateSlice](self, kind: type[S]) -> S:
+        self._declares(kind, writes=False)
+        return self._round.cycle.slices.get(kind)
+
+    def put(self, value: StateSlice) -> None:
+        self._declares(type(value), writes=True)
+        self._round.cycle.slices.put(value)
+
+    def recall[O: RoundOutput](self, kind: type[O], round_num: int) -> O:
+        self._declares(kind, writes=False)
+        return self._round.cycle.output(kind, round_num)
+
+    def emit(self, output: RoundOutput) -> None:
+        self._declares(type(output), writes=True)
+        self._round.cycle.emit(output, self.round_num)
+
+    def record(self, *records: CycleRecord) -> None:
+        if records:
+            append_record(*records)
+
+    def access(self, kind: type[Pool]) -> Access:
+        selected = self._round.optimizer
+        return selected.access(selected.draw_owner(self._member, kind), kind)
+
+    @overload
+    def drawn(self, kind: type[DemoPool]) -> tuple[Sample, ...]: ...
+    @overload
+    def drawn(self, kind: type[BlockPool]) -> tuple[PoolEntry, ...]: ...
+    def drawn(self, kind: type[Pool]) -> tuple[Any, ...]:
+        owner = self._round.optimizer.draw_owner(self._member, kind)
+        return _drawn(self._round, owner, kind)

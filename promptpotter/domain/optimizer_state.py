@@ -1,0 +1,128 @@
+from typing import ClassVar, Literal, Self, TypedDict, Unpack
+
+from pydantic import ConfigDict, Field, SerializeAsAny, model_validator
+
+from promptpotter.domain.failures import ValidationReason
+from promptpotter.domain.kinds import KindTable
+from promptpotter.domain.opt_search_point import OptSearchPoint
+from promptpotter.domain.strict_model import FrozenModel
+
+# The one parse failure charged against the prompt; ask it, never `is not None`.
+PARSE_FAILURE_MALFORMED = ValidationReason.OPTIMIZER_PROMPT_PARSE_FAILURE
+# Empty or truncated content is missing data, not a verdict: never charged, yet an L4 cell whose
+# every round reached no cell FLOORS, whatever the reason (`l4/proxies.py::floor_reason`).
+PARSE_FAILURE_TOOLING = ValidationReason.L1_PROVIDER_EMPTY_RESPONSE
+
+
+class FailureClusterReadout(TypedDict):
+    sample_ids: list[int]
+    mechanism: str
+    claim: str
+
+
+class CritiqueReadout(TypedDict, total=False):
+    """A domain-local mirror, so a round file round-trips without the optimizer's schema in scope."""
+
+    priority_fix: str
+    suggested_axes: list[str]
+    failure_highlights: list[FailureClusterReadout]
+
+
+class StatePart(FrozenModel):
+    """One kind of optimizer state, registered under ``kind``; ``cls()`` is its value before any member writes it, where every field defaults."""
+
+    kind: ClassVar[str]
+    # How many roster members may write it; every part but a pool is one member's.
+    writers: ClassVar[Literal["one", "many"]] = "one"
+
+    def __init_subclass__(cls, *, kind: str | None, **kwargs: Unpack[ConfigDict]) -> None:
+        super().__init_subclass__(**kwargs)
+        # `None` is a scope (`StateSlice`, `RoundOutput`), which registers nothing.
+        if kind is None:
+            return
+        STATE_KINDS.register(kind, cls)
+        cls.kind = kind
+
+    @classmethod
+    def written_first(cls) -> bool:
+        """No value stands before its writer runs, so the roster must walk one ahead of every reader."""
+        return any(f.is_required() for f in cls.model_fields.values())
+
+
+# Completed at `maintenance/landing.py::complete_registries`, once every package declaring a kind has loaded.
+STATE_KINDS: KindTable[StatePart] = KindTable("state")
+
+
+class StateSlice(StatePart, kind=None):
+    """State a member carries ACROSS rounds; a round's close banks it."""
+
+
+class RoundOutput(StatePart, kind=None):
+    """What ONE round produced, banked on that round; a round whose writer did not run holds ``cls()``, or nothing where it is written first."""
+
+
+class Critique(RoundOutput, kind="critique"):
+    """Feedback FOR the next round's proposer, distilled after this round's scoring."""
+
+    readout: CritiqueReadout | None = None
+
+
+class OptimizerState(FrozenModel):
+    """The one envelope every optimizer's state rides: its parts by kind beside the bench's population."""
+
+    manifest: str
+    # Empty where the manifest keeps only the bench's one parent.
+    population: list[OptSearchPoint] = Field(default_factory=list)
+    # IDENTITY, not a fire record: every llm node is named every round, and a resume diverges on these.
+    prompt_hashes: dict[str, str]
+    # A written-first kind is absent until its writer ran.
+    slices: dict[str, SerializeAsAny[StateSlice]]
+    # Every kind the manifest carries, a written-first kind once its writer ran.
+    outputs: dict[str, SerializeAsAny[RoundOutput]]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_by_kind(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        return {
+            **data,
+            **{
+                key: {
+                    kind: STATE_KINDS.parse(kind, raw) if isinstance(raw, dict) else raw
+                    for kind, raw in data[key].items()
+                }
+                for key in ("slices", "outputs")
+                if isinstance(data.get(key), dict)
+            },
+        }
+
+    @model_validator(mode="after")
+    def _each_under_its_kind(self) -> Self:
+        held: dict[str, StatePart] = {**self.slices, **self.outputs}
+        if wrong := sorted(k for k, s in held.items() if s.kind != k):
+            raise ValueError(f"optimizer_state holds {wrong} under another kind's name")
+        return self
+
+    def slice[S: StateSlice](self, kind: type[S]) -> S:
+        """A reader asking a round its manifest never carried is a wiring fault, never a round to read as empty."""
+        found = self.slices.get(kind.kind)
+        if not isinstance(found, kind):
+            raise KeyError(f"{self.manifest!r}'s state carries no {kind.kind!r} slice")
+        return found
+
+    def output[O: RoundOutput](self, kind: type[O]) -> O:
+        found = self.outputs.get(kind.kind)
+        if not isinstance(found, kind):
+            raise KeyError(f"{self.manifest!r}'s rounds bank no {kind.kind!r} output")
+        return found
+
+    def holding(self, *parts: StatePart) -> OptimizerState:
+        slices = {p.kind: p for p in parts if isinstance(p, StateSlice)}
+        outputs = {p.kind: p for p in parts if isinstance(p, RoundOutput)}
+        return self.model_copy(update={"slices": {**self.slices, **slices}, "outputs": {**self.outputs, **outputs}})
+
+    def feedback(self) -> CritiqueReadout | None:
+        """``None`` too where the manifest distils no critique: L4 and the bench ask every optimizer."""
+        held = self.outputs.get(Critique.kind)
+        return held.readout if isinstance(held, Critique) else None
