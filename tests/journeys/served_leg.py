@@ -411,25 +411,25 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
 
 
 def row_spend_is_its_own_filed_bill(leg: ServedLeg) -> Iterator[str]:
-    """A cycle's row at the tree serves, as its Spend, the bill its own ledger's sends and its own L4
-    inner ledgers' filed on the account's book: never its parents' prefix, which a fork's chain holds."""
+    """A cycle's row at the tree serves, as its Spend, the bill its own ledger's sends and its own L4 inner ledgers'
+    filed on the account's book: never its parents' prefix, which a fork's chain holds. One whose sends carry tokens
+    no rate priced (a bill read `unread` on a line that sent tokens) reads `≥`. A send closed as a `release` files no
+    ledger line, so the rule reads neither its cost nor a floor for it (the roadmap's bill-reconciliation item)."""
     judged, nested_billed = 0, False
     for cycle in leg.cycles:
         served = next((f for f in cycle.entry.figures if f.key == "spend"), None)
         if served is None:
             yield f"{cycle.entry.address} serves no spend figure"
             continue
-        filed = sum(
-            price["usd"]
-            for line in (*cycle.own, *cycle.own_nested)
-            if line["record_type"] == "token_usage"
-            and (bill := cycle.book.bill(line)) is not None
-            and (price := bill["price"])["read"] == "reported"
-        )
+        filed, floor = 0.0, False
+        for line in (*cycle.own, *cycle.own_nested):
+            if line["record_type"] == "token_usage" and (bill := cycle.book.bill(line)) is not None:
+                filed += bill["price"]["usd"] if (read := bill["price"]["read"]) == "reported" else 0.0
+                floor |= read == "unread" and line["input_tokens"] + line["output_tokens"] > 0
         judged += filed > 0
         nested_billed |= bool(cycle.own_nested) and filed > 0
-        if served.value != bill_text(filed, floor=False):
-            yield f"{cycle.entry.address} filed {filed}, row says {served.value}"
+        if served.value != bill_text(filed, floor=floor):
+            yield f"{cycle.entry.address} filed {filed}{' and tokens no rate prices' * floor}, row says {served.value}"
     if leg.stores.root.projects_root.parent.parent.name in (ARRIVED, CAPPED, UNPRICED) and not judged:
         yield "no cycle of this leg bills in dollars: the rule held vacuously"
     if any(cycle.own_nested for cycle in leg.cycles) and not nested_billed:

@@ -35,7 +35,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY | `not phase.cancels` 0 · 3 rows (r02b's and r16's sightings) | L, B unv. | — |
-| B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
+| B | R14 | a fault is a filed fact | PARTLY | 1 row (h16d's θ) | L unv. | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2, 12-16) | none yet · 7 rows | B unv. | R15; next r16e, r16c |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
@@ -220,9 +220,16 @@ moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
-Lane B, beside R13 where files allow · **DONE** (its rows went with r13 and r04) ·
-probe: none yet; no row stands · keys: L unv. · files: `campaign_store.py`,
+Lane B, beside R13 where files allow · **PARTLY** (its rows went with r13 and r04; one found by h16d, 12-16) ·
+probe: none yet; 1 row stands · keys: L unv. · files: `campaign_store.py`,
 `jobs/launcher/opening.py`, `run_stop.py`.
+
+- **A parent whose cells a warm ruler does not carry has no θ, and nothing says so** (h16d, 12-16): on a second
+  potter campaign over one dataset, `panels.py::detectable_rows` answers `None` on its first condition, no parent θ
+  (first campaign θ −0.288, information 3.43; second θ `None`, a δ ruler of 20 cells carrying 0 of the round's 14
+  rows), so `DETECTABLE MOVE` and the θ caveat drop with no `domain/ruler.py::ThetaCaveat` naming why
+  (`UNMEASURED_DELTA` words the partial case only). Root: a missing θ is a caveat the panel states, as a partial
+  one is. **Re-test:** that campaign's L1 panel names why its parent has no θ.
 
 ## R15 · A stop is declared at one door and owns its cut
 
