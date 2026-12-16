@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 
 from journeys.served_leg import (
     ServedLeg,
+    a_bill_is_what_its_world_answered,
     a_campaign_runs_the_config_it_froze,
     a_cost_no_bill_can_be_is_kept_unread,
     a_cut_reply_is_asked_again,
@@ -162,3 +163,7 @@ def test_no_send_bills_past_its_hold(otherwise_than_filed: dict[str, list[str]])
 
 def test_a_steered_forks_resume_refuses_its_roots_drift(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_drifted_fork_resume_is_refused)
+
+
+def test_a_bill_is_what_its_world_answered(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_bill_is_what_its_world_answered)

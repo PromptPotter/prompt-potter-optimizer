@@ -33,7 +33,6 @@ import types
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from math import isclose
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -275,6 +274,9 @@ SERVED = "served.json"
 # What a leg's builder read off its live run and no stored file says (`file_read`), beside its trace:
 # a `tests/journeys/` fact judges it, so a wrong reading names its rule and never kills the leg.
 READ = "read.json"
+# What a banked cycle's ledger billed beside what its world answered, as `banked` compared them; a
+# journey judges it (`served_leg.py::a_bill_is_what_its_world_answered`), so a misbill files its leg.
+BILL = "bill.json"
 # Beside `BEHAVIOUR_KEYS_FILE`, which names it: the L4 leg's inner half the estimator key hashes.
 ESTIMATOR_CORPUS = "estimator_corpus.json"
 # Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
@@ -1053,12 +1055,14 @@ async def banked(
         line.add(cycle.parent / at)
         at = _cycle_index(cycle.parent / at).parent_cycle_id
     sends = sum(usd for payer, usd in harness.router.llm.billed if payer and payer.parents[1] in line)
-    # A cell reporting no measured cost is billed at our rate where one prices its model, else not at all.
-    billed, priced = spend.total_used_usd, backend.measured_usd + sends
-    if not (billed >= priced - 1e-9 if backend.unmeasured_cost else isclose(billed, priced, abs_tol=1e-9)):
-        raise SystemExit(
-            f"offline run billed ${billed}: its backend answered ${priced - sends} of cells, its LLM ${sends} of sends"
-        )
+    # Filed as it stands now (`BILL`): the held-out pass a manual launch asks below moves the ledger again.
+    bill = {
+        "cycle": cycle.name,
+        "billed": spend.total_used_usd,
+        "cells": backend.measured_usd,
+        "sends": sends,
+        "unmeasured": backend.unmeasured_cost,
+    }
     bench, searched_cells = result.bench, backend.cells
     # An arm is minted `at_end` whatever its config says, so only an ordinary campaign waits.
     if bench_trigger == "manual" and not arm:
@@ -1098,6 +1102,7 @@ async def banked(
         requests={n: h for n, h in captured.items() if n not in asked},
         inner_requests={n: h for n, h in captured.items() if n in asked},
     ).write(out, cycle)
+    (out / BILL).write_text(json.dumps(bill, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return cycle
 
 

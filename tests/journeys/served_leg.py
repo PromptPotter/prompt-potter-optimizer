@@ -22,6 +22,7 @@ from offline_run import (
     AUTHORED_TEMPERATURE,
     AUTHORED_TEXT,
     BANKED_ARMS,
+    BILL,
     CAPPED,
     CAPPED_UNMEASURED,
     CRITERIA,
@@ -34,6 +35,7 @@ from offline_run import (
     HEALED_CUT,
     INTERRUPTED,
     L4,
+    L4_FORKED_RESUMED,
     PRESSED,
     PRESSED_RESUMED,
     REBASED,
@@ -41,6 +43,7 @@ from offline_run import (
     REPLICATES,
     RESUMED,
     RESUMED_EDITED,
+    SERVED,
     SKIPPED,
     STEPPED,
     UNPRICED,
@@ -1265,6 +1268,31 @@ def a_refused_arm_reads_by_its_key(leg: ServedLeg) -> Iterator[str]:
         yield "held vacuously: no head-to-head arm read refused"
 
 
+def a_bill_is_what_its_world_answered(leg: ServedLeg) -> Iterator[str]:
+    """The loss: money misbilled on the filed bill, a cycle's ledger spend other than what its world answered for
+    its cells and its line of parents' sends (`offline_run.py::BILL`, as `banked` compared them). A cell reporting
+    no measured cost is billed at our rate where one prices its model, so there the bill is a floor. Every out
+    banking a campaign of this data root (the root's own, and each beside it) files its bill, but the rebase leg's
+    trace, whose second writer never compares."""
+    root = leg.stores.root.projects_root.parent
+    held = {c.campaign_id for c in leg.stores.campaigns.list_campaigns(lifecycle="all")}
+    for out in (root.parent, *sorted(d for d in root.parent.iterdir() if d.is_dir())):
+        served = out / SERVED
+        if not served.is_file() or json.loads(served.read_text(encoding="utf-8"))["campaign"] not in held:
+            continue
+        if not (out / BILL).is_file():
+            if out.name != REBASED:
+                yield f"{out}: banked filed no bill"
+            continue
+        bill = json.loads((out / BILL).read_text(encoding="utf-8"))
+        billed, priced = bill["billed"], bill["cells"] + bill["sends"]
+        if not (billed >= priced - 1e-9 if bill["unmeasured"] else isclose(billed, priced, abs_tol=1e-9)):
+            yield (
+                f"{out} {bill['cycle']}: billed ${billed}: its backend answered ${bill['cells']} of cells, "
+                f"its LLM ${bill['sends']} of sends"
+            )
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1317,4 +1345,6 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_cost_no_bill_can_be_is_kept_unread, ((FULL, CAPPED_UNMEASURED),)),
     # The full potter legs that bill, web-priced's sends in two parts, and the L4 runs'.
     Invariant(a_send_never_bills_past_its_hold, (*_BILLED, (FULL, CAPPED_UNMEASURED), (FULL, WEB_PRICED), *_L4)),
+    # Its legs only say who must be stored: its "no bill" on every banked out keeps the guard on every leg.
+    Invariant(a_bill_is_what_its_world_answered, (*_BILLED, (FULL, L4_FORKED_RESUMED))),
 )

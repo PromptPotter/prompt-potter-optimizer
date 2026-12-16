@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,576 · `test_facts` 231 · 2 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,594 · `test_facts` 234 · 3 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16) | `p_served` 5 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f-2/r24g |
@@ -508,8 +508,8 @@ and the judge given seven edge facts' losses by r30f, 12-13; every leg files its
 names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check clean twice on one tree, the second
 cold; the canon labels a cycle id whole, by r30h and r30i, 12-16; a base build runs its own tree's engine in every
 process, the readout prints the whole id, equals-main reads every trace and names a leg one side holds, `--changed`
-selects the plugin check, by r30i, 12-16) · next: r30j · probe:
-`complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`,
+selects the plugin check, by r30i, 12-16; a leg's bill against its world is a rule, by h02b link 1, 12-16) · next:
+r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 3 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -526,6 +526,12 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   beside the rule roster. Root: a judge's every part is fed by a leg and listed once. Judge chain r30j, WAITS-ON
   r30i and h16d landed (links 3-4 also h02b, h10b's scenario, r24e/h24e). **Re-test:** r30h's brief § Links 2-4
   probes, as amended in r30j's.
+- **`banked` holds three engine verdicts as builder raises** (h02b, 12-16; its fourth, the bill against the world,
+  is a rule since h02b link 1): `scripts/offline_run.py::banked` raises where a manual launch sent or serves bench
+  cells, where inner campaigns share a cell, and where a bank row left the fence. Each is a verdict on the engine
+  that leaves no leg to read when it fires. Root: a builder checks its script, a rule judges the engine. Chain r30j
+  (`scripts/offline_run.py`, `tests/journeys/served_leg.py`). **Re-test:** `banked` raises only on its two script
+  checks.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
