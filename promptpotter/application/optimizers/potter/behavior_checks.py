@@ -19,6 +19,9 @@ from promptpotter.domain.round_audit import NodeBlock, RoundAudit
 class ValidatorContext:
     """``exploration_budget`` is ``None`` on a round that banked no call."""
 
+    # The rows `audit.nodes` files `L1Generate`'s and `L2Context`'s blocks under; ``None`` where no row runs L2.
+    l1_row: str
+    l2_row: str | None
     prior_rounds: list[RoundAudit] = field(default_factory=list)
     context_object: list[str] = field(default_factory=list)
     exploration_budget: str | None = None
@@ -37,20 +40,20 @@ def judged[S](
     return [CheckResult(name, *check(output, audit, ctx)) for name, check in registry.items()]
 
 
-def _l1_block(audit: RoundAudit | None) -> NodeBlock | None:
-    return None if audit is None else audit.nodes.get("l1_generate")
+def _l1_block(audit: RoundAudit, row: str) -> NodeBlock | None:
+    return audit.nodes.get(row)
 
 
-def extract_l1_variants(audit: RoundAudit | None) -> list[dict[str, Any]]:
-    block = _l1_block(audit)
+def extract_l1_variants(audit: RoundAudit, row: str) -> list[dict[str, Any]]:
+    block = _l1_block(audit, row)
     response = None if block is None else block.output.response
     if isinstance(response, dict):
         return [v for v in (response.get("variants") or []) if isinstance(v, dict)]
     return []
 
 
-def _shown_l1_prompt(audit: RoundAudit) -> str:
-    block = _l1_block(audit)
+def _shown_l1_prompt(audit: RoundAudit, row: str) -> str:
+    block = _l1_block(audit, row)
     fields = {} if block is None else block.input.template_fields
     return " ".join(str(v) for v in fields.values() if isinstance(v, str))
 
@@ -112,7 +115,7 @@ def _check_context_object_honored(variants: Variants, _audit: RoundAudit, ctx: V
 
 
 def _check_param_scope_discipline(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool, str]:
-    stale_field = _stale_prompt_field(ctx, _shown_prompt_loci(audit))
+    stale_field = _stale_prompt_field(ctx, _shown_prompt_loci(audit, ctx.l1_row))
     if stale_field is None:
         return True, "unlocked: no stale prompt field"
     offenders = [f"C{i + 1}" for i, v in enumerate(variants) if _touches_param_scope(v.get("pipeline_overlay") or {})]
@@ -146,8 +149,8 @@ def _check_evidence_grounding_present(
     return True, f"{len(variants)}/{len(variants)} variants cite a panel"
 
 
-def _check_not_only_param_variants(variants: Variants, audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
-    shown = _shown_prompt_loci(audit)
+def _check_not_only_param_variants(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool, str]:
+    shown = _shown_prompt_loci(audit, ctx.l1_row)
     if shown and all(shown.values()):
         return True, "every prompt field is held"
     if any(_variant_prose_written(v) for v in variants):
@@ -168,7 +171,7 @@ def _check_mechanism_english(variants: Variants, _audit: RoundAudit, _ctx: Valid
 
 def _check_targets_a_cluster(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool, str]:
     """The seam for ``targets_rows``: the wire's ``minItems`` binds nothing, and an id is checkable where a label is not."""
-    marked = {int(m) for m in _ROW_MARK_RE.findall(_shown_l1_prompt(audit))}
+    marked = {int(m) for m in _ROW_MARK_RE.findall(_shown_l1_prompt(audit, ctx.l1_row))}
     offenders: list[tuple[str, str]] = []
     for i, v in enumerate(variants):
         rows = {r for r in v.get("targets_rows") or [] if isinstance(r, int)}
@@ -199,7 +202,7 @@ CHECK_REGISTRY: dict[str, CheckFn[Variants]] = {
 
 def run_all_checks(audit: RoundAudit, ctx: ValidatorContext) -> list[CheckResult]:
     """Empty on no variants: every check passes on none, and "nothing to check" is not a pass."""
-    variants = extract_l1_variants(audit)
+    variants = extract_l1_variants(audit, ctx.l1_row)
     return judged(CHECK_REGISTRY, variants, audit, ctx) if variants else []
 
 
@@ -256,9 +259,9 @@ def _touches_param_scope(pipeline_overlay: dict[str, Any]) -> bool:
 _LOCUS_SECTION_RE = re.compile(r"^\[([\w\-]+\.\w+)(" + re.escape(HELD_PROMPT_FIELD_MARK) + r")?\]$", re.MULTILINE)
 
 
-def _shown_prompt_loci(audit: RoundAudit) -> dict[str, bool]:
+def _shown_prompt_loci(audit: RoundAudit, row: str) -> dict[str, bool]:
     """Read off the prompt the round rendered, in its order: locus → held. A held field is not stale."""
-    block = _l1_block(audit)
+    block = _l1_block(audit, row)
     fields = {} if block is None else block.input.template_fields
     return {
         m.group(1): m.group(2) is not None
@@ -274,7 +277,7 @@ def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, bool]) -> str | 
     recent_two = ctx.prior_rounds[-2:]
     mutated: set[str] = set()
     for r in recent_two:
-        for v in extract_l1_variants(r):
+        for v in extract_l1_variants(r, ctx.l1_row):
             mutated.update(_variant_prose_written(v))
     return next((locus for locus, held in shown.items() if not held and locus not in mutated), None)
 
@@ -285,8 +288,8 @@ L2_RATIONALE_FLOOR_CHARS = 40
 _EVIDENCE_RE = re.compile(r"#\d+|\d+\.\d+|\d+\s*%|\d+\s*/\s*\d+")
 
 
-def extract_l2_output(audit: RoundAudit) -> dict[str, Any]:
-    block = audit.nodes.get("l2_context")
+def extract_l2_output(audit: RoundAudit, row: str | None) -> dict[str, Any]:
+    block = None if row is None else audit.nodes.get(row)
     response = None if block is None else block.output.response
     return response if isinstance(response, dict) else {}
 
@@ -330,5 +333,5 @@ L2_CHECK_REGISTRY: dict[str, CheckFn[L2Output]] = {
 
 def run_all_l2_checks(audit: RoundAudit, ctx: ValidatorContext) -> list[CheckResult]:
     """EMPTY when L2 did not fire: an absent fire is not a conformance failure."""
-    out = extract_l2_output(audit)
+    out = extract_l2_output(audit, ctx.l2_row)
     return judged(L2_CHECK_REGISTRY, out, audit, ctx) if out else []

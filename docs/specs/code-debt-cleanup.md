@@ -42,7 +42,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 1 row (cold archive) | L (moved r18c, r18d) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | one row open: an inner seat's selection refusal |
-| C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
+| C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 · 2 rows | L, T, P, B | next r10e (+ h10d), r10c |
 | C 4 | R19 | an identity names what was measured | PARTLY | shuffle, mtime, module digest 0 · 2 rows (r19c) | T (moved by r19, r19b) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,594 · `test_facts` 234 · 3 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16) | `p_served` 5 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f-2/r24g |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16) | `p_served` 5 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f-2/r24g |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -151,7 +151,8 @@ judge h02b's (`scripts/offline_run.py`, `tests/journeys/`).
   r02b closed the mechanism, 12-16): `potter/l4-forked-resumed` builds and files `parent_inner`, which nothing
   reads, and no leg pauses an L4 outer inside a round, so a fork's cell filed in its parent's tree, or a scored cell
   paid twice, is read by `banked`'s bill check alone, a raise that leaves no leg. Root: a rule over both fork cases.
-  **Re-test:** `git grep -n parent_inner -- tests` prints nothing.
+  Judge h02b link 2 (the rule, frozen with r13f, which fixes what it reads red). **Re-test:** `git grep -c
+  parent_inner -- tests/journeys` prints a count, and `pytest tests/journeys -q` is green.
 
 - **A scoring pass names its cycle where a run names the runs around it** (r02b, 12-16):
   `scoring_scope.py::open_diagnostic` arms its control with its own cycle in `RunControl.enclosing`, where a run's
@@ -385,20 +386,25 @@ Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node docu
 
 Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
 under its row's name, a race is three entries of one `Race`; r10b, 12-16: a node's reply schema is its member's, a
-member row states no `type`, a connector states its recipe's keys) · row 1 is chain r10d's (r10b's link 1), judged
-by h10c's `potter/renamed-rows`; row 2 is r10c's · probe:
+member row states no `type`, a connector states its recipe's keys; r10d, 12-16: a layout is its member class's
+`layout_spec`, so a renamed row renders and is steered by its own layout, judged by h10c's `potter/renamed-rows`) ·
+row 1 is chain r10e's, judged by h10d; row 2 is r10c's · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
 
-- **A renamed potter row dies at render; a lever read by library name gets the floor layout** (r10, 12-16): potter's
-  layouts are keyed by library name (`dispatch/facade.py::PotterView.layout`, `DispatchHub.fill`,
-  `l1_wire_schema.py`) and its levers by row, so a row named apart from its member KeyErrors at render, and
-  `view.layout("l1_generate")` (`l1.py`, `injections/layer_state.py`) reads the floor layout silently. Root: the
-  layout spec lives on the member class (`injections/registry.py::LayoutNode`) and `NODE_LAYOUTS` goes. Chain r10d
-  (r10b's link 1, WAITS-ON h10c landed), judged by h10c's `potter/renamed-rows` leg; its stale
-  `dispatch/schemas.py:1` docstring ("regenerate via `build_optimizer_schemas.py`") goes with it. **Re-test:** that
-  leg's `l1_layout` clause green.
+- **An outer's layout edit of an inner row is shaped and judged by that row's name** (r10d, 12-16; the open half of
+  "a renamed potter row dies at render", whose render half r10d closed): potter's `dispatch/l1_wire_schema.py::_lever`
+  and `optimizers/potter/validators.py::l1_inner_layout_applies` find an inner node's layout by reading its row name
+  as a library name (`optimizer_contract.py::llm_nodes`), since the L4 dataset's schema carries a lever's name and
+  JSON type alone (`domain/l4/cells.py::CellOptimizer`); an inner row named apart from its member is offered no
+  `layout` and its proposal goes unjudged, silently. Root: the cell optimizer states each lever's wire schema as its
+  member declares it, and the outer reads it off the target node. Chain r10e (`optimizer_contract.py::LlmNode`,
+  `optimizer_manifest.py::ManifestSelection`, `inner/tasks.py::cell_optimizer`, `domain/l4/cells.py`,
+  `domain/pipeline_schema.py::ParamFacts`, potter's `l1_wire_schema.py` and `validators.py`), judged by h10d (a
+  nested leg whose inner panel holds a renamed potter); `l1_wire_schema.py::_lever` is a second private `_lever`
+  beside `inner/tasks.py::_lever`, two concepts under one word, which r10e renames or deletes. **Re-test:** that
+  leg's outer request offers `layout` on the renamed inner row.
 - **A banked L1 variant reaches the browser untyped** (x15-nodeui, 12-03): `NodeOutput.response` is `Any`, and the
   audit read (`read_model.py::round_audits`, `round_audit.py::build_node_block`) sits below potter, which
   `_IMPORTS_OPTIMIZER` forbids importing, so `L1Variants.tsx::variantsOf` narrows the banked dict to the generated
@@ -564,7 +570,8 @@ stream resumes on a cursor, the fork and start previews serve the press, the des
 12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
 served field has a reader) · next: r24f-2, r24g · probe: `complexity_ledger.py`'s `p_served` 5 (survivors
 `NodeConfigParam.permitted_stated` r10c, `SpendRollup.total_incurred_usd` r24f-2, and
-`BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`) and `p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
+`BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`) and `p_unread_fields` 1 (`SendWaiting.waits_on`,
+r24f-2 link 2's reader); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 - **An inner row names its outer arm by its id** (r02b, 12-16): `domain/narration.py::on_enclosing_ray` words
