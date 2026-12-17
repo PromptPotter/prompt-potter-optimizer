@@ -428,6 +428,10 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
    default, per dollar. NPO as a preset is
    [#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95).
+10. **L1 reads which fields a miss failed** (L4-readiness). A miss row
+   (`application/optimizers/potter/dispatch/injections/panels.py::_miss_row`) shows the reply and the whole gold,
+   never the cell's `domain/scoring.py::Grade` field verdicts, so on a multi-field target L1 guesses which field
+   it lost. Moves potter's behaviour key.
 
 ## Variation and pools
 
@@ -581,6 +585,11 @@ its model; which writes skip the click (proposed: none at first); where threads 
 It reuses the `checkin/2` node. **Run mode:** the node raises `pause-cycle` / `change-run-limits` /
 `fork-cycle` (lands with L4). **The whole setup proposed from the operator's text**, priced against the
 served menu and `application/jobs/launcher/admission.py::launch_bound`, the host's bound outranking his words.
+
+**Several target columns** (after main). A check-in picks one target column; a multi-field gold is one JSON
+column today. Picking several plain columns builds the per-field gold, scored by `fields_match` by default, and
+the Scoring step shows fitness's parts, one per column, each with its accuracy at the origin. The parts weigh
+equally until a run shows a per-field dial is needed (operator, 2026-12-17).
 
 ## Embedding (M15)
 

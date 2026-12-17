@@ -225,21 +225,27 @@ def git(*args: str, input: str | None = None) -> Outcome:
 def branch_base() -> tuple[str, str]:
     """The line the branch was cut from and its merge-base with HEAD: its upstream when set, else
     the `origin/land/*`, `origin/release/*` or `origin/main` whose merge-base is the fewest commits
-    behind HEAD. What `gate.py --changed` and the surface ledger both read a branch against."""
-    code, upstream = git("rev-parse", "--abbrev-ref", "@{upstream}")
-    if code == 0 and upstream.strip():
-        candidates = [upstream.strip()]
-    else:
-        _, refs = git(
-            "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/land", "refs/remotes/origin/release"
-        )
-        candidates = [*filter(None, refs.split("\n")), "origin/main"]
-    found: list[tuple[int, str, str]] = []
-    for ref in candidates:
+    behind HEAD. What `gate.py --changed` and the surface ledger both read a branch against. A line that
+    already holds HEAD (the branch's own pushed remote, a detached tip's) is never the one it left: read
+    against it, the tip moved nothing; where every line holds it, HEAD is its own base."""
+    _, head = git("rev-parse", "HEAD")
+
+    def left(ref: str) -> tuple[int, str, str] | None:
         code, base = git("merge-base", "HEAD", ref)
-        if code == 0:
-            _, ahead = git("rev-list", "--count", f"{base.strip()}..HEAD")
-            found.append((int(ahead), ref, base.strip()))
+        if code != 0 or base.strip() == head.strip():
+            return None
+        _, ahead = git("rev-list", "--count", f"{base.strip()}..HEAD")
+        return int(ahead), ref, base.strip()
+
+    code, upstream = git("rev-parse", "--abbrev-ref", "@{upstream}")
+    if code == 0 and upstream.strip() and (cut := left(upstream.strip())):
+        return cut[1], cut[2]
+    _, refs = git(
+        "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/land", "refs/remotes/origin/release"
+    )
+    found = [cut for ref in (*filter(None, refs.split("\n")), "origin/main") if (cut := left(ref))]
+    if not found:
+        return "HEAD", head.strip()
     _, ref, base = min(found)
     return ref, base
 
