@@ -3000,7 +3000,7 @@ LEDGER: dict[str, tuple[str, Pick]] = {
     }),
     "run_phase": ("run_phases", {"run_phase": "state.run_phase", "stop_reason": "state.stop_reason"}),
     "llm_call": ("optimizer_calls", {
-        "round": "round", "node": "node", "candidate_idx": "candidate_idx",
+        "round": "round", "node": "node",
         "repairs": "payload.schema_repair_errors",
     }),
     "round_warning": ("round_warnings", {"round": "round", "kind": "kind", "severity": "severity", "detail": "detail"}),
