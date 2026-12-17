@@ -1,9 +1,7 @@
 """The server's own tick: the prices, the boot warm, then the reclaim (`jobs/reaper.py::sweep`) each interval."""
 
 import asyncio
-import dataclasses
 import functools
-import time
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.jobs.reaper import recorded, sweep, tenants
@@ -28,37 +26,20 @@ _PRICES = (
 )
 
 
-@dataclasses.dataclass
-class Warming:
-    """The boot warm's progress, the one value `/health` reads (`health.py::_warm`)."""
-
-    done: int = 0
-    of: int | None = None  # None until the warm has counted its accounts
-    seconds: float | None = None  # None until it has finished
-    faults: list[str] = dataclasses.field(default_factory=list)
-
-
-WARMING = Warming()
-
-
 def warm(root: Root) -> list[str]:
     """The listing the webapp opens on, answered once per account, then every checkpoint this process holds filed:
     what a code move voided is refolded here, off the first reader, who meanwhile joins the fold in flight.
     An account it cannot read is a fault it returns, as `reaper.py::_reap` does."""
-    started = time.monotonic()
-    accounts = tenants(root)
-    WARMING.done, WARMING.of, WARMING.seconds, WARMING.faults = 0, len(accounts), None, []
-    for tenant in accounts:
+    faults: list[str] = []
+    for tenant in tenants(root):
         try:
             HierarchyParams(depth=1, lifecycle="all").answer(
                 Caller(build_stores(default_identity(tenant.name), root=root))
             )
         except Exception as fault:  # noqa: BLE001
-            WARMING.faults.append(fault_said(fault)[0])
-        WARMING.done += 1
+            faults.append(fault_said(fault)[0])
     file_checkpoints()
-    WARMING.seconds = time.monotonic() - started
-    return WARMING.faults
+    return faults
 
 
 async def periodic_sweep(root: Root, *, interval_s: float = SWEEP_EVERY_S) -> None:

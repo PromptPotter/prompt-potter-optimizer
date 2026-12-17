@@ -14,7 +14,7 @@ import httpx
 from promptpotter import connectors
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.datasets.startability import offer_connectors
-from promptpotter.application.maintenance.periodic import WARMING
+from promptpotter.application.maintenance.periodic import WARM_STEP
 from promptpotter.application.preflight import probe_backend
 from promptpotter.application.webapp_bundle import REBUILD, WEBAPP_BUNDLE, webapp_bundle
 from promptpotter.config.paths import FOLD_CHECKPOINTS_DIR, source_checkout_root
@@ -23,6 +23,7 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.connector import BACKEND_REACHABILITY_INFO
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.records.workspace import HealthRecord, HealthState, ProbeReading
+from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.identity.accounts import build_identity_bundle
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.oidc import CodeExchangeError
@@ -187,17 +188,16 @@ def _fold_checkpoints(home: Path) -> Probe:
 WARM = "home:warm"
 
 
-def _warm() -> Probe:
-    """The boot warm (`periodic.py::warm`), read off its progress: never `unverified`, which would print a fix at the boot banner."""
+def _warm(jobs_dir: Path) -> Probe:
+    """The boot warm (`periodic.py::warm`), read off its last pass in the box log, so the server that ran it and the
+    admin bot that tells it read one answer. The log keeps only a pass's faults: none on file claims no warm ran."""
 
     def read() -> ProbeReading:
-        if WARMING.faults:
-            return ProbeReading("broken", f"the warm pass faulted: {'; '.join(WARMING.faults)}")
-        if WARMING.seconds is not None:
-            return ProbeReading("held", f"{WARMING.done} accounts warm in {WARMING.seconds:.0f} s")
-        return ProbeReading("held", f"warming: {WARMING.done} of {'?' if WARMING.of is None else WARMING.of} accounts")
+        if faults := read_box(jobs_dir).unswept.get(WARM_STEP):
+            return ProbeReading("broken", f"the warm pass faulted: {'; '.join(faults)}")
+        return ProbeReading("held", "no warm fault on file")
 
-    return Probe(WARM, partial(asyncio.to_thread, read), "see `promptpotter machine-status`", configured=read)
+    return Probe(WARM, partial(asyncio.to_thread, read), "see `promptpotter machine-status`")
 
 
 def probes(root: Root) -> list[Probe]:
@@ -228,7 +228,7 @@ def probes(root: Root) -> list[Probe]:
         *([_webapp_probe()] if source_checkout_root() is not None else []),
         _mcp_door(),
         _fold_checkpoints(root.home),
-        _warm(),
+        _warm(root.jobs_dir),
     ]
 
 
