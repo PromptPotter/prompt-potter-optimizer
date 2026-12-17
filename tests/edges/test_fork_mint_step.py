@@ -86,7 +86,7 @@ def _as_r05_found_it(stores: Stores, hop: CycleHop, span: LaidSpan) -> None:
 @pytest.fixture(scope="module")
 def forked(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
     # `line` forked once per class the step tells apart, then every mint rewritten into the shape the step leaves.
-    # Run once for the module (~4 s on `line`'s: the forks walk no round past the one they keep), ~30 ms a fact.
+    # Run once for the module (~2.5 s on `line`'s: the forks walk no round past the one they keep), ~30 ms a fact.
     async def act(world: World) -> _R05Forked:
         (root, _), stores = line.made, world.stores
         key, none = str(stores.campaigns.standing_rounds(root, moment=None).crowns[1]), Budget(rounds=0)

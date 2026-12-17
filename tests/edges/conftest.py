@@ -79,7 +79,7 @@ def edge(refused_network: None, own_home: None) -> None:
 @pytest.fixture(scope="session")
 def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
     """`line` steered at round 1 off its crown twice, its origin unmodified then edited, run once
-    for the session (~0.8 s on `line`'s): each fact adopts its own copy."""
+    for the session (~1.0 s on `line`'s): each fact adopts its own copy."""
 
     async def act(world: World) -> _OriginForks:
         (hop, scorer), stores = line.made, world.stores
@@ -106,7 +106,7 @@ def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shar
 
 @pytest.fixture(scope="session")
 def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
-    """Potter's two rounds on 32 rows, run once for the session (~1.5 s): each fact takes
+    """Potter's two rounds on 32 rows, run once for the session (~1.7 s): each fact takes
     `world.adopt(line)`, its own copy, at ~25 ms."""
 
     async def act(world: World) -> tuple[CycleHop, Scorer]:
@@ -119,7 +119,7 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
 @pytest.fixture(scope="session")
 def displaced(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
     """`line` (`parent`) forked at round 2 through the `fork_cycle` door (`fork`), its rounds 2
-    and 3 its own; run once for the session (~0.9 s on `line`'s): each fact adopts its own copy."""
+    and 3 its own; run once for the session (~1.3 s on `line`'s): each fact adopts its own copy."""
 
     async def act(world: World) -> _Displaced:
         parent, _ = line.made

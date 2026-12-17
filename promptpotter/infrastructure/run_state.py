@@ -53,12 +53,12 @@ def read_run_state(
     producer holds the cycle."""
     declared = None if last is None else last.state.run_phase
     terminal = declared is RunPhase.TERMINAL
-    # A pause is asked of a producer: with none holding the cycle, a RUNNING one is owed (SILENT).
+    # A pause is asked of a producer: with none holding the cycle, a RUNNING or GATE one is owed (SILENT).
     asked = asked if producing and (scoring or not terminal) else None
     if not producing and claimed is not None:
         return RunState(claimed, ProducerReading.of(ProducerState.CLAIMED))
     if not producing or graded is None:
-        owed = declared is RunPhase.RUNNING
+        owed = declared in (RunPhase.RUNNING, RunPhase.GATE)
         producer = ProducerReading.of(ProducerState.SILENT if owed else ProducerState.ABSENT)
     elif declared is RunPhase.GATE:
         producer = ProducerReading.of(ProducerState.HELD)

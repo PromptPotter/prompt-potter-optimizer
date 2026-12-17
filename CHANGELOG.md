@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A run whose process died while it waited on your arms answer resumes at that round**: it now ends as a lost run, and starting it again resumes at the round it was holding instead of re-running rounds it had finished.
 - PromptPotter now needs Python 3.14.
 - **A Steer & fork draft blanks everything that rests on the point you edit**: the server names what each candidate and cycle rests on. A draft on a self-optimization candidate now also blanks the inner runs it hosted, and an inner run whose host is unknown reads `?` under any draft.
 - **A host assistant reading a check-in's origin resolution no longer fails**: the answer it keeps no longer holds served-only fields its own read refused.

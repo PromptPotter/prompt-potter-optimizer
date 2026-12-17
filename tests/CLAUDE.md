@@ -114,11 +114,11 @@ scenario they run.
 
   | run | where | shape | once | facts |
   |---|---|---|---|---|
-  | `line` | `edges/conftest.py` | potter, 2 rounds, 32 rows (28 starve the index refresh, 24 its elections) | ~1.5 s | 6, 9 through the runs on it |
-  | `displaced` | `edges/conftest.py` | on `line`: a rewind fork at 2 that walks rounds 2 and 3 | ~1.0 s | 1 |
-  | `origin_forks` | `edges/conftest.py` | on `line`: two steers off round 1's crown, origin unmodified and edited, each its origin only | ~0.8 s | 1 |
-  | `refused_mid_walk` | `edges/test_closed_rounds.py` | CAPO on 32 rows paused after its origin, pressed 4 cells abreast, resumed and refused for credit with calls out | ~2.2 s | 1 |
-  | `steered_line` | `edges/test_fork_steer.py` | a root on a served menu (its origin only), forked at 0 on a wider one | ~1.7 s | 1 |
+  | `line` | `edges/conftest.py` | potter, 2 rounds, 32 rows (28 starve the index refresh, 24 its elections) | ~1.7 s | 6, 9 through the runs on it |
+  | `displaced` | `edges/conftest.py` | on `line`: a rewind fork at 2 that walks rounds 2 and 3 | ~1.3 s | 1 |
+  | `origin_forks` | `edges/conftest.py` | on `line`: two steers off round 1's crown, origin unmodified and edited, each its origin only | ~1.0 s | 1 |
+  | `refused_mid_walk` | `edges/test_closed_rounds.py` | CAPO on 32 rows paused after its origin, pressed 4 cells abreast, resumed and refused for credit with calls out | ~1.0 s | 1 |
+  | `steered_line` | `edges/test_fork_steer.py` | a root on a served menu (its origin only), forked at 0 on a wider one | ~0.7 s | 1 |
   | `l4_outer` | `edges/test_inner_tasks.py` | an L4 outer over a potter and a CAPO seat (`l4_panel`) opened through `opened_round`, making its origin cells' transcripts as the cycle that bought them reads them | ~1.8 s | 1 |
 - `Ran.session`, `Ran.result`, `Ran.hop`; `world.ledger(hop)`, `world.records(hop)`; `world.net` is the `Router` (`net.backend.faults`, `net.llm.sent`, `net.rates`).
 - Its teardown is the fixtures': `offline` restores the network and asserts nothing went unrouted, `own_home`'s tree goes with `tmp_path`.

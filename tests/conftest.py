@@ -106,8 +106,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 def pytest_terminal_summary(terminalreporter: Any) -> None:
-    """Names the facts whose setup pays a session fixture (`cold_start`, `dspy_child`), the ones a
-    phase ceiling exempts (that ceiling waits on `line`'s cost: debt §14)."""
+    """Names the facts whose setup pays a session fixture (`cold_start`, `dspy_child`)."""
     terminalreporter.write_line(f"session setup: {' '.join(_pays_session_setup)}")
 
 
