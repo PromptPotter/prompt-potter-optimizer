@@ -8,10 +8,15 @@ from typing import Any, ClassVar
 
 from promptpotter.application.optimizer_contract import LlmNode
 from promptpotter.application.optimizers.potter.dispatch import injections as _injections_pkg
-from promptpotter.application.optimizers.potter.dispatch.bundle import _Injection, injection_registry
+from promptpotter.application.optimizers.potter.dispatch.bundle import (
+    LAYOUT_SCHEMA_INSTRUCTION,
+    _Injection,
+    injection_registry,
+)
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     L1_GENERATE_LAYOUT,
     NodeLayoutSpec,
+    layout_json_schema,
     layout_levers,
     resolve_layout_override,
 )
@@ -61,15 +66,20 @@ class LayoutNode(LlmNode):
     name: str
 
     knobs: ClassVar[type[StrictModel]] = PanelShareKnobs
-    outer_levers: ClassVar[Mapping[str, str]] = {"layout": "object"}
     layout_spec: ClassVar[NodeLayoutSpec]
+
+    @property
+    def outer_levers(self) -> Mapping[str, dict[str, Any]]:
+        """Its layout, keyed by its spec's regions, each over the panels it may place."""
+        return {"layout": layout_json_schema(self.layout_spec, description=LAYOUT_SCHEMA_INSTRUCTION)}
 
     def resolved_levers(self, declared: Mapping[str, Any]) -> dict[str, Any]:
         return layout_levers(self.layout_spec, declared)
 
     def lever_refusals(self, declared: Mapping[str, Any]) -> list[str]:
+        """Each breach by its validator and its evidence, so a proposer reads what to change."""
         _, breaches = resolve_layout_override(self.layout_spec, declared.get("layout"))
-        return [f"its layout edit breaks {sorted(o.validator_id for o in breaches)}"] if breaches else []
+        return [f"its layout edit breaks {o.validator_id} ({_evidence(o.evidence)})" for o in breaches]
 
     def unknown_slots(self, template: OptimizerPromptTemplate) -> set[str]:
         return template.unknown_slots(injection_table().keys() | self.layout_spec.caller_extras)
@@ -77,6 +87,11 @@ class LayoutNode(LlmNode):
     def complete(self) -> None:
         if unregistered := self.layout_spec.possible - injection_table().keys():
             raise RuntimeError(f"{self.name}'s layout places panels no injection registers: {sorted(unregistered)}")
+
+
+def _evidence(evidence: Mapping[str, Any]) -> str:
+    said = {k: ", ".join(map(str, v)) if isinstance(v, list) else str(v) for k, v in evidence.items()}
+    return "; ".join(f"{k}: {v}" for k, v in said.items() if v)
 
 
 def citable_fields(layout: L1Layout, *, exploration_budget: str | None, rendered: Mapping[str, str]) -> tuple[str, ...]:

@@ -32,7 +32,7 @@ from promptpotter.application.optimizer_contract import (
     Steer,
 )
 from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
-from promptpotter.application.optimizers.potter.dispatch.bundle import injection_registry
+from promptpotter.application.optimizers.potter.dispatch.bundle import SCHEMA_RENAME_INSTRUCTION, injection_registry
 from promptpotter.application.optimizers.potter.dispatch.facade import (
     VIEW_READS,
     VIEW_SEES,
@@ -216,13 +216,23 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
     )
     response_model: ClassVar[type[BaseModel] | None] = L1GenerateOutput
     layout_spec: ClassVar[NodeLayoutSpec] = L1_GENERATE_LAYOUT
-    # L2 steers this node's panels, so the outer's only lever here is its output schema's names.
-    outer_levers: ClassVar[Mapping[str, str]] = {SCHEMA_RENAME_PARAM: "object"}
     priced_surface: ClassVar[Mapping[str, int]] = {"injections": len(injection_registry())}
 
     @property
     def consults(self) -> frozenset[type]:
         return frozenset({AdaptiveQueue, Escalation, PairedElection})
+
+    @property
+    def outer_levers(self) -> Mapping[str, dict[str, Any]]:
+        """L2 steers this node's panels, so the outer's only lever here is its output schema's names, a closed map."""
+        return {
+            SCHEMA_RENAME_PARAM: {
+                "type": "object",
+                "description": SCHEMA_RENAME_INSTRUCTION,
+                "properties": {f: {"type": "string"} for f in L1Variant.model_fields},
+                "additionalProperties": False,
+            }
+        }
 
     def resolved_levers(self, declared: Mapping[str, Any]) -> dict[str, Any]:
         """Its steered layout, and its rename with each wire name stripped (empty renames none)."""

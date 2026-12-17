@@ -1948,7 +1948,7 @@ export interface ValidationFailure {
   value: string;
   /** The accept-set checked against; empty on a mode-based failure. */
   allowed: string[];
-  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'layout_node_not_l4_editable' | 'l1_layout_unparseable' | 'l1_layout_missing_mandatory' | 'l1_layout_unknown_placeholder' | 'l1_layout_voids_prefix' | 'l1_layout_unchanged_from_prior' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
+  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
 }
 
 /** The citation L1 declares to justify a mutation, and the panel found holding
@@ -2413,22 +2413,20 @@ export interface MeteredSpend {
   incurred_usd: number;
   billed_tokens: number;
   kinds: Record<string, KindSpend>;
-  /** The bill as a person reads it: `≥` where it is a floor. */
-  bill: string;
-  /** What our rate priced, said beside the bill; null where no call was. */
-  rate_priced_line: string | null;
+  /** THE spend sentence, as `SpendRollup` words it. */
+  billed_beside_incurred: string;
   /** What share of the search a replay served free. */
   replay_line: string;
   /** Each kind in the meter's units: those inside the caps, then those beside. */
   buckets_line: string;
+  /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
+  billed_usd_text: string;
+  /** `incurred_usd` in dollars, `≥` as `billed_usd_text` reads it. */
+  incurred_usd_text: string;
   /** SERVED: `metered_usd` in dollars. */
   metered_usd_text: string;
-  /** SERVED: `billed_usd` in dollars. */
-  billed_usd_text: string;
   /** SERVED: `rate_priced_usd` in dollars. */
   rate_priced_usd_text: string;
-  /** SERVED: `incurred_usd` in dollars. */
-  incurred_usd_text: string;
 }
 
 /** One spend kind as every surface reads it: metered, billed, rate-priced and
@@ -2442,14 +2440,14 @@ export interface KindSpend {
   incurred_usd: number;
   tokens: number;
   prefix: PrefixReading;
+  /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
+  billed_usd_text: string;
+  /** `incurred_usd` in dollars, `≥` as `billed_usd_text` reads it. */
+  incurred_usd_text: string;
   /** SERVED: `metered_usd` in dollars. */
   metered_usd_text: string;
-  /** SERVED: `billed_usd` in dollars. */
-  billed_usd_text: string;
   /** SERVED: `rate_priced_usd` in dollars. */
   rate_priced_usd_text: string;
-  /** SERVED: `incurred_usd` in dollars. */
-  incurred_usd_text: string;
 }
 
 /** The cycle's bill per round, keyed by kind across rounds, in round order. */
@@ -2836,6 +2834,9 @@ export interface SubjectReading {
   round: number;
   /** Its cycle's bill through `round`; null past the last billed. */
   spend_to_round: number | null;
+  /** `spend_to_round` in dollars, `≥` where a round's bill is a floor; null beside
+   * it. */
+  spend_to_round_text: string | null;
   /** Each side channel's mean over the point's cells, display order; uncarried =
    * absent, never 0. */
   cell_means: CellMean[];
@@ -2844,8 +2845,6 @@ export interface SubjectReading {
   n_cells: number | null;
   unscorable_cells: string[];
   levels: Record<string, string>;
-  /** SERVED: `spend_to_round` in dollars; null beside it. */
-  spend_to_round_text: string | null;
 }
 
 /** The cycle a subject's point was read in, shared by every subject of that
@@ -3054,6 +3053,7 @@ export interface SpendRollup {
   total_incurred_usd: number;
   total_tokens_used: number;
   unpriced_tokens: number;
+  unpriced_parts: number | null;
 }
 
 /** A spend kind's, or one node's: ``used_usd`` is the BILL providers reported,
@@ -3068,8 +3068,10 @@ export interface SpendBucket {
   cache_read_tokens: number;
   cache_write_tokens: number;
   unpriced_tokens: number;
+  unpriced_parts: number | null;
   incurred_usd: number;
   incurred_unpriced_tokens: number;
+  incurred_unpriced_parts: number | null;
 }
 
 /** A head-to-head's arm that minted no campaign, by its seat's key: the refusal
@@ -3282,7 +3284,7 @@ export interface HeadToHeadPrice {
   /** Every arm minted after the last, in turn. */
   wall_clock_s: number | null;
   serial_s: number | null;
-  /** SERVED: `usd` in dollars; null beside it. */
+  /** SERVED: `usd` in dollars, `≥` where an arm's is a floor; null beside it. */
   usd_text: string | null;
 }
 
@@ -3672,6 +3674,9 @@ export interface CellPrice {
 export interface OptimizerRoundPrice {
   /** Mean optimizer USD incurred per round that called it. */
   usd: number;
+  /** A round it is over left out an optimizer part nothing priced: `usd` is a
+   * floor. */
+  floor: boolean;
   /** Mean optimizer call seconds per such round; calls sent together each count. */
   seconds: number;
   /** Mean cells bought, none replayed, per round its line closed. */
@@ -5694,7 +5699,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "8c759aa25bf5cd81";
+export const SERVED_CONTRACT = "127a734f975a85e4";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6414,7 +6419,7 @@ export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' |
 // Mirror of domain/bench.py::COST_ABSENCE_WORDS, in display order.
 export const COST_ABSENCE_WORDS: Record<CostAbsence, string> = {
   "no_lift": "no lift to price",
-  "unpriced_tokens": "search tokens unpriced",
+  "unpriced_tokens": "search parts unpriced",
   "zero_spend": "no search spend",
 };
 

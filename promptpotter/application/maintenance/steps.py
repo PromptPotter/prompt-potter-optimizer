@@ -1,10 +1,12 @@
 """Every step from v0.9.1's landing key on (`migration.py`): the one place an old shape is named. A step reads the
 files of the shapes it leaves and writes the shapes it enters; what it cannot translate refuses, named."""
 
+import bisect
 import copy
 import functools
 import itertools
 import json
+import math
 import os
 import re
 from collections import Counter
@@ -51,6 +53,7 @@ from promptpotter.infrastructure.store.io import (
 )
 from promptpotter.infrastructure.store.layout import inner_tree_dir, inner_tree_owner
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.errors import FILED_STATUS, OperatorInputError, PotterError, is_error_result
 from promptpotter.shared.hashing import stable_hash
 
@@ -1821,10 +1824,10 @@ class _MintedCycle:
         """Its closed rounds and what its last stop reported spent, in the columns its rollup holds: a token no rate
         priced is counted, never read as $0."""
         rounds = len({line["round"] for line in self.lines if line["record_type"] == "round_closed"})
-        spends = [s for line in self.lines if line["record_type"] == "run_phase" and (s := line.get("spend"))]
+        spends = [s["spent"] for line in self.lines if "spent" in (s := line.get("spend") or {})]
         if not spends:
             return f"{rounds} round(s) closed, its spend unknown (no stop reported one)"
-        spent = spends[-1]["spent"]
+        spent = spends[-1]
         return (
             f"{rounds} round(s) closed; at its last stop ${spent['total_used_usd']:.5f} billed, "
             f"${spent['total_rate_priced_usd']:.5f} rate-priced, {spent['unpriced_tokens']:,} token(s) unpriced"
@@ -2100,7 +2103,10 @@ def _wipe_cycles(
 
     def stops(ledgers: Iterable[Path]) -> Iterator[BankedStop]:
         for cycle in (_MintedCycle(tree, ledger) for ledger in ledgers):
-            phases = (RECORDS.parse(kind, line) for line in cycle.lines if (kind := line["record_type"]) == "run_phase")
+            # A banked stop reads no spend, whose shape a later step reshapes: the live model parses the rest.
+            phases = (
+                RECORDS.parse(k, dict(x, spend=None)) for x in cycle.lines if (k := x["record_type"]) == "run_phase"
+            )
             yield from (stop for record in phases if (stop := BankedStop.of(cycle.hop, record)))
 
     banks: dict[Path, list[dict[str, Any]]] = {}
@@ -3019,6 +3025,408 @@ def _replies_filed_by_kind(tree: StepTree) -> None:
     _mend_lines(tree, _LEDGER, filed)
 
 
+# ---- e1c020f8 → r16e2 link 1: a stop files what it read, never its ledger's fold -----------------------------------
+
+
+def _stops_file_what_they_read(tree: StepTree) -> None:
+    """Each `run_phase` line's banked spend loses `spent`, the whole rollup its ledger folded to at the stop. No money
+    is lost: that rollup was a copy of the ledger's own `token_usage` lines priced off the account's book, both still
+    in the home, and every read folds them. No line is dropped, so no fork's cut moves."""
+
+    def dropped(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "run_phase" or "spent" not in (spend := line.get("spend") or {}):
+            return False
+        if not isinstance(spend.pop("spent"), dict):
+            raise StepRefusedError(ledger, "a stop's banked `spend.spent` is no mapping")
+        return True
+
+    for ledger in [*_ledgers(tree, _LEDGER), *tree.files(*(f"{ws}/.workspace/events.jsonl" for ws in _WORKSPACES))]:
+        lines = tree.lines(ledger)
+        if carried := sum(dropped(ledger, line) for line in lines):
+            tree.write_lines(ledger, lines)
+            tree.did["run_phase line(s) carried"] += carried
+            tree.did["ledger(s) whose stops file what they read"] += 1
+
+
+# ---- 4bfc9499 → r16e2 link 2: a part at no price is counted as a part, on a rollup's wire --------------------------
+# `charges` moves in this key with no byte moved: its fold's `Money.banked` holds rollups, whose new counts only a fold
+# this build runs writes. `cycle export` and `draft export` are carried here.
+
+_EXPORT_LEAVES = 9
+# `spend.py::USD_RESOLUTION`, spelled again: a step imports no live rule.
+_USD_RESOLUTION = 1e-9
+_BUCKET_COUNTS = {"unpriced_tokens": "unpriced_parts", "incurred_unpriced_tokens": "incurred_unpriced_parts"}
+
+
+def _root_kind_above(holds: dict[str, dict[str, Any]], above: str | None) -> str | None:
+    """The kind a spawned run's root files a price at: its first spawned hold's above *above*
+    (`money_fold.py::_root_kind` over `MoneyFold._filings`)."""
+    while above is not None and (hold := holds.get(above)) is not None:
+        if hold.get("spawned"):
+            resource: str | None = hold["resource"]
+            return resource
+        above = hold["parent"]
+    return None
+
+
+class _BookPrices:
+    """An account's book as the money fold prices a part on it (`money_fold.py::MoneyFold._bill`, `_replayed`): each
+    bill's price by its call's part and each replay's by its id, with the kind a spawned run's root files it at."""
+
+    def __init__(self, lines: list[dict[str, Any]]) -> None:
+        holds: dict[str, dict[str, Any]] = {}
+        self.sent: dict[tuple[str, int], tuple[dict[str, Any], str | None]] = {}
+        self.replayed: dict[str, tuple[dict[str, Any], str | None]] = {}
+        for line in lines:
+            match line.get("record_type"):
+                case "hold":
+                    holds[line["hold_id"]] = line
+                case "bill":
+                    call = holds.get(line["hold_id"])
+                    root = None if call is None else _root_kind_above(holds, call["parent"])
+                    self.sent[(line["hold_id"], line["part"])] = (line["price"], root)
+                case "replay_metered":
+                    self.replayed[line["replay_id"]] = (line["price"], _root_kind_above(holds, line["hold_id"]))
+
+
+def _clock(lines: list[dict[str, Any]]) -> list[float]:
+    """The wall clock a ledger reached at each line, its stamps' running maximum (`cycle_state.py::LedgerClock`)."""
+    at, last = [], float("-inf")
+    for line in lines:
+        if (own := epoch_seconds(line.get("timestamp"))) is not None:
+            last = max(last, own)
+        at.append(last)
+    return at
+
+
+def _export_spans(tree: StepTree, ledger: Path) -> list[tuple[list[dict[str, Any]], bool]] | None:
+    """The lines an export's spend reads (`cycle_state.py::LEDGER_SPEND`), each with whether it is an L4 inner cycle's:
+    the cycle's fork chain, each ancestor cut where its child forked (`read_model.py::fork_chain`), each followed by its
+    inner cycles' cut at that instant (`read_model.py::enclosed_spans`). ``None`` where a ledger is gone."""
+    chain: list[tuple[Path, list[dict[str, Any]], int | None]] = []
+    until: int | None = None
+    at: Path | None = ledger
+    while at is not None:
+        if not tree.files(at.relative_to(tree.home).as_posix()) or any(at == held for held, _, _ in chain):
+            return None
+        lines = tree.lines(at)
+        chain.insert(0, (at, lines[:until] if until is not None else lines, until))
+        minted = next((line for line in lines if line["record_type"] == "cycle_minted"), None)
+        at = None if minted is None else _parent_ledger(at, minted)
+        until = None if at is None or minted is None else int(minted["forked_at_offset"])
+    spans: list[tuple[list[dict[str, Any]], bool]] = []
+    for path, lines, cut in chain:
+        spans.append((lines, False))
+        cycle_dir = path.parent.parent
+        workspace = cycle_dir.parents[3]
+        if ".inner" in workspace.relative_to(tree.home).parts:
+            continue
+        hop = CycleHop(campaign_id=cycle_dir.parent.parent.name, cycle_id=cycle_dir.name)
+        inner = (inner_tree_dir(workspace.parent, (hop,)) / workspace.name).relative_to(tree.home).as_posix()
+        instant = None if cut is None or cut == 0 else _clock(lines)[cut - 1]
+        for inner_ledger in tree.files(f"{inner}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}"):
+            held = tree.lines(inner_ledger)
+            if cut is not None:
+                held = held[: 0 if instant is None else bisect.bisect_right(_clock(held), instant)]
+            spans.append((held, True))
+    return spans
+
+
+def _joined_spend(spans: list[tuple[list[dict[str, Any]], bool]], book: _BookPrices) -> dict[str, dict[str, Any]]:
+    """Per kind the fold files it at (`money_fold.py::_banked_lines`), the spans' parts priced on *book*: the billed
+    tokens, the three figures and the two counts of parts at no price. An inner cycle's part is its root filing's."""
+    kinds: dict[str, dict[str, Any]] = {}
+    for lines, enclosed in spans:
+        for line in lines:
+            if line["record_type"] != "token_usage" or (enclosed and line.get("root_filing") is None):
+                continue
+            money = line["money"]
+            sent = money["record_type"] == "sent"
+            booked = book.sent.get((money["hold_id"], money["part"])) if sent else book.replayed.get(money["replay_id"])
+            price, root = (None, None) if booked is None else booked
+            kind = money["kind"] if price is None else (root if enclosed and root is not None else price["kind"])
+            read, usd = ("unread", None) if price is None else (price["read"], price["usd"])
+            held = kinds.setdefault(
+                kind,
+                {"in": 0, "out": 0, "used_usd": [], "rate_priced_usd": [], "incurred_usd": [], "billed": 0, "all": 0},
+            )
+            if usd is None:
+                held["all"] += 1
+            else:
+                held["incurred_usd"].append(usd)
+            if sent:
+                held["in"] += line["input_tokens"]
+                held["out"] += line["output_tokens"]
+                if read == "reported":
+                    held["used_usd"].append(usd)
+                elif read == "rate_priced":
+                    held["rate_priced_usd"].append(usd)
+                if usd is None:
+                    held["billed"] += 1
+    return kinds
+
+
+def _spend_check(spend: dict[str, Any], kinds: dict[str, dict[str, Any]]) -> str | None:
+    """Where the joined parts and the export's own figures differ, the first such, both figures named."""
+    by_kind = spend["by_kind"]
+    for kind in sorted({*kinds, *by_kind}):
+        bucket, held = by_kind.get(kind), kinds.get(kind)
+        if bucket is None:
+            return f"{kind}: joined parts the export files no bucket for"
+        held = held or {"in": 0, "out": 0, "used_usd": [], "rate_priced_usd": [], "incurred_usd": []}
+        for field, ours in (("input_tokens", held["in"]), ("output_tokens", held["out"])):
+            if bucket[field] != ours:
+                return f"{kind} {field}: filed {bucket[field]}, joined {ours}"
+        for field in ("used_usd", "rate_priced_usd", "incurred_usd"):
+            if abs(bucket[field] - (ours := math.fsum(held[field]))) > _USD_RESOLUTION:
+                return f"{kind} {field}: filed {bucket[field]!r}, joined {ours!r}"
+    return None
+
+
+def _with_counts(held: dict[str, Any], counts: dict[str, int | None]) -> dict[str, Any]:
+    """*held* with each count beside the token count it sits after on the model."""
+    out: dict[str, Any] = {}
+    for key, value in held.items():
+        out[key] = value
+        if (count := _BUCKET_COUNTS.get(key)) is not None and count in counts:
+            out[count] = counts[count]
+    return out
+
+
+def _exports_count_their_unpriced_parts(tree: StepTree) -> None:
+    """Each cycle's and draft's `export.json` at version 9 becomes 10: every bucket of its `spend.by_kind` gains the
+    count of parts billed at no price (`unpriced_parts`) and of parts incurred at none (`incurred_unpriced_parts`), the
+    rollup the billed one's total. Derived where the home holds the ledgers its spend read and the account's book, and
+    the joined parts equal the export's own figures, kind by kind; else not counted (null), which reads as a floor,
+    never 0. Version 10 is this step's own output, walked; any other refuses, as the reader of the key it leaves
+    refuses it."""
+    books: dict[Path, _BookPrices | None] = {}
+    for export in tree.files(
+        *(f"{ws}/campaigns/*/cycles/*/export.json" for ws in _WORKSPACES),
+        *(f"{ws}/drafts/*/export.json" for ws in _WORKSPACES),
+    ):
+        doc = tree.json(export)
+        if doc.get("artifact_version") == _EXPORT_LEAVES + 1:
+            continue
+        if doc.get("artifact_version") != _EXPORT_LEAVES:
+            raise StepRefusedError(
+                export, f"export artifact_version {doc.get('artifact_version')!r}: the step translates 9 alone"
+            )
+        rel = export.relative_to(tree.home).parts
+        workspace = tree.home.joinpath(*rel[: 2 if rel[0] == "projects" else 3])
+        ledger = workspace / "campaigns" / doc["campaign_id"] / "cycles" / doc["cycle_id"] / _RUNTIME / _LEDGER
+        spans = _export_spans(tree, ledger)
+        account = _account_of(tree, ledger)
+        if account not in books:
+            book = account / "money_book.jsonl"
+            present = tree.files(book.relative_to(tree.home).as_posix())
+            books[account] = _BookPrices(tree.lines(book)) if present else None
+        priced = books[account]
+        spend = doc["spend"]
+        kinds = None if spans is None or priced is None else _joined_spend(spans, priced)
+        failed = None if kinds is None else _spend_check(spend, kinds)
+        if kinds is None:
+            tree.did["export(s) not counted: no ledger or book"] += 1
+        elif failed is not None:
+            tree.did[f"export(s) not counted: {export.relative_to(tree.home).as_posix()}: {failed}"] += 1
+        else:
+            tree.did["export(s) derived"] += 1
+        counted = kinds is not None and failed is None
+        for kind, bucket in list(spend["by_kind"].items()):
+            held = (kinds or {}).get(kind, {"billed": 0, "all": 0})
+            spend["by_kind"][kind] = _with_counts(
+                bucket,
+                {
+                    "unpriced_parts": held["billed"] if counted else None,
+                    "incurred_unpriced_parts": held["all"] if counted else None,
+                },
+            )
+        total = sum(b["unpriced_parts"] for b in spend["by_kind"].values()) if counted else None
+        doc["spend"] = _with_counts(spend, {"unpriced_parts": total})
+        doc["artifact_version"] = _EXPORT_LEAVES + 1
+        tree.write_json(export, doc)
+
+
+# ---- 6c6b8602 → r16e2 link 3: an outer row carries its inner run's bill as `step_tokens` ---------------------------
+# No money is lost on either kind: the inner run's ledger and its account's book hold every bill, and a row's `cost`
+# was a copy of their sum (`SpendRollup.sent_usd`); where the ledger is gone, that copy stays on the row as a floor.
+
+_INNER_REPORT = "inner"  # `proxies.py::INNER_FACTS_KEY`
+_STEP_PARTS = {"reasoning_tokens": "reasoning", "cache_read_tokens": "cache_read", "cache_write_tokens": "cache_write"}
+
+
+def _inner_candidates(tree: StepTree, campaign: str, ledger: Path | None) -> list[Path]:
+    """The trees an outer row's inner campaign may lie under: its asker's, where a ledger's line names one and that
+    tree holds the campaign; else every tree holding it (a content id one tree or several may hold)."""
+    if ledger is not None:
+        cycle_dir = ledger.parent.parent
+        workspace = cycle_dir.parents[3]
+        rel = workspace.relative_to(tree.home).parts
+        above = inner_tree_owner(workspace.parent) if rel[0] == INNER_TREES_DIR else ()
+        hop = CycleHop(campaign_id=cycle_dir.parent.parent.name, cycle_id=cycle_dir.name)
+        if above is not None:
+            own = inner_tree_dir(tree.home / "projects", (*above, hop)) / workspace.name / "campaigns" / campaign
+            if tree.files(f"{own.relative_to(tree.home).as_posix()}/cycles/*/{_RUNTIME}/{_LEDGER}"):
+                return [own]
+    held = tree.files(f"{INNER_TREES_DIR}/*/*/campaigns/{campaign}/cycles/*/{_RUNTIME}/{_LEDGER}")
+    return sorted({path.parents[3] for path in held})
+
+
+def _rebuilt_steps(
+    tree: StepTree, campaign: Path, books: dict[Path, _BookPrices | None]
+) -> tuple[dict[str, dict[str, Any]], float, int] | None:
+    """The steps a fresh row files for an inner campaign (`proxies.py::inner_step_tokens`), off its cycles' `sent`
+    parts priced on its tenant's book, with the bill and tokens the old row summed; ``None`` where no book is."""
+    nodes: dict[str, list[tuple[dict[str, Any], dict[str, Any] | None]]] = {}
+    for ledger in tree.files(f"{campaign.relative_to(tree.home).as_posix()}/cycles/*/{_RUNTIME}/{_LEDGER}"):
+        account = _account_of(tree, ledger)
+        if account not in books:
+            book = account / "money_book.jsonl"
+            books[account] = (
+                _BookPrices(tree.lines(book)) if tree.files(book.relative_to(tree.home).as_posix()) else None
+            )
+        if (priced := books[account]) is None:
+            return None
+        for line in tree.lines(ledger):
+            if line["record_type"] == "token_usage" and (money := line["money"])["record_type"] == "sent":
+                booked = priced.sent.get((money["hold_id"], money["part"]))
+                nodes.setdefault(line["node"], []).append((line, None if booked is None else booked[0]))
+    steps: dict[str, dict[str, Any]] = {}
+    billed, tokens = 0.0, 0
+    for node, parts in nodes.items():
+        step: dict[str, Any] = {
+            "input": sum(line["input_tokens"] for line, _ in parts),
+            "output": sum(line["output_tokens"] for line, _ in parts),
+        }
+        for field, part in _STEP_PARTS.items():
+            if total := sum(line.get(field) or 0 for line, _ in parts):
+                step[part] = total
+        step["estimated"] = False
+        unread = [line for line, price in parts if price is None or price["usd"] is None]
+        reads = {price["read"] for _, price in parts if price is not None and price["usd"] is not None}
+        usd = 0.0
+        for _, price in parts:
+            if price is not None and price["usd"] is not None:
+                usd += price["usd"]
+        if unread:
+            if not sum(line["input_tokens"] + line["output_tokens"] for line in unread):
+                step["unreported_attempts"] = len(unread)
+        elif "rate_priced" in reads:
+            step["rate_priced_usd"] = usd
+        else:
+            step["cost_usd"] = usd
+        for field in ("model", "provider"):
+            if len(said := {line.get(field) for line, _ in parts}) == 1 and (value := said.pop()) is not None:
+                step[field] = value
+        steps[node] = step
+        billed += usd
+        tokens += step["input"] + step["output"]
+    return steps, billed, tokens
+
+
+def _outer_row_billed(
+    tree: StepTree, data: dict[str, Any], ledger: Path | None, books: dict[Path, _BookPrices | None], where: str
+) -> bool:
+    """*data* (a row's `pipeline_data`) with its report's `cost` and `tokens` replaced by its inner run's steps, or
+    by one unknown step under its terminal node; whether it moved."""
+    report = data.get("cell_report") or {}
+    if _INNER_REPORT not in report or not {"cost", "tokens"} & report.keys():
+        return False
+    named = f"{where}: an outer row of {report.get('inner_campaign')!r}"
+    if data.get("step_tokens"):
+        raise StepRefusedError(tree.home, f"{named} holds both an old report's bill and `step_tokens`")
+    cost, tokens = report.pop("cost", None), report.pop("tokens", None)
+    built: dict[str, dict[str, dict[str, Any]]] = {}
+    unknown = "no inner ledger"
+    for candidate in _inner_candidates(tree, report["inner_campaign"], ledger) if report.get("inner_campaign") else []:
+        if (rebuilt := _rebuilt_steps(tree, candidate, books)) is None:
+            continue
+        steps, billed, counted = rebuilt
+        if (cost is None or abs(billed - cost) <= _USD_RESOLUTION) and (tokens is None or counted == tokens):
+            built[json.dumps(steps, sort_keys=True)] = steps
+        else:
+            unknown = "contradicted by its inner ledger"
+            tree.did[f"{named}: contradicted, cost {cost!r} vs {billed!r}, tokens {tokens!r} vs {counted!r}"] += 1
+    if len(built) == 1:
+        data["step_tokens"] = next(iter(built.values()))
+        tree.did[f"{where} outer row(s) rebuilt from their inner ledger"] += 1
+        return True
+    if (node := data.get("terminal_node")) is None:
+        raise StepRefusedError(tree.home, f"{named} has no inner ledger to rebuild from and no terminal node")
+    floor = {} if cost is None else {"rate_priced_usd": cost}
+    data["step_tokens"] = {node: {"input": 0, "output": 0, "estimated": False, **floor, "unreported_attempts": 1}}
+    unknown = "two rebuilds that differ" if built else unknown
+    tree.did[f"{where} outer row(s) unknown, {unknown}"] += 1
+    tree.did[f"{where} token(s) dropped, {unknown}"] += tokens or 0
+    return True
+
+
+def _outer_rows_carry_their_inner_bill(tree: StepTree) -> None:
+    """Each outer row (an archive cell, a ledger's `sample_scored` line) whose recursion report files `cost` or
+    `tokens` drops both and carries the steps its inner run sent, rebuilt from that run's ledger and book where
+    exactly one rebuild equals the old figures; else one step under its terminal node left unreported, its old cost a
+    floor. A row holding `step_tokens` beside an old figure refuses; a second walk finds no old figure."""
+    books: dict[Path, _BookPrices | None] = {}
+    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in Scope.ARCHIVE_HOME.prefixes)):
+        rows = tree.lines(cells)
+        moved = [_outer_row_billed(tree, row["pipeline_data"] or {}, None, books, "archive") for row in rows]
+        if any(moved):
+            tree.write_lines(cells, rows)
+    for ledger in _ledgers(tree, _LEDGER):
+        lines = tree.lines(ledger)
+        moved = [
+            _outer_row_billed(tree, line["result"]["pipeline_data"] or {}, ledger, books, "ledger")
+            for line in lines
+            if line["record_type"] == "sample_scored" and line.get("result")
+        ]
+        if any(moved):
+            tree.write_lines(ledger, lines)
+
+
+# ---- 2a9d18bc → r10e: a param states its value schema; a lever's breach is its member's refusal ---------------------
+
+# The reasons potter's own L4 layout judge filed, by the bench's reason its member's refusal files the same breach as.
+_LEVER_BREACHES = {
+    "layout_node_not_l4_editable": "unknown_param",
+    "l1_layout_unparseable": "type_mismatch",
+    "l1_layout_missing_mandatory": "type_mismatch",
+    "l1_layout_unknown_placeholder": "type_mismatch",
+}
+# Notes that judge filed as failures on a layout the member renders: no reason of the tip's is true of such an arm.
+_LEVER_NOTES = frozenset({"l1_layout_voids_prefix", "l1_layout_unchanged_from_prior"})
+
+
+def _breached_levers_are_member_refusals(tree: StepTree) -> None:
+    """Each failure filed under one of potter's four L4 layout reasons, as a value and as an `l1_rejected` count's key,
+    reads the bench's; a line holding either soft note refuses. A second walk finds no old reason."""
+
+    def breached(ledger: Path, line: dict[str, Any]) -> bool:
+        moved = False
+        for held in _dicts(line):
+            if isinstance(rejected := held.get("l1_rejected"), dict):
+                if noted := rejected.keys() & _LEVER_NOTES:
+                    raise StepRefusedError(ledger, f"an L1 readout counts {sorted(noted)}, which no reason now files")
+                if old := rejected.keys() & _LEVER_BREACHES.keys():
+                    for reason in sorted(old):
+                        new = _LEVER_BREACHES[reason]
+                        rejected[new] = rejected.get(new, 0) + rejected.pop(reason)
+                    tree.did["l1_rejected count(s) re-keyed under the bench's reason"] += len(old)
+                    moved = True
+            if "axis" not in held or not isinstance(reason := held.get("reason"), str):
+                continue
+            if reason in _LEVER_NOTES:
+                raise StepRefusedError(
+                    ledger, f"a failure filed {reason!r} on {held['axis']!r}, which no reason now files"
+                )
+            if reason in _LEVER_BREACHES:
+                held["reason"] = _LEVER_BREACHES[reason]
+                tree.did["lever breach(es) filed under the bench's reason"] += 1
+                moved = True
+        return moved
+
+    _mend_lines(tree, _LEDGER, breached)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -3209,5 +3617,24 @@ STEPS: tuple[Step, ...] = (
         "e1c020f8b7ed0cf4",
         "r10c link 3: every parsed reply is filed by its kind",
         _replies_filed_by_kind,
+    ),
+    Step("e1c020f8b7ed0cf4", "4bfc9499eab3e86b", "r16e2 link 1: a stop files what it read", _stops_file_what_they_read),
+    Step(
+        "4bfc9499eab3e86b",
+        "6c6b86026ab2ba3e",
+        "r16e2 link 2: an export counts its parts at no price",
+        _exports_count_their_unpriced_parts,
+    ),
+    Step(
+        "6c6b86026ab2ba3e",
+        "2a9d18bc048cc5b8",
+        "r16e2 link 3: an outer row carries its inner run's bill",
+        _outer_rows_carry_their_inner_bill,
+    ),
+    Step(
+        "2a9d18bc048cc5b8",
+        "9943b7c03b521b20",
+        "r10e: a param states its value schema; a lever's breach is its member's refusal",
+        _breached_levers_are_member_refusals,
     ),
 )

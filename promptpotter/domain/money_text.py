@@ -22,9 +22,9 @@ def bill_text(usd: float, *, floor: bool) -> str:
     return f"{'≥' if floor else ''}{usd_text(usd)}"
 
 
-def rate_priced_text(usd: float, *, priced: bool) -> str | None:
+def rate_priced_text(usd: float) -> str | None:
     """What our rate prices, said beside a bill and never inside it; null where no call was."""
-    return f"{usd_text(usd)} {RATE_PRICED_LABEL}" if priced else None
+    return f"{usd_text(usd)} {RATE_PRICED_LABEL}" if calls_rate_priced(usd) else None
 
 
 def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: Budget) -> str:
@@ -69,6 +69,25 @@ def replay_text(share: float) -> str:
     return f"{level_text(share, 'rate')} of the search replayed"
 
 
+def billed_beside_incurred_text(
+    billed: float,
+    rate_priced: float,
+    incurred: float,
+    *,
+    billed_floor: bool,
+    incurred_floor: bool,
+    replay_share: float | None = None,
+) -> str:
+    """THE spend sentence every surface reads; our rate's price only where it priced a call, a replay's share where given."""
+    said = (
+        f"billed {bill_text(billed, floor=billed_floor)}",
+        rate_priced_text(rate_priced),
+        f"incurred {bill_text(incurred, floor=incurred_floor)}",
+        None if replay_share is None else replay_text(replay_share),
+    )
+    return " · ".join(part for part in said if part is not None)
+
+
 class LifetimeSpend(StrictModel):
     """What an account, or one campaign's share of it, was billed over its whole life."""
 
@@ -83,8 +102,7 @@ class LifetimeSpend(StrictModel):
 
     @classmethod
     def of(cls, spent: UserSpend) -> LifetimeSpend:
-        floor, priced = (bill_is_floor(spent.unpriced_tokens), calls_rate_priced(spent.rate_priced_usd))
-        rate_priced = rate_priced_text(spent.rate_priced_usd, priced=priced)
+        floor, rate_priced = bill_is_floor(spent.unpriced_tokens), rate_priced_text(spent.rate_priced_usd)
         return cls(
             billed_tokens=spent.used_tokens,
             bill=bill_text(spent.used_usd, floor=floor),
@@ -96,7 +114,7 @@ class LifetimeSpend(StrictModel):
                         f"{level_text(spent.unpriced_tokens, 'tokens')} billed by a model with no "
                         "known price: the dollar figure undercounts, so the token unit binds.",
                     ),
-                    (priced, f"{rate_priced}: calls no provider reported a bill for, drawn at our rate."),
+                    (rate_priced, f"{rate_priced}: calls no provider reported a bill for, drawn at our rate."),
                     (
                         spent.sends_unreported,
                         f"Up to {usd_text(spent.unreported_usd)} unreported: calls billed in "

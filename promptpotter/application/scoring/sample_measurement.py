@@ -25,6 +25,7 @@ from promptpotter.domain.pipeline_schema import (
     WebSpendBound,
     reply_slot,
 )
+from promptpotter.domain.records.money import CallPrice
 from promptpotter.domain.scoring import (
     NO_RESULT,
     PIPELINE_KEYS,
@@ -47,7 +48,13 @@ from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
     require_spend_book,
 )
-from promptpotter.infrastructure.llm.telemetry import call_price, current_round, emit_replay_usage, rate_priced_usd
+from promptpotter.infrastructure.llm.telemetry import (
+    call_price,
+    current_round,
+    emit_replay_usage,
+    filed_kind,
+    rate_priced_usd,
+)
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellHaltedError, CellUnscoreableError, ErrorCategory, SendRefusedError
@@ -169,13 +176,18 @@ def _step_parts(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str,
 
 
 def emit_replayed_step_tokens(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str, float]) -> None:
-    """A replay states what the row RECORDED: its reported cost, else the rate stamped when measured."""
-    for node_name, usage in _billed_steps(step_tokens).items():
-        emit_replay_usage(
-            node=node_name,
-            usage=usage.tokens,
-            duration_s=step_timings.get(node_name, 0.0),
-            price=call_price(
+    """A replay states what the row RECORDED: its reported cost, else the rate stamped when measured; a step an
+    attempt of which left unreported replays at no price (unread), filed whatever it counts."""
+    billed = _billed_steps(step_tokens)
+    for node_name, usage in step_tokens.items():
+        if not (usage.left_unreported or node_name in billed):
+            continue
+        if usage.left_unreported:
+            price = CallPrice(
+                kind=filed_kind("backend"), model=usage.model, provider=usage.provider, read="unread", usd=None
+            )
+        else:
+            price = call_price(
                 "backend",
                 usage.tokens,
                 model=usage.model,
@@ -183,7 +195,12 @@ def emit_replayed_step_tokens(step_tokens: Mapping[str, StepUsage], step_timings
                 served_by=usage.served_by,
                 cost_usd=usage.cost_usd,
                 recorded=usage.rate_priced_usd,
-            ),
+            )
+        emit_replay_usage(
+            node=node_name,
+            usage=usage.tokens,
+            duration_s=step_timings.get(node_name, 0.0),
+            price=price,
             served_by=usage.served_by,
         )
 

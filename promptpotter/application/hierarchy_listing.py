@@ -61,7 +61,7 @@ from promptpotter.domain.phases import RUN_PHASE_INFO, LaunchStage, RunState
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import ScoringFormulaError
-from promptpotter.domain.spend import UserSpend, calls_rate_priced
+from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
@@ -110,7 +110,7 @@ def _spend_figure(key: FigureKey, label: str, spent: UserSpend) -> Figure:
         LifetimeSpend.of(spent).bill,
         f"up to {usd_text(spent.unreported_usd)} more unreported"
         if spent.sends_unreported
-        else rate_priced_text(spent.rate_priced_usd, priced=calls_rate_priced(spent.rate_priced_usd)),
+        else rate_priced_text(spent.rate_priced_usd),
     )
 
 

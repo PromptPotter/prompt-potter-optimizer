@@ -543,6 +543,8 @@ class ParamFacts(FrozenModel):
     held: bool = False
     # A CAMPAIGN narrowed its values: a model's ladder replaces a dataset default, never these.
     narrowed: bool = False
+    # Its JSON Schema as the declaration states it (`optimizer.param_schemas`); `None` where it states a type alone.
+    value_schema: dict[str, Any] | None = None
 
 
 class PipelineNode(FrozenModel):
@@ -706,6 +708,7 @@ class PipelineNode(FrozenModel):
             allowed=allowed,
             open=facts.open or key in self.open_prompt_fields,
             held=facts.held,
+            value_schema=facts.value_schema,
             knob={} if prop is None else {"declared": prop["default"], **knob_row(prop, knob.get("$defs") or {})},
         )
 
@@ -720,6 +723,7 @@ class NodeParam(NamedTuple):
     allowed: list[str] | None  # `None` is no declared space, never an empty one
     open: bool  # a proposer may write it: an opened axis or an unheld prompt field
     held: bool  # `narrow` took it away
+    value_schema: dict[str, Any] | None  # its stated JSON Schema; `None`: the node states a type alone
     knob: Mapping[str, Any]  # the `NodeConfigParam` facts its member's knob declares; `{}` where none
 
 
@@ -1330,6 +1334,11 @@ class PipelineSchema(FrozenModel):
 
     def get_node(self, name: str) -> PipelineNode | None:
         return self._node_map.get(name)
+
+    @property
+    def llm_node_names(self) -> list[str]:
+        """Its declared llm nodes' names, in declaration order."""
+        return [n.name for n in self.declared_nodes if n.kind is NodeKind.LLM]
 
     def narrow(self, narrowing: dict[str, NodeSearchNarrowing] | None) -> PipelineSchema:
         """Keys SUBSET, values REPLACE (:class:`NodeSearchNarrowing`)."""

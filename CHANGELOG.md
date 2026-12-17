@@ -10,10 +10,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **You hear when a security fix is out**: once a day the app asks pypi.org whether your version was yanked for security or has an advisory, and shows the host a banner and a line on `new` and `resume`. `RELEASE_CHECK=false` turns it off.
 - **`context_limit` for agent tasks.** A Harbor agent node can declare the most context an episode may use; the agent summarizes against it and the run reserves money for that much, not for the model's whole window, so a small budget can run agent tasks.
+- **A backend may state the schema of an object-valued setting**, and the optimizer is offered it.
 
 ### Changed
 
+- **A spend figure that leaves out a call nothing priced now reads `≥`**, even where that call counted no token: a run's bill, incurred, per-kind, per-round and head-to-head figures, and `export.json`, now version 10, which counts such calls (`unpriced_parts`, `incurred_unpriced_parts`). Older exports are translated at the update; one whose run's ledger is gone reads `≥`. An account's own spend line does not yet.
+- **A cost per lift reads unknown** where a search call went unpriced.
+- **An L4 outer's optimizer prompt shows each cell's token count**, and its readout each inner node's `io=`. A cell banked before this release carries its inner run's bill where that run's ledger is still on disk, and replays at it; where the ledger is gone it shows no cost, and its replay's incurred reads `≥`.
+- **A stopped run's ledger line no longer carries a copy of its spend**; every screen reads spend from the run's own sends.
 - **A round's generated candidates, critiques, steers and plans are filed in a typed record** with what each call was offered; the candidate view lists the round's grounded arms instead of guessing a candidate's panel from its quote.
+- **A layout or output-name edit the inner optimizer would refuse is refused before any cell runs**, for an optimizer's proposal and for an arm you write yourself: `type_mismatch` with the reason, or `unknown_param` where the row offers no such setting. The `l1_layout_*` and `layout_node_not_l4_editable` reasons are gone; stored runs are translated at the update.
+- **A run's spend reads as one sentence wherever it is shown**: what was billed, what our rate priced where it priced a call, what was incurred, and the share of the search a replay served free. The terminal's stop line drops its bracketed explanations, no line prints a $0 "priced at our rate" where our rate priced nothing, and a head-to-head row no longer says "against the cap": its metered line states its own total.
+- **Potter's banked L4 cells are measured again**, and a potter campaign started before this release reports on resume that its optimizer changed.
 - **The live event stream resumes where it left off.** `events:subscribe?since=<sequence>&landing=<landing>` sends only what came after, and the app reopens a dropped stream from the last frame it read. A snapshot's `sequence` is now the last line it holds (one less than before).
 - **A run's readout names its cycle by the whole id** on its `Initialized` line, as every other page does.
 - **Every rate, price, token count, duration and fitness you read is worded once by the server**, so the app, the terminal and the API say the same thing.
@@ -87,6 +95,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A box's health sees a failed warm start**: the probe reads the box log, so the admin bot reports the fault instead of "no warm fault on file".
 - **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.
+- **An optimizer tuning another optimizer whose rows you renamed is offered each row's layout.**
 - **A candidate's fitness, composite and verify difference read in their own unit** on every pane and in the terminal: a rate's fitness reads `62%`, not `0.62`, and a verify difference `+5.0 pts`, not `+0.05`.
 - **A run resumed and stopped before its next round keeps showing the round it stood in**, such as a resume that continued on a fork or a held-out pass on a finished run: its arms and cells stay on the dashboard, where before that round showed empty.
 - **An optimizer whose rows you renamed in your own manifest now runs**: each row shows and steers the layout laid on it.

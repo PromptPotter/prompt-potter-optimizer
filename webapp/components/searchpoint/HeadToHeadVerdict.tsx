@@ -101,11 +101,7 @@ function Spent({ row }: { row: HeadToHeadRow }) {
   if (m === null) return PLACEHOLDER;
   return (
     <span>
-      {m.bill}{" "}
-      <span className="l4-dim">
-        {m.rate_priced_line ? `${m.rate_priced_line} · ` : ""}incurred {m.incurred_usd_text} · against the
-        cap {m.metered_usd_text} {m.buckets_line} · {m.replay_line}
-      </span>
+      {m.billed_beside_incurred} <span className="l4-dim">{m.buckets_line}</span>
     </span>
   );
 }
@@ -114,8 +110,7 @@ function Tokens({ row }: { row: HeadToHeadRow }) {
   if (row.spend === null) return PLACEHOLDER;
   return Object.entries(row.spend.by_kind).map(([kind, b]) => (
     <span key={kind} className="l4-dim">
-      {kind}: {fmtCompact(b.reasoning_tokens)} reasoning · {fmtCompact(b.cache_write_tokens)} cache write
-      {b.incurred_unpriced_tokens > 0 ? ` · ${fmtCompact(b.incurred_unpriced_tokens)} at no price: cost unknown` : ""}{" "}
+      {kind}: {fmtCompact(b.reasoning_tokens)} reasoning · {fmtCompact(b.cache_write_tokens)} cache write{" "}
     </span>
   ));
 }

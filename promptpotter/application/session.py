@@ -21,7 +21,7 @@ from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, RUN_LIMITS, STANDING_ROSTER
+from promptpotter.domain.cycle_state import RESOLVED_RUN, RUN_LIMITS, STANDING_ROSTER
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.paired_reading import instrument_of
@@ -245,7 +245,6 @@ def run_stop_record(session: Session, end: RunEnd, *, job_id: str | None) -> Run
     store = session.store
     cycle, campaign = spend_counts(store.campaigns, store.charges, session.hop, meter)
     spend = StopSpend(
-        spent=session.store.campaigns.spend(session.hop, LEDGER_SPEND).spend,
         meter=meter,
         cycle=cycle,
         campaign=campaign,

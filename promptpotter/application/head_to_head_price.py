@@ -29,7 +29,7 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import HeadToHeadRequest, MintHeadToHeadPayload, StartCheckinPayload
 from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
-from promptpotter.domain.money_text import usd_text
+from promptpotter.domain.money_text import bill_text
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget, CellPrice
@@ -43,6 +43,7 @@ class OptimizerRoundPrice(FrozenModel):
     """What one round of a treatment's own optimizer calls cost, over its newest campaigns here."""
 
     usd: float = Field(description="Mean optimizer USD incurred per round that called it.")
+    floor: bool = Field(description="A round it is over left out an optimizer part nothing priced: `usd` is a floor.")
     seconds: float = Field(description="Mean optimizer call seconds per such round; calls sent together each count.")
     cells: float | None = Field(description="Mean cells bought, none replayed, per round its line closed.")
     rounds: int = Field(description="Rounds the means are over.")
@@ -90,10 +91,15 @@ class HeadToHeadPrice(StrictModel):
     wall_clock_s: float | None = Field(description="Every arm minted after the last, in turn.")
     serial_s: float | None
 
-    @computed_field(description="SERVED: `usd` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @computed_field(description="SERVED: `usd` in dollars, `≥` where an arm's is a floor; null beside it.")  # type: ignore[prop-decorator]
     @property
     def usd_text(self) -> str | None:
-        return None if self.usd is None else usd_text(self.usd)
+        floor = any(self.priced_on_floor(arm.treatment) for arm in self.arms)
+        return None if self.usd is None else bill_text(self.usd, floor=floor)
+
+    def priced_on_floor(self, treatment: str) -> bool:
+        """*treatment*'s arms are priced on a round price that is a floor (`OptimizerRoundPrice.floor`)."""
+        return (held := self.optimizers.get(treatment)) is not None and held.floor
 
 
 _PRICED_CAMPAIGNS = 8
@@ -118,17 +124,17 @@ def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice
     )
     usd = seconds = 0.0
     rounds = campaigns = 0
+    floor = False
     bought: list[int] = []
     for campaign in ran[:_PRICED_CAMPAIGNS]:
         by_round = stores.campaigns.spend(campaign.root_hop, LINE_SPEND).by_round
-        # The origin opens no round: what its init sent is no round's price.
-        paid = {
-            n: spent
-            for n, rollup in by_round.items()
-            if n > 0 and (spent := rollup.by_kind["optimizer"].incurred_usd) > 0
-        }
+        # The origin opens no round: what its init sent is no round's price. A floor round is kept: dropping it
+        # prices the treatment low and hides the round.
+        called = {n: rollup.by_kind["optimizer"] for n, rollup in by_round.items() if n > 0}
+        paid = {n: b.incurred_usd for n, b in called.items() if b.incurred_usd > 0 or b.incurred_floor}
         if not paid:
             continue
+        floor = floor or any(called[n].incurred_floor for n in paid)
         closed = stores.campaigns.read(campaign.root_hop, LINE_CELLS_BY_ROUND)
         bought += [closed[n] for n in paid if n in closed]
         usd += sum(paid.values())
@@ -141,6 +147,7 @@ def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice
         return None
     return OptimizerRoundPrice(
         usd=usd / rounds,
+        floor=floor,
         seconds=seconds / rounds,
         cells=sum(bought) / len(bought) if bought else None,
         rounds=rounds,

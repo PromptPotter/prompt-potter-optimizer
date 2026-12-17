@@ -85,8 +85,8 @@ class CellOptimizer:
     pipelines: Mapping[str, Sequence[str]]
     # What an arm's edit to each node lands on; the knobs are left out, being how much a cell buys.
     levers: Mapping[str, Mapping[str, Any]]
-    # Each llm node's lever types the outer may write.
-    outer_levers: Mapping[str, Mapping[str, str]]
+    # Each llm node's levers the outer may write, by wire schema (`LlmNode.outer_levers`).
+    outer_levers: Mapping[str, Mapping[str, dict[str, Any]]]
     # Each escalation the controller fires, by the walks it fires on.
     fired_on: Mapping[str, Sequence[str]]
     # The gateway its measurement plan nests the cell's dataset under.
@@ -227,7 +227,7 @@ class InnerCells:
                         },
                         "optimizer": {
                             "param_keys": list(levers),
-                            "param_types": levers,
+                            "param_schemas": levers,
                             "observation_name": node.name,
                             "observation_mappings": observed if terminal else [],
                         },

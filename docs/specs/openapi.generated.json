@@ -8945,7 +8945,7 @@
                 "type": "null"
               }
             ],
-            "description": "SERVED: `usd` in dollars; null beside it.",
+            "description": "SERVED: `usd` in dollars, `≥` where an arm's is a floor; null beside it.",
             "readOnly": true,
             "title": "Usd Text"
           },
@@ -10215,8 +10215,7 @@
             "type": "number"
           },
           "billed_usd_text": {
-            "description": "SERVED: `billed_usd` in dollars.",
-            "readOnly": true,
+            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
             "title": "Billed Usd Text",
             "type": "string"
           },
@@ -10229,8 +10228,7 @@
             "type": "number"
           },
           "incurred_usd_text": {
-            "description": "SERVED: `incurred_usd` in dollars.",
-            "readOnly": true,
+            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
             "title": "Incurred Usd Text",
             "type": "string"
           },
@@ -10275,10 +10273,10 @@
           "incurred_usd",
           "tokens",
           "prefix",
-          "metered_usd_text",
           "billed_usd_text",
-          "rate_priced_usd_text",
-          "incurred_usd_text"
+          "incurred_usd_text",
+          "metered_usd_text",
+          "rate_priced_usd_text"
         ],
         "title": "KindSpend",
         "type": "object"
@@ -12037,9 +12035,9 @@
         "additionalProperties": false,
         "description": "What a run's spend caps have counted, in the units they meter, by kind, and its words.",
         "properties": {
-          "bill": {
-            "description": "The bill as a person reads it: `≥` where it is a floor.",
-            "title": "Bill",
+          "billed_beside_incurred": {
+            "description": "THE spend sentence, as `SpendRollup` words it.",
+            "title": "Billed Beside Incurred",
             "type": "string"
           },
           "billed_tokens": {
@@ -12051,8 +12049,7 @@
             "type": "number"
           },
           "billed_usd_text": {
-            "description": "SERVED: `billed_usd` in dollars.",
-            "readOnly": true,
+            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
             "title": "Billed Usd Text",
             "type": "string"
           },
@@ -12066,8 +12063,7 @@
             "type": "number"
           },
           "incurred_usd_text": {
-            "description": "SERVED: `incurred_usd` in dollars.",
-            "readOnly": true,
+            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
             "title": "Incurred Usd Text",
             "type": "string"
           },
@@ -12099,18 +12095,6 @@
             "title": "Metered Usd Text",
             "type": "string"
           },
-          "rate_priced_line": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What our rate priced, said beside the bill; null where no call was.",
-            "title": "Rate Priced Line"
-          },
           "rate_priced_usd": {
             "title": "Rate Priced Usd",
             "type": "number"
@@ -12135,14 +12119,13 @@
           "incurred_usd",
           "billed_tokens",
           "kinds",
-          "bill",
-          "rate_priced_line",
+          "billed_beside_incurred",
           "replay_line",
           "buckets_line",
-          "metered_usd_text",
           "billed_usd_text",
-          "rate_priced_usd_text",
-          "incurred_usd_text"
+          "incurred_usd_text",
+          "metered_usd_text",
+          "rate_priced_usd_text"
         ],
         "title": "MeteredSpend",
         "type": "object"
@@ -14202,6 +14185,11 @@
             "description": "Mean cells bought, none replayed, per round its line closed.",
             "title": "Cells"
           },
+          "floor": {
+            "description": "A round it is over left out an optimizer part nothing priced: `usd` is a floor.",
+            "title": "Floor",
+            "type": "boolean"
+          },
           "rounds": {
             "description": "Rounds the means are over.",
             "title": "Rounds",
@@ -14220,6 +14208,7 @@
         },
         "required": [
           "usd",
+          "floor",
           "seconds",
           "cells",
           "rounds",
@@ -19150,6 +19139,18 @@
             "title": "Cache Write Tokens",
             "type": "integer"
           },
+          "incurred_unpriced_parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Incurred Unpriced Parts"
+          },
           "incurred_unpriced_tokens": {
             "default": 0,
             "title": "Incurred Unpriced Tokens",
@@ -19179,6 +19180,18 @@
             "default": 0,
             "title": "Reasoning Tokens",
             "type": "integer"
+          },
+          "unpriced_parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Unpriced Parts"
           },
           "unpriced_tokens": {
             "default": 0,
@@ -19306,6 +19319,18 @@
             "default": 0.0,
             "title": "Total Used Usd",
             "type": "number"
+          },
+          "unpriced_parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Unpriced Parts"
           },
           "unpriced_tokens": {
             "default": 0,
@@ -20250,8 +20275,7 @@
                 "type": "null"
               }
             ],
-            "description": "SERVED: `spend_to_round` in dollars; null beside it.",
-            "readOnly": true,
+            "description": "`spend_to_round` in dollars, `≥` where a round's bill is a floor; null beside it.",
             "title": "Spend To Round Text"
           },
           "status": {
@@ -20317,12 +20341,12 @@
           "ability",
           "round",
           "spend_to_round",
+          "spend_to_round_text",
           "cell_means",
           "values",
           "estimate",
           "n_cells",
-          "unscorable_cells",
-          "spend_to_round_text"
+          "unscorable_cells"
         ],
         "title": "SubjectReading",
         "type": "object"
@@ -21236,12 +21260,6 @@
           "edit_anchor_not_one_span",
           "optimizer_prompt_parse_failure",
           "l1_provider_empty_response",
-          "layout_node_not_l4_editable",
-          "l1_layout_unparseable",
-          "l1_layout_missing_mandatory",
-          "l1_layout_unknown_placeholder",
-          "l1_layout_voids_prefix",
-          "l1_layout_unchanged_from_prior",
           "no_op_variant",
           "duplicate_variant",
           "repeat_variant"

@@ -19,7 +19,7 @@ from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.domain.treatment import Treatment
 from promptpotter.shared.worded import Worded
 
-EXPORT_ARTIFACT_VERSION = 9
+EXPORT_ARTIFACT_VERSION = 10
 """Bumped only when a reader of the old shape would MISREAD the new one, never for an added field."""
 
 type ExportTier = Literal["chat", "report", "notebook", "deploy", "package"]
@@ -129,7 +129,9 @@ class PromptExport(_ProvModel):
     measurement: ExportMeasurement
     # The deployment estimate: the same prompt on a bench set no optimizer node read.
     bench: BenchScore
-    # What the optimization spent finding it, its tokens among it: a reader amortizes it over use.
+    # What the optimization spent finding it, its tokens among it: a reader amortizes it over use. Each bucket's
+    # `unpriced_parts` / `incurred_unpriced_parts` count the parts nothing priced: above 0, or null (not counted),
+    # its bill / incurred figure is a floor.
     spend: SpendRollup
     # Every candidate the cycle proposed, origin first: the prompts stated once, then deltas.
     lineage: list[LineageEntity]

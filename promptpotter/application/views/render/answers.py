@@ -35,7 +35,7 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
 from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
 from promptpotter.domain.layer_fold import UNBOUNDED, wire_value
-from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
+from promptpotter.domain.money_text import RATE_PRICED_LABEL, bill_text, usd_text
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.shared.command_result import CommandResult
@@ -260,8 +260,8 @@ def _clock(seconds: float | None) -> str:
     return f"{seconds / 3600:.1f} h" if seconds >= 3600 else f"{seconds / 60:.0f} min"
 
 
-def _priced(usd: float | None) -> str:
-    return "unpriced" if usd is None else usd_text(usd)
+def _priced(usd: float | None, *, floor: bool) -> str:
+    return "unpriced" if usd is None else bill_text(usd, floor=floor)
 
 
 _ARM_COLUMNS = (
@@ -290,7 +290,7 @@ def head_to_head_price(_params: ReadParams, price: HeadToHeadPrice, _caller: Cal
         + (
             "unpriced: no campaign of this treatment has run; its arms leave its own calls out"
             if held is None
-            else f"{usd_text(held.usd)} and {held.seconds:.0f}s a round"
+            else f"{bill_text(held.usd, floor=held.floor)} and {held.seconds:.0f}s a round"
             + ("" if held.cells is None else f", {held.cells:.0f} cells bought")
             + f", over {held.rounds} rounds of {held.campaigns} campaign(s)"
         )
@@ -303,7 +303,7 @@ def head_to_head_price(_params: ReadParams, price: HeadToHeadPrice, _caller: Cal
             arm.optimizer,
             f"{'?' if arm.rounds is None else arm.rounds} {arm.rounds_basis}",
             f"{'?' if arm.search_cells is None else arm.search_cells} + {arm.bench_cells}",
-            _priced(arm.usd),
+            _priced(arm.usd, floor=price.priced_on_floor(arm.treatment)),
             _clock(arm.wall_clock_s),
             f"  ({_clock(arm.serial_s)})",
             ("" if arm.refused is None else f"  REFUSED: {arm.refused}")
@@ -322,7 +322,7 @@ def head_to_head_price(_params: ReadParams, price: HeadToHeadPrice, _caller: Cal
         *optimizers,
         "Arms (calls = search + held-out cells; a point's arms are held equal on search):",
         *_table(_ARM_COLUMNS, arms),
-        f"Total {_priced(price.usd)} · {_clock(price.wall_clock_s)} "
+        f"Total {price.usd_text or 'unpriced'} ·{_clock(price.wall_clock_s)} "
         f"({_clock(price.serial_s)} serial), every arm minted after the last.",
         "Mint them, one head-to-head per budget point:",
         f"  {mints}",

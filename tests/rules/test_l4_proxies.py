@@ -5,25 +5,17 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from factories import cycle_result, measurement, priced, replayed_call, round_result, scorer_of
+from factories import cycle_result, measurement, round_result, scorer_of
 
 from promptpotter.application.bench.line import LineSpan
 from promptpotter.application.inner.spawn import Again, inner_end
 from promptpotter.application.run_stop import panel_gate_tripped
 from promptpotter.domain.failures import ValidationReason
-from promptpotter.domain.fitness_fold import cell_channels_of
-from promptpotter.domain.l4.proxies import (
-    OuterSampleProxies,
-    compute_outer_proxies,
-    inner_cell_facts,
-    inner_cell_report,
-)
+from promptpotter.domain.l4.proxies import OuterSampleProxies, compute_outer_proxies, inner_cell_facts
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import ThetaCaveat
-from promptpotter.domain.scoring import MeasuredCell, PipelineData
-from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.errors import CellUnscoreableError
 
@@ -128,19 +120,6 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
     ):
         read = compute_outer_proxies(*ended)
         assert read == floor if floored else read.floored == 0, why
-
-    # An inner campaign whose provider reported no bill is no free cell: its row costs the rate-priced send.
-    silent = SpendRollup()
-    sent = replayed_call(node="n", input_tokens=10, output_tokens=5)
-    silent.bank(sent, "optimizer", priced(rate_priced_usd=0.02), billed=True)
-    proxies = OuterSampleProxies(floored=0, held_out_lift=0.0, held_out_lift_se=0.02)
-    report = inner_cell_report(inner_cell_facts(replace(cycle_result([0.4], 0.3, []), spend=silent)), proxies)
-    row = MeasuredCell(
-        sample_key="k0", query="q", predicted="", ground_truth="", pipeline=PipelineData(cell_report=report)
-    )
-    assert (silent.total_used_usd, cell_channels_of(row, None)["cost"]) == pytest.approx((0.0, 0.02)), (
-        "an inner campaign whose provider reported no bill read as a free cell"
-    )
 
     # Its end, read off its holed panel (`run_stop.py::panel_gate_tripped`): the backend's hole is
     # asked once more, then the cell's to score, never graded on its first ask as the prompt's.
