@@ -53,7 +53,7 @@ from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, Estimate, ReadingState, RoundArm, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, PipelineParams
-from promptpotter.domain.pipeline_schema import NodePromptInfo, PipelineNode, PipelineSchema, config_key
+from promptpotter.domain.pipeline_schema import NodePromptInfo, PipelineNode, PipelineSchema
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.money import Bill, CallPrice, PriceRead, ReplayPart, TokenUsageRecord
@@ -270,7 +270,6 @@ def filed_under(
     configs: NodeChain = LLM_ONLY, dataset_hash: str = "ds", *, prompt_fields_id: str = "pf"
 ) -> ArchiveEntry:
     return ArchiveEntry(
-        config_key=config_key(configs),
         prompt_fields_id=prompt_fields_id,
         node_configs=configs,
         pipeline_params=PipelineParams(),

@@ -10,12 +10,11 @@ import pytest
 from factories import fact_root, samples
 from fastapi import BackgroundTasks, Request
 from fastapi.testclient import TestClient
-from offline_run import DATASET
 from offline_world import Router
 from rules.spend_values import _CELLS
 from world import Shared, World, minted_now, shared_run
 
-from edges.archive_world import _Displaced, _OriginForks, _remembered_at
+from edges.archive_world import _Displaced
 from edges.factories import declaration_of
 from edges.identity_world import _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from edges.security_world import _attached_alike, _HeldCycle, _host_tenant, _HostTenant, _SignUp, _TokenBox, _writer
@@ -39,7 +38,6 @@ from promptpotter.application.jobs.launcher import admission
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import cycle_config
-from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
@@ -47,7 +45,6 @@ from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
-from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
@@ -62,7 +59,6 @@ from promptpotter.infrastructure.identity.oidc import (
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.main import app
@@ -74,34 +70,6 @@ from promptpotter.shared.errors import PotterError
 @pytest.fixture(autouse=True)
 def edge(refused_network: None, own_home: None) -> None:
     """An edge sends only what it asked `offline` for, and lands in a data root of its own."""
-
-
-@pytest.fixture(scope="session")
-def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
-    """`line` steered at round 1 off its crown twice, its origin unmodified then edited, run once
-    for the session (~1.0 s on `line`'s): each fact adopts its own copy."""
-
-    async def act(world: World) -> _OriginForks:
-        (hop, scorer), stores = line.made, world.stores
-        branch = closed_round(stores, hop, 1, scorer, moment=None)
-        assert branch is not None
-        key = branch.election.ended_on
-        bank = stores.tenant_datasets.labelled(DATASET)
-        assert bank is not None
-        before = _remembered_at(stores, ArmOf(CampaignWalks(stores.campaigns, hop.campaign_id), ruler_version=0), bank)
-        # Round 0 each: the facts read the origin's walk off round 1's crown, never a later round's.
-        one = Budget(rounds=0)
-        unmodified = await world.fork(hop, 1, candidate_id=str(key), start=CycleStart(), budget=one)
-        # An edited origin re-measures, so the fork walks answers no cycle before it walked.
-        [(node, prompt)] = list(branch.arms[key].individual.prompts.items())[:1]
-        field, text = next(iter(prompt.fields.items()))
-        edited = {node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})}
-        start = CycleStart(origin_prompts=edited)
-        steered = await world.fork(hop, 1, candidate_id=str(key), start=start, budget=one)
-        paid = {cell.facts.answer for cell in branch.rows(key)}
-        return _OriginForks(hop, scorer, key, paid, before, unmodified.hop, steered.hop)
-
-    return shared_run(tmp_path_factory, act, on=line)
 
 
 @pytest.fixture(scope="session")

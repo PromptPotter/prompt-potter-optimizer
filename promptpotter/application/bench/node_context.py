@@ -215,6 +215,16 @@ class _BenchRead:
         self._cycle = round_.cycle
         self._member = member
 
+    def prompt_delivery(self, individual: OptSearchPoint) -> Delivery:
+        """Read off *individual*'s own params: they choose whether its body ships as a `SKILL.md`."""
+        return self._cycle.session.backend_client.connector.prompt_delivery(individual.pipeline_params)
+
+    def _body_failures(self, individual: OptSearchPoint, schema: PipelineSchema) -> list[ValidationFailure]:
+        connector = self._cycle.session.backend_client.connector
+        return skill_body_failures(
+            individual, schema, self.prompt_delivery(individual), max_lines=connector.prompt_body_max_lines
+        )
+
 
 class BenchLineage(_BenchRead, Lineage):
     @property
@@ -407,11 +417,6 @@ class BenchTarget(_BenchRead, Target):
     def measured_unit(self) -> MeasuredUnit:
         return self._cycle.session.backend_client.connector.measured_unit
 
-    @property
-    def prompt_delivery(self) -> Delivery:
-        session = self._cycle.session
-        return session.backend_client.connector.prompt_delivery(session.pipeline_params)
-
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         return self._cycle.session.scoring.scorer.graded(cells)
 
@@ -535,7 +540,7 @@ class BenchChildren(_BenchRead, Children):
         individual = configured(derived, schema)
         admitted = [
             *admission_failures(individual, config, schema, carried=carried),
-            *skill_body_failures(individual, schema, self._delivery(individual)),
+            *self._body_failures(individual, schema),
         ]
         bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
         return Proposal(individual=individual, overlay=config, validation_failures=[*bounded, *failures, *admitted])
@@ -580,11 +585,11 @@ class BenchChildren(_BenchRead, Children):
         ]
         if individual.prompts != proposal.individual.prompts:
             # The verdicts its prompts were read for are replaced, never stacked.
-            body = skill_body_failures(proposal.individual, schema, self._delivery(proposal.individual))
+            body = self._body_failures(proposal.individual, schema)
             failures = [
                 *(f for f in failures if f.reason != ValidationReason.DROPPED_MANDATORY_PLACEHOLDER and f not in body),
                 *placeholder_failures(individual, schema),
-                *skill_body_failures(individual, schema, self._delivery(individual)),
+                *self._body_failures(individual, schema),
             ]
             if (budget := self._round.optimizer.length_budget) is not None:
                 # The verdict its mint booked is replaced, never stacked.
@@ -597,10 +602,6 @@ class BenchChildren(_BenchRead, Children):
         return proposal.model_copy(
             update={"individual": individual, "overlay": merged, "validation_failures": failures}
         )
-
-    def _delivery(self, individual: OptSearchPoint) -> Delivery:
-        """Read off the child's own params: they choose whether its body ships as a `SKILL.md`."""
-        return self._cycle.session.backend_client.connector.prompt_delivery(individual.pipeline_params)
 
     def _demo_keys(self, loci: Mapping[Locus, Any], parents: Callable[[], Sequence[OptSearchPoint]]) -> frozenset[str]:
         """The shots this member may write, asked only where *loci* write one: what it draws of

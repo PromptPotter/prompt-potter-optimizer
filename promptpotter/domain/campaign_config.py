@@ -28,7 +28,14 @@ from promptpotter.domain.layer_fold import (
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
-from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams, laid_calls, lay_nodes
+from promptpotter.domain.pipeline_params import (
+    NODES_PATH,
+    NodeCall,
+    OperatorCall,
+    PipelineParams,
+    laid_calls,
+    lay_nodes,
+)
 from promptpotter.domain.pipeline_schema import (
     ManifestNodeOverlay,
     NodeSearchNarrowing,
@@ -313,7 +320,7 @@ class CampaignConfig(StrictModel):
         "`off` runs UNFRAMED on purpose — the ablation arm — even where framing exists, and the campaign manifest "
         "keeps the delta, so the result never reads as a framed one."
     )
-    pipeline_overlay: Annotated[dict[str, Annotated[NodeCall, Lay.CALL]], Knob(Estimand.SEARCH)] = Field(
+    pipeline_overlay: Annotated[dict[str, Annotated[OperatorCall, Lay.CALL]], Knob(Estimand.SEARCH)] = Field(
         default_factory=dict
     )
     optimizer_narrowing: Annotated[dict[str, NodeSearchNarrowing], Knob(Estimand.SEARCH)] = Field(

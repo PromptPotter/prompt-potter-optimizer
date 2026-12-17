@@ -978,10 +978,6 @@
         "additionalProperties": false,
         "description": "A configuration as its archive file holds it: nothing any dataset or answer says of it.",
         "properties": {
-          "config_key": {
-            "title": "Config Key",
-            "type": "string"
-          },
           "node_configs": {
             "items": {
               "maxItems": 2,
@@ -1008,7 +1004,6 @@
           }
         },
         "required": [
-          "config_key",
           "prompt_fields_id",
           "node_configs",
           "pipeline_params"
@@ -1029,10 +1024,6 @@
             "additionalProperties": false,
             "description": "A configuration under ONE dataset; ``name`` and ``created_at`` are its first answer's.",
             "properties": {
-              "config_key": {
-                "title": "Config Key",
-                "type": "string"
-              },
               "created_at": {
                 "default": "",
                 "title": "Created At",
@@ -1073,7 +1064,6 @@
               }
             },
             "required": [
-              "config_key",
               "prompt_fields_id",
               "node_configs",
               "pipeline_params",
@@ -3377,15 +3367,13 @@
               "optimizer": {
                 "anyOf": [
                   {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/$defs/NodeOptimizerBlock"
                   },
                   {
                     "type": "null"
                   }
                 ],
-                "default": null,
-                "title": "Optimizer"
+                "default": null
               },
               "type": {
                 "$ref": "#/$defs/NodeKind"
@@ -3418,6 +3406,134 @@
             ],
             "title": "NodeKind",
             "type": "string"
+          },
+          "NodeOptimizerBlock": {
+            "description": "A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as\n`pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored.",
+            "properties": {
+              "observation_mappings": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/ObservationMapping"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Observation Mappings"
+              },
+              "observation_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Observation Name"
+              },
+              "param_allowed_values": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Allowed Values"
+              },
+              "param_descriptions": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Descriptions"
+              },
+              "param_keys": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Keys"
+              },
+              "param_types": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Types"
+              }
+            },
+            "title": "NodeOptimizerBlock",
+            "type": "object"
+          },
+          "ObservationMapping": {
+            "additionalProperties": false,
+            "properties": {
+              "is_llm": {
+                "default": false,
+                "title": "Is Llm",
+                "type": "boolean"
+              },
+              "output_field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Output Field"
+              },
+              "pipeline_key": {
+                "title": "Pipeline Key",
+                "type": "string"
+              }
+            },
+            "required": [
+              "pipeline_key"
+            ],
+            "title": "ObservationMapping",
+            "type": "object"
           },
           "OptimizerPromptTemplate": {
             "additionalProperties": false,
@@ -5019,15 +5135,13 @@
               "optimizer": {
                 "anyOf": [
                   {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/$defs/NodeOptimizerBlock"
                   },
                   {
                     "type": "null"
                   }
                 ],
-                "default": null,
-                "title": "Optimizer"
+                "default": null
               },
               "type": {
                 "$ref": "#/$defs/NodeKind"
@@ -5137,6 +5251,134 @@
             ],
             "title": "NodeKind",
             "type": "string"
+          },
+          "NodeOptimizerBlock": {
+            "description": "A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as\n`pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored.",
+            "properties": {
+              "observation_mappings": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/ObservationMapping"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Observation Mappings"
+              },
+              "observation_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Observation Name"
+              },
+              "param_allowed_values": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Allowed Values"
+              },
+              "param_descriptions": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Descriptions"
+              },
+              "param_keys": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Keys"
+              },
+              "param_types": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Types"
+              }
+            },
+            "title": "NodeOptimizerBlock",
+            "type": "object"
+          },
+          "ObservationMapping": {
+            "additionalProperties": false,
+            "properties": {
+              "is_llm": {
+                "default": false,
+                "title": "Is Llm",
+                "type": "boolean"
+              },
+              "output_field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Output Field"
+              },
+              "pipeline_key": {
+                "title": "Pipeline Key",
+                "type": "string"
+              }
+            },
+            "required": [
+              "pipeline_key"
+            ],
+            "title": "ObservationMapping",
+            "type": "object"
           },
           "OptimizerPromptTemplate": {
             "additionalProperties": false,

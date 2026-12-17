@@ -330,8 +330,10 @@ class Target(CycleRead, Protocol):
 
     @property
     def measured_unit(self) -> MeasuredUnit: ...
-    @property
-    def prompt_delivery(self) -> Delivery: ...
+    def prompt_delivery(self, individual: OptSearchPoint) -> Delivery:
+        """Read off *individual*'s own params: they choose how its prompt reaches the model."""
+        ...
+
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         """*cells* as a sheet of the session's scorer, the one every row a member holds was graded by."""
 

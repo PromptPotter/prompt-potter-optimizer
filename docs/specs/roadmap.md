@@ -52,11 +52,12 @@ blocked root is asked before any free chain is picked):
   the runner laid it once at each round boundary, so a budget raised mid-round now binds inside that round. No leg
   moved. **Re-test:** `tests/edges/test_campaign_ceiling.py::test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop`:
   the next round's entry reads the round cap, the next send the money caps.
-- **R21 — an authored arm cannot reach `l1_generate.answer_format`** (authored trec round 1, 12-10, a symptom): the
-  inner schema omits the held field entirely (`dispatch/layout.py:29`, `bundle.py::L1_HELD_PROMPT_FIELDS`). So
-  `bench/children.py::carried_writes`, which admits an operator's write to a held field, reads it as `config` and
-  refuses it as `unknown_param`, not as a held field. **DECIDED 2026-12-11: the operator seat may write the output
-  contract's prose.** **Re-test:** an arm editing it measures.
+- **R21 — an authored arm reaches `l1_generate.answer_format` (DONE; DECIDED 2026-12-11: the operator seat may write
+  the output contract's prose)** (authored trec round 1, 12-10): an L4 outer's levers are the inner node's own
+  `prompt_fields` less `optimizer_template.py::INJECTED_FIELD`, so `bench/children.py::carried_writes` admits the
+  operator's write to the held field and the inner `l1_generate` sends it; the proposer is still refused it
+  (`bundle.py::L1_HELD_PROMPT_FIELDS`). Existing L4 outer campaigns re-measure their origin. **Re-test:** the offline
+  leg `potter/l4-authored`, `authored_arm_measured_inner`.
 - **R24 — served fields the browser never reads (DECIDED 2026-12-11: show the acted-on ones, drop the rest)**
   (narrowed by x18-unread, 12-03; r24, 12-15): `p_served` counts only the schemas a client is served
   (`complexity_ledger.py::_served`, never a request body), less what the config map reads by path. Shown since r24:

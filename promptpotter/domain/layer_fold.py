@@ -140,9 +140,13 @@ def _laid[N: str](
             continue
         laid_at = rule(path)
         current, lay = laid_at.as_mapping(out.get(key)), laid_at.lay
-        if lay is Lay.SUBSET and isinstance(current, list):
-            out[key] = _list_laid(lay, current, value) if isinstance(value, list) else current
-        elif lay is Lay.UNION and isinstance(current, list) and isinstance(value, list):
+        if lay in (Lay.SUBSET, Lay.UNION) and not isinstance(value, list):
+            raise OperatorInputError(
+                f"`{'.'.join(path)}` lays as a {lay.value} and takes a list, not {type(value).__name__}",
+                code="pipeline_config_invalid",
+                details={"path": ".".join(path)},
+            )
+        if lay in (Lay.SUBSET, Lay.UNION) and isinstance(current, list) and isinstance(value, list):
             out[key] = _list_laid(lay, current, value)
         elif lay in (Lay.KEYS, Lay.CALL) and isinstance(value, Mapping):
             base: Mapping[str, object] = current if isinstance(current, Mapping) else {}

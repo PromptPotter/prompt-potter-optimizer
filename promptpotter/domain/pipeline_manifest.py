@@ -2,11 +2,11 @@ from collections.abc import Collection, Mapping
 from functools import cached_property
 from typing import Any, Literal, Self
 
-from pydantic import Field, TypeAdapter, ValidationError, model_validator
+from pydantic import ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptEdits, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, node_config_path, resolved_key
-from promptpotter.domain.pipeline_schema import MEMBER_KINDS, NodeKind
+from promptpotter.domain.pipeline_schema import MEMBER_KINDS, NodeKind, ObservationMapping
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import OperatorInputError
 
@@ -43,6 +43,20 @@ def checked_call(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]
     return NodeCall.model_validate({k: v for k, v in laid.items() if k in CALL_CONFIG_KEYS | prompt})
 
 
+class NodeOptimizerBlock(FrozenModel):
+    """A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as
+    `pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    param_keys: list[str] | None = None
+    param_types: dict[str, str] | None = None
+    param_descriptions: dict[str, str] | None = None
+    param_allowed_values: dict[str, list[str]] | None = None
+    observation_name: str | None = None
+    observation_mappings: list[ObservationMapping] | None = None
+
+
 class ManifestNode(FrozenModel):
     type: NodeKind
     # The library member the row instantiates (`optimizer_contract.py::ENTRY_POINT_GROUP`); none, the bench runs the row itself.
@@ -52,8 +66,7 @@ class ManifestNode(FrozenModel):
     description: str | None = None
     # What a proposer's arms are, in plain words, as a setup surface names them; prose, so no treatment reads it.
     makes: str | None = None
-    # The backend-shaped menu of the node's searchable params (`pipeline_parsing.py`).
-    optimizer: dict[str, Any] | None = None
+    optimizer: NodeOptimizerBlock | None = None
     config: NodeCall = Field(default_factory=NodeCall)
 
     @model_validator(mode="after")

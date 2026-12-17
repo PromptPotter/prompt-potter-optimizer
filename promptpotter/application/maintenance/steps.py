@@ -12,14 +12,16 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol
 
+from pydantic import TypeAdapter
+
 from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.datasets.prompts import held_form
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.pipeline_params import NodeCall, lay_nodes
-from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, reply_slot
+from promptpotter.domain.pipeline_params import NodeCall, NodeChain, lay_nodes
+from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, config_key, reply_slot
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records.run_wiring import ResolvedRunRecord
 from promptpotter.domain.records.workspace import BankedStop, TombstoneRecord
@@ -2241,6 +2243,113 @@ def _bench_read_is_one_sum(tree: StepTree) -> None:
     _mend_export_benches(tree, flat)
 
 
+# ---- 2fe054c2 → r21: a node's params are one map; a draft names its opener; a config's key is derived -----------------
+
+# The seven per-key fields a node filed before `PipelineNode.params`.
+_PARAM_FIELDS = (
+    "param_keys",
+    "param_keys_held",
+    "prompt_fields_held",
+    "param_values_narrowed",
+    "param_types",
+    "param_descriptions",
+    "param_allowed_values",
+)
+
+
+def _one_map(ledger: Path, line: dict[str, Any]) -> bool:
+    """Each declared node of a `fold_basis` line, its seven per-key fields as one `params` map over their keys, in
+    the order `_parsed` builds it (the replaced lists first)."""
+    if line["record_type"] != "fold_basis":
+        return False
+    moved = False
+    for node in line["basis"]["chain"]["declared_nodes"]:
+        if not (old := {f: node.pop(f) for f in _PARAM_FIELDS if f in node}):
+            continue
+        if "params" in node:
+            raise StepRefusedError(ledger, f"node {node['name']!r} files `params` beside {sorted(old)}")
+        opened, narrowed = set(old.get("param_keys", ())), set(old.get("param_values_narrowed", ()))
+        held = {*old.get("param_keys_held", ()), *old.get("prompt_fields_held", ())}
+        types, said, allowed = (old.get(f, {}) for f in ("param_types", "param_descriptions", "param_allowed_values"))
+        keys = dict.fromkeys([*allowed, *types, *said, *sorted(opened), *sorted(held), *sorted(narrowed)])
+        node["params"] = {
+            key: {
+                "json_type": types.get(key),
+                "description": said.get(key),
+                "allowed": allowed.get(key),
+                "open": key in opened,
+                "held": key in held,
+                "narrowed": key in narrowed,
+            }
+            for key in keys
+        }
+        moved = True
+    return moved
+
+
+def _opener_of(tree: StepTree, path: Path, draft: dict[str, Any]) -> str | None:
+    """The origin a `dataset`-basis draft was opened from, off the APPLIED `draft_opened` acks of its workspace's
+    command log naming it and each ack's command: `None` where only a dataset pick opened it."""
+    if path.relative_to(tree.home).parts[0] == ".inner":
+        raise StepRefusedError(path, "a dataset draft in an inner tree, which no command log opens")
+    log = path.parent.parent.parent / ".workspace" / "commands.jsonl"
+    lines = tree.lines(log) if log.is_file() else []
+    commands = {line["command_id"]: line for line in lines if line["record_type"] == "command"}
+    kinds = [
+        commands[ack["command_id"]]
+        for ack in lines
+        if ack["record_type"] == "command_ack"
+        and ack["status"] == "applied"
+        and (ack.get("effect") or {}).get("kind") == "draft_opened"
+        and ack["effect"]["draft_id"] == draft["draft_id"]
+    ]
+    if not kinds:
+        raise StepRefusedError(path, "no applied command opened this draft, so its opener is unknown")
+    if origins := {str(c["payload"]["origin_id"]) for c in kinds if c["kind"] == "open-origin-draft"}:
+        if len(origins) > 1:
+            raise StepRefusedError(path, f"two origins opened this draft: {sorted(origins)}")
+        return origins.pop()
+    return None
+
+
+def _keyed_as_derived(where: Path, row: dict[str, Any], key: str | None) -> bool:
+    """*row*'s stored `config_key` dropped, refused where it, or the key *where* files it under, is not its chain's."""
+    if "config_key" not in row:
+        return False
+    try:
+        derived = config_key(TypeAdapter(NodeChain).validate_python(row["node_configs"]))
+    except ValueError as unread:
+        raise StepRefusedError(where, f"its node configs do not read: {unread}") from unread
+    if {row.pop("config_key"), key} - {derived}:
+        raise StepRefusedError(where, f"a configuration filed under a key other than its chain's {derived!r}")
+    return True
+
+
+def _params_are_one_map(tree: StepTree) -> None:
+    """A node's params are one map (`PipelineNode.params`) on each `fold_basis` line; a `dataset`-basis draft names
+    the origin it was opened from, joined off its workspace's command log; an archive config's key is derived from
+    its chain, never stored. What already stands is left, so a second walk counts nothing."""
+    _mend_lines(tree, _LEDGER, _one_map)
+    for path in _drafts(tree):
+        draft = tree.json(path)
+        if draft["basis"]["kind"] != "dataset" or "opened_from_origin" in draft["basis"]:
+            continue
+        draft["basis"]["opened_from_origin"] = _opener_of(tree, path, draft)
+        tree.write_json(path, draft)
+        tree.did["dataset draft(s) naming their opener"] += 1
+    homes = Scope.ARCHIVE_HOME.prefixes
+    for config in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CONFIG)}" for home in homes)):
+        if _keyed_as_derived(config, doc := tree.json(config), ArchiveFile.CONFIG.key_of(config.name)):
+            tree.write_json(config, doc)
+            tree.did["archive config(s) keyed by their chain"] += 1
+    for index in tree.files(*(f"{home}/{archive_glob(ArchiveFile.INDEX)}" for home in homes)):
+        rows = tree.lines(index)
+        moved = [_keyed_as_derived(index, row, row["k"].partition("|")[0]) for row in rows]
+        if any(moved):
+            tree.write_lines(index, rows)
+            tree.did["archive index line(s) keyed by their chain"] += sum(moved)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -2384,4 +2493,11 @@ STEPS: tuple[Step, ...] = (
     Step("094c51294fe855fd", "145770652fd15082", "r01f: a banked round names its press", _rounds_name_their_press),
     Step("145770652fd15082", "fa075e04952748be", "r18d: the key hashes each command's payload and answer; no shape"),
     Step("fa075e04952748be", "2fe054c24283340f", "r22: a bench read is one sum", _bench_read_is_one_sum),
+    Step(
+        "2fe054c24283340f",
+        "dafe383017228e10",
+        "r21: a node's params are one map; a draft names its opener; a config's key is derived",
+        _params_are_one_map,
+    ),
+    Step("dafe383017228e10", "88d7a519e9b05eae", "r21 link 2: a node document at rest is a NodeCall", translate=None),
 )

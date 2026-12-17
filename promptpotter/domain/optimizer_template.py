@@ -17,16 +17,15 @@ PROMPT_FIELDS: tuple[str, ...] = (
     "answer_format",
 )
 """The six fields a check-in decomposes a task into, in the order a prompt node declares them."""
+# The field carrying a round's changing injection: rendered last, and no lever of an outer's.
+INJECTED_FIELD = "problem_description"
 
 
 class OptimizerPromptTemplate(StrictModel):
     """A prompt the optimizer RUNS ON (`dispatch/llm_call`), never one it produces."""
 
-    RENDER_ORDER: ClassVar[tuple[str, ...]] = (
-        *(f for f in PROMPT_FIELDS if f != "problem_description"),
-        "problem_description",
-    )
-    """Prefix-cache order: a value that CHANGES between rounds goes in ``problem_description``, last."""
+    RENDER_ORDER: ClassVar[tuple[str, ...]] = (*(f for f in PROMPT_FIELDS if f != INJECTED_FIELD), INJECTED_FIELD)
+    """Prefix-cache order: a value that CHANGES between rounds goes in `INJECTED_FIELD`, last."""
 
     persona: str = ""
     task_intent: str = ""
@@ -89,6 +88,26 @@ def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
     named = {k: schema[k] for k in ("description", "title") if k in schema}
     inner = {k: v for k, v in schema.items() if k not in ("description", "title", "default")}
     return {"anyOf": [inner, {"type": "null"}], **named}
+
+
+EDITABLE_TYPES = ("string", "number", "boolean", "object", "array")
+
+
+def authored_output_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """An operator's output contract as the wire holds it: each field of an editable type and said
+    (required), each object closed; an open map or another type raises."""
+    return wire_closed(_every_field_said(schema))
+
+
+def _every_field_said(schema: dict[str, Any]) -> dict[str, Any]:
+    if schema.get("type") not in EDITABLE_TYPES:
+        raise ValueError(f"an authored field is one of {EDITABLE_TYPES}: {schema!r:.200}")
+    if schema["type"] == "array":
+        return {**schema, "items": _every_field_said(dict(schema.get("items") or {}))}
+    if schema["type"] != "object":
+        return schema
+    props = {k: _every_field_said(dict(v)) for k, v in (schema.get("properties") or {}).items()}
+    return {**schema, "properties": props, "required": list(props)}
 
 
 def wire_closed(schema: dict[str, Any]) -> dict[str, Any]:

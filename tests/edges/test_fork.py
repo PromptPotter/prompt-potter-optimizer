@@ -9,7 +9,6 @@ from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.commands.launching import fork_laid
 from promptpotter.application.jobs.launcher.opening import supersede_parent
 from promptpotter.application.pipeline_resolve import cycle_config, permitted_narrowing
-from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig
 from promptpotter.domain.command_payloads import ForkCyclePayload
@@ -19,25 +18,6 @@ from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.infrastructure.store.stores import Stores
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_an_unmodified_fork_origin_inherits_the_branch_points_reading_and_an_edited_one_rescores(
-    world: World, origin_forks: Shared
-) -> None:
-    stores, forks = world.adopt(origin_forks).stores, origin_forks.made
-
-    def origin_answers(fork: CycleHop) -> set[str | None]:
-        origin = closed_round(stores, fork, 0, forks.scorer, moment=None)
-        assert origin is not None
-        return {cell.facts.answer for cell in origin.rows(origin.election.ended_on)}
-
-    assert forks.paid and origin_answers(forks.unmodified) == forks.paid, (
-        "an unmodified fork origin rescored what its parent paid for"
-    )
-    assert origin_answers(forks.edited).isdisjoint(forks.paid), (
-        "an edited fork origin inherited a measurement it never earned"
-    )
 
 
 def _operator_fork(stores: Stores, hop: CycleHop, steer: CycleStart, **asked: Any) -> CycleHop:

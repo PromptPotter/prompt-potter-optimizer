@@ -30,7 +30,6 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.judges import JudgeSpec
-from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRecord
 from promptpotter.domain.spend import Budget
@@ -159,8 +158,7 @@ async def _session(
     try:
         if served is None:
             served = await served_pipeline(stores, connector, endpoint=dataset.endpoint, experiment=experiment)
-        declaration = served.over(dataset.pipeline)
-        pipeline_schema = parse_pipeline_response(declaration)
+        declaration, pipeline_schema = served.declared(dataset.pipeline)
         _verify_required_observation_keys(pipeline_schema, connector, dataset_name)
         _verify_observation_names(pipeline_schema, connector, dataset_name)
         backend_revision = await _read_backend_revision(client, connector)

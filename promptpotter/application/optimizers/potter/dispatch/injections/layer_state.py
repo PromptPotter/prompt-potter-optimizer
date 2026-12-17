@@ -198,7 +198,7 @@ _SKILL_TIERS_TEXT = (
 
 @signal("skill_tiers", kind=InjectionKind.DIRECTIVE, char_cap=None, citable=False)
 def _r_skill_tiers(b: PotterView) -> list[Item]:
-    if visibility_of(b.target.prompt_delivery) != "on_demand":
+    if visibility_of(b.target.prompt_delivery(b.lineage.parent)) != "on_demand":
         return []
     return trusted(_SKILL_TIERS_TEXT)
 

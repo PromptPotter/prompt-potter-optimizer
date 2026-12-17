@@ -98,7 +98,9 @@ async def draft_from_dataset(
     ]
     draft = new_draft(
         slug=dataset_name.lower(),
-        basis=DatasetBasis(dataset=dataset_name),
+        basis=DatasetBasis(
+            dataset=dataset_name, opened_from_origin=None if origin_campaign is None else origin_campaign.origin_id
+        ),
         n_samples=len(rows),
         sample_preview=preview,
         headers=["query", "ground_truth"],

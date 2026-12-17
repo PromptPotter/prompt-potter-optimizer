@@ -571,7 +571,9 @@ def _root_key(stores: Stores, campaign: Campaign) -> tuple[Any, ...]:
         stable_hash(cycle.start_overlay),
         campaign.root_cycle_id,
         stable_hash(
-            None if read is None else [read.declaration, laid_calls(read.dataset_overlay), read.laid.free_tier_overlay]
+            None
+            if read is None
+            else [read.declaration, laid_calls(read.dataset_overlay), laid_calls(read.laid.free_tier_overlay)]
         ),
     )
 
