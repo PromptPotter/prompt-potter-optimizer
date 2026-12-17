@@ -3,16 +3,17 @@ opened, taken and kept here, and every pass's bracket on its cycle's ledger is `
 A pass is its `DrivenPass`, and each walk answers its own facts (`Walk.sheet`, `.signal`, `.stopped`)."""
 
 import asyncio
-from collections.abc import Callable, Hashable, Iterator, Mapping
+from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, NamedTuple
 
-from promptpotter.application.scoring.turns import CatchUps, PhaseEnd, Turn, run_walks
+from promptpotter.application.scoring.turns import CatchUps, Turn, run_walks
 from promptpotter.application.scoring.walk import Walk, WalkOpening, open_walk
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
@@ -26,12 +27,11 @@ if TYPE_CHECKING:
 
 
 class DrivenPass[K: Hashable](NamedTuple):
-    """Its walks, how the phase ended, and the run stop it ended on: a cut its walks kept, or the
-    stop a keeping pass (`Pass.keeps`) ended short on, which its caller raises."""
+    """Its walks, the cells its race caught, and the stop it ended on: a kept cut, or one it ended short on."""
 
     walks: dict[K, Walk | None]
-    end: PhaseEnd
-    halt: BaseException | None
+    caught: Mapping[ArmKey, Sequence[GradedCell]]
+    stop: BaseException | None
 
     @property
     def only(self) -> Walk:
@@ -56,14 +56,13 @@ async def drive_pass[K: Hashable](
     session: Session,
     *,
     kind: MeasurementRole,
-    keep_cut: bool = False,
     race: Decider[K] | None = None,
     catch_ups: CatchUps | None = None,
     on_turn: Callable[[K, Turn], None] | None = None,
     on_decided: Callable[[K, Walk | None], None] | None = None,
 ) -> DrivenPass[K]:
     """Walks opened inside the kind's filing (`Pass.spend`), so each cell's context copy carries it.
-    A keeping pass keeps its cut; *keep_cut* keeps one its kind would not (a partial election)."""
+    A keeping pass keeps its cut."""
     row = PASSES[kind]
     with scoped(filed_as=row.spend or run_scope().filed_as):
         walks = {
@@ -74,7 +73,7 @@ async def drive_pass[K: Hashable](
             end = await run_walks(
                 walks,
                 session,
-                keep_cut=keep_cut or row.keeps,
+                keep_cut=row.keeps,
                 catch_ups=catch_ups,
                 race=race,
                 on_turn=on_turn,
@@ -83,8 +82,8 @@ async def drive_pass[K: Hashable](
         except (KeyboardInterrupt, asyncio.CancelledError, StopLoop, SendRefusedError) as halt:
             if not row.keeps:
                 raise
-            return DrivenPass(walks, PhaseEnd(None, {}), halt)
-    return DrivenPass(walks, end, end.stop)
+            return DrivenPass(walks, {}, halt)
+    return DrivenPass(walks, end.caught, end.stop)
 
 
 def reread_cells(
