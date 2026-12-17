@@ -103,7 +103,7 @@ async def diagnostic_pass(scoring: Awaitable[DrivenPass[ArmKey]]) -> DrivenPass[
         driven = await scoring
     except StopLoop as stop:
         raise stop_refused(stop.reason, unmeasured=stop.unmeasured) from None
-    if (halt := driven.halt) is not None:
+    if (halt := driven.stop) is not None:
         if isinstance(halt, StopLoop):
             raise stop_refused(halt.reason, unmeasured=halt.unmeasured) from None
         if not isinstance(halt, KeyboardInterrupt | CancelledError) or not (run_control().paused(halt)):

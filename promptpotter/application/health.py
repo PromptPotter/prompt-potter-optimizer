@@ -193,7 +193,7 @@ def probes(root: Root) -> list[Probe]:
         provider: partial(client.exchange_code, code=_NOBODYS_CODE, nonce=_NOBODYS_CODE)
         for provider, client in bundle.clients.items()
     }
-    reached = offer_connectors()
+    reached = offer_connectors(root)
     return [
         *(
             _backend(connector, endpoint)

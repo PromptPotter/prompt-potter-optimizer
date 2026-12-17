@@ -17,7 +17,7 @@ from promptpotter.application.maintenance.landing import land, last_landing
 from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
-from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR, jobs_dir, optimizers_root
+from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR, install_datasets_root, jobs_dir, optimizers_root
 from promptpotter.domain.job import Job
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_ending import RoundAdvance
@@ -31,6 +31,10 @@ from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.stores import Stores
 
 _V090_LABELS = "Answer with the label.\nChoose exactly one of these labels: billing | refund"
+
+
+def _tree(home: Path) -> StepTree:
+    return StepTree(home, install_datasets_root())
 
 
 def _uploaded_as_v09x(stores: Stores, slug: str) -> Path:
@@ -140,7 +144,7 @@ def _walked_to_v091(home: Path, files: dict[str, list[dict[str, object]]]) -> No
     for name, lines in files.items():
         (home / name).parent.mkdir(parents=True, exist_ok=True)
         (home / name).write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
-    for _step in translated(StepTree(home), steps_from(_PRE_BOOK_KEY, _V091_KEY, STEPS)):
+    for _step in translated(_tree(home), steps_from(_PRE_BOOK_KEY, _V091_KEY, STEPS)):
         pass
 
 
@@ -170,10 +174,10 @@ def test_a_step_dropping_a_parents_line_keeps_its_forks_cut_on_the_same_record(t
             "projects/a/charges.jsonl": [_bill(f"t{i}", *was) for i, (was, _) in enumerate(prices)],
         },
     )
-    kept = StepTree(tmp_path).lines(tmp_path / cycles / "x/.runtime/ledger.jsonl")
-    cut = StepTree(tmp_path).lines(tmp_path / cycles / "y/.runtime/ledger.jsonl")[0]["forked_at_offset"]
+    kept = _tree(tmp_path).lines(tmp_path / cycles / "x/.runtime/ledger.jsonl")
+    cut = _tree(tmp_path).lines(tmp_path / cycles / "y/.runtime/ledger.jsonl")[0]["forked_at_offset"]
     assert kept[:cut] == [parent[0], parent[2]], "the fork inherits a parent line it never read, or loses one it did"
-    bills = [b for b in StepTree(tmp_path).lines(tmp_path / "projects/a/charges.jsonl") if b["record_type"] == "bill"]
+    bills = [b for b in _tree(tmp_path).lines(tmp_path / "projects/a/charges.jsonl") if b["record_type"] == "bill"]
     read = [(b["price"]["read"], b["price"]["usd"], b["price"]["said"]) for b in bills]
     assert read == [now for _, now in prices], f"a price carried onto the book says otherwise how it was read: {read}"
     with pytest.raises(StepRefusedError, match="both billed and rate-priced"):
@@ -203,10 +207,10 @@ def test_a_step_files_a_reelections_displaced_ending_off_its_lines_close_and_dro
     deciding = steps_from("4e7597d9d6a05d96", "66f642bfb8fac717", STEPS)
     # z restates round 2, which closed past its cut: no close of its line holds the ending it displaced.
     with pytest.raises(StepRefusedError, match="round 2's re-election follows no close of the round"):
-        list(translated(StepTree(tmp_path), deciding))
+        list(translated(_tree(tmp_path), deciding))
     (cycles / "z").rename(tmp_path / "z")
-    list(translated(StepTree(tmp_path), deciding))
-    read = {name: StepTree(tmp_path).lines(cycles / name / ".runtime/ledger.jsonl")[-1]["election"] for name in "xy"}
+    list(translated(_tree(tmp_path), deciding))
+    read = {name: _tree(tmp_path).lines(cycles / name / ".runtime/ledger.jsonl")[-1]["election"] for name in "xy"}
     assert read["y"] == {"ending": "reelected", "reelection": {**stated, "displaced": "moved"}}, read["y"]
     assert read["x"] == {"ending": "held", "reelection": None}, "a null verdict sentence stayed on its line"
 
@@ -243,7 +247,7 @@ def test_a_step_moves_an_origins_reply_form_into_its_scored_nodes_instruction_dr
     # A graph its backend serves declares no node here: the node its form is laid on is no step's guess, so it stays.
     write_yaml(datasets / "served/dataset.yaml", {"pipeline": {"connector": "termnorm"}})
     write_yaml(datasets / "served/origin.yaml", {"answer": held})
-    list(translated(StepTree(tmp_path), steps_from("8c7e1a0b21afb091", "125c98666e150acb", STEPS)))
+    list(translated(_tree(tmp_path), steps_from("8c7e1a0b21afb091", "125c98666e150acb", STEPS)))
     read = {name: read_yaml(datasets / name / "origin.yaml") for name, _ in rows}
     assert read == expected, read
     assert read_yaml(datasets / "served/origin.yaml") == {"answer": held}, "a step moved a form off a guessed node"
@@ -269,9 +273,9 @@ def test_a_step_states_how_each_archive_cell_was_asked_and_refuses_one_it_cannot
         return cells
 
     stated = {name: (filed(tmp_path / "projects/u", name * 32, call), slot) for name, (call, slot) in calls.items()}
-    list(translated(StepTree(tmp_path), asked))
+    list(translated(_tree(tmp_path), asked))
     for name, (cells, slot) in stated.items():
-        answered, errored = StepTree(tmp_path).lines(cells)
+        answered, errored = _tree(tmp_path).lines(cells)
         assert answered["pipeline_data"] == {"total_time": 1.0, "reply_slot": slot}, name
         assert errored["pipeline_data"] is None, f"{name}: an errored cell, never graded, states how it was asked"
     # No config describes its cells; its one slot answers in JSON only on a schema its backend declared.
@@ -279,7 +283,7 @@ def test_a_step_states_how_each_archive_cell_was_asked_and_refuses_one_it_cannot
     for name, call, why in refused:
         filed(tmp_path / name / "projects/u", "d" * 32, call)
         with pytest.raises(StepRefusedError, match=why):
-            list(translated(StepTree(tmp_path / name), asked))
+            list(translated(_tree(tmp_path / name), asked))
 
 
 # The one step three arcs' moves ride: kind-row's, accept-knobs' and fork-ask's, in that order.
@@ -327,7 +331,7 @@ def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no
     for name, (_, now) in held.items():
         assert (root.home / name).read_bytes() == now.encode(), f"{name}: a byte outside the inserted lines moved"
     for name in ("capo", "mine", "capo-pobb", "gepa", "noted", "bare"):
-        select_optimizer(bench_choice(name), root)
+        select_optimizer(bench_choice(root, name), root)
     checkin_manifest(root)
     # Each row its own home through the window's step: the file laid as the key it leaves wrote it → its first line as
     # the step leaves it, or the refusal naming it (rows a flow mapping holds; a gate config that key could not read).
@@ -350,10 +354,10 @@ def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no
         laid.write_text(as_left if isinstance(as_left, str) else f"{json.dumps(as_left)}\n", encoding="utf-8")
         if isinstance(then, str):
             with pytest.raises(StepRefusedError, match=then):
-                list(translated(StepTree(tmp_path / str(at)), _WINDOW))
+                list(translated(_tree(tmp_path / str(at)), _WINDOW))
             continue
-        list(translated(StepTree(tmp_path / str(at)), _WINDOW))
-        assert StepTree(tmp_path / str(at)).lines(laid)[0] == then, f"{case}: its edge dropped, or its line rewritten"
+        list(translated(_tree(tmp_path / str(at)), _WINDOW))
+        assert _tree(tmp_path / str(at)).lines(laid)[0] == then, f"{case}: its edge dropped, or its line rewritten"
 
 
 _BAR_LINES = re.compile(r"(?m)^( +config):\n +bar: parent\n +thresholds: \[\]\n")
@@ -385,7 +389,7 @@ def _potter_as_window_c_found_it() -> tuple[str, str]:
 def _as_window_c_found_it(ledger: Path, crown: str = "paired_point") -> list[dict[str, Any]]:
     """*ledger*'s lines as they stand, the file left as the key window-c leaves wrote it: no close files what it was
     crowned on and each files its panel's previous pick, no `round_winner` a pooled parent, its bar on *crown*."""
-    now = StepTree(ledger.parent).lines(ledger)
+    now = _tree(ledger.parent).lines(ledger)
     was = json.loads(json.dumps(now))
     for line in was:
         if line["record_type"] == "decision" and line["kind"] == "round_winner":
@@ -419,7 +423,7 @@ def test_a_step_files_each_closes_bar_off_its_rounds_decision_across_a_fork_and_
     for name, (then, _) in shadows.items():
         (shadow := root.home / "optimizers" / name / "pipeline.yaml").parent.mkdir(parents=True, exist_ok=True)
         shadow.write_bytes(then.encode())
-    tree = StepTree(root.home)
+    tree = _tree(root.home)
     said = " ".join(line for _step, line in translated(tree, _WINDOW_C))
     assert [tree.lines(ledger) for ledger in ledgers] == filed, (
         "a close or a decision reads otherwise than its run filed"
@@ -428,12 +432,12 @@ def test_a_step_files_each_closes_bar_off_its_rounds_decision_across_a_fork_and_
     list(translated(tree, steps_from("973c27ee2973b68d", landing_key(), STEPS)))
     for name, (_, now) in shadows.items():
         assert (root.home / "optimizers" / name / "pipeline.yaml").read_bytes() == now.encode(), f"{name}: a byte moved"
-        select_optimizer(bench_choice(name), root)
+        select_optimizer(bench_choice(root, name), root)
     # Knobs no line of their own holds (a flow mapping) refuse the landing, the file named.
     (flow := tmp_path / "optimizers/flow/pipeline.yaml").parent.mkdir(parents=True)
     flow.write_text("nodes:\n  pobb: {type: eliminator, config: {epsilon_stop: true}}\n", encoding="utf-8")
     with pytest.raises(StepRefusedError, match=r"flow.*no knob can be placed"):
-        list(translated(StepTree(tmp_path), _WINDOW_C))
+        list(translated(_tree(tmp_path), _WINDOW_C))
 
 
 def test_a_past_round_crowned_on_the_sign_test_reads_the_advance_its_close_filed(world: World, line: Shared) -> None:
@@ -442,14 +446,14 @@ def test_a_past_round_crowned_on_the_sign_test_reads_the_advance_its_close_filed
     # Round 1 as an overlay's `crown: sign_test` filed it under `not_separated_stall: counts`: crowned, its interval
     # spanning zero, so not separated and a stall counted (the key the step leaves read no crown as the advance).
     _as_window_c_found_it(ledger, crown="sign_test")
-    for filed in (lines := StepTree(ledger.parent).lines(ledger)):
+    for filed in (lines := _tree(ledger.parent).lines(ledger)):
         if filed["record_type"] == "round_closed" and filed["round"] == 1:
             election = filed["election"]
             assert election["ending"] == "crowned", "guard: `line` crowns its first round"
             election["vs_reference"][election["leading"]]["headline"] |= {"side": "spans", "p_value": 0.5}
             election["stall"] = "counts"
     ledger.write_text("".join(f"{json.dumps(filed)}\n" for filed in lines), encoding="utf-8")
-    list(translated(StepTree(mine.stores.root.home), _WINDOW_C))
+    list(translated(_tree(mine.stores.root.home), _WINDOW_C))
     closes = [
         record for raw in ledger.read_bytes().splitlines() if isinstance(record := ledger_line(raw), RoundClosedRecord)
     ]
@@ -464,7 +468,7 @@ async def test_a_step_names_the_statistic_of_a_race_switch_wherever_its_overlay_
     ran = await world.campaign(rounds=0, knobs={"pobb": {"stops_on": "off"}})
     home = world.stores.root.home
     held = [home / "projects/default/.workspace/commands.jsonl", world.stores.campaigns.ledger(ran.hop)]
-    tree = StepTree(home)
+    tree = _tree(home)
     filed = [tree.lines(path) for path in held]
     for path in held:  # as the key window-c leaves wrote it: the command's overlay, the mint's stamp keyed by its path
         now = path.read_text(encoding="utf-8")
@@ -511,14 +515,14 @@ def test_a_step_files_each_jobs_workspace_under_its_home_whichever_os_and_home_w
     lines = [json.dumps(_asked(f"j{at}", was)).encode() for at, was in enumerate(homed)]
     (box := tmp_path / "elsewhere" / "jobs" / BOX_LOG_FILE).parent.mkdir(parents=True)
     box.write_bytes(b"\n".join((*lines, ended, b"")))
-    ((_step, said),) = translated(StepTree(tmp_path / "elsewhere"), _BOX_LINES)
+    ((_step, said),) = translated(_tree(tmp_path / "elsewhere"), _BOX_LINES)
     assert "4 asked line(s) re-rooted under the home" in said, said
     folded = read_box(box.parent)
     assert [job.workspace for job in folded.jobs.values()] == list(homed.values()) and not folded.faults, folded.faults
     assert box.read_bytes().split(b"\n")[4:] == [ended, b""], "a line that asks no job moved a byte"
     # A log that asks no job is not rewritten: its bytes stand, whatever wrote them.
     box.write_bytes(ended + b"\r\n")
-    ((_step, said),) = translated(StepTree(tmp_path / "elsewhere"), _BOX_LINES)
+    ((_step, said),) = translated(_tree(tmp_path / "elsewhere"), _BOX_LINES)
     assert "nothing to translate" in said and box.read_bytes() == ended + b"\r\n", said
     # A job under no home refuses the step, which names the box log and the job's line and writes nothing.
     for was in (was for was, now in held.items() if now is None):
@@ -526,7 +530,7 @@ def test_a_step_files_each_jobs_workspace_under_its_home_whichever_os_and_home_w
         box.write_text("".join(f"{json.dumps(line)}\n" for line in asks), encoding="utf-8")
         before = box.read_bytes()
         with pytest.raises(StepRefusedError, match="line 2 asks a job in") as refused:
-            list(translated(StepTree(tmp_path / "elsewhere"), _BOX_LINES))
+            list(translated(_tree(tmp_path / "elsewhere"), _BOX_LINES))
         assert refused.value.path == box and box.read_bytes() == before, (
             f"{was}: a refused step wrote, or named another file"
         )
@@ -556,7 +560,7 @@ def test_a_step_names_a_drawn_partitions_bench_rows_by_the_bank_its_own_record_f
     )
     ledger.parent.mkdir(parents=True)
     ledger.write_bytes("".join(f"{line}\n" for line in (json.dumps(drawn), *closes)).encode())
-    ((_step, said),) = translated(StepTree(tmp_path), _FACTS_FILED_ONCE)
+    ((_step, said),) = translated(_tree(tmp_path), _FACTS_FILED_ONCE)
     once = ledger.read_bytes()
     partition, *landed = once.decode().splitlines()
     assert json.loads(partition)["bench_rows"] == {**rows, "dataset_hash": "bank"}, partition
@@ -566,7 +570,7 @@ def test_a_step_names_a_drawn_partitions_bench_rows_by_the_bank_its_own_record_f
     )
     assert "1 close(s) left with no deciding pair" in said and "1 round_closed line(s) carried" in said, said
     # A second walk carries nothing (the close with no leader is said again, left as filed) and moves no byte.
-    ((_step, again),) = translated(StepTree(tmp_path), _FACTS_FILED_ONCE)
+    ((_step, again),) = translated(_tree(tmp_path), _FACTS_FILED_ONCE)
     assert "1 bank_partition line(s) carried" in said and "carried" not in again, (said, again)
     assert ledger.read_bytes() == once, "a second walk moved what the first left"
 
@@ -586,7 +590,7 @@ def test_a_step_reads_a_mints_unfiled_defaults_unknown_and_a_moved_bench_pins_le
     lines: list[dict[str, Any]] = [{"record_type": "resolved_run"}, wired("old", "new"), wired("same", "same")]
     ledger.parent.mkdir(parents=True)
     ledger.write_text("".join(f"{line}\n" for line in (undrifted, *map(json.dumps, lines))), encoding="utf-8")
-    ((_step, said),) = translated(StepTree(tmp_path), _DRIFT_NAMES_LEAVES)
+    ((_step, said),) = translated(_tree(tmp_path), _DRIFT_NAMES_LEAVES)
     once = ledger.read_bytes()
     kept, resolved, moved, by_part = once.decode().splitlines()
     assert kept == undrifted, "a wiring that drifted nothing moved a byte"
@@ -595,5 +599,5 @@ def test_a_step_reads_a_mints_unfiled_defaults_unknown_and_a_moved_bench_pins_le
     drifts = [json.loads(line)["defaults_drift"] for line in (moved, by_part)]
     read: tuple[list[object] | None, ...] = (None, [])
     assert drifts == [{"bench": bench, "declared": treatment, "running": treatment} for bench in read], drifts
-    ((_step, said),) = translated(StepTree(tmp_path), _DRIFT_NAMES_LEAVES)
+    ((_step, said),) = translated(_tree(tmp_path), _DRIFT_NAMES_LEAVES)
     assert "nothing to translate" in said and ledger.read_bytes() == once, "a second walk moved what the first left"

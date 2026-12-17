@@ -82,7 +82,7 @@ def _definition_read(stores: Stores, name: str) -> tuple[str, str | None]:
             return "", str(unread)
 
     return derived(
-        ("definition_read", str(stores.identity.tenant_id), name, stores.research_datasets_root),
+        ("definition_read", str(stores.identity.tenant_id), name, stores.root.research_datasets_root),
         sig=definition_version(stores, name),
         compute=read,
     )

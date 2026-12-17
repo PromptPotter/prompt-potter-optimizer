@@ -847,33 +847,35 @@ def main() -> None:
     # Every verb's registries complete as the landing imports. Named as a string like the
     # handlers: `--help` loads no use case.
     landing = importlib.import_module("promptpotter.application.maintenance.landing")
-    if args.command is None:
-        listing = importlib.import_module("promptpotter.application.cycle_addressing")
-        if not listing.holds_active_pointer(landing.entry_root(), tenant=args.tenant):
-            listed = (
-                f"  promptpotter {verb.name:<9} {verb.help.split('. ', 1)[0].rstrip('.')}."
-                for verb in VERBS
-                if verb.welcome
-            )
-            print(
-                f"Welcome to {settings.BRAND_SHORT_NAME}.\n\nPick a verb to get started:",
-                *listed,
-                "\nRun `promptpotter <verb> --help` for per-verb options.",
-                f"Docs: {settings.BRAND_DOCS_URL}",
-                sep="\n",
-            )
-            _say_release()
-            return
-        # Appended to the ORIGINAL argv, so `resume`'s defaults populate without dropping the globals before the verb.
-        args = parser.parse_args([*sys.argv[1:], "resume"])
-    if args.command in _SAYS_RELEASE:
-        _say_release()
-
     runner = asyncio.Runner()
     try:
+        # The process's one open of its root; its refusal is this one catch's to say, as a verb's is.
+        root = landing.entry_root()
+        if args.command is None:
+            listing = importlib.import_module("promptpotter.application.cycle_addressing")
+            if not listing.holds_active_pointer(root, tenant=args.tenant):
+                listed = (
+                    f"  promptpotter {verb.name:<9} {verb.help.split('. ', 1)[0].rstrip('.')}."
+                    for verb in VERBS
+                    if verb.welcome
+                )
+                print(
+                    f"Welcome to {settings.BRAND_SHORT_NAME}.\n\nPick a verb to get started:",
+                    *listed,
+                    "\nRun `promptpotter <verb> --help` for per-verb options.",
+                    f"Docs: {settings.BRAND_DOCS_URL}",
+                    sep="\n",
+                )
+                _say_release()
+                return
+            # Appended to the ORIGINAL argv, so `resume`'s defaults populate without dropping the globals before the verb.
+            args = parser.parse_args([*sys.argv[1:], "resume"])
+        if args.command in _SAYS_RELEASE:
+            _say_release()
         # Every verb but the few a deploy runs beside the landing lands, and is handed the account it
-        # opens on the root it landed (`args.stores`); its refusal is this one catch's to say, as a verb's is.
-        root = landing.land_at_entry(every_treatment=False) if args.command in _LANDS_AT_ENTRY else landing.entry_root()
+        # opens on the root it landed (`args.stores`).
+        if args.command in _LANDS_AT_ENTRY:
+            landing.land_at_entry(root, every_treatment=False)
         account = importlib.import_module("promptpotter.application.account")
         stores = importlib.import_module("promptpotter.infrastructure.store.stores")
         args.stores = stores.build_stores(account.registered_or_default_identity(root, args.tenant), root=root)

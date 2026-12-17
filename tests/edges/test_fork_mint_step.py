@@ -13,7 +13,7 @@ from promptpotter.application.jobs.launcher.admission import campaign_share
 from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.pipeline_resolve import cycle_config
-from promptpotter.config.paths import BOX_LOG_FILE, jobs_dir
+from promptpotter.config.paths import BOX_LOG_FILE, install_datasets_root, jobs_dir
 from promptpotter.domain.arms import Proposed
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import LaidSpan
@@ -104,7 +104,7 @@ def forked(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
 
 
 def _r05_walked(stores: Stores) -> str:
-    return "\n".join(said for _step, said in translated(StepTree(stores.root.home), _R05))
+    return "\n".join(said for _step, said in translated(StepTree(stores.root.home, install_datasets_root()), _R05))
 
 
 def _home_files(home: Path) -> dict[Path, bytes]:
@@ -157,7 +157,12 @@ def leaving(tmp_path_factory: pytest.TempPathFactory) -> Shared:
         stores = world.stores
         shutil.copytree(_LEAVING, stores.root.home, dirs_exist_ok=True)
         # Its box log as today's fold reads it; the facts walk R05 themselves.
-        list(translated(StepTree(stores.root.home), steps_from("03f23c97cd1c9e0c", landing_key(), STEPS)))
+        list(
+            translated(
+                StepTree(stores.root.home, install_datasets_root()),
+                steps_from("03f23c97cd1c9e0c", landing_key(), STEPS),
+            )
+        )
         cut = {job.command.command_id: job.hop for job in read_box(stores.jobs_dir).jobs.values() if job.command}
         log = stores.campaigns.workspace / ".workspace" / "commands.jsonl"
         filed = [line["command_id"] for line in _json_lines(log) if line.get("kind") == "fork-cycle"]

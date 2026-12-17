@@ -57,7 +57,8 @@ async def enter(stores: Stores | None = None) -> Stores:
     """The embedded door, first wherever a host enters it: *stores* (the local account's where none),
     landed and swept off the loop, as no server ticks for a host. A sync host awaits `asyncio.run`."""
     setup_logging()
-    root = await asyncio.to_thread(landing.land_at_entry, every_treatment=False)
+    root = await asyncio.to_thread(landing.entry_root)
+    await asyncio.to_thread(landing.land_at_entry, root, every_treatment=False)
     stores = build_stores(registered_or_default_identity(root), root=root) if stores is None else stores
     await asyncio.to_thread(sweep, stores.root)
     return stores

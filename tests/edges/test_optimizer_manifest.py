@@ -4,9 +4,9 @@ from datetime import date
 from typing import Any
 
 import pytest
-from factories import BENCH_TARGET, fact_root, pipeline_schema
+from factories import fact_root, pipeline_schema
 
-from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection, bench_choice, select_optimizer
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.domain.campaign_config import OptimizerChoice
 from promptpotter.domain.pipeline_params import NodeCall
@@ -58,7 +58,10 @@ class _Packs:
         overlay = ManifestNodeOverlay(config={"packs": names, "active": active})
         return select_optimizer(
             OptimizerChoice(
-                arm_gate="off", call_target=BENCH_TARGET, optimizer="potter", nodes={"block_pool": overlay}
+                arm_gate="off",
+                call_target=bench_choice(fact_root(), "potter").call_target,
+                optimizer="potter",
+                nodes={"block_pool": overlay},
             ),
             fact_root(),
         )

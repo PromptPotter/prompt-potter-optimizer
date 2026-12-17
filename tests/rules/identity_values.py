@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from factories import defaulted_config, samples
+from factories import defaulted_config, fact_root, samples
 
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BankPartition, DatasetSplit, partition_bank
@@ -25,7 +25,7 @@ _GEOMETRY: dict[str, Any] = {
 
 
 def _connector_config(**fields: Any) -> CampaignConfig:
-    threshold = campaign_defaults()["optimization"]["degradation_threshold"]
+    threshold = campaign_defaults(fact_root())["optimization"]["degradation_threshold"]
     defaults = {"degradation_threshold": threshold}
     optimization = {**defaults, **fields.pop("optimization", {})}
     return defaulted_config({"optimization": optimization, **fields})

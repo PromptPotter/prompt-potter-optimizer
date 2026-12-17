@@ -318,7 +318,7 @@ def _offered_definitions(stores: Stores) -> tuple[object, ...]:
     writer, so a hand edit moves no stamp, and the listing that offers one no campaign names stands on `account`."""
     if not stores.holds_account:
         return ()
-    install = stores.install_datasets_root
+    install = stores.root.install_datasets_root
     names = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
     return tuple(definition_version(stores, name) for name in sorted(names))
 

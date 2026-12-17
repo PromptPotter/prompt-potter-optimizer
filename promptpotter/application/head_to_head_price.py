@@ -143,7 +143,7 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
     experiment = None if panel is None else panel.experiment
     served = await served_pipeline(stores, connector, endpoint=dataset.endpoint, experiment=experiment)
     bank, _ = await session_bank(stores, dataset, connector=connector, experiment=experiment)
-    layers = ConfigLayers.of(dataset, None)
+    layers = ConfigLayers.of(stores.root, dataset, None)
     # Each arm's as its mint lays it (`mint.py::arm_config`), in *heads*' order.
     merges = [
         merge_outside_run(

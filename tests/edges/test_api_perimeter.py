@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from promptpotter.application.maintenance.landing import land_at_entry
+from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.config import settings as settings_mod
 from promptpotter.infrastructure.store.private_root import DataRootExposedError, hold_private
 from promptpotter.main import API_ROUTERS, app
@@ -77,7 +77,7 @@ def test_the_data_root_reaches_no_other_user_whoever_launches_under_whatever_uma
         try:
             for root in roots:
                 monkeypatch.setenv("PROMPTPOTTER_HOME", str(root))
-                land_at_entry(every_treatment=False)
+                land_at_entry(entry_root(), every_treatment=False)
         finally:
             os.umask(umask)
         for root in roots:

@@ -5,6 +5,7 @@ sheet, a cycle's result), the fact's own home (`workspace`, `fact_root`). A buil
 import shutil
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from statistics import fmean
 from typing import Any, cast
@@ -66,6 +67,7 @@ from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE
 from promptpotter.infrastructure.store.file_kinds import ledger_line
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.root import Root
@@ -74,7 +76,6 @@ from promptpotter.shared.identity import IdentityContext, default_identity
 from promptpotter.shared.measurement_context import MeasurementRole
 
 # The call target a campaign editing no optimizer runs on, for a choice laying an overlay.
-BENCH_TARGET = bench_choice("potter").call_target
 
 
 def ledger_records(ledger: CycleEventLog | Path) -> list[CycleRecord]:
@@ -245,12 +246,11 @@ def fact_root() -> Root:
 def workspace(identity: IdentityContext | None = None) -> Stores:
     """The workspace at this fact's data root (`fact_root`); its install tier beside it, as a wheel's
     sits outside the data root."""
-    root = fact_root()
-    return build_stores(
-        default_identity() if identity is None else identity,
-        root=root,
-        install_datasets_root=root.home.parent / "datasets",
-    )
+    root = replace(fact_root(), install_datasets_root=fact_root().home.parent / "datasets")
+    if not (defaults := root.install_datasets_root / DEFAULTS_FILE).exists():
+        defaults.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(install_datasets_root() / DEFAULTS_FILE, defaults)
+    return build_stores(default_identity() if identity is None else identity, root=root)
 
 
 def scorer_of(
@@ -353,14 +353,14 @@ def installed_family(stores: Stores) -> Path:
     """`LAUNCHED_DATASET`'s family at the install tier *stores* read, as a wheel ships it, once a
     data root: every world and every door on it reads that one copy."""
     family = LAUNCHED_DATASET.split("/")[0]
-    if not (installed := stores.install_datasets_root / family).is_dir():
+    if not (installed := stores.root.install_datasets_root / family).is_dir():
         shutil.copytree(install_datasets_root() / family, installed)
     return installed
 
 
 def defaulted_config(layer: Mapping[str, Any] | None = None) -> CampaignConfig:
     """A config as every door builds one: *layer* laid over `defaults.yaml`."""
-    return CampaignConfig.model_validate(ConfigLayers.over_defaults(dict(layer or {})).folded().document)
+    return CampaignConfig.model_validate(ConfigLayers.over_defaults(fact_root(), dict(layer or {})).folded().document)
 
 
 def inner_cells(*optimizers: str, dataset: str | None = None, campaign: CampaignConfig | None = None) -> InnerCells:
@@ -370,7 +370,9 @@ def inner_cells(*optimizers: str, dataset: str | None = None, campaign: Campaign
     on = {name: dataset or f"{name}ds" for name in optimizers}
     laid = campaign or defaulted_config({})
     by_dataset = {
-        on[name]: InnerCell(laid, cell_optimizer(select_optimizer(bench_choice(name), fact_root()), laid.scoring))
+        on[name]: InnerCell(
+            laid, cell_optimizer(select_optimizer(bench_choice(fact_root(), name), fact_root()), laid.scoring)
+        )
         for name in optimizers
     }
     cells = tuple(Seat(kind="seat", id=name, inner_dataset=on[name]) for name in optimizers)
@@ -378,7 +380,7 @@ def inner_cells(*optimizers: str, dataset: str | None = None, campaign: Campaign
 
 
 def pobb_knobs(**bend: Any) -> PoBBKnobs:
-    shipped = cast("PoBBKnobs", select_optimizer(bench_choice("potter"), fact_root()).knobs("pobb"))
+    shipped = cast("PoBBKnobs", select_optimizer(bench_choice(fact_root(), "potter"), fact_root()).knobs("pobb"))
     return shipped.model_copy(update=bend)
 
 

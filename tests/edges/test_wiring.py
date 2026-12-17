@@ -73,7 +73,8 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
     )
     ran = BackendRevision(expected="r1", reported="r1", unread=None)
     declare_run_wiring(
-        replace(opened, backend_revision=ran), effective_config(declared_launch.declared.spec).optimization.budget
+        replace(opened, backend_revision=ran),
+        effective_config(declared_launch.declared.spec, opened.store.root).optimization.budget,
     )
     bumped = replace(opened, backend_revision=ran.model_copy(update={"reported": "r2"}))
     assert refused(bumped, rows_30)["backend_revision_moved"], (

@@ -274,7 +274,7 @@ class DraftSource:
         (`UPLOAD_DEFINITION_KEYS`) left to `local`; a reused dataset's own block."""
         if self.dataset is None:
             edit = {k: v for k, v in self.edit.items() if k not in UPLOAD_DEFINITION_KEYS}
-            return ConfigLayers.over_defaults(edit)
+            return ConfigLayers.over_defaults(self.root, edit)
         return ConfigLayers(self.dataset.campaign_layers, self.edit)
 
     @property
@@ -282,7 +282,7 @@ class DraftSource:
         """What run init lays over the served pipeline once Start lands: an upload's definition,
         the edit's definition half laid in, which its Start writes; a reused dataset's own file."""
         if self.dataset is None:
-            half = ConfigLayers.over_defaults(self.edit).config(self.root)
+            half = ConfigLayers.over_defaults(self.root, self.edit).config(self.root)
             return upload_pipeline_json(self.connector, self.chain, half.pipeline_overlay)
         return self.dataset.pipeline
 
@@ -384,7 +384,7 @@ def defaults_drift(stores: Stores, campaign: Campaign, *, running: Treatment) ->
     minted = stores.campaigns.read(campaign.root_hop, RESOLVED_RUN)
     bench: list[MovedDefault] | None = []
     if minted is not None:
-        filed, now = minted.default_laid, default_laid(campaign.declaration.spec)
+        filed, now = minted.default_laid, default_laid(campaign.declaration.spec, stores.root)
         bench = (
             None
             if filed is None
@@ -655,7 +655,7 @@ def declared_config(stores: Stores, campaign: Campaign) -> CycleConfig:
 
 def _declared(stores: Stores, campaign: Campaign) -> CampaignConfig:
     try:
-        return effective_config(campaign.declaration.spec)
+        return effective_config(campaign.declaration.spec, stores.root)
     except ValidationError as exc:
         raise FileUnreadableError(
             FileKind.MANIFEST,

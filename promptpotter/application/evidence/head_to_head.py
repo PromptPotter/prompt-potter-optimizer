@@ -37,6 +37,7 @@ from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.statistics import bh_adjusted
@@ -188,11 +189,13 @@ def _apart(values: Sequence[object]) -> bool:
     return any(value != values[0] for value in values[1:])
 
 
-def pair_guard(members: Sequence[GuardMember], record: Group | None, *, origins: OriginsRead | None) -> PairGuard:
+def pair_guard(
+    members: Sequence[GuardMember], record: Group | None, *, origins: OriginsRead | None, root: Root
+) -> PairGuard:
     bench_sets = [m.bench_set for m in members if m.bench_set is not None]
     budgets = [(m.budget, m.stopping, m.determinism) for m in members]
     # The mint refused an arm off its record's stopping or clamp; only its budget moves after it.
-    standing = defaults_config().optimization.budget
+    standing = defaults_config(root).optimization.budget
     off_record = record is not None and any(m.budget != standing.over(record.shared.budget) for m in members)
     differs_on = [GuardDifference(f) for f in BenchSet.model_fields if _apart([getattr(b, f) for b in bench_sets])]
     if _apart(budgets) or off_record:
@@ -359,15 +362,17 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
     """*entries* oldest first: the ratio reference and the reference-row tie both read that order."""
     if not entries:
         return None
-    scorer, record = grader.scorer, grader.record
+    scorer, record, root = grader.scorer, grader.record, entries[0].stores.root
     read = [_read(e, scorer, record) for e in entries]
     base = next((g.row for g in read if g.row.spend is not None and g.row.worked_s is not None), None)
     graded = [g for g in read if isinstance(g.row.bench, ReadBench)]
     origins = _origins_read(graded, scorer)
     reference = (
-        max(graded, key=lambda g: sum(_agree(g, o, origins) for o in graded), default=None) if record is None else None
+        max(graded, key=lambda g: sum(_agree(g, o, origins, root) for o in graded), default=None)
+        if record is None
+        else None
     )
-    guard = _guard(graded, record, origins)
+    guard = _guard(graded, record, origins, root)
     ungraded_arms = [
         g.row.campaign_id
         for g in read
@@ -389,7 +394,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
                 update={
                     "guard": g.row.guard
                     if reference is None or not isinstance(g.row.bench, ReadBench)
-                    else _guard([g, reference], None, origins),
+                    else _guard([g, reference], None, origins, root),
                     "swapped_in": sorted(g.walks - everywhere),
                     **_ratios(g.row, base),
                 }
@@ -401,7 +406,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
         headline=BENCH_HEADLINE,
         verdict=verdict,
         refused_arms=refused,
-        contrasts=_contrasts(graded, record, scorer, origins),
+        contrasts=_contrasts(graded, record, scorer, origins, root),
         ratio_reference=None if base is None else base.campaign_id,
         verdict_line=_verdict_line(guard, verdict_absent, len(graded), ungraded_arms, refused),
         notes=_notes(
@@ -445,16 +450,16 @@ def _origins_read(graded: Sequence[_Entry], scorer: Scorer) -> _Origins:
     }
 
 
-def _guard(graded: Sequence[_Entry], record: Group | None, origins: _Origins) -> PairGuard:
+def _guard(graded: Sequence[_Entry], record: Group | None, origins: _Origins, root: Root) -> PairGuard:
     """One apart pair makes the set differ; one unread pair leaves it unread, whatever the others read alike."""
     read = {origins.get(frozenset((a.row.campaign_id, b.row.campaign_id))) for a, b in _pairs(graded)}
     said = next((state for state in (OriginsRead.APART, OriginsRead.UNREAD, OriginsRead.ALIKE) if state in read), None)
-    return pair_guard([g.row.member for g in graded], record, origins=said)
+    return pair_guard([g.row.member for g in graded], record, origins=said, root=root)
 
 
-def _agree(a: _Entry, b: _Entry, origins: _Origins) -> bool:
+def _agree(a: _Entry, b: _Entry, origins: _Origins, root: Root) -> bool:
     """Unread origins differ on nothing read: the pair agrees as far as anything filed says."""
-    return _guard([a, b], None, origins).state is not GuardState.DIFFERS
+    return _guard([a, b], None, origins, root).state is not GuardState.DIFFERS
 
 
 def _ratios(row: HeadToHeadRow, base: HeadToHeadRow | None) -> dict[str, float | None]:
@@ -529,7 +534,7 @@ def _read(entry: HeadToHeadEntry, scorer: Scorer, record: Group | None) -> _Entr
             # Set once every arm is read: what an arm was swapped in for is a fact of the set.
             swapped_in=[],
             member=member,
-            guard=pair_guard([member], record, origins=None),
+            guard=pair_guard([member], record, origins=None, root=stores.root),
             treatment_digest=campaign.treatment.digest,
             spend_metered=None
             if spend is None
@@ -554,13 +559,15 @@ def _read(entry: HeadToHeadEntry, scorer: Scorer, record: Group | None) -> _Entr
     )
 
 
-def _contrasts(graded: list[_Entry], record: Group | None, scorer: Scorer, origins: _Origins) -> list[ArmContrast]:
+def _contrasts(
+    graded: list[_Entry], record: Group | None, scorer: Scorer, origins: _Origins, root: Root
+) -> list[ArmContrast]:
     arms: dict[str, list[_Entry]] = {}
     for g in graded:
         if g.selected is not None:
             arms.setdefault(g.row.treatment_digest, []).append(g)
     headline = next(m for m in grade_measurands(scorer) if m.key == BENCH_COLUMNS[BENCH_HEADLINE].grade)
-    read = [_contrast(a, b, headline, _guard([*a, *b], record, origins)) for a, b in _pairs(list(arms.values()))]
+    read = [_contrast(a, b, headline, _guard([*a, *b], record, origins, root)) for a, b in _pairs(list(arms.values()))]
     # decisions.md § 0009: a controlled and an uncontrolled reading never share a family; one that differs is in none.
     for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED):
         at = [i for i, c in enumerate(read) if c.guard.state is state]

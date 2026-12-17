@@ -72,9 +72,9 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
     # A cell is keyed by what its seat's session loads and no other cell's: adding an inner dataset
     # re-keys no banked cell, and an edit to a seat dataset's `task.md` re-keys every seat on it alone.
     launched_bank(built_stores, offline, samples(80, "TRUE", query="claim "))
-    family = built_stores.install_datasets_root / LAUNCHED_DATASET.split("/")[0]
+    family = built_stores.root.install_datasets_root / LAUNCHED_DATASET.split("/")[0]
     other_dataset = f"{LAUNCHED_DATASET}-copy"
-    shutil.copytree(built_stores.install_datasets_root / LAUNCHED_DATASET, family / "d234-copy")
+    shutil.copytree(built_stores.root.install_datasets_root / LAUNCHED_DATASET, family / "d234-copy")
     seats = [{"kind": "seat", "id": f"seed-{s}", "run_seed": s} for s in (0, 1)]
     panel: dict[str, Any] = {
         "inner_benchmark": LAUNCHED_DATASET,
@@ -109,7 +109,7 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
     assert after["seed-0"] == before["seed-0"] and grown_fingerprint == fingerprint, (
         "adding an inner dataset re-keyed a banked cell"
     )
-    framed = built_stores.install_datasets_root / LAUNCHED_DATASET / FRAMING_FILE
+    framed = built_stores.root.install_datasets_root / LAUNCHED_DATASET / FRAMING_FILE
     framed.write_text("Judge each claim by its weakest premise.\n", encoding="utf-8")
     edited, _ = keyed(grown)
     assert edited["seed-0"] != after["seed-0"] and edited["seed-1"] != after["seed-1"], (
@@ -119,9 +119,6 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
     tenant_copy = built_stores.tenant_datasets.dataset_dir("innerbench")
     write_yaml(tenant_copy / DEFINITION_FILE, {"pipeline": {"connector": "termnorm"}})
     inner_dir = build_stores(
-        built_stores.identity,
-        root=built_stores.root,
-        projects_root=inner_trees_dir(built_stores.shared_root) / "cell",
-        install_datasets_root=built_stores.install_datasets_root,
+        built_stores.identity, root=built_stores.root, projects_root=inner_trees_dir(built_stores.shared_root) / "cell"
     )
     assert resolve_dataset(inner_dir, "innerbench").directory == tenant_copy, "the cell ran another tier"

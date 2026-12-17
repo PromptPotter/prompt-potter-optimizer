@@ -245,7 +245,7 @@ class CapReading(FrozenModel):
 
     axis: CapAxis
     asked: float | None = Field(description="What the operator asked; null asked no cap.")
-    armed: float | None = Field(description="The cap that binds; null is no cap.")
+    armed: float | None = Field(description="The cap the next launch binds at; null is no cap.")
     used: float | None = Field(description="What the axis's book has used; null where it reads nothing now.")
     meter: CeilingMeter | None = Field(description="What a money axis's book counts; null on rounds and the clock.")
     count: SpendCount | None = Field(description="A money axis's book by part; null on rounds, the clock and a replay.")

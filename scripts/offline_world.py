@@ -718,7 +718,7 @@ def optimizer(world: Router) -> None:
     templates: dict[str, Asked] = {}
     root = Root.from_env()
     for name in optimizer_names(root):
-        templates |= rendered(select_optimizer(bench_choice(name), root))
+        templates |= rendered(select_optimizer(bench_choice(root, name), root))
     world.answering(None, templates)
 
 

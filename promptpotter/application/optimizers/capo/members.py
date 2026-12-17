@@ -286,7 +286,6 @@ class PopulationSelector(optimizer_contract.RankingSelector):
     name: ClassVar[str] = "population"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    elects_partial: ClassVar[bool] = True
     elects_on: ClassVar[DisplayMetric] = "fitness"
 
     def adopted_cells(self, ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:

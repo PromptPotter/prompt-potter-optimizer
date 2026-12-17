@@ -12,6 +12,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **An optimizer plugin's selector no longer declares `elects_partial`**: whether a pass keeps a cut is its pass kind's, so a plugin that set it removes the line.
+- **`optimization.panel_gate: off` elects on a budget-cut round for levi and gepa too**: the round is elected on the blocks paid for, as it already was for capo and potter.
+- **A relocated dataset folder supplies its own defaults**: where the install's datasets live somewhere other than the package, campaigns now read that folder's `defaults.yaml`, not the package's.
+- **A run that stops on its rounds cap says which cap it hit**: the stop now reads "1 of 1 rounds, its admitted cap", and the run-limits card's rounds cap is the one the next launch binds at.
 - **Arms you submit just before a run's process dies read as applied**: if the run saved your arms answer and then died, the answer now reads applied once the run is resumed or found lost, instead of voided. Until then it reads voided.
 - **A run whose process died while it waited on your arms answer resumes at that round**: it now ends as a lost run, and starting it again resumes at the round it was holding instead of re-running rounds it had finished.
 - PromptPotter now needs Python 3.14.

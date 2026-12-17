@@ -24,7 +24,8 @@ class Pass:
     spend: TokenUsageKind | None
     # Re-measured whatever the archive holds: a replay would fabricate a zero spread.
     fresh: bool
-    # A run stop ends it short on the cells it took and comes back with it, never unwinding it.
+    # A run stop ends it short on the cells it took and comes back with it; its caller unwinds the stops it
+    # cannot keep (a panel keeps a budget cut alone).
     keeps: bool
     # The ledger bracket a held-out pass is entered, graded and exited under.
     phase: CampaignPhase | None
@@ -64,7 +65,7 @@ PASSES: dict[MeasurementRole, Pass] = {
     row.kind: row
     for row in (
         _pass(MeasurementRole.ORIGIN, _DECISION, arm=True),
-        _pass(MeasurementRole.PANEL, _DECISION, arm=True, checks=True),
+        _pass(MeasurementRole.PANEL, _DECISION, arm=True, checks=True, keeps=True),
         _pass(MeasurementRole.ADOPTED, _DECISION, arm=True),
         _pass(MeasurementRole.PROPOSER, _DECISION, arm=True),
         _pass(MeasurementRole.OVERLAP, _REPORT),
