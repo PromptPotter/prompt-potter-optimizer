@@ -10,7 +10,7 @@
 
 **P6** `gate.py --against <BASE>`. First run: 95 legs UNMOVED. **`potter/l4-forked-in-walk` read MOVED** (`decisions.harness.llm_calls`, `decisions.inner[0]`, `inner_requests`; one l1_critique 11000→12000 tokens). The same code (tip plus the temporary assert, workspace `6a9ecce6…`) had already built that leg byte-equal to the base's on its l1_critique lines. Rerun with that leg's tip cache moved aside: **96/96 UNMOVED; derived UNMOVED**, `equals-main` ok. That includes `controlled*/…` (10 legs), the five `potter/l4-*` and `nested/potter/l4`. So the leg is nondeterministic at one tree, not moved by this link (no verify record in any of the three workspaces). Per the gate's own words that is a gate defect, not a pass: filed under Symptoms. `behaviour_keys.json`, `landing_key.json` and `served_contract.py` unchanged; `--digests` base = tip. Full `gate.py` green (31 checks).
 
-**Decided in-run:** I treated the one MOVED read as a flake, not a stop. Reasons: the same semantics read base-equal twice, and the rerun read all legs UNMOVED. The lander may hold it as a stop.
+**Decided in-run:** I treated the one MOVED read as a flake, not a stop. The same code read base-equal twice. The lander may hold it as a stop.
 
 ## CHANGELOG
 "The verify a run sends on its own when its best candidate scores perfectly now follows the run's controls like the rest of the run: a skip pressed while it runs now ends that verify instead of cutting the next candidate, and pausing an L4 outer run also stops its inner runs' verifies."
