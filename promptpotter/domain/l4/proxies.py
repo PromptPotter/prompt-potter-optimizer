@@ -12,7 +12,7 @@ from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
 from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
-from promptpotter.domain.ruler import ThetaCaveat, withheld
+from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
 from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.domain.stop import CycleResult
@@ -220,7 +220,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
             (
                 read.calibration_model
                 for read in (series.levels.values() if series is not None else ())
-                if read is not None and read.calibration_model is not None
+                if isinstance(read, AbilityReading) and read.calibration_model is not None
             ),
             None,
         ),

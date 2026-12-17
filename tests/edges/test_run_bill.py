@@ -37,7 +37,7 @@ def _replayed(book: SpendBook, ledger: CycleEventLog, usd: float) -> None:
     replay = replayed_call(kind="backend", node="n", input_tokens=10, output_tokens=5)
     assert isinstance(replay.money, ReplayPart)
     ledger.append(replay)
-    book.file_replay(ledger.path, replay.money, priced(usd, kind="backend"))
+    book.file_replay(ledger.path, replay.money, priced(usd, kind="backend"), None)
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -203,7 +203,7 @@ def test_a_cell_one_account_paid_replays_free_to_another_only_from_a_named_home(
         book = spend_book(1.0, meters="bill", metered_on=ledger.path)
         with _billing_on(ledger, book):
             for answer in account("bob-id").archive.population(cell_entry):
-                emit_replayed_step_tokens(answer.cell.pipeline.step_tokens, {})
+                emit_replayed_step_tokens(answer.cell.pipeline, None, "replayed")
         return replayed_by_bob(), book.spent.sent_usd
 
     assert bank_and_replay("") == ([], 0), "one account replayed a cell another paid for"

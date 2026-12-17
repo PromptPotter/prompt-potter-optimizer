@@ -1770,7 +1770,7 @@ export interface ServedRound {
   /** The caveat that withholds a promotion's `hold_up` (its level's or the
    * adopted's, worded by `THETA_CAVEAT_INFO`); null where the hold is read or
    * the round promoted none. */
-  hold_withheld: 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
+  hold_withheld: 'no_carried_cell' | 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
   /** What it billed beyond its arms' own; null where its ledger filed no call in
    * it, and off the dashboard. */
   remainder: RoundRemainder | null;
@@ -2830,7 +2830,7 @@ export interface SubjectReading {
   /** The walk's sized cell count, `n_cells`' denominator; null pre-cell. */
   expected_samples: number | null;
   cached_samples: number | null;
-  ability: AbilityReading | null;
+  ability: AbilityReading | UnreadAbility | null;
   round: number;
   /** Its cycle's bill through `round`; null past the last billed. */
   spend_to_round: number | null;
@@ -2884,7 +2884,7 @@ export interface AbilityReading {
   ruler_span: number | null;
   round_span: number | null;
   calibration_model: '1PL' | '2PL' | null;
-  caveat: 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
+  caveat: 'no_carried_cell' | 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
   unlinked: number;
   pinned_share: number | null;
   /** SERVED: `pinned_share` as a rate; null beside it. */
@@ -2916,6 +2916,13 @@ export interface RulerOwn {
 export interface RulerScope {
   scorer: string;
   dataset: string;
+}
+
+/** A θ not read, for its ONE reason: a warm ruler carries none of the sheet's
+ * scored cells. */
+export interface UnreadAbility {
+  caveat: 'no_carried_cell';
+  cells: number;
 }
 
 /** One side channel's mean over a point's cells, worded once for every reader. */
@@ -5698,7 +5705,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "88cee74be4da633e";
+export const SERVED_CONTRACT = "5417ca6f05b258d0";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6039,7 +6046,7 @@ export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_se
 export type DeltaState = 'linked' | 'unlinked' | 'not_fitted';
 
 // promptpotter.domain.ruler::ThetaCaveat
-export type ThetaCaveat = 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta';
+export type ThetaCaveat = 'no_carried_cell' | 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta';
 
 // promptpotter.domain.run_standing::LivesWord
 export type LivesWord = 'banked' | 'spent_pip' | 'empty' | 'empty_sentence' | 'life' | 'lives';
@@ -6852,6 +6859,7 @@ export const DELTA_STATE_LABEL: Record<DeltaState, string | null> = {
 
 // Mirror of domain/ruler.py::THETA_CAVEAT_INFO, in display order.
 export const THETA_CAVEAT_INFO: Record<ThetaCaveat, ThetaCaveatInfo> = {
+  "no_carried_cell": { label: "No θ: none of its samples is rated yet", detail: "No sample it answered has a difficulty rating yet: ratings come from other candidates' answers, and none of those covers these samples. Its fitness stands; θ appears once other candidates answer them.", tone: "attention" },
   "cold_ruler": { label: "θ is plain fitness so far", detail: "Too few earlier answers to rate how hard each sample is, so θ is fitness on another scale. A lift against the parent holds; θ compared across rounds or candidates does not.", tone: "attention" },
   "flat_ruler": { label: "θ is plain fitness here", detail: "Every sample of this dataset rates as equally hard, so θ ranks candidates exactly as fitness does. No round can change that.", tone: "attention" },
   "collapsed_band": { label: "θ is plain fitness this round", detail: "This round's samples were all about equally hard, so θ ranks candidates exactly as fitness does. A round drawing harder and easier samples reads differently.", tone: "attention" },
@@ -7003,7 +7011,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
   [HEALTH_GRADE_INFO, ["healthy", "degraded", "critical", "unmeasured"]],
   [DELTA_STATE_LABEL, ["linked", "unlinked", "not_fitted"]],
-  [THETA_CAVEAT_INFO, ["cold_ruler", "flat_ruler", "collapsed_band", "prior_pinned", "unmeasured_delta", "prior_dominated"]],
+  [THETA_CAVEAT_INFO, ["no_carried_cell", "cold_ruler", "flat_ruler", "collapsed_band", "prior_pinned", "unmeasured_delta", "prior_dominated"]],
   [LIVES_WORDS, ["banked", "spent_pip", "empty", "empty_sentence", "life", "lives"]],
   [SAMPLE_STATUS_LABELS, ["HIT", "MISS", "ERR", "UNSC"]],
   [CAP_AXIS_INFO, ["usd", "tokens", "rounds", "wall_clock_s"]],

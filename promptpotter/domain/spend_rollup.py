@@ -479,10 +479,14 @@ class StopSpend(FrozenModel):
         return lines
 
 
-def metered(kind: TokenUsageKind, price: CallPrice, tokens: int, meter: CeilingMeter, *, billed: bool) -> Budget:
-    """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: no USD where nothing
-    prices it (its hold's bound holds it, `Money.unpriced`), and a replay's tokens none, which no wallet paid."""
+def metered(
+    kind: TokenUsageKind, price: CallPrice, tokens: int, meter: CeilingMeter, *, billed: bool, bound: Budget | None
+) -> Budget:
+    """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: a replay whose price
+    is unread at its *bound*; no USD where nothing prices or bounds it (a part's hold's bound holds it,
+    `Money.unpriced`), and a replay's tokens none, which no wallet paid."""
     if kind not in METER_KINDS[meter]:
         return NOTHING_METERED
-    usd = meter_usd(meter, sent=price.usd if billed else 0.0, incurred=price.usd)
+    incurred = price.usd if price.usd is not None or bound is None else bound.usd
+    usd = meter_usd(meter, sent=price.usd if billed else 0.0, incurred=incurred)
     return Budget.amount(0.0 if usd is None else usd, tokens if billed else 0)

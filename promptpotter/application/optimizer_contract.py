@@ -78,7 +78,7 @@ if TYPE_CHECKING:
     from promptpotter.domain.records import CycleRecord
     from promptpotter.domain.records.decision import DecisionInputs
     from promptpotter.domain.records.rounds import RoundClosedRecord
-    from promptpotter.domain.ruler import AbilityReading, DeltaRuler
+    from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
     from promptpotter.domain.scoring import GradedCell
     from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
     from promptpotter.domain.value_tree import Delivery
@@ -286,8 +286,8 @@ class Ruler(CycleRead, Protocol):
     def delta_ruler(self) -> DeltaRuler | None:
         """The δ scale the round's election reads, its parent line's rows left out; ``None`` is cold."""
 
-    def frontier(self, sheet: CellSheet) -> AbilityReading | None:
-        """*sheet*'s θ on that scale."""
+    def frontier(self, sheet: CellSheet) -> AbilityReading | UnreadAbility | None:
+        """*sheet*'s θ on that scale, or the absence that says why none stands; ``None`` where none is scored."""
 
     @property
     def axes(self) -> AxisMemory | None: ...

@@ -8,7 +8,7 @@ from typing import Protocol
 
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.records.money import CallPrice, ReplayPart, RootFiling
-from promptpotter.domain.spend import TokenUsageKind
+from promptpotter.domain.spend import Budget, TokenUsageKind
 from promptpotter.shared.identity import TenantId
 
 
@@ -25,7 +25,7 @@ class AccountHandle(Protocol):  # `stores.py::Stores`: the keys, coupon and rate
 class SpendHandle(Protocol):  # `spend_book.py::SpendBook`
     def root_filing(self) -> RootFiling | None: ...
 
-    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice) -> None: ...
+    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice, bound: Budget | None) -> None: ...
 
 
 class PauseHandle(Protocol):  # `run_phase_control.py::RunControl`

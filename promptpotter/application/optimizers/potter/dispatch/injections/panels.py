@@ -57,7 +57,7 @@ from promptpotter.domain.paired_reading import ArmKey, LiftSide, PairedReading, 
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, RoundEnding
-from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, detectable
+from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, UnreadAbility, detectable
 from promptpotter.domain.scoring import (
     CellSheet,
     GradedCell,
@@ -804,7 +804,7 @@ def _r_measurand(b: PotterView) -> list[Item]:
         return []
     crowning = CROWNING_RULE[b.ctx.knobs(ElectionKnobs).crown]
     theta = ""
-    if (a := b.parent_ability) is not None:
+    if isinstance(a := b.parent_ability, AbilityReading):
         theta = (
             f"; the parent's θ {a.theta:+.3f} ±{a.se:.3f} ({a.scale(named=False)} — each "
             f"{b.target.measured_unit}'s latest cell of the parent itself)"
@@ -824,9 +824,9 @@ def _r_measurand(b: PotterView) -> list[Item]:
 
 def detectable_rows(b: PotterView) -> int | None:
     """How many more of the round's rows than the parent an edit must win to separate from it at
-    the selector's admission and 80% power; ``None`` with no parent θ, no informative row or no
-    admission."""
-    a = b.parent_ability
+    the selector's admission and 80% power; ``None`` with no parent θ (`confounds` says why), no informative row or
+    no admission."""
+    a = read if isinstance(read := b.parent_ability, AbilityReading) else None
     keys = b.latest_sample_keys
     admission = b.bounds.admission
     ruler = None if b.ruler.delta_ruler is None else b.ruler.delta_ruler.entries()
@@ -851,8 +851,10 @@ def _r_detectable_move(b: PotterView) -> list[Item]:
     )
 
 
-def _caveat_measure(a: AbilityReading, units: str) -> str:
+def _caveat_measure(a: AbilityReading | UnreadAbility, units: str) -> str:
     """The number behind a caveat, where it has one; its words are `THETA_CAVEAT_INFO`'s."""
+    if isinstance(a, UnreadAbility):
+        return f" None of the parent's {a.cells} scored {units} carries a difficulty rating yet."
     match a.caveat:
         case ThetaCaveat.FLAT_RULER | ThetaCaveat.COLLAPSED_BAND if (
             a.round_span is not None and a.ruler_span is not None

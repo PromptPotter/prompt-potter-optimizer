@@ -274,6 +274,9 @@ class ReplayMetered(FrozenModel):
     # Relative to the account, as `Hold.ledger` is.
     ledger: str
     price: CallPrice
+    # Where *price* is unread, the most it may have cost, which a replay-pricing ceiling counts; ``None`` on a priced
+    # replay, and on an unread one whose node holds no figure (filed under no dollar replay-pricing ceiling).
+    bound: Budget | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
 

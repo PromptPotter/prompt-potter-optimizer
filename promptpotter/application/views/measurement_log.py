@@ -284,11 +284,10 @@ def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], confi
     cells = NO_CELLS
     for rr in rounds:
         cells = cells.merged(rr.results)
-    frontier = None if judging is None else judging.frontier(cells)
     return build_hard_samples(
         build_observations(rounds),
         None if judging is None else judging.ruler,
-        frontier=None if frontier is None else (frontier.theta, frontier.se),
+        frontier=None if judging is None else judging.frontier(cells),
         slots=bank.position_of,
         cycle_id=hop.cycle_id,
     )

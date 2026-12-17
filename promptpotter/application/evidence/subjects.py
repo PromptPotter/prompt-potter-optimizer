@@ -3,7 +3,7 @@ from pydantic import Field
 from promptpotter.domain.arms import ArmStateKind
 from promptpotter.domain.cycle_paths import SUBJECT_ARITY, SubjectKind
 from promptpotter.domain.paired_reading import Estimate
-from promptpotter.domain.ruler import AbilityReading
+from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
@@ -125,8 +125,9 @@ class SubjectReading(StrictModel):
     )
     # `None` where the point carries no score report — never 0, which means "it earned every cell".
     cached_samples: int | None
-    # The point's own rows on the scale its cycle's last close read the series on; null off it.
-    ability: AbilityReading | None
+    # The point's own rows on the scale its cycle's last close read the series on: the absence where that scale carries
+    # none of its scored cells; null off a scale, or with no scored cell.
+    ability: AbilityReading | UnreadAbility | None
     round: int
     spend_to_round: float | None = Field(description="Its cycle's bill through `round`; null past the last billed.")
     spend_to_round_text: str | None = Field(

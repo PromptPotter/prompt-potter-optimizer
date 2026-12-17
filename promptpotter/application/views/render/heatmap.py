@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 
 from promptpotter.domain.cell_rows import HardSampleOrder, HardSamples
+from promptpotter.domain.ruler import THETA_CAVEAT_INFO, withheld
 
 # Graded, not binary: on a graded scorer every cell sits inside (0,1) and a split shades them alike.
 _SHADES = ("░", "▒", "▓", "█")
@@ -57,6 +58,8 @@ def render_hard_sample_heatmap(
     if not fitted:
         lines.append(f"  {view.ruler.label}")
         return lines
+    if (read := view.frontier) is not None and withheld(caveat := read.caveat):
+        lines.append(f"  θ withheld: {THETA_CAVEAT_INFO[caveat].label} [{caveat.value}]")
 
     by_gain = order == "info_gain"
     title, key_label = ("Info-gain leaderboard", "info gain") if by_gain else ("Hardness leaderboard", "delta")
