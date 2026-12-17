@@ -31,6 +31,7 @@ from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
@@ -171,24 +172,27 @@ class Session(Launch):
     def record_resolved_run(self) -> None:
         """The launch's roster, filed whole, and whether it moved off the standing one: equal documents
         did not; an L4 panel's is read as its seats resolve, the standing one read back through its model
-        (a ledger its model refuses raises), and one that no longer resolves moved."""
+        (a ledger its model refuses raises); one that no longer resolves files its refusal beside the move."""
         client = self.backend_client
         panel = client.workload.experiment
         doc = None if panel is None else filed_dump(panel)
         standing = self.store.campaigns.read(self.hop, STANDING_ROSTER)
         moved = None if standing is None or doc in (None, standing.experiment) else doc
+        refused = None
         if moved is not None and standing is not None and client.connector.self_optimization:
             held: Any = client.connector.pinned(standing.experiment)
             try:
                 was = held.measured_values(self.store)
-            except OperatorInputError:
-                was = None
-            moved = None if was == panel.measured_values(self.store) else moved
+            except OperatorInputError as err:
+                refused = Refusal.of(err)
+            else:
+                moved = None if was == panel.measured_values(self.store) else moved
         self.store.campaigns.write_resolved_run(
             self.hop,
             self.pipeline_read,
             experiment=doc,
             moved_panel=moved,
+            standing_refusal=refused,
             model_floors=self.bound_resolution.model_floors,
         )
 

@@ -40,6 +40,7 @@ from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord, ScoringLockedRecord
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import filed_dump
@@ -678,11 +679,12 @@ class CampaignStore:
         *,
         experiment: dict[str, Any] | None,
         moved_panel: dict[str, Any] | None,
+        standing_refusal: Refusal | None,
         model_floors: dict[str, NodeCall],
     ) -> None:
         """Appended whenever this launch resolves other than the chain holds: the launch decides
-        whether its panel moved (`Session.record_resolved_run`), and the landed roster stands (the
-        readout says a move at INIT's exit)."""
+        whether its panel moved, or files what the standing roster refused (`Session.record_resolved_run`),
+        and the landed roster stands (the readout says either at INIT's exit)."""
         standing = self.read(hop, STANDING_ROSTER)
         last = self.read(hop, RESOLVED_RUN)
         record = ResolvedRunRecord(
@@ -690,6 +692,7 @@ class CampaignStore:
             experiment=experiment if standing is None else standing.experiment,
             model_floors=model_floors,
             moved_panel=moved_panel,
+            standing_refusal=standing_refusal,
         )
         if last is None or last.model_dump(exclude={"timestamp"}) != record.model_dump(exclude={"timestamp"}):
             self.append(hop, record)

@@ -94,6 +94,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Relaunching an optimizer-tuning panel whose earlier roster names a dataset you have since removed says so** in the run's readout, naming the dataset, instead of reporting a panel you changed.
 - **An optimizer tuning another optimizer whose rows you renamed is offered each row's layout.**
 - **A candidate's fitness, composite and verify difference read in their own unit** on every pane and in the terminal: a rate's fitness reads `62%`, not `0.62`, and a verify difference `+5.0 pts`, not `+0.05`.
 - **A run resumed and stopped before its next round keeps showing the round it stood in**, such as a resume that continued on a fork or a held-out pass on a finished run: its arms and cells stay on the dashboard, where before that round showed empty.
