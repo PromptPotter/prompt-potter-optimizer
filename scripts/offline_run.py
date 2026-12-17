@@ -2478,22 +2478,29 @@ def _wall_name(leg: Leg) -> str:
 
 class Workers:
     """The legs' processes but a terminal's: one per pool thread at most, each importing once
-    (`serve_legs`), started as a leg finds none idle; one that died on its leg is not reused."""
+    (`serve_legs`), started as a leg finds none idle; one that died on its leg is not reused. A
+    *cold* leg, one whose ran-lines key a behaviour (`unrun`), runs in a worker that ran nothing:
+    `traced` files a line once per process, so a worker that served an earlier leg would vouch
+    for that leg's memos. An idle worker is closed before its cold successor starts."""
+
+    argv = (sys.executable, __file__, "--worker")
 
     def __init__(self) -> None:
         self.idle: queue.SimpleQueue[subprocess.Popen[str]] = queue.SimpleQueue()
         self.started: list[subprocess.Popen[str]] = []
 
-    def run(self, argv: list[str], workspace: Path, root: Path) -> int:
+    def run(self, argv: list[str], workspace: Path, root: Path, *, cold: bool) -> int:
         try:
-            worker = self.idle.get_nowait()
+            worker: subprocess.Popen[str] | None = self.idle.get_nowait()
         except queue.Empty:
+            worker = None
+        if worker is not None and cold:
+            worker.communicate()
+            self.started.remove(worker)
+            worker = None
+        if worker is None:
             worker = subprocess.Popen(
-                [sys.executable, __file__, "--worker"],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                env=child_env(),
-                encoding="utf-8",
+                self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=child_env(), encoding="utf-8"
             )
             self.started.append(worker)
         assert worker.stdin is not None and worker.stdout is not None
@@ -2803,9 +2810,10 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
     workers = Workers()
 
     def timed(leg: Leg, argv: list[str], at: Path, root: Path) -> int:
-        """Its wall filed only where it exited 0: a failed leg's measures no build."""
+        """Its wall filed only where it exited 0: a failed leg's measures no build. A straight run's
+        lines key its optimizer (`unrun`), so it runs cold."""
         started = time.monotonic()
-        if not (rc := workers.run(argv, at, root)):
+        if not (rc := workers.run(argv, at, root, cold=not leg.dir)):
             walls.ran(_wall_name(leg), time.monotonic() - started)
         return rc
 

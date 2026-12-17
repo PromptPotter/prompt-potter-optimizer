@@ -130,7 +130,7 @@ panel:
   #   alone (`members.py::unseen_prefix`, `adaptive_queue_mechanism.py::covered_prefix`). The
   #   origin's 120 and four rounds' 120 are 600 rows, read disjoint past the 100 bench rows, so a
   #   seat's bank holds 700 rows or more (about 4x the rows a cell reads, operator 2026-12-09):
-  #   resolve refuses a seat whose draws overrun its split (`tasks.py::_overrun_split`, on the bank
+  #   resolve refuses a seat whose draws overrun its split (`tasks.py::overrun_split`, on the bank
   #   the seat opens on), since a round past it reads rows its line was selected on.
   # - `partition_bank` ranks rows by `stable_hash([seed, key])`, so the seats draw other rows than
   #   the seed screens below read: those screens no longer describe the seats.

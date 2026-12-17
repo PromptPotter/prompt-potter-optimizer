@@ -31,6 +31,8 @@ The controlled entry proves the controlled comparison ([`../architecture.md`](..
 
 One workspace per optimizer, `<entry>/<optimizer>/`, because the archive and the δ ruler pool across a workspace's campaigns.
 
+A leg files the package lines it ran as `ran-lines-<pid>.json` (`scripts/offline_run.py::traced`), once a line per process. A straight run's lines key its optimizer (`scripts/offline_run.py::unrun`), so it runs in a worker that ran nothing (`scripts/offline_run.py::Workers`); every other leg is pooled, and its ran-lines are its worker's history, read only by `--coverage`, as a union over the build. Two runs of one tree therefore trace identical ran-lines for each straight run alone; `promptpotter/infrastructure/store/read_model.py::Log.append`'s fed tail and `promptpotter/infrastructure/store/io.py::ring`'s bell differ run to run in any process, and neither is a member's or the toolkit's file, so no key reads them.
+
 Each `fails unless` in this table is a fact in `tests/journeys/`, read off the entry; what only a leg's live process sees (`rebased/`, `gated/`, `l4/`, `controlled/`, `potter/stepped/`) it files beside its trace as `read.json` (`scripts/offline_run.py::READ`), unjudged, and a fact in `tests/journeys/` judges the file. A leg's own process fails only on what it cannot build on: a run that never paused, a scripted call never sent.
 
 | Path | What it is |

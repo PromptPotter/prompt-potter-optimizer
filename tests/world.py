@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -244,12 +244,13 @@ class World:
         budget: Budget | None = None,
         cell_usd: float = 0.0,
         inside: CycleHop | None = None,
+        program: object | None = None,
     ) -> Ran:
         """A fresh campaign of *optimizer* over *rows* synthetic rows, run through the real entry (in the inner tree
         *inside* owns, if named, as an L4 cell's inner campaign is filed);
         *step_rounds* pauses it at that round's boundary, as `--step` does; *origin_gate* gates
         its origin, *panel_gate* its rounds' panels, and *down* has the backend refuse every cell, as the `--gated` leg launches; *formless* asks each cell in text and has half of them bury their answer out of the reply form. *cell_usd* is the cost each cell reports, which *budget*
-        cuts a round by."""
+        cuts a round by. *program* is the host's, handed to an in-process connector's cells (`served_by`)."""
         config = campaign_config(optimizer, rounds, bench_trigger="at_end", knobs=knobs)
         if formless:
             # A reply asked in one JSON slot is in form wherever the slot came back.
@@ -271,6 +272,7 @@ class World:
             budget=budget or Budget(),
             step_rounds=step_rounds,
             mode=RunMode(),
+            program=program,
         )
         return self._ran(session, result)
 
@@ -406,9 +408,10 @@ class World:
         from_round: int | None = None,
         on_divergence: OnDivergence = OnDivergence.HALT,
         step_rounds: int | None = None,
+        program: object | None = None,
     ) -> Ran:
         """The cycle at *hop*, resumed through the same entry: rewound to *from_round* when named,
-        paused at *step_rounds*' boundary as `resume --step` does."""
+        paused at *step_rounds*' boundary as `resume --step` does, its cells handed *program*."""
         session, result = await run_campaign(
             hop,
             stores=self.stores,
@@ -416,6 +419,7 @@ class World:
             budget=Budget(),
             step_rounds=step_rounds,
             mode=RunMode(from_round=from_round, on_divergence=on_divergence),
+            program=program,
         )
         return self._ran(session, result)
 
@@ -498,23 +502,11 @@ class World:
         """A session on the world's dataset as every door opens one, scoring as a pass outside a
         run does (`scoring_scope.py::open_diagnostic`); its client closes as the block exits.
         *connector* serves the dataset as a plugin's does: registered (`serving`), named by its
-        family, which then lays no node and ships no origin, the graph being the connector's."""
+        family (`served_by`)."""
         config = campaign_config("potter", 1, bench_trigger="at_end")
         script = Script(config, rows, 0)
         self._answer(script)
-        with pytest.MonkeyPatch.context() as mp:
-            if connector is not None:
-                serving(mp, connector)
-                graph = (connector.pipeline_declaration or self.net.backend.declared)(self.stores, None)["nodes"]
-                with self.family() as held:
-                    declared = held["pipeline"]["nodes"]
-                    if graph.keys() != declared.keys():
-                        # A node the family never declared runs on the family's task model.
-                        owned = {"config": {"model": declared["llm_only"]["config"]["model"]}}
-                        held["pipeline"]["nodes"] = {n: declared.get(n, owned) for n in graph}
-                        origin = self.stores.install_datasets_root / DATASET / ORIGIN_FILE
-                        origin.unlink()
-                    held["pipeline"]["connector"] = connector.name
+        with self.served_by(connector) if connector is not None else nullcontext():
             stand_in_fetch(self.stores, script.samples)
             async with init_services(
                 runnable_definition(resolve_dataset(self.stores, DATASET)), stores=self.stores
@@ -524,15 +516,39 @@ class World:
                 with arm_diagnostic_scoring(minted):
                     yield minted
 
+    @contextmanager
+    def served_by(self, connector: Connector) -> Iterator[None]:
+        """The world's dataset served by *connector* as a plugin's is, for the block: registered
+        (`serving`), named by its family, which then lays no node and ships no origin where the graph
+        is the connector's own; an in-process one declares the world's graph
+        (`pipeline_declaration=world.net.backend.declared`)."""
+        with pytest.MonkeyPatch.context() as mp:
+            serving(mp, connector)
+            graph = (connector.pipeline_declaration or self.net.backend.declared)(self.stores, None)["nodes"]
+            with self.family() as held:
+                declared = held["pipeline"]["nodes"]
+                if graph.keys() != declared.keys():
+                    # A node the family never declared runs on the family's task model.
+                    owned = {"config": {"model": declared["llm_only"]["config"]["model"]}}
+                    held["pipeline"]["nodes"] = {n: declared.get(n, owned) for n in graph}
+                    origin = self.stores.install_datasets_root / DATASET / ORIGIN_FILE
+                    origin.unlink()
+                held["pipeline"]["connector"] = connector.name
+            yield
+
 
 def serving(mp: pytest.MonkeyPatch, *added: Connector) -> None:
     """*added* in the connector table beside the built-ins, as a plugin registers one, for *mp*'s
-    span: the table completes on them, so a connector its checks refuse raises here."""
+    span: the one table every module imported reads them, completed on them, so a connector its
+    checks refuse raises here."""
+    complete_registries()
+    held = connectors.CONNECTORS
     members = [*connectors._builtins()]
     built_in = {c.name for _, c in members if isinstance(c, Connector)}
     members += [(c.name, c) for c in added if c.name not in built_in]
-    table = Registry(connectors.CONNECTORS.group, members.copy, connectors._validate)
-    mp.setattr(connectors, "CONNECTORS", table)
+    table = Registry(held.group, members.copy, connectors._validate)
+    table.complete(*held._above)
+    mp.setitem(held.__dict__, "_loaded", table._loaded)
     complete_registries()
 
 

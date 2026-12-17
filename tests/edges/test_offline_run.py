@@ -1,12 +1,14 @@
 """The offline run on disk: a toolkit file keys its members (`scripts/offline_run.py::unrun`), a world
 campaign's knob lays over the offline run's round (`scripts/offline_run.py::campaign_config`), the leg
-store keeps what a run last built or read (`scripts/leg_store.py::Stored`), and the default run asks
-every entry a reader reads (`scripts/leg_store.py::planned`); and the offline world's own fault
+store keeps what a run last built or read (`scripts/leg_store.py::Stored`), the default run asks
+every entry a reader reads (`scripts/leg_store.py::planned`), and a straight run takes a worker that
+ran nothing (`scripts/offline_run.py::Workers`); and the offline world's own fault
 (`scripts/offline_world.py`): one in its policy raises past the call it answers."""
 
 import ast
 import json
 import shutil
+import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -14,7 +16,7 @@ import leg_store
 import pytest
 from last_green import LastGreen
 from leg_store import L4_E2E, EntriesAsked, Reach, Stored, planned, unbuilt
-from offline_run import RAN_LINES, ROUND_CELLS, _unvouched, campaign_config, unreached, unrun
+from offline_run import RAN_LINES, ROUND_CELLS, Workers, _unvouched, campaign_config, unreached, unrun
 from offline_world import PolicyFault, Router
 
 from edges.factories import spend_book
@@ -37,6 +39,21 @@ def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Pa
     keyed = unrun("levi", tmp_path)
     source = (PACKAGE_ROOT / toolkit).read_text(encoding="utf-8")
     assert keyed[toolkit] == _unvouched(ast.parse(source).body, set(), "", inside=False)
+
+
+def test_a_cold_leg_ends_the_idle_worker_and_runs_in_one_that_ran_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A straight run served warm would key its optimizer on what the worker's earlier leg memoised.
+    stub = "import sys\nfor _ in sys.stdin: print(0, flush=True)"
+    monkeypatch.setattr(Workers, "argv", (sys.executable, "-I", "-c", stub))
+    workers = Workers()
+    assert workers.run([], tmp_path, tmp_path, cold=False) == 0
+    [warm] = workers.started
+    assert workers.run([], tmp_path, tmp_path, cold=True) == 0
+    [cold] = workers.started
+    assert cold is not warm and warm.returncode == 0 and cold.poll() is None
+    workers.close()
 
 
 def test_a_world_campaigns_knob_narrows_its_round_under_the_offline_runs_default() -> None:

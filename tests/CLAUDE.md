@@ -1,39 +1,90 @@
 # tests — Charter
 
-**A test is admitted only if ALL THREE hold:**
+**The default is no test.** The code runs without one; every test is lines and seconds each landing pays, so a
+test exists only where nothing cheaper holds a loss. This charter binds every test in the repo: pytest, vitest
+([`webapp/CLAUDE.md`](../webapp/CLAUDE.md) § Testing posture) and the browser walk.
 
-1. **BEHAVIOUR-COUPLED.** It breaks when a number or a decision changes, never because a name or a string moved.
-2. **SILENT.** No error and no visible symptom in normal use; a 500 or a dead button is found and fixed in use.
-3. **UNRECOVERABLE.** It loses paid measurement, leaks, misspends, or carries a wrong number into a decision; if a re-run fixes it, rejected.
+## When a test exists
+
+1. **Its failure would be SILENT and UNRECOVERABLE.** There is no error and no visible symptom in normal use.
+   - It loses paid measurement, leaks across a tenant or past auth, misspends or misreports money, carries a wrong
+     number into a decision, or drops or corrupts data at a landing step.
+   - A 500, a dead button, a wrong word or a moved shape is found in use and fixed there.
+   - So is anything a re-run fixes.
+2. **Nothing cheaper holds it.** Try each rung in order. The first that holds the loss is the guard, and no test is
+   written:
+   1. **The type refuses the wrong state:** a model, a `Literal`, a parse at the door, or `tsc` over the generated
+      served contract.
+   2. **The owning module checks itself** at import or at its one choke point
+      ([`application/CLAUDE.md`](../promptpotter/application/CLAUDE.md) § Registries complete at import).
+   3. **A gate check already reads it:** `doc-claims`, `layering`, `definitions-open`, `optimizer-plugin`,
+      `refusal-words`, `handler-tables`, `ts-types`, `served-values`, the behaviour keys and treatment digests, or
+      `equals-main` (`gate.py --against`), which names every decision and request that moved.
+   4. **A leg carries it.** `scripts/offline_run.py` runs every optimizer through its leg kinds, and the journeys
+      hold their invariants (`journeys/served_leg.py::INVARIANTS`: what is served equals what is filed). A missing
+      scenario becomes a leg knob, never a pytest walk.
+3. **Then it gets one fact, at the lowest tier that can state it:** a row in a table that already exists, or one
+   edge fact per door per loss. A rule is stated at one tier, never two. A case is a row, never a function.
+
+**Never a reason for a test:**
+- reverting the fix fails it;
+- it was red at base;
+- a review asked for it;
+- it covers a branch;
+- it pins a wording or a shape;
+- it is cheap.
+
+A fix holds its finding by the code's shape first: the wrong state made unrepresentable, the check at its choke
+point.
+
+**A change that replaces a mechanism deletes the facts that pinned it, in the same commit**, and a fact whose loss
+a rung above now holds goes when found. Test lines and facts are counted beside the package's
+(`scripts/complexity_ledger.py` rows `test_lines` and `test_facts`). A raise names its admitted loss in its commit
+body.
+
+## The holdout: the change's author never writes its judge
+
+The judge of every change is a holdout (operator, 2026-12-12: "we really want these things to be unbiased"). The
+journeys (`tests/journeys/`, `served_leg.py::INVARIANTS`), the scenarios `scripts/offline_run.py` runs (its `Leg`
+rows and their knobs) and `equals-main` make it up. A change to the code never edits what they assert or which
+scenario they run.
+
+- **A code change that breaks the judge stops and reports.** It never edits the judge to pass.
+- **Only how the judge reaches the code moves with it:** an import or a renamed call. The commit body names each
+  such hunk.
+- **A new or changed scenario or invariant is its own change**, briefed, written and reviewed apart from the code
+  it judges. It lands first, so the code meets a judge it did not write.
+- **A suite cut is a holdout change too**, run on its own and never inside a code chain.
+- **The lander checks it:** `git diff --stat <base> <arc> -- tests/journeys scripts/offline_run.py` shows only the
+  named hunks.
 
 - **Coupling in the assertion → delete; coupling in the setup → rewire** onto the tier below. A renamed or restructured contract gets a fresh test; never port assertions.
 - **"This change moves no decision" is not a test**: prove it with the offline run ([`offline-run.md`](../docs/developer/offline-run.md)).
 
-## Three tiers: each kind of fact lives in one
+## Three tiers: an admitted fact lives in one
 
 | tier | the fact | where | its shape |
 |---|---|---|---|
-| **Rules** | what a pure function returns | `tests/rules/test_<path>.py` | a table: rows of input → expected, one function per rule; no fixture at all: no home, no network, no event loop |
+| **Rules** | a decision whose wrong answer is silent and which no leg reaches | `tests/rules/test_<path>.py` | a table: rows of input → expected, one function per rule; no fixture at all: no home, no network, no event loop |
 | **Journeys** | the loop's invariants over the REAL optimizers | `tests/journeys/test_<subject>.py` over the legs `scripts/offline_run.py` builds (the gate's `offline-run`), run by its `journeys` | a fact per invariant over a stored leg's dir (`journeys/conftest.py::legs`): press 1 against `PRESS`, straight against paused-and-resumed, interrupted, unhealed, healed, served against filed; a fact reading a sibling names it |
-| **Edges** | store, archive, landing, reclaim, security, tenancy, the REST/CLI/MCP doors, served shapes | `tests/edges/test_<path>.py` on the `world` fixture | through the production door, on what the world ran |
+| **Edges** | a loss at a door or on disk: landing steps, the archive's writes, money at admission, auth and tenancy, OS locks across processes | `tests/edges/test_<path>.py` on the `world` fixture | through the production door, one fact per door per loss |
 
 - **A tier is selected by its directory**: `pytest tests/rules` runs every rule in about 3 s. An edge takes its network and its home from `edges/conftest.py::edge`; a rule asks for nothing, so one that needs a home or a send is an edge.
-- **A stop's wording is a rule over the stop record** (`rules/test_run_stop.py`, on `run_end` and `stop_said`); a world run proves only that a door serves the record's words, one run per stop kind (`edges/test_run_stop.py`).
-
-- **A rule a test reaches only through a walk is a rule left unexposed**: expose it in production as its own function, never a test seam. `optimizers/row_policy.py::send_rows` is the model: pure, so its facts are a table.
+- **An admitted fact whose rule is reachable only through a walk exposes that rule** in production as its own function, never a test seam. `optimizers/row_policy.py::send_rows` is the model: pure, so its facts are a table.
 - **A journey is never replayed by hand in pytest.** No fake race, no hand-driven `run_walks`, no hand-seated cycle: an invariant of the walk is a leg, every optimizer at once. A fact a leg cannot carry yet is a leg added (`run_one`'s knobs), never a pytest stand-in.
 - **An edge reads what the world ran.** A cycle a fact walks opens through run init's door, `edges/factories.py::opened_round`, the backend answering what the fact declares (`FakeBackend.answers`) on the graph it declares (`FakeBackend.nodes`), an L4 outer's on its inner campaigns (`edges/factories.py::l4_panel`); no fact seats a cycle by hand; `factories.py` keeps only builders of values no door produces.
 
 ## The world (`tests/world.py`)
 
 - `world` (fixture): `World(stores, net, scratch)` — the fact's stores at its own data root (`own_home`, which binds its account, so a fact that never sends asks for no `offline`), the network answered by `scripts/offline_world.py` (`offline`).
-- `await world.campaign(optimizer="potter", rounds=1, rows=40, step_rounds=None, knobs=None, hardness=0, origin_gate=None, panel_gate=None, down=False, formless=False, budget=None, cell_usd=0.0, inside=None) -> Ran`: a fresh campaign minted and run through `embedded_run.py::run_campaign`, on the offline run's script (`ByCallIdentity`, `FakeBackend`, `synthetic_rows`), in the inner tree the cycle `inside` owns if named; `step_rounds` pauses at that boundary, `down` has the backend refuse every cell, `formless` asks each cell in text and has half of them bury their answer out of the reply form, `cell_usd` is the cost each cell reports so a declared `budget` cuts a round (one cut a fact: the archive is the dataset's, so a second campaign in a home reads the first's cells free).
-- `await world.resume(hop, from_round=None, on_divergence=HALT, step_rounds=None) -> Ran`: the same entry, resuming; `from_round` rewinds as `--from` does.
+- `await world.campaign(optimizer="potter", rounds=1, rows=40, step_rounds=None, knobs=None, hardness=0, origin_gate=None, panel_gate=None, down=False, formless=False, budget=None, cell_usd=0.0, inside=None, program=None) -> Ran`: a fresh campaign minted and run through `embedded_run.py::run_campaign` (a host's `program` handed on), on the offline run's script (`ByCallIdentity`, `FakeBackend`, `synthetic_rows`), in the inner tree the cycle `inside` owns if named; `step_rounds` pauses at that boundary, `down` has the backend refuse every cell, `formless` asks each cell in text and has half of them bury their answer out of the reply form, `cell_usd` is the cost each cell reports so a declared `budget` cuts a round (one cut a fact: the archive is the dataset's, so a second campaign in a home reads the first's cells free).
+- `await world.resume(hop, from_round=None, on_divergence=HALT, step_rounds=None, program=None) -> Ran`: the same entry, resuming; `from_round` rewinds as `--from` does, `program` the one a host resumes under.
 - `await world.fork(hop, round, door=TERMINAL, **ForkCyclePayload) -> Ran`: a fork through the `fork_cycle` command door, filed at *door*, run inline.
 - `await world.head_to_head(arms, h2h_id, rounds=1, rows=40) -> list[Ran]`: a head-to-head's arms minted in one act (`embedded_run.py::run_head_to_head`).
 - `await world.minted(rows=40) -> CycleHop`: a potter campaign minted as `run_campaign` mints it (`initialization/mint.py::mint`), no round run, no job admitted (~50 ms): for a fact reading what a mint writes. A fact needing the origin measured takes `campaign(rounds=0)` (~0.3 s).
 - `async with world.walking(until=RUNNING) as hop` / `async with world.vanished() as hop`: a run walking in a thread of its own, yielded as its ledger reads *until* (an event, `store/io.py::rung_until`, never a poll); a run walked in a child process, killed on leaving. The kill's exit is the hold's release everywhere but Windows, which releases a killed process's token late: only there (`sys.platform`) does `vanished` wait on the hold, and elsewhere a hold outliving the exit fails at once.
-- `async with world.opened(rows=40, connector=None) as session`: the real opening (`init_services` → `laid_session` → `mint` → `arm_diagnostic_scoring`), for a fact measuring one cell outside a run. `connector` serves the dataset as a plugin's does (`world.py::serving` registers it, the family names it; a graph other than the family's lays its nodes on the family's model and ships no origin); an in-process one declares the world's graph (`pipeline_declaration=world.net.backend.declared`).
+- `async with world.opened(rows=40, connector=None) as session`: the real opening (`init_services` → `laid_session` → `mint` → `arm_diagnostic_scoring`), for a fact measuring one cell outside a run; `connector` enters `served_by`.
+- `with world.served_by(connector)`: the dataset served as a plugin's is, for a `campaign`, `resume` or `opened` inside it (`world.py::serving` lays it in the connector table, the family names it; a graph other than the family's lays its nodes on the family's model and ships no origin); an in-process one declares the world's graph (`pipeline_declaration=world.net.backend.declared`).
 - `with world.family() as held`: the world's dataset family, edited as an operator edits a definition (an observation mapping, a node).
 - `world.edit_proposer()`: the proposer's template edited in this home's manifest shadow, so a resume diverges.
 - **A run several facts read is run once**: a module-scoped fixture (session-scoped in `edges/conftest.py` where several files read it) returns `world.py::shared_run(tmp_path_factory, act)` (a `Shared`), and a fact that writes takes `world.adopt(shared)`, its own copy of that home (~25 ms) whose script the network answers, so it may rewind, fork or resume it; a fact or fixture that only reads takes `with shared.reading() as stores`, in place (no copy), never a re-pointed `PROMPTPOTTER_HOME`: a read that wrote fails at its exit (each file's size and write time, before and after). **Its fixture's line states the run's cost per module** (`~1.5 s once, ~25 ms a fact`). The process's cold start (its first imports and its landing) is `conftest.py::cold_start`'s, a session fixture measuring an origin through the entry that lands, beside the children: no fact or shared run pays it.

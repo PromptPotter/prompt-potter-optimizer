@@ -1,17 +1,19 @@
-"""An embedded launch (`application/embedded_run.py`): what it refuses before its mint, how it is filed, and what
-says the end of its held job's run (`application/runner/entry.py::run_job`), by the window a raise falls in."""
+"""An embedded launch (`application/embedded_run.py`): what it refuses before its mint, how it is filed, the
+host's program its cells are handed at a resume, and what says the end of its held job's run
+(`application/runner/entry.py::run_job`), by the window a raise falls in."""
 
 import asyncio
 import functools
 import inspect
 import threading
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
-from factories import LAUNCHED_DATASET, defaulted_config, inner_cells, samples
+from factories import LAUNCHED_DATASET, defaulted_config, fake_connector, inner_cells, samples
 from offline_world import Router
 from rules.identity_values import _GEOMETRY
 from world import Shared, World
@@ -28,7 +30,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.connectors import termnorm
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.domain.connector import BackendUnreachableError
+from promptpotter.domain.connector import BackendUnreachableError, InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LAUNCH_CLOCKS
 from promptpotter.domain.phases import ProducerState, StopReason
@@ -87,6 +89,32 @@ def test_an_embedded_launch_is_filed_as_its_command(world: World) -> None:
     asyncio.run(world.resume(ran.hop))
     filed = [record.kind for _, record in world.stores.commands.book().lines()]
     assert filed == [CommandKind.MINT_CAMPAIGN, CommandKind.START_RUN], f"an embedded launch went unfiled: {filed}"
+
+
+async def test_a_resumed_hosts_cells_are_answered_by_the_program_it_resumed_under(world: World) -> None:
+    # A resume that ran the mint's program would score the host's old code as its new.
+    answered: Counter[object] = Counter()
+
+    async def ran(workload: InProcessWorkload, _sample: Any, payload: dict[str, Any], _pairs: Any) -> dict[str, Any]:
+        answered[workload.program] += 1
+        return world.net.backend.matches(payload)
+
+    hosted = fake_connector(
+        "hosted",
+        execution="in_process",
+        in_process_run=ran,
+        endpoint=None,
+        pipeline_declaration=world.net.backend.declared,
+    )
+    # A host's own keys pay its cells, so no rate of ours bounds them: the run is bounded in tokens.
+    tokens = Budget.model_validate({"usd": "unbounded", "tokens": 10**7})
+    with world.served_by(hosted):
+        paused = await world.campaign(rows=24, step_rounds=0, budget=tokens, program="A")
+        minted, cells = answered["A"], world.net.backend.cells
+        await world.resume(paused.hop, program="B")
+    assert minted > 0 and answered == {"A": minted, "B": world.net.backend.cells - cells} and answered["B"], (
+        f"the resumed round's cells were answered otherwise than by the program it resumed under: {answered}"
+    )
 
 
 def test_a_launchs_clock_is_its_jobs_start_line(world: World) -> None:
