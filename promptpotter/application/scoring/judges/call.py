@@ -6,7 +6,6 @@ from promptpotter.domain.judges import JudgeStage, JudgeVerdict
 from promptpotter.domain.scoring import NO_RESULT, MeasuredCell
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.reuse_cache import hash_call
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
@@ -25,28 +24,25 @@ async def ask(stage: JudgeStage, prompt: str, *, judge: str) -> tuple[str, str]:
     """
     started = time.monotonic()
     cache = account_stores(f"judge {judge}").judge_reuse
+    request = _request(stage, prompt)
 
     async def send() -> LLMResponse:
-        # The catch covers the provider's reply alone: the cache's own replay, meter and keep raise.
+        # The catch covers the provider's reply alone: the cache's own keep raises.
         try:
-            return await _sample(stage, prompt, judge=judge, started=started)
-        except SendRefusedError as exc:
-            # `spent` is empty: `measure_sample` bills the backend spend before any judge runs.
-            raise CellSendRefusedError(str(exc), category=exc.category, spent={}) from exc
+            return await _sample(stage, request, judge=judge, started=started)
         except (FailedSendError, UngeneratedRequestError, ValueError) as exc:
             raise _ProviderFailedError(exc) from exc
 
     try:
         response = (
             await cache.answer(
-                hash_call(_request(stage, prompt), provider=stage.provider),
-                send,
-                node=f"{judge}:{stage.role}",
-                kind="judge",
-                provider=stage.provider,
-                model=stage.model,
+                send, node=f"{judge}:{stage.role}", kind="judge", provider=stage.provider, request=request
             )
         ).response
+    except SendRefusedError as refused:
+        # A send's refusal or a replay's, converted once; `spent` is empty: `measure_sample` bills the backend
+        # spend before any judge runs.
+        raise CellSendRefusedError(str(refused), category=refused.category, spent={}) from refused
     except _ProviderFailedError as failed:
         exc = failed.cause
         return "", f"{type(exc).__name__}: {exc}"
@@ -96,7 +92,7 @@ def _request(stage: JudgeStage, prompt: str) -> ChatRequest:
     )
 
 
-async def _sample(stage: JudgeStage, prompt: str, *, judge: str, started: float) -> LLMResponse:
+async def _sample(stage: JudgeStage, request: ChatRequest, *, judge: str, started: float) -> LLMResponse:
     client = keyed_client(stage.provider)
     label = f"{judge}:{stage.role}"
     async with heartbeat(
@@ -106,4 +102,4 @@ async def _sample(stage: JudgeStage, prompt: str, *, judge: str, started: float)
         detail_fn=lambda: client.silence_detail(stage.model, role="grader"),
     ):
         with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
-            return await client.chat(_request(stage, prompt), label=CallLabel(label, "judge"))
+            return await client.chat(request, label=CallLabel(label, "judge"))

@@ -1,16 +1,20 @@
 from collections.abc import Callable, Iterable, Sequence
+from copy import copy
 from enum import StrEnum
-from typing import Any, Literal, Self
+from types import NoneType
+from typing import Any, Literal, Self, get_args
 
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, create_model, model_validator
+from pydantic.fields import FieldInfo
 
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
 from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
-from promptpotter.domain.ruler import ThetaCaveat, withheld
+from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
+from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import CellUnscoreableError
@@ -63,7 +67,6 @@ INNER_CELL_TERMS: tuple[CellTerm, ...] = (
 )
 
 # Each reported key's `InnerCellFacts` field: the fact rides ONCE, under the key, never in `inner`.
-# `cost` and `tokens` answer the core channels of those names: no node usage prices an inner run.
 _FACT_OF_KEY: dict[str, str] = {
     "held_out_origin": "bench_origin_level",
     "held_out_final_lift": "bench_final_lift",
@@ -71,10 +74,7 @@ _FACT_OF_KEY: dict[str, str] = {
     "peak_lift": "peak_lift",
     "rounds": "rounds_ran",
     "round_budget": "round_budget",
-    "cost": "sent_usd",
-    "tokens": "tokens",
 }
-assert set(_FACT_OF_KEY.values()) <= set(InnerCellFacts.model_fields)
 
 # The per-row matrix the held-out area reads (`BenchCurve.rows`), banked whole on the cell's row.
 BENCH_ROWS_KEY = "bench_rows"
@@ -84,18 +84,36 @@ BENCH_ROWS_KEY = "bench_rows"
 INNER_CAMPAIGN_KEY = "inner_campaign"
 
 # What the connector reports beside its terms (`Connector.reported_keys`).
-INNER_REPORTED_KEYS: tuple[str, ...] = (
-    INNER_FACTS_KEY,
-    BENCH_ROWS_KEY,
-    INNER_CAMPAIGN_KEY,
-    "held_out_lift_se",
-    "cost",
-    "tokens",
-)
-assert {*OUTER_PROXY_KEYS, *_FACT_OF_KEY, INNER_FACTS_KEY, BENCH_ROWS_KEY, INNER_CAMPAIGN_KEY} == {
-    *(t.name for t in INNER_CELL_TERMS),
-    *INNER_REPORTED_KEYS,
-}, "a reported key is no term, fact or proxy, or one went unreported"
+INNER_REPORTED_KEYS: tuple[str, ...] = (INNER_FACTS_KEY, BENCH_ROWS_KEY, INNER_CAMPAIGN_KEY, "held_out_lift_se")
+
+
+class _HoldsItsProxies(FrozenModel):
+    @model_validator(mode="after")
+    def _proxies_hold(self) -> Self:
+        OuterSampleProxies.model_validate({key: getattr(self, key) for key in OUTER_PROXY_KEYS})
+        return self
+
+
+def _reported(info: FieldInfo) -> tuple[Any, FieldInfo]:
+    """A key the report left out (`inner_cell_report` drops a ``None``) reads ``None``."""
+    held = copy(info)
+    if held.is_required() and NoneType in get_args(info.annotation):
+        held.default = None
+    return info.annotation, held
+
+
+_FACTS = InnerCellFacts.model_fields
+_UNKEYED: dict[str, Any] = {f: (i.annotation, i) for f, i in _FACTS.items() if f not in _FACT_OF_KEY.values()}
+_REPORT: dict[str, Any] = {k: _reported(i) for k, i in OuterSampleProxies.model_fields.items()} | {
+    **{key: _reported(_FACTS[field]) for key, field in _FACT_OF_KEY.items()},
+    INNER_FACTS_KEY: (create_model("InnerFacts", __base__=FrozenModel, **_UNKEYED), ...),
+    BENCH_ROWS_KEY: (Any, None),
+    INNER_CAMPAIGN_KEY: (Any, None),
+}
+# The report a recursion row is held to (`Connector.cell_report_model`), which the archive's reader proves a row
+# by alone (`read_inner_report`) and the landing key hashes: `inner` holds the facts no key carries.
+InnerCellReport: type[BaseModel] = create_model("InnerCellReport", __base__=_HoldsItsProxies, **_REPORT)
+assert set(_REPORT) == {*(t.name for t in INNER_CELL_TERMS), *INNER_REPORTED_KEYS}, "a reported key went unreported"
 
 
 def inner_cell_report(facts: InnerCellFacts, proxies: OuterSampleProxies) -> dict[str, object]:
@@ -108,18 +126,11 @@ def inner_cell_report(facts: InnerCellFacts, proxies: OuterSampleProxies) -> dic
     }
 
 
-_INNER_REPORT_KEYS = frozenset({*(t.name for t in INNER_CELL_TERMS), *INNER_REPORTED_KEYS})
-
-
 def read_inner_report(pipeline: PipelineData) -> None:
-    """The recursion's report proven as its connector declares it, a no-op on any other row: what
-    the archive's one reader (`measurement_archive.py::answer_of`) refuses, the landing drops."""
-    if INNER_FACTS_KEY not in pipeline.cell_report:
-        return
-    if undeclared := sorted(pipeline.cell_report.keys() - _INNER_REPORT_KEYS):
-        raise KeyError(f"the recursion's cell report declares no {', '.join(undeclared)}")
-    inner_facts_of(pipeline)
-    outer_proxies_of(pipeline)
+    """The recursion's report proven by `InnerCellReport`, a no-op on any other row: what the archive's one
+    reader (`measurement_archive.py::answer_of`) refuses, the landing drops."""
+    if INNER_FACTS_KEY in pipeline.cell_report:
+        InnerCellReport.model_validate(pipeline.cell_report)
 
 
 def inner_facts_of(pipeline: PipelineData) -> InnerCellFacts | None:
@@ -204,19 +215,42 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         round_budget=result.final.round_budget,
         bench_origin_level=bench_origin,
         bench_final_lift=(None if bench_origin is None or bench_last is None else bench_last - bench_origin),
-        sent_usd=result.spend.sent_usd,
-        tokens=result.spend.total_tokens_used,
         # One scale for every level (`LevelSeries.stamp`): its first fitted reading names it.
         calibration_model=next(
             (
                 read.calibration_model
                 for read in (series.levels.values() if series is not None else ())
-                if read is not None and read.calibration_model is not None
+                if isinstance(read, AbilityReading) and read.calibration_model is not None
             ),
             None,
         ),
         nodes_called=sorted(result.spend.by_node),
     )
+
+
+def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
+    """The inner run's bill, one step per node that sent: its counts as its bucket holds them; its cost where every
+    call reported one; none where any was priced at our rate or at no price, and each no-price call that counted no
+    token an attempt that left unreported."""
+    steps: dict[str, StepUsage] = {}
+    for node, bucket in result.spend.by_node.items():
+        unpriced = bucket.unpriced_parts or 0
+        if not (bucket.sent or unpriced):
+            continue
+        tokens = TokenAccount(
+            input=bucket.input_tokens,
+            output=bucket.output_tokens,
+            reasoning=bucket.reasoning_tokens or None,
+            cache_read=bucket.cache_read_tokens or None,
+            cache_write=bucket.cache_write_tokens or None,
+        )
+        reported = not bucket.bill_floor and bucket.rate_priced_usd == 0
+        steps[node] = StepUsage(
+            tokens=tokens,
+            cost_usd=bucket.used_usd if reported else None,
+            unreported_attempts=unpriced if unpriced and not bucket.unpriced_tokens else 0,
+        )
+    return steps
 
 
 def _held_forward(levels: Sequence[float], result: CycleResult) -> list[float]:
@@ -283,7 +317,7 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
             spent={},
         )
     curve = result.final.curve
-    state = result.bench.status.state if curve is None else curve.state
+    state = result.bench.state if curve is None else curve.state
     if curve is None or curve.area is None:
         raise CellUnscoreableError(f"its held-out area reads {state}: {READING_STATE_INFO[state].sentence}", spent={})
     held = curve.area.estimate

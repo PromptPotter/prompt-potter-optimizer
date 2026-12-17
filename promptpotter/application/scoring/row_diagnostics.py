@@ -37,7 +37,7 @@ type Diagnostics = dict[str, float | bool | int | str | None]
 def extract_sample_diagnostics(facts: MeasuredCell, pipeline_schema: PipelineSchema) -> Diagnostics:
     pd, gt = facts.pipeline, facts.ground_truth
     diag: Diagnostics = {}
-    if pd == PipelineData():
+    if pd.carried_nothing:
         return diag
     role_counts = Counter(s.role for s in pipeline_schema.running_nodes)
     for step in pipeline_schema.running_nodes:

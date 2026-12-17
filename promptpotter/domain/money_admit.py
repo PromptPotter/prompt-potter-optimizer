@@ -27,7 +27,6 @@ from promptpotter.domain.spend import (
     KeySource,
     TokenUsageKind,
     UserSpend,
-    bill_is_floor,
     draws_coupon,
 )
 from promptpotter.shared.errors import (
@@ -79,6 +78,11 @@ class Coupon(NamedTuple):
     @property
     def exhausted(self) -> bool:
         return self.left.run_out
+
+    @property
+    def drew_unpriced_tokens(self) -> bool:
+        """The grace's mark (the operator's rule): tokens no rate prices were drawn, never a count of parts at no price."""
+        return self.spent.unpriced_tokens > 0
 
 
 class ProviderSend(NamedTuple):
@@ -208,7 +212,7 @@ class AccountWallet(NamedTuple):
         terms = [f"{budget_text(self.coupon.drawn, on=face)} drawn of {budget_text(face)}"]
         if self.held != NOTHING_METERED:
             terms.append(f"{budget_text(self.held, on=face)} held by your running campaigns")
-        if bill_is_floor(spent.unpriced_tokens) and face.usd is not None:
+        if self.coupon.drew_unpriced_tokens and face.usd is not None:
             terms.append(
                 f"{spent.unpriced_tokens:,} tokens no rate prices, so at most {usd_text(self.grace_usd)} more is lent"
             )
@@ -274,7 +278,7 @@ def wallet_on(
     usd = None if left.usd is None else max(0.0, left.usd)
     tokens = None if left.tokens is None else max(0, left.tokens)
     # A ceiling on the remainder, so an already-exhausted account gets nothing.
-    if usd is not None and bill_is_floor(coupon.spent.unpriced_tokens):
+    if usd is not None and coupon.drew_unpriced_tokens:
         usd = min(usd, grace_usd)
     room = Amount(usd, tokens).plus(history.drawn)
     headroom = Budget(usd=room.usd, tokens=room.tokens)
