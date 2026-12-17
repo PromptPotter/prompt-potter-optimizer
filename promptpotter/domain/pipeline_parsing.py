@@ -386,7 +386,20 @@ def _parsed(
 
         descriptions = dict(opt.param_descriptions or {})
         allowed = dict(opt.param_allowed_values or {})
-        types = _infer_param_types(dict(opt.param_types or {}), named, call)
+        schemas = dict(opt.param_schemas or {})
+        stated = dict(opt.param_types or {})
+        # Refused at load: a stated schema's `type` IS the key's type, so it holds one and agrees with `param_types`.
+        if clash := sorted(
+            k for k, s in schemas.items() if s.get("type") is None or stated.get(k, s["type"]) != s["type"]
+        ):
+            _refuse(
+                f"node {name!r}: the `optimizer.param_schemas` of {clash} state no `type`, or one its "
+                "`optimizer.param_types` contradicts.",
+                node=name,
+                mistyped=clash,
+                author=author,
+            )
+        types = _infer_param_types({k: s["type"] for k, s in schemas.items()} | stated, named, call)
         step_kwargs: dict[str, Any] = {
             "name": name,
             "kind": kind,
@@ -515,6 +528,7 @@ def _parsed(
                     "description": descriptions.get(key),
                     "allowed": allowed.get(key),
                     "open": key in pk,
+                    "value_schema": schemas.get(key),
                 }
                 for key in dict.fromkeys([*allowed, *types, *descriptions, *sorted(pk)])
             },

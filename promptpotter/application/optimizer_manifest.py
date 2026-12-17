@@ -545,7 +545,7 @@ class ManifestSelection:
     def steered_axes(self) -> dict[str, set[str]]:
         return _steered_axes(self.node_members, self.llm_nodes)
 
-    def outer_levers(self, node: str) -> dict[str, str]:
+    def outer_levers(self, node: str) -> dict[str, dict[str, Any]]:
         member = self.node_members.get(node)
         return dict(member.outer_levers) if isinstance(member, LlmNode) else {}
 

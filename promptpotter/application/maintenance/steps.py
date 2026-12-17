@@ -3383,6 +3383,50 @@ def _outer_rows_carry_their_inner_bill(tree: StepTree) -> None:
             tree.write_lines(ledger, lines)
 
 
+# ---- 2a9d18bc → r10e: a param states its value schema; a lever's breach is its member's refusal ---------------------
+
+# The reasons potter's own L4 layout judge filed, by the bench's reason its member's refusal files the same breach as.
+_LEVER_BREACHES = {
+    "layout_node_not_l4_editable": "unknown_param",
+    "l1_layout_unparseable": "type_mismatch",
+    "l1_layout_missing_mandatory": "type_mismatch",
+    "l1_layout_unknown_placeholder": "type_mismatch",
+}
+# Notes that judge filed as failures on a layout the member renders: no reason of the tip's is true of such an arm.
+_LEVER_NOTES = frozenset({"l1_layout_voids_prefix", "l1_layout_unchanged_from_prior"})
+
+
+def _breached_levers_are_member_refusals(tree: StepTree) -> None:
+    """Each failure filed under one of potter's four L4 layout reasons, as a value and as an `l1_rejected` count's key,
+    reads the bench's; a line holding either soft note refuses. A second walk finds no old reason."""
+
+    def breached(ledger: Path, line: dict[str, Any]) -> bool:
+        moved = False
+        for held in _dicts(line):
+            if isinstance(rejected := held.get("l1_rejected"), dict):
+                if noted := rejected.keys() & _LEVER_NOTES:
+                    raise StepRefusedError(ledger, f"an L1 readout counts {sorted(noted)}, which no reason now files")
+                if old := rejected.keys() & _LEVER_BREACHES.keys():
+                    for reason in sorted(old):
+                        new = _LEVER_BREACHES[reason]
+                        rejected[new] = rejected.get(new, 0) + rejected.pop(reason)
+                    tree.did["l1_rejected count(s) re-keyed under the bench's reason"] += len(old)
+                    moved = True
+            if "axis" not in held or not isinstance(reason := held.get("reason"), str):
+                continue
+            if reason in _LEVER_NOTES:
+                raise StepRefusedError(
+                    ledger, f"a failure filed {reason!r} on {held['axis']!r}, which no reason now files"
+                )
+            if reason in _LEVER_BREACHES:
+                held["reason"] = _LEVER_BREACHES[reason]
+                tree.did["lever breach(es) filed under the bench's reason"] += 1
+                moved = True
+        return moved
+
+    _mend_lines(tree, _LEDGER, breached)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -3586,5 +3630,11 @@ STEPS: tuple[Step, ...] = (
         "2a9d18bc048cc5b8",
         "r16e2 link 3: an outer row carries its inner run's bill",
         _outer_rows_carry_their_inner_bill,
+    ),
+    Step(
+        "2a9d18bc048cc5b8",
+        "9943b7c03b521b20",
+        "r10e: a param states its value schema; a lever's breach is its member's refusal",
+        _breached_levers_are_member_refusals,
     ),
 )

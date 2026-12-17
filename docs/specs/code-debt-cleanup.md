@@ -39,10 +39,10 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16) | none yet · 13 rows | B unv. | R15; next r16c, r16g, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 4 rows (cold archive; r19c's two; r16e2's folded key) | L (moved r18c, r18d) | next r18e |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 5 rows (cold archive; r19c's two; r16e2's folded key; r10e's home the CLI refuses) | L (moved r18c, r18d) | next r18e |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
-| C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | one row open: an inner seat's selection refusal |
-| C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10c, 12-16) | `Proposer` subclasses 7/4 · 4 rows | L, T, P, B | next r10e (+ h10d), r10f |
+| C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | two rows open: an inner seat's selection refusal (r21b), a steer's model range (r21c) |
+| C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10e, 12-17) | `Proposer` subclasses 7/4 · 4 rows | L, T, P, B | next r10f |
 | C 4 | R19 | an identity names what was measured | DONE (r19c, 12-16) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
@@ -404,7 +404,7 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
 Lane B, last · **PARTLY** (r18d) · next: r18e · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 4 rows stand · keys: L moved once (r18d's
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 5 rows stand · keys: L moved once (r18d's
 empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Unrun until the operator's first deploy of the
 release layout: `update.sh`'s `flock -w` riding out a probe's shared lock, `land-data` under the held lock on Linux,
 and the release's SELinux `bin_t` label under `Enforcing`.
@@ -426,6 +426,11 @@ and the release's SELinux `bin_t` label under `Enforcing`.
   `Money.banked` rollups, so r16e2 link 2's rollup fields moved the `charges` key though no stored line changed.
   Root: a folded kind hashes the shape it stores, never the shape it folds to. Chain r18e (`build_specs.py`,
   `data_root.py`). **Re-test:** a field added to `SpendRollup` alone leaves the `charges` digest as it was.
+- **`land-data` refuses a committed step home the test lands** (r10e, 12-17): the CLI refuses home `88d7a519` as "a
+  survivor does not load" at r10e's base and tip alike, while `tests/edges/test_step_homes.py` walks it by its own
+  route and passes. Root: one route lands a home, the plan `land-data` runs, so a home the CLI refuses is red in the
+  test. Chain r18e (`maintenance/landing.py`, the test). **Re-test:** `land-data` on a copy of every committed step
+  home lands.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
@@ -459,6 +464,13 @@ Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node docu
   `spawn.py::_open_seat`'s catch tells them the arm's by `code`, banking a `CellUnscoreableError`. Root: the arm's
   layer carries its author into the selection, so the catch reads the type. **Re-test:**
   `git grep -c 'code != "optimizer_overlay"' -- promptpotter` is 0.
+- **L2's `temperature` steer is bounded by nothing its model declares** (h21b's report, 12-17):
+  `potter/dispatch/schemas.py::L1Overrides.temperature` checks `ge=0` alone, `bounded_steer` caps `n_variants` alone
+  and `NodeCall.temperature` states no range, so `steered_selection` admits `1e300` and a provider's refusal is the
+  only check. Root: a steer onto a call key is judged against the range the steered node's model declares (the
+  catalogue's fact for that model and key), where the selection already judges it; a model declaring none leaves
+  the bound unknown, never a guessed cap. Chain r21c, WAITS-ON r21b landed. **Re-test:** `steered_selection` with
+  `temperature: 1e300` on a model whose catalogue row states a range is refused, named.
 
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 
@@ -467,28 +479,18 @@ under its row's name, a race is three entries of one `Race`; r10b, 12-16: a node
 member row states no `type`, a connector states its recipe's keys; r10d, 12-16: a layout is its member class's
 `layout_spec`, so a renamed row renders and is steered by its own layout, judged by h10c's `potter/renamed-rows`;
 r10c, 12-16: a reply's kind is filed with its line and its member registers the shape, with what each call was
-offered) · next: r10e (judged by h10d), r10f · probe:
+offered; r10e, 12-17: a lever states its wire schema where its member declares it, the outer is offered it off the
+target node, and every proposal is judged by the seat's own selection before a cell, judged by h10d's
+`potter/l4-renamed-rows`) · next: r10f · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
 
-- **An outer's layout edit of an inner row is shaped and judged by that row's name** (r10d, 12-16; the open half of
-  "a renamed potter row dies at render", whose render half r10d closed): potter's `dispatch/l1_wire_schema.py::_lever`
-  and `optimizers/potter/validators.py::l1_inner_layout_applies` find an inner node's layout by reading its row name
-  as a library name (`optimizer_contract.py::llm_nodes`), since the L4 dataset's schema carries a lever's name and
-  JSON type alone (`domain/l4/cells.py::CellOptimizer`); an inner row named apart from its member is offered no
-  `layout` and its proposal goes unjudged, silently. Root: the cell optimizer states each lever's wire schema as its
-  member declares it, and the outer reads it off the target node. Chain r10e (`optimizer_contract.py::LlmNode`,
-  `optimizer_manifest.py::ManifestSelection`, `inner/tasks.py::cell_optimizer`, `domain/l4/cells.py`,
-  `domain/pipeline_schema.py::ParamFacts`, potter's `l1_wire_schema.py` and `validators.py`), judged by h10d (a
-  nested leg whose inner panel holds a renamed potter); `l1_wire_schema.py::_lever` is a second private `_lever`
-  beside `inner/tasks.py::_lever`, two concepts under one word, which r10e renames or deletes. **Re-test:** that
-  leg's outer request offers `layout` on the renamed inner row.
 - **An arm does not file the reply variant it was built from** (r10c, 12-16): an arm's position is `held + idx`
   (`optimizer_contract.py::Proposals.arms`), a proposal held twice is one arm (`runner/round.py::_one_arm_each`), and
   no line joins a proposer's variant to its arm, so "which variant made this arm" is a state the run enters and
   cannot report. Root: a proposal carries, and its arm files, the call and the index of the reply item it was built
-  from. Chain r10f, WAITS-ON r10e landed (`domain/arms.py::Proposal`, `optimizer_contract.py::Proposals.arms`,
+  from. Chain r10f (`domain/arms.py::Proposal`, `optimizer_contract.py::Proposals.arms`,
   potter's `l1.py::l1_generate`, `domain/dashboard_rows.py::ServedArm`, `L1Variants.tsx`; L, one step).
   **Re-test:** an `arm` line of a potter round holds its source call and index, and `L1Variants.tsx` shows a
   variant's arm by it.
@@ -501,6 +503,11 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
   reply before its reader accepts it, so only deleting `<reuse>/<key>.json` or changing the request clears it.
   Root: the cache banks a reply once its kind has read it. Chain r10f (adds `reuse_cache.py`). **Re-test:** a reply
   its kind refuses leaves no `<reuse>/<key>.json`.
+- **A rename naming one wire name for two fields repeats its refusal once per field** (r10e, 12-17):
+  `optimizers/potter/members.py::L1Generate.lever_refusals` words a refusal per breach, so one lever naming `why` for two fields files
+  two refusals of one fault. Root: a refusal is worded once per lever it convicts. Chain r10f (potter's `members.py`
+  is in its set). **Re-test:** an `output_schema_field_names` edit naming one wire name for two fields files one
+  refusal.
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 

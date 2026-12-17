@@ -21273,12 +21273,6 @@
           "edit_anchor_not_one_span",
           "optimizer_prompt_parse_failure",
           "l1_provider_empty_response",
-          "layout_node_not_l4_editable",
-          "l1_layout_unparseable",
-          "l1_layout_missing_mandatory",
-          "l1_layout_unknown_placeholder",
-          "l1_layout_voids_prefix",
-          "l1_layout_unchanged_from_prior",
           "no_op_variant",
           "duplicate_variant",
           "repeat_variant"

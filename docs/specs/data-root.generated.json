@@ -3521,6 +3521,22 @@
                 "default": null,
                 "title": "Param Keys"
               },
+              "param_schemas": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Schemas"
+              },
               "param_types": {
                 "anyOf": [
                   {
@@ -5504,6 +5520,22 @@
                 ],
                 "default": null,
                 "title": "Param Keys"
+              },
+              "param_schemas": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Schemas"
               },
               "param_types": {
                 "anyOf": [
@@ -9252,12 +9284,6 @@
               "edit_anchor_not_one_span",
               "optimizer_prompt_parse_failure",
               "l1_provider_empty_response",
-              "layout_node_not_l4_editable",
-              "l1_layout_unparseable",
-              "l1_layout_missing_mandatory",
-              "l1_layout_unknown_placeholder",
-              "l1_layout_voids_prefix",
-              "l1_layout_unchanged_from_prior",
               "no_op_variant",
               "duplicate_variant",
               "repeat_variant"

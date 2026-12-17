@@ -269,6 +269,10 @@ class Connector:
     prompt_body_max_lines: int | None = None
     """The most lines a prompt body it ships as a file may hold; ``None``: it bounds no body."""
 
+    overlay_refusals: Callable[[Stores, Any, dict[str, dict[str, Any]]], Mapping[tuple[str, str], str]] | None = None
+    """What its backend would refuse of an overlay's config keys off the panel's experiment, by ``(node, key)`` in
+    its words, answered free before a cell; ``None``: it refuses nothing before a cell."""
+
     required_observation_keys: tuple[str, ...] = ()
     """Keys the backend ALWAYS emits: run init raises unless the schema maps each."""
 

@@ -433,6 +433,36 @@ def _cell_transcript(workload: InProcessWorkload, buyer: CycleHop | None, pipeli
     return inner_transcript(ran, inner, floored=bool(scored.floored))
 
 
+def _overlay_refusals(
+    stores: Stores, experiment: ResolvedInnerPanel | None, config: Overrides
+) -> dict[tuple[str, str], str]:
+    """What each manifest's selection refuses of *config* as one of its seats lays it (`InnerCells.own`), sending
+    nothing: each key alone, then the whole, whose refusal no single key explained is every laid key's."""
+    cells = _inner_cells(stores, experiment)
+    seats = {cells.held(seat).optimizer.name: seat for seat in reversed(cells.cells)}
+    refused: dict[tuple[str, str], str] = {}
+
+    def refusal(seat: Seat, edit: Overrides) -> str | None:
+        try:
+            select_optimizer(cells.held(seat).campaign.overlaid(arm_layer(edit)).optimization, stores.root)
+        except PayloadInvalidError as breach:
+            if breach.code != "optimizer_overlay":
+                raise
+            return str(breach)
+        return None
+
+    for seat in seats.values():
+        for node, keys in config.items():
+            for key, value in keys.items():
+                if (own := cells.own(seat, {node: {key: value}})) and (why := refusal(seat, own)) is not None:
+                    refused[node, key] = why
+        whole = cells.own(seat, config)
+        laid = [(n, k) for n, keys in whole.items() for k in keys]
+        if laid and not refused.keys() & set(laid) and (why := refusal(seat, whole)) is not None:
+            refused |= dict.fromkeys(laid, why)
+    return refused
+
+
 CONNECTOR = Connector(
     name="promptpotter",
     execution="in_process",
@@ -460,5 +490,6 @@ CONNECTOR = Connector(
     # The outer's graph IS the inner optimizer's, so it is served here, never copied into a file.
     pipeline_declaration=lambda stores, experiment: _inner_cells(stores, experiment).pipeline(),
     identity_config=_identity_config,
+    overlay_refusals=_overlay_refusals,
     self_optimization=True,
 )
