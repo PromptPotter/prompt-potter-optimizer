@@ -58,19 +58,22 @@ def injection_table() -> Mapping[str, _Injection]:
 
 
 class LayoutNode(LlmNode):
-    name: ClassVar[str]
+    """Its layout is its library name's (`NODE_LAYOUTS`, its class's `name`), whichever row runs it."""
+
+    name: str
+
     knobs: ClassVar[type[StrictModel]] = PanelShareKnobs
     outer_levers: ClassVar[Mapping[str, str]] = {"layout": "object"}
 
     def resolved_levers(self, declared: Mapping[str, Any]) -> dict[str, Any]:
-        return layout_levers(self.name, declared)
+        return layout_levers(type(self).name, declared)
 
     def lever_refusals(self, declared: Mapping[str, Any]) -> list[str]:
-        _, breaches = resolve_layout_override(self.name, declared.get("layout"))
+        _, breaches = resolve_layout_override(type(self).name, declared.get("layout"))
         return [f"its layout edit breaks {sorted(o.validator_id for o in breaches)}"] if breaches else []
 
     def unknown_slots(self, template: OptimizerPromptTemplate) -> set[str]:
-        return template.unknown_slots(injection_table().keys() | NODE_LAYOUTS[self.name].caller_extras)
+        return template.unknown_slots(injection_table().keys() | NODE_LAYOUTS[type(self).name].caller_extras)
 
 
 def citable_fields(layout: L1Layout, *, exploration_budget: str | None, rendered: Mapping[str, str]) -> tuple[str, ...]:
