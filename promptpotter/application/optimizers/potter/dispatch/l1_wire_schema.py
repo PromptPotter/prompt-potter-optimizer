@@ -3,6 +3,7 @@
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any, NamedTuple, cast
 
+from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     BLOCK_ID_INSTRUCTION,
     LAYOUT_SCHEMA_INSTRUCTION,
@@ -12,7 +13,8 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     SCHEMA_RENAME_INSTRUCTION,
     RecombinationOffer,
 )
-from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, layout_json_schema
+from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode
+from promptpotter.application.optimizers.potter.dispatch.layout import layout_json_schema
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1GenerateOutput,
     L1Variant,
@@ -71,10 +73,11 @@ _LEVERS = ("layout", SCHEMA_RENAME_PARAM)
 def _lever(node: PipelineNode, param: str, *, schema_field_rename: bool) -> dict[str, Any] | None:
     """A lever's wire property, keyed by a CLOSED set so the optimizer edits and never invents; ``None``
     off a node with a layout, for the rename until unlocked, and for a key that is no lever."""
-    if param not in _LEVERS or node.name not in NODE_LAYOUTS or not (param == "layout" or schema_field_rename):
+    member = llm_nodes().get(node.name)
+    if param not in _LEVERS or not isinstance(member, LayoutNode) or not (param == "layout" or schema_field_rename):
         return None
     if param == "layout":
-        return layout_json_schema(NODE_LAYOUTS[node.name], description=LAYOUT_SCHEMA_INSTRUCTION)
+        return layout_json_schema(member.layout_spec, description=LAYOUT_SCHEMA_INSTRUCTION)
     return {
         "type": "object",
         "description": SCHEMA_RENAME_INSTRUCTION,

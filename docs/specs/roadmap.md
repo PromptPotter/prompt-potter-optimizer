@@ -81,7 +81,7 @@ blocked root is asked before any free chain is picked):
   `UnreadPair.ranked_by`, and the like), plus `DashboardFacts.defaults_drift`, a masthead reader after R21. **Rides
   with:** webd. **Re-test:** `p_served` is 0.
 - **R27 — `l1_critique` sees neither `task_context` nor `rendered_prompt`** (trec C0 diagnosis, 12-10): its floor and
-  extras (`dispatch/layout.py::NODE_LAYOUTS["l1_critique"]`) carry neither. It clusters failures without the task's
+  extras (`dispatch/layout.py::L1_CRITIQUE_LAYOUT`) carry neither. It clusters failures without the task's
   framing or the prompt that produced them, while `l1_generate`, which acts on its clusters, holds both. Root:
   decide what the critique judges against and place it on its floor. **Re-test:** a rendered `l1_critique` call's
   `template_fields` name both, or the layout's comment says why not. With it: the list caps and the fencing

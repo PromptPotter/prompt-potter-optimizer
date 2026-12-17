@@ -84,6 +84,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A box's health sees a failed warm start**: the probe reads the box log, so the admin bot reports the fault instead of "no warm fault on file".
 - **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.
 - **A candidate's fitness, composite and verify difference read in their own unit** on every pane and in the terminal: a rate's fitness reads `62%`, not `0.62`, and a verify difference `+5.0 pts`, not `+0.05`.
+- **An optimizer whose rows you renamed in your own manifest now runs**: each row shows and steers the layout laid on it.
 - **A panel mixing two optimizers is no longer refused** because one manifest spells out a default the other leaves unsaid.
 - **On a phone, the Ability table's caveats and rulers fold under their row instead of being cut.**
 - **Storage counts self-optimization runs.** The storage page left out the inner runs a self-optimization campaign holds, so a campaign could show far less than deleting it frees. A campaign's size and the account total now include them.

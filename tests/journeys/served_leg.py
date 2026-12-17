@@ -5,6 +5,7 @@ wrong. An invariant never compares two folds, since a fold's own fault reads ali
 import asyncio
 import json
 import os
+import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import dataclass
@@ -39,10 +40,13 @@ from offline_run import (
     PRESSED,
     PRESSED_RESUMED,
     REBASED,
+    RENAMED_ROWS,
     REPLICATED_UNREAD,
     REPLICATES,
     RESUMED,
     RESUMED_EDITED,
+    ROW_RENAMES,
+    ROWS_LAID_LAYOUT,
     SERVED,
     SKIPPED,
     STEPPED,
@@ -76,7 +80,7 @@ from promptpotter.domain.hierarchy import (
 )
 from promptpotter.domain.money_text import bill_text
 from promptpotter.domain.pass_kinds import PASSES
-from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
+from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason, stop_reason_outcome
 from promptpotter.domain.spend import SPEND_KIND_LABELS
 from promptpotter.domain.spend_rollup import BilledSpend
 from promptpotter.infrastructure.store.layout import CycleLayout, inner_cycle_ledgers
@@ -1293,6 +1297,50 @@ def a_bill_is_what_its_world_answered(leg: ServedLeg) -> Iterator[str]:
             )
 
 
+_ROUND_LINE = re.compile(r"ROUND \d+ of \d+")
+
+
+def a_renamed_row_runs_its_member(leg: ServedLeg) -> Iterator[str]:
+    """A row named apart from its member runs that member, reading its own levers: potter's rows renamed
+    (`offline_run.py::lay_renamed_rows`) end with no exit code and no owed stop, every member's record past the origin
+    names its row, L2 fires, and the layout laid on `gen` is the one read everywhere: `steer`'s CURRENT L1 LAYOUT
+    panel lists it, and each `gen` call renders it (`budget_state`'s ROUND line ahead of CURRENT PROMPTS)."""
+    if leg.stores.root.projects_root.parent.parent.name != RENAMED_ROWS:
+        return
+    laid = ROWS_LAID_LAYOUT["problem_description"]
+    for cycle in leg.cycles:
+        where = cycle.entry.address
+        phases = [line["state"] for line in cycle.own if line["record_type"] == "run_phase"]
+        ended = next((s for s in reversed(phases) if s.get("stop_reason") is not None), None)
+        owed = [s for s in phases if s.get("stop_reason") == StopReason.ADAPTER_OWED]
+        if ended is None or stop_reason_outcome(StopReason(ended["stop_reason"])).exit_code or owed:
+            last = (owed or [ended or {}])[-1]
+            yield f"{where} ended {last.get('stop_reason')}: {last.get('detail')}"
+            continue
+        past = [line for line in cycle.own if line.get("node") and (line.get("round") or 0) > 0]
+        if library := sorted({line["node"] for line in past if line["node"] in ROW_RENAMES}):
+            yield f"{where} filed records past its origin under library names {library}"
+        if not any(line["node"] == "steer" for line in past):
+            yield f"{where} filed no record of `steer`: L2 never fired"
+        for line in past:
+            if line["record_type"] != "llm_call" or line["node"] not in ("gen", "steer"):
+                continue
+            shown, at = (
+                line["payload"]["template_fields"]["problem_description"],
+                f"{where} {line['node']} r{line['round']}",
+            )
+            if line["node"] == "gen":
+                ahead = _ROUND_LINE.search(shown)
+                if ahead is None or not 0 <= ahead.start() < shown.find("CURRENT PROMPTS"):
+                    yield f"{at} renders its budget panel off the layout laid on it"
+                continue
+            panel = shown.partition("CURRENT L1 LAYOUT")[2]
+            region = next((ln for ln in panel.splitlines() if ln.strip().startswith('"problem_description":')), None)
+            listed = json.loads(region.partition(":")[2]) if region else None
+            if not listed or listed != [p for p in laid if p in listed]:
+                yield f"{at} shows L1's layout as {listed}, not the one laid on `gen`"
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1347,4 +1395,5 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_send_never_bills_past_its_hold, (*_BILLED, (FULL, CAPPED_UNMEASURED), (FULL, WEB_PRICED), *_L4)),
     # Its legs only say who must be stored: its "no bill" on every banked out keeps the guard on every leg.
     Invariant(a_bill_is_what_its_world_answered, (*_BILLED, (FULL, L4_FORKED_RESUMED))),
+    Invariant(a_renamed_row_runs_its_member, ((FULL, RENAMED_ROWS),)),
 )

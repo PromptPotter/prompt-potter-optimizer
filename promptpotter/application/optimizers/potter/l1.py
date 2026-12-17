@@ -31,6 +31,7 @@ from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
     build_l1_response_schema,
     effective_l1_field_names,
 )
+from promptpotter.application.optimizers.potter.dispatch.layout import NodeLayoutSpec
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     CLUSTER_ROWS_MIN,
     L1Edit,
@@ -94,7 +95,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     pipeline_schema = view.pipeline_schema
     filled = DispatchHub.fill(calls.prompt(), view)
     budget = view.exploration_budget
-    citable = citable_fields(view.layout("l1_generate"), exploration_budget=budget, rendered=filled.rendered)
+    citable = citable_fields(view.layout, exploration_budget=budget, rendered=filled.rendered)
     schema_field_rename = knobs.schema_field_rename
     field_names = effective_l1_field_names(calls.levers())
     # Under `closed` the wire takes an active entry's id where a pooled field's text would go.
@@ -239,9 +240,9 @@ def _recombined(
     return out
 
 
-async def distil_critique(ctx: NodeContext, generate_row: str) -> Critique:
+async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: NodeLayoutSpec) -> Critique:
     """Of the round *ctx* stands on, whether the round adapts or a later walk re-runs it; the readout a dict so persistence does not drag Pydantic into the domain serialization path."""
-    view = PotterView(ctx, ctx.slice(Ladder), generate_row)
+    view = PotterView(ctx, ctx.slice(Ladder), generate_row, layout_spec)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
     # A cluster an edit could fix whole and still not separate from its parent is noise to target.
@@ -303,8 +304,8 @@ def l1_readout(ctx: NodeContext, generation: L1Generation) -> L1Readout:
     )
 
 
-async def propose_l1_population(ctx: NodeContext) -> Proposals:
-    view = PotterView(ctx, ctx.slice(Ladder), ctx.node)
+async def propose_l1_population(ctx: NodeContext, layout_spec: NodeLayoutSpec) -> Proposals:
+    view = PotterView(ctx, ctx.slice(Ladder), ctx.node, layout_spec)
     lineage, target = view.lineage, view.target
     generation = await l1_generate(view)
     checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
@@ -317,9 +318,11 @@ async def propose_l1_population(ctx: NodeContext) -> Proposals:
 RoundOneVerdict = Literal["healthy", "degraded", "broken", "unknown"]
 
 
-def review_reading(rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str]) -> ReviewReading:
+def review_reading(
+    rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str], l1_row: str, l2_row: str | None
+) -> ReviewReading:
     """``None`` on a rate is NOT MEASURED, never 0.0 or 1.0: a rate over zero checks is no clean bill."""
-    l1_checks, l2_checks = _behavior_per_round(rounds, audits, context_object)
+    l1_checks, l2_checks = _behavior_per_round(rounds, audits, context_object, l1_row, l2_row)
     yields = [y for r in rounds if (y := r.closed_state.output(L1Readout).l1_yield) is not None]
     top_lifts = _top_lifts(rounds)
     stagnation = max((rounds_without_advance(rounds[: i + 1]) for i in range(len(rounds))), default=0)
@@ -359,7 +362,7 @@ def critique_facts(round_result: Round) -> list[OptimizerFact]:
 
 
 def _behavior_per_round(
-    rounds: list[Round], audits: list[RoundAudit | None], context_object: list[str]
+    rounds: list[Round], audits: list[RoundAudit | None], context_object: list[str], l1_row: str, l2_row: str | None
 ) -> tuple[list[list[CheckResult]], list[list[CheckResult]]]:
     l1_out: list[list[CheckResult]] = []
     l2_out: list[list[CheckResult]] = []
@@ -374,6 +377,8 @@ def _behavior_per_round(
             l2_out.append([])
             continue
         ctx = ValidatorContext(
+            l1_row=l1_row,
+            l2_row=l2_row,
             clusters=clusters,
             prior_rounds=list(prior_audits),
             context_object=context_object,

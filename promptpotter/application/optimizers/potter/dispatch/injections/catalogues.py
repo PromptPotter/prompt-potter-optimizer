@@ -16,7 +16,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
-from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
+from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.pipeline_schema import (
@@ -204,7 +204,7 @@ def _r_l2_recombination_pool(b: PotterView) -> list[Item]:
 @signal("l1_signal_catalogue", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_l1_signal_catalogue(b: PotterView) -> list[Item]:
     """ONLY what the wire schema cannot say: a constraint ACROSS the regions, binding the MERGED layout."""
-    mandatory = sorted(NODE_LAYOUTS["l1_generate"].mandatory - b.silent_l1_panels)
+    mandatory = sorted(L1_GENERATE_LAYOUT.mandatory - b.silent_l1_panels)
     return trusted(
         "L1 LAYOUT — the response schema's `l1_layout` carries the legal regions and the signal "
         "enum; pick from there and invent nothing.\n"
