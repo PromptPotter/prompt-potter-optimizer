@@ -81,7 +81,7 @@ class PaidCall:
 # Where a launch stands, read off its job's lines (`Job.state`): ADMITTED holds its money on no
 # named cycle yet, HELD names the cycle it holds. It moves only by a `LAUNCH_MOVES` row.
 LaunchState = enum.StrEnum("LaunchState", ["ASKED", "ADMITTED", "HELD", "RUNNING", "ENDED"])
-# CLAIM: the queue's head takes its slot, still asked; LAND: onto the cycle its mint named, or a
+# CLAIM: a queued launch's own process takes it and its slot, still asked; LAND: onto the cycle its mint named, or a
 # running launch onto the fork it rebased on.
 LaunchMove = enum.StrEnum("LaunchMove", ["CLAIM", "ADMIT", "LAND", "START", "END"])
 

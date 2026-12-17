@@ -2473,34 +2473,45 @@ def _raw_rows(tree: StepTree, log: Path) -> Iterator[tuple[int, str, Any]]:
             raise StepRefusedError(log, f"line {at} is not JSON: {exc}") from exc
 
 
-def _names_listing(value: object) -> bool:
+def _names_kind(value: object, kind: str) -> bool:
     if isinstance(value, dict):
-        return any(_names_listing(v) for v in value.values())
+        return any(_names_kind(v, kind) for v in value.values())
     if isinstance(value, list):
-        return any(_names_listing(v) for v in value)
-    return bool(value == _LISTING)
+        return any(_names_kind(v, kind) for v in value)
+    return bool(value == kind)
+
+
+def _commands_of_kind_dropped(tree: StepTree, kind: str) -> None:
+    """No command line of a kind no longer filed would load (`CommandRecord.kind` refuses an unknown kind): each of
+    its asks goes with its acks, every other line standing byte for byte, and a log holding none is not rewritten.
+    A kept line naming the kind anywhere else (a remedy's kind, a kept answer) refuses, as does a box line naming
+    it: the box log's digest moves with the enum, and no such line is known to exist."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows = list(_raw_rows(tree, log))
+        asked = {row["command_id"] for _, _, row in rows if isinstance(row, dict) and row.get("kind") == kind}
+        kept = [one for one in rows if not (isinstance(one[2], dict) and one[2].get("command_id") in asked)]
+        for at, _, row in kept:
+            if _names_kind(row, kind):
+                raise StepRefusedError(log, f"line {at} names {kind} outside its ask and acks")
+        if asked:
+            tree.write(log, "\n".join(line for _, line, _ in kept).encode("utf-8"))
+            tree.did[f"{kind} command(s) no longer filed"] += len(asked)
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        for at, _, row in _raw_rows(tree, box):
+            if _names_kind(row, kind):
+                raise StepRefusedError(box, f"line {at} names {kind}, a kind no longer filed")
 
 
 def _listings_are_reads(tree: StepTree) -> None:
-    """The token listing is a read now, so no command line of its kind would load (`CommandRecord.kind` refuses an
-    unknown kind): each listing's ask goes with its acks. A listing acted on nothing, so nothing done is lost, and
-    the account trail loses its line. Every other line stands byte for byte, and a log holding no listing is not
-    rewritten. A kept line naming the kind anywhere else (a remedy's kind, a kept answer) refuses, as does a box
-    line naming it: the box log's digest moves with the enum, and no such line is known to exist."""
-    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
-        rows = list(_raw_rows(tree, log))
-        asked = {row["command_id"] for _, _, row in rows if isinstance(row, dict) and row.get("kind") == _LISTING}
-        kept = [one for one in rows if not (isinstance(one[2], dict) and one[2].get("command_id") in asked)]
-        for at, _, row in kept:
-            if _names_listing(row):
-                raise StepRefusedError(log, f"line {at} names {_LISTING} outside a listing's ask and acks")
-        if asked:
-            tree.write(log, "\n".join(line for _, line, _ in kept).encode("utf-8"))
-            tree.did["listing(s) no longer filed"] += len(asked)
-    for box in tree.files(f"{_JOBS}/box.jsonl"):
-        for at, _, row in _raw_rows(tree, box):
-            if _names_listing(row):
-                raise StepRefusedError(box, f"line {at} names {_LISTING}, a kind no longer filed")
+    """The token listing is a read now: a listing acted on nothing, so nothing done is lost, and the account trail
+    loses its line."""
+    _commands_of_kind_dropped(tree, _LISTING)
+
+
+def _run_limits_are_not_set(tree: StepTree) -> None:
+    """`set-concurrent-cycles` is gone: it wrote a limit nothing read for the host, and another account's is its
+    `user.json`'s, set by whoever runs the box. Each one filed goes; the limits it wrote stand."""
+    _commands_of_kind_dropped(tree, "set-concurrent-cycles")
 
 
 def _rounds_name_their_press(tree: StepTree) -> None:
@@ -4501,4 +4512,10 @@ STEPS: tuple[Step, ...] = (
     ),
     Step("cde36efe5eeed511", "e0b064f7f2b5f97f", "panel: an origin panel of 0 cells is off; no file's shape"),
     Step("e0b064f7f2b5f97f", "cdf5e7c0624262e0", "framing: a decomposition is paid under its claim; no shape moves"),
+    Step(
+        "cdf5e7c0624262e0",
+        "32e6e59479390a39",
+        "queue: a promotion offers a job to one process; no command sets a run limit",
+        _run_limits_are_not_set,
+    ),
 )

@@ -15,6 +15,8 @@ USER_FILE = "user.json"
 CONSENT_FILE = "consent.jsonl"
 
 ConsentEvent = Literal["account_created", "signed_in", "terms_accepted"]
+# What an account opens with; the host's own is the machine's ceiling, read live (`capacity.py::run_limit`).
+OPENING_RUN_LIMIT = 2
 
 
 class ConsentLine(FrozenModel):
@@ -35,7 +37,7 @@ class User(FrozenModel):
     user_id: str
     tenant_id: str
     email: str | None = None
-    max_concurrent_cycles: int = Field(default=2, ge=1)
+    max_concurrent_cycles: int = Field(default=OPENING_RUN_LIMIT, ge=1)
     max_campaigns_per_day: int = Field(default=1000, ge=1)
     demo_mode_enabled: bool = Field(
         default=True,

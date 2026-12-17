@@ -33,15 +33,25 @@ class JobAsked(FrozenModel):
 
 
 class JobQueued(FrozenModel):
-    """A queued launch's ask, filed once its command is acked: from here a freed slot promotes it, its asker free to
-    go; the command it acts again is its asked line's (`Job.command`)."""
+    """A queued launch's ask, filed once its command is acked, and again where a process offered it left it untaken:
+    from here a freed slot promotes it, its asker free to go; the command it acts again is its asked line's
+    (`Job.command`)."""
 
     event: Literal["queued"] = "queued"
     job_id: str
 
 
+class JobOffered(FrozenModel):
+    """A queued launch offered to the process its promoter starts, the promoter's while it lives and the process has
+    not answered: no promotion offers it again meanwhile."""
+
+    event: Literal["offered"] = "offered"
+    job_id: str
+    producer_id: str
+
+
 class JobClaimed(FrozenModel):
-    """The queue's head took its slot for the process its claimer starts, still asked (`LaunchMove.CLAIM`)."""
+    """A queued launch taken from the queue by its own process, its slot with it (`LaunchMove.CLAIM`)."""
 
     event: Literal["claimed"] = "claimed"
     job_id: str
@@ -102,7 +112,16 @@ class StepPassed(FrozenModel):
 
 LaunchLine = JobClaimed | JobAdmitted | JobLanded | JobStarted | JobEnded
 BoxLine = Annotated[
-    JobAsked | JobQueued | JobClaimed | JobAdopted | JobAdmitted | JobLanded | JobStarted | JobEnded | StepPassed,
+    JobAsked
+    | JobQueued
+    | JobOffered
+    | JobClaimed
+    | JobAdopted
+    | JobAdmitted
+    | JobLanded
+    | JobStarted
+    | JobEnded
+    | StepPassed,
     Field(discriminator="event"),
 ]
 BOX_LINE: TypeAdapter[BoxLine] = TypeAdapter(BoxLine)
@@ -168,6 +187,10 @@ class Box:
     jobs: Mapping[str, Job]
     # Each queued job whose ask is filed, while it waits.
     asks: frozenset[str]
+    # The producer each waiting job is offered to, while unanswered (`JobOffered`).
+    offered: Mapping[str, str]
+    # Each job a worker took, claimed from the queue or adopted: no second worker takes it.
+    taken: frozenset[str]
     faults: tuple[BoxFault, ...]
     unswept: Mapping[str, tuple[str, ...]]
 
@@ -207,6 +230,8 @@ class BoxFold:
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
         self._asks: set[str] = set()
+        self._offered: dict[str, str] = {}
+        self._taken: set[str] = set()
         self._faults: list[BoxFault] = []
         self._unswept: dict[str, tuple[str, ...]] = {}
 
@@ -220,7 +245,12 @@ class BoxFold:
             self._jobs[told.job_id] = asked_job(told)
         elif isinstance(told, JobQueued):
             self._asks.add(told.job_id)
+            self._offered.pop(told.job_id, None)
+        elif isinstance(told, JobOffered):
+            self._offered[told.job_id] = told.producer_id
         else:
+            if isinstance(told, JobClaimed | JobAdopted):
+                self._taken.add(told.job_id)
             self._take(moved(self._jobs[told.job_id], told))
 
     def _fault(self, line: dict[str, object], why: str) -> BoxFault:
@@ -234,11 +264,14 @@ class BoxFold:
         self._jobs[job.job_id] = job
         if not job.queued:
             self._asks.discard(job.job_id)
+            self._offered.pop(job.job_id, None)
 
     def value(self) -> Box:
         return Box(
             jobs=dict(self._jobs),
             asks=frozenset(self._asks),
+            offered=dict(self._offered),
+            taken=frozenset(self._taken),
             faults=tuple(self._faults),
             unswept={step: faults for step, faults in self._unswept.items() if faults},
         )

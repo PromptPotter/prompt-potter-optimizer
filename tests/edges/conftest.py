@@ -114,7 +114,7 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
         _sent_on(built_stores, CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(at))), usd)
 
     def launch(fork: CycleHop, usd: float | None) -> tuple[Any, HeldBudget]:
-        # Past the door's concurrent-cycles quota, which refuses the third sibling a fact holds: its slot and claim as
+        # Past the door's quota and rate checks, the host's run limit the machine's ceiling: its slot and claim as
         # the door files them (`admission.py::request_jobs`), its money through `admit_job`, which a fact spies on.
         job = shared.request_slot(
             user_id=payer.user_id,

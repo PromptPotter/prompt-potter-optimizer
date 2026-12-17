@@ -150,8 +150,7 @@ type Served413 = Literal["too_large"]
 type Served415 = Literal["unsupported_media_type"]
 type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_home_owned_by_install",
     "arm_bench_unsplit", "arm_unpriced", "budget_unbounded", "budget_unenforceable", "budget_unpriced",
-    "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced", "concurrency_above_machine",
-    "concurrency_set_by_host", "coupling_refused", "dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
+    "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced", "coupling_refused", "dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
     "extra_missing", "fold_unexpressible", "gold_outside_contract", "host_allowance_exhausted", "host_unsigned", "ingest_failed",
     "inner_cycle_unaddressed", "model_below_reasoning_floor", "model_unlisted", "model_unpriced", "no_api_key",
     "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",
@@ -170,7 +169,7 @@ type ServedCode = (Served400 | Served401 | Served403 | Served404 | Served405 | S
 #: reads, and a kept refusal is served again as it was. Retiring a code MOVES its literal here from
 #: its served group; none is ever deleted.
 type Retired409 = Literal["job_unreadable", "producer_live", "queue_expired", "queue_withdrawn", "repair_refused"]
-type Retired422 = Literal["arms_unbound", "mint_undeclared"]
+type Retired422 = Literal["arms_unbound", "concurrency_above_machine", "concurrency_set_by_host", "mint_undeclared"]
 type RetiredCode = Retired409 | Retired422
 # fmt: on
 #: A FILED code (`domain/refusal.py::Refusal.code`): typed where it is built, and on disk the string

@@ -17,6 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A launch past its account's run limit waits in line** and starts by itself once the account and the machine both have a free slot; before, it was refused. The host's limit is the machine's capacity, read live. A head-to-head that does not fit is still refused, and a refusal at the account's limit says so instead of "machine busy". `machine-status` shows the queue in the scope of its running list.
 - **A round's audit shows every call a node made**, each by its call id, and the webapp lets you pick one. Before, a node that called once per candidate showed only its last call. Banked L4 measurements of every optimizer are asked again once.
 - **The live sample table reads the run's one record of its walk**: a re-measured cell whose archived answer was outdated now counts in the round's election, as it already did in the race, and a cell scored after its round closed shows in the round's table without rewriting the reading the round closed on.
 - **An L4 inner run seated by several outer asks shows each launch's lines under the arm that asked it** (before, every line showed under the last one).
@@ -121,10 +122,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Forks you made by hand before this release whose start can no longer be checked against what you asked are removed at the update**, and the update counts them.
 - **A campaign in which a run's record holds a reused answer of unknown cost is deleted whole by this update**, with every run and fork in it: that record named no bound for the answer, so the campaign's budget count could never be known.
 - **The pipeline read's param rows no longer carry `permitted_stated`**; no screen read it.
+- **`set-concurrent-cycles` and the account tab's run-limit control are gone**; the update drops filed commands of that kind.
 
 ### Fixed
 
 - **On Windows, two runs measuring the same example at once no longer hang each other**: a run waiting for the other's answer stalled its own archive writes, and the other waited on one of them to file that answer.
+- **A queued launch is no longer lost when the run ahead of it ends**: it was refused "died before its admission" once the finishing process exited. Now its own process takes it from the queue, and a process that fails first ends it with its own words.
 - **Two launches at once on a dataset not yet framed pay its task decomposition once**; before, both paid and the first campaign stopped with `config_drift`. A fork's job reads "a fork in <campaign>", not "a new campaign".
 - **A box's health sees a failed warm start**: the probe reads the box log, so the admin bot reports the fault instead of "no warm fault on file".
 - **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.

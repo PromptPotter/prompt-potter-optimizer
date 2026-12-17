@@ -29,6 +29,7 @@ from promptpotter.infrastructure.identity.accounts import (
 )
 from promptpotter.infrastructure.identity.grants import IdentityPaths, block_email, grant_principal, revoke_principal
 from promptpotter.infrastructure.identity.tokens import mint_token, revoke_token
+from promptpotter.infrastructure.producer_lock import retire_producer
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.io import write_bytes, write_json
 from promptpotter.infrastructure.store.layout import tenant_workspace
@@ -103,6 +104,8 @@ class _FullBox(NamedTuple):
         cut(self.box.paths)
         await asyncio.to_thread(machine.release, held.job_id)
         assert self.asks.pop() == queued.job_id, "guard: the freed slot promoted another launch"
+        # The promoter exits before its promoted process takes the job: the job's own process takes it all the same.
+        retire_producer(fact_root().jobs_dir)
         outcome = await worker.work(queued.job_id, fact_root())
         filed = machine.refusal(machine.known(queued.job_id))
         return outcome, None if filed is None else filed.code, moved() != before

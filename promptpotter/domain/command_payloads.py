@@ -470,13 +470,6 @@ class CancelPayload(CommandAddressed, CommandPayload, kind=CommandKind.CANCEL):
     answers over what it measured. One that ended is left as it ended."""
 
 
-class SetConcurrentCyclesPayload(CommandPayload, kind=CommandKind.SET_CONCURRENT_CYCLES):
-    """How many campaigns this account may hold at once, queued launches included; at most the
-    machine's capacity, and set only by whoever runs this server."""
-
-    max_concurrent_cycles: WireInt = Field(ge=1, description="The new limit.")
-
-
 type ArchiveMode = Literal["compact", "restore", "purge-cold", "reclaim"]
 
 

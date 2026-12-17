@@ -70,7 +70,7 @@ def held_faults(jobs_dir: Path, box: Box) -> list[BoxFault]:
 def in_flight(jobs_dir: Path, job: Job, box: Box) -> bool:
     """THE death rule: a job holds while unreleased and its producer's lock is held, whichever
     process asks; no in-process task stands in for the lock. A queued one whose ask is filed
-    waits on disk, its asker gone or not, until a free slot promotes it or the sweep expires it."""
+    waits on disk, its asker and promoter gone or not, until its own process takes it or the sweep expires it."""
     if job.released:
         return False
     if job.queued and job.job_id in box.asks:

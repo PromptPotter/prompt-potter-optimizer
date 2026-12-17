@@ -256,7 +256,7 @@ class ConfigDriftError(ConflictError):
         super().__init__(
             f"campaign {campaign.campaign_id} no longer runs as minted"
             f"{'' if stored == current_hash else f' (origin {stored}, now {current_hash})'}: revert the edit, "
-            f"or start a fresh campaign on {campaign.dataset_name}; this one is preserved",
+            f"or start a fresh campaign on {campaign.dataset_name}; this launch changed nothing of it",
             details={
                 "campaign_id": campaign.campaign_id,
                 "stored_hash": stored,

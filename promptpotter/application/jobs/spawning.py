@@ -1,5 +1,6 @@
 """A job's own process (`worker.py`): started with its job id alone, and taken as started only once it says it
-holds its job, so a spawner gone before then leaves a job the sweep releases, never one held twice."""
+holds its job; its spawner waits for that word, so a queued job is offered to one process at a time, and a spawner
+killed first leaves a queued job queued and one that took its slot to the sweep, never one held twice."""
 
 import os
 import subprocess
@@ -30,15 +31,18 @@ def start(job_id: str, log: IO[bytes]) -> subprocess.Popen[bytes]:
     return subprocess.Popen(command(job_id), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, **_DETACHED)
 
 
-def adopted(child: subprocess.Popen[bytes]) -> bool:
-    """Whether *child* took its job; ``False`` once it exits without saying so. Blocks until then."""
+def answer(child: subprocess.Popen[bytes]) -> int | None:
+    """``None`` once *child* says it took its job; else its exit code, ``0`` where it found the job not its to take.
+    Blocks until it says so or exits."""
     assert child.stdout is not None
     with child.stdout:
-        return any(line == _ADOPTED for line in child.stdout)
+        if any(line == _ADOPTED for line in child.stdout):
+            return None
+    return child.wait()
 
 
 def tell_spawner() -> None:
-    """The child's half of `adopted`; stdout then joins its log, which closes the pipe."""
+    """The child's half of `answer`; stdout then joins its log, which closes the pipe."""
     sys.stdout.flush()
     sys.stdout.buffer.write(_ADOPTED)
     sys.stdout.buffer.flush()
@@ -52,6 +56,7 @@ def say_into(log: IO[bytes]) -> None:
     os.dup2(log.fileno(), sys.stdout.fileno())
 
 
-def on_adoption(child: subprocess.Popen[bytes], job_id: str, then: Callable[[bool], object]) -> None:
-    """*then* told `adopted`'s answer on a daemon thread: an executor's holds the server's exit."""
-    threading.Thread(target=lambda: then(adopted(child)), name=f"job-{job_id}-adopt", daemon=True).start()
+def on_answer(child: subprocess.Popen[bytes], job_id: str, then: Callable[[int | None], object]) -> None:
+    """*then* told `answer`'s on a thread this process waits for at its exit: the job is offered in its name
+    (`JobRegistry.promote`) until *child* answers."""
+    threading.Thread(target=lambda: then(answer(child)), name=f"job-{job_id}-answer").start()
