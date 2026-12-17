@@ -23,7 +23,6 @@ from promptpotter.application.maintenance.landing import (
     apply_landing,
     holding_landing,
     land,
-    landing_key,
     last_landing,
     plan_landing,
 )
@@ -38,6 +37,7 @@ from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import NOTHING_PAID, Budget
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.data_root import LANDING_PROOF_DIR
+from promptpotter.infrastructure.landed import landed_stamp, landing_key
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store import io as store_io
 from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend
@@ -140,7 +140,7 @@ def test_older_code_refuses_to_land_a_root_newer_code_landed_and_drops_nothing(b
     assert landed is not None
     # Its stamp reshaped too (a field this code's model refuses): the version is still read.
     newer = {**landed.model_dump(mode="json"), "key": "other", "version": "999.0.0", "added": 1}
-    write_text(landing_module._stamp(projects_root), json.dumps(newer))
+    write_text(landed_stamp(jobs_dir(projects_root)), json.dumps(newer))
     # A cache this code cannot read: a landing it ran would drop what the newer code wrote.
     fold = built_stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
     write_jsonl(fold, [{"config_key": "c", "sp": "s", "sig": [], "graded": []}])
@@ -161,7 +161,7 @@ def test_a_dry_run_landing_at_a_root_older_code_landed_writes_nothing(
     landed = last_landing(projects_root)
     assert landed is not None
     older = {**landed.model_dump(mode="json"), "key": STEPS[-1].leaves, "version": "0.0.1"}
-    write_text(landing_module._stamp(projects_root), json.dumps(older))
+    write_text(landed_stamp(jobs_dir(projects_root)), json.dumps(older))
     fold = built_stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
     write_jsonl(fold, [{"config_key": "c", "sp": "s", "sig": [], "graded": []}])
     with monkeypatch.context() as cli:
@@ -295,12 +295,14 @@ def test_a_step_pending_proof_reads_each_jobs_reach_on_its_clone_and_refuses_ins
     torn.append(sent_call(built_stores.charges, torn.path, 0.25))
     torn_dir = campaigns.campaign_root_dir("c__bbbbbb")
     machine = JobRegistry(built_stores.jobs_dir, capacity=lambda _live: 0)
-    _stamped(root, STEPS[-1].leaves)
     for workspace, reaches in ((tenant_workspace(root.projects_root, "bob"), False), (campaigns.workspace, True)):
+        # Asked by the code that wrote the root, which admits nothing once the root reads as another key's.
+        _stamped(root, landing_key())
         waiting = machine.request_slot(
             user_id="u", principal_id="u", workspace=workspace, holder=CampaignLaunch("ds1", slot="machine")
         )
         machine.file_ask(waiting.job_id)
+        _stamped(root, STEPS[-1].leaves)
         assert [job.job_id for job in machine.list_queued()] == [waiting.job_id], "guard: the job waits queued"
         for writes in (False, True) if reaches else (False,):
             proof = land(root, reset=False, writes=writes)

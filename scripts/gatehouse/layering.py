@@ -197,7 +197,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "config/",
             *_modules("domain/", "strict_model", "job", "run_handles", "cycle_paths", "records/box"),
             *_modules("infrastructure/", "heartbeat", "holders", "producer_lock", "power", "docker_host", "outbound"),
-            *_modules("infrastructure/", "data_root"),
+            *_modules("infrastructure/", "data_root", "landed"),
             *_modules(_STORE, "io", "doc", "root", "private_root", "file_kinds", "layout"),
             f"{_APP}jobs/",
             f"{_APP}maintenance/",

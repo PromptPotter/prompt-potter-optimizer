@@ -112,8 +112,7 @@ class Check:
     tier: Literal["commit", "edit", "landing"] = "edit"
     # The path prefixes whose edit keeps a landing check under `--changed` (`query`): a script it
     # reads, as each names its own module and that module's imports (`import_closure.py::code`), so a
-    # break there shows nowhere else. Its first other value is R18's `step-proof` row, which an edit
-    # to `application/maintenance/steps.py` keeps.
+    # break there shows nowhere else.
     changed_paths: tuple[str, ...] = ("scripts/",)
     # The cores it keeps busy, its CPU-s over its wall measured alone (`time gate.py --only NAME`,
     # after `#`); the schedule starts none while the running ones keep every core busy. Kept: with no

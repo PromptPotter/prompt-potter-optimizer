@@ -1719,10 +1719,6 @@
             "additionalProperties": false,
             "description": "The process that runs the job holds it from here: no lifecycle move, a new producer.",
             "properties": {
-              "code_revision": {
-                "title": "Code Revision",
-                "type": "string"
-              },
               "event": {
                 "const": "adopted",
                 "default": "adopted",
@@ -1740,8 +1736,7 @@
             },
             "required": [
               "job_id",
-              "producer_id",
-              "code_revision"
+              "producer_id"
             ],
             "title": "JobAdopted",
             "type": "object"
@@ -1750,10 +1745,6 @@
             "additionalProperties": false,
             "description": "A launch asked, with a slot (``STARTING``) or a place in the queue.",
             "properties": {
-              "code_revision": {
-                "title": "Code Revision",
-                "type": "string"
-              },
               "command": {
                 "anyOf": [
                   {
@@ -1846,8 +1837,7 @@
               "command",
               "stage",
               "created_at",
-              "producer_id",
-              "code_revision"
+              "producer_id"
             ],
             "title": "JobAsked",
             "type": "object"
@@ -1856,10 +1846,6 @@
             "additionalProperties": false,
             "description": "The queue's head took its slot for the process its claimer starts, still asked (`LaunchMove.CLAIM`).",
             "properties": {
-              "code_revision": {
-                "title": "Code Revision",
-                "type": "string"
-              },
               "event": {
                 "const": "claimed",
                 "default": "claimed",
@@ -1877,8 +1863,7 @@
             },
             "required": [
               "job_id",
-              "producer_id",
-              "code_revision"
+              "producer_id"
             ],
             "title": "JobClaimed",
             "type": "object"
@@ -2012,27 +1997,6 @@
               "at"
             ],
             "title": "JobStarted",
-            "type": "object"
-          },
-          "LandingClosed": {
-            "additionalProperties": false,
-            "description": "Admission closed to every process not on *target*: the code the restarted box runs.",
-            "properties": {
-              "event": {
-                "const": "landing_closed",
-                "default": "landing_closed",
-                "title": "Event",
-                "type": "string"
-              },
-              "target": {
-                "title": "Target",
-                "type": "string"
-              }
-            },
-            "required": [
-              "target"
-            ],
-            "title": "LandingClosed",
             "type": "object"
           },
           "LaunchCommand": {
@@ -2236,7 +2200,6 @@
             "claimed": "#/$defs/JobClaimed",
             "ended": "#/$defs/JobEnded",
             "landed": "#/$defs/JobLanded",
-            "landing_closed": "#/$defs/LandingClosed",
             "queued": "#/$defs/JobQueued",
             "started": "#/$defs/JobStarted",
             "step_passed": "#/$defs/StepPassed"
@@ -2267,9 +2230,6 @@
           },
           {
             "$ref": "#/$defs/JobEnded"
-          },
-          {
-            "$ref": "#/$defs/LandingClosed"
           },
           {
             "$ref": "#/$defs/StepPassed"

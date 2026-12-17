@@ -102,6 +102,10 @@ JOBS_DIR = "jobs"
 # Under the jobs dir: the box's one log of launches (`records/box.py`), and the locks that prove a process alive.
 BOX_LOG_FILE = "box.jsonl"
 ADMISSION_LOCK = ".admission.lock"
+# Held by `deploy-linux/update.sh` (`flock(1)`) while a deploy is in flight: admission closes to a machine launch.
+DEPLOY_LOCK = ".deploy.lock"
+# The key of the record schema the data root last landed under (`infrastructure/landed.py`).
+LANDED_SCHEMA_FILE = ".landed-schema"
 PRODUCERS_DIR = "producers"
 MACHINE_DIR = "machine"
 

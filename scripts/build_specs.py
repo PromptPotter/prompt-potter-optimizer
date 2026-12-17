@@ -12,10 +12,11 @@ _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO))
 
 from promptpotter.application.cycle_reads import StampedEnvelope
-from promptpotter.application.maintenance.landing import SHIPPED_KEY, shipped_members
+from promptpotter.application.maintenance.landing import shipped_members
 from promptpotter.application.optimizer_contract import NodeMember, RowBuilt
 from promptpotter.domain.kinds import KindTable
 from promptpotter.infrastructure.data_root import KINDS
+from promptpotter.infrastructure.landed import SHIPPED_KEY
 from promptpotter.infrastructure.store.file_kinds import Fate, Kind, Opaque, Shape
 from promptpotter.main import app
 from promptpotter.shared.hashing import stable_hash
