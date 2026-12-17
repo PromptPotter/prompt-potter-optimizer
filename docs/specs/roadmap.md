@@ -34,6 +34,9 @@ check-in, their lift and n kept, the origin field's snippet ids served, the prov
 **Forks that block a debt root** (each names the root of [`code-debt-cleanup.md`](code-debt-cleanup.md) it blocks; a
 blocked root is asked before any free chain is picked):
 
+- **R03 — where a launch past its account's own limit waits (DECIDED 2026-12-17: it queues):** behind the
+  account's own runs, and starts by itself when both the account and the machine have a free slot. The host's
+  limit is the machine's capacity, read live.
 - **R04, then R01 and R06 — `LaunchRequest` and `Launched` go (DECIDED 2026-12-11: yes):** the mint runs in the job's process, which moves a
   REST mint's refusal to the job's ended line (no ledger row of its own; R04's first row states it).
 - **The fork-mint landing's wipe (DECIDED 2026-12-11: "Wipe scope yes"):** lost: forks that redrew a node's search

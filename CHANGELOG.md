@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`context_limit` for agent tasks.** A Harbor agent node can declare the most context an episode may use; the agent summarizes against it and the run reserves money for that much, not for the model's whole window, so a small budget can run agent tasks.
 - **A backend may state the schema of an object-valued setting**, and the optimizer is offered it.
 - **Every arm names the replies it was built from.** The node pane shows the arms a round built; a recombination that cannot be built is a refused arm that says why.
+- **Each new best prompt is scored on the same examples as the original prompt.** After a round's election the run buys each prompt on the best line only the origin-panel examples it lacks, within the run's budget, so the ∩ overlap reads every winner against the original 1-to-1; later rounds reuse those cells as the prompt's own. `origin_panel_cells: 0` turns it off; a budget cut leaves the reading stopped, and the hover says so.
 - **A forked or rebased run links to where its line runs now**, one press away.
 
 ### Changed

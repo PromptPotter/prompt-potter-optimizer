@@ -29,7 +29,7 @@ from promptpotter.domain.dashboard_rows import (
 from promptpotter.domain.fitness_fold import FoldBasis, level_band
 from promptpotter.domain.l4.proxies import panel_precision
 from promptpotter.domain.narration import Narration, row_basis
-from promptpotter.domain.origin_panel import line_by_individual, newest_line
+from promptpotter.domain.origin_panel import line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phase_acts import MeasureOpened, PassOpened, ProposeOpened, RowsRan, StepOpened
 from promptpotter.domain.phases import CampaignPhase, RunPhase
@@ -136,7 +136,7 @@ def served_rounds(
     ordered = sorted(closes, key=lambda r: r.round)
     head = ordered[0].election if ordered and ordered[0].round == 0 else None
     origin = () if head is None else narration.outer(0, head.ended_on)
-    line = line_by_individual(newest_line(r.origin_panel for r in reversed(ordered)))
+    line = line_by_individual(ordered[-1].origin_panel if ordered else None)
     served: list[ServedRound] = []
     previous: Sequence[int] = ()
     seen: set[int] = set()

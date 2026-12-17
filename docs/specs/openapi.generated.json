@@ -2168,14 +2168,14 @@
             "anyOf": [
               {
                 "maximum": 150.0,
-                "minimum": 1.0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks. A monitor's size: it decides nothing a run measures, so it is no part of a cycle's measured address.",
+            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part of a cycle's measured address.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -2539,14 +2539,14 @@
             "anyOf": [
               {
                 "maximum": 150.0,
-                "minimum": 1.0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks. A monitor's size: it decides nothing a run measures, so it is no part of a cycle's measured address.",
+            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part of a cycle's measured address.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -4640,14 +4640,14 @@
             "anyOf": [
               {
                 "maximum": 150.0,
-                "minimum": 1.0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks. A monitor's size: it decides nothing a run measures, so it is no part of a cycle's measured address.",
+            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part of a cycle's measured address.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -14664,7 +14664,7 @@
       },
       "OverlapReading": {
         "additionalProperties": false,
-        "description": "The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, off\nwhat the archive holds (it buys none). A monitor: a round's advance is its election's (`Election.advance`).",
+        "description": "The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, every\nmember topped up to the whole set. A monitor: a round's advance is its election's (`Election.advance`).",
         "properties": {
           "earlier": {
             "description": "Each earlier pick over C0 on the panel, oldest first.",
@@ -18514,6 +18514,17 @@
             "title": "Metered Line",
             "type": "string"
           },
+          "newest_origin_panel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlapReading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest closed round's `origin_panel`, whatever its state; null before a round closes."
+          },
           "observed": {
             "anyOf": [
               {
@@ -18524,17 +18535,6 @@
               }
             ],
             "description": "The arm a surface following the run shows (`_observed`)."
-          },
-          "overlap_line": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OverlapReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The newest overlap line that was read, served whole."
           },
           "overshot": {
             "anyOf": [
@@ -18675,7 +18675,7 @@
           "pausing_note",
           "skip_refusal",
           "stop",
-          "overlap_line",
+          "newest_origin_panel",
           "bench_line_n",
           "composite_fitness_weights",
           "composite_fitness_anchors",

@@ -149,9 +149,10 @@ carry a pinned arm. In severity order:
 
 **"Is the round-N winner better than C0?" has its own answer, and it is not θ.** The overlap reading
 reads C0 and each declared pick on the fixed ORIGIN PANEL — per dataset, the cells the origin
-answered, each pick read where the line's own walks filed it (`runner/measure.py::measure_overlap`;
-never an archive row no walk took, so a press's look-ahead or another campaign's cells never move it):
-no round buys a panel row, so the reading is a monitor no decision reads. It is a rate, needing no ruler —
+answered, every member of the line bought the cells of it its walks lack, once, in an `overlap` pass after
+the election (`runner/measure.py::measure_overlap`; `origin_panel_cells: 0` buys and reads nothing), so
+every winner reads 1-to-1 on the same cells; a budget cut leaves it `pass_stopped`. No election, crown or
+stop reads it: it is a monitor. It is a rate, needing no ruler —
 readable when θ's scale has collapsed. The line read the panel's rows while it was selected, so the
 reading is optimistic for every pick: **the unbiased headline is the bench.** Every surface renders
 this one reading.

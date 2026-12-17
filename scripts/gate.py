@@ -72,8 +72,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--against",
         metavar="REV",
-        help="a landing's parity (`equals-main`): the offline run's traces against this revision's, "
-        "out of the leg store, which builds them where it lacks them",
+        help="adds a landing's parity (`equals-main`) to the checks asked: the offline run's traces against this "
+        "revision's, out of the leg store, which builds them where it lacks them (alone: `--only equals-main`)",
     )
     parser.add_argument("--commit-msg", metavar="FILE", help="the commit-msg hook: a subject opening on ASCII")
     return parser

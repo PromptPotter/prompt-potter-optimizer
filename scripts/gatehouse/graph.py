@@ -834,8 +834,10 @@ def _with_builders(checks: list[Check]) -> list[Check]:
 
 
 def asked_kinds(args: argparse.Namespace) -> set[str]:
-    selected = (("py", args.py), ("web", args.web), ("release", args.release), ("parity", args.against is not None))
-    return {kind for kind, on in selected if on} or {"py", "web"}
+    """`--against` adds parity to the kinds asked, never stands in for them: a landing's one gate proves both."""
+    selected = (("py", args.py), ("web", args.web), ("release", args.release))
+    kinds = {kind for kind, on in selected if on} or {"py", "web"}
+    return kinds | ({"parity"} if args.against is not None else set())
 
 
 def asked_checks(args: argparse.Namespace) -> set[str]:

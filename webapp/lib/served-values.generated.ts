@@ -170,7 +170,16 @@ export const SERVED: ServedValues = {
    "verify": null,
    "launches_unreplayed": null,
    "spend": null,
-   "on_origin_panel": null,
+   "on_origin_panel": {
+    "arm": {
+     "key": "0000000000000001",
+     "round": 0,
+     "label": "C0"
+    },
+    "rate": 0.285714,
+    "unit": "rate",
+    "n": 14
+   },
    "vs_reference_name": null,
    "partial_panel": false
   },
@@ -185,7 +194,7 @@ export const SERVED: ServedValues = {
      "count": {
       "billed": {
        "usd": 0.00162,
-       "tokens": 367534
+       "tokens": 385132
       },
       "unreported": {
        "usd": 0.0,
@@ -213,7 +222,7 @@ export const SERVED: ServedValues = {
      ]
     }
    ],
-   "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 367,534 tokens spent · campaign book · 367,534 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+   "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 385,132 tokens spent · campaign book · 385,132 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
   },
   CampaignDeep: {
    "deletable_stubs": 0,
@@ -232,7 +241,7 @@ export const SERVED: ServedValues = {
    "count": {
     "billed": {
      "usd": 0.00162,
-     "tokens": 367534
+     "tokens": 385132
     },
     "unreported": {
      "usd": 0.0,
@@ -271,9 +280,9 @@ export const SERVED: ServedValues = {
    "used_share": null,
    "host_key_spend": {
     "bill": "$0.00162",
-    "billed_tokens": 367534,
+    "billed_tokens": 385132,
     "caveats": [],
-    "billed_tokens_text": "367.5k tok"
+    "billed_tokens_text": "385.1k tok"
    },
    "own_key_spend": {
     "bill": "$0.00",
@@ -979,7 +988,16 @@ export const SERVED: ServedValues = {
      "rate_priced_usd": 0.0,
      "reading": "$0.00 · connector $0.00 · bench $0.00"
     },
-    "on_origin_panel": null,
+    "on_origin_panel": {
+     "arm": {
+      "key": "0000000000000001",
+      "round": 0,
+      "label": "C0"
+     },
+     "rate": 0.285714,
+     "unit": "rate",
+     "n": 14
+    },
     "vs_reference_name": null,
     "partial_panel": false
    }
@@ -990,17 +1008,17 @@ export const SERVED: ServedValues = {
    "keep_results": "Keep its manifest, reports and summary trace; delete only what resuming, auditing and mirroring it needs."
   },
   Estimate: {
-   "value": 0.6,
-   "ci_lo": 0.230591,
-   "ci_hi": 0.969409,
-   "n": 10,
-   "se": 0.163299,
+   "value": 0.571429,
+   "ci_lo": 0.19832,
+   "ci_hi": 0.944537,
+   "n": 14,
+   "se": 0.172706,
    "unit": "rate",
    "form": "lift",
-   "band": "[+23.1, +96.9]",
-   "point": "+60.0 pts",
-   "text": "+60.0 pts [+23.1, +96.9]",
-   "se_text": "se 16.3 pts"
+   "band": "[+19.8, +94.5]",
+   "point": "+57.1 pts",
+   "text": "+57.1 pts [+19.8, +94.5]",
+   "se_text": "se 17.3 pts"
   },
   HierarchyCampaign: {
    "address": "justlogic.d234__000005",
@@ -1177,7 +1195,7 @@ export const SERVED: ServedValues = {
         "spec": {
          "alpha": 0.05
         },
-        "state": "pass_stopped",
+        "state": "read",
         "a": {
          "address": {
           "path": [
@@ -1213,7 +1231,7 @@ export const SERVED: ServedValues = {
           },
           "pass_role": null
          },
-         "n": 0,
+         "n": 14,
          "bought": 0
         },
         "cell_set": {
@@ -1224,7 +1242,85 @@ export const SERVED: ServedValues = {
          "size": 14
         },
         "instrument_id": "00000000000000000000000000000009",
-        "ranked_by": null
+        "coverage": {
+         "state": "complete",
+         "shared": 14,
+         "scored": 14,
+         "excluded_unscored": 0,
+         "excluded_faulted": 0
+        },
+        "headline": {
+         "measurand": {
+          "kind": "grade",
+          "key": "fitness",
+          "scorer_id": "auto_cfba5044",
+          "binary": true,
+          "unit": "rate"
+         },
+         "rate_a": 0.285714,
+         "rate_b": 0.857143,
+         "estimate": {
+          "value": 0.571429,
+          "ci_lo": 0.19832,
+          "ci_hi": 0.944537,
+          "n": 14,
+          "se": 0.172706,
+          "unit": "rate",
+          "form": "lift",
+          "band": "[+19.8, +94.5]",
+          "point": "+57.1 pts",
+          "text": "+57.1 pts [+19.8, +94.5]",
+          "se_text": "se 17.3 pts"
+         },
+         "side": "above",
+         "p_value": 0.021484,
+         "p_floor": 0.001953,
+         "flips": {
+          "gained": 9,
+          "lost": 1,
+          "unchanged": 4
+         },
+         "family": null,
+         "rate_a_text": "29%",
+         "rate_b_text": "86%"
+        },
+        "beside": [
+         {
+          "measurand": {
+           "kind": "grade",
+           "key": "objective",
+           "scorer_id": "auto_cfba5044",
+           "binary": false,
+           "unit": "score"
+          },
+          "rate_a": 0.419392,
+          "rate_b": 0.853865,
+          "estimate": {
+           "value": 0.434473,
+           "ci_lo": 0.144087,
+           "ci_hi": 0.724859,
+           "n": 14,
+           "se": 0.134415,
+           "unit": "score",
+           "form": "lift",
+           "band": "[+0.144, +0.725]",
+           "point": "+0.434 score",
+           "text": "+0.434 score [+0.144, +0.725]",
+           "se_text": "se 0.134 score"
+          },
+          "side": "above",
+          "p_value": 0.006547,
+          "p_floor": 0.000122,
+          "flips": {
+           "gained": 9,
+           "lost": 5,
+           "unchanged": 0
+          },
+          "family": null,
+          "rate_a_text": "0.42",
+          "rate_b_text": "0.85"
+         }
+        ]
        },
        "lift": {
         "level": 0.65,
@@ -1674,7 +1770,16 @@ export const SERVED: ServedValues = {
      "verify": null,
      "launches_unreplayed": null,
      "spend": null,
-     "on_origin_panel": null,
+     "on_origin_panel": {
+      "arm": {
+       "key": "0000000000000001",
+       "round": 0,
+       "label": "C0"
+      },
+      "rate": 0.285714,
+      "unit": "rate",
+      "n": 14
+     },
      "vs_reference_name": null,
      "partial_panel": false
     },
@@ -1784,7 +1889,7 @@ export const SERVED: ServedValues = {
       "spec": {
        "alpha": 0.05
       },
-      "state": "pass_stopped",
+      "state": "read",
       "a": {
        "address": {
         "path": [
@@ -1820,7 +1925,7 @@ export const SERVED: ServedValues = {
         },
         "pass_role": null
        },
-       "n": 0,
+       "n": 14,
        "bought": 0
       },
       "cell_set": {
@@ -1831,7 +1936,85 @@ export const SERVED: ServedValues = {
        "size": 14
       },
       "instrument_id": "00000000000000000000000000000009",
-      "ranked_by": null
+      "coverage": {
+       "state": "complete",
+       "shared": 14,
+       "scored": 14,
+       "excluded_unscored": 0,
+       "excluded_faulted": 0
+      },
+      "headline": {
+       "measurand": {
+        "kind": "grade",
+        "key": "fitness",
+        "scorer_id": "auto_cfba5044",
+        "binary": true,
+        "unit": "rate"
+       },
+       "rate_a": 0.285714,
+       "rate_b": 0.857143,
+       "estimate": {
+        "value": 0.571429,
+        "ci_lo": 0.19832,
+        "ci_hi": 0.944537,
+        "n": 14,
+        "se": 0.172706,
+        "unit": "rate",
+        "form": "lift",
+        "band": "[+19.8, +94.5]",
+        "point": "+57.1 pts",
+        "text": "+57.1 pts [+19.8, +94.5]",
+        "se_text": "se 17.3 pts"
+       },
+       "side": "above",
+       "p_value": 0.021484,
+       "p_floor": 0.001953,
+       "flips": {
+        "gained": 9,
+        "lost": 1,
+        "unchanged": 4
+       },
+       "family": null,
+       "rate_a_text": "29%",
+       "rate_b_text": "86%"
+      },
+      "beside": [
+       {
+        "measurand": {
+         "kind": "grade",
+         "key": "objective",
+         "scorer_id": "auto_cfba5044",
+         "binary": false,
+         "unit": "score"
+        },
+        "rate_a": 0.419392,
+        "rate_b": 0.853865,
+        "estimate": {
+         "value": 0.434473,
+         "ci_lo": 0.144087,
+         "ci_hi": 0.724859,
+         "n": 14,
+         "se": 0.134415,
+         "unit": "score",
+         "form": "lift",
+         "band": "[+0.144, +0.725]",
+         "point": "+0.434 score",
+         "text": "+0.434 score [+0.144, +0.725]",
+         "se_text": "se 0.134 score"
+        },
+        "side": "above",
+        "p_value": 0.006547,
+        "p_floor": 0.000122,
+        "flips": {
+         "gained": 9,
+         "lost": 5,
+         "unchanged": 0
+        },
+        "family": null,
+        "rate_a_text": "0.42",
+        "rate_b_text": "0.85"
+       }
+      ]
      },
      "lift": {
       "level": 0.65,
@@ -2288,7 +2471,16 @@ export const SERVED: ServedValues = {
        "verify": null,
        "launches_unreplayed": null,
        "spend": null,
-       "on_origin_panel": null,
+       "on_origin_panel": {
+        "arm": {
+         "key": "0000000000000001",
+         "round": 0,
+         "label": "C0"
+        },
+        "rate": 0.285714,
+        "unit": "rate",
+        "n": 14
+       },
        "vs_reference_name": null,
        "partial_panel": false
       },
@@ -2355,15 +2547,15 @@ export const SERVED: ServedValues = {
    "intervened": false
   },
   HierarchyStep: {
-   "address": "justlogic.d234__000005::cycle_000000000006/@1008",
+   "address": "justlogic.d234__000005::cycle_000000000006/@1080",
    "parent": "justlogic.d234__000005::cycle_000000000006",
    "entry_kind": "step",
    "facts": {
-    "offset": 1008,
+    "offset": 1080,
     "ts": "2026-01-01T00:00:02Z",
     "gap_before_s": 0.0,
     "activity": {
-     "key": "sample_scored-1008",
+     "key": "sample_scored-1080",
      "tone": "quiet",
      "label": "C1.1 · scoring 13/20",
      "value": null,
@@ -2592,9 +2784,9 @@ export const SERVED: ServedValues = {
   },
   LifetimeSpend: {
    "bill": "$0.00162",
-   "billed_tokens": 367534,
+   "billed_tokens": 385132,
    "caveats": [],
-   "billed_tokens_text": "367.5k tok"
+   "billed_tokens_text": "385.1k tok"
   },
   LiveCandidate: {
    "reading": {
@@ -2907,7 +3099,7 @@ export const SERVED: ServedValues = {
    "billed_usd": 0.00162,
    "rate_priced_usd": 0.0,
    "incurred_usd": 0.00162,
-   "billed_tokens": 367534,
+   "billed_tokens": 385132,
    "kinds": {
     "optimizer": {
      "counted": true,
@@ -2935,7 +3127,7 @@ export const SERVED: ServedValues = {
      "billed_usd": 0.0,
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
-     "tokens": 334714,
+     "tokens": 352312,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -3141,7 +3333,7 @@ export const SERVED: ServedValues = {
    "key": null
   },
   ReadPair: {
-   "scope": "bench",
+   "scope": "report",
    "spec": {
     "alpha": 0.05
    },
@@ -3155,11 +3347,15 @@ export const SERVED: ServedValues = {
       }
      ],
      "individual_id": "0000000000000001",
-     "arm": null,
-     "pass_role": "bench"
+     "arm": {
+      "key": "0000000000000001",
+      "round": 0,
+      "label": "C0"
+     },
+     "pass_role": null
     },
-    "n": 10,
-    "bought": 10
+    "n": 14,
+    "bought": 0
    },
    "b": {
     "address": {
@@ -3170,24 +3366,28 @@ export const SERVED: ServedValues = {
       }
      ],
      "individual_id": "0000000000000007",
-     "arm": null,
-     "pass_role": "bench"
+     "arm": {
+      "key": "0000000000000007",
+      "round": 1,
+      "label": "C1.1"
+     },
+     "pass_role": null
     },
-    "n": 10,
-    "bought": 10
+    "n": 14,
+    "bought": 0
    },
    "cell_set": {
-    "name": "bench_split",
+    "name": "origin_panel",
     "basis": "declared",
-    "id": "0000000000000026",
+    "id": "0000000000000025",
     "dataset_hash": "00000000000000000000000000000009",
-    "size": 10
+    "size": 14
    },
    "instrument_id": "00000000000000000000000000000009",
    "coverage": {
     "state": "complete",
-    "shared": 10,
-    "scored": 10,
+    "shared": 14,
+    "scored": 14,
     "excluded_unscored": 0,
     "excluded_faulted": 0
    },
@@ -3199,32 +3399,32 @@ export const SERVED: ServedValues = {
      "binary": true,
      "unit": "rate"
     },
-    "rate_a": 0.4,
-    "rate_b": 1.0,
+    "rate_a": 0.285714,
+    "rate_b": 0.857143,
     "estimate": {
-     "value": 0.6,
-     "ci_lo": 0.230591,
-     "ci_hi": 0.969409,
-     "n": 10,
-     "se": 0.163299,
+     "value": 0.571429,
+     "ci_lo": 0.19832,
+     "ci_hi": 0.944537,
+     "n": 14,
+     "se": 0.172706,
      "unit": "rate",
      "form": "lift",
-     "band": "[+23.1, +96.9]",
-     "point": "+60.0 pts",
-     "text": "+60.0 pts [+23.1, +96.9]",
-     "se_text": "se 16.3 pts"
+     "band": "[+19.8, +94.5]",
+     "point": "+57.1 pts",
+     "text": "+57.1 pts [+19.8, +94.5]",
+     "se_text": "se 17.3 pts"
     },
     "side": "above",
-    "p_value": 0.03125,
-    "p_floor": 0.03125,
+    "p_value": 0.021484,
+    "p_floor": 0.001953,
     "flips": {
-     "gained": 6,
-     "lost": 0,
+     "gained": 9,
+     "lost": 1,
      "unchanged": 4
     },
     "family": null,
-    "rate_a_text": "40%",
-    "rate_b_text": "100%"
+    "rate_a_text": "29%",
+    "rate_b_text": "86%"
    },
    "beside": [
     {
@@ -3235,32 +3435,32 @@ export const SERVED: ServedValues = {
       "binary": false,
       "unit": "score"
      },
-     "rate_a": 0.508863,
-     "rate_b": 0.964041,
+     "rate_a": 0.419392,
+     "rate_b": 0.853865,
      "estimate": {
-      "value": 0.455179,
-      "ci_lo": 0.165981,
-      "ci_hi": 0.744376,
-      "n": 10,
-      "se": 0.127841,
+      "value": 0.434473,
+      "ci_lo": 0.144087,
+      "ci_hi": 0.724859,
+      "n": 14,
+      "se": 0.134415,
       "unit": "score",
       "form": "lift",
-      "band": "[+0.166, +0.744]",
-      "point": "+0.455 score",
-      "text": "+0.455 score [+0.166, +0.744]",
-      "se_text": "se 0.128 score"
+      "band": "[+0.144, +0.725]",
+      "point": "+0.434 score",
+      "text": "+0.434 score [+0.144, +0.725]",
+      "se_text": "se 0.134 score"
      },
      "side": "above",
-     "p_value": 0.006115,
-     "p_floor": 0.001953,
+     "p_value": 0.006547,
+     "p_floor": 0.000122,
      "flips": {
-      "gained": 6,
-      "lost": 4,
+      "gained": 9,
+      "lost": 5,
       "unchanged": 0
      },
      "family": null,
-     "rate_a_text": "0.51",
-     "rate_b_text": "0.96"
+     "rate_a_text": "0.42",
+     "rate_b_text": "0.85"
     }
    ]
   },
@@ -3533,7 +3733,7 @@ export const SERVED: ServedValues = {
     "spec": {
      "alpha": 0.05
     },
-    "state": "pass_stopped",
+    "state": "read",
     "a": {
      "address": {
       "path": [
@@ -3569,7 +3769,7 @@ export const SERVED: ServedValues = {
       },
       "pass_role": null
      },
-     "n": 0,
+     "n": 14,
      "bought": 0
     },
     "cell_set": {
@@ -3580,7 +3780,85 @@ export const SERVED: ServedValues = {
      "size": 14
     },
     "instrument_id": "00000000000000000000000000000009",
-    "ranked_by": null
+    "coverage": {
+     "state": "complete",
+     "shared": 14,
+     "scored": 14,
+     "excluded_unscored": 0,
+     "excluded_faulted": 0
+    },
+    "headline": {
+     "measurand": {
+      "kind": "grade",
+      "key": "fitness",
+      "scorer_id": "auto_cfba5044",
+      "binary": true,
+      "unit": "rate"
+     },
+     "rate_a": 0.285714,
+     "rate_b": 0.857143,
+     "estimate": {
+      "value": 0.571429,
+      "ci_lo": 0.19832,
+      "ci_hi": 0.944537,
+      "n": 14,
+      "se": 0.172706,
+      "unit": "rate",
+      "form": "lift",
+      "band": "[+19.8, +94.5]",
+      "point": "+57.1 pts",
+      "text": "+57.1 pts [+19.8, +94.5]",
+      "se_text": "se 17.3 pts"
+     },
+     "side": "above",
+     "p_value": 0.021484,
+     "p_floor": 0.001953,
+     "flips": {
+      "gained": 9,
+      "lost": 1,
+      "unchanged": 4
+     },
+     "family": null,
+     "rate_a_text": "29%",
+     "rate_b_text": "86%"
+    },
+    "beside": [
+     {
+      "measurand": {
+       "kind": "grade",
+       "key": "objective",
+       "scorer_id": "auto_cfba5044",
+       "binary": false,
+       "unit": "score"
+      },
+      "rate_a": 0.419392,
+      "rate_b": 0.853865,
+      "estimate": {
+       "value": 0.434473,
+       "ci_lo": 0.144087,
+       "ci_hi": 0.724859,
+       "n": 14,
+       "se": 0.134415,
+       "unit": "score",
+       "form": "lift",
+       "band": "[+0.144, +0.725]",
+       "point": "+0.434 score",
+       "text": "+0.434 score [+0.144, +0.725]",
+       "se_text": "se 0.134 score"
+      },
+      "side": "above",
+      "p_value": 0.006547,
+      "p_floor": 0.000122,
+      "flips": {
+       "gained": 9,
+       "lost": 5,
+       "unchanged": 0
+      },
+      "family": null,
+      "rate_a_text": "0.42",
+      "rate_b_text": "0.85"
+     }
+    ]
    },
    "lift": {
     "level": 0.65,
@@ -3739,7 +4017,7 @@ export const SERVED: ServedValues = {
    "built_from": []
   },
   ServedDashboard: {
-   "at_offset": 2075,
+   "at_offset": 2147,
    "phase": "select",
    "round": 4,
    "rounds": [
@@ -3902,7 +4180,16 @@ export const SERVED: ServedValues = {
          "rate_priced_usd": 0.0,
          "reading": "$0.00 · connector $0.00 · bench $0.00"
         },
-        "on_origin_panel": null,
+        "on_origin_panel": {
+         "arm": {
+          "key": "0000000000000001",
+          "round": 0,
+          "label": "C0"
+         },
+         "rate": 0.285714,
+         "unit": "rate",
+         "n": 14
+        },
         "vs_reference_name": null,
         "partial_panel": false
        }
@@ -4638,7 +4925,203 @@ export const SERVED: ServedValues = {
     "at": "2026-01-01T00:00:06Z",
     "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
    },
-   "overlap_line": null,
+   "newest_origin_panel": {
+    "positions": [
+     30
+    ],
+    "lead": {
+     "scope": "report",
+     "spec": {
+      "alpha": 0.05
+     },
+     "state": "read",
+     "a": {
+      "address": {
+       "path": [
+        {
+         "campaign_id": "justlogic.d234__000005",
+         "cycle_id": "cycle_000000000006"
+        }
+       ],
+       "individual_id": "0000000000000001",
+       "arm": {
+        "key": "0000000000000001",
+        "round": 0,
+        "label": "C0"
+       },
+       "pass_role": null
+      },
+      "n": 14,
+      "bought": 0
+     },
+     "b": {
+      "address": {
+       "path": [
+        {
+         "campaign_id": "justlogic.d234__000005",
+         "cycle_id": "cycle_000000000006"
+        }
+       ],
+       "individual_id": "0000000000000007",
+       "arm": {
+        "key": "0000000000000007",
+        "round": 1,
+        "label": "C1.1"
+       },
+       "pass_role": null
+      },
+      "n": 14,
+      "bought": 0
+     },
+     "cell_set": {
+      "name": "origin_panel",
+      "basis": "declared",
+      "id": "0000000000000025",
+      "dataset_hash": "00000000000000000000000000000009",
+      "size": 14
+     },
+     "instrument_id": "00000000000000000000000000000009",
+     "coverage": {
+      "state": "complete",
+      "shared": 14,
+      "scored": 14,
+      "excluded_unscored": 0,
+      "excluded_faulted": 0
+     },
+     "headline": {
+      "measurand": {
+       "kind": "grade",
+       "key": "fitness",
+       "scorer_id": "auto_cfba5044",
+       "binary": true,
+       "unit": "rate"
+      },
+      "rate_a": 0.285714,
+      "rate_b": 0.857143,
+      "estimate": {
+       "value": 0.571429,
+       "ci_lo": 0.19832,
+       "ci_hi": 0.944537,
+       "n": 14,
+       "se": 0.172706,
+       "unit": "rate",
+       "form": "lift",
+       "band": "[+19.8, +94.5]",
+       "point": "+57.1 pts",
+       "text": "+57.1 pts [+19.8, +94.5]",
+       "se_text": "se 17.3 pts"
+      },
+      "side": "above",
+      "p_value": 0.021484,
+      "p_floor": 0.001953,
+      "flips": {
+       "gained": 9,
+       "lost": 1,
+       "unchanged": 4
+      },
+      "family": null,
+      "rate_a_text": "29%",
+      "rate_b_text": "86%"
+     },
+     "beside": [
+      {
+       "measurand": {
+        "kind": "grade",
+        "key": "objective",
+        "scorer_id": "auto_cfba5044",
+        "binary": false,
+        "unit": "score"
+       },
+       "rate_a": 0.419392,
+       "rate_b": 0.853865,
+       "estimate": {
+        "value": 0.434473,
+        "ci_lo": 0.144087,
+        "ci_hi": 0.724859,
+        "n": 14,
+        "se": 0.134415,
+        "unit": "score",
+        "form": "lift",
+        "band": "[+0.144, +0.725]",
+        "point": "+0.434 score",
+        "text": "+0.434 score [+0.144, +0.725]",
+        "se_text": "se 0.134 score"
+       },
+       "side": "above",
+       "p_value": 0.006547,
+       "p_floor": 0.000122,
+       "flips": {
+        "gained": 9,
+        "lost": 5,
+        "unchanged": 0
+       },
+       "family": null,
+       "rate_a_text": "0.42",
+       "rate_b_text": "0.85"
+      }
+     ]
+    },
+    "earlier": [],
+    "triggered": [
+     {
+      "trigger": "n_min",
+      "reading": {
+       "scope": "report",
+       "spec": {
+        "alpha": 0.05
+       },
+       "state": "pass_stopped",
+       "a": {
+        "address": {
+         "path": [
+          {
+           "campaign_id": "justlogic.d234__000005",
+           "cycle_id": "cycle_000000000006"
+          }
+         ],
+         "individual_id": "0000000000000001",
+         "arm": {
+          "key": "0000000000000001",
+          "round": 0,
+          "label": "C0"
+         },
+         "pass_role": null
+        },
+        "n": 14,
+        "bought": 0
+       },
+       "b": {
+        "address": {
+         "path": [
+          {
+           "campaign_id": "justlogic.d234__000005",
+           "cycle_id": "cycle_000000000006"
+          }
+         ],
+         "individual_id": "0000000000000034",
+         "arm": {
+          "key": "0000000000000034",
+          "round": 2,
+          "label": "C2.1"
+         },
+         "pass_role": null
+        },
+        "n": 0,
+        "bought": 0
+       },
+       "cell_set": {
+        "name": "origin_panel",
+        "basis": "declared",
+        "id": "0000000000000025",
+        "dataset_hash": "00000000000000000000000000000009",
+        "size": 14
+       },
+       "instrument_id": "00000000000000000000000000000009",
+       "ranked_by": null
+      }
+     }
+    ]
+   },
    "bench_line_n": 10,
    "composite_fitness_weights": {
     "tokens": 0.08
@@ -4688,7 +5171,7 @@ export const SERVED: ServedValues = {
     "billed_usd": 0.00162,
     "rate_priced_usd": 0.0,
     "incurred_usd": 0.00162,
-    "billed_tokens": 367534,
+    "billed_tokens": 385132,
     "kinds": {
      "optimizer": {
       "counted": true,
@@ -4716,7 +5199,7 @@ export const SERVED: ServedValues = {
       "billed_usd": 0.0,
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
-      "tokens": 334714,
+      "tokens": 352312,
       "prefix": {
        "state": "unreported",
        "share": null,
@@ -4826,7 +5309,7 @@ export const SERVED: ServedValues = {
       "count": {
        "billed": {
         "usd": 0.00162,
-        "tokens": 367534
+        "tokens": 385132
        },
        "unreported": {
         "usd": 0.0,
@@ -4854,7 +5337,7 @@ export const SERVED: ServedValues = {
       ]
      }
     ],
-    "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 367,534 tokens spent · campaign book · 367,534 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+    "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 385,132 tokens spent · campaign book · 385,132 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
    },
    "overshot": {
     "calls": 0,
@@ -5006,7 +5489,16 @@ export const SERVED: ServedValues = {
        "rate_priced_usd": 0.0,
        "reading": "$0.00 · connector $0.00 · bench $0.00"
       },
-      "on_origin_panel": null,
+      "on_origin_panel": {
+       "arm": {
+        "key": "0000000000000001",
+        "round": 0,
+        "label": "C0"
+       },
+       "rate": 0.285714,
+       "unit": "rate",
+       "n": 14
+      },
       "vs_reference_name": null,
       "partial_panel": false
      },
@@ -5038,7 +5530,16 @@ export const SERVED: ServedValues = {
       },
       "failed_as": null
      },
-     "overlap": null
+     "overlap": {
+      "arm": {
+       "key": "0000000000000001",
+       "round": 0,
+       "label": "C0"
+      },
+      "rate": 0.285714,
+      "unit": "rate",
+      "n": 14
+     }
     }
    ],
    "ahead": [],
@@ -5235,7 +5736,16 @@ export const SERVED: ServedValues = {
        "rate_priced_usd": 0.0,
        "reading": "$0.00 · connector $0.00 · bench $0.00"
       },
-      "on_origin_panel": null,
+      "on_origin_panel": {
+       "arm": {
+        "key": "0000000000000001",
+        "round": 0,
+        "label": "C0"
+       },
+       "rate": 0.285714,
+       "unit": "rate",
+       "n": 14
+      },
       "vs_reference_name": null,
       "partial_panel": false
      }

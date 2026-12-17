@@ -24,7 +24,7 @@ order of [`../specs/roadmap.md`](../specs/roadmap.md), whether run by a person o
 ## Landing
 
 - **An arc joins its landing (`batch/<n>`, the chains of one census) on proof, not review**: the full
-  gate green on its tip plus the brief's equals-main checks, the offline run's by
+  gate green on its tip plus the brief's equals-main checks, both by one
   `gate.py --against <main's sha>` ([`offline-run.md`](offline-run.md) § Proving parity).
 - **A landing on main pushes only a commit CI passed**: the push gate runs nothing on the desk and
   reads the CI workflow's newest run on the pushed sha (`scripts/gatehouse/doors.py::_ci_of`), whose Linux and
