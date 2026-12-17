@@ -108,10 +108,10 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     answered = standing.submitted.get(ctx.round_num)
     if answered is not None and rounds and answered.consumed == round_document_digest(rounds[-1]):
         return list(answered.proposals)
-    append_record(RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
+    append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
 
     def _take() -> list[Proposal] | None:
-        standing = run_control().standing_submission()
+        standing = run_control().standing_submission(gate.timestamp)
         if standing is None:
             return None
         command_id, asked = standing
@@ -126,6 +126,7 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     if arms is None:
         raise StopLoop(StopReason.PAUSED)
     append_record(RunPhaseRecord(state=Running()))
+    run_control().void_submissions()
     return arms
 
 

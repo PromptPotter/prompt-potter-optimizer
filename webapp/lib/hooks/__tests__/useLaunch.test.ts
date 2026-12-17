@@ -218,6 +218,7 @@ describe("a reopened queued Start follows the Start's own command, as the tab th
           draft,
           resolution: { last_resolution: null, raised: [], degraded_cause: null },
           turn_owed: false,
+          turn_refusal: null,
           start: held,
         };
         return Response.json(body, { headers: stood() });

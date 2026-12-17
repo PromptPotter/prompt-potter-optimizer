@@ -103,7 +103,13 @@ function tree(campaignId: string, cycleId: string, filable: Filable[]) {
     admission,
     tree: {
       ...served,
-      facts: { ...served.facts, deep: { ...served.facts.deep!, deletable_stubs: owner ? 2 : 0, filable } },
+      facts: {
+        ...served.facts,
+        deep: fixture("CampaignDeep", {
+          deletable_stubs: owner ? 2 : 0,
+          filable,
+        }),
+      },
     },
   };
 }

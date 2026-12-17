@@ -8,6 +8,7 @@ from typing import Any, Literal, NamedTuple, Self
 from pydantic import model_validator
 
 from promptpotter.domain.said import Said
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import ActValue, PlainAct
 from promptpotter.shared.identity import (
     ACCOUNT_KEYS_CAP,
@@ -74,6 +75,17 @@ class Door(StrEnum):
 _MINTS_THROUGH_CHECKIN = "the browser mints through a check-in"
 _DRAFT_OPENED = "Check-in {draft_id} is open: finish it in the browser, or drop it with `discard-draft`."
 
+# What an inner run says of a kind it refuses (`Row.on_inner`), read by its run state and its served offer alike.
+ACTS_ON_INNER = ""
+INNER_LAUNCH_REFUSAL = "An inner run is launched by the outer cell that measures it."
+INNER_PAUSE_REFUSAL = "An inner run stops with the outer run that spawned it. Pause the outer run instead."
+INNER_ARMS_REFUSAL = "An inner run never holds for an operator's arms."
+INNER_SKIP_REFUSAL = (
+    "An inner run is one cell of an outer measurement, and a cut searchpoint would change what that cell measured."
+)
+INNER_TREE_REFUSAL = "An inner run's cycles live and die with the outer campaign."
+INNER_LIMITS_REFUSAL = "An inner run spends under the outer run's ceiling. Change the outer run's limits instead."
+
 # How a door answers a kind: inline with its applied answer, or as a task its door tracks.
 type Answering = Literal["inline", "task"]
 
@@ -98,6 +110,12 @@ class Row(NamedTuple):
     follow_up: str = ""
     # False: a terminal names the cycle, never defaulting to the active one.
     implied_target: bool = True
+    # A `cancel` stops it while it still acts: a paid pass reads its cancel as its pause (`RunControl.acting`).
+    cancellable_acting: bool = False
+    # What an inner run refuses it with; `ACTS_ON_INNER` where it acts there; `None` for a kind no cycle hop addresses.
+    on_inner: str | None = None
+    # False: a retry under its key acts again, never matched to its first act (a secret's text enters no digest).
+    retry_keyed: bool = True
 
 
 class CommandKind(StrEnum):
@@ -113,6 +131,9 @@ class CommandKind(StrEnum):
     run_actions: tuple[RunAction, ...]
     follow_up: str
     implied_target: bool
+    cancellable_acting: bool
+    on_inner: str | None
+    retry_keyed: bool
 
     # A row is a tuple, so the enum hands its columns over unpacked.
     def __new__(cls, *columns: Any) -> Self:
@@ -157,6 +178,7 @@ class CommandKind(StrEnum):
         True,
         run_actions=("pause",),
         follow_up="The loop exits at its next checkpoint; `resume` picks it up.",
+        on_inner=INNER_PAUSE_REFUSAL,
     )
     SUBMIT_ARMS = Row(
         "submit-arms",
@@ -164,6 +186,7 @@ class CommandKind(StrEnum):
         CAMPAIGN_STEP_CAP,
         anyone("submit-arms"),
         follow_up="A cycle holding for them measures them within a second.",
+        on_inner=INNER_ARMS_REFUSAL,
     )
     SKIP_SEARCHPOINT = Row(
         "skip-searchpoint",
@@ -172,6 +195,7 @@ class CommandKind(StrEnum):
         anyone("skip-searchpoint"),
         True,
         follow_up="The round goes on with the rest.",
+        on_inner=INNER_SKIP_REFUSAL,
     )
     SET_SAMPLE_LOOKAHEAD = Row(
         "set-sample-lookahead",
@@ -180,6 +204,9 @@ class CommandKind(StrEnum):
         anyone("set-sample-lookahead"),
         True,
         follow_up="The walk takes it at its next cell; `dashboard` reads the depth in force.",
+        # Pressed on an inner run, it is that run's own; unpressed, an inner run follows its enclosing run's Max speed
+        # (`CommandBook.lookahead`).
+        on_inner=ACTS_ON_INNER,
     )
     START_RUN = Row(
         "start-run",
@@ -190,6 +217,7 @@ class CommandKind(StrEnum):
         "task",
         replay="launching:relaunched",
         run_actions=("resume", "start"),
+        on_inner=INNER_LAUNCH_REFUSAL,
     )
     # Its fork supersedes the line's head, which it pauses.
     FORK_CYCLE = Row(
@@ -200,6 +228,7 @@ class CommandKind(StrEnum):
         True,
         "task",
         replay="launching:relaunched",
+        on_inner=INNER_LAUNCH_REFUSAL,
     )
     MINT_CAMPAIGN = Row(
         "mint-campaign",
@@ -231,12 +260,22 @@ class CommandKind(StrEnum):
     )
     # A verify SPENDS on real cells, so it sits with the verbs that buy measurement, not the step verbs.
     VERIFY_CANDIDATE = Row(
-        "verify-candidate", "measuring:verify_candidate", CAMPAIGN_RUN_CAP, anyone("verify"), False, "task"
+        "verify-candidate",
+        "measuring:verify_candidate",
+        CAMPAIGN_RUN_CAP,
+        anyone("verify"),
+        False,
+        "task",
+        cancellable_acting=True,
+        on_inner=ACTS_ON_INNER,
     )
-    # It restates the line's headline in place.
-    HELD_OUT = Row("held-out", "measuring:held_out", CAMPAIGN_RUN_CAP, anyone("held-out"), True, "task")
+    # It restates the line's headline in place. It names a campaign, whose root's live cycle it measures, never an
+    # inner hop, so it answers no inner question.
+    HELD_OUT = Row(
+        "held-out", "measuring:held_out", CAMPAIGN_RUN_CAP, anyone("held-out"), True, "task", cancellable_acting=True
+    )
     # Its act is asking: the pass it names reads it as its pause (`run_phase_control.py::RunControl`).
-    # Acts under the rung of the command it stops (`dispatcher.py::_rung`); its own, for none filed.
+    # Acts under the rung of the command it stops (`dispatcher.py::_rungs`); its own, for none filed.
     CANCEL = Row("cancel", "cycle_acts:cancel", CAMPAIGN_RUN_CAP, anyone("cancel"), True)
     SET_LIMITS = Row(
         "set-limits",
@@ -247,6 +286,7 @@ class CommandKind(StrEnum):
         replay="cycle_acts:limits_armed",
         follow_up="`resume` picks it up; an arm of a head-to-head leaves its comparison only when "
         "a ceiling moved. Armed now:\n{said}",
+        on_inner=INNER_LIMITS_REFUSAL,
     )
     # Account-scoped, and set only by whoever runs this server: `quota.py::set_concurrent_cycles`.
     SET_CONCURRENT_CYCLES = Row(
@@ -268,6 +308,7 @@ class CommandKind(StrEnum):
         True,
         # An implied target would make the likeliest typo the delete.
         implied_target=False,
+        on_inner=INNER_TREE_REFUSAL,
     )
     CLEANUP_EMPTY_CYCLES = Row(
         "cleanup-empty-cycles",
@@ -275,6 +316,7 @@ class CommandKind(StrEnum):
         CAMPAIGN_LIFECYCLE_CAP,
         anyone("cleanup-empty-cycles"),
         True,
+        on_inner=INNER_TREE_REFUSAL,
     )
     ARCHIVE_CAMPAIGN = Row(
         "archive-campaign", "campaign_acts:campaign_lifecycle", CAMPAIGN_LIFECYCLE_CAP, anyone("archive-campaign"), True
@@ -398,7 +440,7 @@ class CommandKind(StrEnum):
     )
     # Browser-only ON PURPOSE: a key on a terminal's argv lands in its shell history, and the
     # terminal sends on the box's own keys.
-    SET_API_KEY = Row("set-api-key", "account_acts:set_api_key", ACCOUNT_KEYS_CAP, BROWSER, True)
+    SET_API_KEY = Row("set-api-key", "account_acts:set_api_key", ACCOUNT_KEYS_CAP, BROWSER, True, retry_keyed=False)
     REMOVE_API_KEY = Row(
         "remove-api-key",
         "account_acts:remove_api_key",
@@ -409,7 +451,9 @@ class CommandKind(StrEnum):
     )
     # Browser-only ON PURPOSE: the terminal is the host's own machine, and the host is refused on
     # the bearer door; its capability is never a token's, so no bearer reaches these three.
-    MINT_API_TOKEN = Row("mint-api-token", "account_acts:mint_api_token", ACCOUNT_TOKENS_CAP, BROWSER)
+    MINT_API_TOKEN = Row(
+        "mint-api-token", "account_acts:mint_api_token", ACCOUNT_TOKENS_CAP, BROWSER, retry_keyed=False
+    )
     LIST_API_TOKENS = Row(
         "list-api-tokens",
         "account_acts:list_api_tokens",
@@ -448,9 +492,10 @@ MINT_FRESH = NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name")
 
 def filable(identity: IdentityContext) -> tuple[CommandKind, ...]:
     """The map from a kind's `capability` to *identity*'s: the kinds whose capability it holds,
-    which every served offer is built from. Outside it stand the dispatcher's two other refusals,
-    a cancel's rung (`dispatcher.py::_rung`, the capability of the command it stops) and a kind's
-    door (`CommandKind.pressed_at`): an offer is a kind its reader holds, never a door it reached."""
+    which every served offer is built from. Outside it stand the dispatcher's three other refusals,
+    a cancel's rung (`dispatcher.py::_rungs`, the capability of the command it stops), a launch's
+    depth (the look-ahead press's rung, beside its kind's) and a kind's door
+    (`CommandKind.pressed_at`): an offer is a kind its reader holds, never a door it reached."""
     return tuple(k for k in CommandKind if has_capability(identity, k.capability))
 
 
@@ -461,6 +506,27 @@ FILABLE_REFUSAL = Said(
     label="not yours to set",
     detail="You read this; only a reader holding its capability sets it.",
 )
+
+
+class RefusedKinds(FrozenModel):
+    """Kinds outside `filable`, grouped by what a control for one says."""
+
+    kinds: list[CommandKind]
+    said: Said
+
+
+def refused_kinds(identity: IdentityContext, *, inner: bool) -> list[RefusedKinds]:
+    """What a control for each kind its reader may not file there says: first those outside its rung, then, inside an
+    inner tree, one group per sentence an inner run refuses a kind it holds with, in kind order. A kind is in one
+    group at most, and an empty one is not served."""
+    held = filable(identity)
+    groups = [RefusedKinds(kinds=[k for k in CommandKind if k not in held], said=FILABLE_REFUSAL)]
+    if inner:
+        sentences = dict.fromkeys(k.on_inner for k in held if k.on_inner)
+        for sentence in sentences:
+            kinds = [k for k in held if k.on_inner == sentence]
+            groups.append(RefusedKinds(kinds=kinds, said=Said(key="inner_run", tone="quiet", label=sentence)))
+    return [group for group in groups if group.kinds]
 
 
 def acts_filed(acts: Iterable[NextAct], kinds: Collection[CommandKind]) -> tuple[NextAct, ...]:

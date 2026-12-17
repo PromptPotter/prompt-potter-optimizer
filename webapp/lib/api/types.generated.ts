@@ -64,8 +64,8 @@ export interface MeResponse {
   capabilities: string[];
   /** The kinds this account may file (`command_kinds.py::filable`). */
   filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
-  /** What a control for a kind outside `filable` says. */
-  filable_refusal: Said;
+  /** The kinds outside `filable`, grouped by what a control for one says. */
+  filable_refusals: RefusedKinds[];
   access_state: 'active' | 'blocked';
   terms_version: string;
   terms_accepted_version: string | null;
@@ -80,6 +80,12 @@ export interface MeResponse {
 export interface ConnectedAccount {
   provider: string;
   email: string | null;
+}
+
+/** Kinds outside `filable`, grouped by what a control for one says. */
+export interface RefusedKinds {
+  kinds: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
+  said: Said;
 }
 
 export interface ReleaseNotice {
@@ -580,7 +586,8 @@ export interface RunAdmission {
   payload: Record<string, Record<string, string | number | boolean>>;
   /** Acts past the stop its reader files, `start-run` if admitted. */
   stop_acts: NextAct[];
-  /** How the last claim ended before a run; null once a job claims. */
+  /** Last claim's end before any run, never a bar; null once claimed, or where
+   * `refusal` says the same. */
   refused_with: Refusal | null;
 }
 
@@ -643,8 +650,8 @@ export interface CampaignDeep {
   deletable_stubs: number;
   /** The kinds this read's reader may file. */
   filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
-  /** What a control for a kind outside `filable` says. */
-  filable_refusal: Said;
+  /** The kinds outside `filable`, grouped by what a control for one says. */
+  filable_refusals: RefusedKinds[];
   /** Its own cycles' candidates; a nested campaign's are its own. */
   candidates: number;
 }
@@ -3334,6 +3341,8 @@ export interface DraftReopenResponse {
   /** A check-in turn is owed: none set this draft up and no prompt is authored;
    * false, only a re-run buys one. */
   turn_owed: boolean;
+  /** What refuses a check-in turn now; null where one may be bought. */
+  turn_refusal: Refusal | null;
   /** The Start holding it; set, a reopen offers no second Start. */
   start: HeldStart | null;
 }
@@ -4856,8 +4865,8 @@ export interface DismissBulletinPayload {
 }
 
 /** The cut, and the shape of the fork's first run (``mode``) — one act, so one
- * command. A parent a producer still holds is paused by the applier once the
- * fork's run is admitted. */
+ * command. A parent a producer still holds is paused by the fork's act once
+ * the fork's run is admitted. */
 export interface ForkCyclePayload {
   /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
    * is named by its full id. */
@@ -5430,7 +5439,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "09974a41fe38fb10";
+export const SERVED_CONTRACT = "055b6afa023350f3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6252,6 +6261,11 @@ export const LENS_FORK_WORDS: Record<LensForkWay, [string, string, string]> = {
   "held": ["This criterion", "never parts from the record", "— every election it re-decides lands on the winner that was crowned. Applying it keeps all {kept} and changes only what happens from round {at}."],
 };
 
+// Mirror of domain/hierarchy.py::REFUSED_WITH_WORDS, in display order.
+export const REFUSED_WITH_WORDS: Record<'refused_with', string> = {
+  "refused_with": "Last launch refused",
+};
+
 // Mirror of domain/hierarchy.py::RUN_ACTION_WORDS, in display order.
 export const RUN_ACTION_WORDS: Record<'pause' | 'resume' | 'start', string> = {
   "pause": "Pause run",
@@ -6625,6 +6639,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [EXPORT_TIER_INFO, ["chat", "report", "notebook", "deploy", "package"]],
   [CANDIDATES_EMPTY_WORDS, ["no_candidates", "no_reading", "no_rounds", "no_registry"]],
   [LENS_FORK_WORDS, ["parts", "held"]],
+  [REFUSED_WITH_WORDS, ["refused_with"]],
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],

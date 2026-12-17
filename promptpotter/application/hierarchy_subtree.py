@@ -29,8 +29,7 @@ from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
 from promptpotter.domain.arms import donated_loci
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, filable
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
+from promptpotter.domain.command_kinds import CommandKind, filable, refused_kinds
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.cycle_state import CycleState
@@ -477,15 +476,15 @@ class _Build:
         cycles, found = self._placed(stores, inside, held, host)
         _descents(list(found.values()))
         self._inners(stores, inside, cycles, depth=depth)
-        # Inside an inner tree the dispatcher refuses each cycle kind whose payload declares an `inner_refusal`.
-        refused = {k for k, m in PAYLOAD_MODELS.items() if inside and issubclass(m, CyclePayload) and m.inner_refusal}
-        kinds = [k for k in filable(stores.identity) if k not in refused]
+        # Inside an inner tree an inner run refuses each kind whose row says so (`Row.on_inner`).
+        refusals = refused_kinds(stores.identity, inner=bool(inside))
+        kinds = [k for k in filable(stores.identity) if not any(k in group.kinds for group in refusals)]
         cleans = CommandKind.CLEANUP_EMPTY_CYCLES in kinds
         children = [self._cycle(cycle, cycles) for cycle in cycles]
         deep = CampaignDeep(
             deletable_stubs=len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
             filable=kinds,
-            filable_refusal=FILABLE_REFUSAL,
+            filable_refusals=refusals,
             candidates=len(found),
         )
         # A listed row's acts stay on the listing: an inner campaign is deleted with its outer.

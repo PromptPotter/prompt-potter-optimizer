@@ -27,7 +27,7 @@ from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, RUN_LIMITS
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase
-from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
+from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.search_point import TaskDecomposition
@@ -120,13 +120,11 @@ def enter_cycle(
         projecting.add(readout := line_readout(session, sink, parent))
         for made in made_each:
             projecting.add(made(session))
-        prior = store.campaigns.last(session.hop, RunPhaseRecord)
         # Any declaration after a `terminal` one retires that ending (`cycle_state.py::CycleFacts`).
         store.campaigns.append(session.hop, RunPhaseRecord(state=Running()))
-        # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's
-        # included; the run a gate held resumes, what it was asked standing.
-        if prior is None or not isinstance(prior.state, ArmsGate):
-            store.campaigns.void_inbox(session.hop, sparing=hold.control.hold)
+        # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's included:
+        # a resumed gate is a new gate, and asks again.
+        store.campaigns.void_inbox(session.hop, sparing=hold.control.hold)
         # The latest launch is the latest run held: a mint, a fork or a resume, from every door.
         save_active_pointer(store.base_dir, session.hop)
         close_dead_bench(store, session.hop)

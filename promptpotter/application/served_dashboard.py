@@ -486,7 +486,7 @@ def _lookahead(
         if held.followed
         else None
     )
-    pressable = ceiling > 1 and run.lookahead_refusal == "" and not held.followed
+    pressable = ceiling > 1 and run.lookahead_refusal is None and not held.followed
     why: LookaheadShallow | None = (
         auto_refusal
         or ("no_run" if not pressable else None)
@@ -747,7 +747,7 @@ def served_dashboard(
     # The read's own join, never the checkout's: the campaign's refusal moves no ledger.
     admission = admitted(stores, seat, run)
     skips = CommandKind.SKIP_SEARCHPOINT in filable(stores.identity)
-    skip_refusal = run.skip_refusal or ("" if skips else READ_ONLY.message)
+    skip_refusal = run.skip_refusal.message if run.skip_refusal else ("" if skips else READ_ONLY.message)
 
     moment = None if at is None else Moment(CycleLayout(cycle_path).ledger, at)
     state = stores.campaigns.read(hop, DASHBOARD, moment=moment)

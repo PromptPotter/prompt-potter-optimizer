@@ -7,7 +7,6 @@ import functools
 import json
 import os
 from collections.abc import Callable
-from typing import Any
 
 import pytest
 from factories import cycle_result, fact_root, workspace
@@ -16,25 +15,31 @@ from world import World
 from edges.security_world import _attached_alike, _destroyed, _forked, _HeldCycle, _producer_died
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands import cycle_acts, measuring
-from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_addressing import cycle_target, followed_cycle
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree
-from promptpotter.application.jobs.launcher.admission import Asked, paid_pass, request_jobs
+from promptpotter.application.jobs.launcher.admission import Asked, admitted, paid_pass, request_jobs
 from promptpotter.application.jobs.launcher.opening import Opening, destroying, refuse_taken_cycle
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config import settings as settings_mod
-from promptpotter.domain.bench import PassRefusal
+from promptpotter.domain.bench import BenchScore, PassRefusal
 from promptpotter.domain.campaign import CampaignRefusedError
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import CleanupEmptyCyclesPayload, DeleteCyclePayload, PauseCyclePayload
+from promptpotter.domain.command_payloads import (
+    CleanupEmptyCyclesPayload,
+    DeleteCyclePayload,
+    PauseCyclePayload,
+    StartRunPayload,
+)
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.hierarchy import HierarchyCampaign
 from promptpotter.domain.job import CampaignLaunch, ScoringPass
 from promptpotter.domain.phases import PauseCause, ProducerState, RunPhase, StopReason
 from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.holders import BoxLog
@@ -102,6 +107,28 @@ async def test_a_launch_holds_its_cycle_from_the_moment_it_is_accepted_and_a_ful
     assert not built_stores.campaigns.run_state(hop).producer.attached, "a withdrawn launch held its cycle"
     attached_alike()
     refuse_taken_cycle(built_stores, hop)
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+async def test_a_start_asked_of_a_queued_cycle_keeps_the_refusal_its_offer_serves(
+    built_stores: Stores, held_cycle: _HeldCycle
+) -> None:
+    hop = held_cycle.hop
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
+    launching = functools.partial(
+        request_jobs, stores=built_stores, job_registry=registry, holder=CampaignLaunch("ds1", slot="machine"), hop=hop
+    )
+    (job,) = (await asyncio.to_thread(launching)).jobs
+    run = built_stores.campaigns.run_state(hop)
+    served = admitted(built_stores, built_stores.campaigns.campaign_cycle(hop), run).refusal
+    assert run.run_phase is RunPhase.QUEUED and served is not None and served.code == "run_queued"
+    call = CommandCall(StartRunPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id), door=Door.HOST)
+    pressed = await CommandDispatcher(built_stores).open(call)
+    with pytest.raises(RefusalError):
+        await pressed.act
+    end = built_stores.commands.book().end(pressed.accepted.command_id)
+    assert end is not None and end.refusal == served, "a queued cycle's start kept other words than its offer serves"
+    await asyncio.to_thread(registry.cancel_queued, job.job_id)
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -273,11 +300,8 @@ async def test_a_terminals_act_by_an_id_prefix_reports_the_campaign_it_acted_on_
     )
     score = cycle_result([0.4], 0.3, []).bench
 
-    async def graded(_: object) -> Applier[Any]:
-        async def scored() -> object:
-            return score
-
-        return Applier(scored)
+    async def graded(_: object) -> BenchScore:
+        return score
 
     monkeypatch.setattr(measuring, "held_out", graded)
     benched = await cmd_held_out(argparse.Namespace(stores=workspace(), campaign=prefix))

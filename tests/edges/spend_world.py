@@ -24,7 +24,7 @@ from edges.factories import backend_client, booked, claimed, launched_bank, seat
 from promptpotter.application import free_tier
 from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.commands.cycle_acts import change_run_limits
-from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, DispatchedToCycle
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, DispatchedToCycle
 from promptpotter.application.commands.launching import cut_read
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.initialization import mint
@@ -47,7 +47,6 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.draft_edit import OptimizationOverrides
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove, PaidCall
 from promptpotter.domain.l4.cells import InnerCells, PinnedCell
@@ -149,13 +148,7 @@ def _change_run_limits(
     )
     at = _at(dispatcher.stores, hop)
     dispatched = DispatchedToCycle(dispatcher, CommandCall(payload, command_id="limits", door=Door.HOST), at)
-
-    async def apply() -> Applier[ArmedCaps]:
-        applier = await change_run_limits(dispatched)
-        await applier.run()
-        return applier
-
-    asyncio.run(apply())
+    change_run_limits(dispatched)
     return dispatcher.stores.campaigns.armed_budget(at)
 
 

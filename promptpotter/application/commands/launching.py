@@ -9,12 +9,12 @@ from promptpotter.application import library
 from promptpotter.application.bench.fork import cut_operator_fork, fork_config, fork_remainder, named_candidate
 from promptpotter.application.bench.task_context import checkin_output, run_checkin
 from promptpotter.application.commands.dispatcher import (
-    Applier,
     CommandCall,
     CommandDispatcher,
     Dispatched,
     DispatchedToCycle,
     DispatchedToDraft,
+    Handled,
     Replaying,
 )
 from promptpotter.application.datasets.authored import (
@@ -23,6 +23,7 @@ from promptpotter.application.datasets.authored import (
     committed_task_context,
     effective_config,
 )
+from promptpotter.application.datasets.draft_build import checkin_provider, draft_launch_refusal
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
@@ -45,6 +46,7 @@ from promptpotter.application.jobs.launcher.admission import (
     admit_job,
     admitted_off_loop,
     campaign_sends,
+    cycle_launch_refusal,
     draft_sends,
     land_admitted,
     paid_call,
@@ -55,15 +57,15 @@ from promptpotter.application.jobs.launcher.admission import (
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent
 from promptpotter.application.jobs.reaper import sweep
-from promptpotter.application.optimizer_manifest import checkin_manifest, select_optimizer
+from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
+    Resolution,
     ServedPipeline,
     cycle_config,
     draft_pipeline,
     draft_source,
     laid_config,
     permitted_narrowing,
-    source_config,
     source_served,
     steer_verdict,
 )
@@ -95,19 +97,18 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand
 from promptpotter.domain.money_admit import LaunchAsk, declare_run_budget, launch_refusal
-from promptpotter.domain.phases import INNER_PAUSE_REFUSAL
 from promptpotter.domain.pipeline_overlay import permitted_models_from_narrowing
 from promptpotter.domain.pipeline_schema import NodeConfigParam
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError
-from promptpotter.shared.identity import Asker, acting_principal, require_capability
+from promptpotter.shared.errors import ConflictError, NotFoundError, SendRefusedError
+from promptpotter.shared.identity import Asker, acting_principal
 
 
 def cut_read(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CutRead:
@@ -143,30 +144,31 @@ def _fork_ask(stores: Stores, parent: CampaignCycle, payload: ForkCyclePayload, 
     return LaunchAsk(None, parent.campaign, config.optimization.budget, sends, armed, payload.budget)
 
 
+def fork_refusal(
+    stores: Stores, at: CampaignCycle, payload: ForkCyclePayload, config: CampaignConfig
+) -> SendRefusedError | None:
+    """THE money refusal a fork of *at* laid as *config* meets, answered, never raised, on the ask its act admits
+    (`_fork_ask`): its handler raises it at the ask, its preview serves it."""
+    ask = _fork_ask(stores, at, payload, config)
+    asked, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
+    return launch_refusal(account_wallet(stores), asked, ask.sends, tier=tier_ceiling(stores), refusing=None)
+
+
 def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> ForkPreviewResponse:
-    """What a fork cut at *hop* would meet, asked without forking: its steer, then its press's preflight, on the ask
-    its act would admit (`_fork_ask`)."""
+    """What a fork cut at *hop* would meet, asked without forking: its steer, then its press's preflight
+    (`fork_refusal`)."""
     at = CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id)
     narrowing = permitted_narrowing(stores, at)
     steer = steer_verdict(stores, narrowing, overlay)
     refused = None
     if steer != "refused":
         payload = ForkCyclePayload(**dict(hop), start=CycleStart(pipeline_overlay=overlay))
-        ask = _fork_ask(stores, at, payload, fork_laid(stores, at, payload)[1].config)
-        asked, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
-        refused = launch_refusal(account_wallet(stores), asked, ask.sends, tier=tier_ceiling(stores), refusing=None)
+        refused = fork_refusal(stores, at, payload, fork_laid(stores, at, payload)[1].config)
     return ForkPreviewResponse(
         steer=steer,
         permitted=permitted_models_from_narrowing(narrowing),
         refusal=None if refused is None else Refusal.of(refused),
     )
-
-
-def _press_admitted(dispatcher: CommandDispatcher, payload: LaunchPayload) -> None:
-    """A launch at depth needs the press's own rung, refused before anything is asked."""
-    if payload.lookahead is not None:
-        kind = CommandKind.SET_SAMPLE_LOOKAHEAD
-        require_capability(dispatcher.stores.identity, kind.capability, subject=f"command {kind}")
 
 
 async def _asked[P: CommandPayload](
@@ -247,14 +249,12 @@ def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandC
         if job.queued:
             acts.append(CommandCall(CancelQueuedRunPayload(job_id=job.job_id), key, door=door))
             continue
-        if job.holder.slot == "spawner":
-            raise ConflictError(f"{job.what}: {INNER_PAUSE_REFUSAL}", code="task_uncancellable")
         if job.hop is None:
             raise ConflictError(f"{job.what} names no cycle to pause yet; cancel again", code="task_uncancellable")
         if not job.runs_in(stores.campaigns.workspace):
             raise ConflictError(f"{job.what} runs in a workspace this caller does not hold", code="task_uncancellable")
         if refusal := stores.campaigns.run_state(job.hop).pause_refusal:
-            raise ConflictError(f"{job.what}: {refusal}", code="task_uncancellable")
+            raise ConflictError(f"{job.what}: {refusal.message}", code="task_uncancellable")
         pause = PauseCyclePayload(**dict(job.hop), reason="command cancelled")
         acts.append(CommandCall(pause, key, door=door))
     return acts
@@ -337,7 +337,7 @@ async def framing_paid(session: Launch, task_text: str | None, *, adopting: str 
     stores, draft_id = session.store, mint_draft_id()
     make_dirs(stores.drafts.draft_dir(draft_id))
     try:
-        provider = checkin_manifest(stores.root).config.answered_by()[0]
+        provider = checkin_provider(stores)
         # Each prompt field the chain's prompt nodes declare, once per node declaring it.
         fields = (f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields)
         with scoped(ledger=draft_ledger(stores, draft_id)):
@@ -364,35 +364,30 @@ async def _reachable(stores: Stores, campaign: Campaign) -> None:
     await refuse_unreachable(stores, dataset, CONNECTORS.get(campaign.connector), dataset.endpoint)
 
 
-def _start_refused(stores: Stores, hop: CycleHop, payload: StartRunPayload, *, own_job: str | None) -> None:
-    """Refused before a slot is taken, and again in its job's act, its own claim refusing nothing: a rewind past the
-    last close is the operator's to fix."""
-    run_state = stores.campaigns.run_state(hop, own_job=own_job)
-    if run_state.start_refusal:
-        raise ConflictError(run_state.start_refusal, code="command_rejected")
+def _start_refused(stores: Stores, at: CampaignCycle, payload: StartRunPayload, *, own_job: str | None) -> None:
+    """Refused at its ask, as its offer serves (`cycle_launch_refusal`), and again in its job's act, its own claim
+    refusing nothing and its money its live admission's; a rewind past the last close is the operator's to fix."""
+    run_state = stores.campaigns.run_state(at.hop, own_job=own_job)
+    if refused := run_state.start_refusal:
+        raise RefusalError(refused)
+    if own_job is None and (barred := cycle_launch_refusal(stores, at, payload.budget)) is not None:
+        raise barred
     if (after := payload.mode.from_round) is not None:
-        stores.campaigns.rewind_enters(hop, after)
+        stores.campaigns.rewind_enters(at.hop, after)
 
 
-async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[LaunchAnswer]:
-    dispatcher, payload, at = dispatched.dispatcher, dispatched.payload, dispatched.at
-    stores = dispatcher.stores
-    _press_admitted(dispatcher, payload)
-
-    # A retry under its key answers its ack (`relaunched`) before this start refusal is asked.
-    async def _apply_start() -> LaunchAnswer:
-        _start_refused(stores, at.hop, payload, own_job=None)
-        holder = CampaignLaunch(campaign_dataset(stores, at.campaign).name, slot=dispatched.call.slot)
-        return _answered(dispatched, await _asked(dispatched, holder, hop=at.hop))
-
-    return Applier(_apply_start)
+async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> LaunchAnswer:
+    stores, payload, at = dispatched.dispatcher.stores, dispatched.payload, dispatched.at
+    await asyncio.to_thread(_start_refused, stores, at, payload, own_job=None)
+    holder = CampaignLaunch(campaign_dataset(stores, at.campaign).name, slot=dispatched.call.slot)
+    return _answered(dispatched, await _asked(dispatched, holder, hop=at.hop))
 
 
 async def _start_run_act(acting: _Acting[StartRunPayload]) -> CycleHop:
     """Admits, on the cycle its job claimed at its ask."""
     stores, payload = acting.stores, acting.payload
     at = stores.campaigns.campaign_cycle(CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id))
-    _start_refused(stores, at.hop, payload, own_job=acting.job.job_id)
+    _start_refused(stores, at, payload, own_job=acting.job.job_id)
     await _reachable(stores, at.campaign)
     declared, armed = cycle_config(stores, at).config.optimization.budget, stores.campaigns.armed_budget(at)
     sends = campaign_sends(stores, at)
@@ -401,21 +396,17 @@ async def _start_run_act(acting: _Acting[StartRunPayload]) -> CycleHop:
     return at.hop
 
 
-async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier[LaunchAnswer]:
-    dispatcher, payload, at = dispatched.dispatcher, dispatched.payload, dispatched.at
-    stores = dispatcher.stores
-    _press_admitted(dispatcher, payload)
-    # Every refusal its start owes, before it is filed: its job's act lays the start again.
-    fork_laid(stores, at, payload)
+async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> LaunchAnswer:
+    stores, payload, at = dispatched.dispatcher.stores, dispatched.payload, dispatched.at
+    # Every refusal its start owes, before a slot is asked: its job's act lays the start again.
+    laid = fork_laid(stores, at, payload)[1]
+    if (refused := await asyncio.to_thread(fork_refusal, stores, at, payload, laid.config)) is not None:
+        raise refused
     name, on = campaign_dataset(stores, at.campaign).name, at.campaign.campaign_id
-
-    async def _apply_fork() -> LaunchAnswer:
-        # The start's prompt edits bank before a slot is asked, as a draft's edit banks its own.
-        await asyncio.to_thread(library.bank_versions, stores, payload.start, experiment=payload.campaign_id)
-        holder = CampaignLaunch(name, slot=dispatched.call.slot, campaign_id=on)
-        return _answered(dispatched, await _asked(dispatched, holder))
-
-    return Applier(_apply_fork)
+    # The start's prompt edits bank before a slot is asked, as a draft's edit banks its own.
+    await asyncio.to_thread(library.bank_versions, stores, payload.start, experiment=payload.campaign_id)
+    holder = CampaignLaunch(name, slot=dispatched.call.slot, campaign_id=on)
+    return _answered(dispatched, await _asked(dispatched, holder))
 
 
 async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
@@ -464,16 +455,17 @@ async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
 
 async def _leave_parent(dispatcher: CommandDispatcher, parent: CycleHop, fork: CycleHop, door: Door) -> None:
     """On the fork's own authority over its parent: the parent's launch still queued is withdrawn,
-    otherwise its run paused; a parent no pause reaches is left as it stands, its refusal the
-    pause's own outcome, filed on the parent's log."""
-    stores = dispatcher.stores
-    holder = stores.campaigns.holder(parent)
-    job = None if holder is None else holder.job
-    cancel = dispatcher.job_registry.cancel_queued
-    if job is not None and await asyncio.to_thread(cancel, job.job_id) is not None:
+    otherwise its run paused. A parent no job holds is left as it stands, no pause asked of it: no
+    run would take one, and its refusal would read on a trail whose asker never asked it. A held
+    parent no pause reaches is left as it stands, its refusal the pause's own outcome, filed on the
+    parent's log."""
+    holder = dispatcher.stores.campaigns.holder(parent)
+    if holder is None:
+        return
+    if await asyncio.to_thread(dispatcher.job_registry.cancel_queued, holder.job.job_id) is not None:
         return
     pause = PauseCyclePayload(**dict(parent), reason=f"superseded by fork {fork.cycle_id}")
-    with contextlib.suppress(ConflictError):
+    with contextlib.suppress(RefusalError):
         await dispatcher.dispatch(CommandCall(pause, door=door))
 
 
@@ -488,17 +480,11 @@ def _mint_ask(stores: Stores, payload: MintCampaignPayload) -> tuple[RunnableDef
     return dataset, layers, ask
 
 
-async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[LaunchAnswer]:
-    dispatcher, payload = dispatched.dispatcher, dispatched.payload
-    _press_admitted(dispatcher, payload)
-
-    async def _apply_mint() -> LaunchAnswer:
-        # Its ask refuses here, before a slot is asked for: its job would refuse it only later.
-        dataset, _, _ = _mint_ask(dispatcher.stores, payload)
-        holder = CampaignLaunch(dataset.name, slot=dispatched.call.slot)
-        return _answered(dispatched, await _asked(dispatched, holder))
-
-    return Applier(_apply_mint)
+async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> LaunchAnswer:
+    # Its ask refuses here, before a slot is asked for: its job would refuse it only later.
+    dataset, _, _ = _mint_ask(dispatched.dispatcher.stores, dispatched.payload)
+    holder = CampaignLaunch(dataset.name, slot=dispatched.call.slot)
+    return _answered(dispatched, await _asked(dispatched, holder))
 
 
 async def _mint_act(acting: _Acting[MintCampaignPayload]) -> CycleHop:
@@ -554,18 +540,14 @@ async def _arm_turn(acting: _Acting[Any], arms: HeadToHeadRequest) -> None:
     await acting.dispatcher.job_registry.until(turn)
 
 
-async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Applier[LaunchAnswer]:
+async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> LaunchAnswer:
     """A host's arms are left for its own loop to run, one after another (`embedded_run.py::run_head_to_head`)."""
     stores, payload = dispatched.dispatcher.stores, dispatched.payload
-
-    async def _act() -> LaunchAnswer:
-        dataset = offered_dataset(stores, payload.dataset_name)
-        await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
-        source = open_source(stores, dataset, ConfigLayers.of(dataset, payload.campaign_config))
-        holder = CampaignLaunch(dataset.name, slot=dispatched.call.slot)
-        return _answered(dispatched, await _arms_asked(dispatched, holder, payload.head_to_head, source))
-
-    return Applier(_act)
+    dataset = offered_dataset(stores, payload.dataset_name)
+    await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
+    source = open_source(stores, dataset, ConfigLayers.of(dataset, payload.campaign_config))
+    holder = CampaignLaunch(dataset.name, slot=dispatched.call.slot)
+    return _answered(dispatched, await _arms_asked(dispatched, holder, payload.head_to_head, source))
 
 
 async def _arm_act(acting: _Acting[MintHeadToHeadPayload]) -> CycleHop:
@@ -577,36 +559,32 @@ async def _arm_act(acting: _Acting[MintHeadToHeadPayload]) -> CycleHop:
     return await acting.minted(source, arms=payload.head_to_head)
 
 
-async def _checkin_served(stores: Stores, draft_id: str) -> tuple[DraftFile, ServedPipeline]:
+async def _checkin_served(stores: Stores, draft_id: str) -> tuple[DraftFile, ServedPipeline, Resolution]:
     """Refused on the Start's one backend read, which its open lands on."""
     draft = owned_draft(stores, draft_id)
     served = await source_served(stores, draft_source(stores, draft))
-    assert_origin_ready(draft, draft_pipeline(stores, draft, served))
-    return draft, served
+    assert_origin_ready(draft, pipeline := draft_pipeline(stores, draft, served))
+    return draft, served, pipeline
 
 
-async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Applier[LaunchAnswer]:
-    dispatcher, start, claim = dispatched.dispatcher, dispatched.payload, dispatched.claim
-    stores = dispatcher.stores
-    _press_admitted(dispatcher, start)
-
-    # Its job's asked line holds the draft from here (`JobRegistry.draft_starts`): a second Start refuses while it
-    # waits, and is not found once it minted. A retry under its key answers the first launch, minted or not
-    # (`relaunched`). The handler's own claim is let go before a job's process starts: its act takes it again.
-    async def _run() -> LaunchAnswer:
-        draft, served = await _checkin_served(stores, claim.draft_id)
-        # Named for its queue by the draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
-        holder = CampaignLaunch(draft.dataset_name, slot=dispatched.call.slot, draft_id=claim.draft_id)
-        if (arms := start.head_to_head) is not None:
-            await refuse_unreachable(stores, None, served.connector, served.endpoint)
-            source = open_source(stores, None, None, claim=claim, served=served)
-            asked = await _arms_asked(dispatched, holder, arms, source)
-        else:
-            asked = await _asked(dispatched, holder)
-        claim.release()
-        return _answered(dispatched, asked)
-
-    return Applier(_run, ack="accepted")
+async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Handled[LaunchAnswer]:
+    """Its job's asked line holds the draft from here (`JobRegistry.draft_starts`): a second Start refuses while it
+    waits, and is not found once it minted. A retry under its key answers the first launch, minted or not
+    (`relaunched`). The handler's own claim is let go before a job's process starts: its act takes it again."""
+    stores, start, claim = dispatched.dispatcher.stores, dispatched.payload, dispatched.claim
+    draft, served, pipeline = await _checkin_served(stores, claim.draft_id)
+    # Named for its queue by the draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
+    holder = CampaignLaunch(draft.dataset_name, slot=dispatched.call.slot, draft_id=claim.draft_id)
+    if (arms := start.head_to_head) is not None:
+        await refuse_unreachable(stores, None, served.connector, served.endpoint)
+        source = open_source(stores, None, None, claim=claim, served=served)
+        asked = await _arms_asked(dispatched, holder, arms, source)
+    else:
+        if refused := await asyncio.to_thread(draft_launch_refusal, stores, draft, pipeline, start.budget):
+            raise refused
+        asked = await _asked(dispatched, holder)
+    claim.release()
+    return Handled(_answered(dispatched, asked), ack="accepted")
 
 
 async def _checkin_act(acting: _Acting[StartCheckinPayload]) -> CycleHop:
@@ -620,10 +598,10 @@ async def _checkin_act(acting: _Acting[StartCheckinPayload]) -> CycleHop:
     owned_draft(stores, start.draft_id)
     claim = stores.drafts.claim(start.draft_id)
     try:
-        draft, served = await _checkin_served(stores, start.draft_id)
+        draft, served, pipeline = await _checkin_served(stores, start.draft_id)
         if arms is None:
             await refuse_unreachable(stores, None, served.connector, served.endpoint)
-            declared = source_config(stores, draft_source(stores, draft)).optimization.budget
+            declared = pipeline.cycle.config.optimization.budget
             ask = LaunchAsk(None, None, declared, draft_sends(stores, draft), Budget(), start.budget)
             await admit_alone(ask, acting.opening)
         adopting = start.draft_id if arms is None or acting.seat == arms.arms[-1].arm_key else None

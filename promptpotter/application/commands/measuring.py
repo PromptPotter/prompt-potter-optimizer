@@ -11,7 +11,7 @@ from promptpotter.application.bench.line import (
     declare_line_bench,
     line_passes,
 )
-from promptpotter.application.commands.dispatcher import Applier, DispatchedToCycle
+from promptpotter.application.commands.dispatcher import DispatchedToCycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
 from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
 from promptpotter.application.pipeline_resolve import resolved
@@ -37,41 +37,34 @@ from promptpotter.shared.errors import ConflictError
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
-async def verify_candidate(
-    dispatched: DispatchedToCycle[VerifyCandidatePayload],
-) -> Applier[PassGradedRecord | VerifySaturated]:
+async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]) -> PassGradedRecord | VerifySaturated:
     """Answers the graded pass, or what was already measured where that is every sample; its end
     keeps that answer, so a retry and its task's result read this pass, never a later one."""
     stores, at, payload = dispatched.dispatcher.stores, dispatched.at, dispatched.payload
-
-    async def _apply_verify() -> PassGradedRecord | VerifySaturated:
-        held_out_pass.refuse_unverifiable(stores, at)
-        # Taken HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book.
-        async with paid_pass(
+    held_out_pass.refuse_unverifiable(stores, at)
+    # Taken HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book.
+    async with paid_pass(
+        stores=stores,
+        pass_kind=MeasurementRole.VERIFY,
+        at=at,
+        declared=Budget(),
+        sends=campaign_sends(stores, at),
+        acting=dispatched.command_id,
+    ):
+        return await held_out_pass.verify_candidate(
             stores=stores,
-            pass_kind=MeasurementRole.VERIFY,
             at=at,
-            declared=Budget(),
-            sends=campaign_sends(stores, at),
+            candidate_id=payload.candidate_id,
+            samples=payload.samples,
+            strategy=payload.strategy,
+            seed=payload.seed,
             acting=dispatched.command_id,
-        ):
-            return await held_out_pass.verify_candidate(
-                stores=stores,
-                at=at,
-                candidate_id=payload.candidate_id,
-                samples=payload.samples,
-                strategy=payload.strategy,
-                seed=payload.seed,
-                acting=dispatched.command_id,
-            )
-
-    return Applier(_apply_verify)
+        )
 
 
-async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> Applier[BenchScore]:
+async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> BenchScore:
     """Answers the line's headline, which its end keeps."""
-    stores, at = dispatched.dispatcher.stores, dispatched.at
-    return Applier(lambda: grade_line_bench(stores=stores, at=at, acting=dispatched.command_id))
+    return await grade_line_bench(stores=dispatched.dispatcher.stores, at=dispatched.at, acting=dispatched.command_id)
 
 
 class BenchTriggerError(ConflictError):

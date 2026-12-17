@@ -1,9 +1,10 @@
 import asyncio
+import inspect
 import types
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal, TypeAliasType, Union, cast, get_args, get_origin
+from typing import Any, Literal, TypeAliasType, Union, cast, get_args, get_origin, overload
 
 from pydantic import BaseModel, TypeAdapter
 
@@ -12,7 +13,7 @@ from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.views.render.phase import stop_next_lines
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, NoEffect, StandingEffect
+from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, NoEffect
 from promptpotter.domain.command_events import (
     WORKSPACE_SUBJECT,
     CommandAckRecord,
@@ -29,8 +30,11 @@ from promptpotter.domain.command_payloads import (
     CommandAcceptedBody,
     CommandPayload,
     CyclePayload,
+    DraftAddressed,
     DraftPayload,
+    LaunchPayload,
     LiveCyclePayload,
+    LoopPayload,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path
 from promptpotter.domain.phases import StopReason
@@ -115,38 +119,25 @@ async def _no_body(_: Replaying[Any]) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
-class Applier[R]:
-    """`effect` is the ack's effect on what `run` applied: `effect_fn`'s reading, else a launch's every job; `ack=
-    "accepted"` leaves `run` the guard alone, the loop acking `applied`. A retry never reaches it (`replay_of`)."""
+class Handled[R]:
+    """What a handler's *answer* cannot say: the ack its end files (`accepted` leaves the loop to ack it `applied`),
+    the effect that ack names where no rule derives it (`_effect`), and whether the act erased the log it was filed in
+    (an account's own deletion: its end is filed nowhere, as nothing of the account may stay). A bare answer ends
+    `applied`."""
 
-    run: Callable[[], Awaitable[R]]
-    effect_fn: Callable[[R], CommandEffect] | None = None
+    answer: R
     ack: CommandAckStatus = "applied"
-    # Set where `run` erases the log the command was filed in (an account's own deletion): its end
-    # is filed nowhere, as nothing of the account may stay.
+    effect: CommandEffect | None = None
     erases_filing: bool = False
 
-    def effect(self, applied: R) -> CommandEffect:
-        if self.effect_fn is not None:
-            return self.effect_fn(applied)
-        return LaunchedEffect(launches=applied.launches) if isinstance(applied, LaunchAnswer) else NoEffect()
 
-    @staticmethod
-    def blocking[T](act: Callable[[], T]) -> Applier[T]:
-        """A sync act, which may wait on a gate or a store's lock: off the loop, its one offload."""
-        return Applier(lambda: asyncio.to_thread(act))
-
-    @staticmethod
-    def for_loop(dispatched: DispatchedToCycle[Any], refusal: str) -> Applier[object]:
-        """Stamped with the hold read beside *refusal*: a run takes only a pause of its own."""
-        held = dispatched.dispatcher.stores.campaigns.holder(dispatched.at.hop)
-        standing = StandingEffect(hold=None if held is None else held.job.job_id)
-
-        async def _guard() -> None:
-            if refusal:
-                raise ConflictError(refusal, code="command_rejected")
-
-        return Applier(_guard, effect_fn=lambda _: standing, ack="accepted")
+def _effect(handled: Handled[Any]) -> CommandEffect:
+    """The effect its end names: the handler's where it set one, else a launch's its every job, any other none."""
+    if handled.effect is not None:
+        return handled.effect
+    if isinstance(handled.answer, LaunchAnswer):
+        return LaunchedEffect(launches=handled.answer.launches)
+    return NoEffect()
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +163,14 @@ class Dispatched[P: CommandPayload]:
 @dataclass(frozen=True, slots=True)
 class DispatchedToCycle[P: CommandPayload](Dispatched[P]):
     at: CampaignCycle
+
+
+@dataclass(frozen=True, slots=True)
+class DispatchedToLoop[P: CommandPayload](DispatchedToCycle[P]):
+    """A loop press, with the job that held its cycle when it was asked (`None` where none did), read before its
+    filing: a press is asked of the run that held its cycle then, never of one that took it since."""
+
+    hold: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,8 +201,8 @@ class Opened[R, P: CommandPayload]:
     act: Coroutine[Any, Any, CommandOutcome[R, P]]
 
 
-# A kind's handler: what its row names, typed by the answer its applier carries.
-type Handler[R] = Callable[[Any], Awaitable[Applier[R]]]
+# A kind's handler: what its row names, its act after the filing, `async` or a plain `def` run off the loop.
+type Handler = Callable[[Any], object]
 
 
 def addressed[P: CommandPayload](stores: Stores, payload: P) -> P:
@@ -223,26 +222,22 @@ def addressed[P: CommandPayload](stores: Stores, payload: P) -> P:
     return payload if resolved == subject else payload.model_copy(update=fields)
 
 
-def _rung(stores: Stores, payload: CommandPayload) -> str:
-    """The capability *payload* acts under: its kind's, but a cancel acts under the rung of the
-    command it stops, so a stop never reaches past what its caller could have filed."""
+def _rungs(stores: Stores, payload: CommandPayload) -> list[str]:
+    """The capabilities *payload* acts under, each named by its row and its payload alone: its kind's (a cancel's, the
+    command's it stops, so a stop never reaches past what its caller could have filed), and a launch at depth the
+    press's own."""
+    kind = payload.kind
     if isinstance(payload, CancelPayload):
         filed = stores.commands.book().filing(payload.command_id)
-        if filed is not None:
-            return filed.kind.capability
-    return payload.kind.capability
+        kind = kind if filed is None else filed.kind
+    if isinstance(payload, LaunchPayload) and payload.lookahead is not None:
+        return [kind.capability, CommandKind.SET_SAMPLE_LOOKAHEAD.capability]
+    return [kind.capability]
 
 
 # The act as its filing keeps it, the digest its key names (`CommandPayload.act_digest`) and the
 # subject it is filed on (`_filed_on`), which a retry's key is looked up under.
 type _Recorded = tuple[CommandPayload, str, str]
-
-
-def _inner_refusal(payload: CommandPayload) -> str | None:
-    """A cycle kind's refusal of an inner cycle, sent into one."""
-    if isinstance(payload, CyclePayload) and payload.descend:
-        return payload.inner_refusal
-    return None
 
 
 def _at_leaf[P: CyclePayload](payload: P, leaf: CycleHop) -> P:
@@ -256,8 +251,8 @@ def _rejected(command_id: str, detail: str, refused: Exception) -> CommandAckRec
     return CommandAckRecord(command_id=command_id, status="rejected", detail=detail, refusal=kept)
 
 
-def handler_of(kind: CommandKind) -> Handler[Any]:
-    return cast(Handler[Any], imported(_HANDLER_PACKAGE, kind.handler))
+def handler_of(kind: CommandKind) -> Handler:
+    return cast(Handler, imported(_HANDLER_PACKAGE, kind.handler))
 
 
 def launches(kind: CommandKind) -> bool:
@@ -275,16 +270,18 @@ def interrupted_lines(verb: str) -> list[str]:
 
 
 def command_answer(kind: CommandKind) -> object | None:
-    """The modelled `R` of the kind's handler's `Applier[R]`, what every door answers; `None` where
-    it answers the record instead (an `R` of `object` or `Any`). Any other `R` no wire model carries is refused here."""
-    (applied,) = get_args(returned(handler_of(kind)))
-    if applied is object or applied is Any:
+    """The modelled answer of the kind's handler (`R`, or a `Handled[R]`'s), what every door answers; `None` where it
+    answers nothing and the door the record instead. Any other `R` no wire model carries is refused here."""
+    applied = returned(handler_of(kind))
+    if get_origin(applied) is Handled:
+        (applied,) = get_args(applied)
+    if applied is None or applied is type(None):
         return None
     if isinstance(applied, TypeAliasType):
         applied = applied.__value__
     arms = get_args(applied) if get_origin(applied) in (Union, types.UnionType) else (applied,)
     if all(arm is type(None) or (isinstance(arm, type) and issubclass(arm, BaseModel)) for arm in arms):
-        return cast(object, applied)
+        return applied
     raise TypeError(f"{kind} applies {applied!r}, which no wire model carries")
 
 
@@ -314,7 +311,7 @@ def replay_of(kind: CommandKind) -> Replay[Any]:
         return cast(Replay[Any], imported(_HANDLER_PACKAGE, kind.replay))
     if keeps_answer(kind):
         return _kept
-    if get_args(returned(handler_of(kind)))[0] is object:
+    if command_answer(kind) is None:
         return _no_body
     raise TypeError(f"{kind} answers a retry with nothing its end keeps; its row names no replay")
 
@@ -330,23 +327,38 @@ class CommandDispatcher:
             self._attached = JobRegistry.attach(self.stores.jobs_dir)
         return self._attached
 
-    async def _applier(self, dispatched: Dispatched[Any]) -> Applier[Any]:
-        return await handler_of(dispatched.payload.kind)(dispatched)
-
-    async def answer[R, P: CommandPayload](self, handler: Handler[R], call: CommandCall[P]) -> CommandOutcome[R, P]:
-        """`dispatch`, its answer typed by *handler*'s own `Applier[R]`: refused unless *handler*
+    @overload
+    async def answer[R, P: CommandPayload](
+        self, handler: Callable[[Any], Awaitable[Handled[R]]], call: CommandCall[P]
+    ) -> CommandOutcome[R, P]: ...
+    @overload
+    async def answer[R, P: CommandPayload](
+        self, handler: Callable[[Any], Awaitable[R]], call: CommandCall[P]
+    ) -> CommandOutcome[R, P]: ...
+    @overload
+    async def answer[R, P: CommandPayload](
+        self, handler: Callable[[Any], Handled[R]], call: CommandCall[P]
+    ) -> CommandOutcome[R, P]: ...
+    @overload
+    async def answer[R, P: CommandPayload](
+        self, handler: Callable[[Any], R], call: CommandCall[P]
+    ) -> CommandOutcome[R, P]: ...
+    async def answer(self, handler: Handler, call: CommandCall[Any]) -> CommandOutcome[Any, Any]:
+        """`dispatch`, its answer typed by *handler*'s own (a `Handled`'s `R`): refused unless *handler*
         is the one the call's row names, so the type a caller reads is what the act answers."""
         if handler is not handler_of(call.kind):
             raise TypeError(f"{call.kind} is answered by {call.kind.handler}, not {handler!r}")
-        return cast(CommandOutcome[R, P], await self.dispatch(call))
+        return await self.dispatch(call)
 
     async def dispatch(self, call: CommandCall[Any]) -> CommandOutcome[object, Any]:
         return await (await self.open(call)).act
 
     async def open(self, call: CommandCall[Any]) -> Opened[object, Any]:
-        """The payload's address base IS its target ledger, acted on as `addressed` resolves it:
-        filed once every refusal before its act passed, which raises here. The rung is checked
-        first, so a caller without it learns nothing of which addresses resolve."""
+        """The payload's address base IS its target ledger, acted on as `addressed` resolves it. What the kind's row
+        and the payload's address say is refused here, unfiled: its rungs (checked first, so a caller without them
+        learns nothing of which addresses resolve), its door, an inner run, its target, a draft's claim. Every other
+        refusal is its handler's, after the filing, which it ends `rejected`. The one read made for a handler before
+        the filing is a loop press's hold (`_on_cycle`), which refuses nothing."""
         kind = call.kind
         await self.require_rung(call.payload)
         acted = await asyncio.to_thread(addressed, self.stores, call.payload)
@@ -356,12 +368,12 @@ class CommandDispatcher:
             raise BadRequestError(
                 f"command {kind.value!r} is not pressed at the {call.door} door.", code="command_door_refused"
             )
-        if (inner_refusal := _inner_refusal(call.payload)) is not None:
-            raise OperatorInputError(inner_refusal, code="inner_cycle_unaddressed")
+        if isinstance(call.payload, CyclePayload) and call.payload.descend and kind.on_inner:
+            raise OperatorInputError(kind.on_inner, code="inner_cycle_unaddressed")
         filed_as, subject = await asyncio.to_thread(self._filed_on, call.payload)
         # Off the loop: an upload's act hashes its bytes.
         recorded = (filed_as, await asyncio.to_thread(filed_as.act_digest), subject)
-        if not call.payload.unmatched:
+        if kind.retry_keyed:
             # Before any check of its target: the first act may have minted or deleted it.
             found = await self._settled(subject, kind, recorded[1], call.idempotency_key)
             if found is not None:
@@ -377,15 +389,15 @@ class CommandDispatcher:
                 return await self._on_campaign(call, recorded)
             case DraftPayload():
                 return await self._on_draft(call, recorded)
-            case _:
-                applier = await self._applier(Dispatched(self, call))
-                return await self._filed(call, applier, recorded)
+            case DraftAddressed(draft_id=draft_id):
+                await asyncio.to_thread(owned_draft, self.stores, draft_id)
+        return await self._filed(Dispatched(self, call), recorded)
 
     async def require_rung(self, payload: CommandPayload) -> None:
         """Asked at its filing, and again where a job acts it (`launching.py::job_act`): its asker's account may hold
-        it no longer."""
-        acts_under = await asyncio.to_thread(_rung, self.stores, payload)
-        require_capability(self.stores.identity, acts_under, subject=f"command {payload.kind.value!r}")
+        one no longer."""
+        for acts_under in await asyncio.to_thread(_rungs, self.stores, payload):
+            require_capability(self.stores.identity, acts_under, subject=f"command {payload.kind.value!r}")
 
     async def _settled(
         self, subject: str, kind: CommandKind, act_digest: str, idempotency_key: str
@@ -432,16 +444,14 @@ class CommandDispatcher:
         self, call: CommandCall[CampaignPayload], recorded: _Recorded
     ) -> Opened[object, CampaignPayload]:
         self.stores.campaigns.campaign(call.payload.campaign_id)
-        applier = await self._applier(Dispatched(self, call))
-        return await self._filed(call, applier, recorded)
+        return await self._filed(Dispatched(self, call), recorded)
 
     async def _on_live_cycle(
         self, call: CommandCall[LiveCyclePayload], recorded: _Recorded
     ) -> Opened[object, LiveCyclePayload]:
         campaign = self.stores.campaigns.campaign(call.payload.campaign_id)
         at = CampaignCycle(campaign, self.stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
-        applier = await self._applier(DispatchedToCycle(self, call, at))
-        return await self._filed(call, applier, recorded)
+        return await self._filed(DispatchedToCycle(self, call, at), recorded)
 
     async def _on_cycle(self, call: CommandCall[CyclePayload], recorded: _Recorded) -> Opened[object, CyclePayload]:
         payload = call.payload
@@ -455,8 +465,13 @@ class CommandDispatcher:
         at = self.stores.campaigns.campaign_cycle(hop)
         if self.stores.campaigns.load(hop, moment=None) is None:
             raise NotFoundError(f"cycle not found: {hop.campaign_id}/{hop.cycle_id}", code="command_target_not_found")
-        applier = await self._applier(DispatchedToCycle(self, call, at))
-        return await self._filed(call, applier, recorded)
+        if isinstance(payload, LoopPayload):
+            # The one read for a handler before its filing; it refuses nothing, and a holder gone since only makes the
+            # stamp older than the filing.
+            held = self.stores.campaigns.holder(hop)
+            hold = None if held is None else held.job.job_id
+            return await self._filed(DispatchedToLoop(self, call, at, hold), recorded)
+        return await self._filed(DispatchedToCycle(self, call, at), recorded)
 
     async def _on_draft(self, call: CommandCall[DraftPayload], recorded: _Recorded) -> Opened[Any, DraftPayload]:
         # Under the draft's claim, which a Start holds until its mint closed: no command lands inside
@@ -470,8 +485,7 @@ class CommandDispatcher:
                     f"draft {draft_id!r} is held by a Start waiting for a slot; withdraw it or retry once it ran.",
                     code="draft_held",
                 )
-            applier = await self._applier(DispatchedToDraft(self, call, claim))
-            opened = await self._filed(call, applier, recorded)
+            opened = await self._filed(DispatchedToDraft(self, call, claim), recorded)
         except BaseException:
             claim.release()
             raise
@@ -484,11 +498,10 @@ class CommandDispatcher:
 
         return Opened(opened.accepted, _released())
 
-    async def _filed[P: CommandPayload, R](
-        self, call: CommandCall[P], applier: Applier[R], recorded: _Recorded
-    ) -> Opened[R, P]:
+    async def _filed[P: CommandPayload](self, dispatched: Dispatched[P], recorded: _Recorded) -> Opened[object, P]:
         """Its filer is the producer token, which a first filing takes off the loop."""
         payload, act_digest, subject = recorded
+        call = dispatched.call
         filer = await asyncio.to_thread(this_producer, self.stores.jobs_dir)
         self.stores.commands.file(
             CommandRecord(
@@ -504,29 +517,35 @@ class CommandDispatcher:
             )
         )
         accepted = CommandAcceptedBody(command_id=call.command_id, subject=subject)
-        return Opened(accepted, self._applied(call, accepted, applier))
+        return Opened(accepted, self._applied(dispatched, accepted))
 
-    async def _applied[P: CommandPayload, R](
-        self, call: CommandCall[P], accepted: CommandAcceptedBody, applier: Applier[R]
-    ) -> CommandOutcome[R, P]:
-        """The filing and its end are one scope: a filing no act ended is ended ``cancelled``."""
+    async def _applied[P: CommandPayload](
+        self, dispatched: Dispatched[P], accepted: CommandAcceptedBody
+    ) -> CommandOutcome[object, P]:
+        """The filing and its end are one scope: what its handler raises ends it ``rejected``, its refusal kept, and a
+        filing no act ended is ended ``cancelled``. A plain `def` handler runs off the loop, its one offload."""
+        call, handler = dispatched.call, handler_of(dispatched.call.kind)
         kind, command_id, log = call.kind, call.command_id, self.stores.commands
         ended = False
         try:
             try:
-                applied = await applier.run()
+                if inspect.iscoroutinefunction(handler):
+                    answered = await handler(dispatched)
+                else:
+                    answered = await asyncio.to_thread(handler, dispatched)
+                handled = answered if isinstance(answered, Handled) else Handled(answered)
             except Exception as exc:
                 ended = True
                 await asyncio.to_thread(log.append, _rejected(command_id, str(exc), exc))
                 raise
-            effect = applier.effect(applied)
+            applied = handled.answer
             kept = _answer_adapter(kind).dump_python(applied, mode="json") if keeps_answer(kind) else None
             ended = True
-            if not applier.erases_filing:
-                ack = CommandAckRecord(command_id=command_id, status=applier.ack, effect=effect, answer=kept)
+            if not handled.erases_filing:
+                ack = CommandAckRecord(command_id=command_id, status=handled.ack, effect=_effect(handled), answer=kept)
                 await asyncio.to_thread(log.append, ack)
         except BaseException as exc:
             if not ended:
                 await asyncio.to_thread(log.ack, command_id, "cancelled", f"interrupted: {type(exc).__name__}")
             raise
-        return CommandOutcome(payload=call.payload, accepted=accepted, result=applied, ack=applier.ack)
+        return CommandOutcome(payload=call.payload, accepted=accepted, result=applied, ack=handled.ack)

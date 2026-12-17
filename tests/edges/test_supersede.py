@@ -41,6 +41,7 @@ from promptpotter.domain.records.lineage import CutRead
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
+from promptpotter.domain.refusal import RefusalError
 from promptpotter.infrastructure.store import read_model
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.shared.errors import ConflictError
@@ -377,7 +378,7 @@ def test_a_superseded_cycle_offers_no_start_and_its_launch_door_refuses_one(worl
         call = CommandCall(start, door=Door.TERMINAL, here=True)
         return (await CommandDispatcher(stores).dispatch(call)).result
 
-    with pytest.raises(ConflictError, match=fork.cycle_id):
+    with pytest.raises(RefusalError, match=fork.cycle_id):
         asyncio.run(launch())
 
 

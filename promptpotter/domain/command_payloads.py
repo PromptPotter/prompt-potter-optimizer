@@ -24,7 +24,6 @@ from promptpotter.domain.campaign import ArmName, ArmSeat
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
-from promptpotter.domain.phases import INNER_ARMS_REFUSAL, INNER_LAUNCH_REFUSAL, INNER_PAUSE_REFUSAL, INNER_SKIP_REFUSAL
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MAX_PASS_ROWS
@@ -105,8 +104,6 @@ class CommandPayload(CliSpelled, RequestBody):
     A payload's address base is the subject it is filed on."""
 
     kind: ClassVar[CommandKind]
-    # A secret's text enters no digest, so a retry under a key acts again; declared by each payload holding a `SecretStr`.
-    unmatched: ClassVar[bool] = False
     cli_spellings: ClassVar[Mapping[str, str]] = {
         "budget.usd": "--max-usd",
         "budget.tokens": "--max-tokens",
@@ -121,8 +118,6 @@ class CommandPayload(CliSpelled, RequestBody):
         require_own_docstring(cls, kind)
         if kind in PAYLOAD_MODELS:
             raise TypeError(f"{kind} already carries {PAYLOAD_MODELS[kind].__name__}")
-        if issubclass(cls, CyclePayload) and not hasattr(cls, "inner_refusal"):
-            raise TypeError(f"{cls.__name__} is cycle-scoped and declares no `inner_refusal`")
         cls.kind = kind
         PAYLOAD_MODELS[kind] = cls
 
@@ -159,10 +154,7 @@ class CampaignPayload(CampaignAddressed, CommandPayload):
 
 
 class CyclePayload(CycleAddressed, CampaignPayload):
-    """``inner_refusal`` is each kind's own answer to whether it acts on an inner run."""
-
-    # ``None`` = acts on an inner run. Undeclared here, so a new kind fails at declaration until it answers.
-    inner_refusal: ClassVar[str | None]
+    """Filed on a cycle; its kind's row answers whether it acts on an inner run (`Row.on_inner`)."""
 
 
 class LoopPayload(CyclePayload):
@@ -172,13 +164,9 @@ class LoopPayload(CyclePayload):
 class SkipSearchpointPayload(LoopPayload, kind=CommandKind.SKIP_SEARCHPOINT):
     """Cut the candidate being scored at its next sample boundary; the round carries on with the rest."""
 
-    inner_refusal: ClassVar[str | None] = INNER_SKIP_REFUSAL
-
 
 class PauseCyclePayload(ReasonedPayload, LoopPayload, kind=CommandKind.PAUSE):
     """Ask a running cycle to stop at its next checkpoint; it resumes from there."""
-
-    inner_refusal: ClassVar[str | None] = INNER_PAUSE_REFUSAL
 
 
 # `max` names the backend's ceiling, resolved at each cell, so it moves with the ceiling.
@@ -219,9 +207,6 @@ MAX_SPEED = LookaheadPress(cells="max", abreast="all")
 class SetSampleLookaheadPayload(LookaheadPress, LoopPayload, kind=CommandKind.SET_SAMPLE_LOOKAHEAD):
     """Arm how many cells ahead each candidate sends and how many candidates send at once."""
 
-    # Pressed on an inner run, it is that run's own; unpressed, an inner run follows its
-    # enclosing run's Max speed (`CommandBook.lookahead`).
-    inner_refusal: ClassVar[str | None] = None
     cli_spellings: ClassVar[Mapping[str, str]] = {"auto": "--every-round"}
 
 
@@ -273,8 +258,6 @@ class SubmitArmsPayload(LoopPayload, kind=CommandKind.SUBMIT_ARMS):
     """Answer a cycle holding for a round's arms (`optimization.arm_gate`) with arms of its own,
     drafts kept, or both."""
 
-    inner_refusal: ClassVar[str | None] = INNER_ARMS_REFUSAL
-
     arms: list[SubmittedArm] = Field(
         default_factory=list,
         max_length=32,
@@ -296,20 +279,13 @@ class SubmitArmsPayload(LoopPayload, kind=CommandKind.SUBMIT_ARMS):
         return self
 
 
-_OUTER_OWNS_TREE = "An inner run's cycles live and die with the outer campaign."
-
-
 class DeleteCyclePayload(CyclePayload, kind=CommandKind.DELETE_CYCLE):
     """Remove ONE stub cycle, the singular of the empty-cycle sweep; refused for a cycle holding
     rounds or a live producer (pause it first)."""
 
-    inner_refusal: ClassVar[str | None] = _OUTER_OWNS_TREE
-
 
 class CleanupEmptyCyclesPayload(CyclePayload, kind=CommandKind.CLEANUP_EMPTY_CYCLES):
     """Remove the stub cycles a mint left behind when it never reached round 0."""
-
-    inner_refusal: ClassVar[str | None] = _OUTER_OWNS_TREE
 
 
 class ChangeRunLimitsPayload(CyclePayload, kind=CommandKind.SET_LIMITS):
@@ -317,10 +293,6 @@ class ChangeRunLimitsPayload(CyclePayload, kind=CommandKind.SET_LIMITS):
     overshoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`.
     Spend is clamped against the account allowance. On an arm of a head-to-head it moves that arm
     alone, and leaves the comparison only when a ceiling or the switch moved."""
-
-    inner_refusal: ClassVar[str | None] = (
-        "An inner run spends under the outer run's ceiling. Change the outer run's limits instead."
-    )
 
     # An axis it does not name stays as it stands; ``unbounded`` lifts it.
     budget: Budget = Budget()
@@ -344,7 +316,6 @@ class StartRunPayload(LaunchPayload, CyclePayload, kind=CommandKind.START_RUN):
     """A run of an existing cycle: what bounds it (``budget``, ``step_rounds``) and the shape it
     takes (``mode``)."""
 
-    inner_refusal: ClassVar[str | None] = INNER_LAUNCH_REFUSAL
     cli_spellings: ClassVar[Mapping[str, str]] = {"mode.from_round": "--from"}
 
     budget: Budget = Budget()
@@ -354,9 +325,8 @@ class StartRunPayload(LaunchPayload, CyclePayload, kind=CommandKind.START_RUN):
 
 class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=CommandKind.FORK_CYCLE):
     """The cut, and the shape of the fork's first run (``mode``) — one act, so one command.
-    A parent a producer still holds is paused by the applier once the fork's run is admitted."""
+    A parent a producer still holds is paused by the fork's act once the fork's run is admitted."""
 
-    inner_refusal: ClassVar[str | None] = INNER_LAUNCH_REFUSAL
     cli_spellings: ClassVar[Mapping[str, str]] = {"round": "--rewind", "reason": "--rewind-reason"}
 
     budget: Budget = Field(
@@ -415,8 +385,6 @@ class VerifyCandidatePayload(CyclePayload, kind=CommandKind.VERIFY_CANDIDATE):
 
     Addressed as the ``evidence`` read addresses a searchpoint — cycle, descent, ``candidate_id``
     — so an L4 inner candidate is as reachable as a top-level one."""
-
-    inner_refusal: ClassVar[str | None] = None
 
     candidate_id: str = Field(min_length=1, max_length=128)
     samples: WireInt | None = Field(
@@ -810,8 +778,6 @@ class SetApiKeyPayload(CommandPayload, kind=CommandKind.SET_API_KEY):
     """Hold the caller's own key for a provider: its sends there go out on it, past the coupon.
     Never served back, and recorded masked."""
 
-    unmatched: ClassVar[bool] = True
-
     provider: str = Field(min_length=1, max_length=64)
     secret: SecretStr
 
@@ -825,9 +791,6 @@ class RemoveApiKeyPayload(CommandPayload, kind=CommandKind.REMOVE_API_KEY):
 class MintApiTokenPayload(CommandPayload, kind=CommandKind.MINT_API_TOKEN):
     """Mint a named bearer token of the caller's account, scoped to what it may command; its text
     is served by this answer alone."""
-
-    # Its answer holds the one copy of the text, so a retry mints again rather than replay it.
-    unmatched: ClassVar[bool] = True
 
     name: str = Field(min_length=1, max_length=64)
     scopes: list[str] = Field(
@@ -845,12 +808,18 @@ class RevokeApiTokenPayload(CommandPayload, kind=CommandKind.REVOKE_API_TOKEN):
     token_id: str = Field(min_length=1, max_length=64)
 
 
-# The registry is complete here: every kind carried; a host tool's description (its model's docstring) naming no path or
-# terminal verb; a secret's payload matched on no retry; no undeclared key kept, a steer no handler owns.
+# The registry is complete here: every kind carried; a cycle kind's row answering whether it acts on an inner run; a host
+# tool's description (its model's docstring) naming no path or terminal verb; a secret's payload matched on no retry; no
+# undeclared key kept, a steer no handler owns.
 _TICKED = re.compile(r"`+([^`]+)`+")
 _VERBS = frozenset(k.cli_verb for k in CommandKind if k.cli_verb)
 if _faults := [
     *(f"{k}: carried by no payload model" for k in CommandKind if k not in PAYLOAD_MODELS),
+    *(
+        f"{k}: is cycle-scoped and its row answers no `on_inner`"
+        for k, model in PAYLOAD_MODELS.items()
+        if issubclass(model, CyclePayload) and k.on_inner is None
+    ),
     *(
         f"{k}: its tool description names `{ticked}`"
         for k, model in PAYLOAD_MODELS.items()
@@ -861,7 +830,7 @@ if _faults := [
     *(
         f"{k}: holds a secret yet is matched on a retry"
         for k, model in PAYLOAD_MODELS.items()
-        if not model.unmatched
+        if k.retry_keyed
         and any(SecretStr in (f.annotation, *get_args(f.annotation)) for f in model.model_fields.values())
     ),
     *(

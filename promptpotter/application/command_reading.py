@@ -236,7 +236,15 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
     else:
         match end.status:
             case "accepted" if owned.status == "voided":
-                status, said = "cancelled", f"{filed.kind}: its run released the cycle untaken"
+                status = "cancelled"
+                match stores.commands.book().void_cause(command_id):
+                    case "hold_released":
+                        said = f"{filed.kind}: its run released the cycle untaken"
+                    case "later_press":
+                        said = f"{filed.kind}: a later look-ahead press ended it"
+                    case None:
+                        # Read again, its log has moved: an ack ends it now, filed after this reading.
+                        said = f"{filed.kind}: voided"
             case "accepted":
                 status, said = "working", f"{filed.kind}: accepted, standing for its loop"
             case "applied":

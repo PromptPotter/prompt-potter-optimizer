@@ -65,7 +65,7 @@ LOOKAHEAD_WORDS: Worded[str, str] = Worded(
         "one_at_a_time": "This backend runs one sample at a time — a single call has no latency to overlap.",
         "settled": "This cycle has settled: no walk is left to hold calls ahead for.",
         "followed": "This run follows its enclosing run's Max speed; switch it off there.",
-        "no_run": LOOKAHEAD_NO_RUN,
+        "no_run": LOOKAHEAD_NO_RUN.message,
         "past_money": "The spend limits afford {affordable} more call(s) out.",
         "past_most": "The stop rules allow {pick_max} out at most.",
         "flight": "{in_flight} of {most} out · {axes} {scope} · {discards} discarded so far.",

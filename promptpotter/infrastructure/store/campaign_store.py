@@ -182,7 +182,8 @@ class CampaignStore:
         """A run boundary: what the cycle's loop was asked and never took stands no more, less
         what stands for the hold *sparing* names (a launch's own)."""
         detail = "run boundary" if sparing is None else "the launch"
-        self._commands.void(self.subject(hop), f"{detail} of {hop.cycle_id}", sparing=sparing)
+        untaken = self._commands.book().untaken(self.subject(hop), sparing=sparing)
+        self._commands.void(untaken, f"{detail} of {hop.cycle_id}")
 
     def declare_stop(self, hop: CycleHop, stop: RunPhaseRecord, *, error: ErrorRecord | None = None) -> None:
         """THE stop of a cycle, its run's own included: its ending, then its run boundary."""
