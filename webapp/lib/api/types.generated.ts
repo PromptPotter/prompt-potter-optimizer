@@ -652,7 +652,7 @@ export interface RunsWithParam {
   /** The config grid's own param key (`NodeConfigParam.key`) */
   key: string;
   value: unknown;
-  source: 'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
+  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
 }
 
 /** The models of one vendor that a campaign's root cycle runs. */
@@ -4106,7 +4106,7 @@ export interface NodeConfigParam {
   never_axis: '' | 'cost_lever' | 'schema_owned';
   movable_by: ('proposer' | 'optimizer')[];
   held: boolean;
-  source: 'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
+  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
   permitted: string[];
   permitted_stated: boolean;
   /** The call fact a surface keys this row's control on */
@@ -5699,7 +5699,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "127a734f975a85e4";
+export const SERVED_CONTRACT = "019c817b85bc8cac";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6333,10 +6333,11 @@ export const ABORT_LENS_LABELS: Record<string, string> = {
 };
 
 // Mirror of application/pipeline_responses.py::LAYER_SET_BY, in display order.
-export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset', string | null> = {
+export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset', string | null> = {
   "default": null,
   "dataset": "by the dataset",
   "campaign": "by this campaign",
+  "outer_arm": "by the outer run's arm",
   "free_tier": "by the free tier",
   "start": "by a steer",
   "model_floor": "by the model's floor",
@@ -6930,7 +6931,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [LAUNCH_REFUSAL_LABELS, ["used_up", "held", "over_declared", "no_key", "unpriced"]],
   [SCORE_LENS_LABELS, ["score:fitness"]],
   [ABORT_LENS_LABELS, ["abort:all_off"]],
-  [LAYER_SET_BY, ["default", "dataset", "campaign", "free_tier", "start", "model_floor", "evolved", "origin_prompt", "output_contract", "unset"]],
+  [LAYER_SET_BY, ["default", "dataset", "campaign", "outer_arm", "free_tier", "start", "model_floor", "evolved", "origin_prompt", "output_contract", "unset"]],
   [STEER_OUTSIDE_INFO, ["babysat", "refused"]],
   [CELL_TERM_META, ["fitness", "ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "retrieval_shortfall"]],
   [WALK_PLACE_LABELS, ["measured", "just_measured", "now", "next", "queued"]],

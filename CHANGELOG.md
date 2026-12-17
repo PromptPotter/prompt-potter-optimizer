@@ -14,6 +14,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **In a self-optimization run, an edit the outer optimizer proposes that the inner optimizer cannot run is recorded as that candidate's failure**, and the record now says what the inner optimizer refused.
+- **An inner run's settings page shows a value the outer run's candidate set as set by the outer run's arm.** Inner runs recorded before this release keep showing those values as set by this campaign: the old records do not say which values a candidate set.
 - **A spend figure that leaves out a call nothing priced now reads `≥`**, even where that call counted no token: a run's bill, incurred, per-kind, per-round and head-to-head figures, and `export.json`, now version 10, which counts such calls (`unpriced_parts`, `incurred_unpriced_parts`). Older exports are translated at the update; one whose run's ledger is gone reads `≥`. An account's own spend line does not yet.
 - **A cost per lift reads unknown** where a search call went unpriced.
 - **An L4 outer's optimizer prompt shows each cell's token count**, and its readout each inner node's `io=`. A cell banked before this release carries its inner run's bill where that run's ledger is still on disk, and replays at it; where the ledger is gone it shows no cost, and its replay's incurred reads `≥`.
@@ -96,6 +98,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A box's health sees a failed warm start**: the probe reads the box log, so the admin bot reports the fault instead of "no warm fault on file".
 - **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.
+- **A problem in your own settings that shows up while an inner run is being set up or run (a missing pack, an archived inner campaign) now stops the run and names itself**, and the run's job record carries the refusal. It could be recorded against a candidate before.
 - **Relaunching an optimizer-tuning panel whose earlier roster names a dataset you have since removed says so** in the run's readout, naming the dataset, instead of reporting a panel you changed.
 - **An optimizer tuning another optimizer whose rows you renamed is offered each row's layout.**
 - **A candidate's fitness, composite and verify difference read in their own unit** on every pane and in the terminal: a rate's fitness reads `62%`, not `0.62`, and a verify difference `+5.0 pts`, not `+0.05`.

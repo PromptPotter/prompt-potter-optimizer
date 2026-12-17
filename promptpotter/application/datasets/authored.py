@@ -53,7 +53,14 @@ from promptpotter.infrastructure.store.io import parse_yaml
 from promptpotter.infrastructure.store.read_model import read_file
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import FileKind, FileUnreadableError, OperatorInputError, validation_reason
+from promptpotter.shared.errors import (
+    REFUSED_BY,
+    FileKind,
+    FileUnreadableError,
+    InputAuthor,
+    OperatorInputError,
+    validation_reason,
+)
 
 
 def dataset_campaign_block(dataset: DatasetDefinition) -> dict[str, Any]:
@@ -161,10 +168,14 @@ def _unbudgeted(config: CampaignConfig) -> dict[str, Any]:
 
 class ConfigLayers(NamedTuple):
     """A run's config as a door hands it to the mint: its basis, the layers it is laid over (`defaults.yaml`'s, then the
-    dataset's), and the door's edit, the keys it SETS (`pipeline_resolve.py::laid_config` lays them)."""
+    dataset's), the door's edit, the keys it SETS, and an L4 seat's arm over them (`pipeline_resolve.py::laid_config`
+    lays each). `folded`, `block` and `config` are the door's own two layers, arm-free: only a seat lays an arm
+    (`inner/spawn.py::_laid_seat`), and its layers reach `laid_config` alone, never a draft's block (`mint.py`), a
+    draft's halves (`pipeline_resolve.py::DraftSource`) or a loop's config (`presentation/teleprompter.py`)."""
 
     basis: tuple[Layer[ParamLayer], ...]
     campaign: Mapping[str, Any]
+    outer_arm: Mapping[str, Any] = {}
 
     @classmethod
     def of(cls, root: Root, dataset: DatasetDefinition, stated: CampaignLayer | None) -> ConfigLayers:
@@ -197,12 +208,15 @@ class ConfigLayers(NamedTuple):
         return selected_config(self.folded().document, root)[0]
 
 
-def selected_config(document: Mapping[str, Any], root: Root) -> tuple[CampaignConfig, ManifestSelection]:
+def selected_config(
+    document: Mapping[str, Any], root: Root, *, author: InputAuthor = InputAuthor.OPERATOR
+) -> tuple[CampaignConfig, ManifestSelection]:
+    """*document* read and its optimizer selected; a refusal is *author*'s, who laid its last layer."""
     try:
         out = CampaignConfig.model_validate(document)
     except ValidationError as exc:
-        raise OperatorInputError(validation_reason(exc, shown=1), code="campaign_config_invalid") from exc
-    return out, select_optimizer(out.optimization, root)
+        raise REFUSED_BY[author](validation_reason(exc, shown=1), code="campaign_config_invalid") from exc
+    return out, select_optimizer(out.optimization, root, author=author)
 
 
 @dataclass(frozen=True)

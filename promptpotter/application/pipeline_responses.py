@@ -621,6 +621,7 @@ LAYER_SET_BY: Worded[ParamLayer, str | None] = Worded(
         "default": None,
         "dataset": "by the dataset",
         "campaign": "by this campaign",
+        "outer_arm": "by the outer run's arm",
         "free_tier": "by the free tier",
         "start": "by a steer",
         "model_floor": "by the model's floor",

@@ -41,7 +41,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 5 rows (cold archive; r19c's two; r16e2's folded key; r10e's home the CLI refuses) | L (moved r18c, r18d) | next r18e |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 3 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
-| C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | two rows open: an inner seat's selection refusal (r21b), a steer's model range (r21c) |
+| C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10e, 12-17) | `Proposer` subclasses 7/4 · 4 rows | L, T, P, B | next r10f |
 | C 4 | R19 | an identity names what was measured | DONE (r19c, 12-16) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
@@ -469,14 +469,22 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
 
 Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node document, r21) · probe:
 `git grep -c "dict\[str, Any\]" -- promptpotter` 540 / 125 files, the nested bags at 77 · keys: L + P · files:
-`inner/spawn.py`, `optimizer_manifest.py`, `initialization/mint.py`.
+`inner/spawn.py`, `optimizer_manifest.py`, `initialization/mint.py` · r21b (12-17): an arm is its own layer
+(`outer_arm`), the selection refuses it as the optimizer's, an operator's refusal at a seat stops the outer and
+its job's END line files it · next: r21c, 3 rows.
 
-- **An inner seat's selection refusal is typed the operator's** (x13-author, 12-02): an arm's edits laid at an inner
-  seat (`inner/spawn.py::_laid_seat`) are refused by `optimizer_manifest.py::select_optimizer` and
-  `initialization/mint.py::runnable_partition` as `OperatorInputError` (`optimizer_overlay`), and
-  `spawn.py::_open_seat`'s catch tells them the arm's by `code`, banking a `CellUnscoreableError`. Root: the arm's
-  layer carries its author into the selection, so the catch reads the type. **Re-test:**
-  `git grep -c 'code != "optimizer_overlay"' -- promptpotter` is 0.
+- **A seat's arm is resolved outside its door** (r21b, 12-17): `inner/spawn.py::_resolve_inner_cell` selects the
+  unarmed inner and resolves the arm (`inner_campaign_id` → `resolved_overrides`) in the outer task, read by the
+  read doors `cell_hop` and `_seated` too, so a raising `resolved_levers` goes unbanked there. Root: the seat's
+  door resolves its arm once, and the read doors read what it filed. Chain r21c. **Re-test:** a `resolved_levers`
+  that raises on a read door is a filed fault naming the seat.
+- **An operator's arm is typed the optimizer's at the seat** (r21b, 12-17): the door marks the author
+  (`runner/round.py::author_arm`, `variation_mode = "operator"` on the child's lineage), but the seat holds the measured
+  arm by id alone (`run_scope().measured: MeasuredPass(individual_id, role)`, built at `scoring/walk.py::open_walk`
+  from `WalkOpening.measured: str` at four openers: `runner/measure.py`, `bench/line.py`, `bench/node_context.py`,
+  `scoring/turns.py`), so `arm_edit` selects with the optimizer as author. Root: the measured pass carries its
+  arm's author from its door, never a join back off the ledger by id. Chain r21c, WAITS-ON r16c landed (it owns
+  `walk.py` and `turns.py`). **Re-test:** an operator-authored arm a seat refuses is typed `OperatorInputError`.
 - **L2's `temperature` steer is bounded by nothing its model declares** (h21b's report, 12-17):
   `potter/dispatch/schemas.py::L1Overrides.temperature` checks `ge=0` alone, `bounded_steer` caps `n_variants` alone
   and `NodeCall.temperature` states no range, so `steered_selection` admits `1e300` and a provider's refusal is the
@@ -616,7 +624,8 @@ r29, r29b) · next: r29c · probe: none yet; 5 rows stand · keys: B (`WORLD` bu
   polls with `asyncio.sleep(0)` while inner runs progress, so two runs of one tree filed 128 and 130 requests and an
   inner run reached a round 2; the leg's trace can move on any landing (seen again by r02c, 12-17: MOVED once and
   UNMOVED twice on one tree, as inner runs write through `asyncio.to_thread` while the watcher polls; and by r14b,
-  12-17: one build filed a round-1 critique/generate pair of the inner fork fewer, the rebuild matched). Root: the
+  12-17: one build filed a round-1 critique/generate pair of the inner fork fewer, the rebuild matched; and by r21b,
+  12-17: under a loaded pool the paused inner reached 2 rounds against 3, isolated runs stable). Root: the
   pause lands at a point the world orders (an inner run's scored cell as an event the world hands the watcher), never
   at a poll. Chain r29c (judge lane: `offline_run.py::pausing_inside_l4_round`). **Re-test:** five runs of the leg on
   one tree file one request count.
@@ -846,9 +855,9 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - `promptpotter/application/commands/cycle_acts.py` · `git grep -c read_payload_file --
   promptpotter/application/commands` 1 → 0: the reader moves into `presentation/cli/commands/writes.py`
 - `promptpotter/application` · `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 5 → 1: `PipelineSchema`
-  owns an `llm_nodes` read (`inner/tasks.py`, `optimizer_contract.py`, `optimizer_manifest.py`) (R21)
+  owns an `llm_nodes` read (`inner/tasks.py`, `optimizer_contract.py`, `optimizer_manifest.py`) (R10, chain r10f)
 - `promptpotter/domain/pipeline_schema.py` · `git grep -c "def token_bound_of_bytes" --
-  promptpotter/domain/pipeline_schema.py` 1 → gone, or it bounds (R21)
+  promptpotter/domain/pipeline_schema.py` 1 → gone, or it bounds (R16, chain r16f)
 - `promptpotter/application/pipeline_resolve.py` · `git grep -c "_folded\[" --
   promptpotter/application/pipeline_resolve.py` 2 → 0: `ParamLayers.fold` returns a named pair (R23)
 - `promptpotter/application/optimizer_manifest.py` · `_walk` counts `selected.member_nodes` as reached → the round's
