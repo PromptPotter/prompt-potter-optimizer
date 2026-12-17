@@ -1,4 +1,4 @@
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import NamedTuple
 
@@ -162,7 +162,8 @@ class PairGuard(FrozenModel):
 
 
 class GuardMember(FrozenModel):
-    """What one campaign ran that the guard compares: its row serves it whole."""
+    """What one campaign ran that the guard compares: the guard's input, never served; its row serves its
+    `purpose` and `bench_set`."""
 
     purpose: Purpose
     # `None` where the line drew no partition: nothing is held out for it to be graded on.
@@ -250,7 +251,9 @@ class HeadToHeadRow(StrictModel):
     campaign_id: str
     optimizer: str
     swapped_in: list[str] = Field(description="Members this arm's optimizer walks and some other arm's does not.")
-    member: GuardMember
+    purpose: Purpose
+    # `None` where the line drew no partition: nothing is held out for it to be graded on.
+    bench_set: BenchSet | None
     guard: PairGuard
     treatment_digest: str
     spend_metered: MeteredSpend | None
@@ -261,9 +264,6 @@ class HeadToHeadRow(StrictModel):
     calls: int | None
     worked_s: float | None
     rounds: int
-    incurred_usd_ratio: float | None
-    optimizer_incurred_usd_ratio: float | None
-    worked_ratio: float | None
 
 
 class ContrastArm(StrictModel):
@@ -285,12 +285,9 @@ class ArmContrast(StrictModel):
         description="Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's. Null under two rows."
     )
     q_value: float | None = Field(description="Benjamini-Hochberg's q over `lift.family`, never gating; null if none.")
-    se_clustered: float | None
-    se_naive: float | None = Field(
-        description="The SE were every replicate pairing independent: what clustering fixes."
-    )
     design_effect: float | None = Field(
-        description="(`se_clustered` / `se_naive`)²: how far a replicate-blind reading overstates the evidence."
+        description="(clustered SE / the SE were every replicate pairing independent)²: how far a replicate-blind "
+        "reading overstates the evidence."
     )
 
 
@@ -298,7 +295,6 @@ class HeadToHead(StrictModel):
     """The campaigns' bench headlines side by side, and whether one bench set graded them all."""
 
     rows: list[HeadToHeadRow]
-    covers_selection: bool
     guard: PairGuard
     headline: BenchColumn
     verdict: bool | None = Field(description="Null where it gives none: `verdict_line` says why.")
@@ -306,7 +302,6 @@ class HeadToHead(StrictModel):
         description="Declared arms that minted no campaign, by key, each with the refusal its job ended on."
     )
     contrasts: list[ArmContrast] = Field(description="Every two bench-graded treatments, oldest arm as `a`.")
-    ratio_reference: str | None
     verdict_line: Said
     notes: list[str]
 
@@ -326,6 +321,7 @@ class Grader(NamedTuple):
 
 class _Entry(NamedTuple):
     row: HeadToHeadRow
+    member: GuardMember
     walks: frozenset[str]
     origin: MemberRows | None
     selected: MemberRows | None
@@ -358,13 +354,12 @@ def comparison_grader(
     return Grader(scorer, _declared([campaigns[address] for address in grades]), frozenset(grades))
 
 
-def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collection[str]) -> HeadToHead | None:
-    """*entries* oldest first: the ratio reference and the reference-row tie both read that order."""
+def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead | None:
+    """*entries* oldest first: the reference-row tie reads that order."""
     if not entries:
         return None
     scorer, record, root = grader.scorer, grader.record, entries[0].stores.root
     read = [_read(e, scorer, record) for e in entries]
-    base = next((g.row for g in read if g.row.spend is not None and g.row.worked_s is not None), None)
     graded = [g for g in read if isinstance(g.row.bench, ReadBench)]
     origins = _origins_read(graded, scorer)
     reference = (
@@ -376,7 +371,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
     ungraded_arms = [
         g.row.campaign_id
         for g in read
-        if not isinstance(g.row.bench, ReadBench) and record is not None and _joins(g.row.member, record)
+        if not isinstance(g.row.bench, ReadBench) and record is not None and _joins(g.member, record)
     ]
     refused = [] if record is None else refused_arms(entries[0].stores, [record.group_id])
     verdict_absent = (
@@ -396,18 +391,15 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
                     if reference is None or not isinstance(g.row.bench, ReadBench)
                     else _guard([g, reference], None, origins, root),
                     "swapped_in": sorted(g.walks - everywhere),
-                    **_ratios(g.row, base),
                 }
             )
             for g in read
         ],
-        covers_selection=set(asked) <= {g.row.subject for g in read},
         guard=guard,
         headline=BENCH_HEADLINE,
         verdict=verdict,
         refused_arms=refused,
         contrasts=_contrasts(graded, record, scorer, origins, root),
-        ratio_reference=None if base is None else base.campaign_id,
         verdict_line=_verdict_line(guard, verdict_absent, len(graded), ungraded_arms, refused),
         notes=_notes(
             verdict,
@@ -446,7 +438,7 @@ def _origins_read(graded: Sequence[_Entry], scorer: Scorer) -> _Origins:
     return {
         frozenset((a.row.campaign_id, b.row.campaign_id)): filed(a, b)
         for a, b in _pairs(graded)
-        if a.row.member.bench_set == b.row.member.bench_set
+        if a.member.bench_set == b.member.bench_set
     }
 
 
@@ -454,26 +446,12 @@ def _guard(graded: Sequence[_Entry], record: Group | None, origins: _Origins, ro
     """One apart pair makes the set differ; one unread pair leaves it unread, whatever the others read alike."""
     read = {origins.get(frozenset((a.row.campaign_id, b.row.campaign_id))) for a, b in _pairs(graded)}
     said = next((state for state in (OriginsRead.APART, OriginsRead.UNREAD, OriginsRead.ALIKE) if state in read), None)
-    return pair_guard([g.row.member for g in graded], record, origins=said, root=root)
+    return pair_guard([g.member for g in graded], record, origins=said, root=root)
 
 
 def _agree(a: _Entry, b: _Entry, origins: _Origins, root: Root) -> bool:
     """Unread origins differ on nothing read: the pair agrees as far as anything filed says."""
     return _guard([a, b], None, origins, root).state is not GuardState.DIFFERS
-
-
-def _ratios(row: HeadToHeadRow, base: HeadToHeadRow | None) -> dict[str, float | None]:
-    def over(fact: Callable[[HeadToHeadRow], float | None]) -> float | None:
-        value, of_base = fact(row), None if base is None else fact(base)
-        return None if value is None or of_base is None or of_base <= 0.0 else value / of_base
-
-    return {
-        "incurred_usd_ratio": over(lambda r: None if r.spend is None else r.spend.total_incurred_usd),
-        "optimizer_incurred_usd_ratio": over(
-            lambda r: None if r.spend is None else r.spend.by_kind["optimizer"].incurred_usd
-        ),
-        "worked_ratio": over(lambda r: r.worked_s),
-    }
 
 
 def _overlapped(a: _Entry, b: _Entry) -> bool:
@@ -533,7 +511,8 @@ def _read(entry: HeadToHeadEntry, scorer: Scorer, record: Group | None) -> _Entr
             optimizer=config.optimization.optimizer,
             # Set once every arm is read: what an arm was swapped in for is a fact of the set.
             swapped_in=[],
-            member=member,
+            purpose=member.purpose,
+            bench_set=member.bench_set,
             guard=pair_guard([member], record, origins=None, root=stores.root),
             treatment_digest=campaign.treatment.digest,
             spend_metered=None
@@ -546,10 +525,8 @@ def _read(entry: HeadToHeadEntry, scorer: Scorer, record: Group | None) -> _Entr
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
             rounds=run.rounds_closed,
-            incurred_usd_ratio=None,
-            optimizer_incurred_usd_ratio=None,
-            worked_ratio=None,
         ),
+        member=member,
         walks=frozenset(selected.member_nodes),
         origin=origin_pass,
         selected=selected_pass,
@@ -603,8 +580,6 @@ def _contrast(a: list[_Entry], b: list[_Entry], headline: Measurand, guard: Pair
         differences=reading.differences,
         lift=reading.lift,
         q_value=None,
-        se_clustered=clustered,
-        se_naive=naive,
         design_effect=None if clustered is None or naive is None else (clustered / naive) ** 2,
     )
 

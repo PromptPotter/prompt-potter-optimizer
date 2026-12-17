@@ -51,8 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
-| D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3, r31d) | `LEDGER_SPEND, moment=moment` in `hierarchy_listing.py` 1 · 1 row | `charges` (the claims fold), `SERVED_CONTRACT` | — |
+| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 10 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; 12-15: resume from `sequence` |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -593,10 +592,15 @@ The heading stands while R24 cites it.
 ## R24 · One wire model per subject; a surface words nothing; a served field has a reader
 
 Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** · probe:
-`complexity_ledger.py`'s `p_served` 34 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 25 files ·
+`complexity_ledger.py`'s `p_served` 10 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
-needs: the decisions on the served-unread fields and a frame's `sequence`
-([`roadmap.md`](roadmap.md) § Forks left to the operator).
+needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
+
+- **A phone cuts a long cell and holds a fold inside a scrolling row** (r24's shots, 12-15): `ui/DataTable` lays
+  every row as one grid line and ellipsizes each cell, so on a phone the Ability (θ) table cuts a withheld θ's
+  caveat ("θ is plain fitne…") and its ruler `Details` opens inside a sideways-scrolling cell, not as the details
+  row the 12-13 decision asked for. Root: the table's phone form lays a row's wide cells as a details row under it.
+  **Re-test:** a 390×844 shot of the Ability table shows the whole caveat and the ruler folded under its subject.
 
 - **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
   - Root: the server serves the number, word or body, and the client reads it through the generated contract
@@ -694,25 +698,6 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
   Root: a pair is built from every row and reports `member_unscoreable` itself (`paired.py`); the pair counts and
   the `pairs` sentence follow. **Re-test:** under a metric one side cannot read, the origin comparison still serves
   its `config_keys`.
-
-## R31 · A read loads only what it shows; a code move is paid by a writer, never a read
-
-Lane D · **PARTLY** (r31-cold-reads, r31d) · probe: `git grep -c "LEDGER_SPEND, moment=moment" --
-promptpotter/application/hierarchy_listing.py` 1 → 0; 1 row stands · keys: `charges` moved once (the claims fold, one
-empty step), `SERVED_CONTRACT` once (r31d's outline) · files: `hierarchy_listing.py`. The operator: "we only wanna have
-data loaded thats actually shown or in vicinity of the user action space". Desk measures (12-12, `38aee02b9`): a cold
-`list_hierarchy(depth=1)` 130.7 s, a fresh process on valid checkpoints 34.9 s (32.0 s of 136 whole-roster resumes).
-r31-cold-reads closed the first three rows (a fold's checkpoint is its own file; a read joins the fold it asks; a
-subject's claimant is `money_fold.py::Claimants`; a fold catches up outside its ledger's lock,
-`read_model.py::LedgerIndex._catch_up`). r31d closed three more: a line's bench reads the filed standing's
-`search_usd`; an outline hangs an inner tree as one row (an outer's read 397,040 → 81,933 bytes); a read refuses an
-unlanded root (`landing.read_entry`), and the boot warms the listing (the `l4` home's folds 24,385 → 0).
-
-- **A listing opens every inner cycle's own ledger for its row's spend**: `bench/line.py` no longer does (it reads
-  `RunStanding.search_usd`), but `hierarchy_listing.py::cycle_entry` reads `spend(hop, LEDGER_SPEND)` per cycle row, so
-  a cold `list_hierarchy(depth=1)` still opens 22 inner indexes of the `l4` leg's home. Root: a cycle row's spend is
-  filed on its standing, not folded from its ledger. **Re-test:** a cold `list_hierarchy(depth=1)` opens no inner
-  ledger's index.
 
 ## Nits
 

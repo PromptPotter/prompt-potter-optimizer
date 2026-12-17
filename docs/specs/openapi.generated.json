@@ -35,6 +35,18 @@
             "title": "Cells",
             "type": "integer"
           },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Estimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: θ as a level with its 95% band and se; null where the caveat withholds θ.",
+            "readOnly": true
+          },
           "pinned_share": {
             "anyOf": [
               {
@@ -94,7 +106,8 @@
           "calibration_model",
           "caveat",
           "unlinked",
-          "pinned_share"
+          "pinned_share",
+          "level"
         ],
         "title": "AbilityReading",
         "type": "object"
@@ -676,20 +689,6 @@
         "title": "Arm",
         "type": "object"
       },
-      "ArmAct": {
-        "description": "An act on an arm, admitted like on any campaign; on a head-to-head's arm it is the arm's\nexit, from which its line reads uncontrolled (decisions.md § 0009).",
-        "enum": [
-          "rewind",
-          "fork_on_divergence",
-          "no_divergence_check",
-          "fork",
-          "submit_arms",
-          "skip",
-          "set_limits"
-        ],
-        "title": "ArmAct",
-        "type": "string"
-      },
       "ArmContrast": {
         "additionalProperties": false,
         "description": "Arm `b` over arm `a` per shared bench row (replicate means differenced), the row the cluster.",
@@ -709,7 +708,7 @@
                 "type": "null"
               }
             ],
-            "description": "(`se_clustered` / `se_naive`)²: how far a replicate-blind reading overstates the evidence.",
+            "description": "(clustered SE / the SE were every replicate pairing independent)²: how far a replicate-blind reading overstates the evidence.",
             "title": "Design Effect"
           },
           "differences": {
@@ -745,29 +744,6 @@
             ],
             "description": "Benjamini-Hochberg's q over `lift.family`, never gating; null if none.",
             "title": "Q Value"
-          },
-          "se_clustered": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Se Clustered"
-          },
-          "se_naive": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The SE were every replicate pairing independent: what clustering fixes.",
-            "title": "Se Naive"
           }
         },
         "required": [
@@ -777,8 +753,6 @@
           "differences",
           "lift",
           "q_value",
-          "se_clustered",
-          "se_naive",
           "design_effect"
         ],
         "title": "ArmContrast",
@@ -5190,10 +5164,6 @@
             ],
             "description": "Null on a root, and on a cut from another tree."
           },
-          "spend": {
-            "$ref": "#/components/schemas/MeteredSpend",
-            "description": "Its line's bill at the moment: fork prefix, then own."
-          },
           "standing": {
             "anyOf": [
               {
@@ -5237,7 +5207,6 @@
           "standing",
           "rounds_closed",
           "elects_on",
-          "spend",
           "bench",
           "verify",
           "deep"
@@ -6605,30 +6574,6 @@
         "title": "EditDraftPatch",
         "type": "object"
       },
-      "EditSpread": {
-        "additionalProperties": false,
-        "description": "The SD of the ranked edits' lifts, never an SNR (cached cells cannot replicate); ``None`` under two.",
-        "properties": {
-          "edit_effect_sd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Edit Effect Sd"
-          },
-          "n_edits": {
-            "default": 0,
-            "title": "N Edits",
-            "type": "integer"
-          }
-        },
-        "title": "EditSpread",
-        "type": "object"
-      },
       "EffectProvenance": {
         "additionalProperties": false,
         "description": "Where one occurrence of an edit was measured on disk.",
@@ -6760,82 +6705,6 @@
           "stall"
         ],
         "title": "Election",
-        "type": "object"
-      },
-      "EnvironmentReading": {
-        "additionalProperties": false,
-        "description": "One cell as an ENVIRONMENT (block); a held-out cell reads the subjects' bench passes.",
-        "properties": {
-          "best_subject": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The subject the metric's direction favours here; null where none.",
-            "title": "Best Subject"
-          },
-          "cell": {
-            "title": "Cell",
-            "type": "string"
-          },
-          "held_out": {
-            "title": "Held Out",
-            "type": "boolean"
-          },
-          "n_subjects": {
-            "title": "N Subjects",
-            "type": "integer"
-          },
-          "signal_sd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Signal Sd"
-          },
-          "snr": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`signal_sd` over the roster's residual SD; null where no residual was read.",
-            "title": "Snr"
-          },
-          "spread": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Best subject minus worst at this cell; null below two.",
-            "title": "Spread"
-          }
-        },
-        "required": [
-          "cell",
-          "held_out",
-          "n_subjects",
-          "spread",
-          "signal_sd",
-          "snr",
-          "best_subject"
-        ],
-        "title": "EnvironmentReading",
         "type": "object"
       },
       "ErrorEnvelope": {
@@ -6976,6 +6845,19 @@
             "description": "Its standard error; null where none was taken.",
             "title": "Se"
           },
+          "se_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: the standard error alone, in the unit's lift word; null where none was taken.",
+            "readOnly": true,
+            "title": "Se Text"
+          },
           "text": {
             "description": "SERVED: `point`, then `band` where there is one.",
             "readOnly": true,
@@ -7000,7 +6882,8 @@
           "form",
           "band",
           "point",
-          "text"
+          "text",
+          "se_text"
         ],
         "title": "Estimate",
         "type": "object"
@@ -7029,18 +6912,6 @@
             "title": "Branch Subjects",
             "type": "integer"
           },
-          "chain_points": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Points across every subject's `winner_chain`; null where no chain was asked for.",
-            "title": "Chain Points"
-          },
           "comparability": {
             "$ref": "#/components/schemas/Comparability"
           },
@@ -7049,13 +6920,6 @@
               "$ref": "#/components/schemas/RankedEdit"
             },
             "title": "Edits",
-            "type": "array"
-          },
-          "environments": {
-            "items": {
-              "$ref": "#/components/schemas/EnvironmentReading"
-            },
-            "title": "Environments",
             "type": "array"
           },
           "factors": {
@@ -7085,41 +6949,13 @@
               }
             ]
           },
-          "lift_profiles": {
-            "description": "Empty under a metric that is not a delta.",
-            "items": {
-              "$ref": "#/components/schemas/LiftProfile"
-            },
-            "title": "Lift Profiles",
-            "type": "array"
-          },
           "metric": {
             "$ref": "#/components/schemas/MetricReading"
-          },
-          "order_confound": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OrderConfound"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "power": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/EvidencePower"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "rank_agreement": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RankAgreement"
               },
               {
                 "type": "null"
@@ -7149,9 +6985,6 @@
           "scorer_id": {
             "title": "Scorer Id",
             "type": "string"
-          },
-          "spread": {
-            "$ref": "#/components/schemas/EditSpread"
           },
           "subjects": {
             "items": {
@@ -7189,7 +7022,6 @@
           "subjects",
           "subjects_read",
           "branch_subjects",
-          "chain_points",
           "comparability",
           "metric",
           "unread_subjects"
@@ -8189,91 +8021,6 @@
         "title": "GuardDifference",
         "type": "string"
       },
-      "GuardMember": {
-        "additionalProperties": false,
-        "description": "What one campaign ran that the guard compares: its row serves it whole.",
-        "properties": {
-          "bench_defaults_pin": {
-            "title": "Bench Defaults Pin",
-            "type": "string"
-          },
-          "bench_set": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchSet"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "budget": {
-            "$ref": "#/components/schemas/Budget"
-          },
-          "determinism": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeterminismClamp"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "human_intervened": {
-            "title": "Human Intervened",
-            "type": "boolean"
-          },
-          "left_comparison": {
-            "items": {
-              "$ref": "#/components/schemas/ArmAct"
-            },
-            "title": "Left Comparison",
-            "type": "array"
-          },
-          "optimizer_models": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Optimizer Models",
-            "type": "array"
-          },
-          "purpose": {
-            "discriminator": {
-              "mapping": {
-                "compare": "#/components/schemas/Compare",
-                "optimize": "#/components/schemas/Optimize"
-              },
-              "propertyName": "kind"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Optimize"
-              },
-              {
-                "$ref": "#/components/schemas/Compare"
-              }
-            ],
-            "title": "Purpose"
-          },
-          "stopping": {
-            "$ref": "#/components/schemas/StoppingRule"
-          }
-        },
-        "required": [
-          "purpose",
-          "bench_set",
-          "budget",
-          "stopping",
-          "determinism",
-          "bench_defaults_pin",
-          "optimizer_models",
-          "human_intervened",
-          "left_comparison"
-        ],
-        "title": "GuardMember",
-        "type": "object"
-      },
       "GuardState": {
         "description": "Whether the bench headlines a guard is taken over are one quantity.",
         "enum": [
@@ -8296,10 +8043,6 @@
             "title": "Contrasts",
             "type": "array"
           },
-          "covers_selection": {
-            "title": "Covers Selection",
-            "type": "boolean"
-          },
           "guard": {
             "$ref": "#/components/schemas/PairGuard"
           },
@@ -8317,17 +8060,6 @@
             },
             "title": "Notes",
             "type": "array"
-          },
-          "ratio_reference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ratio Reference"
           },
           "refused_arms": {
             "description": "Declared arms that minted no campaign, by key, each with the refusal its job ended on.",
@@ -8362,13 +8094,11 @@
         },
         "required": [
           "rows",
-          "covers_selection",
           "guard",
           "headline",
           "verdict",
           "refused_arms",
           "contrasts",
-          "ratio_reference",
           "verdict_line",
           "notes"
         ],
@@ -8634,6 +8364,16 @@
           "bench": {
             "$ref": "#/components/schemas/BenchScore"
           },
+          "bench_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchSet"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "calls": {
             "anyOf": [
               {
@@ -8663,34 +8403,27 @@
           "guard": {
             "$ref": "#/components/schemas/PairGuard"
           },
-          "incurred_usd_ratio": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Incurred Usd Ratio"
-          },
-          "member": {
-            "$ref": "#/components/schemas/GuardMember"
-          },
           "optimizer": {
             "title": "Optimizer",
             "type": "string"
           },
-          "optimizer_incurred_usd_ratio": {
-            "anyOf": [
+          "purpose": {
+            "discriminator": {
+              "mapping": {
+                "compare": "#/components/schemas/Compare",
+                "optimize": "#/components/schemas/Optimize"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
               {
-                "type": "number"
+                "$ref": "#/components/schemas/Optimize"
               },
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Compare"
               }
             ],
-            "title": "Optimizer Incurred Usd Ratio"
+            "title": "Purpose"
           },
           "rounds": {
             "title": "Rounds",
@@ -8735,17 +8468,6 @@
             "title": "Treatment Digest",
             "type": "string"
           },
-          "worked_ratio": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Worked Ratio"
-          },
           "worked_s": {
             "anyOf": [
               {
@@ -8763,7 +8485,8 @@
           "campaign_id",
           "optimizer",
           "swapped_in",
-          "member",
+          "purpose",
+          "bench_set",
           "guard",
           "treatment_digest",
           "spend_metered",
@@ -8773,10 +8496,7 @@
           "spend",
           "calls",
           "worked_s",
-          "rounds",
-          "incurred_usd_ratio",
-          "optimizer_incurred_usd_ratio",
-          "worked_ratio"
+          "rounds"
         ],
         "title": "HeadToHeadRow",
         "type": "object"
@@ -10381,41 +10101,6 @@
           "absent"
         ],
         "title": "LiftCost",
-        "type": "object"
-      },
-      "LiftProfile": {
-        "additionalProperties": false,
-        "description": "A lift's BREADTH: a subject's cells by sign, served only under a delta metric.",
-        "properties": {
-          "dropped": {
-            "title": "Dropped",
-            "type": "integer"
-          },
-          "flat": {
-            "title": "Flat",
-            "type": "integer"
-          },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "lifted": {
-            "title": "Lifted",
-            "type": "integer"
-          },
-          "n_cells": {
-            "title": "N Cells",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "key",
-          "n_cells",
-          "lifted",
-          "flat",
-          "dropped"
-        ],
-        "title": "LiftProfile",
         "type": "object"
       },
       "LineArm": {
@@ -13683,50 +13368,6 @@
         "title": "OptimizerSetup",
         "type": "object"
       },
-      "OrderConfound": {
-        "additionalProperties": false,
-        "description": "Run order against outcome: the ruler and caches move with the calendar, so WHEN confounds the subject.",
-        "properties": {
-          "level_vs_order": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Level Vs Order"
-          },
-          "n_subjects": {
-            "title": "N Subjects",
-            "type": "integer"
-          },
-          "order_confounded": {
-            "title": "Order Confounded",
-            "type": "boolean"
-          },
-          "spend_vs_order": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spend Vs Order"
-          }
-        },
-        "required": [
-          "level_vs_order",
-          "spend_vs_order",
-          "n_subjects",
-          "order_confounded"
-        ],
-        "title": "OrderConfound",
-        "type": "object"
-      },
       "OriginEntry": {
         "additionalProperties": false,
         "description": "A MINTED origin, its id the mint's hash; a dataset no campaign ran is a `DatasetIndexEntry`.",
@@ -15198,45 +14839,6 @@
           "evidence"
         ],
         "title": "RaisedCommand",
-        "type": "object"
-      },
-      "RankAgreement": {
-        "additionalProperties": false,
-        "description": "Friedman over shared cells (ties at average rank); a high p: no shared ordering.",
-        "properties": {
-          "mean_rank": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "description": "Mean rank per subject; 1 is the favoured (else lowest) value.",
-            "title": "Mean Rank",
-            "type": "object"
-          },
-          "n_cells": {
-            "title": "N Cells",
-            "type": "integer"
-          },
-          "n_subjects": {
-            "title": "N Subjects",
-            "type": "integer"
-          },
-          "p_value": {
-            "title": "P Value",
-            "type": "number"
-          },
-          "statistic": {
-            "title": "Statistic",
-            "type": "number"
-          }
-        },
-        "required": [
-          "n_cells",
-          "n_subjects",
-          "statistic",
-          "p_value",
-          "mean_rank"
-        ],
-        "title": "RankAgreement",
         "type": "object"
       },
       "RankMove": {
@@ -17830,7 +17432,7 @@
           },
           "spend_metered": {
             "$ref": "#/components/schemas/MeteredSpend",
-            "description": "The cycle's spend under the campaign's ceiling meter."
+            "description": "The cycle's line's spend under the campaign's ceiling meter: its fork parents' spend up to each cut, then its own."
           },
           "stop": {
             "anyOf": [
@@ -19042,31 +18644,6 @@
         "title": "StopReason",
         "type": "string"
       },
-      "StoppingRule": {
-        "additionalProperties": false,
-        "description": "What stops a run short of its budget, so no arm outlasts another on a stall.",
-        "properties": {
-          "lives": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lives"
-          }
-        },
-        "required": [
-          "lives"
-        ],
-        "title": "StoppingRule",
-        "type": "object"
-      },
       "SubjectCycle": {
         "additionalProperties": false,
         "description": "The cycle a subject's point was read in, shared by every subject of that cycle.",
@@ -19097,17 +18674,6 @@
             },
             "title": "Spend To Round",
             "type": "object"
-          },
-          "spend_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spend Usd"
           }
         },
         "required": [
@@ -19115,7 +18681,6 @@
           "dataset_hash",
           "dataset_name",
           "instrument_id",
-          "spend_usd",
           "rounds_scored",
           "spend_to_round"
         ],
@@ -19181,14 +18746,6 @@
           "authorship": {
             "title": "Authorship",
             "type": "string"
-          },
-          "bench_values": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "description": "Values on its HELD-OUT bench cells, keyed like `values`; never pooled.",
-            "title": "Bench Values",
-            "type": "object"
           },
           "cached_samples": {
             "anyOf": [
