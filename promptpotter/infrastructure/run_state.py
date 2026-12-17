@@ -83,13 +83,7 @@ def read_run_state(
     if asked is None:
         return run
     return run._replace(
-        stop=StopReading(
-            stop_reason=None,
-            cause=PauseCause.COMMAND,
-            detail=f"pause by {asked.issued_by.display}",
-            site=None,
-            at=asked.at,
-        )
+        stop=StopReading(stop_reason=None, cause=PauseCause.COMMAND, detail=asked.said, site=None, at=asked.at)
     )
 
 

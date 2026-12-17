@@ -110,7 +110,9 @@ class DraftReopenResponse(StrictModel):
 
     draft: DraftCampaignWire
     resolution: OriginResolution = Field(description="What the last resolver turn left, as `resolve-origin` answered.")
-    resolution_pending: bool = Field(description="Task on file, never set up: the one case a surface resolves unasked.")
+    turn_owed: bool = Field(
+        description="A check-in turn is owed: none set this draft up and no prompt is authored; false, only a re-run buys one."
+    )
     start: HeldStart | None = Field(description="The Start holding it; set, a reopen offers no second Start.")
 
 
@@ -133,7 +135,7 @@ def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draft
     return DraftReopenResponse(
         draft=draft_wire(stores, draft, served),
         resolution=draft.resolution,
-        resolution_pending=draft.resolution_pending(),
+        turn_owed=draft.resolver_owed(),
         start=None if stage is None else HeldStart(stage=stage, command_id=filed[-1]),
     )
 

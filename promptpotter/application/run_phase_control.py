@@ -138,10 +138,10 @@ class RunControl:
         inbox = self._inbox()
         if (asked := inbox.pause) is not None:
             self._log().ack(asked.command_id, "applied")
-            return PauseCause.COMMAND, f"pause by {asked.issued_by.display}"
+            return PauseCause.COMMAND, asked.said
         # Its pass's own end drops it: nothing to ack.
         if (stop := self._cancelled()) is not None:
-            return PauseCause.COMMAND, f"cancel by {stop.issued_by.display}"
+            return PauseCause.COMMAND, stop.said
         if (outer := self._outer_paused()) is not None:
             return PauseCause.ENCLOSING, f"enclosing run {outer.cycle_id} was paused"
         return None

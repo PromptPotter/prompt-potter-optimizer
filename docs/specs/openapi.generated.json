@@ -6356,11 +6356,6 @@
             "$ref": "#/components/schemas/OriginResolution",
             "description": "What the last resolver turn left, as `resolve-origin` answered."
           },
-          "resolution_pending": {
-            "description": "Task on file, never set up: the one case a surface resolves unasked.",
-            "title": "Resolution Pending",
-            "type": "boolean"
-          },
           "start": {
             "anyOf": [
               {
@@ -6371,12 +6366,17 @@
               }
             ],
             "description": "The Start holding it; set, a reopen offers no second Start."
+          },
+          "turn_owed": {
+            "description": "A check-in turn is owed: none set this draft up and no prompt is authored; false, only a re-run buys one.",
+            "title": "Turn Owed",
+            "type": "boolean"
           }
         },
         "required": [
           "draft",
           "resolution",
-          "resolution_pending",
+          "turn_owed",
           "start"
         ],
         "title": "DraftReopenResponse",
