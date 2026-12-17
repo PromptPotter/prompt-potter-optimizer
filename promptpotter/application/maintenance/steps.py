@@ -1,6 +1,10 @@
 """Every step from v0.9.1's landing key on (`migration.py`): the one place an old shape is named. A step reads the
-files of the shapes it leaves and writes the shapes it enters; what it cannot translate refuses, named."""
+files of the shapes it leaves and writes the shapes it enters; what it cannot translate refuses, named.
 
+A step reads only its own files: it imports no model, no reader, no layout derivation and no table of today's, but
+the names of a place and the file primitives, spelling every shape and constant it reads as the key it leaves held it."""
+
+import ast
 import bisect
 import copy
 import functools
@@ -14,32 +18,11 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol, cast
 
-from pydantic import TypeAdapter
-
-from promptpotter.application.datasets.authored import read_dataset_definition
-from promptpotter.application.datasets.prompts import held_form
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
-from promptpotter.config.paths import JUDGE_REUSE_DIR, MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR
-from promptpotter.domain.campaign_config import LaidSpan
-from promptpotter.domain.cycle_paths import (
-    ID_COMPONENT_RE,
-    INNER_TREES_DIR,
-    PROJECTS_DIR,
-    SUBJECT_ARITY,
-    CycleHop,
-    CyclePath,
-    Subject,
-)
-from promptpotter.domain.pipeline_params import NodeCall, NodeChain, lay_nodes
-from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, config_key, reply_slot
-from promptpotter.domain.record_kinds import RECORDS
-from promptpotter.domain.records.llm_calls import offered_paths
-from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord
-from promptpotter.domain.records.workspace import BankedStop, TombstoneRecord
-from promptpotter.infrastructure.data_root import ACCOUNT_KINDS, CHARGES, INSTALL_KINDS, archive_glob
+from promptpotter.config.paths import JUDGE_REUSE_DIR, MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, READOUT_POINTER
+from promptpotter.infrastructure.data_root import CHARGES, archive_glob
 from promptpotter.infrastructure.holders import producer_alive
-from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, origin_layer, tenant_dataset
-from promptpotter.infrastructure.store.file_kinds import Fate, Scope
+from promptpotter.infrastructure.store.file_kinds import Scope
 from promptpotter.infrastructure.store.io import (
     CAMPAIGNS_DIR,
     CYCLES_DIR,
@@ -51,10 +34,8 @@ from promptpotter.infrastructure.store.io import (
     rmtree_robust,
     yaml_text,
 )
-from promptpotter.infrastructure.store.layout import inner_tree_dir, inner_tree_owner
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.shared.clock import epoch_seconds
-from promptpotter.shared.errors import FILED_STATUS, OperatorInputError, PotterError, is_error_result
 from promptpotter.shared.hashing import stable_hash
 
 # Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner tree's.
@@ -62,6 +43,36 @@ _WORKSPACES = ("projects/*", ".inner/*/*")
 _RUNTIME = ".runtime"
 # A pop's default where the key, never its value, says whether a line moved: a null one goes too.
 _ABSENT = object()
+# Frozen as every key from v0.9.1's on spelled them (`domain/cycle_paths.py`, `store/layout.py`'s inner tree): the
+# two workspace roots, the hop separators, and the id grammar an inner tree's name holds.
+_PROJECTS, _INNER = "projects", ".inner"
+_HOP_SEP, _UNIT_SEP = "~", "::"
+_ID_COMPONENT = re.compile(
+    r"(?!(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?![a-zA-Z0-9_-]))[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]", re.IGNORECASE
+)
+# A cycle's `(campaign_id, cycle_id)`; a tuple of them is the owner path an inner tree's name spells.
+type _Hop = tuple[str, str]
+
+
+def _hop_doc(hop: _Hop) -> dict[str, str]:
+    """A hop as a file holds it: an active pointer, a banked stop's, a tombstone's chain."""
+    return {"campaign_id": hop[0], "cycle_id": hop[1]}
+
+
+def _tree_name(owner: Iterable[_Hop]) -> str:
+    """The name of the inner tree *owner* owns (`.inner/<campaign>~<cycle>[~…]/`); an id off the grammar refuses."""
+    ids = [one for hop in owner for one in hop]
+    if bad := [one for one in ids if not _ID_COMPONENT.fullmatch(one)]:
+        raise ValueError(f"Invalid path component: {bad[0]!r}")
+    return _HOP_SEP.join(ids)
+
+
+def _tree_owner(name: str) -> tuple[_Hop, ...] | None:
+    """The owner path an inner tree's *name* spells; ``None`` for a name that spells none."""
+    ids = name.split(_HOP_SEP)
+    if len(ids) % 2 or not all(_ID_COMPONENT.fullmatch(one) for one in ids):
+        return None
+    return tuple(zip(ids[::2], ids[1::2], strict=True))
 
 
 def _ledgers(tree: StepTree, name: str) -> list[Path]:
@@ -1138,37 +1149,88 @@ def _arm_unknown(_ledger: Path, line: dict[str, Any]) -> bool | None:
 
 # The line v0.9.0's check-in appends to a closed bank's answer_format: the scorer's laid form enumerates it again.
 _V090_LABELS_LINE = "Choose exactly one of these labels: "
+# Frozen at 8c7e1a0b's code (`datasets/prompts.py`'s held form): the origin's file and the prompt field its reply form
+# rode; the scorer the install's `defaults.yaml` gave an account dataset; every matcher a per-sample formula calls, and
+# those stating a form (`matchers.py::reply_form`); the phase walks beside `default` (`PHASE_PIPELINES`).
+_ORIGIN_YAML, _ANSWER_FORMAT = "origin.yaml", "answer_format"
+_DEFAULT_SCORING = "label_match(predicted, ground_truth)"
+_FORM_MATCHERS = frozenset(
+    {
+        "aime_match",
+        "blocksworld_plan_match",
+        "em_match",
+        "gsm8k_match",
+        "label_match",
+        "list_rr",
+        "math_match",
+        "meeting_plan_match",
+    }
+)
+_MATCHERS = _FORM_MATCHERS | {"fields_match", "rr"}
+_PHASE_WALKS = ("run_init", "initial_population")
+# The nodes whose connector template bears a prompt (`termnorm.py`'s `node_templates`, laid under a declared node by
+# `authored.py::with_node_templates`), by connector.
+_PROMPTED_TEMPLATES = {"termnorm": frozenset({"llm_only"})}
+
+
+def _scored_form_node(tree: StepTree, origin: Path) -> str | None:
+    """The node an account origin's reply form is laid on, read off its own `dataset.yaml` over the install's default
+    scorer alone (an account dataset lies under no family): ``None`` where none is defined, its scorer states no form,
+    the node is excluded, or only its backend's graph names it (unproven, as the held form read it)."""
+    if not (definition := origin.with_name("dataset.yaml")).is_file():
+        return None
+    layer = parse_yaml(tree.read(definition)) or {}
+    campaign = layer.get("campaign") or {} if isinstance(layer, dict) else None
+    pipeline = layer.get("pipeline") or {} if isinstance(layer, dict) else None
+    if not isinstance(campaign, dict) or not isinstance(pipeline, dict):
+        raise StepRefusedError(origin, "its definition does not read: a section is no mapping")
+    scoring = campaign.get("scoring", _DEFAULT_SCORING)
+    if isinstance(scoring, dict):
+        if (matcher := scoring.get("matcher")) is not None and matcher not in _MATCHERS:
+            raise StepRefusedError(origin, f"its definition does not read: no matcher {matcher!r}")
+        scoring = scoring.get("per_sample") if matcher is None else f"{matcher}(predicted, ground_truth)"
+    called = {
+        node.func.id
+        for node in (ast.walk(ast.parse(scoring, mode="eval")) if isinstance(scoring, str) and scoring else ())
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _MATCHERS
+    }
+    if len(called) != 1 or not called <= _FORM_MATCHERS:
+        return None
+    nodes = pipeline.get("nodes") or {}
+    walks = {str(name): [str(n) for n in steps or []] for name, steps in (pipeline.get("pipelines") or {}).items()}
+    chain = walks.get("default", [str(node) for node in nodes])
+    phased = {node for walk in _PHASE_WALKS for node in walks.get(walk, ())}
+    fired = {node for node, block in nodes.items() if isinstance(block, dict) and block.get("fired_on")}
+    if not chain or (phased | fired) - set(chain):
+        return None
+    last, templated = nodes.get(chain[-1]), _PROMPTED_TEMPLATES.get(str(pipeline.get("connector")), frozenset())
+    prompted = (chain[-1] in templated and chain[-1] in nodes) or (isinstance(last, dict) and "prompt_info" in last)
+    scored = chain[-1] if prompted else None
+    return None if scored in (campaign.get("exclude_nodes") or ()) else scored
 
 
 def _origins_leave_the_form_to_the_scorer(tree: StepTree) -> None:
-    """A workspace origin's reply form on the node its scorer's is laid on (`prompts.py::held_form`) ends that node's
+    """A workspace origin's reply form on the node its scorer's is laid on (`_scored_form_node`) ends that node's
     instruction, less v0.9.0's labels line; one whose node only its backend's graph names stays, read unproven."""
-    for path in tree.files(*(f"{workspace}/datasets/**/{ORIGIN_FILE}" for workspace in _WORKSPACES)):
-        origin = origin_layer(tree.read(path)) or {}
-        if not any(REPLY_FORM_FIELD in fields for fields in origin.values()):
+    for path in tree.files(*(f"{workspace}/datasets/**/{_ORIGIN_YAML}" for workspace in _WORKSPACES)):
+        origin = parse_yaml(tree.read(path)) or {}
+        if not isinstance(origin, dict) or not all(isinstance(fields, dict) for fields in origin.values()):
+            raise StepRefusedError(path, "it does not map each node name to its starting prompt")
+        if not any(_ANSWER_FORMAT in fields for fields in origin.values()):
             continue
-        try:
-            definition = read_dataset_definition(
-                tenant_dataset(path.parent.name, path.parent, tree.install_datasets_root)
-            )
-            held = None if definition is None else held_form(definition)
-        except (PotterError, ValueError) as unread:
-            raise StepRefusedError(path, f"its definition does not read: {unread}") from unread
-        if held is None or held.scored is None:
+        if (scored := _scored_form_node(tree, path)) is None:
             continue
-        fields = origin.get(held.scored, {})
-        if (said := fields.pop(REPLY_FORM_FIELD, None)) is None:
+        fields = origin.get(scored, {})
+        if (said := fields.pop(_ANSWER_FORMAT, None)) is None:
             continue
         if not isinstance(said, str) or not isinstance(instruction := fields.get("instruction", ""), str):
-            raise StepRefusedError(
-                path, f"node {held.scored!r} holds a {REPLY_FORM_FIELD} or instruction that is no text"
-            )
+            raise StepRefusedError(path, f"node {scored!r} holds a {_ANSWER_FORMAT} or instruction that is no text")
         lines = said.rstrip().splitlines()
         if lines and lines[-1].startswith(_V090_LABELS_LINE):
             lines.pop()
-            tree.did[f"origin(s) dropped the labels line v0.9.0 appended to their {REPLY_FORM_FIELD}"] += 1
+            tree.did[f"origin(s) dropped the labels line v0.9.0 appended to their {_ANSWER_FORMAT}"] += 1
         if kept := "\n".join(lines).strip():
-            tree.did[f"origin(s) moved their {REPLY_FORM_FIELD} into the instruction"] += 1
+            tree.did[f"origin(s) moved their {_ANSWER_FORMAT} into the instruction"] += 1
         if joined := "\n\n".join(text for text in (instruction.rstrip(), kept) if text):
             fields["instruction"] = joined
         tree.write(path, yaml_text(origin).encode("utf-8"))
@@ -1202,7 +1264,7 @@ def _cells_state_how_their_reply_was_asked(tree: StepTree) -> None:
         rows = tree.lines(cells)
         slots: dict[str, str] = {}
         for row in rows:
-            if is_error_result(row):
+            if row.get("error_category") is not None:
                 tree.did["errored archive cell(s) left stating none"] += 1
                 continue
             if (key := row["config_key"]) not in slots:
@@ -1217,13 +1279,16 @@ def _asked_slot(tree: StepTree, cells: Path, key: str) -> str:
     if ArchiveFile.CONFIG.key_of(config.name) != key or not config.is_file():
         raise StepRefusedError(cells, f"a cell files under configuration {key!r}, which no config file describes")
     chain = tree.json(config)["node_configs"]
-    try:
-        call = NodeCall.model_validate(chain[-1][1])
-    except (IndexError, ValueError) as unread:
-        raise StepRefusedError(config, f"its last call does not read: {unread}") from unread
-    if (slot := reply_slot(call, None)) != reply_slot(call, NodeOutputSchema()):
+    # Raw, as `pipeline_schema.py::reply_slot` read the call at this key: one answer field, a reply not asked as text,
+    # and a schema the call lays (else the backend's declared one, which no file holds).
+    call = chain[-1][1] if chain and isinstance(chain[-1], list) and len(chain[-1]) == 2 else None
+    if not isinstance(call, dict):
+        raise StepRefusedError(config, "its last call does not read: no chain, or a call that is no mapping")
+    if len(slots := list(call.get("answer_fields") or [])) != 1 or call.get("response_format") == "text":
+        return ""
+    if not (isinstance(schema := call.get("output_schema"), dict) and schema):
         raise StepRefusedError(config, "its last call answers in one slot only on a schema its backend declared")
-    return slot or ""
+    return str(slots[0])
 
 
 def _inner_trees_wiped(tree: StepTree) -> None:
@@ -1719,6 +1784,70 @@ def _facts_filed_once(tree: StepTree) -> None:
 # ---- r17: a kept refusal is its `Refusal` alone -----------------------------------------------------------------------
 
 
+# Frozen at ef3160c3's code (`shared/errors.py`'s filed status): each code a door files, by its status.
+_STATUS_OF_CODE = {
+    code: status
+    for status, codes in {
+        400: (
+            "ambiguous_id bad_request command_door_refused command_id_invalid idempotency_key_missing "
+            "idempotency_key_too_long"
+        ),
+        401: (
+            "account_gone credentials_doubled host_bearer_refused sign_in_required token_malformed token_revoked "
+            "token_unknown unauthenticated"
+        ),
+        403: "accounts_full read_only",
+        404: (
+            "api_key_not_held block_pack_not_found bulletin_unknown command_kind_unknown command_target_not_found "
+            "draft_not_found not_found optimizer_unknown provider_not_configured provider_unknown "
+            "snippet_not_found token_not_found"
+        ),
+        405: "method_not_allowed",
+        406: "not_acceptable",
+        409: (
+            "account_running archive_writers arm_halt_refused arm_off_bench_set arm_taken bank_unreadable "
+            "banked_searchpoint_moved block_pack_collision block_pack_invalid block_pack_repeats "
+            "block_snippet_held box_log_unreadable campaign_ceiling_held campaign_ceiling_unshared "
+            "campaign_exists campaign_not_active campaign_roster_unreadable command_cancelled command_id_reused "
+            "command_log_unreadable command_rejected command_voided config_drift connector_moved cycle_busy "
+            "cycle_minted_otherwise definition_unread diagnostic_refused draft_held export_unreadable "
+            "file_unreadable graded head_to_head_busy held_elsewhere host_undeletable idempotency_key_acting "
+            "idempotency_key_reused in_flight inner job_unreadable ledger_unreadable machine_busy "
+            "manifest_unreadable no_holdout no_manifest no_selection origin_unscored pass_stopped producer_live "
+            "queue_expired queue_withdrawn quota_exceeded repair_refused resolver_not_owed resume_diverged "
+            "roster_unpinned ruler_unreadable run_declined run_detached run_ending run_held run_queued "
+            "run_starting run_stopping selecting slug_collision spawner_ended task_uncancellable "
+            "terms_version_stale tokens_full version_conflict"
+        ),
+        413: "too_large",
+        415: "unsupported_media_type",
+        422: (
+            "administered_by_host api_key_malformed archive_home_owned_by_install arm_bench_unsplit arm_unpriced "
+            "arms_unbound budget_unbounded budget_unenforceable budget_unpriced bulletin_posted_by_host "
+            "campaign_config_invalid cell_unpriced concurrency_above_machine concurrency_set_by_host "
+            "coupling_refused dataset_not_found dataset_panel_invalid dataset_unstartable extra_missing "
+            "fold_unexpressible gold_outside_contract host_allowance_exhausted host_unsigned ingest_failed "
+            "inner_cycle_unaddressed mint_undeclared model_below_reasoning_floor model_unlisted model_unpriced "
+            "no_api_key not_on_free_tier optimizer_overlay optimizer_roster_open optimizer_unfit_pipeline "
+            "origin_incomplete pass_too_large payload_invalid pipeline_config_invalid reasoning_effort_refused "
+            "reclaim_names_no_dataset resume_declared search_split_below_round search_split_holds_no_round "
+            "snippet_unchanged source_incomplete spend_cap_below_round token_scope_unheld token_scope_unknown "
+            "unknown_provider wire_key_unknown"
+        ),
+        429: "launch_contended rate_limited",
+        500: (
+            "context_overflow data_root_exposed internal_error optimizer_prompt_invalid request_too_large "
+            "sealed_keys_unopened stored_config_invalid"
+        ),
+        503: (
+            "admission_gate_stuck backend_unreachable data_root_unlanded identity_not_initialised landing "
+            "resolver_failed send_refused service_unavailable"
+        ),
+    }.items()
+    for code in codes.split()
+}
+
+
 def _filed_codes(tree: StepTree) -> None:
     """Each command-log ack that keeps its refusal beside the status it was served with keeps the refusal alone, where
     today's table gives that status back for its code; every other line stands byte for byte, so a second walk writes
@@ -1739,15 +1868,15 @@ def _filed_codes(tree: StepTree) -> None:
             if not isinstance(kept := row.get("refusal"), dict) or "http_status" not in kept:
                 continue
             code, filed = kept["refusal"]["code"], kept["http_status"]
-            if (today := FILED_STATUS.get(code)) is None:
+            if (today := _STATUS_OF_CODE.get(code)) is None:
                 raise StepRefusedError(
                     log,
-                    f"line {at} keeps a refusal filed {filed} under the code `{code}`, which no group of "
-                    f"`shared/errors.py` holds: add it to `Retired{filed}`",
+                    f"line {at} keeps a refusal filed {filed} under the code `{code}`, which `_STATUS_OF_CODE` (the code "
+                    "groups at ef3160c3) does not hold",
                 )
             if today != filed:
-                named = f"{log.relative_to(tree.home).as_posix()}:{at} `{code}` filed {filed}, a {today} today"
-                tree.did[f"kept refusal(s) served under their code's status of today ({named})"] += 1
+                named = f"{log.relative_to(tree.home).as_posix()}:{at} `{code}` filed {filed}, a {today} at ef3160c3"
+                tree.did[f"kept refusal(s) served under their code's status at ef3160c3 ({named})"] += 1
             row["refusal"] = kept["refusal"]
             lines[at - 1] = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
             flattened += 1
@@ -1800,7 +1929,7 @@ class _MintedCycle:
         self.dir = ledger.parent.parent
         self.cycle_id = self.dir.name
         self.campaign_id = self.dir.parent.parent.name
-        self.hop = CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
+        self.hop: _Hop = (self.campaign_id, self.cycle_id)
         self.workspace = self.dir.parents[3]
         self.minted = next((line for line in self.lines if line["record_type"] == "cycle_minted"), None)
         self.parent = None if self.minted is None else _parent_ledger(ledger, self.minted)
@@ -1877,72 +2006,40 @@ def _stood_at_cut(cycles: dict[Path, _MintedCycle], fork: _MintedCycle) -> Itera
     return under(fork.parent, int(fork.minted["forked_at_offset"]))
 
 
-def _start_as_asked(fork: _MintedCycle, payload: dict[str, Any], stood: list[dict[str, Any]]) -> dict[str, Any]:
-    """The mint's new parts (`start`, `cut`) from the fork's filed ask, laid as every read lays them (`LaidSpan`, on
-    the arm it names and the pipeline its chain declared, as they stood at its cut) and proven to rebuild the start its
-    line filed, field for field. A mismatch refuses: the line is what the fork ran."""
+def _start_as_filed(fork: _MintedCycle, payload: dict[str, Any]) -> dict[str, Any] | str:
+    """The mint's new parts (`start`, `cut`) from the fork's filed ask: its start the ask as sent, its cut the arm the
+    ask named and the rounds its line held; or why its line does not rebuild from the ask, field for field (the line is
+    what the fork ran)."""
     assert fork.minted is not None
-    old, named = fork.minted["start"], None
-    if payload.get("candidate_id"):
-        named = {"round": payload["round"], "arm": payload["candidate_id"]}
-    candidate, resolved = None, None
-    for line in stood:
-        kind = line["record_type"]
-        if named and kind == "arm" and (line["round"], line["arm"]) == (named["round"], named["arm"]):
-            candidate = line["state"]
-        elif kind == "resolved_run":
-            resolved = line
-    overrides = copy.deepcopy(old["config_overrides"])
+    overrides = copy.deepcopy(fork.minted["start"]["config_overrides"])
     rounds = overrides["budget"].pop("rounds", None)
-    cut = {"candidate": named, "rows": {}, "rounds": rounds}
-    # A step reads its tree alone: the chain's lines stand in for `cut_span`'s folds, typed by a span on no pipeline.
-    held = LaidSpan.model_validate(
-        {"start": payload["start"], "scoring_lock": None, "cut": cut, "candidate": candidate}
-    )
-    assert held.start is not None and held.cut is not None
-    # `at_cut` reads the run's `read` alone; the line whole would be held to every later record's shape.
-    read = None if resolved is None else PipelineRead.model_validate(resolved["read"])
-    ran_on = None if read is None else ResolvedRunRecord.model_construct(read=read, experiment=None, model_floors={})
-    span = LaidSpan.at_cut(held.start, held.cut, held.candidate, ran_on)
-    try:
-        typed = {n: call.model_dump(mode="json", exclude_unset=True) for n, call in span.typed.items()}
-        ran = {
-            "origin_prompts": (
-                old["origin_prompts"],
-                {n: p.model_dump(mode="json") for n, p in span.origin_prompts.items()},
-            ),
-            # The leaving code filed the candidate's documents under the clears, its typed values apart.
-            "origin_params": (
-                old["origin_params"] and json.loads(json.dumps(lay_nodes(old["origin_params"], typed))),
-                json.loads(json.dumps(span.runs)) if span.walked else None,
-            ),
-            "pipeline_overlay": (old["pipeline_overlay"], typed),
-            "config_overrides": (overrides, payload["start"]["config_overrides"]),
-            "budget.rounds": (None if payload.get("keep_rounds") else rounds, rounds),
-        }
-    except OperatorInputError as exc:
-        raise fork.refused(f"its filed ask does not lay on its chain as it stood at its cut ({exc})") from exc
-    for field, (filed, rebuilt) in ran.items():
-        if filed != rebuilt:
-            raise fork.refused(f"its filed ask does not lay to the `{field}` its mint filed, so it is no translation")
-    return {"start": payload["start"], "cut": cut}
+    if overrides != payload["start"]["config_overrides"]:
+        return "its filed ask does not rebuild the `config_overrides` its mint filed"
+    if payload.get("keep_rounds") and rounds is not None:
+        return "its filed ask kept its rounds, yet its mint filed `budget.rounds`"
+    named = {"round": payload["round"], "arm": payload["candidate_id"]} if payload.get("candidate_id") else None
+    return {"start": payload["start"], "cut": {"candidate": named, "rows": {}, "rounds": rounds}}
+
+
+def _held_by_a_lay(cycle: _MintedCycle) -> list[str]:
+    """The parts of *cycle*'s minted start only a resolved ask leaves: no ask can be read back out of them."""
+    assert cycle.minted is not None
+    old = cycle.minted["start"] or {}
+    held = [name for name in _RESOLVED_START if old.get(name)]
+    return [*held, "origin_prompts"] if cycle.operator and old.get("origin_prompts") else held
 
 
 def _start_off_its_line(cycle: _MintedCycle) -> dict[str, Any]:
     """The new parts of a mint whose start IS its ask: a root's origin, a rebase's or a divergence's overrides, a rewind
-    cut beside a door. One holding what only a resolved ask leaves refuses: no ask can be read back out of it."""
+    cut beside a door. A root's or a rebase's holding what only a resolved ask leaves refuses: no ask is invented."""
     assert cycle.minted is not None
     old, operator = cycle.minted["start"], cycle.operator
     if old is None:
         return {"start": None, "cut": None}
-    held = [name for name in _RESOLVED_START if old.get(name)]
-    if operator and old.get("origin_prompts"):
-        held.append("origin_prompts")
-    if held:
-        what = (
-            "an operator fork whose `fork-cycle` command no file holds" if operator else "a root's or a rebase's mint"
+    if held := _held_by_a_lay(cycle):
+        raise cycle.refused(
+            f"a root's or a rebase's mint, yet its start holds {', '.join(held)}: no ask is invented for it"
         )
-        raise cycle.refused(f"{what}, yet its start holds {', '.join(held)}: no ask is invented for it")
     overrides = copy.deepcopy(old["config_overrides"])
     start = {
         "snippet_versions": None,
@@ -2013,9 +2110,10 @@ def _fork_asks_are_starts(tree: StepTree) -> None:
     `origin_params` and `optimizer_narrowing` leave the line. A mint whose `cut` key stands is translated already.
 
     An operator fork's ask is its `fork-cycle` filing. Wiped, with every cycle on top of one and each L4 inner tree it
-    owns: (a) one whose ask drew `node_narrowing` (the rows it was served are in no file); (c) one whose ask cleared a
-    key and named no walked candidate (it ran without the clear, which the lay now applies). (b), an ask setting a
-    value, translates: the lay types it by the pipeline its chain's ledgers declare. A fork with no filing that holds
+    owns, filed or not: (a) one whose ask drew `node_narrowing` (the rows it was served are in no file); (c) one whose
+    ask cleared a key and named no walked candidate (it ran without the clear, which the lay now applies); one whose
+    start holds what only a lay proves (no ask can be read back out of it, and a step lays nothing); one whose filed
+    ask does not rebuild its line. A kept filed fork's start is its ask; one with no filing that holds
     `config_overrides` alone is translated, never refused: it cannot be told from a fork whose cleared key the leaving
     code dropped. A wiped cycle leaves a tombstone, its take mended off its parent (`_ForkMend`) and the pointer on
     its nearest surviving ancestor. A producer that held the parent at the take filed its own stop: that stop stays."""
@@ -2028,12 +2126,8 @@ def _fork_asks_are_starts(tree: StepTree) -> None:
         return
     boxes = {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")}
     asks = _filed_fork_asks(tree, boxes)
-
-    def clears(payload: dict[str, Any], *, to: bool) -> bool:
-        """Whether the ask's patch holds a null clear (*to* true) or a set value."""
-        return any((v is None) is to for keys in payload["start"]["pipeline_overlay"].values() for v in keys.values())
-
     wiped: dict[Path, str] = {}
+    filed: dict[Path, dict[str, Any]] = {}
 
     def read(ledger: Path) -> _MintedCycle:
         """*ledger*'s cycle read again as it is translated, so a stray error in its lines names its own file."""
@@ -2041,15 +2135,28 @@ def _fork_asks_are_starts(tree: StepTree) -> None:
         return cycle
 
     for ledger in old:
-        if not (cycle := read(ledger)).operator or (payload := asks.get(ledger)) is None:
+        cycle = read(ledger)
+        if not cycle.operator or _INNER in cycle.workspace.relative_to(tree.home).parts:
             continue
         assert cycle.minted is not None
-        if payload["start"]["node_narrowing"]:
+        payload = asks.get(ledger)
+        if payload is not None and payload["start"]["node_narrowing"]:
             wiped[ledger] = "class (a): its ask drew node_narrowing, and the rows it was served are in no file"
-        elif clears(payload, to=True) and cycle.minted["start"]["origin_params"] is None:
+        elif (
+            payload is not None
+            and any(v is None for keys in payload["start"]["pipeline_overlay"].values() for v in keys.values())
+            and cycle.minted["start"]["origin_params"] is None
+        ):
             wiped[ledger] = (
                 "class (c): its ask cleared a key and named no walked candidate, so it ran without the clear"
             )
+        elif _held_by_a_lay(cycle):
+            wiped[ledger] = "its start holds what only a lay proves"
+        elif payload is not None:
+            if isinstance(start := _start_as_filed(cycle, payload), str):
+                wiped[ledger] = start
+            else:
+                filed[ledger] = start
 
     wiped |= {
         ledger: f"on top of {below}"
@@ -2063,19 +2170,71 @@ def _fork_asks_are_starts(tree: StepTree) -> None:
         if not (cycle := read(ledger)).operator:
             minted[ledger] = _start_off_its_line(cycle)
             tree.did["root, rebase or divergence mint(s) translated"] += 1
-        elif ".inner" in cycle.workspace.relative_to(tree.home).parts:
+        elif _INNER in cycle.workspace.relative_to(tree.home).parts:
             raise cycle.refused("an operator fork inside an inner tree, which no door cuts")
-        elif (payload := asks.get(ledger)) is None:
+        elif ledger in filed:
+            minted[ledger] = filed[ledger]
+            tree.did["operator fork mint(s) translated, ask read from its filed command"] += 1
+        else:
             minted[ledger] = _start_off_its_line(cycle)
             tree.did["operator fork mint(s) translated, ask read from its line"] += 1
-        else:
-            minted[ledger] = _start_as_asked(cycle, payload, list(_stood_at_cut(cycles, cycle)))
-            tree.did["operator fork mint(s) translated, ask read from its filed command"] += 1
-            if clears(payload, to=False):
-                tree.did["of them class (b), an ask setting a value: typed by its chain's filed pipeline"] += 1
     if wiped:
         _wipe_cycles(tree, cycles, wiped, boxes)
     _mend_ledgers(tree, _LEDGER, functools.partial(_ForkMend, cycles, minted, set(wiped)))
+
+
+# Every stop reason no success ends, as `phases.py`'s stop table held it at each key a wipe runs at (03f23c97, e3e6a5ea
+# and ceb9298d): a banked stop is a pause or an end among them. A state's keys, as a banked stop files them.
+_UNSUCCESSFUL_STOPS = frozenset(
+    {
+        "adapter_output_owed",
+        "backend_answer_refused",
+        "backend_hole",
+        "backend_unreachable",
+        "crashed",
+        "diverged",
+        "host_allowance",
+        "input_refused",
+        "no_rate",
+        "optimizer_abort",
+        "optimizer_output_refused",
+        "optimizer_timeout",
+        "origin_gate",
+        "panel_hole",
+        "paused",
+        "price_list_unreachable",
+        "producer_vanished",
+        "provider_credit_exhausted",
+        "provider_throttled",
+        "render_error",
+        "spend_budget",
+        "token_budget",
+        "wall_clock",
+    }
+)
+_STOP_KEYS = {
+    "paused": ("run_phase", "stop_reason", "cause", "detail"),
+    "terminal": ("run_phase", "stop_reason", "detail"),
+}
+
+
+def _tombstone(
+    campaign_id: str, cycle_id: str, inside: tuple[_Hop, ...], stops: Iterable[dict[str, Any]], at: str
+) -> dict[str, Any]:
+    """A workspace ledger's tombstone line over a cycle's or a campaign's banked *stops*, filed *at*."""
+    return {
+        "timestamp": at,
+        "record_type": "tombstone",
+        "campaign_id": campaign_id,
+        "cycle_id": cycle_id,
+        "inside": [_hop_doc(hop) for hop in inside],
+        "stops": list(stops),
+    }
+
+
+def _pointer(hop: _Hop) -> bytes:
+    """An active pointer's bytes, naming *hop*."""
+    return json.dumps(_hop_doc(hop), separators=(",", ":")).encode("utf-8")
 
 
 def _wipe_cycles(
@@ -2092,19 +2251,17 @@ def _wipe_cycles(
     }
     _refuse_jobs_in_flight(tree, cycles, held, boxes)
     banks: dict[Path, list[dict[str, Any]]] = {}
-    pointers: dict[Path, CycleHop | None] = {}
+    pointers: dict[Path, _Hop | None] = {}
     roots: list[Path] = []
     for ledger, why in wiped.items():
         cycle, stamp = cycles[ledger], cycles[ledger].lines[-1]["timestamp"]
-        tombstones = [
-            TombstoneRecord.banking(Subject(cycle.campaign_id, cycle.cycle_id), _banked_stops(tree, [ledger]), stamp)
-        ]
+        tombstones = [_tombstone(cycle.campaign_id, cycle.cycle_id, (), _banked_stops(tree, [ledger]), stamp)]
         tree.did[f"cycle(s) wiped: {cycle.named}: {why}; {cycle.spent()}"] += 1
         roots.append(cycle.dir)
         tombstones += _inner_tombstones(tree, cycle, roots, stamp)
         _bank_tombstones(tree, banks, cycle.workspace, tombstones)
         pointer = cycle.workspace / ".workspace" / "active_session.json"
-        if pointer.is_file() and tree.json(pointer) == cycle.hop.model_dump(mode="json"):
+        if pointer.is_file() and tree.json(pointer) == _hop_doc(cycle.hop):
             up = cycle.parent
             while up is not None and up in wiped:
                 up = cycles[up].parent
@@ -2116,7 +2273,7 @@ def _wipe_cycles(
         if survivor is None:
             tree.remove(pointer)
         else:
-            tree.write(pointer, survivor.model_dump_json().encode("utf-8"))
+            tree.write(pointer, _pointer(survivor))
     _remove_trees(tree, roots)
 
 
@@ -2141,44 +2298,49 @@ def _refuse_jobs_in_flight(
                 )
 
 
-def _banked_stops(tree: StepTree, ledgers: Iterable[Path]) -> Iterator[BankedStop]:
+def _banked_stops(tree: StepTree, ledgers: Iterable[Path]) -> Iterator[dict[str, Any]]:
+    """Each pause or end of *ledgers*' cycles no success ended, as a tombstone banks it: its hop, state and time."""
     for cycle in (_MintedCycle(tree, ledger) for ledger in ledgers):
-        # A banked stop reads no spend, whose shape a later step reshapes: the live model parses the rest.
-        phases = (RECORDS.parse(k, dict(x, spend=None)) for x in cycle.lines if (k := x["record_type"]) == "run_phase")
-        yield from (stop for record in phases if (stop := BankedStop.of(cycle.hop, record)))
+        for line in cycle.lines:
+            state = line["state"] if line["record_type"] == "run_phase" else {}
+            if (keys := _STOP_KEYS.get(str(state.get("run_phase")))) and state["stop_reason"] in _UNSUCCESSFUL_STOPS:
+                stop = {key: state.get(key, "") for key in keys}
+                yield {"hop": _hop_doc(cycle.hop), "state": stop, "at": line["timestamp"]}
 
 
-def _inner_tombstones(tree: StepTree, cycle: _MintedCycle, roots: list[Path], stamp: str) -> list[TombstoneRecord]:
+def _inner_tombstones(tree: StepTree, cycle: _MintedCycle, roots: list[Path], stamp: str) -> list[dict[str, Any]]:
     """A tombstone per inner campaign of each L4 inner tree *cycle* owns, each tree added to *roots*."""
-    tombstones: list[TombstoneRecord] = []
-    for inner in sorted((tree.home / ".inner").glob("*")):
-        owner, root = inner_tree_owner(inner), inner / cycle.workspace.name
+    tombstones: list[dict[str, Any]] = []
+    for inner in sorted((tree.home / _INNER).glob("*")):
+        owner, root = _tree_owner(inner.name), inner / cycle.workspace.name
         if not owner or cycle.hop not in owner or root in roots or not root.is_dir():
             continue
         roots.append(root)
         ledgers = tree.files(f"{root.relative_to(tree.home).as_posix()}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}")
         for campaign_id, held_by in itertools.groupby(ledgers, key=lambda held: held.parents[3].name):
-            tombstones.append(
-                TombstoneRecord.banking(Subject(campaign_id, inside=owner), _banked_stops(tree, held_by), stamp)
-            )
+            tombstones.append(_tombstone(campaign_id, "", owner, _banked_stops(tree, held_by), stamp))
             tree.did["inner campaign(s) of a wiped tree banked"] += 1
     return tombstones
 
 
 def _bank_tombstones(
-    tree: StepTree, banks: dict[Path, list[dict[str, Any]]], workspace: Path, tombstones: list[TombstoneRecord]
+    tree: StepTree, banks: dict[Path, list[dict[str, Any]]], workspace: Path, tombstones: list[dict[str, Any]]
 ) -> None:
     """*tombstones* not standing on *workspace*'s bank, added to *banks*, its lines as read: the caller writes them."""
     events = workspace / ".workspace" / "events.jsonl"
     if events not in banks:
         listed = tree.files("*/*/.workspace/events.jsonl", ".inner/*/*/.workspace/events.jsonl")
         banks[events] = tree.lines(events) if events in listed else []
-    standing = {
-        TombstoneRecord.model_validate(line).subject for line in banks[events] if line["record_type"] == "tombstone"
-    }
-    filed = [t.model_dump(mode="json") for t in tombstones if t.subject not in standing]
+    standing = [_subject(line) for line in banks[events] if line["record_type"] == "tombstone"]
+    filed = [t for t in tombstones if _subject(t) not in standing]
     banks[events] += filed
     tree.did["tombstone(s) filed for what was wiped and its inner campaigns"] += len(filed)
+
+
+def _subject(tombstone: dict[str, Any]) -> tuple[str, str, tuple[_Hop, ...]]:
+    """What a tombstone line stands for: its campaign, its cycle (none for a whole campaign) and its inner chain."""
+    inside = tuple((hop["campaign_id"], hop["cycle_id"]) for hop in tombstone.get("inside", ()))
+    return tombstone["campaign_id"], tombstone.get("cycle_id", ""), inside
 
 
 def _remove_trees(tree: StepTree, roots: list[Path]) -> None:
@@ -2187,7 +2349,7 @@ def _remove_trees(tree: StepTree, roots: list[Path]) -> None:
         for path in tree.files(f"{root.relative_to(tree.home).as_posix()}/**"):
             tree.remove(path)
         rmtree_robust(root)
-        if root.parent.parent.name == ".inner":
+        if root.parent.parent.name == _INNER:
             tree.did["inner tree(s) wiped"] += 1
             if not any(root.parent.iterdir()):
                 root.parent.rmdir()
@@ -2225,8 +2387,7 @@ def _wipe_campaigns(
         workspace = campaign.parents[1]
         tombstones = []
         if stamp is not None:
-            subject = Subject(campaign.name)
-            tombstones.append(TombstoneRecord.banking(subject, _banked_stops(tree, owned[campaign]), stamp))
+            tombstones.append(_tombstone(campaign.name, "", (), _banked_stops(tree, owned[campaign]), stamp))
             for cycle in held:
                 tombstones += _inner_tombstones(tree, cycle, roots, stamp)
         _bank_tombstones(tree, banks, workspace, tombstones)
@@ -2235,7 +2396,7 @@ def _wipe_campaigns(
             f"campaign(s) wiped whole: {campaign.name}: {why}; {len(held)} cycle(s), {rounds} round(s) closed"
         ] += 1
         pointer = workspace / ".workspace" / "active_session.json"
-        if pointer.is_file() and tree.json(pointer) in [c.hop.model_dump(mode="json") for c in held]:
+        if pointer.is_file() and tree.json(pointer) in [_hop_doc(c.hop) for c in held]:
             pointers.append(pointer)
             tree.did["active pointer(s) removed with a wiped campaign"] += 1
         roots.append(campaign)
@@ -2254,12 +2415,12 @@ def _drop_route(tree: StepTree, ledger: Path) -> tuple[str, Path | None, Path | 
     parts = ledger.relative_to(tree.home).parts
     if parts[0] == "projects" and parts[2:3] == ("campaigns",) and parts[4:5] == ("cycles",):
         return "a workspace cycle's ledger", ledger, None
-    if parts[0] == ".inner" and parts[3:4] == ("campaigns",) and parts[5:6] == ("cycles",):
+    if parts[0] == _INNER and parts[3:4] == ("campaigns",) and parts[5:6] == ("cycles",):
         alone = tree.home.joinpath(*parts[:3])
-        if (owner := inner_tree_owner(alone.parent)) is None:
+        if (owner := _tree_owner(alone.parent.name)) is None:
             return "an L4 inner tree's cycle's ledger", None, alone
-        hop = owner[0]
-        outer = tree.home / "projects" / parts[2] / "campaigns" / hop.campaign_id / "cycles" / hop.cycle_id
+        campaign_id, cycle_id = owner[0]
+        outer = tree.home / _PROJECTS / parts[2] / "campaigns" / campaign_id / "cycles" / cycle_id
         return "an L4 inner tree's cycle's ledger", outer / _RUNTIME / _LEDGER, alone
     if parts[0] == "projects" and parts[2:3] == ("drafts",):
         return "a draft's ledger", None, tree.home.joinpath(*parts[:4])
@@ -2449,15 +2610,12 @@ def _opener_of(tree: StepTree, path: Path, draft: dict[str, Any]) -> str | None:
 
 
 def _keyed_as_derived(where: Path, row: dict[str, Any], key: str | None) -> bool:
-    """*row*'s stored `config_key` dropped, refused where it, or the key *where* files it under, is not its chain's."""
+    """*row*'s stored `config_key` dropped, refused where the key *where* files it under is another. Whether its chain
+    derives that key is today's code's to say: the plan drops a config that does not (`landing.py::_keyed_why`)."""
     if "config_key" not in row:
         return False
-    try:
-        derived = config_key(TypeAdapter(NodeChain).validate_python(row["node_configs"]))
-    except ValueError as unread:
-        raise StepRefusedError(where, f"its node configs do not read: {unread}") from unread
-    if {row.pop("config_key"), key} - {derived}:
-        raise StepRefusedError(where, f"a configuration filed under a key other than its chain's {derived!r}")
+    if (stored := row.pop("config_key")) != key:
+        raise StepRefusedError(where, f"a configuration filed under {key!r}, yet its stored key is {stored!r}")
     return True
 
 
@@ -2490,12 +2648,46 @@ def _params_are_one_map(tree: StepTree) -> None:
 
 # An inner tree's path in a stored line's text, and the campaign under it where the line names one.
 _INNER_PATH = re.compile(
-    rf"{re.escape(INNER_TREES_DIR)}/(?P<tree>[^/\\\"]+)/(?P<tenant>[^/\\\"]+)(?:/{CAMPAIGNS_DIR}/(?P<campaign>[^/\\\"]+))?"
+    rf"{re.escape(_INNER)}/(?P<tree>[^/\\\"]+)/(?P<tenant>[^/\\\"]+)(?:/{CAMPAIGNS_DIR}/(?P<campaign>[^/\\\"]+))?"
 )
-# The install and account kinds a moved place's spelling is translated in; every other is read for one and refuses
-# on it, but a MACHINE row (a lock or marker, never parsed) and the fetch cache (another tool's tree).
-_SPELLINGS_TRANSLATED = frozenset({"box log", "charges", "fold checkpoint", "command log"})
-_ANOTHER_TOOLS = "dataset fetch cache"
+# The install and account kinds read for a moved place's spelling, each refusing on one, by name and patterns as
+# 818388667's kind table held them: every one but those the step translates (the box log, the charges, the fold
+# checkpoint, the command log), a MACHINE row (a lock or marker, never parsed) and the fetch cache (another tool's).
+_SPELLINGS_READ: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("sign-in providers", ("identity/oidc.json",)),
+    ("blocklist", ("identity/blocklist.json",)),
+    ("blocklist audit", ("identity/blocklist_audit.jsonl",)),
+    ("grants", ("identity/grants.json",)),
+    ("grants audit", ("identity/grants_audit.jsonl",)),
+    ("api tokens", ("identity/tokens.json",)),
+    ("bulletins", ("identity/bulletins.json",)),
+    ("session", ("identity/sessions/*.json",)),
+    ("app visits", ("app_visits/*.jsonl",)),
+    ("operator notices", ("notices.jsonl",)),
+    ("install block pack", ("block_packs/*/pack.json",)),
+    ("environment", (".env",)),
+    ("free tier", ("free_tier.yaml",)),
+    ("optimizer manifest", ("optimizers/*/pipeline.yaml",)),
+    ("check-in manifest", ("checkin/pipeline.yaml",)),
+    ("model catalogue", ("model_catalogue.yaml",)),
+    ("model rates", ("rates.json",)),
+    ("model capabilities", ("model_capabilities.json",)),
+    ("route ceilings", ("route_ceilings/*.json",)),
+    ("readout pointer", (READOUT_POINTER,)),
+    ("user", ("projects/*/user.json",)),
+    ("consent trail", ("projects/*/consent.jsonl",)),
+    ("grant", ("projects/*/grant.json",)),
+    ("api keys", ("projects/*/api_keys.json",)),
+    ("bank", ("projects/*/banks/*.json",)),
+    ("upload", ("projects/*/uploads/**",)),
+    ("dataset definition", ("projects/*/datasets/**/dataset.yaml",)),
+    ("dataset framing", ("projects/*/datasets/**/task.md",)),
+    ("dataset origin", ("projects/*/datasets/**/origin.yaml",)),
+    ("dataset file", ("projects/*/datasets/**",)),
+    ("task context", ("projects/*/task-context/*.yaml", ".inner/*/*/task-context/*.yaml")),
+    ("bank labels", ("projects/*/banks/labels.jsonl", ".inner/*/*/banks/labels.jsonl")),
+    ("account block pack", ("projects/*/block_packs/*/pack.json", ".inner/*/*/block_packs/*/pack.json")),
+)
 _CLEARS = "delete its outer campaign (`delete-campaign`), whose inner trees go with it"
 _Lying = tuple[str, str, str]
 
@@ -2505,34 +2697,34 @@ def _spawn_asker(ledger: Path, line: dict[str, Any]) -> str | None:
     or naming no cycle id, refuses with the act that clears it."""
     if not isinstance(by := line.get("spawned_by"), dict):
         raise StepRefusedError(ledger, f"a spawn line is not readable as one; {_CLEARS}")
-    if (asker := by.get("cycle_id")) is not None and not (isinstance(asker, str) and ID_COMPONENT_RE.fullmatch(asker)):
+    if (asker := by.get("cycle_id")) is not None and not (isinstance(asker, str) and _ID_COMPONENT.fullmatch(asker)):
         raise StepRefusedError(ledger, f"a spawn line names {asker!r}, no cycle id; {_CLEARS}")
     return asker
 
 
-def _asked_by(owner: CyclePath, asker: str) -> CyclePath:
+def _asked_by(owner: tuple[_Hop, ...], asker: str) -> tuple[_Hop, ...]:
     """*owner* with its last cycle the *asker*, a cycle of the same campaign: the tree that cycle owns."""
-    return (*owner[:-1], CycleHop(campaign_id=owner[-1].campaign_id, cycle_id=asker))
+    return (*owner[:-1], (owner[-1][0], asker))
 
 
 class _Placing:
     """Where each inner campaign lies once every borrowed one lies in its asker's tree, read off the names the key it
-    leaves wrote (`layout.py::inner_tree_dir`, `inner_tree_owner`). *moved* is each borrowed campaign's asker, by the
+    leaves wrote (`_tree_name`, `_tree_owner`). *moved* is each borrowed campaign's asker, by the
     tree name, tenant and campaign it lay in: a tree a moved campaign's cycle owns is renamed with it."""
 
-    def __init__(self, tree: StepTree, moved: dict[_Lying, str]) -> None:
-        self._projects, self.moved = tree.home / PROJECTS_DIR, moved
+    def __init__(self, moved: dict[_Lying, str]) -> None:
+        self.moved = moved
 
-    def name(self, owner: CyclePath) -> str:
-        return inner_tree_dir(self._projects, owner).name
+    def name(self, owner: tuple[_Hop, ...]) -> str:
+        return _tree_name(owner)
 
     def tree_of(self, name: str, tenant: str) -> str:
         """Tree *name* once each campaign on its owner path lies where it moved."""
-        if (owner := inner_tree_owner(Path(name))) is None:
+        if (owner := _tree_owner(name)) is None:
             return name
-        placed: CyclePath = ()
+        placed: tuple[_Hop, ...] = ()
         for at, hop in enumerate(owner):
-            if at and (asker := self.moved.get((self.name(owner[:at]), tenant, hop.campaign_id))) is not None:
+            if at and (asker := self.moved.get((self.name(owner[:at]), tenant, hop[0]))) is not None:
                 placed = _asked_by(placed, asker)
             placed = (*placed, hop)
         return self.name(placed)
@@ -2542,13 +2734,13 @@ class _Placing:
         placed = self.tree_of(name, tenant)
         if (asker := self.moved.get((name, tenant, campaign_id))) is None:
             return placed
-        return self.name(_asked_by(inner_tree_owner(Path(placed)) or (), asker))
+        return self.name(_asked_by(_tree_owner(placed) or (), asker))
 
-    def inside(self, above: CyclePath, tenant: str, campaign_id: str) -> CyclePath:
+    def inside(self, above: tuple[_Hop, ...], tenant: str, campaign_id: str) -> tuple[_Hop, ...]:
         """The owner path of the tree *campaign_id*, of the tree *above* owns, lies in."""
         if not above:
             return above
-        return inner_tree_owner(Path(self.campaign(self.name(above), tenant, campaign_id))) or above
+        return _tree_owner(self.campaign(self.name(above), tenant, campaign_id)) or above
 
     def text(self, text: str) -> str:
         """*text* with each inner tree path it spells where that tree or campaign lies now."""
@@ -2556,7 +2748,7 @@ class _Placing:
         def placed(match: re.Match[str]) -> str:
             name, tenant, campaign = match["tree"], match["tenant"], match["campaign"]
             now = self.tree_of(name, tenant) if campaign is None else self.campaign(name, tenant, campaign)
-            return f"{INNER_TREES_DIR}/{now}{match[0][len(INNER_TREES_DIR) + 1 + len(name) :]}"
+            return f"{_INNER}/{now}{match[0][len(_INNER) + 1 + len(name) :]}"
 
         return _INNER_PATH.sub(placed, text)
 
@@ -2594,17 +2786,17 @@ def _borrowed(tree: StepTree, files: list[Path]) -> dict[_Lying, str]:
             spawns = (line for line in tree.lines(path) if line["record_type"] == "spawned")
             askers.setdefault(at, []).extend((line["timestamp"], _spawn_asker(path, line)) for line in spawns)
     moved: dict[_Lying, str] = {}
-    placing = _Placing(tree, moved)
+    placing = _Placing(moved)
     for (name, tenant, campaign_id), asked in sorted(askers.items()):
         last = next((asker for _, asker in sorted(asked, reverse=True, key=lambda one: one[0]) if asker), None)
-        if (owner := inner_tree_owner(Path(name))) is None or last is None or last == owner[-1].cycle_id:
+        if (owner := _tree_owner(name)) is None or last is None or last == owner[-1][1]:
             continue
         target = placing.name(_asked_by(owner, last))
         if "campaign.json" in (held := lying.get((target, tenant, campaign_id), set())):
             tree.did["inner campaign(s) left where they lie: their asker holds that id"] += 1
             continue
         if held:
-            at_target = tree.home / INNER_TREES_DIR / target / tenant / CAMPAIGNS_DIR / campaign_id
+            at_target = tree.home / _INNER / target / tenant / CAMPAIGNS_DIR / campaign_id
             raise StepRefusedError(at_target, f"holds files but no campaign of that id (a torn move); {_CLEARS}")
         moved[(name, tenant, campaign_id)] = last
         if len({asker for _, asker in asked if asker}) > 1:
@@ -2621,24 +2813,24 @@ def _campaigns_lie_with_their_asker(tree: StepTree) -> None:
     cycles asked one, the last asked. One whose asker's tree holds its id, that names no asker, or that lies in a tree
     spelling no owner stays. Then each stored spelling of a moved place is re-pointed (`_place_spellings`). A second
     walk finds no asker named, so moves nothing."""
-    files = tree.files(f"{INNER_TREES_DIR}/**")
+    files = tree.files(f"{_INNER}/**")
     moved = _borrowed(tree, files)
     _spawns_name_no_cycle(tree)
     if not moved:
         return
-    placing = _Placing(tree, moved)
+    placing = _Placing(moved)
     emptied: set[Path] = set()
     # A subject's stamp first, which every write under it grows; then locks, since a file's move takes the one beside it.
     for path in sorted(files, key=lambda path: (path.name != STAMP_FILE, not path.name.endswith(".lock"))):
-        name, tenant, *under = path.relative_to(tree.home / INNER_TREES_DIR).parts
+        name, tenant, *under = path.relative_to(tree.home / _INNER).parts
         owns = len(under) > 2 and under[0] == CAMPAIGNS_DIR
         if (now := placing.campaign(name, tenant, under[1]) if owns else placing.tree_of(name, tenant)) == name:
             continue
-        if (to := tree.home / INNER_TREES_DIR / now / tenant / Path(*under)).exists():
+        if (to := tree.home / _INNER / now / tenant / Path(*under)).exists():
             raise StepRefusedError(to, f"a moved campaign's file lies there already (a torn move); {_CLEARS}")
         tree.move(path, to)
         tree.did["file(s) moved with their campaign or tree"] += 1
-        tree_dir = tree.home / INNER_TREES_DIR / name
+        tree_dir = tree.home / _INNER / name
         emptied.add(tree_dir / tenant / CAMPAIGNS_DIR / under[1] if owns else tree_dir)
     for gone in sorted(emptied, reverse=True):
         prune_empty_dirs(gone)
@@ -2661,9 +2853,7 @@ def _place_spellings(tree: StepTree, placing: _Placing) -> None:
                 continue
             placed = json.loads(placing.text(line))
             if (ws := _INNER_PATH.fullmatch(row.get("workspace") or "")) and (campaign := hops.get(row["job_id"])):
-                placed["workspace"] = (
-                    f"{INNER_TREES_DIR}/{placing.campaign(ws['tree'], ws['tenant'], campaign)}/{ws['tenant']}"
-                )
+                placed["workspace"] = f"{_INNER}/{placing.campaign(ws['tree'], ws['tenant'], campaign)}/{ws['tenant']}"
             if placed != row:
                 lines[at - 1] = json.dumps(placed, separators=(",", ":"), ensure_ascii=False)
                 tree.did["box line(s) re-pointed to their campaign's tree"] += 1
@@ -2688,25 +2878,50 @@ def _place_spellings(tree: StepTree, placing: _Placing) -> None:
         for name, tenant, campaign_id in placing.moved
         for sep in ("/", "\\")
     ]
-    for kind in (*INSTALL_KINDS, *ACCOUNT_KINDS):
-        if kind.name in _SPELLINGS_TRANSLATED or kind.name == _ANOTHER_TOOLS or kind.fate is Fate.MACHINE:
-            continue
-        for path in tree.files(*kind.patterns):
+    for name, patterns in _SPELLINGS_READ:
+        for path in tree.files(*patterns):
             if any(spelled in tree.read(path) for spelled in spellings):
-                raise StepRefusedError(path, f"its {kind.name} spells a moved inner campaign's place: no step reads it")
+                raise StepRefusedError(path, f"its {name} spells a moved inner campaign's place: no step reads it")
+
+
+# A subject's kinds that address a campaign, by the `/`-joined ids each spells (`kind:<campaign>[/…]`), as 88d7a519
+# spelled them; the workspace's (empty) and a draft's name no tree.
+_ADDRESSED_KINDS = {"campaign": 1, "cycle": 2, "candidate": 4}
+
+
+def _cycle_path(encoded: str | None) -> tuple[_Hop, ...]:
+    """A chain of hops as a subject's `in=` segment or a command's `descend` spells it: `c::y~c::y…`."""
+    hops = []
+    for one in encoded.split(_HOP_SEP) if encoded else ():
+        campaign_id, sep, cycle_id = one.partition(_UNIT_SEP)
+        if not sep or not campaign_id or not cycle_id:
+            raise ValueError(f"Malformed cycle-path hop: {one!r} (expected 'campaign{_UNIT_SEP}cycle').")
+        hops.append((campaign_id, cycle_id))
+    return tuple(hops)
+
+
+def _spelled(path: Iterable[_Hop]) -> str:
+    return _HOP_SEP.join(f"{campaign_id}{_UNIT_SEP}{cycle_id}" for campaign_id, cycle_id in path)
 
 
 def _readdressed(placing: _Placing, tenant: str, row: dict[str, Any]) -> bool:
-    """A command's subject and its payload's address, where the campaign it names moved: whether either did."""
+    """A command's subject and its payload's address, where the campaign it names moved: whether either did. A
+    subject's chain is its `;in=` segment, re-spelled in place."""
     was = json.dumps(row)
-    # A campaign's or a cycle's address; the workspace's (empty) and a draft's name no tree.
-    if row["subject"].partition(":")[0] in SUBJECT_ARITY:
-        subject = Subject.parse(row["subject"])
-        if (inside := placing.inside(subject.inside, tenant, subject.campaign_id)) != subject.inside:
-            row["subject"] = subject._replace(inside=inside).key
+    address, *segments = row["subject"].split(";")
+    if (kind := address.partition(":"))[0] in _ADDRESSED_KINDS:
+        at = next((n for n, segment in enumerate(segments) if segment.partition("=")[0] == "in"), None)
+        inside = () if at is None else _cycle_path(segments[at].partition("=")[2])
+        if (moved := placing.inside(inside, tenant, kind[2].split("/")[0])) != inside:
+            assert at is not None
+            segments[at] = f"in={_spelled(moved)}"
+            row["subject"] = ";".join([address, *segments])
     if isinstance(payload := row.get("payload"), dict) and payload.get("descend"):
-        *above, leaf = Subject.below(payload["campaign_id"], payload["cycle_id"], payload["descend"]).path
-        payload.update(Subject.of((*placing.inside(tuple(above), tenant, leaf.campaign_id), leaf)).command_fields)
+        *above, leaf = ((payload["campaign_id"], payload["cycle_id"]), *_cycle_path(payload["descend"]))
+        root, *below = (*placing.inside(tuple(above), tenant, leaf[0]), leaf)
+        payload.update({"campaign_id": root[0], "cycle_id": root[1]})
+        if below:
+            payload["descend"] = _spelled(below)
     return json.dumps(row) != was
 
 
@@ -2960,6 +3175,26 @@ def _whole(said: dict[str, Any], unsent: Mapping[str, object]) -> None:
                 one.setdefault(field, copy.deepcopy(default))
 
 
+def _offered_on_the_wire(schema: Mapping[str, object]) -> list[str]:
+    """Every property path a wire schema offers, dotted, through array items, ``anyOf`` and ``$ref``s, each named as
+    the wire names it: the walk as 29ee95cd4 filed a reply's ``offered`` by, read into no model."""
+    defs = schema.get("$defs")
+
+    def walk(node: object, at: str) -> Iterator[str]:
+        if isinstance(node, dict) and isinstance(ref := node.get("$ref"), str) and isinstance(defs, dict):
+            node = defs[ref.rsplit("/", 1)[-1]]
+        if not isinstance(node, dict):
+            return
+        for member in node.get("anyOf") or ():
+            yield from walk(member, at)
+        yield from walk(node.get("items"), at)
+        for name, held in (node.get("properties") or {}).items():
+            yield (path := f"{at}.{name}" if at else name)
+            yield from walk(held, path)
+
+    return sorted(set(walk(schema, "")))
+
+
 def _reply_filed(
     ledger: Path, line: dict[str, Any], kind: str, shape: _Shape, keyed_on: str, unsent: Mapping[str, object] = {}
 ) -> bool:
@@ -2975,7 +3210,7 @@ def _reply_filed(
         raise StepRefusedError(ledger, f"{where} files a reply of keys {sorted(said)} that no {kind} reply holds")
     if not isinstance(schema := payload.get("response_schema"), dict):
         raise StepRefusedError(ledger, f"{where} files a {kind} reply with no schema to read what it offered")
-    offered = offered_paths(schema, None)
+    offered = _offered_on_the_wire(schema)
     if (said_so := _disagreeing(shape, said, offered)) is not None:
         raise StepRefusedError(ledger, f"{where}: {said_so}")
     _whole(said, unsent)
@@ -3225,10 +3460,9 @@ def _export_spans(tree: StepTree, ledger: Path) -> list[tuple[list[dict[str, Any
         spans.append((lines, False))
         cycle_dir = path.parent.parent
         workspace = cycle_dir.parents[3]
-        if ".inner" in workspace.relative_to(tree.home).parts:
+        if _INNER in workspace.relative_to(tree.home).parts:
             continue
-        hop = CycleHop(campaign_id=cycle_dir.parent.parent.name, cycle_id=cycle_dir.name)
-        inner = (inner_tree_dir(workspace.parent, (hop,)) / workspace.name).relative_to(tree.home).as_posix()
+        inner = f"{_INNER}/{_tree_name([(cycle_dir.parent.parent.name, cycle_dir.name)])}/{workspace.name}"
         instant = None if cut is None or cut == 0 else _clock(lines)[cut - 1]
         for inner_ledger in tree.files(f"{inner}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}"):
             held = tree.lines(inner_ledger)
@@ -3368,13 +3602,13 @@ def _inner_candidates(tree: StepTree, campaign: str, ledger: Path | None) -> lis
         cycle_dir = ledger.parent.parent
         workspace = cycle_dir.parents[3]
         rel = workspace.relative_to(tree.home).parts
-        above = inner_tree_owner(workspace.parent) if rel[0] == INNER_TREES_DIR else ()
-        hop = CycleHop(campaign_id=cycle_dir.parent.parent.name, cycle_id=cycle_dir.name)
+        above = _tree_owner(workspace.parent.name) if rel[0] == _INNER else ()
+        hop = (cycle_dir.parent.parent.name, cycle_dir.name)
         if above is not None:
-            own = inner_tree_dir(tree.home / "projects", (*above, hop)) / workspace.name / "campaigns" / campaign
+            own = tree.home / _INNER / _tree_name((*above, hop)) / workspace.name / "campaigns" / campaign
             if tree.files(f"{own.relative_to(tree.home).as_posix()}/cycles/*/{_RUNTIME}/{_LEDGER}"):
                 return [own]
-    held = tree.files(f"{INNER_TREES_DIR}/*/*/campaigns/{campaign}/cycles/*/{_RUNTIME}/{_LEDGER}")
+    held = tree.files(f"{_INNER}/*/*/campaigns/{campaign}/cycles/*/{_RUNTIME}/{_LEDGER}")
     return sorted({path.parents[3] for path in held})
 
 
@@ -3467,26 +3701,29 @@ def _outer_row_billed(
     return True
 
 
+def _mend_pipelines(tree: StepTree, mend: Callable[[dict[str, Any], Path | None, str], bool]) -> None:
+    """Every filed pipeline map handed to *mend* with its ledger (``None`` in the archive) and its tier: an archive
+    cell row's `pipeline_data` ("archive"), a cold row's `pd` ("cold", the fields a compaction moved), a ledger's
+    `sample_scored` line's `result.pipeline_data` ("ledger"). A file is written only where a mend moved a map of it."""
+    for tier, file, key in (("archive", ArchiveFile.CELLS, "pipeline_data"), ("cold", ArchiveFile.COLD, "pd")):
+        for path in tree.files(*(f"{home}/{archive_glob(file)}" for home in Scope.ARCHIVE_HOME.prefixes)):
+            rows = tree.lines(path)
+            if True in [mend(row[key] or {}, None, tier) for row in rows]:
+                tree.write_lines(path, rows)
+    for ledger in _ledgers(tree, _LEDGER):
+        lines = tree.lines(ledger)
+        scored = (line["result"] for line in lines if line["record_type"] == "sample_scored" and line.get("result"))
+        if True in [mend(result["pipeline_data"] or {}, ledger, "ledger") for result in scored]:
+            tree.write_lines(ledger, lines)
+
+
 def _outer_rows_carry_their_inner_bill(tree: StepTree) -> None:
     """Each outer row (an archive cell, a ledger's `sample_scored` line) whose recursion report files `cost` or
     `tokens` drops both and carries the steps its inner run sent, rebuilt from that run's ledger and book where
     exactly one rebuild equals the old figures; else one step under its terminal node left unreported, its old cost a
     floor. A row holding `step_tokens` beside an old figure refuses; a second walk finds no old figure."""
     books: dict[Path, _BookPrices | None] = {}
-    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in Scope.ARCHIVE_HOME.prefixes)):
-        rows = tree.lines(cells)
-        moved = [_outer_row_billed(tree, row["pipeline_data"] or {}, None, books, "archive") for row in rows]
-        if any(moved):
-            tree.write_lines(cells, rows)
-    for ledger in _ledgers(tree, _LEDGER):
-        lines = tree.lines(ledger)
-        moved = [
-            _outer_row_billed(tree, line["result"]["pipeline_data"] or {}, ledger, books, "ledger")
-            for line in lines
-            if line["record_type"] == "sample_scored" and line.get("result")
-        ]
-        if any(moved):
-            tree.write_lines(ledger, lines)
+    _mend_pipelines(tree, lambda data, ledger, tier: _outer_row_billed(tree, data, ledger, books, tier))
 
 
 # ---- 2a9d18bc → r10e: a param states its value schema; a lever's breach is its member's refusal ---------------------
@@ -3767,29 +4004,23 @@ def _cell_rows_count_their_unread_sends(tree: StepTree) -> None:
     an outer row's floor drops its `rate_priced_usd`. The rows left unknown are counted beside a walk that wrote, so a
     second walk counts nothing."""
     unknown = 0
-    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in Scope.ARCHIVE_HOME.prefixes)):
-        rows = tree.lines(cells)
-        moved = False
-        for row in rows:
-            data = row["pipeline_data"] or {}
-            if _INNER_REPORT not in (data.get("cell_report") or {}):
-                unknown += 1
-            elif "unread_sends" not in data:
-                _outer_floor_dropped(tree, data, "archive")
-                data["unread_sends"] = 0
-                tree.did["archive outer row(s) written 0"] += 1
-                moved = True
-        if moved:
-            tree.write_lines(cells, rows)
-    for ledger in _ledgers(tree, _LEDGER):
-        lines = tree.lines(ledger)
-        dropped = [
-            _outer_floor_dropped(tree, line["result"]["pipeline_data"] or {}, "ledger")
-            for line in lines
-            if line["record_type"] == "sample_scored" and line.get("result")
-        ]
-        if any(dropped):
-            tree.write_lines(ledger, lines)
+
+    def mend(data: dict[str, Any], _ledger: Path | None, tier: str) -> bool:
+        nonlocal unknown
+        if tier == "ledger":
+            return _outer_floor_dropped(tree, data, tier)
+        if _INNER_REPORT not in (data.get("cell_report") or {}):
+            # A cold row holds no report: its cell row is counted on the archive tier.
+            unknown += tier == "archive"
+            return False
+        if "unread_sends" in data:
+            return False
+        _outer_floor_dropped(tree, data, tier)
+        data["unread_sends"] = 0
+        tree.did[f"{tier} outer row(s) written 0"] += 1
+        return True
+
+    _mend_pipelines(tree, mend)
     if tree.did and unknown:
         tree.did["archive row(s) left unknown"] += unknown
 
@@ -4045,5 +4276,10 @@ STEPS: tuple[Step, ...] = (
         "3249cfc19458a92d",
         "r16c link 3: a banked cell row counts its sends that closed unread; an outer row proves its 0",
         _cell_rows_count_their_unread_sends,
+    ),
+    Step(
+        "3249cfc19458a92d",
+        "7abcb6613dbf2084",
+        "r18e: every hashed default is stated by its value, a clock's by none: no file's shape",
     ),
 )

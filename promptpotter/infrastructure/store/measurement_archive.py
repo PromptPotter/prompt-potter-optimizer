@@ -29,6 +29,7 @@ from promptpotter.infrastructure.store.io import (
     appending,
     archive_locks,
     file_stat,
+    gzipped,
     iter_files,
     read_lines,
     replace_lines,
@@ -210,7 +211,7 @@ def _encode_cold(moved: list[MovedFields]) -> bytes | None:
     if not moved:
         return None
     blob = "\n".join(json.dumps({"k": m.answer, "pd": m.pipeline.wire()}, separators=(",", ":")) for m in moved)
-    return gzip.compress(blob.encode("utf-8"), 6)
+    return gzipped(blob)
 
 
 def decode_cold(raw: bytes) -> list[MovedFields]:

@@ -14,6 +14,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **An update no longer needs the code that wrote your data**: every step of an update reads only your files, so a later release cannot break an earlier step.
+- **A cached measurement filed under a configuration key that no longer matches its configuration is dropped at the update**, named.
 - **A comparison under a dollar budget refuses to reuse an answer whose cost nothing bounds**, as it refuses to send one.
 - **Banked potter results, and banked optimizer-tuning (L4) cells whose tuned optimizer is potter, are measured again, and paid for, on their next run.**
 - **The run's readout names the caveat that withholds a promotion's θ hold**, as the dashboard does.
@@ -104,6 +106,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- **Forks you made by hand before this release whose start can no longer be checked against what you asked are removed at the update**, and the update counts them.
 - **A campaign in which a run's record holds a reused answer of unknown cost is deleted whole by this update**, with every run and fork in it: that record named no bound for the answer, so the campaign's budget count could never be known.
 - **The pipeline read's param rows no longer carry `permitted_stated`**; no screen read it.
 

@@ -15,7 +15,7 @@ from edges.security_world import _V091_KEY, _stamped
 from promptpotter.application.maintenance.landing import land, last_landing
 from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.steps import STEPS
-from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR, install_datasets_root, jobs_dir
+from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR, jobs_dir
 from promptpotter.domain.job import Job
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_ending import RoundAdvance
@@ -32,7 +32,7 @@ _V090_LABELS = "Answer with the label.\nChoose exactly one of these labels: bill
 
 
 def _tree(home: Path) -> StepTree:
-    return StepTree(home, install_datasets_root())
+    return StepTree(home)
 
 
 def _uploaded_as_v09x(stores: Stores, slug: str) -> Path:

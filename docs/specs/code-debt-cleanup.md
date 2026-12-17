@@ -39,7 +39,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c, 12-17) | none yet · 19 rows | B unv. | R15; next r16g, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, 12-17: a folded kind hashes the line it stores) | fates decided 5 · 4 rows (cold archive; r19c's two; r10e's home the CLI refuses) | L (moved r18c, r18d, r16c) | next r18e |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 1 row (two kinds hash a shape they do not store) | L (moved r18c, r18d, r16c, r18e) | next r18f |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 3 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10e, 12-17) | `Proposer` subclasses 7/4 · 4 rows | L, T, P, B | next r10f |
@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 5 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 7 rows | none | first: every chain pays it; next r30j |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 8 rows | none | first: every chain pays it; next r30j |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 7 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
@@ -432,31 +432,21 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
-Lane B, last · **PARTLY** (r18d; r16c, 12-17: a folded kind hashes the line it stores, `FoldedLines.model`) · next:
-r18e · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 4 rows stand · keys: L moved once (r18d's
+Lane B, last · **PARTLY** (r18d; r16c, 12-17: a folded kind hashes the line it stores, `FoldedLines.model`; r18e,
+12-17: a step reads only its own files, every hashed default is stated, a home lands by the plan `land-data` runs,
+and the cold tier is walked) · next: r18f · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · keys: L moved once (r18d's
 empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Unrun until the operator's first deploy of the
 release layout: `update.sh`'s `flock -w` riding out a probe's shared lock, `land-data` under the held lock on Linux,
 and the release's SELinux `bin_t` label under `Enforcing`.
 
-- **A step never reads the cold archive** (r16b's report, 12-16): no step translates `ArchiveFile.COLD`, so an
-  archive row a step reshapes keeps its old shape in the cold tier until something reads it there. Root: the cold
-  tier is a `KINDS` row a step reaches like the warm one. **Re-test:** a step home holding a cold archive file walks
-  its rows to the shape the warm ones reach.
-- **An old step reads its lines through today's models** (r19c, 12-16): `maintenance/steps.py:1899` (r05's
-  `_start_as_asked`) validates `LaidSpan`, and until r19c a whole `ResolvedRunRecord`, through the live models, so a
-  later reshape of either record refuses old homes at that step (r19c hit it on home `437e5045`). Root: a step is
-  pure, spelling the shape it reads, never a live model's. Chain r18e. **Re-test:** `git grep -c "model_validate" --`
-  over each step's body prints nothing for records a later key reshaped, and every step home lands.
-- **A factory default moves no landing key** (r19c, 12-16): `scripts/build_specs.py::landing_key_table` hashes
-  pydantic's JSON schema, which omits a `default_factory`'s value; r19c fixed the `panels` part alone, so a factory
-  default moving in the members, reports or kinds parts moves no key and owes no step. Root: one schema generator for
-  every hashed part. Chain r18e. **Re-test:** a factory default moved on a member model moves the landing key.
-- **`land-data` refuses a committed step home the test lands** (r10e, 12-17): the CLI refuses home `88d7a519` as "a
-  survivor does not load" at r10e's base and tip alike, while `tests/edges/test_step_homes.py` walks it by its own
-  route and passes. Root: one route lands a home, the plan `land-data` runs, so a home the CLI refuses is red in the
-  test. Chain r18e (`maintenance/landing.py`, the test). **Re-test:** `land-data` on a copy of every committed step
-  home lands.
+- **Two kinds hash a shape other than the one they store** (r18e, 12-17): `infrastructure/data_root.py`'s
+  `_DEFINITION` and `_ORIGIN` hash an open dict, so a reshape of a definition or origin layer moves no landing key;
+  the cold archive row hashes `PIPELINE_ROW` whole though it stores four keys, so a field it never stores moves its
+  key. Root: a kind hashes the shape it stores, as `FoldedLines.model` now does. Chain r18f. **Re-test:** a field
+  added to a definition layer moves the `dataset definition` digest, and one added to `PipelineData` outside the
+  cold keys leaves `archive cold` as it was.
+
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
@@ -659,7 +649,7 @@ names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check cl
 cold; the canon labels a cycle id whole, by r30h and r30i, 12-16; a base build runs its own tree's engine in every
 process, the readout prints the whole id, equals-main reads every trace and names a leg one side holds, `--changed`
 selects the plugin check, by r30i, 12-16; a leg's bill against its world is a rule, by h02b link 1, 12-16) · next:
-r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 7 rows stand · keys: none · files: `tests/`,
+r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 8 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -702,6 +692,10 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   `webapp/components/searchpoint/EvidenceDetail.tsx` is not prettier-clean at `aa01e6694`, so a chain editing it
   cannot format without reflowing lines it does not own. Root: `--web` checks the format of every file it lints, or
   the repo names that it does not. Chain r30j. **Re-test:** `gate.py --web` reds on a file prettier would rewrite.
+- **The step-homes walk grows with every home and step** (r18e, 12-17): `tests/edges/test_step_homes.py` walks every
+  committed home through every later step on each run, 1.67 s at r18e's tip against `tests/CLAUDE.md`'s 2 s budget,
+  and each landing adds a step or a home. Root: a check keys on the blobs it reads; a home's walk is redone only when
+  its bytes or a step it walks moves. Chain r30j. **Re-test:** a second gate run on one tree skips the walk.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 

@@ -11,8 +11,8 @@ class KindTable[M: BaseModel]:
     """The ONE kind -> model table: a model registers as its class is built, or its member registers it,
     and every read by kind goes through ``parse``. A table whose package walks its modules at import
     completes there; one without completes at its declared step. ``every`` is each table built: a load
-    dispatches by name through these alone, so the landing key hashes every one's shapes (`schemas`,
-    by `scripts/build_specs.py::kind_tables`)."""
+    dispatches by name through these alone, so the landing key hashes every one's shapes
+    (`scripts/build_specs.py::kind_tables`)."""
 
     every: ClassVar[list[KindTable[Any]]] = []
 
@@ -20,7 +20,6 @@ class KindTable[M: BaseModel]:
         self._what = what
         self._held: dict[str, type[M]] = {}
         self._complete = False
-        self._schemas: dict[str, object] | None = None
         KindTable.every.append(self)
 
     def register(self, kind: str, model: type[M]) -> None:
@@ -35,13 +34,6 @@ class KindTable[M: BaseModel]:
         if not self._complete:
             raise RegistryIncompleteError(f"the {self._what} kinds were asked before the registries completed")
         return dict(sorted(self._held.items()))
-
-    def schemas(self) -> dict[str, object]:
-        """Every kind's shape, so a reshape of any moves what hashes them (`scripts/build_specs.py::landing_key_table`,
-        beside the open dicts a row holds: a member's models, a command's payload, a connector's cell report and panel); built once, since a complete table registers no other."""
-        if self._schemas is None:
-            self._schemas = {kind: model.model_json_schema() for kind, model in self.registered().items()}
-        return self._schemas
 
     def parse(self, kind: str, raw: object) -> M:
         """A ledger line's bytes, or a banked part's mapping, read as the model *kind* names."""
