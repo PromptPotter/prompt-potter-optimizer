@@ -142,6 +142,11 @@ class TenantDatasetStore:
     def task_context_path(self, name: str) -> Path:
         return self._base_dir / TASK_CONTEXT_DIR / f"{dataset_id_prefix(name)}.yaml"
 
+    def task_context_claim(self, name: str) -> Path:
+        """The OS lock a decomposition of *name* is decided, paid and filed under: a launch racing it waits there, then
+        reads what it filed."""
+        return self._base_dir / TASK_CONTEXT_DIR / f".{dataset_id_prefix(name)}.claim"
+
     def load_task_context(self, name: str) -> TaskDecomposition:
         held = read_file(self.task_context_path(name), read_task_context, FileKind.STORED_CONFIG)
         return TaskDecomposition() if held is None else held

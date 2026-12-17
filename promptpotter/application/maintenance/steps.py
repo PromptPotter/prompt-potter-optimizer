@@ -4499,4 +4499,5 @@ STEPS: tuple[Step, ...] = (
         "r10f link 3: an arm files the reply items it was built from",
         _arms_name_their_reply_items,
     ),
+    Step("cde36efe5eeed511", "bc2934c5bfa5149f", "framing: a decomposition is paid under its claim; no shape moves"),
 )

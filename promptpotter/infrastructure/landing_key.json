@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "cde36efe5eeed511",
+  "key": "bc2934c5bfa5149f",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -126,6 +126,7 @@
     "stamp epoch": "0b5d5691a9056fcc",
     "subject stamp": "ff8820ccf6890880",
     "task context": "64f76cc48047cc1a",
+    "task context claim": "5069adbbeea4c023",
     "upload": "332d4b274086e276",
     "user": "3c5f2e93f46f2d01",
     "workspace ledger": "f516a351b4466690"

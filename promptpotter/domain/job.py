@@ -175,6 +175,8 @@ class Job:
         match self.holder:
             case CampaignLaunch(dataset_name=dataset, arm=str(arm)):
                 return f"arm {arm} on {where or dataset}"
+            case CampaignLaunch(campaign_id=str(parent), slot="machine"):
+                return where or f"a fork in {parent}"
             case CampaignLaunch(dataset_name=dataset, slot="machine"):
                 return where or f"a new campaign on {dataset}"
             case CampaignLaunch(dataset_name=dataset, slot=slot):
