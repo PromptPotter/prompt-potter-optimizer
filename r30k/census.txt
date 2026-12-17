@@ -1,0 +1,332 @@
+CLASSES (file, path, name or itself): count
+      145  dashboard.json  current_round.candidates[].prompts.llm_only.shots[]  itself
+      630  dashboard.json  current_round.candidates[].reading.sp_hash  itself
+       12  dashboard.json  current_round.candidates[].reading.vs_reference.cell_set.id  <cells #>
+      594  dashboard.json  current_round.candidates[].reading.vs_reference.cell_set.id  itself
+       12  dashboard.json  current_round.candidates[].reading.vs_reference.instrument_id  <estimator>
+       57  dashboard.json  current_round.candidates[].samples[].sample_key  <seat #>
+     6331  dashboard.json  current_round.candidates[].samples[].sample_key  itself
+        6  dashboard.json  rounds[].candidates[].reading.arm.key  itself
+      370  dashboard.json  rounds[].candidates[].reading.bench.sp_hash  itself
+        4  dashboard.json  rounds[].candidates[].reading.on_origin_panel.arm.key  itself
+     1927  dashboard.json  rounds[].candidates[].reading.sp_hash  itself
+        6  dashboard.json  rounds[].candidates[].reading.vs_reference.b.address.arm.key  itself
+        6  dashboard.json  rounds[].candidates[].reading.vs_reference.b.address.individual_id  itself
+       26  dashboard.json  rounds[].candidates[].reading.vs_reference.cell_set.id  <cells #>
+     1668  dashboard.json  rounds[].candidates[].reading.vs_reference.cell_set.id  itself
+       26  dashboard.json  rounds[].candidates[].reading.vs_reference.instrument_id  <estimator>
+       14  dashboard.json  rounds[].crown.cell_set.id  <cells #>
+      567  dashboard.json  rounds[].crown.cell_set.id  itself
+       14  dashboard.json  rounds[].crown.instrument_id  <estimator>
+       56  dashboard.json  rounds[].origin_panel.earlier[].cell_set.id  itself
+       26  dashboard.json  rounds[].origin_panel.lead.cell_set.id  <cells #>
+      868  dashboard.json  rounds[].origin_panel.lead.cell_set.id  itself
+       26  dashboard.json  rounds[].origin_panel.lead.instrument_id  <estimator>
+       14  dashboard.json  rounds[].origin_panel.triggered[].reading.b.address.arm.key  itself
+       14  dashboard.json  rounds[].origin_panel.triggered[].reading.b.address.individual_id  itself
+       42  dashboard.json  rounds[].origin_panel.triggered[].reading.cell_set.id  <cells #>
+      688  dashboard.json  rounds[].origin_panel.triggered[].reading.cell_set.id  itself
+       42  dashboard.json  rounds[].origin_panel.triggered[].reading.instrument_id  <estimator>
+       11  dashboard.json  run_standing.vs_origin.cell_set.id  <cells #>
+      259  dashboard.json  run_standing.vs_origin.cell_set.id  itself
+       11  dashboard.json  run_standing.vs_origin.instrument_id  <estimator>
+        4  dashboard.json  verification[].arm.key  itself
+      247  export.json  bench.origin.sp_hash  itself
+      236  export.json  bench.selected.sp_hash  itself
+       11  export.json  bench.vs_origin.cell_set.id  <cells #>
+      250  export.json  bench.vs_origin.cell_set.id  itself
+       11  export.json  bench.vs_origin.instrument_id  <estimator>
+      236  export.json  lineage[].changes.llm_only.shots[]  itself
+        6  export.json  lineage[].id  itself
+      133  export.json  measurement.ability.ruler.id  itself
+       11  export.json  measurement.vs_origin.cell_set.id  <cells #>
+      256  export.json  measurement.vs_origin.cell_set.id  itself
+       11  export.json  measurement.vs_origin.instrument_id  <estimator>
+      124  export.json  measurement.vs_reference.cell_set.id  itself
+      256  export.json  treatment.behaviour  <mint treatment.behaviour>
+      256  export.json  treatment.manifest  <mint treatment.manifest>
+       33  export.json  treatment.prompt_hashes.capo_crossover  <mint treatment.prompt_hashes.capo_crossover>
+       33  export.json  treatment.prompt_hashes.capo_init  <mint treatment.prompt_hashes.capo_init>
+       33  export.json  treatment.prompt_hashes.capo_mutate  <mint treatment.prompt_hashes.capo_mutate>
+       10  export.json  treatment.prompt_hashes.crit  <mint treatment.prompt_hashes.crit>
+       10  export.json  treatment.prompt_hashes.gen  <mint treatment.prompt_hashes.gen>
+       13  export.json  treatment.prompt_hashes.gepa_reflect  <mint treatment.prompt_hashes.gepa_reflect>
+      190  export.json  treatment.prompt_hashes.l1_critique  <mint treatment.prompt_hashes.l1_critique>
+      190  export.json  treatment.prompt_hashes.l1_generate  <mint treatment.prompt_hashes.l1_generate>
+      190  export.json  treatment.prompt_hashes.l2_context  <mint treatment.prompt_hashes.l2_context>
+      190  export.json  treatment.prompt_hashes.l3_plan  <mint treatment.prompt_hashes.l3_plan>
+       10  export.json  treatment.prompt_hashes.levi_paradigm_shift  <mint treatment.prompt_hashes.levi_paradigm_shift>
+       10  export.json  treatment.prompt_hashes.levi_refine  <mint treatment.prompt_hashes.levi_refine>
+       10  export.json  treatment.prompt_hashes.levi_seed  <mint treatment.prompt_hashes.levi_paradigm_shift>
+       10  export.json  treatment.prompt_hashes.plan  <mint treatment.prompt_hashes.plan>
+       10  export.json  treatment.prompt_hashes.steer  <mint treatment.prompt_hashes.steer>
+        2  index.json  from_candidate.arm  itself
+      141  index.json  spawned_by.individual_id  itself
+       11  index.json  standing.vs_origin.cell_set.id  <cells #>
+      259  index.json  standing.vs_origin.cell_set.id  itself
+       11  index.json  standing.vs_origin.instrument_id  <estimator>
+        2  rounds  arms.#.built_from[].call_id  itself
+        2  rounds  arms.#.built_from[].item  itself
+        2  rounds  arms.#.built_from[].node  itself
+        2  rounds  arms.#.config_key  itself
+        2  rounds  arms.#.expected_samples  itself
+        2  rounds  arms.#.individual.lineage.changes_description  itself
+        2  rounds  arms.#.individual.lineage.evidence_grounding.citation  itself
+        2  rounds  arms.#.individual.lineage.evidence_grounding.field  itself
+        2  rounds  arms.#.individual.lineage.evidence_grounding.row  itself
+        2  rounds  arms.#.individual.lineage.parent_ids[]  itself
+        2  rounds  arms.#.individual.lineage.variations[].donated  itself
+        2  rounds  arms.#.individual.lineage.variations[].loci[]  itself
+        2  rounds  arms.#.individual.lineage.variations[].mode  itself
+        2  rounds  arms.#.individual.lineage.variations[].node  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.answer_fields[]  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.model  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.output_schema.additionalProperties  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.output_schema.properties.answer.description  itself
+        6  rounds  arms.#.individual.pipeline_params.llm_only.output_schema.properties.answer.enum[]  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.output_schema.properties.answer.type  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.output_schema.properties.reasoning.description  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.output_schema.properties.reasoning.type  itself
+        4  rounds  arms.#.individual.pipeline_params.llm_only.output_schema.required[]  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.output_schema.type  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.provider  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.reasoning_effort  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.route_order[]  itself
+        2  rounds  arms.#.individual.pipeline_params.llm_only.temperature  itself
+        2  rounds  arms.#.individual.pipeline_params.steps[]  itself
+        2  rounds  arms.#.individual.prompts.llm_only.fields.instruction  itself
+        2  rounds  arms.#.individual.prompts.llm_only.fields.persona  itself
+        2  rounds  arms.#.individual.prompts.llm_only.fields.task_intent  itself
+        2  rounds  arms.#.individual.prompts.llm_only.fields.thinking_style  itself
+        2  rounds  arms.#.individual.prompts.llm_only.shots  itself
+      475  rounds  arms.#.individual.prompts.llm_only.shots[]  itself
+        2  rounds  arms.#.locked_in  itself
+        2  rounds  arms.#.overlay  itself
+        2  rounds  arms.#.position.idx  itself
+        2  rounds  arms.#.position.round  itself
+        2  rounds  arms.#.position.total  itself
+        2  rounds  arms.#.resolved_params.llm_only.answer_fields[]  itself
+        2  rounds  arms.#.resolved_params.llm_only.model  itself
+        2  rounds  arms.#.resolved_params.llm_only.output_schema.additionalProperties  itself
+        2  rounds  arms.#.resolved_params.llm_only.output_schema.properties.answer.description  itself
+        6  rounds  arms.#.resolved_params.llm_only.output_schema.properties.answer.enum[]  itself
+        2  rounds  arms.#.resolved_params.llm_only.output_schema.properties.answer.type  itself
+        2  rounds  arms.#.resolved_params.llm_only.output_schema.properties.reasoning.description  itself
+        2  rounds  arms.#.resolved_params.llm_only.output_schema.properties.reasoning.type  itself
+        4  rounds  arms.#.resolved_params.llm_only.output_schema.required[]  itself
+        2  rounds  arms.#.resolved_params.llm_only.output_schema.type  itself
+        2  rounds  arms.#.resolved_params.llm_only.provider  itself
+        2  rounds  arms.#.resolved_params.llm_only.reasoning_effort  itself
+        2  rounds  arms.#.resolved_params.llm_only.route_order[]  itself
+        2  rounds  arms.#.resolved_params.llm_only.temperature  itself
+        2  rounds  arms.#.resolved_params.steps[]  itself
+        2  rounds  arms.#.role  itself
+     2415  rounds  arms.#.sp_hash  itself
+        2  rounds  arms.#.state  itself
+        2  rounds  arms.#.validation_failures  itself
+        2  rounds  arms.#.walk  itself
+        1  rounds  arms.parent@R2.sp_hash  itself
+       13  rounds  election.deciding_pair.cell_set.id  <cells #>
+      409  rounds  election.deciding_pair.cell_set.id  itself
+       13  rounds  election.deciding_pair.instrument_id  <estimator>
+        2  rounds  election.electable[]  itself
+        2  rounds  election.vs_reference.#.a.address.arm.key  itself
+        2  rounds  election.vs_reference.#.a.address.arm.label  itself
+        2  rounds  election.vs_reference.#.a.address.arm.round  itself
+        2  rounds  election.vs_reference.#.a.address.individual_id  itself
+        2  rounds  election.vs_reference.#.a.address.pass_role  itself
+        2  rounds  election.vs_reference.#.a.address.path[].campaign_id  itself
+        2  rounds  election.vs_reference.#.a.address.path[].cycle_id  itself
+        2  rounds  election.vs_reference.#.a.bought  itself
+        2  rounds  election.vs_reference.#.a.n  itself
+        4  rounds  election.vs_reference.#.b.address.arm.key  itself
+        2  rounds  election.vs_reference.#.b.address.arm.label  itself
+        2  rounds  election.vs_reference.#.b.address.arm.round  itself
+        4  rounds  election.vs_reference.#.b.address.individual_id  itself
+        2  rounds  election.vs_reference.#.b.address.pass_role  itself
+        2  rounds  election.vs_reference.#.b.address.path[].campaign_id  itself
+        2  rounds  election.vs_reference.#.b.address.path[].cycle_id  itself
+        2  rounds  election.vs_reference.#.b.bought  itself
+        2  rounds  election.vs_reference.#.b.n  itself
+        4  rounds  election.vs_reference.#.beside[].estimate.ci_hi  itself
+        4  rounds  election.vs_reference.#.beside[].estimate.ci_lo  itself
+        4  rounds  election.vs_reference.#.beside[].estimate.form  itself
+        4  rounds  election.vs_reference.#.beside[].estimate.n  itself
+        4  rounds  election.vs_reference.#.beside[].estimate.se  itself
+        4  rounds  election.vs_reference.#.beside[].estimate.unit  itself
+        4  rounds  election.vs_reference.#.beside[].estimate.value  itself
+        4  rounds  election.vs_reference.#.beside[].family  itself
+        4  rounds  election.vs_reference.#.beside[].flips.gained  itself
+        4  rounds  election.vs_reference.#.beside[].flips.lost  itself
+        4  rounds  election.vs_reference.#.beside[].flips.unchanged  itself
+        4  rounds  election.vs_reference.#.beside[].measurand.binary  itself
+        4  rounds  election.vs_reference.#.beside[].measurand.key  itself
+        4  rounds  election.vs_reference.#.beside[].measurand.kind  itself
+        4  rounds  election.vs_reference.#.beside[].measurand.scorer_id  itself
+        4  rounds  election.vs_reference.#.beside[].measurand.unit  itself
+        4  rounds  election.vs_reference.#.beside[].p_floor  itself
+        4  rounds  election.vs_reference.#.beside[].p_value  itself
+        4  rounds  election.vs_reference.#.beside[].rate_a  itself
+        4  rounds  election.vs_reference.#.beside[].rate_b  itself
+        4  rounds  election.vs_reference.#.beside[].side  itself
+        2  rounds  election.vs_reference.#.cell_set.basis  itself
+        2  rounds  election.vs_reference.#.cell_set.dataset_hash  itself
+       24  rounds  election.vs_reference.#.cell_set.id  <cells #>
+     1620  rounds  election.vs_reference.#.cell_set.id  itself
+        2  rounds  election.vs_reference.#.cell_set.name  itself
+        2  rounds  election.vs_reference.#.cell_set.size  itself
+        2  rounds  election.vs_reference.#.coverage.excluded_faulted  itself
+        2  rounds  election.vs_reference.#.coverage.excluded_unscored  itself
+        2  rounds  election.vs_reference.#.coverage.scored  itself
+        2  rounds  election.vs_reference.#.coverage.shared  itself
+        2  rounds  election.vs_reference.#.coverage.state  itself
+        2  rounds  election.vs_reference.#.headline.estimate.ci_hi  itself
+        2  rounds  election.vs_reference.#.headline.estimate.ci_lo  itself
+        2  rounds  election.vs_reference.#.headline.estimate.form  itself
+        2  rounds  election.vs_reference.#.headline.estimate.n  itself
+        2  rounds  election.vs_reference.#.headline.estimate.se  itself
+        2  rounds  election.vs_reference.#.headline.estimate.unit  itself
+        2  rounds  election.vs_reference.#.headline.estimate.value  itself
+        2  rounds  election.vs_reference.#.headline.family  itself
+        2  rounds  election.vs_reference.#.headline.flips.gained  itself
+        2  rounds  election.vs_reference.#.headline.flips.lost  itself
+        2  rounds  election.vs_reference.#.headline.flips.unchanged  itself
+        2  rounds  election.vs_reference.#.headline.measurand.binary  itself
+        2  rounds  election.vs_reference.#.headline.measurand.key  itself
+        2  rounds  election.vs_reference.#.headline.measurand.kind  itself
+        2  rounds  election.vs_reference.#.headline.measurand.scorer_id  itself
+        2  rounds  election.vs_reference.#.headline.measurand.unit  itself
+        2  rounds  election.vs_reference.#.headline.p_floor  itself
+        2  rounds  election.vs_reference.#.headline.p_value  itself
+        2  rounds  election.vs_reference.#.headline.rate_a  itself
+        2  rounds  election.vs_reference.#.headline.rate_b  itself
+        2  rounds  election.vs_reference.#.headline.side  itself
+       24  rounds  election.vs_reference.#.instrument_id  <estimator>
+        2  rounds  election.vs_reference.#.instrument_id  itself
+        2  rounds  election.vs_reference.#.scope  itself
+        2  rounds  election.vs_reference.#.spec.alpha  itself
+        2  rounds  election.vs_reference.#.state  itself
+        2  rounds  folds.#.cached  itself
+        2  rounds  folds.#.composite_fitness  itself
+        2  rounds  folds.#.degraded  itself
+        2  rounds  folds.#.deprecated  itself
+        2  rounds  folds.#.evaluators.candidate_recall  itself
+        2  rounds  folds.#.evaluators.cost  itself
+        2  rounds  folds.#.evaluators.degraded_rate  itself
+        2  rounds  folds.#.evaluators.error_rate  itself
+        2  rounds  folds.#.evaluators.fitness  itself
+        2  rounds  folds.#.evaluators.latency  itself
+        2  rounds  folds.#.evaluators.mean_retrieval_shortfall  itself
+        2  rounds  folds.#.evaluators.tokens  itself
+        2  rounds  folds.#.field_accuracy  itself
+        2  rounds  folds.#.fitness  itself
+        2  rounds  folds.#.fitness_band.ci_hi  itself
+        2  rounds  folds.#.fitness_band.ci_lo  itself
+        2  rounds  folds.#.fitness_band.form  itself
+        2  rounds  folds.#.fitness_band.n  itself
+        2  rounds  folds.#.fitness_band.se  itself
+        2  rounds  folds.#.fitness_band.unit  itself
+        2  rounds  folds.#.fitness_band.value  itself
+        2  rounds  folds.#.fitness_terms[]  itself
+        2  rounds  folds.#.fitness_unit  itself
+        2  rounds  folds.#.recall_at  itself
+        2  rounds  folds.#.tokens.cache_read  itself
+        2  rounds  folds.#.tokens.cache_write  itself
+        2  rounds  folds.#.tokens.input  itself
+        2  rounds  folds.#.tokens.output  itself
+        2  rounds  folds.#.tokens.reasoning  itself
+        2  rounds  folds.#.total  itself
+        2  rounds  folds.#.walked  itself
+      135  rounds  optimizer_state.outputs.minibatch_bars.bars.#.objectives.#  itself
+      309  rounds  optimizer_state.population[].prompts.llm_only.shots[]  itself
+       10  rounds  optimizer_state.prompt_hashes.capo_crossover  <<label> run_wiring@None#2 treatment.prompt_hashes.capo_crossover>
+      123  rounds  optimizer_state.prompt_hashes.capo_crossover  <mint treatment.prompt_hashes.capo_crossover>
+      133  rounds  optimizer_state.prompt_hashes.capo_init  <mint treatment.prompt_hashes.capo_init>
+      133  rounds  optimizer_state.prompt_hashes.capo_mutate  <mint treatment.prompt_hashes.capo_mutate>
+       32  rounds  optimizer_state.prompt_hashes.crit  <mint treatment.prompt_hashes.crit>
+       32  rounds  optimizer_state.prompt_hashes.gen  <mint treatment.prompt_hashes.gen>
+       58  rounds  optimizer_state.prompt_hashes.gepa_reflect  <mint treatment.prompt_hashes.gepa_reflect>
+      577  rounds  optimizer_state.prompt_hashes.l1_critique  <mint treatment.prompt_hashes.l1_critique>
+        8  rounds  optimizer_state.prompt_hashes.l1_generate  <<label> run_wiring@None#2 treatment.prompt_hashes.l1_generate>
+      569  rounds  optimizer_state.prompt_hashes.l1_generate  <mint treatment.prompt_hashes.l1_generate>
+      577  rounds  optimizer_state.prompt_hashes.l2_context  <mint treatment.prompt_hashes.l2_context>
+      577  rounds  optimizer_state.prompt_hashes.l3_plan  <mint treatment.prompt_hashes.l3_plan>
+       47  rounds  optimizer_state.prompt_hashes.levi_paradigm_shift  <mint treatment.prompt_hashes.levi_paradigm_shift>
+       47  rounds  optimizer_state.prompt_hashes.levi_refine  <mint treatment.prompt_hashes.levi_refine>
+       47  rounds  optimizer_state.prompt_hashes.levi_seed  <mint treatment.prompt_hashes.levi_paradigm_shift>
+       32  rounds  optimizer_state.prompt_hashes.plan  <mint treatment.prompt_hashes.plan>
+       32  rounds  optimizer_state.prompt_hashes.steer  <mint treatment.prompt_hashes.steer>
+     2980  rounds  optimizer_state.slices.demo_pool.keys[]  itself
+      370  rounds  optimizer_state.slices.descriptor_calibration.calibration.proxy[]  itself
+     1190  rounds  optimizer_state.slices.pareto_scores.scores.#.#  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#a00da92e3724f  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#a506944c91be2f1  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#a57a104b7ab05c7  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#a672e5f0c27c73d  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#b05a76a99687802  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#b5a71621864ab0b  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#c1c5c5ce28ec74  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#c56aa4200a77f  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#c73d1fa35  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#c7530fb61416  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#d1afd30be0f02a6  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#dacde71fcbace6  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#dfe1c1ab87af284  itself
+       45  rounds  optimizer_state.slices.pareto_scores.scores.#e5a939bb2b  itself
+     1160  rounds  optimizer_state.slices.pareto_set.keys[]  itself
+       56  rounds  origin_panel.earlier[].cell_set.id  itself
+       23  rounds  origin_panel.lead.cell_set.id  <cells #>
+      847  rounds  origin_panel.lead.cell_set.id  itself
+       23  rounds  origin_panel.lead.instrument_id  <estimator>
+        9  rounds  origin_panel.triggered[].reading.b.address.arm.key  itself
+        9  rounds  origin_panel.triggered[].reading.b.address.individual_id  itself
+       40  rounds  origin_panel.triggered[].reading.cell_set.id  <cells #>
+      668  rounds  origin_panel.triggered[].reading.cell_set.id  itself
+       40  rounds  origin_panel.triggered[].reading.instrument_id  <estimator>
+       40  rounds  sheets.cells.#[].answer  itself
+       40  rounds  sheets.cells.#[].answer_form  itself
+       40  rounds  sheets.cells.#[].cached  itself
+       40  rounds  sheets.cells.#[].error  itself
+       40  rounds  sheets.cells.#[].fitness  itself
+       40  rounds  sheets.cells.#[].ground_truth  itself
+       40  rounds  sheets.cells.#[].objective  itself
+     1464  rounds  sheets.cells.#[].pipeline_data.cell_report.bench_rows.#[]  itself
+       40  rounds  sheets.cells.#[].pipeline_data.diagnostics.step_statuses.llm_only  itself
+       40  rounds  sheets.cells.#[].pipeline_data.final_ranking[].candidate  itself
+       40  rounds  sheets.cells.#[].pipeline_data.final_ranking[].relevance_score  itself
+       40  rounds  sheets.cells.#[].pipeline_data.reasoning_trace  itself
+       40  rounds  sheets.cells.#[].pipeline_data.reply_slot  itself
+       40  rounds  sheets.cells.#[].pipeline_data.result_ranking[].candidate  itself
+       40  rounds  sheets.cells.#[].pipeline_data.result_ranking[].relevance_score  itself
+       40  rounds  sheets.cells.#[].pipeline_data.retrieval_shortfall  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.cache_write  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.cost_usd  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.estimated  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.finish_reason  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.input  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.model  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.output  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.provider  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.reasoning  itself
+       40  rounds  sheets.cells.#[].pipeline_data.step_tokens.llm_only.served_by  itself
+       40  rounds  sheets.cells.#[].pipeline_data.target_prompt_chars  itself
+       40  rounds  sheets.cells.#[].pipeline_data.terminal_node  itself
+       40  rounds  sheets.cells.#[].pipeline_data.unread_sends  itself
+       40  rounds  sheets.cells.#[].pipeline_data.unworked_s  itself
+       40  rounds  sheets.cells.#[].predicted  itself
+       40  rounds  sheets.cells.#[].query  itself
+      184  rounds  sheets.cells.#[].sample_key  <seat #>
+    26049  rounds  sheets.cells.#[].sample_key  itself
+       40  rounds  sheets.cells.#[].span  itself
+       20  rounds  sheets.cells.parent@R2[].sample_key  itself
+TIES (one value, several fields): {}
+EXPORT treatment != last run_wiring on its line: 9
+   capo/27df42a39c7dc54468253546/capo/diverged/data/projects/default/campaigns/justlogic.d234__f3b743/cycles/cycle_59f514e2e4dd_fork_f1305fae
+   capo/27df42a39c7dc54468253546/capo/diverged/data/projects/default/campaigns/justlogic.d234__f3b743/cycles/cycle_59f514e2e4dd
+   capo/27df42a39c7dc54468253546/capo/diverged/data/projects/default/campaigns/justlogic.d234__f3b743/cycles/cycle_59f514e2e4dd_fork_5d48cbdd
+   capo/27df42a39c7dc54468253546/capo/diverged/data/projects/default/campaigns/justlogic.d234__f3b743/cycles/cycle_59f514e2e4dd_fork_77a892ae
+   potter/68041602167637dc02cf43ff/potter/rebased/data/projects/default/campaigns/justlogic.d234__84f68f/cycles/cycle_53f6d6ca4631_fork_602b5697
+   potter/68041602167637dc02cf43ff/potter/l4-forked-resumed/data/projects/default/campaigns/promptpotter-self.smoke__b715e6/cycles/cycle_0f7ab18d963e
+   potter/68041602167637dc02cf43ff/potter/l4-forked-resumed/data/projects/default/campaigns/promptpotter-self.smoke__b715e6/cycles/cycle_0f7ab18d963e_fork_e44af54a
+   potter/68041602167637dc02cf43ff/potter/l4-forked-in-walk/data/projects/default/campaigns/promptpotter-self.smoke__169420/cycles/cycle_0f7ab18d963e_fork_06cd1446
+   potter/68041602167637dc02cf43ff/potter/l4-forked-in-walk/data/projects/default/campaigns/promptpotter-self.smoke__169420/cycles/cycle_0f7ab18d963e
