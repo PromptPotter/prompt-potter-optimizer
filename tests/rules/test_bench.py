@@ -12,6 +12,7 @@ from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import DatasetSplit, partition_bank
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
+from promptpotter.shared.errors import OperatorInputError
 from rules.identity_values import _split_bank
 
 
@@ -80,8 +81,9 @@ def test_a_declared_bench_row_moves_no_other_row() -> None:
     wide = partition_bank([*bank, *extra], split, seed=0)
     assert (wide.search, wide.demo) == (part.search, part.demo), "a wider bench moved a paid cell"
     assert wide.bench == (*part.bench, *extra), "a declared bench row was not held out"
-    with pytest.raises(ValueError):
+    with pytest.raises(OperatorInputError) as refused:
         partition_bank([*bank, bank[0].model_copy(update={"id": 60, "held_out": True})], split, seed=0)
+    assert refused.value.code == "pipeline_config_invalid", "an uncuttable bank was served untyped"
 
 
 def test_a_cycles_diagnostics_read_the_partition_its_run_init_drew() -> None:

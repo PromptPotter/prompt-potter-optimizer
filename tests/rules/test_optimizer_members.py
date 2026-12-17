@@ -29,7 +29,7 @@ from promptpotter.application.optimizers.potter.dispatch.facade import line_read
 from promptpotter.application.optimizers.potter.members import seen_rows, unseen_prefix
 from promptpotter.application.optimizers.rewrite import listed
 from promptpotter.application.optimizers.variation.members import Cross, donor_take, most_donated
-from promptpotter.domain.bank import Bank, Sample
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import PipelineNode
@@ -58,16 +58,15 @@ def test_a_draw_reads_the_lines_unseen_rows_first_then_the_longest_unread() -> N
 
 
 def test_an_l4_seat_whose_draws_overrun_its_search_split_is_refused() -> None:
-    # 250 rows less 100 held out leave 150: the origin's 30 and four rounds' 30 fit, a fifth does not;
-    # capo's blocks re-read one span, which promises no unseen row.
-    bank = Bank.of([Sample(id=i, query=f"q{i}", ground_truth="TRUE") for i in range(250)])
+    # 250 rows less 100 held out leave a 150-row search split: the origin's 30 and four rounds' 30 fit, a
+    # fifth does not; capo's blocks re-read one span, which promises no unseen row.
     split = {"bench": 100, "demo": 0, "tolerance": 0}
     for optimizer, rounds, refused in (("potter", 4, False), ("potter", 5, True), ("capo", 5, False)):
         nodes = {"adaptive_queue": {"config": {"sp_budget_round": 30}}} if optimizer == "potter" else {}
         optimization = {"optimizer": optimizer, "nodes": nodes, "budget": {"rounds": rounds}}
         config = defaulted_config({"sp_budget_origin": 30, "dataset_split": split, "optimization": optimization})
         selected = select_optimizer(config.optimization, fact_root())
-        assert (_overrun_split(config, selected, bank) is not None) is refused, f"{optimizer} over {rounds} rounds"
+        assert (_overrun_split(config, selected, 150) is not None) is refused, f"{optimizer} over {rounds} rounds"
 
 
 def test_an_epsilon_a_tied_field_reaches_is_named_before_it_cuts_the_leader() -> None:

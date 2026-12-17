@@ -385,3 +385,21 @@ def test_an_in_process_cell_names_the_nodes_it_banked_so_one_that_never_fired_of
     whole = {n.name: n.open_prompt_fields for n in l1_target_schema(schema, None).prompt_nodes()}
     assert whole["revise"], "vacuous: the menu never offered the second node"
     assert offered["draft"] and not offered["revise"], f"the menu offers a node no cell ran: {offered}"
+
+
+@on_jumping_clock
+async def test_an_l4_seat_whose_draws_overrun_its_search_split_refuses_its_outers_init_minting_nothing(
+    world: World,
+) -> None:
+    # The potter seat draws 2 + 2 x 2 rows; five rows less two benched leave a search split of three,
+    # which holds a round's two cells (no `search_split_below_round`) and not the line's six draws.
+    l4_panel(world.stores, world.net, world.scratch)
+    with pytest.raises(PayloadInvalidError) as refused:
+        async with opened_round(world.stores, world.net, samples(5, "TRUE"), dataset=L4_PANEL):
+            pass
+    assert refused.value.code == "pipeline_config_invalid", f"refused otherwise: {refused.value}"
+    assert "rows past its 3-row search split" in str(refused.value), f"another refusal fired: {refused.value}"
+    assert "the panel's `inner_campaign` over" in str(refused.value), f"the refusal names no seat: {refused.value}"
+    assert world.stores.campaigns.list_campaign_ids() == [], "the refused outer minted a campaign"
+    inner = sorted((fact_root().home / ".inner").glob("*/*/campaigns/*"))
+    assert not inner, f"the refused outer's seat minted an inner campaign: {inner}"
