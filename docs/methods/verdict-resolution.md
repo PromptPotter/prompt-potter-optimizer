@@ -112,6 +112,12 @@ re-read yet stands unarmed, and each round's readout says so. Potter's L2 and L3
 verdict, per level, per arm and per series (asked before differencing two levels); a sound round can
 carry a pinned arm. In severity order:
 
+- **No carried cell** (`no_carried_cell`). No θ at all: a warm judging scale carries none of the
+  scored cells, so `fit_theta` reads nothing, and no prior stops a θ that was never read. It withholds
+  as every state below but the footnote does; the reading is a `domain/ruler.py::UnreadAbility` (the
+  caveat and its scored `cells`), never an `AbilityReading`. A second campaign over one dataset and
+  config meets it at its origin: the parent line's rows leave the fit (`judging_ruler`), and the
+  origin panel's cells had no other answerer.
 - **Prior-dominated** (`prior_dominated`, per arm). An all-miss or all-hit arm has no edge to fit:
   its θ is where the prior stopped it, so a lift from it reads the prior. Not answer-collapse (one
   answer everywhere, which the election refuses): an arm can answer differently every time and be

@@ -12,14 +12,14 @@ from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.round import Round
-from promptpotter.domain.ruler import AbilityReading
+from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
 from promptpotter.domain.spend_rollup import SpendRollup
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.domain.treatment import Treatment
 from promptpotter.shared.worded import Worded
 
-EXPORT_ARTIFACT_VERSION = 9
+EXPORT_ARTIFACT_VERSION = 10
 """Bumped only when a reader of the old shape would MISREAD the new one, never for an added field."""
 
 type ExportTier = Literal["chat", "report", "notebook", "deploy", "package"]
@@ -103,8 +103,8 @@ class ExportMeasurement(FrozenModel):
         description="The winner over the origin on the origin panel (the round's overlap lead), "
         "or the state that says why it was not read. The origin's level is its `rate_a`."
     )
-    # ``None`` where no scored cell sits on the series' scale.
-    ability: AbilityReading | None
+    # The absence where the series' warm scale carries none of its scored cells; ``None`` where none is scored.
+    ability: AbilityReading | UnreadAbility | None
 
 
 class PromptExport(_ProvModel):
@@ -129,7 +129,9 @@ class PromptExport(_ProvModel):
     measurement: ExportMeasurement
     # The deployment estimate: the same prompt on a bench set no optimizer node read.
     bench: BenchScore
-    # What the optimization spent finding it, its tokens among it: a reader amortizes it over use.
+    # What the optimization spent finding it, its tokens among it: a reader amortizes it over use. Each bucket's
+    # `unpriced_parts` / `incurred_unpriced_parts` count the parts nothing priced: above 0, or null (not counted),
+    # its bill / incurred figure is a floor.
     spend: SpendRollup
     # Every candidate the cycle proposed, origin first: the prompts stated once, then deltas.
     lineage: list[LineageEntity]
@@ -138,7 +140,7 @@ class PromptExport(_ProvModel):
         return "\n\n".join(self.prompts[node].values())
 
     def to_json(self) -> str:
-        return self.model_dump_json(indent=2) + "\n"
+        return filed_json(self, indent=2) + "\n"
 
 
 def parse_prompt_export(text: str) -> PromptExport:
@@ -166,7 +168,7 @@ def build_prompt_export(
     finished_at: str,
     formula: str | None,
     own: OwnLevel,
-    level: AbilityReading | None,
+    level: AbilityReading | UnreadAbility | None,
     schema: PipelineSchema,
     framing: TaskDecomposition,
     demo: Sequence[Sample],
