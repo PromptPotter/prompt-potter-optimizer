@@ -29,16 +29,16 @@ inside   := cycle ("~" cycle)*                     the L4 inner-tree chain, the 
 
 A step's offset is the line index in its cycle's own ledger. A fork is stored as a sibling cycle, served as a child cycle.
 
-## Active session pointer
+## The latest launch
 
-`.workspace/active_session.json` is the latest launch: the cycle the latest run held (`new`, a browser Start, a fork, a resume, from any door), written where the run takes its producer lock, so a launch refused before its run holds moves nothing. It is what a verb naming no cycle acts on (`cycle_addressing.py::latest_launch`); `--campaign` / `--cycle` override it for one command. What a follower shows (`/sessions/active`: `/stage/`, an unpinned webapp) is `followed_cycle`: a cycle a run holds, the pointer's first, else the pointer, else the head of the host's exhibit for an account with "Try & learn" on ([`access-model.md`](access-model.md) § The perimeter).
+The latest launch is the box log's fold, never a file (`records/box.py::Box.latest_launch`, read by `cycle_addressing.py::latest_launch`): of the campaign launches started in a workspace (`new`, a browser Start, a fork, a resume, from any door; a launch refused before its run starts names nothing), the newest started's cycle, while its cycle dir stands and its campaign is active; one archived, deleted or cleaned up names nothing, never an older launch. It is what a verb naming no cycle acts on; `--campaign` / `--cycle` override it for one command. What a follower shows (`/sessions/active`: `/stage/`, an unpinned webapp) is `followed_cycle`: a cycle a run holds, the latest launch's first, else the latest launch, else the head of the host's exhibit for an account with "Try & learn" on ([`access-model.md`](access-model.md) § The perimeter).
 
 ## Verbs
 
 `python -m promptpotter <verb> --help`. What `--help` does not say:
 
 - **`compact-archive` is the only verb that can destroy a measurement**; its `purge-cold --apply` and `reclaim --apply` (one dataset's answers, whole, its plan naming the runs it breaks) are irreversible, and `origin`/`parent` answers are never eligible for a compaction.
-- `reset`, `land-data`, `close-admission` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
+- `reset`, `land-data`, `deploy-wait` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
 - Nothing the loop decides reads the noise floor (`CampaignConfig.origin_replicates`). A held-out pass holds a machine slot and an account reservation, refused `409 cycle_busy` / `409 machine_busy` rather than queued.
 
 ## Layout
@@ -48,7 +48,6 @@ The SURVIVOR and CACHE files — their paths and the shape each must keep across
 ```
 projects/{tenant_id}/
   .workspace/                         # run data: `reset` drops it with the campaigns
-    active_session.json
     events.jsonl                      # workspace ledger — commands with no cycle, uploads, refusals
     commands.jsonl                    # the account's command log
   drafts/{draft_id}/                  # an open check-in, until Start or Discard
@@ -65,6 +64,8 @@ projects/{tenant_id}/
 
 **A reshape of run data's on-disk form migrates it at the landing**: one step per landing-key move (`application/maintenance/steps.py::STEPS`), walked and proven on a hard-link clone of the root before the root is written (`application/maintenance/landing.py::_proven_on_clone`), so `land-data --dry-run` lists each step with what it would translate and every file the proof would refuse. A run's file that still does not load refuses the landing, named, never dropped; an account dataset's origin is read beside its definition and its scorer's reply form as Start reads them, and one whose scored node only its backend's graph names is listed `unproven`, neither refused nor proven. A wipe (`land-data --reset`) runs only on the operator's word, and drops the run data before any pending step walks, so no step reads what it drops; `reset` lands nothing first and refuses while a step is pending, naming `land-data --reset`. The archive and every survivor row stay untouched, an account's charges book, coupon and own datasets (each definition with its data files and its upload) and the host's bulletins among them, so a wipe's warning posted before the landing is still read after it. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
 
+A CLI read verb, or an embedded host's read, on a root another code landed refuses `data_root_unlanded` and names `promptpotter land-data`; the server's start lands it, and a writer lands it at its own entry. The server's boot also warms the listing the webapp opens on (`maintenance/periodic.py::warm`), and `/health` says when (`home:warm`).
+
 ## File reference
 
 Each file's contract is its model; this says only what the type cannot.
@@ -78,13 +79,13 @@ Each file's contract is its model; this says only what the type cannot.
 | `readout.log` | The run folder's text, for a reader with no browser: each round's block at its close (`render/phase.py::render_round_block`, off the served round, the optimizer's review among its facts), and at each stop the spend per kind, pass and node, each hold on the last scale, the schema repairs and the hard samples. Appended, never rewritten. The per-node I/O is served at `GET …/rounds/{n}/audit`; no file holds it. |
 | `.runtime/cycle_events.jsonl` | The only surface saying which optimizer node RAN (`llm_call` records); an `arm` record carries the individual's whole lineage. |
 
-**The cycle runs on ledger records read over the fork chain**: the bank partition is appended at mint and a fork reads its parent's; `resolved_run`'s `read` (the search SPACE, `PipelineRead.declaration`) last wins, its `experiment` (the CELLS) first wins; a backend revision drift is served, never refused.
+**The cycle runs on ledger records read over the fork chain**: the bank partition is appended at mint and a fork reads its parent's; `resolved_run`'s `read` (the search SPACE, `PipelineRead.declaration`) last wins, its `experiment` (the CELLS) is each launch's own and the chain's first stands (`STANDING_ROSTER`; `panel_moved` says a launch resolved another); a backend revision drift since the resumed run's own launch refuses the resume `revision_moved`.
 
 ## Diagnosing a live or stuck run
 
 **Ledger tail → `cycles` → process table by command line → only then mtimes.**
 
-1. **Ledger tail** (`.runtime/cycle_events.jsonl`) — the chronology; what the loop was asked is the account's `.workspace/commands.jsonl`, each `command`'s `command_ack`: `accepted` (armed, for the hold its `StandingEffect` names), `applied` (taken), `rejected` (no loop will), `voided` (its run ended untaken), `cancelled` (its act was interrupted).
+1. **Ledger tail** (`.runtime/cycle_events.jsonl`) — the chronology; what the loop was asked is the account's `.workspace/commands.jsonl`, each `command`'s `command_ack`: `accepted` (armed, for the hold its `StandingEffect` names), `applied` (taken), `rejected` (no loop will), `voided` (its run ended untaken; `auto` is a mode and stands for no run; a look-ahead press with `auto` off ends it at its own ack; the book reads a look-ahead press its slot no longer holds `voided` before any ack says so), `cancelled` (its act was interrupted).
 2. **`python -m promptpotter cycles`** — derived `run_phase`, the producer reading, the pause cause.
 3. **Process table, by command line** — which process holds the cycle.
 4. **Mtimes** — only to date what the above explained.
@@ -93,7 +94,7 @@ A command is taken at the next **per-sample** checkpoint, so a pause asked mid-c
 
 ### Phase and liveness
 
-`run_phase` is derived from the ledger and the cycle's holder, never written; `dashboard.json::declared_phase` is the runner's own record and says `running` forever after a `kill -9`. **A cycle's hold is its job's claim** (`holders.py::holder_of`): the job whose claim the account's book filed last, while it is in flight on that cycle (`holders.py::in_flight`, its producer's token; a run moved onto a fork holds the fork alone); **attached is that job started and nothing else** (`CycleHolder.producing`), and no lock file under the cycle stands for it. `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` cycle no job holds, asked under the admission gate.
+`run_phase` is derived from the ledger and the cycle's holder, never written; `dashboard.json::declared_phase` is the runner's own record and says `running` forever after a `kill -9`. **A cycle's hold is its job's claim** (`holders.py::holder_of`): the job whose claim the account's book filed last, while it is in flight on that cycle (`holders.py::in_flight`, its producer's token; a run moved onto a fork holds the fork alone); **attached is that job started and nothing else** (`CycleHolder.producing`), and no lock file under the cycle stands for it. `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` or gate-holding cycle no job holds, asked under the admission gate.
 
 ### No control file; the budget rides the ledger
 
