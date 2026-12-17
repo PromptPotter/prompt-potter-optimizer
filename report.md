@@ -13,6 +13,20 @@ Base `655ae9cb9` (r16c landed, L `3249cfc19458a92d`); `origin/main` last commit 
 
 The chain's net under `promptpotter/` is +571/−312. `package_lines` goes from 110203 to 110462. Link 4's growth is its frozen spellings, which brief § Lines says to keep.
 
+**L.** `3249cfc19458a92d` → `7abcb6613dbf2084`, stable, `default` keys only (movers: appendix). **Re-tests** (appendix): rows 1, 2, 3 and 5 each move as targeted; every home lands at the tip.
+
+**Link 4 probes.**
+- Byte identity vs link 3: `diff -r` (stamps and locks excluded) is empty on 8 homes. On `437e5045`, only four fork trees (`31350d97`, `3a3ee875`, `65d59aec`, `82b8b51d`) and four tombstones in `projects/default/.workspace/events.jsonl` differ.
+- `_filed_codes`: 170 codes, equal at base and arc (log sha `fd5ba801…`).
+
+**Decided in-run.**
+- `_stood_at_cut` stays: `_null_levels_say_why` reads it.
+- termnorm's `llm_only` prompt template is frozen (`_PROMPTED_TEMPLATES`), because base laid it from `node_templates`.
+- `READOUT_POINTER` is imported from `config/paths.py`, because a typed copy breaks a doc-claims probe.
+
+**Wipes.** None. Fact added: none.
+
+## Appendix: L and re-tests
 **L.** `3249cfc19458a92d` → `7abcb6613dbf2084`. It is stable across two builds and under PYTHONHASHSEED=777, and only `default` keys differ.
 - kinds: 13 of 83 moved (archive sample_fold, check-in manifest, command log, cycle export, cycle ledger, draft, draft export, draft ledger, judge_reuse, model catalogue, optimizer manifest, optimizer_reuse, workspace ledger).
 - commands: 8 of 43 moved (edit-draft-campaign, fork-cycle, head-to-head, mint-campaign, resolve-origin, start-checkin, submit-arms, verify-candidate).
@@ -26,17 +40,6 @@ The chain's net under `promptpotter/` is +571/−312. `package_lines` goes from 
 - Row 5: `land-data` at base lands 2 of 8 homes; 6 refuse with exit 3. At the tip, all 9 land with exit 0. Step-homes test time: 1.97 s at base, 1.67 s at the tip.
 - Row 1: the cold home walks "2 archive, 20 cold, 1 ledger map(s) renamed" at the tip; base walks 0 cold rows. A second walk moves nothing.
 - Row 2: the import probe at the tip prints `migration` alone. The pattern probe counts 42 lines at base and 0 at the tip. Every home lands.
-
-**Link 4 probes.**
-- Byte identity vs link 3: `diff -r` (stamps and locks excluded) is empty on 8 homes. On `437e5045`, only four fork trees (`31350d97`, `3a3ee875`, `65d59aec`, `82b8b51d`) and four tombstones in `projects/default/.workspace/events.jsonl` differ.
-- `_filed_codes`: 170 codes, equal at base and arc (log sha `fd5ba801…`).
-
-**Decided in-run.**
-- `_stood_at_cut` stays: `_null_levels_say_why` reads it.
-- termnorm's `llm_only` prompt template is frozen (`_PROMPTED_TEMPLATES`), because base laid it from `node_templates`.
-- `READOUT_POINTER` is imported from `config/paths.py`, because a typed copy breaks a doc-claims probe.
-
-**Wipes.** None. Fact added: none.
 
 ## Appendix: link 4's table (lines link 3 → tip)
 (b) frozen: `_STATUS_OF_CODE` +61, `_UNSUCCESSFUL_STOPS` +27, `_STOP_KEYS` +4, `_SPELLINGS_READ` +35 (−2 for the old constants), `_scored_form_node` +34, `_FORM_MATCHERS`/`_MATCHERS`/`_PHASE_WALKS`/`_PROMPTED_TEMPLATES`/`_DEFAULT_SCORING` +16, `_offered_on_the_wire` +18, hop helpers (`_hop_doc`, `_tree_name`, `_tree_owner`, `_ID_COMPONENT`, …) +22, `_cycle_path`/`_spelled`/`_ADDRESSED_KINDS` +12, `_tombstone`/`_subject`/`_pointer` +19, `_readdressed` +7, `_asked_slot` +3, `_banked_stops` +3, `_origins_…` −7, `_place_spellings` −4, `_bank_tombstones` −2, `_inner_tombstones` −2, `_wipe_cycles` −2, `_wipe_campaigns` −1, `_export_spans` −1. (a): `_keyed_as_derived` −3, `landing.py::_keyed_why` +13. (c) D1: `_start_as_asked` −49, `_start_as_filed` +13, `_held_by_a_lay` +6, `_start_off_its_line` −4, `_fork_asks_are_starts` +8.
