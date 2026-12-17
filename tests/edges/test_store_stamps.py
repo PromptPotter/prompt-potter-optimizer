@@ -2,11 +2,13 @@
 
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
 from factories import fact_root
 
+from promptpotter.config.paths import short_form
 from promptpotter.infrastructure.store import io as store_io
 from promptpotter.infrastructure.store.root import Root
 
@@ -102,7 +104,25 @@ def test_a_write_is_placed_in_the_home_that_opened_it_and_one_before_any_raises(
     inner = Root.at(outer / "nested").home
     store_io.write_text(inner / "jobs" / "j.json", "{}")
     assert (inner / "jobs" / store_io.STAMP_FILE).is_file(), "the deeper home placed nothing"
-    monkeypatch.setattr(store_io, "_HOMES", [])
+    monkeypatch.setattr(store_io, "_HOMES", set())
     with pytest.raises(RuntimeError, match="before this process opened its data root"):
         store_io.write_text(outer / "jobs" / "j.json", "{}")
     assert not (outer / "jobs" / "j.json").exists(), "an unplaced write landed"
+
+
+def test_a_path_is_placed_in_the_deepest_home_above_it() -> None:
+    # A write placed in an outer home stamps the wrong subject, so a reader of the inner serves stale data.
+    outer = fact_root().home
+    inner = Root.at(outer / "nested").home
+    for path, placed in (
+        (inner / "jobs" / "j.json", (inner, "jobs/j.json")),
+        (outer / "jobs" / "j.json", (outer, "jobs/j.json")),
+        (inner, (outer, "nested")),
+        (outer, None),
+        (outer.parent / "beside" / "j.json", None),
+        (inner / ".." / "jobs" / "j.json", (outer, "jobs/j.json")),
+    ):
+        got = store_io.homed(path)
+        seen = None if got is None else (Path(short_form(got[0])), got[1])
+        want = None if placed is None else (Path(short_form(placed[0])), placed[1])
+        assert seen == want, f"{path} was placed {got}, not {placed}"
