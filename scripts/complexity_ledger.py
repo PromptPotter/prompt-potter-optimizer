@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 106028,
+    "package_lines": 106180,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 129,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -103,7 +103,7 @@ BASELINE = {
     "test_files": 168,
     # Every line of test code (the suite with its helpers, vitest, the browser walk) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 54264,
+    "test_lines": 54265,
     "test_facts": 1737,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,

@@ -70,7 +70,8 @@ class _Trail:
 
 
 # A roster is per PROCESS (`LedgerIndex._screened`): once a read names this one, every ledger that
-# process indexes keeps its run stops. The admin bot, the `trail` verb and a delete pay that.
+# process appends to keeps its run stops (`_CheckpointedTail._hold_kept`). The admin bot, the `trail` verb and a
+# delete pay that.
 LedgerIndex.readers(_Trail)
 
 

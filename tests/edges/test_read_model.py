@@ -40,10 +40,12 @@ def test_a_derived_read_is_keyed_by_its_files_signature(tmp_path: Path) -> None:
 
 
 def _swept(ledger: Path) -> LedgerIndex:
-    """A process's read of *ledger*, then its sweep: what files a ledger nobody appends to (`file_checkpoints`)."""
+    """A process's reads of *ledger*, then its sweep: what files a ledger nobody appends to (`file_checkpoints`), each
+    fold a read joined."""
     with pytest.MonkeyPatch.context() as process:
         process.setattr(LedgerIndex, "_registry", OrderedDict())
         (index := LedgerIndex.of(ledger)).view(CycleState)
+        index.view(LedgerClock)
         read_model.file_checkpoints()
     return index
 
@@ -96,9 +98,9 @@ def test_a_ledger_keeps_one_checkpoint_across_code_moves_and_its_delete_takes_it
             fh.write(line * read_model.CHECKPOINT_EVERY_LINES)
         monkeypatch.setattr(read_model, "_CODE", code)
         _swept(ledger)
-    assert [p.name for p in kept.rglob("*.pickle")] == ["cycle_events.jsonl.ledger.pickle"], (
-        "a code move left a second checkpoint"
-    )
+    assert [p.name for p in kept.rglob("*.pickle") if ".CycleState." in p.name] == [
+        "cycle_events.jsonl.CycleState.pickle"
+    ], "a code move left a second checkpoint"
     built_stores.campaigns.delete_campaign(hop.campaign_id, keep_results=False)
     assert not list(kept.rglob("*.pickle")), "a deleted campaign's ledger kept its checkpoint"
 
@@ -185,7 +187,7 @@ def test_a_checkpoint_filed_after_the_source_moved_on_disk_carries_the_code_the_
         moved.unlink()
     filed = io.checkpoints_of(ledger.parent)
     assert filed is not None
-    raw = (filed / f"{ledger.name}.ledger.pickle").read_bytes()
+    raw = (filed / f"{ledger.name}.CycleState.pickle").read_bytes()
     trailer = pickle.loads(raw[-8 - int.from_bytes(raw[-8:], "little") : -8])
     assert trailer[1] == ran, "a checkpoint was filed under the disk's code, not the code its folds ran"
 
@@ -273,10 +275,9 @@ def test_a_checkpoints_writer_holds_what_its_head_names_and_an_old_cut_still_ans
                 for k in range(read_model.CHECKPOINT_EVERY_LINES)
             )
         )
-        frames, kept = index._frames, index._kept_of(index._feeder)
-        assert frames is not None and kept is not None
+        frames, state = index._frames[CycleState], index._feeder.folds[CycleState]
         values = set(frames._values)
-        head = (*kept, index._mark._replace(inode=None), index._lines, index._start_of_kept())
+        head = (state, None, index._mark._replace(inode=None), index._lines, index._start(CycleState))
         held.append(len(values - frames.pickled(head).names))
     # The filed head's own mark, made at its filing, is the one value it names that the state does not.
     assert held == [1] * 4, f"a writer held values its folds dropped, after each head replacement: {held}"

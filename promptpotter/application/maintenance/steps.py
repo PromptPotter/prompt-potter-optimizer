@@ -2291,4 +2291,5 @@ STEPS: tuple[Step, ...] = (
         "landing: a job line names no commit; no line closes admission; the deploy lock is a row",
         _no_line_names_a_commit,
     ),
+    Step("f07af957b0466967", "a0c717d2e13faede", "charges: a claim is its own fold"),
 )
