@@ -63,9 +63,9 @@ blocked root is asked before any free chain is picked):
   reply's does, and one step marks older such rows unknown. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
   **D1 and D2 DONE** (r16b with r16b2, 12-16): a send held out only by others' holds waits for its book's next
   write (a cell's first send with its scoring phase, in the phase's order), and the planner reads every level the
-  door refuses on; a Harbor node declares `context_limit` and its episode is held at it. **D3: chain r16e** (an
-  older row's steps are rebuilt from its inner run's own ledger where the home holds it, measured; only the rest
-  replay unread). **D5, D6: chain r16c.**
+  door refuses on; a Harbor node declares `context_limit` and its episode is held at it. **D3:** its key half landed (r16e
+  link A, 12-16: the landing key hashes the report an outer cell is held to); **chain r16e2** rebuilds an older
+  row's steps from its inner run's own ledger where the home holds it, measured; only the rest replay unread. **D5, D6: chain r16c.**
 - **R21 — an authored arm reaches `l1_generate.answer_format` (DONE; DECIDED 2026-12-11: the operator seat may write
   the output contract's prose)** (authored trec round 1, 12-10): an L4 outer's levers are the inner node's own
   `prompt_fields` less `optimizer_template.py::INJECTED_FIELD`, so `bench/children.py::carried_writes` admits the

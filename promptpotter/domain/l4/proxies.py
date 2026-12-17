@@ -1,8 +1,11 @@
 from collections.abc import Callable, Iterable, Sequence
+from copy import copy
 from enum import StrEnum
-from typing import Any, Literal, Self
+from types import NoneType
+from typing import Any, Literal, Self, get_args
 
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, create_model, model_validator
+from pydantic.fields import FieldInfo
 
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
@@ -74,7 +77,6 @@ _FACT_OF_KEY: dict[str, str] = {
     "cost": "sent_usd",
     "tokens": "tokens",
 }
-assert set(_FACT_OF_KEY.values()) <= set(InnerCellFacts.model_fields)
 
 # The per-row matrix the held-out area reads (`BenchCurve.rows`), banked whole on the cell's row.
 BENCH_ROWS_KEY = "bench_rows"
@@ -92,10 +94,35 @@ INNER_REPORTED_KEYS: tuple[str, ...] = (
     "cost",
     "tokens",
 )
-assert {*OUTER_PROXY_KEYS, *_FACT_OF_KEY, INNER_FACTS_KEY, BENCH_ROWS_KEY, INNER_CAMPAIGN_KEY} == {
-    *(t.name for t in INNER_CELL_TERMS),
-    *INNER_REPORTED_KEYS,
-}, "a reported key is no term, fact or proxy, or one went unreported"
+
+
+class _HoldsItsProxies(FrozenModel):
+    @model_validator(mode="after")
+    def _proxies_hold(self) -> Self:
+        OuterSampleProxies.model_validate({key: getattr(self, key) for key in OUTER_PROXY_KEYS})
+        return self
+
+
+def _reported(info: FieldInfo) -> tuple[Any, FieldInfo]:
+    """A key the report left out (`inner_cell_report` drops a ``None``) reads ``None``."""
+    held = copy(info)
+    if held.is_required() and NoneType in get_args(info.annotation):
+        held.default = None
+    return info.annotation, held
+
+
+_FACTS = InnerCellFacts.model_fields
+_UNKEYED: dict[str, Any] = {f: (i.annotation, i) for f, i in _FACTS.items() if f not in _FACT_OF_KEY.values()}
+_REPORT: dict[str, Any] = {k: _reported(i) for k, i in OuterSampleProxies.model_fields.items()} | {
+    **{key: _reported(_FACTS[field]) for key, field in _FACT_OF_KEY.items()},
+    INNER_FACTS_KEY: (create_model("InnerFacts", __base__=FrozenModel, **_UNKEYED), ...),
+    BENCH_ROWS_KEY: (Any, None),
+    INNER_CAMPAIGN_KEY: (Any, None),
+}
+# The report a recursion row is held to (`Connector.cell_report_model`), which the archive's reader proves a row
+# by alone (`read_inner_report`) and the landing key hashes: `inner` holds the facts no key carries.
+InnerCellReport: type[BaseModel] = create_model("InnerCellReport", __base__=_HoldsItsProxies, **_REPORT)
+assert set(_REPORT) == {*(t.name for t in INNER_CELL_TERMS), *INNER_REPORTED_KEYS}, "a reported key went unreported"
 
 
 def inner_cell_report(facts: InnerCellFacts, proxies: OuterSampleProxies) -> dict[str, object]:
@@ -108,18 +135,11 @@ def inner_cell_report(facts: InnerCellFacts, proxies: OuterSampleProxies) -> dic
     }
 
 
-_INNER_REPORT_KEYS = frozenset({*(t.name for t in INNER_CELL_TERMS), *INNER_REPORTED_KEYS})
-
-
 def read_inner_report(pipeline: PipelineData) -> None:
-    """The recursion's report proven as its connector declares it, a no-op on any other row: what
-    the archive's one reader (`measurement_archive.py::answer_of`) refuses, the landing drops."""
-    if INNER_FACTS_KEY not in pipeline.cell_report:
-        return
-    if undeclared := sorted(pipeline.cell_report.keys() - _INNER_REPORT_KEYS):
-        raise KeyError(f"the recursion's cell report declares no {', '.join(undeclared)}")
-    inner_facts_of(pipeline)
-    outer_proxies_of(pipeline)
+    """The recursion's report proven by `InnerCellReport`, a no-op on any other row: what the archive's one
+    reader (`measurement_archive.py::answer_of`) refuses, the landing drops."""
+    if INNER_FACTS_KEY in pipeline.cell_report:
+        InnerCellReport.model_validate(pipeline.cell_report)
 
 
 def inner_facts_of(pipeline: PipelineData) -> InnerCellFacts | None:

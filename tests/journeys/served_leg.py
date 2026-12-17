@@ -25,6 +25,7 @@ from offline_run import (
     BANKED_ARMS,
     BILL,
     CAPPED,
+    CAPPED_GRADED,
     CAPPED_UNMEASURED,
     CRITERIA,
     CROSSED,
@@ -1341,6 +1342,33 @@ def a_renamed_row_runs_its_member(leg: ServedLeg) -> Iterator[str]:
                 yield f"{at} shows L1's layout as {listed}, not the one laid on `gen`"
 
 
+def a_waiting_send_names_holds_that_were_open(leg: ServedLeg) -> Iterator[str]:
+    """Each `send_waiting` line names what it waits on: holds of the book, each at the node and bound the wait
+    says, and each open when it was filed. Open = not yet billed on this ledger: no `token_usage` line of a sent
+    part of that hold stands before the wait; a hold released unbilled before the wait is not told (the book and
+    the ledger share no order). On `CAPPED_GRADED` some node's send waits on a cell's hold."""
+    told = False
+    for cycle in leg.cycles:
+        billed: set[str] = set()
+        for at, line in enumerate(cycle.own):
+            if line["record_type"] == "token_usage" and line["money"]["record_type"] == "sent":
+                billed.add(line["money"]["hold_id"])
+            if line["record_type"] != "send_waiting":
+                continue
+            where = f"{cycle.entry.address} line {at} ({line['node']})"
+            if not line["waits_on"]:
+                yield f"{where} waits on nothing"
+            for held in line["waits_on"]:
+                hold = cycle.book.holds.get(held["hold_id"])
+                if hold is None or (hold["node"], hold["bound"]) != (held["node"], held["holds"]):
+                    yield f"{where} names hold {held['hold_id']} as {held['node']} {held['holds']}, the book {hold}"
+                if held["hold_id"] in billed:
+                    yield f"{where} waits on hold {held['hold_id']}, billed before it"
+                told |= line["node"] != "backend_cell" and held["node"] == "backend_cell"
+    if leg.stores.root.projects_root.parent.parent.name == CAPPED_GRADED and not told:
+        yield "held vacuously: no node's send waited on a cell's hold"
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1355,7 +1383,7 @@ _L4 = ((NESTED, ""), (FULL, f"{L4}-{L4_PIN}"))
 # The walks that press past the record: a press, its resume, and a press under arrival order and a cap.
 _PRESSED = ((FULL, PRESSED), (FULL, PRESSED_RESUMED), (FULL, ARRIVED), (FULL, CAPPED))
 # The legs that press billing's edges: arrival order, a cap, an unpriced model. Other legs bill too (controlled, diverged).
-_BILLED = ((FULL, ARRIVED), (FULL, CAPPED), (FULL, UNPRICED))
+_BILLED = ((FULL, ARRIVED), (FULL, CAPPED), (FULL, UNPRICED), (FULL, CAPPED_GRADED))
 
 INVARIANTS: tuple[Invariant, ...] = (
     Invariant(nested_reads_as_top, _L4),
@@ -1396,4 +1424,5 @@ INVARIANTS: tuple[Invariant, ...] = (
     # Its legs only say who must be stored: its "no bill" on every banked out keeps the guard on every leg.
     Invariant(a_bill_is_what_its_world_answered, (*_BILLED, (FULL, L4_FORKED_RESUMED))),
     Invariant(a_renamed_row_runs_its_member, ((FULL, RENAMED_ROWS),)),
+    Invariant(a_waiting_send_names_holds_that_were_open, ((FULL, CAPPED_GRADED),)),
 )
