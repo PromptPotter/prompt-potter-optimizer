@@ -145,7 +145,7 @@ def campaigns_today(stores: Stores, job_registry: JobRegistry, user_id: str) -> 
             continue
         on = launch_campaign(job.holder, job.hop)
         campaign = None if on is None else stores.campaigns.load_campaign(on)
-        if campaign is None and job_registry.refusal(job.job_id) is not None:
+        if campaign is None and job_registry.refusal(job) is not None:
             continue  # refused at its release, past admission: no campaign was minted
         if campaign is None or campaign.created_at[:10] == job.created_at[:10]:
             minted.add(job.job_id if campaign is None else campaign.campaign_id)

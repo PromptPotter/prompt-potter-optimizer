@@ -116,9 +116,10 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
             return None
         command_id, asked = standing
         arms = [*(drafts[idx] for idx in asked.keep), *(author_arm(ctx, ctx.cycle.parent, arm) for arm in asked.arms)]
-        # Recorded and banked BEFORE the ack: a producer lost between them re-reads the answer.
+        # Recorded and banked BEFORE the ack: a producer lost between them re-reads the answer, and the run
+        # boundary files the press the bank names applied.
         session.act(ArmAct.SUBMIT_ARMS)
-        bank_proposals(ctx, arms, submitted=True)
+        bank_proposals(ctx, arms, command_id=command_id)
         run_control().take_submission(command_id)
         return arms
 
@@ -347,7 +348,7 @@ def bank_walk(ctx: RoundContext, proposals: list[Proposal]) -> None:
     if not proposals:
         return
     flush_pending_decisions(ctx.cycle)
-    bank_proposals(ctx, proposals, submitted=False)
+    bank_proposals(ctx, proposals, command_id=None)
 
 
 async def _walked(ctx: RoundContext, walk: RoundWalk) -> Proposals:

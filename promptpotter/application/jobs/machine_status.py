@@ -191,10 +191,10 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
                 job_id=job.job_id,
                 what=job.what,
                 released_at=job.released_at,
-                reason="; ".join(filter(None, [refused.message, jobs.undone(job.job_id)])),
+                reason="; ".join(filter(None, [refused.message, job.undone])),
             )
             # `list_launched_today` answers newest first.
             for job in jobs.list_launched_today()
-            if job.principal_id == principal_id and (refused := jobs.refusal(job.job_id))
+            if job.principal_id == principal_id and (refused := jobs.refusal(job))
         ],
     )

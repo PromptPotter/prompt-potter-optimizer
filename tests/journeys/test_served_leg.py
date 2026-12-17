@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterator
 from journeys.served_leg import (
     ServedLeg,
     arm_bills_as_filed,
+    banked_answer_applied,
     bench_counts_as_filed,
     candidates_its_own,
     cells_as_filed,
@@ -72,6 +73,10 @@ def test_a_cycle_is_served_stopped_as_its_ledger_last_declared(otherwise_than_fi
 
 def test_a_resume_enters_no_round_its_ledger_closed(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, no_closed_round_reentered)
+
+
+def test_a_round_closed_on_a_banked_answer_reads_its_press_applied(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, banked_answer_applied)
 
 
 def test_a_head_to_head_counts_the_bench_rows_its_archive_files_a_verdict_of(

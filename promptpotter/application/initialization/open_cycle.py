@@ -124,7 +124,7 @@ def enter_cycle(
         store.campaigns.append(session.hop, RunPhaseRecord(state=Running()))
         # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's included:
         # a resumed gate is a new gate, and asks again.
-        store.campaigns.void_inbox(session.hop, sparing=hold.control.hold)
+        store.campaigns.settle_inbox(session.hop, sparing=hold.control.hold)
         # The latest launch is the latest run held: a mint, a fork or a resume, from every door.
         save_active_pointer(store.base_dir, session.hop)
         close_dead_bench(store, session.hop)
