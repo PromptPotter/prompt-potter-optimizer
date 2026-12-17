@@ -10,6 +10,7 @@ import importlib
 import json
 import sys
 from collections.abc import Callable, Coroutine, Iterable, Mapping
+from enum import StrEnum
 from pathlib import Path
 from types import UnionType
 from typing import Annotated, Any, Literal, NamedTuple, TypeAliasType, Union, cast, get_args, get_origin
@@ -51,6 +52,7 @@ from promptpotter.domain.read_inputs import (
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import OnDivergence
+from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS
 from promptpotter.domain.spend import Budget
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PotterError
@@ -156,6 +158,17 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
 }
 
 
+class Entry(StrEnum):
+    """What a verb does with the data root before its handler runs."""
+
+    # Lands the root under this code's record schema: every verb that writes.
+    LANDS = "lands"
+    # Refuses a root this code has not landed (`land-data` names the remedy), never landing it: a read verb.
+    READS = "reads"
+    # Touches the root as it stands: a verb a deploy runs beside the landing, under code the root may not be landed for.
+    AS_IS = "as_is"
+
+
 @dataclasses.dataclass(frozen=True)
 class Verb:
     name: str
@@ -169,9 +182,7 @@ class Verb:
     unspelled: Mapping[str, str] = dataclasses.field(default_factory=dict)
     # A written verb dispatching no kind: why no other door carries it.
     terminal_only: str = ""
-    # False for a verb a deploy runs beside the landing, under code the root may not be landed for:
-    # `land-data` is the landing, and its dry run writes nothing; the others read the root as it stands.
-    lands_at_entry: bool = True
+    entry: Entry = Entry.LANDS
     # Listed by a bare `promptpotter` before any campaign is active, by its help's first sentence.
     welcome: bool = False
 
@@ -518,8 +529,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 type=int,
                 default=None,
                 metavar="ROUND",
-                help="Mint a sibling cycle at ROUND (OPERATOR_REWIND trigger), retarget "
-                "the active pointer, and start optimization on the fork. Parent cycle is "
+                help="Mint a sibling cycle at ROUND (OPERATOR_REWIND trigger), so the latest "
+                "launch is the fork, and start optimization on it. Parent cycle is "
                 "preserved intact. Contrast with `--from N` which rewinds in place.",
             ),
             Arg(
@@ -567,7 +578,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "reset",
         "cli.commands.writes:cmd_reset",
         terminal_only="it drops run data under the operator's own hand, which no tenant door may",
-        lands_at_entry=False,
+        entry=Entry.AS_IS,
         help="Drop the selected tenant's run data and every file no row of `infrastructure/data_root.py` names; keep "
         "survivors (who an account is, its keys, the install's config) and the caches; what it was granted and charged "
         "is run data (decisions § 0011), so the next `new` hits cache. It loads nothing first: run data that no "
@@ -631,8 +642,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "nothing and refuses nothing: runs, cells, bytes and replay rate by dataset, run-label family and age, plus "
         "the index rows carrying no detail file, which is what makes every other count an upper bound. It is what a "
         "reclaim is sized against, so it is taken BEFORE a bulk delete — the delete destroys its own evidence. A "
-        "measurement row is paid LLM spend, so `compact` never drops a field — it moves `hit`/`scored`/`objective` "
-        "plus pipeline_data's `reasoning_trace`, `result_ranking`, `final_ranking` and `total_time`, and stamps the "
+        "measurement row is paid LLM spend, so `compact` never drops a field — it moves pipeline_data's "
+        + ", ".join(f"`{key}`" for key in sorted(UNREAD_PIPELINE_KEYS))
+        + ", and stamps the "
         "run header with what left. Only `panel` runs (a candidate's own walk) are touched: `origin` and `parent` "
         "serve the overwhelming majority of cache replays. Refuses while any cycle can still append. Dry-run by "
         "default; `purge-cold --apply` and `reclaim --apply` are the irreversible steps. Pure disk work, zero spend.",
@@ -648,25 +660,24 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         help="Grade the campaign's origin and its selection on the held-out bench rows and bank the headline. It is "
         "the pass a `bench_trigger: manual` campaign (the default) sends only when asked, on the cycle holding its "
         "line. Reuses a pass the line already holds; refuses a line with a run in flight, a split holding nothing out "
-        "and a selection already graded — the served status's own answer (the cycle's `facts.bench.status`). Spends: "
+        "and a selection already graded — the served status's own answer (the cycle's `facts.bench`). Spends: "
         "two passes over the bench rows.",
         args=(ACTIVE_CAMPAIGN,),
     ),
     Verb(
-        "close-admission",
-        "cli.commands.reads:cmd_close_admission",
-        terminal_only="a landing's act on this box, before its checkout moves",
-        lands_at_entry=False,
-        help="A landing's first act, before its checkout moves: close this box's admission to every "
-        "process not running TARGET, until the restarted server runs it. Prints `closed …`, or one "
-        "`held …` line per live run on other code and closes nothing. Zero spend.",
-        args=(Arg("target", help="The full commit the landing checks out."),),
+        "deploy-wait",
+        "cli.commands.reads:cmd_deploy_wait",
+        terminal_only="a deploy's question on this box, before its checkout moves",
+        entry=Entry.AS_IS,
+        help="Whether a deploy may go on: reads the target's `landing_key.json` on stdin. Prints `clear` and the "
+        "deploy lock's path where the target lands under this code's key or no run holds spend, else one `held …` "
+        "line per run a landing would rewrite under. Writes nothing but a missing jobs dir. Zero spend.",
     ),
     Verb(
         "land-data",
         "cli.commands.writes:cmd_land_data",
         terminal_only="a landing's one write to the data root, under the code it lands",
-        lands_at_entry=False,
+        entry=Entry.AS_IS,
         help="A landing's one write to the data root, under THIS code: load every file under the data root as its row "
         "of `infrastructure/data_root.py` shapes it, and drop each cache file that no longer loads only if nothing "
         "refuses. A file no row names, or a survivor or run file that does not load, refuses: exit 3, nothing written "
@@ -690,6 +701,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "trail",
         "cli.commands.reads:cmd_trail",
         terminal_only="the operator's audit read across accounts, outside every tenant's door",
+        entry=Entry.READS,
         help="What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt "
         "the server refused and every command, the terminal's own included. Bare, this tenant's; "
         "with an EMAIL, every account on the box that carries it. Read-only, zero spend.",
@@ -699,7 +711,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "offer-extras",
         "cli.commands.writes:cmd_offer_extras",
         terminal_only="what the deploy script installs, read before any server runs",
-        lands_at_entry=False,
+        entry=Entry.AS_IS,
         help="The pyproject extras the datasets this deployment offers (DATASET_OFFER) need to "
         "fetch their samples, one per line — what `deploy-linux/update.sh` installs. Writes nothing but a missing data root.",
     ),
@@ -740,7 +752,7 @@ def read_verb(read: ReadKind) -> Verb:
     said = READ_VERBS[read]
     fields = () if said.fields is None else _addressed(said.fields)
     args = (*fields, *said.args)
-    return Verb(said.name, "cli.commands.reads:cmd_read", help=said.help, args=args, read=read)
+    return Verb(said.name, "cli.commands.reads:cmd_read", help=said.help, args=args, read=read, entry=Entry.READS)
 
 
 def command_verb(kind: CommandKind) -> Verb:
@@ -820,7 +832,7 @@ if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
 # A verb's handler and renderer are named under it: `mcp`'s lives with its server.
 VERB_PACKAGE = "promptpotter.presentation"
 COMMANDS: dict[str, str] = {verb.name: verb.handler for verb in VERBS}
-_LANDS_AT_ENTRY = frozenset(verb.name for verb in VERBS if verb.lands_at_entry)
+_ENTRY = {verb.name: verb.entry for verb in VERBS}
 _PARSER = build_parser(VERBS)
 
 
@@ -848,36 +860,43 @@ def main() -> None:
     # Every verb's registries complete as the landing imports. Named as a string like the
     # handlers: `--help` loads no use case.
     landing = importlib.import_module("promptpotter.application.maintenance.landing")
-    if args.command is None:
-        listing = importlib.import_module("promptpotter.application.cycle_addressing")
-        if not listing.holds_active_pointer(landing.entry_root(), tenant=args.tenant):
-            listed = (
-                f"  promptpotter {verb.name:<9} {verb.help.split('. ', 1)[0].rstrip('.')}."
-                for verb in VERBS
-                if verb.welcome
-            )
-            print(
-                f"Welcome to {settings.BRAND_SHORT_NAME}.\n\nPick a verb to get started:",
-                *listed,
-                "\nRun `promptpotter <verb> --help` for per-verb options.",
-                f"Docs: {settings.BRAND_DOCS_URL}",
-                sep="\n",
-            )
-            _say_release()
-            return
-        # Appended to the ORIGINAL argv, so `resume`'s defaults populate without dropping the globals before the verb.
-        args = parser.parse_args([*sys.argv[1:], "resume"])
-    if args.command in _SAYS_RELEASE:
-        _say_release()
-
     runner = asyncio.Runner()
     try:
-        # Every verb but the few a deploy runs beside the landing lands, and is handed the account it
-        # opens on the root it landed (`args.stores`); its refusal is this one catch's to say, as a verb's is.
-        root = landing.land_at_entry(every_treatment=False) if args.command in _LANDS_AT_ENTRY else landing.entry_root()
+        # The process's one open of its root; its refusal is this one catch's to say, as a verb's is.
+        root = landing.entry_root()
+        # Each verb is handed the account it opens on that root; bare `promptpotter` asks it for its latest launch.
         account = importlib.import_module("promptpotter.application.account")
         stores = importlib.import_module("promptpotter.infrastructure.store.stores")
         args.stores = stores.build_stores(account.registered_or_default_identity(root, args.tenant), root=root)
+        if args.command is None:
+            listing = importlib.import_module("promptpotter.application.cycle_addressing")
+            if listing.latest_launch(args.stores) is None:
+                listed = (
+                    f"  promptpotter {verb.name:<9} {verb.help.split('. ', 1)[0].rstrip('.')}."
+                    for verb in VERBS
+                    if verb.welcome
+                )
+                print(
+                    f"Welcome to {settings.BRAND_SHORT_NAME}.\n\nPick a verb to get started:",
+                    *listed,
+                    "\nRun `promptpotter <verb> --help` for per-verb options.",
+                    f"Docs: {settings.BRAND_DOCS_URL}",
+                    sep="\n",
+                )
+                _say_release()
+                return
+            # Appended to the ORIGINAL argv, so `resume`'s defaults populate without dropping the globals before the verb.
+            args = parser.parse_args([*sys.argv[1:], "resume"])
+        if args.command in _SAYS_RELEASE:
+            _say_release()
+        # A writer lands the root, a reader refuses one not landed, a deploy's verb takes it as it stands.
+        match _ENTRY[args.command]:
+            case Entry.LANDS:
+                landing.land_at_entry(root, every_treatment=False)
+            case Entry.READS:
+                landing.read_entry(root)
+            case Entry.AS_IS:
+                pass
         # A launch verb's handler runs its preamble and THEN answers the coroutine: a preamble's
         # refusal is this one catch's to say, as the run's is.
         result = runner.run(verb_handler(args.command)(args))

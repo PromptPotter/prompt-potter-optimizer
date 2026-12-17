@@ -20,7 +20,6 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, cast
-from urllib.parse import urlsplit
 
 from promptpotter.shared.extras import Extra, require_extra
 
@@ -327,8 +326,8 @@ class HttpDoor:
     caller: a request on a session another opened finds no session there (404). A manager whose
     sessions all ended in the door's own table (`_Manager.sessions`) leaves at the door's next
     request, so the map holds the authorities with a session open. Its managers run in the API's
-    lifespan (`running`), never at import; DNS-rebinding protection reads the install's allowed
-    origins."""
+    lifespan (`running`), never at import; DNS-rebinding protection admits the host of the install's
+    `PUBLIC_ORIGIN` alone (none where it is unset: every request 421) and the origins CORS answers."""
 
     def __init__(self) -> None:
         self._managers: dict[tuple[object, ...], _Manager] = {}
@@ -379,9 +378,9 @@ class HttpDoor:
         async with self._opening:
             if (opened := self._managers.get(authority)) is None:
                 assert self._serving is not None, "the door runs in the API's lifespan"
-                origins = settings.allowed_origins_list
+                host = settings.public_host
                 guard = TransportSecuritySettings(
-                    allowed_hosts=[urlsplit(origin).netloc for origin in origins], allowed_origins=origins
+                    allowed_hosts=[host] if host else [], allowed_origins=settings.cors_origins
                 )
                 manager = StreamableHTTPSessionManager(host_server(HostSession(caller)), security_settings=guard)
                 started = asyncio.Event()
