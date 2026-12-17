@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
@@ -96,6 +96,9 @@ function webappTree(): string | null {
     copyFileSync(git(["rev-parse", "--path-format=absolute", "--git-path", "index"]), index);
     const env = { ...process.env, GIT_INDEX_FILE: index };
     git(["add", "-A", "--", "."], env);
+    // What a bundle never reads (`build-excludes.json`, which `webapp_bundle.py` reads too) is no input.
+    const { exclude } = JSON.parse(readFileSync(path.join(WEBAPP, "build-excludes.json"), "utf8")) as { exclude: string[] };
+    git(["rm", "-r", "-q", "-f", "--cached", "--ignore-unmatch", "--", ...exclude.map((glob) => `:(glob)${glob}`)], env);
     return git(["write-tree", "--prefix=webapp/"], env);
   } catch {
     return null;

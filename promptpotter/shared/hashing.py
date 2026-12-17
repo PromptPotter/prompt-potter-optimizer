@@ -3,8 +3,6 @@ import functools
 import hashlib
 import json
 from collections.abc import Iterable
-from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 ID_HEX = 16
@@ -51,14 +49,36 @@ def normalized_tree(tree: ast.AST) -> str:
     return f"{sorted(bindings)}\n{ast.unparse(tree)}"
 
 
-def module_source_digest(*modules: ModuleType) -> str:
-    return stable_hash([normalized_module(Path(str(m.__file__)).read_text("utf-8")) for m in modules])
-
-
 @functools.cache
 def normalized_module(text: str) -> str:
     """Memoized on the text, never the module: an edit on disk is never answered by an older read."""
     return normalized_tree(ast.parse(text))
+
+
+@functools.cache
+def normalized_defs(text: str) -> dict[str, str]:
+    """Each top-level def, class and assignment of a module's text, by the name it binds, to its
+    `normalized_tree`; memoized on the text, as `normalized_module` is."""
+    defs: dict[str, str] = {}
+    for node in ast.parse(text).body:
+        if names := _bound(node):
+            defs.update(dict.fromkeys(names, normalized_tree(node)))
+    return defs
+
+
+def _bound(node: ast.stmt) -> list[str]:
+    """The names a top-level statement binds as a def, class or assignment, through the branches
+    of an `if` / `try` (a platform's own `def`s), whose whole statement is each name's def."""
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+        return [node.name]
+    if isinstance(node, ast.Assign):
+        return [n.id for t in node.targets for n in ast.walk(t) if isinstance(n, ast.Name)]
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        return [node.target.id]
+    if isinstance(node, ast.If | ast.Try):
+        inner = [*node.body, *node.orelse, *(s for h in getattr(node, "handlers", ()) for s in h.body)]
+        return [name for stmt in inner for name in _bound(stmt)]
+    return []
 
 
 def stable_hash(value: Any, *, length: int = ID_HEX) -> str:

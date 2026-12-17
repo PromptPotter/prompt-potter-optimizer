@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict
 
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.settings import non_utf8_encoding
-from promptpotter.connectors.protocol import Connector, cell_envelope_of, container_send
+from promptpotter.connectors.protocol import Connector, PanelRecipe, cell_envelope_of, container_send
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.connector import InProcessWorkload, PricedPair
@@ -1394,7 +1394,7 @@ def _panel_yaml(src: Source, tasks: list[dict[str, str]], dropped: list[int]) ->
     return "\n".join(header) + "\n" + yaml_text(panel)
 
 
-def _harbor_tasks(src: Source, out_dir: Path) -> int:
+def _harbor_tasks(src: Source, out_dir: Path) -> None:
     """A source's rows as a panel of task directories, each laid from the `template` layers and
     formatted over `{row}` (the row's JSON), the `values` the source names, and each template field
     `fields` maps to a dotted row path (`_field_text`), run by the `agent` in the `environment` the
@@ -1405,13 +1405,14 @@ def _harbor_tasks(src: Source, out_dir: Path) -> int:
     template = _template(list(src["template"]))
     paths: dict[str, str] = dict(src["fields"])
     tasks_root = out_dir / "tasks"
+    # Read before the panel standing is deleted: a hub that fails leaves it be.
+    rows = source_rows(src)
+    if "stratum" in src.params:
+        rows = stratified(rows, src, held=held_cut(src), seed=BANK_SEED)
     # Rebuilt whole rather than merged into: a stale directory is a task Harbor still runs.
     rmtree_robust(tasks_root)
     tasks: list[dict[str, str]] = []
     dropped: list[int] = []
-    rows = source_rows(src)
-    if "stratum" in src.params:
-        rows = stratified(rows, src, held=held_cut(src), seed=BANK_SEED)
     for i, row in enumerate(rows):
         docs = cast(list[dict[str, Any]], row_value(row, paths["documents"]) or []) if "documents" in paths else []
         if "documents" in paths and not docs:
@@ -1435,7 +1436,6 @@ def _harbor_tasks(src: Source, out_dir: Path) -> int:
         }
         tasks.append(task | ({"answer": fields["answer"]} if "answer" in paths else {}))
     _write(out_dir / MATERIALIZED_PANEL_FILE, _panel_yaml(src, tasks, dropped))
-    return len(tasks)
 
 
 CONNECTOR = Connector(
@@ -1456,7 +1456,7 @@ CONNECTOR = Connector(
     identity_config=_identity_config,
     resolve_experiment=_resolve_experiment,
     pin_roster=pin_roster,
-    panel_recipes={"harbor_tasks": _harbor_tasks},
+    panel_recipes={"harbor_tasks": PanelRecipe(_harbor_tasks, lambda src: _template(list(src["template"])))},
     measured_unit="cell",
     two_valued_observations=lambda panel: frozenset(
         {REWARD_KEY} if isinstance(panel, HarborPanel) and panel.binary_reward else ()
