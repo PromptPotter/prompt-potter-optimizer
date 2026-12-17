@@ -46,21 +46,23 @@ _build_release_in() {
   # The system interpreter, as a unit confined by SELinux can exec it (a uv-managed one sits under $HOME).
   "$UV" venv --quiet --python python3.14 --python-preference only-system "$rel/venv" || return 1
   ( cd "$scratch" && "$UV" export --frozen --no-emit-project --extra all -o pins.txt >/dev/null ) || return 1
-  "$UV" pip install --quiet --python "$python" --require-hashes --no-deps -r "$scratch/pins.txt" || return 1
+  # `--no-config`: a release installs the export as it stands; the project's resolver settings
+  # (`[tool.uv] constraint-dependencies`, unpinned) are refused by `--require-hashes`.
+  "$UV" pip install --no-config --quiet --python "$python" --require-hashes --no-deps -r "$scratch/pins.txt" || return 1
   say "release: webapp"
   # Brand rides every build: Vite inlines VITE_* (`webapp/lib/brand.ts`), so the dashboard is this box's.
   ( cd "$scratch/${WEBAPP_DIR:-webapp}" && brand_export_webapp && npm ci --silent && npm run build ) || return 1
   say "release: wheel"
   ( cd "$scratch" && PATH="$(dirname "$UV"):$PATH" "$python" scripts/build_release.py ) || return 1
   # Compiled here: the hardened unit cannot write a `__pycache__`.
-  "$UV" pip install --quiet --python "$python" --no-deps --compile-bytecode "$scratch"/dist/*.whl || return 1
+  "$UV" pip install --no-config --quiet --python "$python" --no-deps --compile-bytecode "$scratch"/dist/*.whl || return 1
   # DATASET_OFFER's extras, named by this release's own verb: a fresh venv is exact without a sync.
   if grep -qs '^DATASET_OFFER=.' "$INSTALL_DIR/.env"; then
     offer="$(RELEASE="$rel" as_unit offer-extras)" || return 1
     for extra in $offer; do extras+=(--extra "$extra"); done
     if (( ${#extras[@]} )); then
       ( cd "$scratch" && "$UV" export --frozen --no-emit-project --extra all "${extras[@]}" -o offer.txt >/dev/null ) || return 1
-      "$UV" pip install --quiet --python "$python" --require-hashes --no-deps -r "$scratch/offer.txt" || return 1
+      "$UV" pip install --no-config --quiet --python "$python" --require-hashes --no-deps -r "$scratch/offer.txt" || return 1
     fi
   fi
   [[ -d "$rel/deploy-linux" ]] || { cp -a "$HERE" "$rel/deploy-linux" && cp "$HERE/../pyproject.toml" "$rel/pyproject.toml"; } || return 1
