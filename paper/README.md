@@ -128,7 +128,7 @@ with an interval; rows where we lose kept in the table.
 (`benchmarks.md` § Protocol); in-campaign fitness, the round banner or the dashboard headline
 (`benchmarks.md` § The winner's own number); a BBEH comparison before model and grader match; two
 cuts or two models in one row; a gain under the noise floor as anything but "no measurable
-change"; anything from `promptpotter-self/e2e`, a fixture; the figures the site removed on
+change"; anything from `promptpotter-self/smoke`, a fixture; the figures the site removed on
 2026-10-11 (REMOVED in its `results.ts`).
 
 ## The citation filter — run it at the outline, not at the end

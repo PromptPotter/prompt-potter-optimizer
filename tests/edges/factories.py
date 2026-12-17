@@ -274,7 +274,7 @@ _SEAT_NODES: dict[str, dict[str, Any]] = {
 
 
 def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
-    """`L4_PANEL` installed in *stores*: `promptpotter-self/e2e`'s outer over one potter and one
+    """`L4_PANEL` installed in *stores*: `promptpotter-self/smoke`'s outer over one potter and one
     CAPO seat, each on a copy of `LAUNCHED_DATASET`'s family selecting its optimizer, the offline
     *world* answering both optimizers' calls (`offline_world.py::ByCallIdentity`)."""
     root = stores.install_datasets_root
@@ -295,13 +295,13 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
     (outer / "mixed").mkdir(parents=True, exist_ok=True)
     shutil.copy(research / "task.md", outer / "task.md")
     # The panel's `inner_nodes` lay potter's over the potter seat alone: no copy narrows it.
-    for layer in (FAMILY_FILE, f"e2e/{DEFINITION_FILE}"):
+    for layer in (FAMILY_FILE, f"smoke/{DEFINITION_FILE}"):
         held = read_yaml(research / layer)
         if layer != FAMILY_FILE:
             held["panel"]["tasks"] = [
                 {"kind": "seat", "id": name, "inner_dataset": dataset} for name, dataset in seats.items()
             ]
-        write_yaml(outer / layer.replace("e2e/", "mixed/"), held)
+        write_yaml(outer / layer.replace("smoke/", "mixed/"), held)
     world.answering(scratch, templates)
 
 

@@ -187,7 +187,7 @@ def main() -> int:
             print(f"\n--- {r.check.name} ---\n{r.out}")
     for owed in owed_readings([*((r.check, r.peak_mb) for r in results), *hosts]):
         print(f"cap reading owed: {owed}")
-    # Said by every gate that keeps a green: a changed gate builds the walk entry alone, so each
+    # Said by every gate that keeps a green: a changed gate builds the nested entry alone, so each
     # default entry an edit moved is named here, never built to be found out.
     if store is not None and (unbuilt := unvouched(store)):
         print(unbuilt)

@@ -1,5 +1,5 @@
 """The checks that ask the clone's leg store for legs: the offline run, the one builder
-(`scripts/offline_run.py`: every optimizer's full entry, the controlled ones and the walk entry), the
+(`scripts/offline_run.py`: every optimizer's full entry, the controlled ones and the nested entry), the
 served values, and `equals-main`, which reads a base revision's entries out of the same store. The
 store builds a leg once, by the content it reaches; each other check reads what `offline-run` filed
 before it, in process (`leg_store.py::where`), and `tests/journeys/` judges it (the `journeys` check)."""
@@ -11,8 +11,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from last_green import CONTROLLED_KIND, DERIVED, FULL, TRACE, WALK
-from leg_store import WALK_ASKED, EntriesAsked, stands, where, workspace_of
+from last_green import CONTROLLED_KIND, DERIVED, FULL, NESTED, TRACE
+from leg_store import NESTED_ASKED, EntriesAsked, stands, where, workspace_of
 from processes import LEG_STORE, REPO, Outcome, clone_cache, git, long_path, run
 
 from gatehouse.kit import rewrote
@@ -20,10 +20,10 @@ from gatehouse.selection import Selection
 
 LEGS = Path(long_path(clone_cache() / LEG_STORE))
 # The entries `offline-run` builds, each kind its own directory, so a reader names the product it
-# reads: the default entries, and the walk entry: potter's straight run with an L4 campaign over inner
+# reads: the default entries, and the nested entry: potter's straight run with an L4 campaign over inner
 # runs nested in it, its straight run copied from potter's straight entry.
 DEFAULT_ENTRIES = tuple(LEGS / kind for kind in (FULL, CONTROLLED_KIND))
-WALK_WORLDS = LEGS / WALK
+NESTED_ENTRIES = LEGS / NESTED
 
 
 def _door(*flags: str, tree: Path = REPO) -> Outcome:
@@ -39,7 +39,7 @@ def stored(out: str) -> dict[str, Path]:
 
 
 def offline_run(sel: Selection) -> Outcome:
-    """Every entry the gate's checks read, in one pool: the walk entry alone where they read only it
+    """Every entry the gate's checks read, in one pool: the nested entry alone where they read only it
     (`Selection.products`), so an engine edit under `--changed` builds no default leg and writes no
     key. What that leaves unbuilt, the gate's end names (`leg_store.py::unvouched`)."""
     asked = entries_asked(sel)
@@ -49,19 +49,19 @@ def offline_run(sel: Selection) -> Outcome:
 
 
 def entries_asked(sel: Selection) -> EntriesAsked:
-    """What `offline-run` asks the store for under *sel*: the walk alone where only its readers run."""
-    walk_alone = sel.products is not None and {Path(p) for p in sel.products} == {WALK_WORLDS}
-    return WALK_ASKED if walk_alone else EntriesAsked()
+    """What `offline-run` asks the store for under *sel*: the nested entry alone where only its readers run."""
+    nested_alone = sel.products is not None and {Path(p) for p in sel.products} == {NESTED_ENTRIES}
+    return NESTED_ASKED if nested_alone else EntriesAsked()
 
 
 def served_values(_: Selection) -> Outcome:
     """The served values potter's straight run and its L4 campaign answer, red where they moved
     (`build_ts_types.py --served`): a served field or a prompt moved without regenerating them fails
     here, under `--changed` as in the full gate. The straight entry's root is read first, so each
-    value a straight run serves is its; then the walk's, whose L4 campaign alone serves an inner
+    value a straight run serves is its; then the nested entry's, whose L4 campaign alone serves an inner
     run's outline. Both as `offline-run` filed them."""
     try:
-        roots = [long_path(workspace_of(name, entry) / "data") for name, entry in where(WALK_ASKED).items()]
+        roots = [long_path(workspace_of(name, entry) / "data") for name, entry in where(NESTED_ASKED).items()]
     except LookupError as unread:
         return 1, f"served-values: {unread}"
     served = [sys.executable, "-X", "utf8", "scripts/build_ts_types.py", "--served", *roots]
@@ -129,7 +129,7 @@ def moved_against(
 ) -> list[tuple[str, list[str] | None, list[str] | None]]:
     """Per trace each entry's workspace holds (*workspaces*, by the entry's name), the fields of it
     that moved against the same leg of that entry's base home (*bases*), then the derived files that
-    did, each side as its run filed them; `None` where no base holds it. The walk entry's are its
+    did, each side as its run filed them; `None` where no base holds it. The nested entry's are its
     owner's copied straight run and the L4 leg nested in it, which no other entry runs."""
     compared: list[tuple[str, list[str] | None, list[str] | None]] = []
     for name, workspace in workspaces.items():

@@ -2243,8 +2243,8 @@ export const SERVED: ServedValues = {
    "label": "justlogic/d234"
   },
   InnerCampaignOutline: {
-   "address": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067",
-   "parent": "promptpotter-self.e2e__000065::cycle_000000000066/r0/0000000000000068",
+   "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067",
+   "parent": "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068",
    "entry_kind": "inner_campaign",
    "label": "justlogic/d234-held",
    "status": {
@@ -2261,8 +2261,8 @@ export const SERVED: ServedValues = {
    "caveat": null,
    "children": [
     {
-     "address": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
-     "parent": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067",
+     "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
+     "parent": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067",
      "entry_kind": "inner_cycle",
      "label": "seed-1",
      "facts": {
@@ -2342,15 +2342,15 @@ export const SERVED: ServedValues = {
        "lens_criterion": null,
        "lens_shift": null,
        "lens_fork": null,
-       "origin": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
+       "origin": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
        "from_candidate": null,
        "unreadable_inner": []
       }
      },
      "children": [
       {
-       "address": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0",
-       "parent": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
+       "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0",
+       "parent": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
        "entry_kind": "round",
        "facts": {
         "round": 0,
@@ -2358,8 +2358,8 @@ export const SERVED: ServedValues = {
        },
        "children": [
         {
-         "address": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
-         "parent": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0",
+         "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
+         "parent": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0",
          "label": "C0",
          "tags": [
           {
@@ -2507,7 +2507,7 @@ export const SERVED: ServedValues = {
            {
             "round": 0,
             "candidates": [
-             "promptpotter-self.e2e__000065::cycle_000000000066/r0/0000000000000068"
+             "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068"
             ]
            }
           ],
@@ -2529,8 +2529,8 @@ export const SERVED: ServedValues = {
    ]
   },
   InnerCycleOutline: {
-   "address": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
-   "parent": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067",
+   "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
+   "parent": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067",
    "entry_kind": "inner_cycle",
    "label": "seed-1",
    "facts": {
@@ -2610,15 +2610,15 @@ export const SERVED: ServedValues = {
      "lens_criterion": null,
      "lens_shift": null,
      "lens_fork": null,
-     "origin": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
+     "origin": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
      "from_candidate": null,
      "unreadable_inner": []
     }
    },
    "children": [
     {
-     "address": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0",
-     "parent": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
+     "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0",
+     "parent": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
      "entry_kind": "round",
      "facts": {
       "round": 0,
@@ -2626,8 +2626,8 @@ export const SERVED: ServedValues = {
      },
      "children": [
       {
-       "address": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
-       "parent": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0",
+       "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
+       "parent": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0",
        "label": "C0",
        "tags": [
         {
@@ -2775,7 +2775,7 @@ export const SERVED: ServedValues = {
          {
           "round": 0,
           "candidates": [
-           "promptpotter-self.e2e__000065::cycle_000000000066/r0/0000000000000068"
+           "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068"
           ]
          }
         ],

@@ -15,10 +15,10 @@ from last_green import (
     ENGINE_RUNTIME,
     FULL,
     LEG_OUTPUTS,
+    NESTED,
     OFFLINE_RUN,
     OFFLINE_RUN_READS,
     STRAIGHT,
-    WALK,
     LastGreen,
     digest,
 )
@@ -33,7 +33,7 @@ KEPT = "kept.json"
 # The controlled comparison's two workspaces, each reading every optimizer's sources.
 CONTROLLED = ("controlled", "controlled-bare")
 # The `promptpotter-self` members an L4 leg runs on: the served world's, and the pinned race.
-L4_E2E, L4_PIN = "e2e", "pin"
+L4_SMOKE, L4_PIN = "smoke", "pin"
 # The run's own knobs, which key every entry it asks: `offline_run.py::parser`'s defaults.
 ROUNDS, ROWS, BENCH_TRIGGER = 4, 200, "at_end"
 # In the leg store: each filed reach fact, by the key of what decides it.
@@ -45,7 +45,7 @@ _KEYS = "keys"
 @dataclass(frozen=True)
 class EntriesAsked:
     """What a run asks the store for: these optimizers (`None`, every installed one, and the
-    controlled entries beside them), straight entries alone, and the walk entry on an L4 member."""
+    controlled entries beside them), straight entries alone, and the nested entry on an L4 member."""
 
     optimizers: tuple[str, ...] | None = None
     straight: bool = False
@@ -66,8 +66,8 @@ class EntriesAsked:
         return [*picked, *kind, *knobs]
 
 
-# The walk entry and potter's straight entry it stands on, alone: what a walk reader reads.
-WALK_ASKED = EntriesAsked(optimizers=("potter",), straight=True, l4=L4_E2E)
+# The nested entry and potter's straight entry it stands on, alone: what the nested entry's readers read.
+NESTED_ASKED = EntriesAsked(optimizers=("potter",), straight=True, l4=L4_SMOKE)
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,7 @@ def reached_keys(tree: LastGreen, names: Sequence[str], reach: Reach | None) -> 
 class Stored:
     """One entry of the leg store (`processes.py::LEG_STORE`, in the clone's cache): a home whose
     `<home>/<workspace>/` holds legs as one run lays them out, built by *kind* (`STRAIGHT`, `FULL`,
-    `WALK`, `CONTROLLED_KIND`) under *key*, the content its owner reaches and the knobs it ran on.
+    `NESTED`, `CONTROLLED_KIND`) under *key*, the content its owner reaches and the knobs it ran on.
     Built once, under its lock, and read by every consumer; `BUILT`, written last, says it stands."""
 
     kind: str
@@ -163,18 +163,18 @@ class Stored:
 @dataclass(frozen=True)
 class Plan:
     """What a run asks the store for: per workspace its entry (*asked*), per workspace whose full
-    entry stands on a straight one that straight entry (*stands*), and the walk entry (*walk*),
+    entry stands on a straight one that straight entry (*stands*), and the nested entry (*nested*),
     potter's straight run with an L4 campaign nested in a copy of it. The default run asks every
-    optimizer's full entry, the controlled ones and the walk, so one pool builds every entry a
+    optimizer's full entry, the controlled ones and the nested one, so one pool builds every entry a
     gate's reader reads."""
 
     asked: dict[str, Stored]
     stands: dict[str, Stored]
-    walk: Stored | None
+    nested: Stored | None
 
     def entries(self) -> dict[str, Stored]:
         """Each entry a reader names, by the name `offline_run.py` prints it under (`leg <name> <home>`)."""
-        return self.asked | ({WALK: self.walk} if self.walk else {})
+        return self.asked | ({NESTED: self.nested} if self.nested else {})
 
 
 def planned(tree: LastGreen, asked: EntriesAsked, reach: Reach) -> Plan:
@@ -187,16 +187,16 @@ def planned(tree: LastGreen, asked: EntriesAsked, reach: Reach) -> Plan:
     if full_default:
         arms = reached_keys(tree, CONTROLLED, None)
         entries |= {n: Stored.of(CONTROLLED_KIND, CONTROLLED_KIND, arms[n], knobs) for n in CONTROLLED}
-    l4 = f"--l4={asked.l4 or L4_E2E}"
-    walk = Stored.of(WALK, "potter", reached["potter"], (*knobs, l4)) if full_default or asked.l4 else None
+    l4 = f"--l4={asked.l4 or L4_SMOKE}"
+    nested = Stored.of(NESTED, "potter", reached["potter"], (*knobs, l4)) if full_default or asked.l4 else None
     stands = {n: Stored.of(STRAIGHT, n, reached[n], knobs) for n, e in entries.items() if e.kind == FULL}
-    return Plan(entries, stands, walk)
+    return Plan(entries, stands, nested)
 
 
 def workspace_of(name: str, entry: Stored) -> Path:
     """Where the entry asked as *name* lays its legs out: its own workspace of the entry's home, and
-    the walk's its owner's, in whose copied straight run its L4 leg is nested."""
-    return entry.home / (entry.owner if entry.kind == WALK else name)
+    the nested entry's its owner's, in whose copied straight run its L4 leg runs."""
+    return entry.home / (entry.owner if entry.kind == NESTED else name)
 
 
 def needed(plan: Plan) -> dict[str, Stored]:
@@ -207,14 +207,14 @@ def needed(plan: Plan) -> dict[str, Stored]:
 def at_once(plan: Plan, due: Collection[Stored], widest: int) -> int:
     """The processes a build of *due*, entries *plan* needs, runs at once, *widest* at most: the
     schedule's reservation and the builder's pool both read it. A straight or controlled run is one
-    process beside the others; the walk's L4 leg starts once the straight runs ended; a full entry
+    process beside the others; the nested L4 leg starts once the straight runs ended; a full entry
     takes the whole width, its legs beside its straight run being the engine's table to count
     (`offline_run.py::leg_table`), seven or more each."""
     if any(entry.kind == FULL for entry in due):
         return widest
     first = len({entry for entry in due if entry.kind == STRAIGHT})
     beside = sum(entry.kind == CONTROLLED_KIND and entry in due for entry in plan.asked.values())
-    return min(widest, max(first + beside, beside + (plan.walk in due)))
+    return min(widest, max(first + beside, beside + (plan.nested in due)))
 
 
 def unbuilt(entries: Mapping[str, Stored]) -> list[str]:
