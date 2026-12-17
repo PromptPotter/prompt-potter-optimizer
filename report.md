@@ -1,6 +1,6 @@
 # r14b report: a standing roster that no longer resolves is a refusal its launch files and its readout says
 
-[base `cabc247b278fd5c9200dcee4a75526553ea8ca00` TAKEN; origin/main last commit Sat Dec 12 01:54:04 2026 +0100] [census TAKEN: `moved_panel` 7 holders (session.py:191, readout.py:251, run_wiring.py:164, campaign_store.py:680,692, test_wiring.py:99,128) + older steps; `RESOLVED_RUN` readers mint 2, pipeline_resolve 2, pipeline_responses 2, session 2, readout 2, cycle_state 1, campaign_store 3, only readout reads `moved_panel`; `except OperatorInputError:` 1] [RUNS BESIDE TAKEN: r24f-2's readout.py hunks at :75 (import) and :273 (`_handle_run_phase`), disjoint from `_handle_phase`; no `wip/r16c` / `arc/r16c`; r14c none on origin] [Proof TAKEN, below] [probes TAKEN: `was = None` 1 → 0; `standing_refusal` in readout.py 0 → 2] [landing key TAKEN `9943b7c03b521b20` → `fe2f576b680ec132`; rows moved: cycle ledger, draft ledger, workspace ledger, tables.record, nothing else] [`SERVED_CONTRACT` TAKEN unmoved `f9280ca4a8f52199`] [`--against` TAKEN: 97 of 97 legs UNMOVED on the second build; FIRST build red on `potter/l4-forked-in-walk`, see Decided in-run] [`piece_edges` TAKEN 401 → 404]
+[base `cabc247b278fd5c9200dcee4a75526553ea8ca00` TAKEN; origin/main last commit Sat Dec 12 01:54:04 2026 +0100] [census TAKEN: `moved_panel` 7 holders as the brief lists; `RESOLVED_RUN` in 7 files, only readout reads `moved_panel`; `except OperatorInputError:` 1] [RUNS BESIDE TAKEN: r24f-2's readout.py hunks disjoint (:75, :273); no `wip/arc r16c`, no r14c] [Proof TAKEN, below] [probes TAKEN: `was = None` 1 → 0; `standing_refusal` in readout.py 0 → 2] [landing key TAKEN `9943b7c03b521b20` → `fe2f576b680ec132`; rows moved: cycle ledger, draft ledger, workspace ledger, tables.record, nothing else] [`SERVED_CONTRACT` TAKEN unmoved `f9280ca4a8f52199`] [`--against` TAKEN: 97 of 97 legs UNMOVED on the second build; FIRST build red on `potter/l4-forked-in-walk`, see Decided in-run] [`piece_edges` TAKEN 401 → 404]
 
 **Commit** `ca1c1e39c` `fix(l4): r14b link 1: a standing roster that no longer resolves is filed` on `arc/r14b` (`wip/r14b` holds the same tree as one `wip:` commit). Under `promptpotter/`: +38 / −17 (`.py` +33 / −12; landing_key.json ±5). Test code: +0 / −0. `test_lines` 17847 → 17847, `test_facts` 239 → 239. LEAN: no fact added; nothing deleted (no test pinned the swallow).
 
@@ -12,9 +12,9 @@
 **Gate:** `gate.py --changed` 21 checks green. Digests base = tip (estimator e0fa6046…, capo 7ea7909a…, capo-pobb ce74c16b…, gepa 045470ed…, levi b24bd7c8…, potter 914f9529…). Decisions, requests, digests: unmoved per optimizer (second build). Wipes: none.
 
 **Decided in-run:**
-1. `package_lines` 109440 → 109461 raised in `BASELINE` beside `piece_edges` (the brief's stop-if says any other row raised stops). The +21 is the fix's own substance (field + comment, the refusal binding, the keyword, the step, the readout branch) after tightening; the file set's defs held no deletion. Lander: accept or refuse.
-2. `equals-main` first build: `potter/l4-forked-in-walk` MOVED (tip's inner fork lacked one round-1 `L1Critique`/`L1Generate` pair, 2 of 118 inner requests; derived spend moved). No refusal was filed in that leg. Tip legs rebuilt once: 97/97 UNMOVED. A nondeterministic leg, a gate defect (Symptoms), never a pass.
-3. `wip/r14b` could not take the squashed link (no force-push); the clean commit is on `arc/r14b`.
+1. `package_lines` 109440 → 109461 raised in `BASELINE` beside `piece_edges`, against the brief's "any other row raised stops": the +21 is the fix's own substance after tightening; the brief's defs held no deletion. Lander: accept or refuse.
+2. `equals-main` first build: `potter/l4-forked-in-walk` MOVED (2 of 118 inner requests: one round-1 critique/generate pair absent), with no refusal filed in that leg; rebuilt once, 97/97 UNMOVED. A nondeterministic leg, a gate defect, never a pass.
+3. The squashed link is on `arc/r14b`; `wip/r14b` keeps the same tree as a `wip:` commit (no force-push).
 
 ## CHANGELOG line
 
