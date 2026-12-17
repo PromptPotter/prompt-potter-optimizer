@@ -80,7 +80,7 @@ _held: tuple[float, ReleaseNotice] | None = None
 
 def refresh_release() -> list[str]:
     """Check again where this process's last answer is a day old or absent: the server's periodic step
-    (`jobs/reaper.py::periodic_sweep`), at its start and each tick. A failed check is its notice's own
+    (`maintenance/periodic.py::periodic_sweep`), at its start and each tick. A failed check is its notice's own
     unknown, never a step fault."""
     global _held
     if _held is None or time.monotonic() - _held[0] > _RECHECK_S:
