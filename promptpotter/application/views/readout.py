@@ -248,13 +248,18 @@ class ReadoutProjection(Projection):
         if (
             isinstance(act, InitClosed)
             and (resolved := self._campaigns.read(self._bound.hop, RESOLVED_RUN)) is not None
-            and resolved.moved_panel is not None
+            and (resolved.standing_refusal is not None or resolved.moved_panel is not None)
             and (standing := self._campaigns.read(self._bound.hop, STANDING_ROSTER)) is not None
         ):
-            self._write(
-                f"  {YELLOW}{GLYPH['warn']} a DIFFERENT panel than cycle {standing.cycle_id} measured: its roster "
-                f"stands, and this run's rows compare to none before · pin the backend's roster or start anew{RESET}"
+            refused, cycle = resolved.standing_refusal, standing.cycle_id
+            said = (
+                f"the panel cycle {cycle} measured no longer resolves: {refused.message} · whether this run measures "
+                "what it measured is unknown · restore what it names, or start anew"
+                if refused is not None
+                else f"a DIFFERENT panel than cycle {cycle} measured: its roster stands, and this run's rows compare "
+                "to none before · pin the backend's roster or start anew"
             )
+            self._write(f"  {YELLOW}{GLYPH['warn']} {said}{RESET}")
 
     # A round is its LAST close in the fold, so one re-closed on a warmed ruler shows the θ that
     # stands, with the δ scale's reading banked before each.

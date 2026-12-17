@@ -35,7 +35,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 8 rows | L, B unv. | next r13g |
-| B | R14 | a fault is a filed fact | PARTLY | 2 rows (h16d's θ, r19c's roster) | L unv. | next r14b |
+| B | R14 | a fault is a filed fact | PARTLY (r14b, 12-17) | 1 row (h16d's θ) | L | next r14c |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16) | none yet · 13 rows | B unv. | R15; next r16c, r16g, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
@@ -71,12 +71,13 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
   ended cuts the next candidate's walk. `SkipSearchpointPayload` names no candidate. Root: a skip names what it skips,
   and only that walk takes it (key L, one step). **Rides with:** held on S3. **Re-test:** a skip taken after its
   candidate's walk ended reads `voided`, and the next walk runs whole.
-- **A job's ending holds Control's refusal** (r01e lander, 12-13; `box.py` held it before r01e): `JobEnded.refusal`
-  and `Job.refusal` (Host: `domain/records/box.py`, `domain/job.py`, `infrastructure/holders.py::unsaid_ending`) are
-  typed by `domain/refusal.py`, a Control module that imports Accounts' `account_words` and Control's
-  `command_kinds`, so Host imports against the piece order (3 of `piece_edges`). Moving `refusal.py` into Host drags
-  those two in. Root: the box line files the refusal's code (`shared/errors.py::FiledCode`, Host), and its words and
-  next act are read from the catalogue where it is served. The stop keeps the words that serve the cycle's readers;
+- **Host's refusal imports Accounts' and Control's words** (r01e lander, 12-13; re-measured at r14b's landing):
+  `JobEnded.refusal` and `Job.refusal` (Host: `domain/records/box.py`, `domain/job.py`,
+  `infrastructure/holders.py::unsaid_ending`) are typed by `domain/refusal.py`, which ten modules of Host, Money,
+  Pipelines and Runs filed while it sat in Control (10 of `piece_edges`). r14b's landing placed it in Host; the two
+  edges left are its own imports of Accounts' `account_words` and Control's `command_kinds`. Root: the box line
+  files the refusal's code (`shared/errors.py::FiledCode`, Host), and its words and next act are read from the
+  catalogue where it is served. The stop keeps the words that serve the cycle's readers;
   the refusal's code is the END line's alone (no stop line carries a job or command id, so the stop cannot own the
   code without a time join); this root removes the doubled words. **Rides with:** R01's next chain. **Re-test:**
   `git grep -l "promptpotter.domain.refusal" -- promptpotter/domain/job.py promptpotter/domain/records/box.py
@@ -242,21 +243,19 @@ moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
-Lane B, beside R13 where files allow · **PARTLY** (its rows went with r13 and r04; found by h16d and r19c, 12-16) ·
-next: r14b · probe: none yet; 2 rows stand · keys: L unv. · files: `campaign_store.py`,
-`jobs/launcher/opening.py`, `run_stop.py`.
+Lane B, beside R13 where files allow · **PARTLY** (its rows went with r13 and r04; found by h16d and r19c, 12-16;
+r14b, 12-17: a standing roster that no longer resolves is a refusal its launch files and its readout says) ·
+next: r14c · probe: `git grep -c "standing_refusal" -- promptpotter/application/views/readout.py` is 2 and
+`git grep -c "was = None" -- promptpotter/application/session.py` is nothing; 1 row stands · keys: L · files:
+`application/session.py`, `domain/records/run_wiring.py`, `infrastructure/store/campaign_store.py`,
+`application/views/readout.py`.
 
 - **A parent whose cells a warm ruler does not carry has no θ, and nothing says so** (h16d, 12-16): on a second
   potter campaign over one dataset, `panels.py::detectable_rows` answers `None` on its first condition, no parent θ
   (first campaign θ −0.288, information 3.43; second θ `None`, a δ ruler of 20 cells carrying 0 of the round's 14
   rows), so `DETECTABLE MOVE` and the θ caveat drop with no `domain/ruler.py::ThetaCaveat` naming why
   (`UNMEASURED_DELTA` words the partial case only). Root: a missing θ is a caveat the panel states, as a partial
-  one is. Chain r14b. **Re-test:** that campaign's L1 panel names why its parent has no θ.
-- **A standing roster that no longer resolves is banked as a moved panel** (r19c, 12-16): when the standing
-  roster's `resolved(stores)` raises `OperatorInputError` (a seat dataset no tier holds), `Session.record_resolved_run`
-  banks a `moved_panel` indistinguishable on file from a panel the operator moved. Root: an unresolvable standing
-  roster is a filed fault the launch reports, apart from a move. Chain r14b. **Re-test:** a relaunch whose standing
-  roster's dataset was removed files that fact, and its readout names the missing dataset.
+  one is. Chain r14c. **Re-test:** that campaign's L1 panel names why its parent has no θ.
 
 ## R15 · A stop is declared at one door and owns its cut
 
@@ -616,7 +615,8 @@ r29, r29b) · next: r29c · probe: none yet; 5 rows stand · keys: B (`WORLD` bu
 - **Where `potter/l4-forked-in-walk` pauses is timing** (r10c, 12-16): `scripts/offline_run.py::pausing_inside_l4_round`
   polls with `asyncio.sleep(0)` while inner runs progress, so two runs of one tree filed 128 and 130 requests and an
   inner run reached a round 2; the leg's trace can move on any landing (seen again by r02c, 12-17: MOVED once and
-  UNMOVED twice on one tree, as inner runs write through `asyncio.to_thread` while the watcher polls). Root: the
+  UNMOVED twice on one tree, as inner runs write through `asyncio.to_thread` while the watcher polls; and by r14b,
+  12-17: one build filed a round-1 critique/generate pair of the inner fork fewer, the rebuild matched). Root: the
   pause lands at a point the world orders (an inner run's scored cell as an event the world hands the watcher), never
   at a poll. Chain r29c (judge lane: `offline_run.py::pausing_inside_l4_round`). **Re-test:** five runs of the leg on
   one tree file one request count.

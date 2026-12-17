@@ -3637,4 +3637,9 @@ STEPS: tuple[Step, ...] = (
         "r10e: a param states its value schema; a lever's breach is its member's refusal",
         _breached_levers_are_member_refusals,
     ),
+    Step(
+        "9943b7c03b521b20",
+        "fe2f576b680ec132",
+        "r14b: a launch files its standing roster's refusal; one filed before is read at its own INIT alone",
+    ),
 )
