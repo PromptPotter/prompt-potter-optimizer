@@ -5,6 +5,7 @@ from promptpotter.domain.cycle_paths import SUBJECT_ARITY, SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.said import Said
+from promptpotter.domain.spend_rollup import BilledSpend
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
@@ -129,9 +130,9 @@ class SubjectReading(StrictModel):
     # none of its scored cells; null off a scale, or with no scored cell.
     ability: AbilityReading | UnreadAbility | None
     round: int
-    spend_to_round: float | None = Field(description="Its cycle's bill through `round`; null past the last billed.")
-    spend_to_round_text: str | None = Field(
-        description="`spend_to_round` in dollars, `≥` where a round's bill is a floor; null beside it."
+    spend_to_round: BilledSpend | None = Field(
+        description="Its cycle's bill through `round`: each round's bill, a round that filed none counted only where "
+        "every candidate of it sent nothing; null where any round to it is unknown."
     )
     cell_means: list[CellMean] = Field(
         description="Each side channel's mean over the point's cells, display order; uncarried = absent, never 0."

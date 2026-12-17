@@ -529,8 +529,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 type=int,
                 default=None,
                 metavar="ROUND",
-                help="Mint a sibling cycle at ROUND (OPERATOR_REWIND trigger), retarget "
-                "the active pointer, and start optimization on the fork. Parent cycle is "
+                help="Mint a sibling cycle at ROUND (OPERATOR_REWIND trigger), so the latest "
+                "launch is the fork, and start optimization on it. Parent cycle is "
                 "preserved intact. Contrast with `--from N` which rewinds in place.",
             ),
             Arg(
@@ -864,9 +864,13 @@ def main() -> None:
     try:
         # The process's one open of its root; its refusal is this one catch's to say, as a verb's is.
         root = landing.entry_root()
+        # Each verb is handed the account it opens on that root; bare `promptpotter` asks it for its latest launch.
+        account = importlib.import_module("promptpotter.application.account")
+        stores = importlib.import_module("promptpotter.infrastructure.store.stores")
+        args.stores = stores.build_stores(account.registered_or_default_identity(root, args.tenant), root=root)
         if args.command is None:
             listing = importlib.import_module("promptpotter.application.cycle_addressing")
-            if not listing.holds_active_pointer(root, tenant=args.tenant):
+            if listing.latest_launch(args.stores) is None:
                 listed = (
                     f"  promptpotter {verb.name:<9} {verb.help.split('. ', 1)[0].rstrip('.')}."
                     for verb in VERBS
@@ -885,8 +889,7 @@ def main() -> None:
             args = parser.parse_args([*sys.argv[1:], "resume"])
         if args.command in _SAYS_RELEASE:
             _say_release()
-        # A writer lands the root, a reader refuses one not landed, a deploy's verb takes it as it stands;
-        # each is handed the account it opens on that root (`args.stores`).
+        # A writer lands the root, a reader refuses one not landed, a deploy's verb takes it as it stands.
         match _ENTRY[args.command]:
             case Entry.LANDS:
                 landing.land_at_entry(root, every_treatment=False)
@@ -894,9 +897,6 @@ def main() -> None:
                 landing.read_entry(root)
             case Entry.AS_IS:
                 pass
-        account = importlib.import_module("promptpotter.application.account")
-        stores = importlib.import_module("promptpotter.infrastructure.store.stores")
-        args.stores = stores.build_stores(account.registered_or_default_identity(root, args.tenant), root=root)
         # A launch verb's handler runs its preamble and THEN answers the coroutine: a preamble's
         # refusal is this one catch's to say, as the run's is.
         result = runner.run(verb_handler(args.command)(args))

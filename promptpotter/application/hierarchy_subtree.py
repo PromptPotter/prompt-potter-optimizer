@@ -22,6 +22,7 @@ from promptpotter.application.hierarchy_listing import (
     candidate_lines,
     caveat_row,
     cycle_shape,
+    seat_asker,
     superseded_tag,
 )
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
@@ -144,7 +145,7 @@ def measured_before[T](rounds: Iterable[int], walked: Iterable[Walked[T]]) -> di
 
 
 def inner_host[C](spawned: SpawnedBy | None, ran: Mapping[tuple[int, ArmKey], C] | None) -> C | None:
-    """The candidate an inner run hangs on: the arm its spawn record names, looked up on the *ran* of the cycle whose
+    """The candidate an inner run hangs on: the arm its latest seat's asker names, looked up on the *ran* of the cycle whose
     inner tree holds it (None where that cycle is not listed), never searched for."""
     arm = None if spawned is None else spawned.arm
     return None if ran is None or arm is None else ran.get((arm.round, arm.arm))
@@ -381,7 +382,7 @@ def _main_line(c: _Candidate) -> list[MainLineStep]:
 def unplaced_reason(spawned: SpawnedBy | None) -> str:
     """Why no candidate holds a run, in the words of the pass its record names."""
     asked = (
-        "it carries no spawn record"
+        "no launch of it names a seat"
         if spawned is None
         else "it was spawned by an origin pass, which measures no candidate"
         if spawned.role is None
@@ -451,7 +452,7 @@ def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | No
 
 
 class _Hang(NamedTuple):
-    """Where an inner campaign hangs: on the candidate its spawn record names, else under the cycle whose inner tree
+    """Where an inner campaign hangs: on the candidate its latest seat's asker names, else under the cycle whose inner tree
     holds it, saying why."""
 
     held: CycleReads
@@ -463,10 +464,11 @@ class _Hang(NamedTuple):
     def of(cls, tree: Stores, listed: Campaign, cycle: _ListedCycle, moment: Moment | None) -> _Hang | None:
         """Where *listed*, in *cycle*'s inner tree, hangs: looked up, never searched for; None where its root is unread."""
         held = campaign_cycle_reads(tree, listed, moment=moment)
-        index = next((i for hop, i, _ in held.cycles if hop == listed.root_hop), None)
-        if index is None:
+        if all(hop != listed.root_hop for hop, _, _ in held.cycles):
             return None
-        return cls(held, index.spawned_by, inner_host(index.spawned_by, cycle.ran), cycle)
+        # Its latest seat's asker, as the listing's moment reads it.
+        spawned = seat_asker(tree, listed.root_hop, moment)
+        return cls(held, spawned, inner_host(spawned, cycle.ran), cycle)
 
     @property
     def parent(self) -> str:
@@ -573,7 +575,7 @@ class _Build:
         """No campaign entry is built: each field is the index's or its lines', and the rest its own address serves."""
         cycles, found = self._placed(stores, inside, hang.held, hang)
         _descents(cycles, list(found.values()))
-        shapes = {c.address: cycle_shape(stores, inside, campaign, c.hop, c.index) for c in cycles}
+        shapes = {c.address: cycle_shape(stores, inside, campaign, c.hop, c.index, self.moment) for c in cycles}
         self.mints |= {address: shape.mint for address, shape in shapes.items()}
         self._inners(stores, inside, cycles, depth=depth)
         return InnerCampaignOutline(

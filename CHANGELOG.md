@@ -11,9 +11,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **You hear when a security fix is out**: once a day the app asks pypi.org whether your version was yanked for security or has an advisory, and shows the host a banner and a line on `new` and `resume`. `RELEASE_CHECK=false` turns it off.
 - **`context_limit` for agent tasks.** A Harbor agent node can declare the most context an episode may use; the agent summarizes against it and the run reserves money for that much, not for the model's whole window, so a small budget can run agent tasks.
 - **A backend may state the schema of an object-valued setting**, and the optimizer is offered it.
+- **A forked or rebased run links to where its line runs now**, one press away.
 
 ### Changed
 
+- **The live sample table reads the run's one record of its walk**: a re-measured cell whose archived answer was outdated now counts in the round's election, as it already did in the race, and a cell scored after its round closed shows in the round's table without rewriting the reading the round closed on.
+- **An L4 inner run seated by several outer asks shows each launch's lines under the arm that asked it** (before, every line showed under the last one).
+- **A verb naming no campaign acts on the launch you started last**, as the job log records it, even where an older run forks after it; once that cycle is deleted, or its campaign archived or deleted, it asks you to name one.
+- **A relaunch records the roster it ran**; the roster every round measured is still the first. **Resuming a fork checks its wiring against its own last launch**, not its root's.
+- **Evidence's spend column says unknown for a round whose bill was never read**, instead of $0.00, and names the rate-priced part beside the bill; `evidence <name>` with a campaign's name says no dataset has that name and how to ask for the campaign.
+- **A verify that stops partway says why**, and one whose cells all fail to score still records the cells it measured.
 - **An account's spend, a campaign's spend in the tree, the Activity pane and the admin's install spend read `≥` wherever a bill came back with no price**, even one that reported no tokens, and the note under it counts those bills. What the host's allowance lends is unchanged. A refund made before this release never recorded how many such bills it gave back, so an account refunded before reads `≥` from now on.
 - **Exports and the API name a bench lift with no per-dollar figure, because a search part had no price, `search_parts_unpriced`** (was `unpriced_tokens`).
 - **An update no longer needs the code that wrote your data**: every step of an update reads only your files, so a later release cannot break an earlier step.
@@ -114,6 +121,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **On Windows, two runs measuring the same example at once no longer hang each other**: a run waiting for the other's answer stalled its own archive writes, and the other waited on one of them to file that answer.
 - **A box's health sees a failed warm start**: the probe reads the box log, so the admin bot reports the fault instead of "no warm fault on file".
 - **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.
 - **An unknown cost counts against a comparison's budget at the most it could have been, never as zero.** A comparison run reusing an answer whose cost was never learned counted it as free.

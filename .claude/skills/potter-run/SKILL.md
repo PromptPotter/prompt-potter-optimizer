@@ -24,7 +24,7 @@ shipped `promptpotter/assets/datasets/`), a raw file path ([onboarding.md](refer
 
 ## Entry — re-read from disk every time
 
-1. `.promptpotter/projects/{tenant}/.workspace/active_session.json` → the LATEST launch only; parallel
+1. `python -m promptpotter dashboard` (no `--campaign`: the latest launch) → the LATEST launch only; parallel
    runs: `python -m promptpotter cycles --attached` (`--inside <campaign>::<cycle>` for an L4 inner run's).
 2. `python -m promptpotter dashboard --campaign <id> [--cycle <id>]` (the served dashboard, `--json` for
    the body) + newest `rounds/round_NNNN.json`. Trust its `run_phase`, `pause` and `admission` (the verb

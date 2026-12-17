@@ -68,7 +68,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
     measured("cells", (r) => (r.withdrawn ? null : (r.reading?.n_cells ?? null))),
     // Its own cycle's facts: what that branch billed up to the round it reads at, how many rounds
     // it scored, and how many of its cells replayed an archived answer.
-    { id: "spent", label: "Spent to its round", width: "10ch", align: "end", cell: (r) => r.reading?.spend_to_round_text ?? PLACEHOLDER },
+    { id: "spent", label: "Spent to its round", width: "minmax(10ch, auto)", align: "end", cell: (r) => r.reading?.spend_to_round?.reading ?? PLACEHOLDER },
     { id: "rounds", label: "Rounds", width: "7ch", align: "end", cell: (r) => r.reading?.cycle.rounds_scored ?? PLACEHOLDER },
     { id: "replayed", label: "Replayed cells", width: "9ch", align: "end", cell: (r) => r.reading?.cached_samples ?? PLACEHOLDER },
     {

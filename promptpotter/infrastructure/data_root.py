@@ -32,7 +32,7 @@ from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.campaign import Group
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
-from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleHop
+from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
 from promptpotter.domain.prompt_block import BlockPack
@@ -308,7 +308,6 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
         ("draft", f"{_DRAFT}/{DRAFT_FILE}", _RUN, _DRAFT_SHAPE),
         # Retired by the hold `reset` takes on it, with the draft it claims.
         ("draft claim", f"{DRAFTS_DIR}/.*.claim", _RUN, HELD),
-        ("active session", f"{_STATE}/active_session.json", _RUN, TypeAdapter(CycleHop)),
         ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, LEDGER),
         # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.
         ("command log", f"{_STATE}/{COMMAND_LOG_FILE}", _RUN, COMMAND_LOG_ADAPTER),

@@ -1,6 +1,5 @@
 from collections.abc import Hashable, Mapping, Sequence
 from functools import partial
-from itertools import accumulate
 from pathlib import Path
 from typing import NamedTuple
 
@@ -58,9 +57,16 @@ from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_f
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.candidate_diff import loci_text
+from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, parse_pool, validate_path_component
-from promptpotter.domain.cycle_state import LEDGER_SPEND, STANDING_ROUNDS, StandingArm, StandingRounds
-from promptpotter.domain.money_text import bill_text
+from promptpotter.domain.cycle_state import (
+    DASHBOARD,
+    LEDGER_SPEND,
+    STANDING_ROUNDS,
+    VERIFY_LEDGER,
+    StandingArm,
+    StandingRounds,
+)
 from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
@@ -74,8 +80,7 @@ from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, ScoringFormulaError
-from promptpotter.domain.spend import usd_sum
-from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import campaign_cycles_dir
 from promptpotter.infrastructure.store.read_model import derived, line_walks
@@ -200,15 +205,25 @@ class _Accum:
 
 
 def campaigns_on_dataset(stores: Stores, dataset_name: str) -> list[str]:
-    """The campaigns measuring the bank *dataset_name* labels now, matched on the bank each drew."""
+    """The campaigns measuring the bank *dataset_name* labels now, matched on the bank each drew; refused, naming
+    which absence holds, where it answers none: no bank by that name, or a bank no campaign measures."""
     digest = stores.tenant_datasets.hash_of(dataset_name)
     if digest is None:
-        return []
-    return [
+        refusal = NotFoundError(f"No dataset is named {dataset_name!r} here.")
+        if dataset_name in stores.campaigns.list_campaign_ids():
+            refusal = NotFoundError(
+                f"No dataset is named {dataset_name!r}; it names a campaign.",
+                next_acts=(NextAct(field="subject", value=f"campaign:{dataset_name}"),),
+            )
+        raise refusal
+    measured = [
         c.campaign_id
         for c in stores.campaigns.list_campaigns(lifecycle="all")
         if drawn_partition(stores.campaigns, c.root_hop).dataset_hash == digest
     ]
+    if not measured:
+        raise NotFoundError(f"No campaign measures the bank {dataset_name!r} labels.")
+    return measured
 
 
 def select_evidence(
@@ -320,8 +335,8 @@ class _SubjectRead(NamedTuple):
     cycle: SubjectCycle
     # The fit the last close read its series on, so every subject of the cycle levels on one scale.
     scale: JudgingRuler | None
-    # The bill through the point's round and whether it is a floor.
-    spend_to_round: tuple[float, bool] | None
+    # The bill through the point's round; unknown where any round to it is (`_spend_to_round`).
+    spend_to_round: BilledSpend | None
 
 
 def subject_evidence(
@@ -672,17 +687,31 @@ def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
     return means
 
 
-def _spend_to_round(by_round: Mapping[int, SpendRollup], rnd: int) -> tuple[float, bool] | None:
-    """The bill through round *rnd* and whether it is a floor (a round's is); null past the last round billed."""
-    if rnd > max(by_round, default=-1):
-        return None
-    *_, total = accumulate((by_round[r].total_used_usd if r in by_round else 0.0 for r in range(rnd + 1)), usd_sum)
-    return total, any(by_round[r].bill_floor for r in range(rnd + 1) if r in by_round)
+def _spend_to_round(stores: Stores, hop: CycleHop, by_round: Mapping[int, SpendRollup], rnd: int) -> BilledSpend | None:
+    """The bill through round *rnd*: each round's rollup, a round none covers adding nothing only where every
+    candidate of it is served the empty bill under the dashboard's own rule (`ArmReading.served`); else unknown."""
+    total = SpendRollup()
+    unread = [r for r in range(rnd + 1) if r not in by_round]
+    if unread:
+        dashboard = stores.campaigns.read(hop, DASHBOARD)
+        graded = stores.campaigns.read(hop, VERIFY_LEDGER).graded
+        closed = {} if dashboard is None else {row.round: row for row in dashboard.rounds}
+        for r in unread:
+            if r not in closed:
+                return None
+            for row in closed[r].candidates:
+                verify = None if (got := graded.get(row.reading.arm.key)) is None else got[1]
+                if row.reading.served(verify, None).spend is None:
+                    return None
+    for r in range(rnd + 1):
+        if (rollup := by_round.get(r)) is not None:
+            total.absorb(rollup)
+    return BilledSpend.of(total.by_kind)
 
 
 def _cycle_basis(
     stores: Stores, at: CampaignCycle, rnd: int
-) -> tuple[SubjectCycle, JudgingRuler | None, tuple[float, bool] | None]:
+) -> tuple[SubjectCycle, JudgingRuler | None, BilledSpend | None]:
     campaign, hop = at.campaign, at.hop
     scanned = stores.campaigns.read(hop, STANDING_ROUNDS)
     standing, series = scanned.rounds, scanned.level_series
@@ -697,7 +726,7 @@ def _cycle_basis(
         instrument_id=drawn.instrument_id,
         rounds_scored=closed_after_origin(list(standing)),
     )
-    return cycle, scale, _spend_to_round(spent.by_round, rnd)
+    return cycle, scale, _spend_to_round(stores, hop, spent.by_round, rnd)
 
 
 def _reading_row(
@@ -748,8 +777,7 @@ def _reading_row(
         cached_samples=None if head.point.concluded is None or (fold := head.point.arm.fold) is None else fold.cached,
         ability=None if read.scale is None else read.scale.frontier(head.point.sheet),
         round=head.point.round,
-        spend_to_round=None if (spent := read.spend_to_round) is None else spent[0],
-        spend_to_round_text=None if spent is None else bill_text(spent[0], floor=spent[1]),
+        spend_to_round=read.spend_to_round,
         cell_means=_cell_means(channels),
         values=values,
         estimate=merge_cells(values, metric),

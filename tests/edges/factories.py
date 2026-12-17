@@ -152,7 +152,9 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
         account.charges.file(job_hold(job, reserve, None))
     else:
         assert spawner.ledger is not None, "a spawner's run bills its ledger"
-        spawned = spawned_of(account, Spawner(spawner, kind, None, None, spawner.ledger.path), spawner.charges.money())
+        spawned = spawned_of(
+            account, Spawner(spawner, kind, None, None, spawner.ledger.path, "spawned"), spawner.charges.money()
+        )
         account.charges.file(job_hold(job, Budget(), spawned))
     registry.move(job, LaunchMove.ADMIT)
     return job

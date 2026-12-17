@@ -34,7 +34,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 8 rows | L, B unv. | next r13g |
+| B 1 | R13 | a fact is filed once; state is its fold | DONE (r13g, 12-17) | `not phase.cancels` 0 · 0 rows | L | — |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 19 rows | B unv. | R15; next r16f |
@@ -187,59 +187,17 @@ two rows.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
-Lane B, first · **PARTLY** (done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
+Lane B, first · **DONE** (the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
 pair and gene sources at proposal; r13c: an arm whose whole walk replayed serves the empty bill, and `run_walks`
-has one exit, so no call outlives its phase; r13e: a walk ended ahead of its turn files its launch lines, and an
-arm serves the empty bill only where every launch line of it was answered replayed; r13f, 12-16: a launch displaces
-no round, so a cycle forked at run init from a pause inside a round serves that round's arms, judged by h02b's
-`potter/l4-forked-in-walk`) · next: r13g · probe: `git grep -c "not
-phase.cancels" -- promptpotter/application/scoring/turns.py` 0; 8 rows stand, sighted by r02b, r16, r13f, r19c and r16e2 (12-16) and r02c (12-17) · keys: none
-moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`,
-`bench/node_context.py`, `inner/spawn.py`.
+has one exit, so no call outlives its phase; r13e: a walk ended ahead of its turn files its launch lines; r13f,
+12-16: a launch displaces no round; r13g, 12-17: the live table reads the run's one record of its walk, a seat's
+launch line names its asker, the latest launch is the box log's fold (no session pointer), a relaunch files its own
+roster, a fork's wiring is checked against its own launch, a round never read serves an unknown bill, a campaign's
+name is not a dataset's, a verify files the cells it measured) · probe: `git grep -c "not phase.cancels" --
+promptpotter/application/scoring/turns.py` 0; 0 rows stand · keys: L moved by r13g (two steps) · files:
+`domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`, `bench/node_context.py`,
+`inner/spawn.py`. The heading stands while another root cites it.
 
-- **A seat files its spawn line again** (r02b, 12-16): `inner/spawn.py::_open_seat` appends a `SpawnedRecord` on
-  every seat, so one inner campaign's ledger holds several spawn lines; `cycle_state.py` keeps the last and r02b's
-  step reads them by time. Root: the spawn is filed once, when the inner campaign is minted. **Re-test:** an inner
-  campaign seated twice holds one `spawned` line.
-- **A round no rollup covers is served as nothing spent** (r16, 12-16): `evidence/read.py::_spend_to_round` serves
-  such a round 0.0, and sums `total_used_usd`, leaving out the rate-priced parts the cap counts. Root: a round's
-  spend is its rollup or unknown, never a zero. **Re-test:** a round with no rollup serves its spend as unknown.
-- **An active session pointer outlives a moved campaign** (r02b, 12-16): a workspace's
-  `.workspace/active_session.json` names its campaign by its place in the account's tree, so once r02b's step moves
-  a borrowed inner campaign, the tree it left reads no active session (`latest_launch`'s rule). Root: the active
-  session is the fold of the workspace's launch lines, never a file naming a place. **Re-test:** `git grep -c
-  "active_session.json" -- promptpotter` prints nothing.
-- **The dashboard holds a second copy of the walk** (r13f, 12-16): `domain/dashboard_fold.py::DashboardFold` holds
-  each live arm's scored cells in `_samples` (`WalkedSample`, one row a scored line, read by `build_candidate_rows`
-  through `sample_row`) beside the narration's rows of the same lines (`domain/narration.py::Narration.take`), both
-  displaced by `cycle_state.py::CycleState._enter`. Root: the narration holds the one walk and the dashboard reads
-  its tape. Open, each decided in r13g's brief, never in-run: kept rows past a round's close (for the run's life, or
-  dropped at the next entry); `Narration.outer` then a second holding; a line landing on a closed arm with no entry
-  between; the tape's order (walk fill, not line order); a stale answer shown while its cell is measured again; a
-  served row's bank slot, which a `GradedCell` does not carry. Chain r13g (`dashboard_fold.py`, `narration.py`,
-  `dashboard_rows.py::served_rounds`), which also takes this root's three rows above. **Re-test:** `git grep -c
-  "self._samples" -- promptpotter/domain/dashboard_fold.py` prints nothing, every leg unmoved but r13g's named moves.
-- **The standing roster is first only because every record re-files it** (r19c, 12-16):
-  `cycle_state.py::STANDING_ROSTER` keeps the first `resolved_run` roster, which holds only because
-  `campaign_store.py::write_resolved_run` carries the standing roster into every later record. Root: the standing
-  roster is the first-of fold over the launch lines, filed once. Chain r13g. **Re-test:** a relaunch's record holds
-  its own roster alone, and every L4 relaunch still reads the mint's as standing.
-- **A resume's drift reads the root hop's wiring, not its fork's** (r19c, 12-16): `initialization/mint.py::resolve_resume`
-  (`:294`) takes the root hop's last `RunWiringRecord` for its drift detail, not the resumed fork's own chain. Root: a
-  resume reads the wiring of the run it resumes. Chain r13g. **Re-test:** a fork resumed after its root relaunched
-  names the drift against its own last launch.
-- **`evidence` refuses a campaign whose every cell replayed** (r16e2, 12-16): `evidence <replaying outer>` answers
-  "None of the subjects named has scored rows" (`evidence/read.py:377`), though each replayed cell's score is a row
-  the archive filed under the dataset it measured. Root: a replayed cell is a scored row of the run that read it.
-  Chain r13g. **Re-test:** `evidence` on `potter/l4-replayed`'s replaying campaign serves its cells.
-- **A refused verify names none of the cells it bought** (r02c, 12-17): `held_out.py::verify_on_saturation`
-  files a refused `VerifyPass` with `cells=[]` wherever the verify's walk stopped after buying cells
-  (`scoring_scope.py::diagnostic_pass`'s `DiagnosticError` on every non-pause stop; since r02c a skip pressed during
-  the saturation verify too), and `domain/cycle_state.py::_verify_then` reads it as "A refused pass sent nothing".
-  The cells stay banked and billed while the record says the pass measured nothing. Root: the refused-pass record
-  names what its pass bought, whatever stopped it; banking the cells on one stop's path alone would be a patch.
-  Chain r13g. **Re-test:** `git grep -n "cells=\[\]" -- promptpotter/application/bench/held_out.py` prints nothing,
-  and a verify stopped after its first cell files a pass whose `cells` names that cell.
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
@@ -752,9 +710,9 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   steer-bound reader (`NodeConfigEditor.tsx`), while `permitted_models_from_narrowing` permits none there, so the
   preview babysits or refuses the pick; and an account whose tier admits no model is served `options == []` beside
   four `permitted` (the draft-door probe). Root: one served reading of what a steer may pick; the search's draw stays
-  `model_options`. **Open, the operator's when r24i is briefed:** on a node with no model list, a steer may pick
-  nothing until a list is stated (lead's recommendation), or the whole catalogue. Chain r24i. **Re-test:** the row
-  serves exactly what the verdict permits.
+  `model_options`. **Decided (the operator, 12-17):** on a node with no model list, a steer may pick nothing until a
+  list is stated. Chain r24i. **Re-test:** the row serves exactly what the verdict permits, and on a node with no
+  model list it serves nothing.
 - **A draft cannot widen past a narrowing laid below it** (r24h, 12-17): restoring a draft's `reasoning_effort` to the
   declaration clears the draft's block, yet the node stays `[low]` because the upload's defaults narrow it below
   the draft (same at BASE). Root: what a layer's narrowing may widen is the fold's rule per layer author

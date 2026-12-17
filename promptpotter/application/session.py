@@ -177,21 +177,21 @@ class Session(Launch):
         panel = client.workload.experiment
         doc = None if panel is None else filed_dump(panel)
         standing = self.store.campaigns.read(self.hop, STANDING_ROSTER)
-        moved = None if standing is None or doc in (None, standing.experiment) else doc
+        moved = standing is not None and doc not in (None, standing.experiment)
         refused = None
-        if moved is not None and standing is not None and client.connector.self_optimization:
+        if moved and standing is not None and client.connector.self_optimization:
             held: Any = client.connector.pinned(standing.experiment)
             try:
                 was = held.measured_values(self.store)
             except OperatorInputError as err:
                 refused = Refusal.of(err)
             else:
-                moved = None if was == panel.measured_values(self.store) else moved
+                moved = was != panel.measured_values(self.store)
         self.store.campaigns.write_resolved_run(
             self.hop,
             self.pipeline_read,
             experiment=doc,
-            moved_panel=moved,
+            panel_moved=moved,
             standing_refusal=refused,
             model_floors=self.bound_resolution.model_floors,
         )
