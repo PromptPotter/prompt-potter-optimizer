@@ -9609,23 +9609,9 @@
             "type": "string"
           },
           "children": {
-            "description": "Its rounds, then any unplaced inner campaign.",
+            "description": "Any inner campaign it holds unplaced; its rounds come at its own address.",
             "items": {
-              "discriminator": {
-                "mapping": {
-                  "inner_campaign": "#/components/schemas/InnerCampaignOutline",
-                  "round": "#/components/schemas/HierarchyRound"
-                },
-                "propertyName": "entry_kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/HierarchyRound"
-                },
-                {
-                  "$ref": "#/components/schemas/InnerCampaignOutline"
-                }
-              ]
+              "$ref": "#/components/schemas/InnerCampaignOutline"
             },
             "title": "Children",
             "type": "array"

@@ -567,10 +567,10 @@ class _Build:
             status=campaign_status(stores, campaign, moment=hang.held.moment),
             span=campaign_span(campaign, hang.held),
             caveat=hang.caveat,
-            children=[self._outline_cycle(c, cycles, shapes[c.address]) for c in cycles],
+            children=[self._outline_cycle(c, shapes[c.address]) for c in cycles],
         )
 
-    def _outline_cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle], shape: CycleShape) -> InnerCycleOutline:
+    def _outline_cycle(self, cycle: _ListedCycle, shape: CycleShape) -> InnerCycleOutline:
         return InnerCycleOutline(
             address=cycle.address,
             parent=Subject(cycle.hop.campaign_id, inside=cycle.subject.inside).address,
@@ -581,7 +581,7 @@ class _Build:
                 rounds_closed=cycle.index.rounds_closed,
                 deep=self._deep(cycle),
             ),
-            children=[*self._rounds(cycle, siblings), *cycle.unplaced],
+            children=list(cycle.unplaced),
         )
 
     def _deep(self, cycle: _ListedCycle) -> CycleDeep:

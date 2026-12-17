@@ -634,15 +634,8 @@ def cycle_result(
         inner=False,
         refused=None,
         held_by=None,
-        run=LiveCycleRun(
-            selecting=False,
-            passing=False,
-            pass_open=False,
-            ending=stop_reason,
-            selection=None,
-            rounds_closed=0,
-            reelection=None,
-        ),
+        # selecting, passing, pass_open, ending, selection, rounds_closed, reelection, search_usd
+        run=LiveCycleRun(False, False, False, stop_reason, None, 0, None, None),
         files=True,
     )
     return CycleResult(

@@ -12,6 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **An outer run's tree shows each inner run as one row**: its rounds and candidates open when you expand it, so a self-optimization run's tree loads several times faster.
+- **After an upgrade, a read waits for your data to move**: a read command (or a host assistant's read) on data not yet moved to the new version refuses and names `python -m promptpotter land-data`; starting the server or any command that writes moves the data as before.
+- **The first listing after the server starts no longer waits on re-reading every run**: the server prepares it at start, and `/health` says how far it got.
 - **An optimizer plugin's selector no longer declares `elects_partial`**: whether a pass keeps a cut is its pass kind's, so a plugin that set it removes the line.
 - **`optimization.panel_gate: off` elects on a budget-cut round for levi and gepa too**: the round is elected on the blocks paid for, as it already was for capo and potter.
 - **A relocated dataset folder supplies its own defaults**: where the install's datasets live somewhere other than the package, campaigns now read that folder's `defaults.yaml`, not the package's.
@@ -60,6 +63,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A box's health sees a failed warm start**: the probe reads the box log, so the admin bot reports the fault instead of "no warm fault on file".
 - **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.
 - **A refused pool's cell count is the cells it read, never 0**; a count nobody measured shows `?`.
 - **A queued launch whose account was deleted is refused 401**, not served as an internal error.

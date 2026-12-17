@@ -816,4 +816,27 @@ def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     tell_landed(root, landing.tally)
 
 
+def read_entry(root: Root) -> None:
+    """A reader's first step, beside `land_at_entry` (same *root*): a root this code has not landed is
+    refused, never landed by a read. It lands nothing, sweeps nothing and writes nothing."""
+    if _landed(root):
+        return
+    stamp = last_landing(root.projects_root)
+    if stamp is None:
+        held = "has never been landed"
+    else:
+        held = f"was landed at record key {stamp.key} (v{stamp.version}), and this code (v{APP_VERSION}) reads {landing_key()}"
+    newer = _newer(root.projects_root)
+    remedy = (
+        f"v{newer} landed it: `land-data` refuses it too, so run the release that landed it"
+        if newer is not None
+        else "run `promptpotter land-data` (its `--dry-run` first) or start the server, which lands it"
+    )
+    raise UnavailableError(
+        f"refusing to read the data root {root.home}: it {held}; {remedy}.",
+        code="data_root_unlanded",
+        next_acts=(NextAct(field="dry_run", value="every path it refuses, listed"),),
+    )
+
+
 complete_registries()

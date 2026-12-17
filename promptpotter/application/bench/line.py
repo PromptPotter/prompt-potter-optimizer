@@ -68,7 +68,6 @@ from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -162,7 +161,6 @@ class BenchLine:
     # Its bench rows and instrument: the pair refuses two passes whose instruments differ.
     drawn: PartitionRecord
     run: LiveCycleRun
-    spend: SpendRollup | None
     # Whether the read's reader may file `held-out` (`command_kinds.py::filable`).
     files: bool
 
@@ -400,7 +398,7 @@ def read_bench(stores: Stores, passes: BenchPasses | None, scorer: Scorer, *, li
     score = bench_score(
         None if graded is None else graded.outcomes,
         scorer_id=scorer.id,
-        usd=None if line.spend is None else line.spend.search_incurred_usd,
+        usd=line.run.search_usd,
         cell_set=None if passes is None else bench_split(passes.origin.sample_keys, line.drawn.dataset_hash),
         instrument_id=line.drawn.instrument_id,
         **facts,
@@ -797,6 +795,7 @@ def live_cycle_run(stores: Stores, hop: CycleHop, *, launch: LaunchWord | None =
         selection=None if standing is None else standing.selection,
         reelection=None if standing is None else standing.reelection,
         rounds_closed=0 if standing is None else standing.rounds_closed,
+        search_usd=None if standing is None else standing.search_usd,
     )
 
 
@@ -825,7 +824,6 @@ def bench_line(stores: Stores, at: CampaignCycle, config: CampaignConfig, *, run
         trigger=config.bench_trigger,
         drawn=drawn_partition(stores.campaigns, hop),
         run=run,
-        spend=stores.campaigns.spend(campaign.root_hop, LINE_SPEND).spend,
         files=CommandKind.HELD_OUT in filable(stores.identity),
     )
 

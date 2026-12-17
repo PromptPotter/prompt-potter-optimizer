@@ -10,6 +10,7 @@ import importlib
 import json
 import sys
 from collections.abc import Callable, Coroutine, Iterable, Mapping
+from enum import StrEnum
 from pathlib import Path
 from types import UnionType
 from typing import Annotated, Any, Literal, NamedTuple, TypeAliasType, Union, cast, get_args, get_origin
@@ -156,6 +157,17 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
 }
 
 
+class Entry(StrEnum):
+    """What a verb does with the data root before its handler runs."""
+
+    # Lands the root under this code's record schema: every verb that writes.
+    LANDS = "lands"
+    # Refuses a root this code has not landed (`land-data` names the remedy), never landing it: a read verb.
+    READS = "reads"
+    # Touches the root as it stands: a verb a deploy runs beside the landing, under code the root may not be landed for.
+    AS_IS = "as_is"
+
+
 @dataclasses.dataclass(frozen=True)
 class Verb:
     name: str
@@ -169,9 +181,7 @@ class Verb:
     unspelled: Mapping[str, str] = dataclasses.field(default_factory=dict)
     # A written verb dispatching no kind: why no other door carries it.
     terminal_only: str = ""
-    # False for a verb a deploy runs beside the landing, under code the root may not be landed for:
-    # `land-data` is the landing, and its dry run writes nothing; the others read the root as it stands.
-    lands_at_entry: bool = True
+    entry: Entry = Entry.LANDS
     # Listed by a bare `promptpotter` before any campaign is active, by its help's first sentence.
     welcome: bool = False
 
@@ -567,7 +577,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "reset",
         "cli.commands.writes:cmd_reset",
         terminal_only="it drops run data under the operator's own hand, which no tenant door may",
-        lands_at_entry=False,
+        entry=Entry.AS_IS,
         help="Drop the selected tenant's run data and every file no row of `infrastructure/data_root.py` names; keep "
         "survivors (who an account is, its keys, the install's config) and the caches; what it was granted and charged "
         "is run data (decisions § 0011), so the next `new` hits cache. It loads nothing first: run data that no "
@@ -656,7 +666,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "deploy-wait",
         "cli.commands.reads:cmd_deploy_wait",
         terminal_only="a deploy's question on this box, before its checkout moves",
-        lands_at_entry=False,
+        entry=Entry.AS_IS,
         help="Whether a deploy may go on: reads the target's `landing_key.json` on stdin. Prints `clear` and the "
         "deploy lock's path where the target lands under this code's key or no run holds spend, else one `held …` "
         "line per run a landing would rewrite under. Writes nothing but a missing jobs dir. Zero spend.",
@@ -665,7 +675,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "land-data",
         "cli.commands.writes:cmd_land_data",
         terminal_only="a landing's one write to the data root, under the code it lands",
-        lands_at_entry=False,
+        entry=Entry.AS_IS,
         help="A landing's one write to the data root, under THIS code: load every file under the data root as its row "
         "of `infrastructure/data_root.py` shapes it, and drop each cache file that no longer loads only if nothing "
         "refuses. A file no row names, or a survivor or run file that does not load, refuses: exit 3, nothing written "
@@ -689,6 +699,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "trail",
         "cli.commands.reads:cmd_trail",
         terminal_only="the operator's audit read across accounts, outside every tenant's door",
+        entry=Entry.READS,
         help="What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt "
         "the server refused and every command, the terminal's own included. Bare, this tenant's; "
         "with an EMAIL, every account on the box that carries it. Read-only, zero spend.",
@@ -698,7 +709,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "offer-extras",
         "cli.commands.writes:cmd_offer_extras",
         terminal_only="what the deploy script installs, read before any server runs",
-        lands_at_entry=False,
+        entry=Entry.AS_IS,
         help="The pyproject extras the datasets this deployment offers (DATASET_OFFER) need to "
         "fetch their samples, one per line — what `deploy-linux/update.sh` installs. Writes nothing but a missing data root.",
     ),
@@ -739,7 +750,7 @@ def read_verb(read: ReadKind) -> Verb:
     said = READ_VERBS[read]
     fields = () if said.fields is None else _addressed(said.fields)
     args = (*fields, *said.args)
-    return Verb(said.name, "cli.commands.reads:cmd_read", help=said.help, args=args, read=read)
+    return Verb(said.name, "cli.commands.reads:cmd_read", help=said.help, args=args, read=read, entry=Entry.READS)
 
 
 def command_verb(kind: CommandKind) -> Verb:
@@ -819,7 +830,7 @@ if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
 # A verb's handler and renderer are named under it: `mcp`'s lives with its server.
 VERB_PACKAGE = "promptpotter.presentation"
 COMMANDS: dict[str, str] = {verb.name: verb.handler for verb in VERBS}
-_LANDS_AT_ENTRY = frozenset(verb.name for verb in VERBS if verb.lands_at_entry)
+_ENTRY = {verb.name: verb.entry for verb in VERBS}
 _PARSER = build_parser(VERBS)
 
 
@@ -872,10 +883,15 @@ def main() -> None:
             args = parser.parse_args([*sys.argv[1:], "resume"])
         if args.command in _SAYS_RELEASE:
             _say_release()
-        # Every verb but the few a deploy runs beside the landing lands, and is handed the account it
-        # opens on the root it landed (`args.stores`).
-        if args.command in _LANDS_AT_ENTRY:
-            landing.land_at_entry(root, every_treatment=False)
+        # A writer lands the root, a reader refuses one not landed, a deploy's verb takes it as it stands;
+        # each is handed the account it opens on that root (`args.stores`).
+        match _ENTRY[args.command]:
+            case Entry.LANDS:
+                landing.land_at_entry(root, every_treatment=False)
+            case Entry.READS:
+                landing.read_entry(root)
+            case Entry.AS_IS:
+                pass
         account = importlib.import_module("promptpotter.application.account")
         stores = importlib.import_module("promptpotter.infrastructure.store.stores")
         args.stores = stores.build_stores(account.registered_or_default_identity(root, args.tenant), root=root)

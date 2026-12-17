@@ -238,6 +238,8 @@ class LiveCycleRun(NamedTuple):
     rounds_closed: int
     # ``RunStanding.reelection``: how a layer re-elected `selection`, where one did.
     reelection: Reelection | None
+    # ``RunStanding.search_usd``: USD incurred at the last close; ``None`` until round 0 closes or unpriced (never 0).
+    search_usd: float | None
 
 
 class PassRefusal(StrEnum):
