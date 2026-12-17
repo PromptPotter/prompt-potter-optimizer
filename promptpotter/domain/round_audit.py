@@ -42,6 +42,7 @@ class RepairAttempt(FrozenModel):
 class NodeBlock(FrozenModel):
     """One optimizer node's call in one round: what it was asked, what it answered and what that cost."""
 
+    call_id: str = Field(description="Its `llm_call` line's: the key an arm's `built_from` names it by.")
     input: NodeInput
     output: NodeOutput
     timestamp: str
@@ -57,13 +58,17 @@ class NodeBlock(FrozenModel):
 
 
 class RoundAudit(StrictModel):
-    """One round's audit twin: each optimizer node's call in firing order, and the warnings the round raised."""
+    """One round's audit twin: each optimizer node's calls in firing order, and the warnings the round raised."""
 
     round: int
     started_at: str | None = Field(description="Null where the calls landed before the round's entry.")
     finished_at: str | None = Field(description="Null until the round closes.")
-    nodes: dict[str, NodeBlock]
+    nodes: dict[str, list[NodeBlock]] = Field(description="Each node's calls in the round, in firing order.")
     warnings: list[RoundWarningRecord] = Field(description="Each self-heal the round continued past, as its record.")
+
+    def newest(self, node: str) -> NodeBlock | None:
+        """*node*'s last call in the round: after a resume that re-asked, the one its arms came from."""
+        return calls[-1] if (calls := self.nodes.get(node)) else None
 
 
 def build_node_block(record: LLMCallRecord) -> NodeBlock:
@@ -72,6 +77,7 @@ def build_node_block(record: LLMCallRecord) -> NodeBlock:
     rendered = "template_name" in payload
     config = payload.get("config") or {}
     return NodeBlock(
+        call_id=record.call_id,
         input=NodeInput(
             template_name=payload.get("template_name"),
             template_fields=payload.get("template_fields") or {},

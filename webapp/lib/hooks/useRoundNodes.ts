@@ -7,12 +7,13 @@ import { useViewed } from "@/lib/state/workspace";
 import type { NodeBlock, RoundAudit } from "@/lib/api/types";
 import type { ReadResult } from "@/lib/read-cache";
 
-const EMPTY: Record<string, NodeBlock> = {};
+const EMPTY: Record<string, NodeBlock[]> = {};
 
 interface RoundNodes {
   round: number | null;
   showsCurrent: boolean;
-  nodes: Record<string, NodeBlock>;
+  // Each node's calls in the round, in firing order.
+  nodes: Record<string, NodeBlock[]>;
   // An empty map and an unfinished fetch otherwise both read "this node never fired"; idle while
   // the round shown is the dashboard's own.
   audit: ReadResult<RoundAudit | null>;

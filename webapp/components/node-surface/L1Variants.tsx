@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { SegmentedControl } from "@/components/ui";
-import { promptFieldLabel } from "@/lib/derivations";
+import { armsBuiltBy, promptFieldLabel } from "@/lib/derivations";
 import type { L1Edit, L1GenerateOutput, L1Variant, ServedArm } from "@/lib/api/types";
 import { fmtSampleTag, fmtValue } from "@/lib/format";
 
@@ -61,28 +61,24 @@ function Overrides({ title, map }: { title: string; map: Record<string, unknown>
   );
 }
 
-// The arms of the round that file a grounding, each by its served label: the panel is the arm's fact, never
-// joined to a variant by its quote.
-function GroundedArms({ arms }: { arms: ServedArm[] }) {
-  const grounded = arms.filter((a) => a.evidence_grounding);
-  if (grounded.length === 0) return null;
+// The arm(s) one reply item became, by served label; a refused one says why. `null`: not filed for this round.
+function ArmsOf({ built, item }: { built: { arm: ServedArm; item: string }[] | null; item: string }) {
+  if (built === null) return <span className="l1v-count">arm not filed for this round</span>;
+  const became = built.filter((b) => b.item === item).map((b) => b.arm);
+  if (became.length === 0) return <span className="l1v-count">no arm</span>;
   return (
-    <div className="l1v-block">
-      <span className="l1v-block-head">Arms grounded this round</span>
-      <dl className="l1v-fields">
-        {grounded.map((a) => (
-          <div key={a.reading.arm.key} className="l1v-field">
-            <dt>
-              {a.reading.arm.label}
-              <code className="l1v-panel">{a.evidence_grounding?.field}</code>
-            </dt>
-            <dd>
-              <blockquote className="l1v-cite">{a.evidence_grounding?.citation}</blockquote>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <>
+      {became.map((arm) => (
+        <span key={arm.reading.arm.key} className="l1v-count">
+          {arm.reading.arm.label}
+          {arm.validation_failures.map((f, i) => (
+            <code key={i} className="l1v-panel">
+              {f.reason}
+            </code>
+          ))}
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -90,10 +86,12 @@ export function L1Variants({
   said,
   offered,
   arms,
+  callId,
 }: {
   said: L1GenerateOutput;
   offered: string[];
   arms: ServedArm[];
+  callId: string;
 }) {
   const { variants } = said;
   const [pick, setPick] = useState("0");
@@ -102,6 +100,10 @@ export function L1Variants({
   const shown = variants[idx];
   if (!shown) return null;
 
+  const built = armsBuiltBy(arms, callId);
+  const item = `variants.${idx}`;
+  // The panel is the joined arm's fact, never matched to the variant by its quote.
+  const panel = built?.find((b) => b.item === item)?.arm.evidence_grounding?.field;
   const citation = shown.evidence_grounding?.citation;
   const citedRow = shown.evidence_grounding?.row;
   // A path the call did not offer is not "none": nothing is drawn for it.
@@ -124,6 +126,7 @@ export function L1Variants({
         <span className="l1v-count">
           {variants.length} this round
         </span>
+        <ArmsOf built={built} item={item} />
       </div>
 
       {shown.mechanism && <p className="l1v-lede">{shown.mechanism}</p>}
@@ -133,6 +136,7 @@ export function L1Variants({
           <span className="l1v-block-head">
             Grounded in
             {citedRow != null && <code className="l1v-panel">{fmtSampleTag(citedRow)}</code>}
+            {panel && <code className="l1v-panel">{panel}</code>}
           </span>
           <blockquote className="l1v-cite">{citation}</blockquote>
         </div>
@@ -155,7 +159,8 @@ export function L1Variants({
             {said.recombinations.map((r, i) => (
               <div key={i} className="l1v-field">
                 <dt>
-                  {r.main} ← {r.donor}: {r.from_donor.map(locusLabel).join(", ")}
+                  {r.main} ← {r.donor}: {r.from_donor.map(locusLabel).join(", ")}{" "}
+                  <ArmsOf built={built} item={`recombinations.${i}`} />
                 </dt>
                 <dd>{r.changes_description}</dd>
               </div>
@@ -163,7 +168,6 @@ export function L1Variants({
           </dl>
         </div>
       )}
-      <GroundedArms arms={arms} />
     </section>
   );
 }

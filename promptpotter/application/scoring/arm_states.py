@@ -80,6 +80,7 @@ def measuring(
         individual=arm.individual,
         overlay=arm.overlay,
         validation_failures=arm.validation_failures,
+        built_from=arm.built_from,
         sp_hash=entry.prompt_fields_id,
         config_key=entry.config_key,
         resolved_params=sp.config_params.dump(),
