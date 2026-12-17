@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 8 rows | L, B unv. | next r13g |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c, 12-17) | none yet · 19 rows | B unv. | R15; next r16g, r16f |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 19 rows | B unv. | R15; next r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 1 row (two kinds hash a shape they do not store) | L (moved r18c, r18d, r16c, r18e) | next r18f |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 3 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 5 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 8 rows | none | first: every chain pays it; next r30j |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 10 rows | none | first: every chain pays it; next r30j |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 7 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
@@ -289,7 +289,8 @@ Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (lim
 D2 with r16b2, 12-16; D3's key half, r16e link A, 12-16: the landing key hashes the report an L4 outer cell is held
 to; the first leg filing a `SendWaiting`, h16e, 12-16; r16e2, 12-16: a stop files what it read, a part at no price
 is counted as a part and reads `≥`, an L4 outer row carries its inner run's bill; r16c, 12-17: an unknown price is
-never read as a smaller one) · next: r16g, r16f · probe: none yet; 19 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an account's `≥` reads it) · next:
+r16f · probe: none yet; 19 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
@@ -363,23 +364,14 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   where `domain/spend.py::usd_sum` is exact only over one call's parts. Root: a served sum is `usd_sum` over its
   parts, never a sum of sums. Chain r16f (`spend_rollup.py`, `served_dashboard.py`), after r16e2. **Re-test:** one
   ledger read cold and read over checkpoints another read wrote serves equal `spend_metered` digits.
-- **An account's `≥` keys on tokens: a bill at no price that counts no token marks nothing** (r16e2, 12-16):
-  `money_fold.py::bill_paid` files a no-price bill as `UserSpend(0.0, tokens, tokens)`, so its mark is its token
-  count; its readers are `money_text.py` (the spend line), `money_admit.py:211,277` and `account_activity.py`, which
-  folds bills itself (`unpriced[i] += bill.tokens`, a second spelling of `bill_paid`'s test); a `refund` line's
-  `records/money.py::BankedSpend` is read back by `money_fold.py::_refund` into `UserSpend.plus` / `less`. The
-  question: `money_admit.py:277` lends a coupon at most `grace_usd` wherever the same mark is set, and
-  `preflight.py::check_cap_funds_round` refuses a mint on `held.usd`, a floor wherever a round it read is
-  one: what does an admission do with a lower bound? Recommended: the wording reads the count (a part, or not
-  counted, reads `≥`); the admission keeps reading what bounds money (`Money.unpriced`, `UserSpend.unreported_usd`
-  inside `at_most_usd`), so a zero-token bill and a not-counted refund move no lending; measure first on a real book
-  how many accounts hold either. Chain r16g, before r16f (which holds `records/money.py`). `capped-unmeasured` reads
-  `Spend $0.0947 (up to $0.675 more unreported)` on its tree row against `billed ≥$0.0947` on its run. **Re-test:**
-  an account whose only no-price bill counts no token reads `≥` on its spend line and is lent what it was lent before.
-- **A cost per lift's absence names tokens where it means parts** (r16e2, 12-16):
-  `domain/bench.py::CostAbsence.UNPRICED_TOKENS` is a banked value (`unpriced_tokens`) its words now read as "search
-  parts unpriced"; the value stands because a result filed it. Root: the value names parts (L, one step over banked
-  results). Chain r16g. **Re-test:** `git grep -c "UNPRICED_TOKENS" -- promptpotter` prints nothing.
+- **`SpendBook._spent` states 0 parts for a count it never took** (r16g, 12-17): `spend_book.py:343` builds
+  `UserSpend(metered.usd_amount, metered.token_amount, 0)`, and `unpriced_parts` defaults to 0, so a run's spend says
+  no part went unpriced where nothing counted; its one reader, `node_context.py:395`, reads `.sent_usd` alone. Root:
+  a count not taken reads `None`, never 0. Chain r16f. **Re-test:** the count reads `None` there, or is taken from
+  the book.
+- **`l4/proxies.py:237` reads `bucket.unpriced_parts or 0`** (r16g, 12-17): a count that was not kept reads as 0.
+  Root: as the row above. Chain r16f, which owns `SpendBucket`'s `None` counts. **Re-test:** `git grep -c
+  "unpriced_parts or 0" -- promptpotter` prints nothing.
 - **Four rollup fields are served and read nowhere** (r16e2, 12-16; the fourth from r24f-2, 12-17):
   `SpendRollup.total_tokens_used` (its one reader, `InnerCellFacts.tokens`, went with r16e2 link 3),
   `incurred_unpriced_tokens` (its browser reader, `HeadToHeadVerdict.tsx`, went with link 2),
@@ -649,7 +641,7 @@ names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check cl
 cold; the canon labels a cycle id whole, by r30h and r30i, 12-16; a base build runs its own tree's engine in every
 process, the readout prints the whole id, equals-main reads every trace and names a leg one side holds, `--changed`
 selects the plugin check, by r30i, 12-16; a leg's bill against its world is a rule, by h02b link 1, 12-16) · next:
-r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 8 rows stand · keys: none · files: `tests/`,
+r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 10 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -696,6 +688,14 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   committed home through every later step on each run, 1.67 s at r18e's tip against `tests/CLAUDE.md`'s 2 s budget,
   and each landing adds a step or a home. Root: a check keys on the blobs it reads; a home's walk is redone only when
   its bytes or a step it walks moves. Chain r30j. **Re-test:** a second gate run on one tree skips the walk.
+- **A leg's pause lands on a timer** (r16g, 12-17): `scripts/offline_run.py:2017` (`run_l4_forked`, `pause_in_walk`)
+  pauses after a wait, so `potter/l4-forked-in-walk`'s inner requests can differ between runs (2 of 118 moved at
+  r16g's link 1 and read UNMOVED at its tip), and equals-main flags a move no code made. Root: a leg's pause lands on
+  an event, never a clock. Chain r30j. **Re-test:** the leg built twice on one tree reads UNMOVED.
+- **equals-main leaves a leg's export out of its trace** (r16g, 12-17): `capo/dropped-replayed` and
+  `capo/interrupted-twice` read UNMOVED while both legs' `export.json` changed (`unpriced_tokens` →
+  `search_parts_unpriced`, read off the leg store). Root: equals-main reads every derived file a leg writes. Chain
+  r30j. **Re-test:** a value moved in a capo leg's `export.json` reads moved under `--against`.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
@@ -777,7 +777,7 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   - **Re-test:** each one served, and its webapp fact gone.
 - **The terminal words a served value by hand** (r24f, 12-16; its spend half closed by r24f-2, 12-17): `ansi.py:67`
   and `views/render/answers.py:281-294` word origin fitness and a price cell, `answers.py::install_spend`
-  (`:202,221`) words an account's "billed + priced at our rate", `spend_rollup.py::MeteredSpend.replay_line` words
+  (`:202,222`) words an account's "billed + priced at our rate", `spend_rollup.py::MeteredSpend.replay_line` words
   "The search incurred nothing…" for `SpendBuckets.tsx` where the served sentence omits the replay share (two rules
   for one fact), and `StopSpend.meter_lines`' `metered_line` repeats "billed + priced at our rate" on the stop line
   (r24i). Root: a surface words nothing; the

@@ -218,13 +218,15 @@ class Release(FrozenModel):
 
 
 class BankedSpend(FrozenModel):
-    """One wallet's `UserSpend`, as a tombstone banks it."""
+    """One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and
+    tokens are. A refund filed before it counted them reads ``None``, not counted."""
 
     used_usd: float
     # What our rate table priced the calls no provider billed (`CallPrice.rate_priced_usd`).
     rate_priced_usd: float
     used_tokens: int
     unpriced_tokens: int
+    unpriced_parts: int | None = None
 
     @classmethod
     def of(cls, spent: UserSpend) -> BankedSpend:
@@ -234,6 +236,7 @@ class BankedSpend(FrozenModel):
             rate_priced_usd=spent.rate_priced_usd,
             used_tokens=spent.used_tokens,
             unpriced_tokens=spent.unpriced_tokens,
+            unpriced_parts=spent.unpriced_parts,
         )
 
     @property

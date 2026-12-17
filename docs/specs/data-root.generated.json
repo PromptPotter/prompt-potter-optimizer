@@ -2312,11 +2312,23 @@
         "$defs": {
           "BankedSpend": {
             "additionalProperties": false,
-            "description": "One wallet's `UserSpend`, as a tombstone banks it.",
+            "description": "One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and\ntokens are. A refund filed before it counted them reads ``None``, not counted.",
             "properties": {
               "rate_priced_usd": {
                 "title": "Rate Priced Usd",
                 "type": "number"
+              },
+              "unpriced_parts": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unpriced Parts"
               },
               "unpriced_tokens": {
                 "title": "Unpriced Tokens",

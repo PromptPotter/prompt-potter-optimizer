@@ -278,18 +278,16 @@ def _drafts(tree: StepTree) -> list[Path]:
     return tree.files(*(f"{ws}/drafts/*/draft.json" for ws in _WORKSPACES))
 
 
-def _mend_export_benches(tree: StepTree, mend: Callable[[Path, dict[str, Any]], object]) -> None:
-    """Each cycle's and draft's export that files a bench, its bench through *mend* (which edits it in place), written
-    as its store writes it."""
+def _mend_export_benches(tree: StepTree, mend: Callable[[Path, dict[str, Any]], bool]) -> None:
+    """Each cycle's and draft's export that files a bench, its bench through *mend*, which edits it in place and says
+    whether it moved: only a moved one is written, as its store writes it."""
     for export in tree.files(
         *(f"{ws}/campaigns/*/cycles/*/export.json" for ws in _WORKSPACES),
         *(f"{ws}/drafts/*/export.json" for ws in _WORKSPACES),
     ):
-        if (bench := (doc := tree.json(export)).get("bench")) is None:
-            continue
-        mend(export, bench)
-        tree.write_json(export, doc)
-        tree.did["export(s) carried"] += 1
+        if (bench := (doc := tree.json(export)).get("bench")) is not None and mend(export, bench):
+            tree.write_json(export, doc)
+            tree.did["export(s) carried"] += 1
 
 
 def _mend_drafts(tree: StepTree, mend: Callable[[dict[str, Any]], bool]) -> None:
@@ -558,10 +556,11 @@ def _readings_name_their_arm(tree: StepTree) -> None:
     held: dict[Path, _ArmsRead] = {}
     _mend_ledgers(tree, "ledger.jsonl", lambda ledger: _ArmsRead(ledger, held))
 
-    def named_as_its_ledger_read_last(export: Path, bench: dict[str, Any]) -> None:
+    def named_as_its_ledger_read_last(export: Path, bench: dict[str, Any]) -> bool:
         if (read := held.get(export.parent / _RUNTIME / "ledger.jsonl")) is None:
             raise StepRefusedError(export, "an export's bench with no ledger beside it to name its arms")
         read.named_in(bench)
+        return True
 
     _mend_export_benches(tree, named_as_its_ledger_read_last)
 
@@ -662,7 +661,7 @@ def _walks_bound_their_pool(tree: StepTree) -> None:
     """A wiring files the ceiling of a round's walks, which now counts each pool row an arm's race may take past
     its panel; a bench reading files no per-benchmark scopes (it had no reader), on its line and its export."""
     _mend_ledgers(tree, "ledger.jsonl", lambda ledger: _WalkCeilings(ledger, tree))
-    _mend_export_benches(tree, lambda _export, bench: bench.pop("scopes"))
+    _mend_export_benches(tree, lambda _export, bench: bench.pop("scopes") is not _ABSENT)
 
 
 # ---- 6af47ef7 → f61d4c93: money is the book's; a price says how it was read ----------------------------------------
@@ -4025,6 +4024,39 @@ def _cell_rows_count_their_unread_sends(tree: StepTree) -> None:
         tree.did["archive row(s) left unknown"] += unknown
 
 
+# ---- r16g link 2: a lift's absence names search parts -------------------------------------------------------------
+
+
+def _lift_absences_name_search_parts(tree: StepTree) -> None:
+    """A bench lift no search part priced files its absence `search_parts_unpriced`, was `unpriced_tokens`: on each
+    `bench_scored` line, each cycle's and draft's export and each kept `held-out` answer. Matched by its place (a bench's
+    `cost.absent`), never the string alone, which a spend bucket's key spells too; a renamed one stands, so a second
+    walk counts nothing, and a log is rewritten only where a line moved."""
+
+    def renamed(_path: Path, bench: dict[str, Any]) -> bool:
+        if bench["cost"]["absent"] != "unpriced_tokens":
+            return False
+        bench["cost"]["absent"] = "search_parts_unpriced"
+        return True
+
+    _mend_lines(
+        tree, _LEDGER, lambda ledger, line: line["record_type"] == "bench_scored" and renamed(ledger, line["bench"])
+    )
+    _mend_export_benches(tree, renamed)
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows = list(_raw_rows(tree, log))
+        held_out = {row["command_id"] for _, _, row in rows if row and row.get("kind") == "held-out"}
+        lines, moved = [], False
+        for _, line, row in rows:
+            answer = row and row["record_type"] == "command_ack" and row["command_id"] in held_out and row["answer"]
+            if answer and renamed(log, answer):
+                line, moved = json.dumps(row, separators=(",", ":"), ensure_ascii=False), True
+                tree.did["held-out answer(s) carried"] += 1
+            lines.append(line)
+        if moved:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -4281,5 +4313,17 @@ STEPS: tuple[Step, ...] = (
         "3249cfc19458a92d",
         "7abcb6613dbf2084",
         "r18e: every hashed default is stated by its value, a clock's by none: no file's shape",
+    ),
+    Step(
+        "7abcb6613dbf2084",
+        "b0e83590be3fab42",
+        "r16g link 1: a refund banks the parts it gives back; one filed before reads not counted",
+        translate=None,
+    ),
+    Step(
+        "b0e83590be3fab42",
+        "a62bf0bb99e7ac05",
+        "r16g link 2: a lift's absence names search parts",
+        _lift_absences_name_search_parts,
     ),
 )

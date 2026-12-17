@@ -282,7 +282,7 @@ def test_a_run_stands_on_its_selection_read_against_the_origin_it_was_promoted_f
     # The climb prices the pick's +88.9-point level on the paired-lift ladder by what the line paid; an absent denominator says why, never an instant climb.
     assert at_c0.climb is None and held.climb is not None and standing_now.climb is not None
     for usd, worked, key, value, why in (
-        (None, None, "lift_per_usd", None, COST_ABSENCE_WORDS[CostAbsence.UNPRICED_TOKENS]),
+        (None, None, "lift_per_usd", None, COST_ABSENCE_WORDS[CostAbsence.SEARCH_PARTS_UNPRICED]),
         (0.0, 50.0, "lift_per_usd", None, COST_ABSENCE_WORDS[CostAbsence.ZERO_SPEND]),
         (None, None, "time_per_lift", None, "no launch's clock parsed"),
         (2.0, 50.0, "lift_per_usd", "+44.4\xa0pts", None),

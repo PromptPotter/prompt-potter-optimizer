@@ -14,6 +14,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **An account's spend, a campaign's spend in the tree, the Activity pane and the admin's install spend read `≥` wherever a bill came back with no price**, even one that reported no tokens, and the note under it counts those bills. What the host's allowance lends is unchanged. A refund made before this release never recorded how many such bills it gave back, so an account refunded before reads `≥` from now on.
+- **Exports and the API name a bench lift with no per-dollar figure, because a search part had no price, `search_parts_unpriced`** (was `unpriced_tokens`).
 - **An update no longer needs the code that wrote your data**: every step of an update reads only your files, so a later release cannot break an earlier step.
 - **A cached measurement filed under a configuration key that no longer matches its configuration is dropped at the update**, named.
 - **A comparison under a dollar budget refuses to reuse an answer whose cost nothing bounds**, as it refuses to send one.

@@ -32,6 +32,7 @@ from promptpotter.domain.spend import (
     TokenUsageKind,
     bill_is_floor,
     meter_usd,
+    parts_sum,
     prefix_reading,
     spend_slot,
     usd_sum,
@@ -118,7 +119,7 @@ class SpendBucket(StrictModel):
         if usd is not None:
             self.incurred_usd = usd_sum(self.incurred_usd, usd)
         else:
-            self.incurred_unpriced_parts = _counted(self.incurred_unpriced_parts, 1)
+            self.incurred_unpriced_parts = parts_sum(self.incurred_unpriced_parts, 1)
             self.incurred_unpriced_tokens += in_tok + out_tok
 
         if billed:
@@ -134,18 +135,13 @@ class SpendBucket(StrictModel):
             elif price.rate_priced_usd is not None:
                 self.rate_priced_usd = usd_sum(self.rate_priced_usd, price.rate_priced_usd)
             if usd is None:
-                self.unpriced_parts = _counted(self.unpriced_parts, 1)
+                self.unpriced_parts = parts_sum(self.unpriced_parts, 1)
                 self.unpriced_tokens += in_tok + out_tok
 
     def absorb(self, other: SpendBucket) -> None:
         for name in SpendBucket.model_fields:
             held, added = getattr(self, name), getattr(other, name)
-            setattr(self, name, usd_sum(held, added) if isinstance(held, float) else _counted(held, added))
-
-
-def _counted(*counts: int | None) -> int | None:
-    """A count over parts: one not counted makes it not counted, never a partial sum."""
-    return None if None in counts else sum(c for c in counts if c is not None)
+            setattr(self, name, usd_sum(held, added) if isinstance(held, float) else parts_sum(held, added))
 
 
 def _pooled(buckets: Iterable[SpendBucket]) -> SpendBucket:
@@ -244,7 +240,7 @@ class SpendRollup(StrictModel):
         self.total_incurred_usd = usd_sum(*(b.incurred_usd for b in buckets))
         self.total_tokens_used = sum(b.input_tokens + b.output_tokens for b in buckets)
         self.unpriced_tokens = sum(b.unpriced_tokens for b in buckets)
-        self.unpriced_parts = _counted(*(b.unpriced_parts for b in buckets))
+        self.unpriced_parts = parts_sum(*(b.unpriced_parts for b in buckets))
 
     @property
     def bill_floor(self) -> bool:

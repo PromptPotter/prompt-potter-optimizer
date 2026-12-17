@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import level_text
-from promptpotter.domain.spend import Budget, CeilingMeter, SpendCount, UserSpend, bill_is_floor, calls_rate_priced
+from promptpotter.domain.spend import Budget, CeilingMeter, SpendCount, UserSpend, calls_rate_priced
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
@@ -29,6 +29,12 @@ def usd_text(usd: float) -> str:
 def bill_text(usd: float, *, floor: bool) -> str:
     """A bill as a person reads it: `≥` where it understates (`bill_is_floor`)."""
     return f"{'≥' if floor else ''}{usd_text(usd)}"
+
+
+def unpriced_parts_text(parts: int | None) -> str:
+    """THE wording of a count of parts at no known price; ``None``, not counted."""
+    counted = "parts" if parts is None else f"{parts} part{'' if parts == 1 else 's'}"
+    return f"{counted} at no known price{', how many not kept' * (parts is None)}"
 
 
 def rate_priced_text(usd: float) -> str | None:
@@ -111,23 +117,19 @@ class LifetimeSpend(StrictModel):
 
     @classmethod
     def of(cls, spent: UserSpend) -> LifetimeSpend:
-        floor, rate_priced = bill_is_floor(spent.unpriced_tokens), rate_priced_text(spent.rate_priced_usd)
+        floor, rate_priced = spent.bill_floor, rate_priced_text(spent.rate_priced_usd)
         return cls(
             billed_tokens=spent.used_tokens,
             bill=bill_text(spent.used_usd, floor=floor),
             caveats=[
                 said
                 for shown, said in (
-                    (
-                        floor,
-                        f"{level_text(spent.unpriced_tokens, 'tokens')} billed by a model with no "
-                        "known price: the dollar figure undercounts, so the token unit binds.",
-                    ),
+                    (floor, f"{unpriced_parts_text(spent.unpriced_parts)}: the dollar figure is a floor."),
                     (rate_priced, f"{rate_priced}: calls no provider reported a bill for, drawn at our rate."),
                     (
                         spent.sends_unreported,
-                        f"Up to {usd_text(spent.unreported_usd)} unreported: calls billed in "
-                        "tokens alone, with no price, drawn at the most they may have cost.",
+                        f"Up to {usd_text(spent.unreported_usd)} unreported: calls billed with no price, "
+                        "drawn at the most they may have cost.",
                     ),
                 )
                 if shown
