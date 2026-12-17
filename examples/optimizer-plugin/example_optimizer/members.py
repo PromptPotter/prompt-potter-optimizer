@@ -1,5 +1,5 @@
 """A third-party optimizer's members as small as the bench allows, shipped outside the package and
-loaded through their entry points alone: a random panel, a rephrasing llm node, a keep-the-best
+loaded through their entry points alone: a random panel, a rephrasing llm node, a rewording one answering in its own reply model, a keep-the-best
 selector. Its manifest is a folder in the install (`../example/`)."""
 
 from typing import TYPE_CHECKING, Annotated, ClassVar
@@ -8,12 +8,13 @@ from pydantic import Field
 
 from example_optimizer import prompts
 from promptpotter.application import optimizer_contract
-from promptpotter.application.optimizer_contract import Calls, Lineage, Replay, RewriteKnobs, Target
-from promptpotter.application.optimizers.rewrite import Rewrite, shown
+from promptpotter.application.optimizer_contract import Calls, Children, Lineage, Replay, RewriteKnobs, Target
+from promptpotter.application.optimizers.rewrite import Rewrite, rewritten, shown
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import DecisionInputs
+from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.strict_model import StrictModel
 
 if TYPE_CHECKING:
@@ -40,7 +41,7 @@ class DrawKnobs(StrictModel):
 
 
 class RandomDraw(optimizer_contract.Sampler):
-    name: ClassVar[str] = "example_draw"
+    name: str = "example_draw"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = DrawKnobs
     sees = frozenset({Replay})
@@ -78,13 +79,42 @@ class Propose(Rewrite):
         )
 
 
+class Reworded(StrictModel):
+    """The reworder's reply model, its own: the schema its row binds."""
+
+    prompt: str = Field(description="The reworded instruction, whole.")
+
+
+REPLY_KINDS.files("example.reworded", Reworded)
+
+
+class Reword(Rewrite):
+    """One arm a round beside the rephrasings, its instruction asked back as a structured reply in its own model."""
+
+    name = "reword"
+    proposes: ClassVar[optimizer_contract.Proposing] = "adds"
+    fills: ClassVar[frozenset[str]] = frozenset({"task_description", "instruction"})
+    response_model: ClassVar[type[StrictModel]] = Reworded
+
+    def arms(self, _selected: SelectedOptimizer) -> int:
+        return 1
+
+    async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
+        parent, node = ctx.read(Lineage).parent, ctx.read(Target).prompt_node
+        reply = await ctx.read(Calls).answer(Reworded, prompts.reword_filled(ctx, instruction=shown(ctx, parent, node)))
+        written = rewritten(ctx, node, reply.said.prompt)
+        child = ctx.read(Children).child(
+            [parent], prompt_loci=written, changes_description="reworded", built_from=[reply.item("prompt")]
+        )
+        return optimizer_contract.Proposals([*proposals.proposals, child])
+
+
 class Keep(optimizer_contract.RankingSelector):
     """Ranks alone: the bench crowns the best where it beats the parent, and holds otherwise."""
 
-    name: ClassVar[str] = "example_keep"
+    name: str = "example_keep"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     sees = frozenset({Lineage, Replay})
-    elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
@@ -101,4 +131,4 @@ class Keep(optimizer_contract.RankingSelector):
         )
 
 
-DRAW, PROPOSE, KEEP = RandomDraw(), Propose(), Keep()
+DRAW, PROPOSE, REWORD, KEEP = RandomDraw(), Propose(), Reword(), Keep()

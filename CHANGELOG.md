@@ -9,10 +9,87 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **You hear when a security fix is out**: once a day the app asks pypi.org whether your version was yanked for security or has an advisory, and shows the host a banner and a line on `new` and `resume`. `RELEASE_CHECK=false` turns it off.
+- **`context_limit` for agent tasks.** A Harbor agent node can declare the most context an episode may use; the agent summarizes against it and the run reserves money for that much, not for the model's whole window, so a small budget can run agent tasks.
+- **A backend may state the schema of an object-valued setting**, and the optimizer is offered it.
+- **Every arm names the replies it was built from.** The node pane shows the arms a round built; a recombination that cannot be built is a refused arm that says why.
 
 ### Changed
 
+- **A round's audit shows every call a node made**, each by its call id, and the webapp lets you pick one. Before, a node that called once per candidate showed only its last call. Banked L4 measurements of every optimizer are asked again once.
+- **The live sample table reads the run's one record of its walk**: a re-measured cell whose archived answer was outdated now counts in the round's election, as it already did in the race, and a cell scored after its round closed shows in the round's table without rewriting the reading the round closed on.
+- **An L4 inner run seated by several outer asks shows each launch's lines under the arm that asked it** (before, every line showed under the last one).
+- **A verb naming no campaign acts on the launch you started last**, as the job log records it, even where an older run forks after it; once that cycle is deleted, or its campaign archived or deleted, it asks you to name one.
+- **A relaunch records the roster it ran**; the roster every round measured is still the first. **Resuming a fork checks its wiring against its own last launch**, not its root's.
+- **Evidence's spend column says unknown for a round whose bill was never read**, instead of $0.00, and names the rate-priced part beside the bill; `evidence <name>` with a campaign's name says no dataset has that name and how to ask for the campaign.
+- **A verify that stops partway says why**, and one whose cells all fail to score still records the cells it measured.
+- **An account's spend, a campaign's spend in the tree, the Activity pane and the admin's install spend read `≥` wherever a bill came back with no price**, even one that reported no tokens, and the note under it counts those bills. What the host's allowance lends is unchanged. A refund made before this release never recorded how many such bills it gave back, so an account refunded before reads `≥` from now on.
+- **Exports and the API name a bench lift with no per-dollar figure, because a search part had no price, `search_parts_unpriced`** (was `unpriced_tokens`).
+- **An update no longer needs the code that wrote your data**: every step of an update reads only your files, so a later release cannot break an earlier step.
+- **A cached measurement filed under a configuration key that no longer matches its configuration is dropped at the update**, named.
+- **A comparison under a dollar budget refuses to reuse an answer whose cost nothing bounds**, as it refuses to send one.
+- **Banked potter results, and banked optimizer-tuning (L4) cells whose tuned optimizer is potter, are measured again, and paid for, on their next run.**
+- **The run's readout names the caveat that withholds a promotion's θ hold**, as the dashboard does.
+- **The hard-samples view ranks by difficulty rather than information gain when the cycle's θ is not ability** (a flat or prior-pinned scale, or no rated sample), instead of steering by a θ that does not hold.
+- **Editing a node that declares no model list (every uploaded dataset's, for example) no longer saves the whole model catalogue as its list.** Steering that node to another model later is the babysit act: the fork is marked babysat and its answers are graded at most B. An account without the babysit permission is refused. That was already so on a node you never edited. Forks saved before this update are read the same way. A draft saved before keeps its list until you next edit that node; a campaign keeps it.
+- **A node's search-space edit records only the value lists that differ from what the dataset declares.** Setting a list back to the declared one clears it.
+- **A fork that repeats a node's value lists exactly as its line has them changes none.** If it also steers a model outside them, it is the babysit act instead of an error. If it steers another listed setting outside them, it runs with that value added.
+- **The spend tables head their columns with the words the terminal prints** ("billed", "priced at our rate", "incurred").
+- **In a self-optimization run, an edit the outer optimizer proposes that the inner optimizer cannot run is recorded as that candidate's failure**, and the record now says what the inner optimizer refused.
+- **An inner run's settings page shows a value the outer run's candidate set as set by the outer run's arm.** Inner runs recorded before this release keep showing those values as set by this campaign: the old records do not say which values a candidate set.
+- **A spend figure that leaves out a call nothing priced now reads `≥`**, even where that call counted no token: a run's bill, incurred, per-kind, per-round and head-to-head figures, and `export.json`, now version 10, which counts such calls (`unpriced_parts`, `incurred_unpriced_parts`). Older exports are translated at the update; one whose run's ledger is gone reads `≥`. An account's own spend line does not yet.
+- **A cost per lift reads unknown** where a search call went unpriced.
+- **An L4 outer's optimizer prompt shows each cell's token count**, and its readout each inner node's `io=`. A cell banked before this release carries its inner run's bill where that run's ledger is still on disk, and replays at it; where the ledger is gone it shows no cost, and its replay's incurred reads `≥`.
+- **A stopped run's ledger line no longer carries a copy of its spend**; every screen reads spend from the run's own sends.
+- **A round's generated candidates, critiques, steers and plans are filed in a typed record** with what each call was offered; the candidate view lists the round's grounded arms instead of guessing a candidate's panel from its quote.
+- **A layout or output-name edit the inner optimizer would refuse is refused before any cell runs**, for an optimizer's proposal and for an arm you write yourself: `type_mismatch` with the reason, or `unknown_param` where the row offers no such setting. The `l1_layout_*` and `layout_node_not_l4_editable` reasons are gone; stored runs are translated at the update.
+- **A run's spend reads as one sentence wherever it is shown**: what was billed, what our rate priced where it priced a call, what was incurred, and the share of the search a replay served free. The terminal's stop line drops its bracketed explanations, no line prints a $0 "priced at our rate" where our rate priced nothing, and a head-to-head row no longer says "against the cap": its metered line states its own total.
+- **The verify a run sends on its own when its best candidate scores perfectly follows the run's controls**: a skip pressed while it runs ends that verify instead of cutting the next candidate, and pausing an L4 outer run also stops its inner runs' verifies.
+- **Potter's banked L4 cells are measured again**, and a potter campaign started before this release reports on resume that its optimizer changed.
+- **The live event stream resumes where it left off.** `events:subscribe?since=<sequence>&landing=<landing>` sends only what came after, and the app reopens a dropped stream from the last frame it read. A snapshot's `sequence` is now the last line it holds (one less than before).
+- **A run's readout names its cycle by the whole id** on its `Initialized` line, as every other page does.
+- **Every rate, price, token count, duration and fitness you read is worded once by the server**, so the app, the terminal and the API say the same thing.
+- **Steer & fork sends exactly what the server says changed**: Confirm posts the server's press, and a `--steer` equal to the candidate's own value is no longer recorded as an edit.
+- **An optimizer plugin's node can answer in its own structured reply**: the reply schema is read from the member that declares it, and the `resolved_schemas.json` files beside the shipped manifests are gone.
+- **A manifest row that names a member no longer states a `type`**; manifests you keep in your install are rewritten by the update.
+- **A connector plugin declares its own `source:` recipe**: its keys are checked from the connector's declaration, where a recipe the core did not list was refused.
+- **Cells measured before this update are measured again**: every optimizer's identity moves with this update, and potter's prompt identity now reads the text its nodes run, so a new campaign does not reuse a cell banked before it. Resuming a campaign that closed a round before the update stops with "Resume divergence … optimizer_identity" and offers `resume --on-divergence fork`; the first head-to-head arm of each optimizer started after the update counts as replicate 1.
+- **The Leader pane shows a winner's standing** (rounds without an advance, candidates tested, search spend, worked time) and each subject's θ with its se and ruler; every estimate shows its standard error; the Candidates pane lists the arms triggered onto the origin panel; on a phone each set folds into a details row. The evidence read no longer serves the environment table, rank agreement, lift profiles, edit spread, spend-vs-order, a head-to-head arm's guard inputs or its cost ratios, so `promptpotter evidence` no longer prints them.
+- **An optimizer setting written at its default value no longer makes a different optimizer**, and a self-optimization panel that spells out a default its seats already had no longer reads as another panel. Every optimizer's identity moves once more with this update: a new self-optimization run measures its cells again, and campaigns started before it are compared apart from those started after.
+- **A resumed campaign says which default moved, with its old and new value, once, at the launch where it moved**, instead of repeating the warning at every launch. The first resume of a campaign started before this update says once that its optimizer's earlier settings were not recorded.
+- **The update refuses a campaign whose self-optimization panel comes from a plugin connector**, naming it: that panel's defaults were never recorded.
+- **A hand-written arm can now edit an optimizer's `answer_format`**: an arm you submit for a self-optimization run may change the output-format text of the inner optimizer's `l1_generate` node, where it was refused as an unknown param. **Self-optimization campaigns you already ran can no longer be resumed; start a fresh one.**
+- **A malformed pipeline declaration from a backend is reported as the backend's, not as your input**: the run stops as a refused backend answer and says which node and field.
+- **A node setting that names a schema or prompt family nothing registers is refused, and so is a narrowing that gives a list-only key a non-list**: both were ignored before; the refusal names the node and the key.
+- **A dataset's or a campaign's output schema is closed the way a check-in's is**: every field required and every object closed; an open map is refused where it was kept as written.
+- **Opening a dataset from the picker no longer reopens a check-in you opened from an origin**: such a draft stays its own, including drafts opened before this update, which the update tells apart from the record of how each was opened.
+- **A draft's snippet version is checked against the prompt text alone**: a version whose text matched only a model id or another config value is refused.
+- **Potter's failure panel names only the keys it may write**: a key with no menu or a locked lever is no longer listed as fixable.
+- **A cycle's row in the tree reads its spend from your account's bill**, so opening the tree no longer re-reads every inner run of a nested run. A forked cycle's row shows what that cycle paid, not its parent's spend before the fork; the campaign row still shows the whole. A replayed moment shows no spend on a row. A run's spend table reads "Line total", for it counts a fork's parents' spend before the cut.
+- **An outer run's tree shows each inner run as one row**: its rounds and candidates open when you expand it, so a self-optimization run's tree loads several times faster.
+- **After an upgrade, a read waits for your data to move**: a read command (or a host assistant's read) on data not yet moved to the new version refuses and names `python -m promptpotter land-data`; starting the server or any command that writes moves the data as before.
+- **The first listing after the server starts no longer waits on re-reading every run**: the server prepares it at start, and `/health` says how far it got.
+- **An optimizer plugin's selector no longer declares `elects_partial`**: whether a pass keeps a cut is its pass kind's, so a plugin that set it removes the line.
+- **`optimization.panel_gate: off` elects on a budget-cut round for levi and gepa too**: the round is elected on the blocks paid for, as it already was for capo and potter.
+- **A relocated dataset folder supplies its own defaults**: where the install's datasets live somewhere other than the package, campaigns now read that folder's `defaults.yaml`, not the package's.
+- **A run that stops on its rounds cap says which cap it hit**: the stop now reads "1 of 1 rounds, its admitted cap", and the run-limits card's rounds cap is the one the next launch binds at.
+- **Arms you submit just before a run's process dies read as applied**: if the run saved your arms answer and then died, the answer now reads applied once the run is resumed or found lost, instead of voided. Until then it reads voided.
+- **A run whose process died while it waited on your arms answer resumes at that round**: it now ends as a lost run, and starting it again resumes at the round it was holding instead of re-running rounds it had finished.
 - PromptPotter now needs Python 3.14.
+- **Run limits read the same in the webapp and the terminal**: the run-limits panel words each cap as the terminal does, the dashboard and the terminal say how many calls went past their hold and by how much, and spend no provider reported reads "unreported — price unknown — counted at its hold".
+- **A Steer & fork draft blanks everything that rests on the point you edit**: the server names what each candidate and cycle rests on. A draft on a self-optimization candidate now also blanks the inner runs it hosted, and an inner run whose host is unknown reads `?` under any draft.
+- **A host assistant reading a check-in's origin resolution no longer fails**: the answer it keeps no longer holds served-only fields its own read refused.
+- **Listing your API tokens files nothing**: the account's token list is a read, `GET /api/v1/auth/api-tokens`, in place of `POST /api/v1/commands/list-api-tokens`; a listing files no command and writes no trail line.
+- **Apply from a lens forks only where the lens itself cuts**: the Candidates pane offers "Stop & apply" only on a run the lens parts on its own, with no sample mask set; a run forked after its parent's parting, or a lens read over a sample, offers none, since its fork would cut where the full bank would not. "Forked at round N" names the round you pressed.
+- **A launch its offer refuses is refused when you ask it**: a Start or a fork no key or wallet pays ends rejected at once with the refusal its button served, instead of queueing a job that fails. A cycle's last launch refused stays history beside the Start it still offers: the CLI and the webapp say `Last launch refused:`, and say it once, as the refused offer, where the offer is refused for the same reason. A check-in's Propose and Re-run read their own refusal, so a draft refused only for its model's route can still buy the turn that fixes it. API clients: a refused run verb (`start-run`, `pause`, `submit-arms`, …) keeps `run_declined` or its run phase's code (`run_queued`, `run_stopping`, …) where it kept `command_rejected`; `GET /drafts/{id}` serves `turn_refusal`; a run admission's `refused_with` is null where its `refusal` says the same.
+- **A press stands for the run it was asked of**: a skip, an arms answer or a one-round look-ahead whose run ended untaken reads `voided`, never the next run's; a resumed arms gate asks again, a second answer voids once its gate closes, and an answer asked of a gate that closed before it landed answers no later one. Turning "Every round" off needs no run and holds across a run's death.
+- **A restarted server reads only what a page shows**: each fold's checkpoint is its own file under `.cache/fold-checkpoints/`, resumed only when that fold is asked, so the sidebar no longer unpickles every inner run's whole roster. Old `*.ledger.pickle` files are left unread and may be deleted.
+- **A paused run says why**: a pause's `--reason` now reads in the run's stop, as `<reason> (pause by <who>)`. API clients: `GET /drafts/{id}` serves `turn_owed` where it served `resolution_pending`; a draft no turn has read yet reads `true`.
+- **A killed deploy no longer leaves every launch refused**: `update.sh` holds an OS lock (`jobs/.deploy.lock`) from its check to the restart, dropped with its last process, instead of a closure line in the box log; `close-admission <commit>` is now `deploy-wait`, which reads the target's landing key on stdin and writes nothing. A launch is refused only while that lock is held, or while the data root was landed by other code than the server runs. **For the deploy carrying this release:** if it rolls back, the put-back code stays closed until you run `./verb.sh close-admission <the put-back commit>` by hand. From this release on, `./update.sh <an older release>` refuses with nothing changed.
+- **A deploy builds the new code beside the running one and switches at the stop**: each release builds into its own directory under `releases/`, and `current` moves to it in one rename, so the running server never reads a file that changes under it, and the release it replaced stays as the rollback. The app, its verbs and the admin bot run `current/venv`. **Once per box, before the first update:** set `DATA_DIR` in `deploy.config`, run `install-service.sh` from the new release's `deploy-linux/` (it builds the first release from the code the box runs today), and re-run `install-admin-bot.sh` if you use the bot. From then on, update with `$INSTALL_DIR/current/deploy-linux/update.sh <tag>`.
+- **A run's climb rates price the pick's own lift**: lift per dollar, per candidate and time per lift read how far the pick stands above the origin on the bench ladder, served as the standing's `lift`, instead of the origin panel's lead; the origin panel stays served as a monitor and prices nothing. API clients: a bench read (the held-out answer and the cycle's bench) serves its state's fields beside its levels, where it nested them under `status`, and a read bench always names its origin's and its selection's level.
+- **Each stratum of a stratified dataset draws its own rows**: strata of one size used to take the same row positions, so a bank whose strata align (variants of one seed problem) measured the same problems several times. Every stratified dataset is cut anew at its next `new`, under a new dataset hash; past cuts stay readable. A cut's identity now follows the code that cuts it, so an edit to a recipe (yours too, in a connector plugin) re-cuts, and a comment does not.
+- **The research definition `promptpotter-self/dyck` is removed**: its seats named `bbh-dyck`, which no shipped tier holds. A campaign already minted from it answers "dataset not found" at start, fork and resume; its filed cycles are untouched.
+- **A new `.env` key, `PUBLIC_ORIGIN`, names your install's own address; the MCP door answers only at it** (421 without it, and `health` says which). On a box, `update.sh` writes it from `deploy.config`'s `PUBLIC_HOSTNAME`; `ALLOWED_ORIGINS` now lists only other browser origins.
 - **Your campaigns, drafts and money carry over: the update migrates them.** Past jobs carry over as their history, so today's launch quota keeps counting; a job still running when the update lands refuses it, named. A running job now holds its cycle until it is released, and a mint or fork files its money in one write when it lands.
 - **Your spending history carries over into each account's money book, every replayed answer's charge named in it; your sign-in, API keys and coupon are kept.** A launch now holds its reserve from the moment it is asked, and a replayed answer counts toward a campaign's limit in that book.
 - **An ended job's history is kept**, no longer cut after seven days. A promoted launch that dies before taking its job is refused with its last words.
@@ -23,6 +100,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A head-to-head ends on its command's lines** (status and each arm's job), then its evidence line, and its price lists the arms as a table.
 - **A refused Ctrl+C stop prints like any refusal**, on stderr with its notes.
 - **`--step-rounds` on a fork or a check-in is refused up front.**
+- **A refused command stays on record as refused**: the command log keeps it, ended `rejected` with its reason, and the account trail reads `<kind> refused` (`<kind> failed` where it crashed, `voided` where no run took it, `cancelled` where it was stopped or its process died before it ended). Re-sending a corrected command under the same `Idempotency-Key` is now refused `idempotency_key_reused`: send it under a new key. A pause, skip, arms answer or one-round look-ahead whose run let go of the cycle before it acted ends `rejected` in that command's own words. On an inner run you drilled into, a control you may not use says why instead of "not yours to set". `--json` on `post-bulletin`, `set-coupon` and `delete-account` no longer prints `answer`.
 - **An incomplete origin's refusal names its kept check-in once.**
 - **Init's refusals are one short sentence naming what to do** (a drifted `resume`, a head-to-head arm, a panel's `axes:`/`tasks:`, a pipeline); the details carry the rest.
 - **The optimizer setup's model row is an ordinary model row**: listed in order, and shown movable by the optimizer where the optimizer steers the model.
@@ -33,12 +111,57 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The spend and head-to-head price API docs are one line per field**; no field moved.
 - **The rest of the served answers' API docs are one line per field** (dashboard, readings, the campaign tree); no field moved.
 - **A held-out bank is cut once anew** on its next use: the dataset loader's code changed, so a bank kept from before is re-cut under a new cut identity.
+- **A candidate answered wholly from the archive reads $0.00** where it read "no call filed", but only where this campaign sent nothing for it in any run; one it may have paid for (a stop and resume, a rewind, a verify or bench pass on it) reads unknown.
+- **A crash or refusal on a connector that cannot cancel waits for its open calls** before it surfaces.
+
+### Removed
+
+- **Forks you made by hand before this release whose start can no longer be checked against what you asked are removed at the update**, and the update counts them.
+- **A campaign in which a run's record holds a reused answer of unknown cost is deleted whole by this update**, with every run and fork in it: that record named no bound for the answer, so the campaign's budget count could never be known.
+- **The pipeline read's param rows no longer carry `permitted_stated`**; no screen read it.
 
 ### Fixed
 
+- **A Start whose starting prompts set a field their node does not take is refused before anything is created**, and the check-in says why before you press Start. Before, it left an empty campaign folder behind; the next update read that as a broken campaign and refunded its spend.
+- **`update.sh --reset` drops every campaign and draft whole**, files an older release named included, so nothing is left to read as broken and no spend is refunded. A charges lock left by a book never written goes too.
+- **An update reads an older draft's opening by its folder**, where the draft's id is; before, it stopped on a draft its own record did not name.
+- **A reply the optimizer refuses is no longer kept for reuse**: the next ask sends again instead of replaying the refusal.
+- **A rename giving several fields one name is refused once**, not once per field.
+- **Steer & fork names each node above its settings.** With several nodes open at once, their `response_format` and `layout` rows read as one list repeated.
+- **A hover card on a phone spans the screen.** Beside its trigger it was too narrow: the spend-by-bucket table ran off its edge.
+- **An unknown cost counts against a comparison's budget at the most it could have been, never as zero.** A comparison run reusing an answer whose cost was never learned counted it as free.
+- **A reused model reply whose original call may have been billed twice reads as cost unknown.** The cache of reused model replies is cleared once by this update.
+- **A reused measurement whose original request was dropped and sent again reads as cost unknown.** A head-to-head under a dollar cap on search spend stops at the first cell measured before this release, since how many times it was resent is not on file; `compact-archive reclaim --dataset <d> --apply` clears that dataset's stored cells so the next run measures them fresh. Cells measured from this release on carry their count. L4 self-optimization measurements record none dropped: they make no request of their own that could be dropped.
+
+- **When a candidate or round has no θ because none of its samples is rated yet, the evidence θ table, the export, the run's readout and the optimizer's own prompt now say so**, instead of leaving θ blank.
+- **A problem in your own settings that shows up while an inner run is being set up or run (a missing pack, an archived inner campaign) now stops the run and names itself**, and the run's job record carries the refusal. It could be recorded against a candidate before.
+- **Relaunching an optimizer-tuning panel whose earlier roster names a dataset you have since removed says so** in the run's readout, naming the dataset, instead of reporting a panel you changed.
+- **An optimizer tuning another optimizer whose rows you renamed is offered each row's layout.**
+- **A candidate's fitness, composite and verify difference read in their own unit** on every pane and in the terminal: a rate's fitness reads `62%`, not `0.62`, and a verify difference `+5.0 pts`, not `+0.05`.
+- **A run resumed and stopped before its next round keeps showing the round it stood in**, such as a resume that continued on a fork or a held-out pass on a finished run: its arms and cells stay on the dashboard, where before that round showed empty.
+- **An optimizer whose rows you renamed in your own manifest now runs**: each row shows and steers the layout laid on it.
+- **A panel mixing two optimizers is no longer refused** because one manifest spells out a default the other leaves unsaid.
+- **On a phone, the Ability table's caveats and rulers fold under their row instead of being cut.**
+- **Storage counts self-optimization runs.** The storage page left out the inner runs a self-optimization campaign holds, so a campaign could show far less than deleting it frees. A campaign's size and the account total now include them.
+- **Starting a head-to-head from a draft is priced on the arms it will run**, one arm and an uploaded dataset included, and the form says when a look-ahead is not sent or a price is unknown.
+- **A table's long cells are shown whole in a narrow pane on any screen.**
+- **A run near its spend cap spends up to it.** A cell that did not fit only because calls still out were holding money was refused, and the run could stop with budget left. Such a cell is now sent once those calls settle, and the run stops once what it spent reaches the cap, past it by at most its last call's bill.
+- **A forked self-optimization run pays for its own inner runs.** A run that forked while resuming kept its first inner runs in the folder of the run it forked from, which was billed for them. A fork now keeps and pays for its own; existing forks are moved when the update lands.
+- **Calls billed past their hold show on the outer run too.** An inner run's call that billed more than was held for it showed only on the inner run's page; the self-optimization run above it now counts it.
+- **A self-optimization run's steps say which inner run they belong to.** On the outer run's step list an inner run's rounds read "Round 1", as if they were the outer run's. Each now names its task, the outer candidate it measures and its own inner round.
 - **A refused pool's cell count is the cells it read, never 0**; a count nobody measured shows `?`.
 - **A queued launch whose account was deleted is refused 401**, not served as an internal error.
 - **A run's readout ends on the bench status and the error kind**, as the completion box does, at every door.
+- **Spend adds up every bill.** Each bill and each replayed call was rounded to a millionth of a dollar before it
+  was added, so spend read slightly low (about 0.02% of what was billed, up to 1.2% of replayed calls, up to 0.25% of
+  a line's search spend), and two pages showing a line's search spend could disagree. Spend is now the sum of the
+  bills as billed, rounded only where it is shown.
+- **A spend cap stops at zero.** With exactly nothing left, a rounding leftover could let one more call through
+  past the cap; it no longer does.
+- **A call's cost is unknown when one of its sends' is.** A call retried after a send that may have
+  been billed, or one with an attempt that reported no price, recorded only the bills that were reported, as if they
+  were its whole bill, and its cached replays repeated that smaller bill as the provider's. Its cost now reads
+  unknown, and its replays are priced at our rate for the tokens they carry, labelled as our estimate.
 
 ## [0.9.1] — 2026-12-03
 

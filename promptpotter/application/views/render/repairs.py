@@ -8,7 +8,7 @@ from promptpotter.domain.round_audit import RoundAudit
 
 
 def schema_repairs(audit: RoundAudit | None) -> int:
-    return 0 if audit is None else sum(len(b.schema_repair_errors) for b in audit.nodes.values())
+    return 0 if audit is None else sum(len(b.schema_repair_errors) for calls in audit.nodes.values() for b in calls)
 
 
 def render_round_repairs(audit: RoundAudit | None) -> list[str]:
@@ -17,7 +17,7 @@ def render_round_repairs(audit: RoundAudit | None) -> list[str]:
 
 
 def render_cycle_repairs(audits: Sequence[RoundAudit | None]) -> list[str]:
-    calls = sum(0 if a is None else len(a.nodes) for a in audits)
+    calls = sum(len(c) for a in audits if a is not None for c in a.nodes.values())
     if not calls:
         return []
     repairs = sum(map(schema_repairs, audits))

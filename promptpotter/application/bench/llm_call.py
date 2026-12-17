@@ -3,10 +3,11 @@ import time
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
+from promptpotter.domain.arms import Replied
 from promptpotter.domain.campaign import DeterminismClamp
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.optimizer_template import (
@@ -17,14 +18,14 @@ from promptpotter.domain.optimizer_template import (
 )
 from promptpotter.domain.pipeline_overlay import pinned_route
 from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
+from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.json_parse import try_parse_json
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
-from promptpotter.infrastructure.llm.reuse_cache import Answered, LLMReuseCache, hash_call
+from promptpotter.infrastructure.llm.reuse_cache import Answered, LLMReuseCache
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
@@ -45,7 +46,6 @@ class LLMCallContext:
     clamp: DeterminismClamp | None
     seed: int | None
     round_num: int | None = None
-    candidate_idx: int | None = None
 
 
 # What a node declaring no temperature samples at.
@@ -81,12 +81,13 @@ async def _chat_under_deadline(
         raise OptimizerTimeoutError(said) from exc
 
 
-def _ledger_response_payload(response: LLMResponse) -> Any:
-    if response.parsed is None:
-        return response.content
-    if isinstance(response.parsed, BaseModel):
-        return response.parsed.model_dump()
-    return response.parsed
+def _reply_kind(model: type[BaseModel] | None) -> str | None:
+    """The kind a call's reply model files; a model no kind files is a wiring fault, refused before the send."""
+    if model is None:
+        return None
+    if (kind := REPLY_KINDS.kind_filing(model)) is None:
+        raise TypeError(f"reply model {model.__name__} files no kind: its member registers one (`REPLY_KINDS.files`)")
+    return kind
 
 
 @dataclass(frozen=True)
@@ -162,41 +163,44 @@ async def _provider_reply(call: _Call) -> LLMResponse:
 
 
 def _call_record(
-    call: _Call, trace_meta: dict[str, Any] | None, said: dict[str, Any], usage: TokenAccount | None
+    call: _Call,
+    trace_meta: dict[str, Any] | None,
+    said: dict[str, Any],
+    usage: TokenAccount | None,
+    reply: FiledReply | None = None,
 ) -> LLMCallRecord:
     """Enough to rebuild the request beside what came back: the config, prompt and schema sent."""
     merged = call.merged
     config = {"temperature": _sampled_at(merged), "route_order": call.request.route_order}
     keys = ("model", "max_tokens", "reasoning_effort", "top_p", "seed")
-    asked = {"type": call.label, "config": merged.model_dump(include=set(keys)) | config}
+    asked = {"config": merged.model_dump(include=set(keys)) | config}
     asked |= trace_meta or {"messages": call.request.messages}
     return LLMCallRecord(
         node=call.label,
         round=call.context.round_num,
-        candidate_idx=call.context.candidate_idx,
         call_id=call.call_id,
         usage=usage,
         payload=asked | {"response_schema": call.request.wire_schema} | said,
+        reply=reply,
     )
 
 
 def _answered_record(call: _Call, answered: Answered, trace_meta: dict[str, Any] | None) -> LLMCallRecord:
     response = answered.response
-    said = {
-        "response": _ledger_response_payload(response),
-        # EVIDENCE FOR A HUMAN, as `reasoning` is: the reply as the provider sent it.
+    said: dict[str, Any] = {
+        # The reply as the provider sent it: a free-text node's whole answer.
         "content": response.content,
         "model": response.model,
         "duration_s": answered.duration_s,
         "finish_reason": response.finish_reason,
-        "schema_repair_errors": [a.model_dump(mode="json") for a in response.schema_repair_errors],
+        "schema_repair_errors": [filed_dump(a) for a in response.schema_repair_errors],
     }
     # EVIDENCE FOR A HUMAN: nothing downstream reads this key and nothing may start.
     if response.reasoning:
         said["reasoning"] = _ledger_reasoning(response.reasoning)
     if answered.replayed:
         said["cached"] = True
-    return _call_record(call, trace_meta, said, response.usage)
+    return _call_record(call, trace_meta, said, response.usage, answered.filed)
 
 
 def _failed_record(call: _Call, failure: BaseException, trace_meta: dict[str, Any] | None) -> LLMCallRecord:
@@ -213,7 +217,13 @@ def _failed_record(call: _Call, failure: BaseException, trace_meta: dict[str, An
     return _call_record(call, trace_meta, said, None if parse is None else parse.usage)
 
 
-async def llm_call(
+async def llm_call(messages: list[ChatMessage], *, context: LLMCallContext) -> Replied[LLMResponse]:
+    """A free-text call: its reply as sent, with the call that said it."""
+    call_id, answered = await _asked(messages, context=context)
+    return Replied(answered.response, call_id, context.node)
+
+
+async def _asked(
     messages: list[ChatMessage],
     *,
     context: LLMCallContext,
@@ -221,8 +231,9 @@ async def llm_call(
     trace_meta: dict[str, Any] | None = None,
     response_model: type[BaseModel] | None = None,
     response_schema: dict[str, Any] | None = None,
-) -> LLMResponse:
+) -> tuple[str, Answered]:
     node = context.node
+    _reply_kind(response_model)
     provider, model = context.config.answered_by()
     merged = _merged_config(context, model)
     call = _Call(
@@ -253,19 +264,15 @@ async def llm_call(
 
     try:
         answered = await context.cache.answer(
-            hash_call(call.request, provider=provider),
-            send,
-            node=node,
-            kind="optimizer",
-            provider=provider,
-            model=model,
+            send, node=node, kind="optimizer", provider=provider, request=call.request
         )
+        line = _answered_record(call, answered, trace_meta)
     # A pause's cancel included: an `llm_call_start` with no close reads as a call still waiting.
     except BaseException as failure:
         append_record(_failed_record(call, failure, trace_meta))
         raise
-    append_record(_answered_record(call, answered, trace_meta))
-    return answered.response
+    append_record(line)
+    return call.call_id, answered
 
 
 async def answer[M: BaseModel](
@@ -275,30 +282,22 @@ async def answer[M: BaseModel](
     *,
     response_schema: dict[str, Any] | None = None,
     user_content: str | None = None,
-) -> tuple[M, int]:
-    """With its schema repairs; every fault is one `OptimizerPromptParseError`, an unbound reply included."""
+) -> tuple[Replied[M], int]:
+    """With its schema repairs; every fault is one `OptimizerPromptParseError`, a reply its kind refuses included."""
     template = filled.compose(context.template)
     prompt = template.render()
     if user_content is not None:
         messages: list[ChatMessage] = [{"role": "system", "content": prompt}, {"role": "user", "content": user_content}]
     else:
         messages = [{"role": "user", "content": prompt}]
-    response = await llm_call(
-        messages=messages,
+    call_id, answered = await _asked(
+        messages,
         response_model=reply,
         response_schema=response_schema,
         context=context,
         injections=filled.injections,
         trace_meta={"template_name": context.node, "template_fields": template.prompt_fields()},
     )
-    repairs = len(response.schema_repair_errors)
-    landed = response.parsed
-    if isinstance(landed, reply):
-        return landed, repairs
-    try:
-        bound = reply.model_validate(try_parse_json(response.content, context.node) if landed is None else landed)
-    except ValidationError as unbound:
-        raise OptimizerPromptParseError(
-            response.content, unbound, attempts=repairs + 1, model=response.model, finish_reason=response.finish_reason
-        ) from unbound
-    return bound, repairs
+    # The cache bound the reply to *reply* before it kept or replayed it.
+    bound = Replied(cast(M, answered.reply), call_id, context.node)
+    return bound, len(answered.response.schema_repair_errors)

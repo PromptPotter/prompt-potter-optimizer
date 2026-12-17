@@ -48,21 +48,21 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 105534,
+    "package_lines": 110843,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 128,
+    "model_copy_updates": 130,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
     "config_leaf_fields": 110,
     # `Settings` fields — what the environment can set.
-    "settings_env": 31,
+    "settings_env": 32,
     # Parameters annotated `Any`.
-    "any_params": 29,
+    "any_params": 30,
     # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 52,
+    "domain_any_maps": 53,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
-    "models_lax": 10,
+    "models_lax": 12,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
     "injections": 23,
     # Escalation rules, priced the same way: the round, climb and heal tables together, since a
@@ -80,27 +80,31 @@ BASELINE = {
     "ladder_edges": 8,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 392,
+    "piece_edges": 383,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    "p_record": 12,
+    "p_record": 11,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
     # outside the declaring module reads by name, nor the config map by path (`_served_unread`).
-    "p_served": 33,
+    "p_served": 7,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
     "p_unread_fields": 1,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
-    "p_command": 13,
+    "p_command": 14,
     # The rows each file naming most of them leaves out.
     "p_command_drift": 0,
     # What every optimizer member is handed: `NodeContext`'s public members, inherited ones included,
     # and the public members of each object one of its properties exposes.
-    "p_member": 12,
+    "p_member": 13,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
-    "p_reads": 271,
+    "p_reads": 274,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
-    "test_files": 157,
+    "test_files": 89,
+    # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
+    # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
+    "test_lines": 18014,
+    "test_facts": 246,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.
@@ -116,6 +120,8 @@ _ASSETS = f"{_PACKAGE}assets/"
 
 # The suite's shape (`tests/CLAUDE.md`): prose alone let four files land in one arc against it.
 _TESTS = "tests/"
+# A vitest fact: `it(`, `test(`, or a table's `it.each`.
+_TS_FACT = re.compile(r"^\s*(?:it|test)(?:\.each)?[(`]", re.MULTILINE)
 
 # What the browser is OFFERED — every property of every schema in the generated contract, so the
 # roster is the app's own answer and not a hand-kept list.
@@ -158,6 +164,15 @@ def _listed(root: Path) -> dict[str, list[str]]:
             and not any("test" in part for part in p.relative_to(webapp).parts)
         ),
         "tests": named(sorted((root / _TESTS).rglob("test_*.py"))),
+        # Every line a test costs, its helpers included: the suite's own files and the webapp's vitest.
+        "test_code": named(
+            sorted(
+                [
+                    *(root / _TESTS).rglob("*.py"),
+                    *(p for counted in ("lib", "components", "app") for p in (webapp / counted).rglob("*.test.ts*")),
+                ]
+            )
+        ),
         "contract": [CONTRACT],
     }
 
@@ -281,6 +296,16 @@ def _facts(rel: str, path: Path) -> dict[str, Any]:
     if rel.startswith(_PACKAGE):
         facts |= _source_facts(rel, text)
     return facts
+
+
+def _test_cost(path: Path) -> dict[str, int]:
+    """What one test file costs: its lines, and the facts it states (`tests/CLAUDE.md` § When a test exists)."""
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".py":
+        facts = sum(isinstance(node, _Function) and node.name.startswith("test_") for node in ast.walk(ast.parse(text)))
+    else:
+        facts = len(_TS_FACT.findall(text))
+    return {"lines": len(text.splitlines()), "facts": facts}
 
 
 def _tests_over_150(text: str) -> int:
@@ -504,16 +529,25 @@ def _readers(sites: dict[str, dict[str, Any]]) -> dict[str, set[str]]:
 def _served_unread(readers: dict[str, set[str]], package: dict[str, dict[str, Any]], contract: dict[str, Any]) -> int:
     """A served schema's properties no site outside its declaring module reads, by NAME, not by
     schema (a name read on any type counts on every schema declaring it), nor the config map by path
-    (`_knob_names`)."""
+    (`_knob_names`), nor a `_READ_UNSEEN` door; a property whose word `<prop>_text` on the same schema
+    is read outside is read through it."""
     declaring: collections.defaultdict[str, set[str]] = collections.defaultdict(set)
     for rel, facts in package.items():
         for name in facts["classes"]:
             declaring[name].add(rel)
     knobs = _knob_names()
+    schemas = contract["schemas"]
+
+    def read(name: str, prop: str) -> bool:
+        return bool(readers.get(prop, set()) - declaring[name])
+
     return sum(
-        prop not in knobs and not readers.get(prop, set()) - declaring[name]
+        prop not in knobs
+        and (name, prop) not in _READ_UNSEEN
+        and not read(name, prop)
+        and not (f"{prop}_text" in schemas[name] and read(name, f"{prop}_text"))
         for name in contract["served"]
-        for prop in contract["schemas"][name]
+        for prop in schemas[name]
     )
 
 
@@ -615,10 +649,12 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("VerifySaturated", "already_measured"): "its sentence, `command_effects.py::VERIFY_WORDS`",
     ("ErrorRecord", "traceback"): "the operator, reading the ledger line",
     ("MemberAddress", "pass_role"): "`scoring/paired.py::RoundPairs.read`'s address equality",
+    ("UnreadPair", "ranked_by"): "its sentence, `paired_reading.py::UnreadPair.decided_text`",
     ("PromptExport", "artifact_version"): "`export.py::parse_prompt_export`, by `raw.get`",
     ("LineageEntity", "was_derived_from"): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
     ("LineageEntity", "was_generated_by"): "a reader of `export.json`, as PROV-O's `wasGeneratedBy`",
     ("PipelineViewEdge", "from_"): "the browser, as its alias `from` (`PipelineFlow.tsx`)",
+    ("CheckinTaskContext", "data_characteristics"): "every optimizer prompt, by `search_point.py::FRAMING_FIELDS`",
     **{
         ("OptimizerPromptTemplate", f): "`optimizer_template.py::prompt_fields`, by its roster"
         for f in ("persona", "task_intent", "thinking_style")
@@ -969,6 +1005,7 @@ def compute_ledger(files: Facts) -> dict[str, int]:
         priced.update(member.priced_surface)
     imports = _imports(files)
     walk = _walked(files, imports)
+    test_costs = [files.of("test_cost", rel, _test_cost) for rel in listed["test_code"]]
 
     return {
         "package_lines": source["package_lines"],
@@ -994,6 +1031,8 @@ def compute_ledger(files: Facts) -> dict[str, int]:
         "p_member": _count_handed(files, NodeContext),
         "p_reads": sum(_count_handed(files, kind) for kind in CycleRead.__subclasses__()),
         "test_files": len(listed["tests"]),
+        "test_lines": sum(cost["lines"] for cost in test_costs),
+        "test_facts": sum(cost["facts"] for cost in test_costs),
         "test_functions_over_150": sum(facts(rel)["over_150"] for rel in listed["tests"]),
         "class_names_twice": source["class_names_twice"],
     }

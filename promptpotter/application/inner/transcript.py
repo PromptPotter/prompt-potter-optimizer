@@ -12,7 +12,7 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_audit import RoundAudit
-from promptpotter.domain.ruler import LevelSeries, withheld
+from promptpotter.domain.ruler import LevelSeries, UnreadAbility, withheld
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.read_model import round_audits
 
@@ -31,11 +31,15 @@ def _fired(audit: RoundAudit | None) -> str:
     if audit is None or not audit.nodes:
         return "no optimizer call"
     calls = []
-    for node, block in audit.nodes.items():
-        repaired = len(block.schema_repair_errors)
+    for node, blocks in audit.nodes.items():
+        # One entry per node: a node called N times reads `node ×N`, its repairs summed, its failures counted.
+        many = f" \N{MULTIPLICATION SIGN}{len(blocks)}" if len(blocks) > 1 else ""
+        repaired = sum(len(block.schema_repair_errors) for block in blocks)
         said = f" repaired {repaired}x" if repaired else ""
-        failed = f" FAILED: {_clip(block.output.error, ERROR_CAP)}" if block.output.error else ""
-        calls.append(f"{node}{said}{failed}")
+        errors = [error for block in blocks if (error := block.output.error)]
+        counted = f" {len(errors)}/{len(blocks)}" if many else ""
+        failed = f" FAILED{counted}: {_clip(errors[-1], ERROR_CAP)}" if errors else ""
+        calls.append(f"{node}{many}{said}{failed}")
     return "calls " + ", ".join(calls)
 
 
@@ -43,8 +47,9 @@ def _level(series: LevelSeries, rnd: int) -> str:
     read = series.levels[rnd]
     if read is None:
         return "θ: no scored cell"
-    if withheld(read.caveat):
-        return f"θ withheld: {series_reason_head(read.caveat)}"
+    if withheld(caveat := read.caveat):
+        return f"θ withheld: {series_reason_head(caveat)}"
+    assert not isinstance(read, UnreadAbility), "the absence withholds"
     origin = series.level(0)
     lift = None if origin is None else read.lift_over(origin)
     over = "" if lift is None else f", {lift.point} over the origin"

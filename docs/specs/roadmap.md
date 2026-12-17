@@ -43,51 +43,50 @@ blocked root is asked before any free chain is picked):
   nothing refunded, a lost run's bills still count against its campaign's ceiling, and the dry run lists each lost
   run before landing.
 - **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
-- **R22 and R27 — the crown / `pool_parent` / `stops_on` defaults (DECIDED 2026-12-11: they stand)** (no ledger row of its own).
-- **R01 — the CLI prints a last claim's `refused:` beside `next: start`** (EP 08, 12-02): `views/render/answers.py`'s
-  `cycles` and `dashboard` print `RunAdmission.refused_with` (how the cycle's last claim ended) while
-  `domain/hierarchy.py::RunAdmission.of` still offers the act it may bar. **Held:** a decision, whether a last
-  claim's refusal withholds the offer. **Re-test:** a refused draft's `cycles` names no act its refusal bars.
-- **R15 — a run's budget is read live, where it was laid per round boundary** (launch-lines, 12-10):
-  `Session.run_budget` reads the job's standing budget each time it is asked. Before, the runner laid it once at each
-  round boundary, so a budget raised mid-round now binds inside that round. No leg moved. Decide whether a round
-  reads one budget, and name it. **Re-test:** a fact that raises the budget mid-round and states which round reads
-  the new value.
-- **R19 — equal-size strata draw one permutation** (l4 seat wiring, 12-09): `dataset_source.py::stratified` shuffles
-  each stratum with a fresh `random.Random(seed)`, so strata of one size take the same indices. Where rows align
-  across strata (GSM-Plus's perturbation types of one seed problem), a bank of N strata is N views of the same
-  problems and the bench shares them with the search pool. Root: each stratum's draw is seeded by the seed and its
-  key. Moves every stratified bank. **Re-test:** two equal-size strata draw different index orders.
-- **R21 — an authored arm cannot reach `l1_generate.answer_format`** (authored trec round 1, 12-10, a symptom): the
-  inner schema omits the held field entirely (`dispatch/layout.py:29`, `bundle.py::L1_HELD_PROMPT_FIELDS`). So
-  `bench/children.py::carried_writes`, which admits an operator's write to a held field, reads it as `config` and
-  refuses it as `unknown_param`, not as a held field. **Held:** whether the operator seat may write the output
-  contract's prose. **Re-test:** an arm editing it either measures or is refused naming the held field.
-- **R24 — served fields the browser never reads** (narrowed by x18-unread, 12-03): `p_served` counts only the schemas
-  a client is served (`complexity_ledger.py::_served`, never a request body), less what the config map reads by
-  path. Of the 33 fields a person acts on, 13 are shown: the readings that say unknown or refused (the spend count's
-  unreported part, the unpriced-token buckets, a model's efforts, the provider cache, the coverage exclusions). 20
-  wait on the operator's call on their phone rendering, or are deleted at the server: θ and its ruler, an
-  estimate's se, a winner's standing, an overlap's triggers. The rest have an engine reader beyond an echo, so each
-  leaves the served view by a served model of its own or a sentence built server-side:
-  `VerifySaturated.already_measured`, `ProducerReading.silent_for_s`, `RepairAttempt.broke`, `PairGuard.controlled`,
-  `NoiseBand.fresh_fitness`, `PassGradedRecord`'s reserves, and the like (`complexity_ledger.py::_unread_fields`
-  names some by hand). `DashboardFacts.defaults_drift` is served and shown nowhere: a masthead reader. **Rides
+- **R01 — a last launch's refusal never withholds the offer (DECIDED 2026-12-12)**: `RunAdmission.refused_with` is
+  history, cleared by the next claim; what bars a launch is its handler's def run dry, served as the admission's
+  `refusal`; the CLI and the webapp word it `Last launch refused:` beside `next: start`, and where the offer's own
+  `refusal` says the same, the admission serves it as that alone (`RunAdmission.of`).
+- **R15 — a run's budget is read live, where it was laid per round boundary (DECIDED 2026-12-11: a raise binds at
+  once)** (launch-lines, 12-10): `Session.run_budget` reads the job's standing budget each time it is asked. Before,
+  the runner laid it once at each round boundary, so a budget raised mid-round now binds inside that round. No leg
+  moved. **Re-test:** `tests/edges/test_campaign_ceiling.py::test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop`:
+  the next round's entry reads the round cap, the next send the money caps.
+- **R16β — a hold is what the node's declared caps can spend (DECIDED 2026-12-16: all as recommended)** (r16,
+  12-15): R16 splits; R16α, a money sum is never rounded, landed with r16. **D1:** holds stay worst-case, and a send
+  blocked only by others' holds waits. **D2:** an agent episode's context limit is declared in its node config,
+  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries its inner run's bill as
+  `step_tokens`; older banked rows replay unread. **D5:** a replay of unknown price under a Compare campaign's cap
+  meters at the most its node's caps allow, served unpriced. **D6:** a banked reply records its sends that closed
+  unread, and the reuse cache's older entries are cleared at that landing (the operator's word). **D6 for a cell row
+  (DECIDED 12-16, as recommended):** a dropped cell POST is resent (h16c), so a resent cell's cost reads unknown as a
+  reply's does, and one step marks older such rows unknown. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
+  **D1 and D2 DONE** (r16b with r16b2, 12-16): a send held out only by others' holds waits for its book's next
+  write (a cell's first send with its scoring phase, in the phase's order), and the planner reads every level the
+  door refuses on; a Harbor node declares `context_limit` and its episode is held at it. **D3:** its key half landed (r16e
+  link A, 12-16: the landing key hashes the report an outer cell is held to); **chain r16e2** rebuilds an older
+  row's steps from its inner run's own ledger where the home holds it, measured; only the rest replay unread. **D5
+  and D6 DONE** (r16c, 12-17): an unread replay meters at `(unread_sends+1)×` its node's or request's bound, or is
+  refused `no_rate`; a banked reply and a cell row count their sends that closed unread; older rows read unknown,
+  but L4 outer rows, which make no request of their own, read `0`. Standing, by design: on `capo/dropped-replayed` the
+  sending campaign closes its dropped send as a `release` at no cost, while a campaign replaying that cell meters it
+  `unread` at its bound ($0.038568, twice the node figure).
+- **R21 — an authored arm reaches `l1_generate.answer_format` (DONE; DECIDED 2026-12-11: the operator seat may write
+  the output contract's prose)** (authored trec round 1, 12-10): an L4 outer's levers are the inner node's own
+  `prompt_fields` less `optimizer_template.py::INJECTED_FIELD`, so `bench/children.py::carried_writes` admits the
+  operator's write to the held field and the inner `l1_generate` sends it; the proposer is still refused it
+  (`bundle.py::L1_HELD_PROMPT_FIELDS`). Existing L4 outer campaigns re-measure their origin. **Re-test:** the offline
+  leg `potter/l4-authored`, `authored_arm_measured_inner`.
+- **R24 — served fields the browser never reads (DECIDED 2026-12-11: show the acted-on ones, drop the rest)**
+  (narrowed by x18-unread, 12-03; r24, 12-15): `p_served` counts only the schemas a client is served
+  (`complexity_ledger.py::_served`, never a request body), less what the config map reads by path. Shown since r24:
+  θ and its ruler, an estimate's se, a winner's standing, an overlap's triggers; the evidence read's unread readings
+  are gone. 10 stand: recorded or engine-read fields that leave the served view by a served model of its own or a
+  sentence built server-side (`VerifySaturated.already_measured`, `SpendRollup.total_incurred_usd`,
+  `UnreadPair.ranked_by`, and the like), plus `DashboardFacts.defaults_drift`, a masthead reader after R21. **Rides
   with:** webd. **Re-test:** `p_served` is 0.
-- **R24 — `ProjectionEnvelope.sequence` is served and read by no one; a stream frame's sequence has no client**
-  (x22-tree, 12-03; x18-unread, 12-03, a symptom; one fact, filed twice in the ledger): the step window's
-  description promised that a live frame de-duplicates on (cycle, offset), but no client does this:
-  `useCycleEvents.ts` reads no `sequence`, so the gap recovery `stable-api.md` documents has no client. Root: the
-  stream envelope serves a field no reader uses. Either the webapp de-duplicates on it, or the field goes; served
-  values stay served until the final-shape UI (operator). **Re-test:** `complexity_ledger.py`'s `p_unread_fields`
-  is 0; the hook resumes from the last sequence it read.
-- **R24 — `RankAgreement` serves two fields nothing reads** (x24-readings2b, 12-03, a symptom):
-  `evidence/comparison.py::RankAgreement` serves `df` and `kendall_w`, which no webapp or package reader names; only
-  its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a
-  reader shows, or show them. **Re-test:** `git grep -n "kendall_w" -- webapp ':!*.generated.ts'` is non-empty, or
-  the fields are gone.
 - **R27 — `l1_critique` sees neither `task_context` nor `rendered_prompt`** (trec C0 diagnosis, 12-10): its floor and
-  extras (`dispatch/layout.py::NODE_LAYOUTS["l1_critique"]`) carry neither. It clusters failures without the task's
+  extras (`dispatch/layout.py::L1_CRITIQUE_LAYOUT`) carry neither. It clusters failures without the task's
   framing or the prompt that produced them, while `l1_generate`, which acts on its clusters, holds both. Root:
   decide what the critique judges against and place it on its floor. **Re-test:** a rendered `l1_critique` call's
   `template_fields` name both, or the layout's comment says why not. With it: the list caps and the fencing
@@ -228,6 +227,11 @@ a security review. Its own issuer sentinel, `is_anonymous` asked before the oper
 (`shared/identity.py::IdentityContext.host` reads a missing issuer as the box operator) · no capability but upload and
 preview · one shared quarantine tenant, the upload held under an unguessable claim token that sign-in
 claims · a global daily pool and size and row caps · no trustworthy origin signal ⇒ refused.
+
+#### local — privacy+ and the tinkerer
+
+Every model call, the check-in's included, reaches a provider; a run that keeps its rows on the machine needs
+backends served by local models (the operator, 2026-12-16: middle priority, no hosting package chosen yet).
 
 ### Lanes
 
@@ -406,6 +410,24 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    band, and its origin has headroom over its constant-answer floor. A standing leaderboard of seats ranks
    each by how much outer signal it returns per dollar. Each panel is drawn from the top of that leaderboard;
    below the top, a seat is retired. Spend on L4 rises only after the gain per dollar is characterized.
+9. **The optimizer's own configuration, searched outward from a published start** (once L4 leaves beta). A
+   preset is one point in potter's configuration space. NPO ([2608.27266](https://arxiv.org/abs/2608.27266)) is
+   the simplest point that matches GEPA: one lineage, a raw window of the last W iterations' traces, every
+   revision kept. That is potter minus its structure. A run starts there and the search widens in three rings:
+   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are one `l1_layout`
+     value ([#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). L2 writes it, so a run
+     started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
+   - **Across runs, L4 learns those parameters.** A layer's steer is a lever
+     (`application/optimizer_manifest.py::_steer_levers`), so the outer arms lay the same values, with NPO's start
+     as the outer origin.
+   - **Then L4 unfreezes structure, one switch at a time:** the keep rule, the selector, the race, the minibatch
+     size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. Today only llm
+     nodes declare levers (`application/optimizer_contract.py::LlmNode.outer_levers`).
+
+   Structure moves across runs only, never within one, so every inner run measures one configuration. The scorer
+   and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
+   default, per dollar. NPO as a preset is
+   [#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95).
 
 ## Variation and pools
 
@@ -509,8 +531,9 @@ path; a caller over MCP, itself an agent, may take the role; the built-in check-
 with tools, the first fetching a dataset given by a link or a reference; the chat answers what MCP
 answers (a campaign's status and the like); and the chat embraces L1, L2, L3 and L4.
 
-**Proposed, not yet confirmed: seats.** Who fills a decision is configuration, one mechanism for all of
-them. Today three answer it apart: the `checkin` node's one-shot call, `optimization.arm_gate` (a round
+**Seats (CONFIRMED 2026-12-16).** The operator: the check-in is agnostic and smart, with as few indirections as
+possible; tools or several turns are a user setting; the default is the simplest form, and a user may switch to a
+more capable model. Who fills a decision is configuration, one mechanism for all of them. Today three answer it apart: the `checkin` node's one-shot call, `optimization.arm_gate` (a round
 held for `submit-arms`), and this assistant, planned. They become one:
 
 - **A seat is an llm node whose answer is its output schema**: `checkin`, `l1_generate`, `l1_critique`,
@@ -548,7 +571,7 @@ through `bench/llm_call.py::llm_call` under the session's identity, the composer
 tool call one `step` on the account's workspace ledger, a write fired only by the user's click on one
 proposal shape. **Closes when** a new account's CSV starts its campaign from the webapp's chat, the same
 steps from Claude Code reach the same draft, and an authored round runs from both. **Open (operator),
-in switch terms:** each seat's default occupant (proposed: `model` everywhere, as today); the `agent`
+in switch terms:** each seat's default occupant (decided 2026-12-16: `model`, the simplest form); the `agent`
 loop in-house over `llm_call` (proposed: fewest dependencies, one billing path) or an agent SDK, and
 its model; which writes skip the click (proposed: none at first); where threads persist, a SURVIVOR,
 **decided 2026-11-27** to come first.
