@@ -13,7 +13,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, WALKED_ANSWERS
 from promptpotter.domain.records.passes import UntakenBoughtRecord
 from promptpotter.domain.scoring import MeasuredCell, WalkedCell
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.io import write_jsonl
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, file_keys, standing
@@ -208,6 +208,4 @@ def sample_fold_rows(stores: Stores, *, dataset_hash: str) -> list[SampleFoldRow
 def write_sample_fold(stores: Stores, *, dataset_hash: str, rows: Iterable[SampleFoldRow]) -> None:
     if not every_campaign_now():
         return
-    write_jsonl(
-        stores.archive.path(ArchiveFile.SAMPLE_FOLD, dataset_hash), (row.model_dump(mode="json") for row in rows)
-    )
+    write_jsonl(stores.archive.path(ArchiveFile.SAMPLE_FOLD, dataset_hash), (filed_dump(row) for row in rows))

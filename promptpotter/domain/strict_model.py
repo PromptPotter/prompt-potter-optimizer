@@ -2,9 +2,9 @@
 
 import copy
 from collections.abc import Mapping
-from typing import Annotated, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
 
 
 class StrictModel(BaseModel):
@@ -37,6 +37,17 @@ class RequestBody(StrictModel):
 
     # Built at once: FastAPI builds a body's validator under a warning filter that a deferred build escapes.
     model_config = ConfigDict(defer_build=False)
+
+
+def filed_dump(model: BaseModel, *, mode: Literal["json", "python"] = "json", **narrowing: Any) -> dict[str, JsonValue]:
+    """*model* as a file holds it: its fields alone. A computed field is a served word: it rides the served read
+    and never a file, whose reader's model refuses it (`extra="forbid"`), nor a digest an identity is cut from."""
+    return model.model_dump(mode=mode, **narrowing, exclude_computed_fields=True)
+
+
+def filed_json(model: BaseModel, **narrowing: Any) -> str:
+    """`filed_dump`'s rule in pydantic's own JSON, for the doors that file that form."""
+    return model.model_dump_json(**narrowing, exclude_computed_fields=True)
 
 
 def _reject_bool(v: object) -> object:

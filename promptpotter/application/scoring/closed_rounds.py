@@ -12,6 +12,7 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer, WalkedCell
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.archive_queries import walked_answers
 from promptpotter.infrastructure.store.io import unlink_robust, write_json
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, round_number
@@ -165,4 +166,4 @@ class RoundFileProjection(Projection):
                 unlink_robust(path)
                 continue
             if closed is not None:
-                write_json(path, closed.model_dump(mode="json"))
+                write_json(path, filed_dump(closed))

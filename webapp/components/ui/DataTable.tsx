@@ -12,6 +12,8 @@ export interface Column<T> {
   align?: "start" | "end";
   // A cell that wraps grows its row instead of truncating.
   wrap?: boolean;
+  // On a phone the cell is a full-width line under its row's grid line, led by its label, wrapping.
+  wide?: boolean;
 }
 
 export interface RowGroup<T> {
@@ -87,9 +89,11 @@ export function DataTable<T>({
       : { ...it, ...(onRowClick && { press: () => onRowClick(it.row) }) },
   );
   const drawn = (records.rows ?? records.groups?.flatMap((g) => g.rows) ?? []).length;
-  const template: CSSProperties = {
-    gridTemplateColumns: columns.map((c) => c.width).join(" "),
-  };
+  // The phone's grid line holds the narrow columns alone; from `--bp-sm` every column has its track.
+  const template = {
+    "--columns": columns.map((c) => c.width).join(" "),
+    "--columns-narrow": columns.flatMap((c) => (c.wide ? [] : [c.width])).join(" "),
+  } as CSSProperties;
 
   return (
     <div className={cx(s.table, className)} role="table" aria-label={ariaLabel} aria-rowcount={rowCount ?? drawn}>
@@ -102,7 +106,7 @@ export function DataTable<T>({
         head={
           <div className={s.head} role="row" style={template}>
             {columns.map((c) => (
-              <span key={c.id} role="columnheader" className={cx(s.th, c.align === "end" && s.end)}>
+              <span key={c.id} role="columnheader" className={cx(s.th, c.align === "end" && s.end, c.wide && s.wide)}>
                 {c.label}
               </span>
             ))}
@@ -145,7 +149,12 @@ export function DataTable<T>({
               onClick={press && ((e) => ownPress(e.currentTarget, e.target) && press())}
             >
               {columns.map((c) => (
-                <span key={c.id} role="cell" className={cx(s.td, c.align === "end" && s.end, c.wrap && s.wrap)}>
+                <span
+                  key={c.id}
+                  role="cell"
+                  className={cx(s.td, c.align === "end" && s.end, c.wrap && s.wrap, c.wide && s.wide)}
+                >
+                  {c.wide && <span className={s.lead}>{c.label}</span>}
                   {c.cell(item.row)}
                 </span>
               ))}

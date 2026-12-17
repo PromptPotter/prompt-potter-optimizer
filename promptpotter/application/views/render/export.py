@@ -197,6 +197,8 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
         )
     if (line := r.on_origin_panel) is not None:
         extras.append(f"overlap {level_text(line.rate, line.unit)} on {unit_count(line.n, unit)} shared")
+    if r.launches_unreplayed:
+        extras.append(f"{r.launches_unreplayed} launch lines no scored row answered replayed")
     if extras:
         out.append(f"  {' · '.join(extras)}")
     return out

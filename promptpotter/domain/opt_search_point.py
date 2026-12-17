@@ -11,7 +11,7 @@ from promptpotter.domain.pipeline_overlay import overlaid
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, PipelineNode, PipelineSchema
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_dump
 from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.hashing import stable_hash
 
@@ -183,7 +183,7 @@ class OptSearchPoint(FrozenModel):
     def id(self) -> str:
         """The individual IS its content, never stored: one configuration reached twice is one id.
         Cached, and a copy carries fields alone (`StrictModel.model_copy`), so a copy re-hashes."""
-        prompts = {node: prompt.model_dump(mode="json") for node, prompt in self.prompts.items()}
+        prompts = {node: filed_dump(prompt) for node, prompt in self.prompts.items()}
         return stable_hash([prompts, self.pipeline_params.dump()])
 
     def prompt(self, node: str) -> NodePrompt:

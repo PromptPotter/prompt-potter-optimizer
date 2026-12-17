@@ -7,6 +7,7 @@ from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.dashboard_fold import LiveDashboard
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.io import write_json
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection
@@ -33,4 +34,4 @@ class DashboardCheckout(Projection):
         with self._lock:
             state: LiveDashboard | None = self._index.view(CycleState, read=CycleState.dashboard)
             if state is not None:
-                write_json(self._path, state.model_dump(), default=str)
+                write_json(self._path, filed_dump(state, mode="python"), default=str)

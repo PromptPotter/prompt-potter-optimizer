@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.io import write_json, write_lock
 from promptpotter.infrastructure.store.read_model import read_file
 from promptpotter.shared.errors import FileKind
@@ -30,4 +31,4 @@ class Doc[M: BaseModel]:
             yield self.load()
 
     def save(self, doc: M) -> None:
-        write_json(self.path, doc.model_dump(mode="json"))
+        write_json(self.path, filed_dump(doc))

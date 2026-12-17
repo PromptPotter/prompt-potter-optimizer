@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field, field_serializer, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.arms import GeneMatch
 from promptpotter.domain.cycle_paths import sibling_cycle_id
@@ -78,14 +78,6 @@ class CutRead(FrozenModel):
         "the cut lifts its parent's rounds or the parent has no cap."
     )
 
-    @field_serializer("rows")
-    def _rows_as_read(self, rows: dict[str, list[NodeConfigParam]]) -> dict[str, list[dict[str, object]]]:
-        """A row's fields alone: what it derives for a surface (`NodeConfigParam.lockable`) is no input of its own."""
-        return {
-            node: [row.model_dump(mode="json", exclude=set(NodeConfigParam.model_computed_fields)) for row in served]
-            for node, served in rows.items()
-        }
-
 
 class SpawnedBy(StrictModel):
     """The outer work-item an L4 inner cycle was spawned to measure; an arm's address places the run under its candidate."""
@@ -99,11 +91,6 @@ class SpawnedBy(StrictModel):
     role: MeasurementRole | None = Field(
         default=None,
         description="WHY this cell ran. A pass beside the arms (an overlap top-up) is spawned outside the round's shared order, and reading one as the individual's own panel cell makes a repaired round unreproducible. Null outside a measured pass.",
-    )
-    cycle_id: str | None = Field(
-        default=None,
-        description="The outer cycle whose pass spawned it — the asker, which a fork moves off "
-        "the cycle owning the inner tree. Null outside a measured pass.",
     )
     task: str = Field(
         description="The panel cell this run measured — the outer query, e.g. `justlogic/d234/seed-0`, spelled off what the cell IS (`inner/tasks.py::InnerTasks.query_of`), never its seat's id. The individual does NOT identify a run: every task runs for every individual, so one individual's spawns are as many as the panel has cells and are told apart only by this."
@@ -216,7 +203,8 @@ class GeneSourcesRecord(CycleRecord):
 
 
 class SpawnedRecord(CycleRecord):
-    """Appended at every open, so the last names the work-item the cycle last measured for."""
+    """Appended once, at its inner campaign's mint: that it is inner, the task it measures and who minted it. Who
+    asks each later seat is that launch's `RunWiringRecord.seated_by`."""
 
     record_type: Literal["spawned"] = "spawned"
     spawned_by: SpawnedBy
