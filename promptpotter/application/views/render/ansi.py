@@ -23,6 +23,7 @@ from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_text
 from promptpotter.domain.phase_acts import (
+    ROWS_RAN_LABELS,
     CellFormula,
     CountFact,
     FitnessFact,
@@ -32,7 +33,6 @@ from promptpotter.domain.phase_acts import (
     PassOpened,
     ProposeClosed,
     ProposeOpened,
-    RowsRan,
     SettingsFact,
     StepClosed,
     StepFact,
@@ -159,15 +159,8 @@ def _prompt_flat(individual: OptSearchPoint, schema: PipelineSchema) -> dict[str
 
 
 def _render_measure_enter(v: MeasureOpened) -> str:
-    chosen = "" if v.rows == "random" else f", rows {_ROWS_RAN_WORDS[v.rows]}"
+    chosen = "" if v.rows == "random" else f", rows {ROWS_RAN_LABELS[v.rows]}"
     return "\n" + _node_top("MEASURE", f"{v.candidates} candidates on {v.cells} cells{chosen}")
-
-
-_ROWS_RAN_WORDS: dict[RowsRan, str] = {
-    "random": "in the sampler's order",
-    "informative": "by expected information",
-    "cold": "in the sampler's order (informative, on a cold ruler)",
-}
 
 
 def render_round_verdict(

@@ -67,7 +67,7 @@ export function AccountActivityTab() {
 function ActivityCharts({ data }: { data: ActivityResponse }) {
   const labels = data.series_labels;
   const axis = useMemo(
-    () => plotAxis(data.buckets.map((_, i) => ({ key: String(i), round: null, label: String(i + 1) }))),
+    () => plotAxis(data.buckets.map((_, i) => ({ key: String(i), round: null, label: String(i + 1), ahead: false }))),
     [data.buckets],
   );
   const lane = (

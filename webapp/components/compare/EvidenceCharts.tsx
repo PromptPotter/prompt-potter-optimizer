@@ -24,7 +24,7 @@ export const EvidenceCharts = memo(function EvidenceCharts({
   const { spec } = evidence.metric;
   // A cell is keyed by its whole query, which no part of names alone: the axis counts cells in
   // served order, and the reading line names the one at the cursor.
-  const axis = useMemo(() => plotAxis(cells.map((cell, i) => ({ key: cell, round: null, label: `#${i + 1}` }))), [cells]);
+  const axis = useMemo(() => plotAxis(cells.map((cell, i) => ({ key: cell, round: null, label: `#${i + 1}`, ahead: false }))), [cells]);
 
   // Merged before the empty guard: it needs no shared cell.
   if (view === "merged") {

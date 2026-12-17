@@ -8,16 +8,11 @@ import { FilesPane } from "../FilesPane";
 
 const FORK = "cycle_root_fork_beef";
 
+const file = (path: string): FilesResponse["entries"][number] => ({ path, scope: "cycle", size: 2, mtime: "2026-01-01T00:00:00Z" });
+
 // Signed in; the fork's file listing is the one read served.
-function serveFiles(): void {
-  const listing: FilesResponse = {
-    campaign_id: "demo__aaaaaa",
-    cycle_id: FORK,
-    entries: [
-      { path: "rounds/round_0001.json", scope: "cycle", size: 2, mtime: "2026-01-01T00:00:00Z" },
-      { path: "dashboard.json", scope: "cycle", size: 2, mtime: "2026-01-01T00:00:00Z" },
-    ],
-  };
+function serveFiles(paths = ["rounds/round_0001.json", "dashboard.json"]): void {
+  const listing: FilesResponse = { campaign_id: "demo__aaaaaa", cycle_id: FORK, entries: paths.map(file) };
   vi.stubGlobal("fetch", async (url: string) => {
     const path = new URL(url, "http://x").pathname;
     if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
@@ -70,5 +65,20 @@ describe("the files pane lists the viewed cycle", () => {
     expect(await screen.findByText(`cycle ${FORK}`)).toBeTruthy();
     expect(names()).toEqual(["▼", "▶", "dashboard.json"]);
     expect(screen.getByText("dashboard.json").closest("[role=treeitem]")?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("draws the listing in its served order: a name is never re-sorted in the browser", async () => {
+    // Served in an order no name comparator would keep: `zeta/` before `10/`, `b.json` before `A.json`.
+    serveFiles(["zeta/x.json", "10/y.json", "b.json", "A.json"]);
+    window.history.replaceState(
+      null,
+      "",
+      formatAddress({ subject: { path: [{ campaignId: "demo__aaaaaa", cycleId: FORK }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+    );
+    view();
+    expect(await screen.findByText("b.json")).toBeTruthy();
+    const drawn = ["zeta/", "10/", "b.json", "A.json"].map((name) => screen.getByText(name));
+    const follows = drawn.slice(1).map((el, i) => Boolean(drawn[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+    expect(follows).toEqual([true, true, true]);
   });
 });
