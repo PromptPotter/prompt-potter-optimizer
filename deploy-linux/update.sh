@@ -231,6 +231,6 @@ if (( down == 0 )); then
   prune_releases
 else
   bad "back to $(basename "$previous"), safe only if land-data above translated nothing:"
-  bad "  ln -sfn $previous $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $INSTALL_DIR/current && sudo systemctl restart $SERVICE_NAME"
+  bad "  ln -sfn $previous $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl restart $SERVICE_NAME"
 fi
 exit "$down"

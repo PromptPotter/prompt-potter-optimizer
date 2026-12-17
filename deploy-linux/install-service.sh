@@ -78,14 +78,6 @@ if ! sudo test -f "$BOX_KEY"; then
 fi
 
 # --- the release tree: built beside the live code, switched in whole ------
-# SELinux (Fedora/RHEL enforcing): a venv under $HOME is user_home_t and a confined service cannot exec it
-# (203/EXEC, a silent crash-loop). Persist bin_t on every release's venv/bin; each build applies it. A no-op
-# where SELinux is off/absent.
-if command -v getenforce >/dev/null 2>&1 && [[ "$(getenforce)" == "Enforcing" ]]; then
-    command -v semanage >/dev/null 2>&1 || sudo dnf install -y policycoreutils-python-utils
-    sudo semanage fcontext -a -t bin_t "$RELEASES_DIR/[^/]+/venv/bin(/.*)?" 2>/dev/null \
-        || sudo semanage fcontext -m -t bin_t "$RELEASES_DIR/[^/]+/venv/bin(/.*)?"
-fi
 # A box without `current` is the migration: its first release is the code the checkout holds TODAY (the
 # first release changes the layout and nothing else; update.sh lands a target under the deploy lock).
 # The old unit keeps serving until the one restart below, and a failed build leaves it untouched.

@@ -21,9 +21,22 @@ seed_release() {
     && ln -sfn "$DEPLOY_CONFIG" "$2/deploy-linux/deploy.config"
 }
 
+# SELinux (Fedora/RHEL enforcing): systemd (init_t) execs the unit's python through the `current` link into a
+# release's venv/bin, and reads neither as $HOME's user_home_t (203/EXEC, a silent crash-loop). Both are bin_t:
+# the rules persist, made by the first build; each build labels its venv/bin and each switch the link.
+selinux_enforcing() { command -v getenforce >/dev/null 2>&1 && [[ "$(getenforce)" == "Enforcing" ]]; }
+selinux_rules() {
+  local spec
+  command -v semanage >/dev/null 2>&1 || sudo dnf install -y policycoreutils-python-utils || return 1
+  for spec in "$RELEASES_DIR/[^/]+/venv/bin(/.*)?" "$CURRENT"; do
+    sudo semanage fcontext -l -C | awk '{print $1}' | grep -qxF "$spec" || sudo semanage fcontext -a -t bin_t "$spec" || return 1
+  done
+}
+
 # Switch `current` to release dir $1: one rename, so no moment names nothing.
 switch_current() {
-  ln -sfn "$1" "$INSTALL_DIR/current.new" && mv -T "$INSTALL_DIR/current.new" "$CURRENT"
+  ln -sfn "$1" "$INSTALL_DIR/current.new" && mv -T "$INSTALL_DIR/current.new" "$CURRENT" \
+    && { ! selinux_enforcing || sudo restorecon "$CURRENT"; }
 }
 
 # Build commit $1 into release dir $2 (made by `seed_release`, or here when absent). Minutes: the caller holds
@@ -67,8 +80,8 @@ _build_release_in() {
   fi
   [[ -d "$rel/deploy-linux" ]] || { cp -a "$HERE" "$rel/deploy-linux" && cp "$HERE/../pyproject.toml" "$rel/pyproject.toml"; } || return 1
   ln -sfn "$DEPLOY_CONFIG" "$rel/deploy-linux/deploy.config"
-  if command -v getenforce >/dev/null 2>&1 && [[ "$(getenforce)" == "Enforcing" ]]; then
-    sudo restorecon -RF "$rel/venv/bin" || return 1
+  if selinux_enforcing; then
+    selinux_rules && sudo restorecon -RF "$rel/venv/bin" || return 1
   fi
   ok "release $(basename "$rel") built (offered extras: ${extras[*]:-none})"
 }
