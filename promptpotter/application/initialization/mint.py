@@ -72,14 +72,14 @@ from promptpotter.domain.command_events import CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import ArmRequest, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
-from promptpotter.domain.cycle_state import RESOLVED_RUN
+from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
+from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
@@ -289,25 +289,29 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
     if session.hop != campaign.root_hop:
         # A fork's start is its cycle's declared delta: the root's own content is what is checked.
         checked = resumed(session.bound(campaign.root_cycle))
+    # What a launch resolved is the run's it resumes, against that run's cycle as now planned; the origin and the cells
+    # it shares are the campaign's.
     campaigns = session.store.campaigns
-    recorded = campaigns.read(campaign.root_hop, RESOLVED_RUN)
-    wired = campaigns.last(campaign.root_hop, RunWiringRecord)
+    recorded = campaigns.read(session.hop, RESOLVED_RUN)
+    launch = campaigns.read(session.hop, LAUNCH_WIRING)
+    wired = None if launch is None else launch.wiring
+    ran = plan
+    if launch is not None and launch.cycle_id != session.cycle_id:
+        ran = resumed(session.bound(CampaignCycle(campaign, launch.cycle_id)))
     drawn = drawn_partition(campaigns, campaign.root_hop)
     drift = ConfigDriftError(
         campaign,
         current_hash=checked.origin_hash,
         drift=defaults_drift(
             wired,
-            checked.treatment,
+            ran.treatment,
             default_laid(declared.spec, session.store.root),
-            checked.session.bound_resolution.optimizer.manifest_laid(),
+            ran.session.bound_resolution.optimizer.manifest_laid(),
         ),
         floors_moved=[]
         if recorded is None
-        else moved_leaves(laid_calls(recorded.model_floors), laid_calls(checked.session.bound_resolution.model_floors)),
-        revision_moved=_revision_moved(
-            None if wired is None else wired.backend_revision, checked.session.backend_revision
-        ),
+        else moved_leaves(laid_calls(recorded.model_floors), laid_calls(ran.session.bound_resolution.model_floors)),
+        revision_moved=_revision_moved(None if wired is None else wired.backend_revision, ran.session.backend_revision),
         identity_moved=moved_leaves(drawn.cell_identity, checked.session.cell_identity),
     )
     if campaign.root_content_hash == checked.origin_hash and not drift.moved:

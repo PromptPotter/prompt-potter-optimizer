@@ -29,9 +29,9 @@ inside   := cycle ("~" cycle)*                     the L4 inner-tree chain, the 
 
 A step's offset is the line index in its cycle's own ledger. A fork is stored as a sibling cycle, served as a child cycle.
 
-## Active session pointer
+## The latest launch
 
-`.workspace/active_session.json` is the latest launch: the cycle the latest run held (`new`, a browser Start, a fork, a resume, from any door), written where the run takes its producer lock, so a launch refused before its run holds moves nothing. It is what a verb naming no cycle acts on (`cycle_addressing.py::latest_launch`); `--campaign` / `--cycle` override it for one command. What a follower shows (`/sessions/active`: `/stage/`, an unpinned webapp) is `followed_cycle`: a cycle a run holds, the pointer's first, else the pointer, else the head of the host's exhibit for an account with "Try & learn" on ([`access-model.md`](access-model.md) § The perimeter).
+The latest launch is the box log's fold, never a file (`records/box.py::Box.latest_launch`, read by `cycle_addressing.py::latest_launch`): of the campaign launches started in a workspace (`new`, a browser Start, a fork, a resume, from any door; a launch refused before its run starts names nothing), the newest started's cycle, while its cycle dir stands and its campaign is active; one archived, deleted or cleaned up names nothing, never an older launch. It is what a verb naming no cycle acts on; `--campaign` / `--cycle` override it for one command. What a follower shows (`/sessions/active`: `/stage/`, an unpinned webapp) is `followed_cycle`: a cycle a run holds, the latest launch's first, else the latest launch, else the head of the host's exhibit for an account with "Try & learn" on ([`access-model.md`](access-model.md) § The perimeter).
 
 ## Verbs
 
@@ -48,7 +48,6 @@ The SURVIVOR and CACHE files — their paths and the shape each must keep across
 ```
 projects/{tenant_id}/
   .workspace/                         # run data: `reset` drops it with the campaigns
-    active_session.json
     events.jsonl                      # workspace ledger — commands with no cycle, uploads, refusals
     commands.jsonl                    # the account's command log
   drafts/{draft_id}/                  # an open check-in, until Start or Discard
@@ -80,7 +79,7 @@ Each file's contract is its model; this says only what the type cannot.
 | `readout.log` | The run folder's text, for a reader with no browser: each round's block at its close (`render/phase.py::render_round_block`, off the served round, the optimizer's review among its facts), and at each stop the spend per kind, pass and node, each hold on the last scale, the schema repairs and the hard samples. Appended, never rewritten. The per-node I/O is served at `GET …/rounds/{n}/audit`; no file holds it. |
 | `.runtime/cycle_events.jsonl` | The only surface saying which optimizer node RAN (`llm_call` records); an `arm` record carries the individual's whole lineage. |
 
-**The cycle runs on ledger records read over the fork chain**: the bank partition is appended at mint and a fork reads its parent's; `resolved_run`'s `read` (the search SPACE, `PipelineRead.declaration`) last wins, its `experiment` (the CELLS) first wins; a backend revision drift is served, never refused.
+**The cycle runs on ledger records read over the fork chain**: the bank partition is appended at mint and a fork reads its parent's; `resolved_run`'s `read` (the search SPACE, `PipelineRead.declaration`) last wins, its `experiment` (the CELLS) is each launch's own and the chain's first stands (`STANDING_ROSTER`; `panel_moved` says a launch resolved another); a backend revision drift since the resumed run's own launch refuses the resume `revision_moved`.
 
 ## Diagnosing a live or stuck run
 

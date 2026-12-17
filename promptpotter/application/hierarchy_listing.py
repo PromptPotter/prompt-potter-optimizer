@@ -26,6 +26,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
+from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dashboard_rows import run_said
@@ -58,6 +59,8 @@ from promptpotter.domain.paired_reading import (
     lift_versus,
 )
 from promptpotter.domain.phases import RUN_PHASE_INFO, LaunchStage, RunState
+from promptpotter.domain.records.lineage import SpawnedBy
+from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import ScoringFormulaError
@@ -226,7 +229,15 @@ class CycleShape(NamedTuple):
     spawn: CycleSpawn | None
 
 
-def cycle_shape(stores: Stores, inside: CyclePath, campaign: Campaign, hop: CycleHop, index: CycleIndex) -> CycleShape:
+def seat_asker(stores: Stores, hop: CycleHop, moment: Moment | None) -> SpawnedBy | None:
+    """Who asked *hop*'s latest seat, off its own last launch's wiring line: a fork borrows none of its parent's."""
+    wired = stores.campaigns.read(hop, last(RunWiringRecord, CYCLE), moment=moment)
+    return None if wired is None else wired.seated_by
+
+
+def cycle_shape(
+    stores: Stores, inside: CyclePath, campaign: Campaign, hop: CycleHop, index: CycleIndex, moment: Moment | None
+) -> CycleShape:
     mint: CycleMint = index.minted_as
     # Inner by where it lives: a rebase pair in the inner tree has no `spawned_by`.
     if mint == "root" and (index.spawned_by is not None or stores.campaigns.inner):
@@ -237,8 +248,8 @@ def cycle_shape(stores: Stores, inside: CyclePath, campaign: Campaign, hop: Cycl
         if fork is None or parent_id is None or cut is None
         else CycleSpawn.of(Subject(hop.campaign_id, parent_id, inside=inside).address, cut, fork)
     )
-    task = None if index.spawned_by is None else index.spawned_by.task or None
-    # A root is named for its dataset, an inner cycle for the outer panel cell it measures.
+    task = None if (asker := seat_asker(stores, hop, moment)) is None else asker.task or None
+    # A root is named for its dataset, an inner cycle for the outer panel cell its latest seat measures.
     label = (
         campaign.dataset_name
         if mint == "root"
@@ -272,7 +283,7 @@ def cycle_entry(
     cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.budget.rounds
     # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
     spent = None if moment is not None else spent_under(stores.charges, stores.campaigns.cycle_dir(hop)).total
-    mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index)
+    mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index, moment)
     tags = [
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
         HierarchyTag(kind="mint", value=mint, label=CYCLE_MINT_INFO[mint].word),

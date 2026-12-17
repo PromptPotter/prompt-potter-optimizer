@@ -19,7 +19,6 @@ from promptpotter.domain.cycle_state import (
     OWN_ROUNDS,
     RESOLVED_RUN,
     RUN_LIMITS,
-    STANDING_ROSTER,
     STANDING_ROUNDS,
     CycleState,
     LedgerSpend,
@@ -45,7 +44,7 @@ from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.value_tree import ValueLeaf
-from promptpotter.infrastructure.holders import CycleHolder, holder_of
+from promptpotter.infrastructure.holders import CycleHolder, holder_of, read_box
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_state import derive_run_state
@@ -84,7 +83,6 @@ from promptpotter.infrastructure.store.read_model import (
     read_spans,
     supersede_line,
 )
-from promptpotter.infrastructure.store.session_pointer import read_active_pointer, swap_pointer
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import BadRequestError, ConflictError, FileKind, FileUnreadableError, NotFoundError
 
@@ -398,16 +396,9 @@ class CampaignStore:
         (`walk_campaigns`)."""
         return self.walk_campaigns(dataset_name, lifecycle=lifecycle).readable
 
-    def _release_pointer(self, campaign_id: str) -> None:
-        """No cycle of *campaign_id* is taken: its command asked under `opening.py::destroying`."""
-        active = read_active_pointer(self._base_dir)
-        if active is not None and active.campaign_id == campaign_id:
-            swap_pointer(self._base_dir, active, None)
-
     def archive_campaign(self, campaign_id: str) -> bool:
         if self.load_campaign(campaign_id) is None:
             return False
-        self._release_pointer(campaign_id)
         self.update_campaign(campaign_id, lifecycle_status="archived")
         return True
 
@@ -423,7 +414,7 @@ class CampaignStore:
         bank_before_removal(workspace=self._base_dir, ledgers={hop: store.ledger(hop) for hop in hops}, subject=subject)
 
     def delete_campaign(self, campaign_id: str, *, keep_results: bool) -> bool:
-        """Its spend banked, its pointer and inner trees gone, then its tree; a keepsake's tree stays
+        """Its spend banked, its inner trees gone, then its tree; a keepsake's tree stays
         for its owner to strip (`data_root.py::strip_to_keepsake`)."""
         campaign_dir = self.campaign_root_dir(campaign_id)
         if not campaign_dir.is_dir():
@@ -431,7 +422,6 @@ class CampaignStore:
         # A keepsake keeps its manifest, so one this build cannot read refuses before the bank.
         # With no manifest nothing lists it deleted, and its rows would count beside the bank.
         keepsake = keep_results and self.load_campaign(campaign_id) is not None
-        self._release_pointer(campaign_id)
         self._bank(self, self.campaign_cycle_hops(campaign_id), subject=Subject(campaign_id))
         # Before the tree goes, each inner tree under it, read off the registry by the owner its name spells: a retry of
         # a delete torn anywhere finds them all. An inner tree's own campaigns are reclaimed with their owner's.
@@ -556,14 +546,14 @@ class CampaignStore:
         return None
 
     def stub_forks(self, hop: CycleHop) -> list[CycleHop]:
-        """*hop*'s root's stub forks, never the active cycle; which of them a run or a pass holds
-        is the application's to ask (`opening.py::deletable_stubs`)."""
+        """*hop*'s root's stub forks, never the latest launch's cycle (`records/box.py::Box.latest_launch`); which of
+        them a run or a pass holds is the application's to ask (`opening.py::deletable_stubs`)."""
         root_id = self.campaign(hop.campaign_id).root_cycle_id
-        active = read_active_pointer(self._base_dir)
+        latest = read_box(self._jobs_dir).latest_launch(self.workspace)
         return [
             fork
             for fork, index in self.campaign_cycles(hop.campaign_id)
-            if index.parent_cycle_id == root_id and fork != active and self._stub_deletion_blocked(fork) is None
+            if index.parent_cycle_id == root_id and fork != latest and self._stub_deletion_blocked(fork) is None
         ]
 
     def try_delete_stub_cycle(self, hop: CycleHop) -> tuple[bool, str]:
@@ -577,24 +567,18 @@ class CampaignStore:
         return True, ""
 
     def cleanup_stub_fork_if_empty(self, hop: CycleHop) -> tuple[bool, str]:
-        """An active stub hands the pointer to the parent its mint names; one cut from another tree
-        names no cycle here, so the pointer is cleared."""
-        workspace = self.workspace
+        """A stub the latest launch held names nothing once it goes (`cycle_addressing.py::latest_launch` reads its
+        dir); it never hands the latest launch to its parent."""
         index = self.load(hop, moment=None)
         parent_cycle_id = None if index is None else index.parent_cycle_id
-        parent = None if parent_cycle_id is None else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_cycle_id)
-        was_active = swap_pointer(workspace, hop, parent)
         try:
             deleted, reason = self.try_delete_stub_cycle(hop)
         except (OSError, FileUnreadableError) as exc:
             logger.warning("Stub cleanup raised for %s: %s", hop.cycle_id, exc)
-            if was_active:
-                swap_pointer(workspace, parent, hop)
             return False, str(exc)
-        if not deleted and was_active:
-            swap_pointer(workspace, parent, hop)
-            logger.info("Stub cleanup skipped for %s (%s); active pointer restored", hop.cycle_id, reason)
-        elif deleted:
+        if not deleted:
+            logger.info("Stub cleanup skipped for %s (%s)", hop.cycle_id, reason)
+        else:
             logger.info("Stub fork cleaned up: %s (parent=%s)", hop.cycle_id, parent_cycle_id)
         return deleted, reason
 
@@ -678,20 +662,19 @@ class CampaignStore:
         read: PipelineRead,
         *,
         experiment: dict[str, Any] | None,
-        moved_panel: dict[str, Any] | None,
+        panel_moved: bool,
         standing_refusal: Refusal | None,
         model_floors: dict[str, NodeCall],
     ) -> None:
-        """Appended whenever this launch resolves other than the chain holds: the launch decides
-        whether its panel moved, or files what the standing roster refused (`Session.record_resolved_run`),
-        and the landed roster stands (the readout says either at INIT's exit)."""
-        standing = self.read(hop, STANDING_ROSTER)
+        """Appended whenever this launch resolves other than the chain holds: its own roster, whether it moved off
+        the standing one, or what the standing roster refused (`Session.record_resolved_run`); the chain's first
+        roster stands (`STANDING_ROSTER`; the readout says either at INIT's exit)."""
         last = self.read(hop, RESOLVED_RUN)
         record = ResolvedRunRecord(
             read=read,
-            experiment=experiment if standing is None else standing.experiment,
+            experiment=experiment,
             model_floors=model_floors,
-            moved_panel=moved_panel,
+            panel_moved=panel_moved,
             standing_refusal=standing_refusal,
         )
         if last is None or last.model_dump(exclude={"timestamp"}) != record.model_dump(exclude={"timestamp"}):

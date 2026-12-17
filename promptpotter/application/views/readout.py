@@ -248,7 +248,7 @@ class ReadoutProjection(Projection):
         if (
             isinstance(act, InitClosed)
             and (resolved := self._campaigns.read(self._bound.hop, RESOLVED_RUN)) is not None
-            and (resolved.standing_refusal is not None or resolved.moved_panel is not None)
+            and (resolved.standing_refusal is not None or resolved.panel_moved)
             and (standing := self._campaigns.read(self._bound.hop, STANDING_ROSTER)) is not None
         ):
             refused, cycle = resolved.standing_refusal, standing.cycle_id

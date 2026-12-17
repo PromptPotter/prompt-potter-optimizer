@@ -2832,11 +2832,10 @@ export interface SubjectReading {
   cached_samples: number | null;
   ability: AbilityReading | UnreadAbility | null;
   round: number;
-  /** Its cycle's bill through `round`; null past the last billed. */
-  spend_to_round: number | null;
-  /** `spend_to_round` in dollars, `≥` where a round's bill is a floor; null beside
-   * it. */
-  spend_to_round_text: string | null;
+  /** Its cycle's bill through `round`: each round's bill, a round that filed none
+   * counted only where every candidate of it sent nothing; null where any
+   * round to it is unknown. */
+  spend_to_round: BilledSpend | null;
   /** Each side channel's mean over the point's cells, display order; uncarried =
    * absent, never 0. */
   cell_means: CellMean[];
@@ -5705,7 +5704,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "fadb4f3f4e94c1f5";
+export const SERVED_CONTRACT = "bdf923feb255dbb5";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

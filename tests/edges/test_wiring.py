@@ -22,7 +22,7 @@ from promptpotter.connectors.dbllmbench import DbllmbenchPanel
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import CampaignRefusedError
-from promptpotter.domain.cycle_state import RESOLVED_RUN
+from promptpotter.domain.cycle_state import RESOLVED_RUN, STANDING_ROSTER
 from promptpotter.domain.records.run_wiring import BackendRevision
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
@@ -120,14 +120,14 @@ async def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands
                 else world.resume(hop, step_rounds=0)
             )
             hop = (await launched).hop
-            resolved = world.stores.campaigns.read(hop, RESOLVED_RUN)
-            assert resolved is not None
-            assert resolved.experiment == measured.model_dump(mode="json"), (
-                "a later launch's roster displaced the one every round measured"
+            campaigns = world.stores.campaigns
+            standing, resolved = campaigns.read(hop, STANDING_ROSTER), campaigns.read(hop, RESOLVED_RUN)
+            assert standing is not None and resolved is not None
+            assert standing.experiment == measured.model_dump(mode="json"), (
+                "a later launch displaced the measured roster"
             )
-            assert resolved.moved_panel == (None if panel is measured else moved.model_dump(mode="json")), (
-                "a launch on another panel than the measured one stood unreported, or never cleared"
-            )
+            own = (panel.model_dump(mode="json"), panel is not measured)
+            assert (resolved.experiment, resolved.panel_moved) == own, "a launch's own panel or its move went unfiled"
 
 
 def test_a_resume_after_a_recut_reads_the_bank_its_cycle_drew(

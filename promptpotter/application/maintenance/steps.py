@@ -4057,6 +4057,89 @@ def _lift_absences_name_search_parts(tree: StepTree) -> None:
             tree.write(log, "\n".join(lines).encode("utf-8"))
 
 
+# ---- a62bf0bb → r13g link 2: a seat names its asker on its launch's line ------------------------------------------
+
+# The fork triggers a run cuts while it holds its seat, as every key since spelled them (`domain/fork.py`).
+_IN_RUN_CUTS = frozenset({"optimizer_rebase", "scoring_divergence"})
+
+
+def _seats_name_their_asker(tree: StepTree) -> None:
+    """Each `run_wiring` line holding no `seated_by` names the outer work-item its launch's seat measured: its own
+    ledger's latest `spawned` line at or before it; else, on an in-run fork, its parent's last; else, on a mint, its
+    first `spawned` line (the mint's wiring precedes its spawn line in one act); else none (an operator's cut, no seat).
+    """
+    held = {ledger: tree.lines(ledger) for ledger in _ledgers(tree, _LEDGER)}
+    askers: dict[Path, list[Any]] = {}
+
+    def resolved(ledger: Path) -> list[Any]:
+        """The asker of each of *ledger*'s wiring lines, in file order."""
+        if (got := askers.get(ledger)) is not None:
+            return got
+        askers[ledger] = got = []
+        lines = held.get(ledger, [])
+        first = lines[0] if lines else {}
+        minted = first.get("record_type") == "cycle_minted"
+        fork = first.get("fork") if minted else None
+        spawns = [line["spawned_by"] for line in lines if line.get("record_type") == "spawned"]
+        inherited = None
+        if isinstance(fork, dict) and fork.get("trigger") in _IN_RUN_CUTS and (parent := first.get("parent")):
+            up = Path(os.path.normpath(ledger.parent.parent / parent)) / ledger.parent.name / ledger.name
+            inherited = next(reversed(resolved(up)), None)
+        latest = None
+        for line in lines:
+            if line.get("record_type") == "spawned":
+                latest = line["spawned_by"]
+            elif line.get("record_type") == "run_wiring":
+                if "seated_by" in line:
+                    got.append(line["seated_by"])
+                else:
+                    got.append(latest or inherited or (spawns[0] if minted and fork is None and spawns else None))
+        return got
+
+    for ledger, lines in held.items():
+        wired = iter(resolved(ledger))
+        moved = False
+        for line in lines:
+            if line.get("record_type") != "run_wiring":
+                continue
+            asker = next(wired)
+            if "seated_by" in line:
+                continue
+            line["seated_by"] = asker
+            moved = True
+            tree.did["run_wiring line(s) name their seat's asker" if asker else "run_wiring line(s) name no seat"] += 1
+        if moved:
+            tree.write_lines(ledger, lines)
+
+
+# ---- 1f6058ed → r13g link 3: a launch's facts are its own lines --------------------------------------------------
+
+
+def _launches_read_off_their_own_lines(tree: StepTree) -> None:
+    """Each workspace's active session pointer goes: the box log holds every launch, and the latest is its fold. Each
+    `resolved_run` line holding no `panel_moved` files whether it moved, and where it did, the roster it resolved as its
+    own `experiment` (the standing one is the chain's first)."""
+    for pointer in tree.files(*(f"{ws}/.workspace/active_session.json" for ws in _WORKSPACES)):
+        tree.remove(pointer)
+        tree.did["active session pointer(s) removed: the latest launch is the box's"] += 1
+
+    def own(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "resolved_run" or "panel_moved" in line:
+            return False
+        moved = line.pop("moved_panel", None)
+        line["panel_moved"] = moved is not None
+        if moved is not None:
+            line["experiment"] = moved
+            tree.did["resolved_run line(s) moved: their own roster filed"] += 1
+        else:
+            tree.did[
+                "resolved_run line(s) unmoved (a document that moved with equal measured values was filed so)"
+            ] += 1
+        return True
+
+    _mend_lines(tree, _LEDGER, own)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -4325,5 +4408,17 @@ STEPS: tuple[Step, ...] = (
         "a62bf0bb99e7ac05",
         "r16g link 2: a lift's absence names search parts",
         _lift_absences_name_search_parts,
+    ),
+    Step(
+        "a62bf0bb99e7ac05",
+        "1f6058ed19fa27c5",
+        "r13g link 2: a seat names its asker on its launch's line",
+        _seats_name_their_asker,
+    ),
+    Step(
+        "1f6058ed19fa27c5",
+        "44601f6c79bc0f49",
+        "r13g link 3: a launch's facts are its own lines",
+        _launches_read_off_their_own_lines,
     ),
 )

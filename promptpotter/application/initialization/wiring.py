@@ -41,6 +41,7 @@ from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
+from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
@@ -216,6 +217,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
             manifest_laid=manifest,
             defaults_drift=defaults_drift(before, treatment, default, manifest),
             backend_revision=session.backend_revision,
+            seated_by=None if (spawner := run_scope().spawner) is None else spawner.seated_by,
         ),
     )
 

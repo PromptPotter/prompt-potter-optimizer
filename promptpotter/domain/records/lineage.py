@@ -203,7 +203,8 @@ class GeneSourcesRecord(CycleRecord):
 
 
 class SpawnedRecord(CycleRecord):
-    """Appended at every open, so the last names the work-item the cycle last measured for."""
+    """Appended once, at its inner campaign's mint: that it is inner, the task it measures and who minted it. Who
+    asks each later seat is that launch's `RunWiringRecord.seated_by`."""
 
     record_type: Literal["spawned"] = "spawned"
     spawned_by: SpawnedBy

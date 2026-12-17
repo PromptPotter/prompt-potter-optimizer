@@ -2,7 +2,6 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
-from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.exhibit import exhibit_stores
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin_listing import no_dataset_hint
@@ -13,22 +12,21 @@ from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.layout import tenant_workspace
-from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.session_pointer import active_pointer_exists, read_active_pointer
+from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 
 
 def latest_launch(stores: Stores, *, inside: CyclePath = ()) -> CycleHop | None:
-    """The cycle the latest run held (a mint's, a fork's or a resume's: the pointer moves where
-    `initialization/open_cycle.py::enter_cycle` holds it), and so what a verb naming no cycle acts on. ``None`` where
-    nothing ran or the workspace was cleared — a steady state; a pointer outliving its cycle dir names nothing."""
+    """The cycle the latest launch held, as the box log folds it (`records/box.py::Box.latest_launch`), and so what a
+    verb naming no cycle acts on. ``None`` where nothing ran, or where that launch no longer stands: its cycle dir gone
+    or its campaign no longer active (archived, deleted): it never falls back to an older launch."""
     stores = inner_tree(stores, inside)
-    hop = read_active_pointer(stores.base_dir)
+    hop = read_box(stores.jobs_dir).latest_launch(stores.campaigns.workspace)
     if hop is None or not stores.campaigns.cycle_dir(hop).is_dir():
         return None
-    return hop
+    campaign = stores.campaigns.load_campaign(hop.campaign_id)
+    return hop if campaign is not None and campaign.active else None
 
 
 def launched(stores: Stores) -> CycleHop:
@@ -53,7 +51,7 @@ def _own_followed(stores: Stores) -> CycleHop | None:
     ]
     if not running or launched in running:
         return launched
-    # Of runs the pointer names none of, the newest campaign's.
+    # Of runs the latest launch is none of, the newest campaign's.
     return max(running, key=lambda hop: _created_at(stores, hop))
 
 
@@ -113,11 +111,6 @@ def _nothing_followed() -> Said:
         label="No run to follow yet",
         detail=f"This screen follows your running campaign, else your latest launch{exhibit}.",
     )
-
-
-def holds_active_pointer(root: Root, *, tenant: str | None) -> bool:
-    identity = registered_or_default_identity(root, tenant)
-    return active_pointer_exists(tenant_workspace(root.projects_root, identity.tenant_id))
 
 
 def _listed(ids: list[str]) -> str:
