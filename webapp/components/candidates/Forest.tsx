@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useRef } from "react";
-import { fmtUnit } from "@/lib/format";
+import { fmtPlotted } from "@/lib/format";
 import { useWidth } from "@/lib/hooks/useWidth";
 import { cx } from "@/lib/cx";
 import { pressable } from "@/components/ui";
@@ -92,14 +92,14 @@ const CandidateNode = memo(function CandidateNode({
       )}
       {...pressable(() => onPick(n))}
       aria-pressed={selected}
-      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${DISPLAY_METRIC_INFO[metric].label} ${fmtUnit(DISPLAY_METRIC_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
+      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${DISPLAY_METRIC_INFO[metric].label} ${fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
       style={{ cursor: "pointer" }}
     >
       <title>
         {n.label} ·{" "}
         {invalidated
           ? "unknown"
-          : fmtUnit(DISPLAY_METRIC_INFO[metric].unit,level)}
+          : fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}
         {count && !invalidated ? ` (${count.label}: ${count.value})` : ""}
         {n.node.facts.variations
           .map((v) => `\n${v.node} (${v.mode}): ${v.loci.join(", ") || "nothing"}`)
@@ -141,7 +141,7 @@ const CandidateNode = memo(function CandidateNode({
           className={cx("lineage-label", n.isWinner && "winner", selected && "selected")}
           style={ink ? { fill: ink } : undefined}
         >
-          {n.label} {invalidated ? "?" : fmtUnit(DISPLAY_METRIC_INFO[metric].unit,level)}
+          {n.label} {invalidated ? "?" : fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}
         </text>
       )}
       <rect
@@ -350,11 +350,11 @@ export function Forest({
                       className="family-cladogram-roundlabel"
                       textAnchor="middle"
                     >
-                      {roundLabel(n.round)} {fmtUnit(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
+                      {roundLabel(n.round)} {fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
                     </text>
                   )}
                   <title>
-                    {nodeCycleId} · {roundLabel(n.round)} · {fmtUnit(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
+                    {nodeCycleId} · {roundLabel(n.round)} · {fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
                     {n.label ? `\n${n.label}` : ""}
                     {isDivergence ? "\ndivergence under the scoring lens" : ""}
                     {isDivergent ? "\ncounterfactual under the scoring lens" : ""}

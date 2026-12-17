@@ -319,6 +319,7 @@ class _SubjectRead(NamedTuple):
     cycle: SubjectCycle
     # The fit the last close read its series on, so every subject of the cycle levels on one scale.
     scale: JudgingRuler | None
+    spend_to_round: float | None
 
 
 def subject_evidence(
@@ -410,7 +411,7 @@ def subject_evidence(
 
     edits = _ranked(unranked, f"edits:{measurand.key}")
     scored = {r.key: r.values for r in rows if r.values}
-    decomposition = variance(scored)
+    decomposition = variance(scored, measurand.unit)
     reading = metric_reading(spec_metric, rows, available, members=members, measurand=measurand, scorer=grader.scorer)
     arms = [HeadToHeadEntry(r, leaves[r.key], campaign_of[r.key]) for r in _campaign_channels(rows, campaign_at)]
     answer = Evidence(
@@ -495,7 +496,8 @@ def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     head = _resolve_head(at, spec)
     if head is None or not (channels := cell_channels(head.point.sheet)):
         return None
-    return _SubjectRead(head, channels, *_cycle_basis(at.stores, CampaignCycle(at.campaign, head.cycle_dir.name)))
+    cycle = CampaignCycle(at.campaign, head.cycle_dir.name)
+    return _SubjectRead(head, channels, *_cycle_basis(at.stores, cycle, head.point.round))
 
 
 def _member(spec: Subject, head: _Head, cycle: SubjectCycle) -> SubjectMember:
@@ -668,12 +670,15 @@ def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
     return means
 
 
-def _spend_to_round(by_round: Mapping[int, SpendRollup]) -> dict[str, float]:
-    spent = (by_round[r].total_used_usd if r in by_round else 0.0 for r in range(max(by_round, default=-1) + 1))
-    return {str(rnd): total for rnd, total in enumerate(accumulate(spent, usd_sum))}
+def _spend_to_round(by_round: Mapping[int, SpendRollup], rnd: int) -> float | None:
+    """The bill through round *rnd*; null past the last round billed."""
+    if rnd > max(by_round, default=-1):
+        return None
+    *_, total = accumulate((by_round[r].total_used_usd if r in by_round else 0.0 for r in range(rnd + 1)), usd_sum)
+    return total
 
 
-def _cycle_basis(stores: Stores, at: CampaignCycle) -> tuple[SubjectCycle, JudgingRuler | None]:
+def _cycle_basis(stores: Stores, at: CampaignCycle, rnd: int) -> tuple[SubjectCycle, JudgingRuler | None, float | None]:
     campaign, hop = at.campaign, at.hop
     scanned = stores.campaigns.read(hop, STANDING_ROUNDS)
     standing, series = scanned.rounds, scanned.level_series
@@ -687,9 +692,8 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> tuple[SubjectCycle, Judgi
         dataset_name=campaign.dataset_name,
         instrument_id=drawn.instrument_id,
         rounds_scored=closed_after_origin(list(standing)),
-        spend_to_round=_spend_to_round(spent.by_round),
     )
-    return cycle, scale
+    return cycle, scale, _spend_to_round(spent.by_round, rnd)
 
 
 def _reading_row(
@@ -740,6 +744,7 @@ def _reading_row(
         cached_samples=None if head.point.concluded is None or (fold := head.point.arm.fold) is None else fold.cached,
         ability=None if read.scale is None else read.scale.frontier(head.point.sheet),
         round=head.point.round,
+        spend_to_round=read.spend_to_round,
         cell_means=_cell_means(channels),
         values=values,
         estimate=merge_cells(values, metric),

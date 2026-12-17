@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.spend import Budget, CeilingMeter, SpendCount, UserSpend, bill_is_floor, calls_rate_priced
@@ -75,6 +75,11 @@ class LifetimeSpend(StrictModel):
     bill: str = Field(description="What the providers REPORTED they billed, `≥` where it is a floor.")
     billed_tokens: int = Field(description="Every token the sends billed, priced or not.")
     caveats: list[str] = Field(description="What the allowance draws beyond the bill, a line each.")
+
+    @computed_field(description="SERVED: `billed_tokens` in tokens.")  # type: ignore[prop-decorator]
+    @property
+    def billed_tokens_text(self) -> str:
+        return level_text(self.billed_tokens, "tokens")
 
     @classmethod
     def of(cls, spent: UserSpend) -> LifetimeSpend:

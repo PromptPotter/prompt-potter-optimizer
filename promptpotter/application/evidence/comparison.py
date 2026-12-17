@@ -8,7 +8,15 @@ from pydantic import Field
 from promptpotter.application.evidence.metric_catalogue import CUSTOM_METRIC_KEY, MetricSpec, catalogue_for
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, flipped_keys, grade_measurands
-from promptpotter.domain.paired_reading import CellSetName, Measurand, MeasurandKind, PairedReading, ReadingState
+from promptpotter.domain.paired_reading import (
+    CellSetName,
+    Measurand,
+    MeasurandKind,
+    MeasurandUnit,
+    PairedReading,
+    ReadingState,
+    level_text,
+)
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
@@ -111,6 +119,10 @@ class EvidenceVariance(StrictModel):
     cell_effect_sd: float
     subject_effect_sd: float
     residual_sd: float
+    # Built: each SD in the evidence's measurand unit, which lives on the read, not here.
+    cell_effect_sd_text: str
+    subject_effect_sd_text: str
+    residual_sd_text: str
     null_subject_scatter: float
     subject_sd_below_noise: bool
     n_cells: int
@@ -292,7 +304,7 @@ def comparability(rows: list[SubjectReading]) -> Comparability:
     )
 
 
-def variance(by_subject: dict[str, dict[str, float]]) -> EvidenceVariance | None:
+def variance(by_subject: dict[str, dict[str, float]], unit: MeasurandUnit) -> EvidenceVariance | None:
     if (decomposed := two_way_effect_sds(by_subject)) is None:
         return None
     cell_sd, subject_sd, residual = decomposed
@@ -302,6 +314,9 @@ def variance(by_subject: dict[str, dict[str, float]]) -> EvidenceVariance | None
         cell_effect_sd=cell_sd,
         subject_effect_sd=subject_sd,
         residual_sd=residual,
+        cell_effect_sd_text=level_text(cell_sd, unit),
+        subject_effect_sd_text=level_text(subject_sd, unit),
+        residual_sd_text=level_text(residual, unit),
         null_subject_scatter=null_scatter,
         subject_sd_below_noise=subject_sd <= null_scatter,
         n_cells=n_cells,

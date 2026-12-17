@@ -16,7 +16,7 @@ import {
 import { measured } from "@/components/measurements/columns";
 import { cx } from "@/lib/cx";
 import { readPaired } from "@/lib/derivations";
-import { fmtCompact, fmtLogits, fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { fmtCompact, fmtLogits, PLACEHOLDER } from "@/lib/format";
 import type { LeaderEvidence } from "@/lib/hooks/useLeaderEvidence";
 import type { EvidenceAsk } from "@/lib/hooks/useEvidence";
 import type { ReadFailure } from "@/lib/read-cache";
@@ -169,7 +169,6 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
 
 function Readings({ evidence }: { evidence: Evidence }) {
   const v = evidence.variance;
-  const unit = evidence.metric.spec.unit;
   return (
     <>
       <EvidenceSaid evidence={evidence} keys={(k) => k.startsWith("replicate:")} />
@@ -183,15 +182,15 @@ function Readings({ evidence }: { evidence: Evidence }) {
           <dl className="l4-readings">
             <div>
               <dt>cell effect</dt>
-              <dd>{fmtUnit(unit, v.cell_effect_sd)}</dd>
+              <dd>{v.cell_effect_sd_text}</dd>
             </div>
             <div>
               <dt>subject effect</dt>
-              <dd className={cx(v.subject_sd_below_noise && "l4-dim")}>{fmtUnit(unit, v.subject_effect_sd)}</dd>
+              <dd className={cx(v.subject_sd_below_noise && "l4-dim")}>{v.subject_effect_sd_text}</dd>
             </div>
             <div>
               <dt>residual</dt>
-              <dd>{fmtUnit(unit, v.residual_sd)}</dd>
+              <dd>{v.residual_sd_text}</dd>
             </div>
           </dl>
           <EvidenceSaid evidence={evidence} keys={(k) => k === "variance"} />
@@ -253,7 +252,7 @@ function RulerFacts({ ability: a }: { ability: Ability }) {
         { key: "ruler_span", label: <>ruler span</>, value: a.ruler_span === null ? PLACEHOLDER : fmtLogits(a.ruler_span) },
         { key: "round_span", label: <>round span</>, value: a.round_span === null ? PLACEHOLDER : fmtLogits(a.round_span) },
         { key: "unlinked", label: <>unlinked</>, value: fmtCompact(a.unlinked) },
-        { key: "pinned_share", label: <>pinned share</>, value: fmtUnit("rate", a.pinned_share) },
+        { key: "pinned_share", label: <>pinned share</>, value: a.pinned_share_text ?? PLACEHOLDER },
       ]}
     />
   );

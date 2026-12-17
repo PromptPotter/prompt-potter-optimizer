@@ -1,6 +1,6 @@
 import type { RunStanding } from "@/lib/api/types";
 import { Details, HoverCard } from "@/components/ui";
-import { fmtCompact, fmtDuration, fmtUnit } from "@/lib/format";
+import { fmtCompact, fmtDuration, PLACEHOLDER } from "@/lib/format";
 
 // The rounds are the masthead's ROUNDS and the origin pair its BEST: this says only what the rounds did.
 export function WinnerStanding({ standing }: { standing: RunStanding }) {
@@ -27,7 +27,7 @@ export function WinnerStanding({ standing }: { standing: RunStanding }) {
         facts={[
           { key: "rounds_without_advance", label: <>rounds without an advance</>, value: fmtCompact(standing.rounds_without_advance) },
           { key: "candidates_tested", label: <>candidates tested</>, value: fmtCompact(standing.candidates_tested) },
-          { key: "search_usd", label: <>search spend</>, value: fmtUnit("usd", standing.search_usd) },
+          { key: "search_usd", label: <>search spend</>, value: standing.search_usd_text ?? PLACEHOLDER },
           { key: "worked_s", label: <>worked</>, value: fmtDuration(standing.worked_s) },
         ]}
       />

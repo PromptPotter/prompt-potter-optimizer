@@ -702,13 +702,20 @@
           "wait_s": {
             "title": "Wait S",
             "type": "number"
+          },
+          "wait_s_text": {
+            "description": "SERVED: `wait_s` worded.",
+            "readOnly": true,
+            "title": "Wait S Text",
+            "type": "string"
           }
         },
         "required": [
           "kind",
           "attempt",
           "max_attempts",
-          "wait_s"
+          "wait_s",
+          "wait_s_text"
         ],
         "title": "BackendWarningRecord",
         "type": "object"
@@ -1880,6 +1887,12 @@
             "title": "Billed Usd",
             "type": "number"
           },
+          "billed_usd_text": {
+            "description": "SERVED: `billed_usd` in dollars.",
+            "readOnly": true,
+            "title": "Billed Usd Text",
+            "type": "string"
+          },
           "counted": {
             "title": "Counted",
             "type": "boolean"
@@ -1888,9 +1901,21 @@
             "title": "Incurred Usd",
             "type": "number"
           },
+          "incurred_usd_text": {
+            "description": "SERVED: `incurred_usd` in dollars.",
+            "readOnly": true,
+            "title": "Incurred Usd Text",
+            "type": "string"
+          },
           "metered_usd": {
             "title": "Metered Usd",
             "type": "number"
+          },
+          "metered_usd_text": {
+            "description": "SERVED: `metered_usd` in dollars.",
+            "readOnly": true,
+            "title": "Metered Usd Text",
+            "type": "string"
           },
           "prefix": {
             "$ref": "#/components/schemas/PrefixReading"
@@ -1898,6 +1923,12 @@
           "rate_priced_usd": {
             "title": "Rate Priced Usd",
             "type": "number"
+          },
+          "rate_priced_usd_text": {
+            "description": "SERVED: `rate_priced_usd` in dollars.",
+            "readOnly": true,
+            "title": "Rate Priced Usd Text",
+            "type": "string"
           },
           "sent": {
             "title": "Sent",
@@ -1916,7 +1947,11 @@
           "rate_priced_usd",
           "incurred_usd",
           "tokens",
-          "prefix"
+          "prefix",
+          "metered_usd_text",
+          "billed_usd_text",
+          "rate_priced_usd_text",
+          "incurred_usd_text"
         ],
         "title": "KindSpend",
         "type": "object"
@@ -2319,9 +2354,21 @@
             "title": "Rate A",
             "type": "number"
           },
+          "rate_a_text": {
+            "description": "SERVED: `rate_a` in its measurand's unit.",
+            "readOnly": true,
+            "title": "Rate A Text",
+            "type": "string"
+          },
           "rate_b": {
             "title": "Rate B",
             "type": "number"
+          },
+          "rate_b_text": {
+            "description": "SERVED: `rate_b` in its measurand's unit.",
+            "readOnly": true,
+            "title": "Rate B Text",
+            "type": "string"
           },
           "side": {
             "enum": [
@@ -2342,7 +2389,9 @@
           "p_value",
           "p_floor",
           "flips",
-          "family"
+          "family",
+          "rate_a_text",
+          "rate_b_text"
         ],
         "title": "MeasuredLift",
         "type": "object"
@@ -2429,6 +2478,12 @@
             "title": "Billed Usd",
             "type": "number"
           },
+          "billed_usd_text": {
+            "description": "SERVED: `billed_usd` in dollars.",
+            "readOnly": true,
+            "title": "Billed Usd Text",
+            "type": "string"
+          },
           "buckets_line": {
             "description": "Each kind in the meter's units: those inside the caps, then those beside.",
             "title": "Buckets Line",
@@ -2437,6 +2492,12 @@
           "incurred_usd": {
             "title": "Incurred Usd",
             "type": "number"
+          },
+          "incurred_usd_text": {
+            "description": "SERVED: `incurred_usd` in dollars.",
+            "readOnly": true,
+            "title": "Incurred Usd Text",
+            "type": "string"
           },
           "kinds": {
             "additionalProperties": {
@@ -2460,6 +2521,12 @@
             "title": "Metered Usd",
             "type": "number"
           },
+          "metered_usd_text": {
+            "description": "SERVED: `metered_usd` in dollars.",
+            "readOnly": true,
+            "title": "Metered Usd Text",
+            "type": "string"
+          },
           "rate_priced_line": {
             "anyOf": [
               {
@@ -2476,21 +2543,16 @@
             "title": "Rate Priced Usd",
             "type": "number"
           },
+          "rate_priced_usd_text": {
+            "description": "SERVED: `rate_priced_usd` in dollars.",
+            "readOnly": true,
+            "title": "Rate Priced Usd Text",
+            "type": "string"
+          },
           "replay_line": {
             "description": "What share of the search a replay served free.",
             "title": "Replay Line",
             "type": "string"
-          },
-          "replay_share": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Replay Share"
           }
         },
         "required": [
@@ -2501,11 +2563,14 @@
           "incurred_usd",
           "billed_tokens",
           "kinds",
-          "replay_share",
           "bill",
           "rate_priced_line",
           "replay_line",
-          "buckets_line"
+          "buckets_line",
+          "metered_usd_text",
+          "billed_usd_text",
+          "rate_priced_usd_text",
+          "incurred_usd_text"
         ],
         "title": "MeteredSpend",
         "type": "object"
@@ -3081,6 +3146,19 @@
             "description": "Null on `unreported` and `replayed`.",
             "title": "Share"
           },
+          "share_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `share` as a rate; null beside it.",
+            "readOnly": true,
+            "title": "Share Text"
+          },
           "state": {
             "enum": [
               "discounted",
@@ -3095,7 +3173,8 @@
         "required": [
           "state",
           "share",
-          "badge"
+          "badge",
+          "share_text"
         ],
         "title": "PrefixReading",
         "type": "object"
@@ -3838,6 +3917,19 @@
             "description": "What each call out holds of the ceiling; null if unbound.",
             "title": "Cell Reserve Usd"
           },
+          "cell_reserve_usd_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `cell_reserve_usd` in dollars; null beside it.",
+            "readOnly": true,
+            "title": "Cell Reserve Usd Text"
+          },
           "depths": {
             "description": "Each depth the control draws, 1 to `ceiling`, then `max`.",
             "items": {
@@ -3923,7 +4015,8 @@
           "abreasts",
           "shallow",
           "scope",
-          "flight"
+          "flight",
+          "cell_reserve_usd_text"
         ],
         "title": "SampleLookahead",
         "type": "object"
@@ -5074,10 +5167,22 @@
             "title": "Input",
             "type": "integer"
           },
+          "input_text": {
+            "description": "SERVED: `input` in tokens.",
+            "readOnly": true,
+            "title": "Input Text",
+            "type": "string"
+          },
           "output": {
             "default": 0,
             "title": "Output",
             "type": "integer"
+          },
+          "output_text": {
+            "description": "SERVED: `output` in tokens.",
+            "readOnly": true,
+            "title": "Output Text",
+            "type": "string"
           },
           "reasoning": {
             "anyOf": [
@@ -5092,6 +5197,10 @@
             "title": "Reasoning"
           }
         },
+        "required": [
+          "input_text",
+          "output_text"
+        ],
         "title": "TokenAccount",
         "type": "object"
       },

@@ -1,5 +1,5 @@
 import { useViewedDashboard } from "@/lib/state/poll";
-import { fmtClock, fmtUnit } from "@/lib/format";
+import { fmtClock } from "@/lib/format";
 
 // The backend's recent retries, under the pipeline that calls it; nothing while it answers cleanly.
 export function BackendRetries() {
@@ -21,7 +21,7 @@ export function BackendRetries() {
               {code}
               {err}
               {` (attempt ${w.attempt}/${w.max_attempts})`}
-              {` · wait ${fmtUnit("seconds", w.wait_s)}`}
+              {` · wait ${w.wait_s_text}`}
               {final}
             </div>
           );

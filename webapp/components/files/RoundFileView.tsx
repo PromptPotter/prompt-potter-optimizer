@@ -3,7 +3,7 @@ import { Badge, DataTable, EstimateText, FailureLine, type Column } from "@/comp
 import { measured } from "@/components/measurements/columns";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { DISPLAY_METRIC_INFO, type ServedArm } from "@/lib/api/types";
-import { fmtSigned, fmtUnit } from "@/lib/format";
+import { fmtSigned, PLACEHOLDER } from "@/lib/format";
 import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
 import type { CyclePath } from "@/lib/ids";
@@ -65,7 +65,7 @@ export function RoundFileView({
                   {name} {fmtSigned(value, 3)}
                 </span>
               ))}
-              <span>composite {fmtUnit("score", own.composite?.value)}</span>
+              <span>composite {own.composite?.point ?? PLACEHOLDER}</span>
               <span>n {own.n}</span>
             </>
           )}

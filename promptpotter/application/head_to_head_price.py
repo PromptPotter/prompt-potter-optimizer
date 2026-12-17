@@ -5,7 +5,7 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.application.bench.line import line_launches
 from promptpotter.application.command_reading import RefusedArm, refused_arms
@@ -29,6 +29,7 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import HeadToHeadRequest, MintHeadToHeadPayload, StartCheckinPayload
 from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget, CellPrice
@@ -88,6 +89,11 @@ class HeadToHeadPrice(StrictModel):
     usd: float | None = Field(description="Null where any arm's is.")
     wall_clock_s: float | None = Field(description="Every arm minted after the last, in turn.")
     serial_s: float | None
+
+    @computed_field(description="SERVED: `usd` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def usd_text(self) -> str | None:
+        return None if self.usd is None else usd_text(self.usd)
 
 
 _PRICED_CAMPAIGNS = 8

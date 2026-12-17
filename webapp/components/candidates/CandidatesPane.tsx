@@ -10,7 +10,7 @@ import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said } from "@/components/ui";
 import { barValueLabel, cycleAt, overlapRung, plotAxis, shownMetrics, type AxisSlot } from "@/lib/derivations";
-import { fmtUnit } from "@/lib/format";
+import { fmtPlotted } from "@/lib/format";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
@@ -314,7 +314,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                   return v ? `${v.label} — ${barValueLabel(metric, v)}` : "";
                 },
                 reading: (i) =>
-                  [viewAt(i)?.label, ...series.flatMap((sr) => (sr.values[i] == null ? [] : [`${sr.label} ${fmtUnit(sr.unit, sr.values[i])}`]))].join(" · "),
+                  [viewAt(i)?.label, ...series.flatMap((sr) => (sr.values[i] == null ? [] : [`${sr.label} ${fmtPlotted(sr.unit, sr.values[i])}`]))].join(" · "),
               },
               ...cost,
               {

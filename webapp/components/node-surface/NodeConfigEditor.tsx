@@ -9,7 +9,7 @@ import {
 } from "@/lib/api/types";
 import { CommitInput, HoverCard, ReadState, Switch, Term, ValueList } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { PLACEHOLDER } from "@/lib/format";
 import {
   configRows,
   flatConfigKey,
@@ -272,15 +272,13 @@ function axisNote(
 }
 
 function ModelCard({ caps }: { caps: ModelCapability }) {
-  const tok = (v: number | null) => (v === null ? null : `${v.toLocaleString()} tok`);
-  const usd = (v: number | null) => (v === null ? "?" : fmtUnit("usd", v));
   const price =
-    caps.input_usd_per_mtok === null && caps.output_usd_per_mtok === null
+    caps.input_usd_per_mtok_text === null && caps.output_usd_per_mtok_text === null
       ? null
-      : `${usd(caps.input_usd_per_mtok)} in / ${usd(caps.output_usd_per_mtok)} out per Mtok${caps.provider ? ` on ${caps.provider}` : ""}`;
+      : `${caps.input_usd_per_mtok_text ?? "?"} in / ${caps.output_usd_per_mtok_text ?? "?"} out per Mtok${caps.provider ? ` on ${caps.provider}` : ""}`;
   const facts: [string, string | null][] = [
-    ["context", tok(caps.context_length)],
-    ["max out", tok(caps.max_output_tokens)],
+    ["context", caps.context_length_text],
+    ["max out", caps.max_output_tokens_text],
     ["price", price],
     ["modality", caps.modality || null],
     // Null efforts: the catalogue never said, so the picker offers none rather than guessing.

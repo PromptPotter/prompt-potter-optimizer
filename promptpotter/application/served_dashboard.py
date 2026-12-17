@@ -2,7 +2,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal, NamedTuple
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.application.bench.fork import next_launch_limits, rounds_remainder
 from promptpotter.application.hierarchy_subtree import line_retired
@@ -161,6 +161,11 @@ class SampleLookahead(StrictModel):
     shallow: str | None = Field(description="Why no deeper press is admitted now, worded; null where one is.")
     scope: str | None = Field(description="What the depth in force holds and until when; null where auto is shut.")
     flight: str = Field(description="The look-ahead now in one line.")
+
+    @computed_field(description="SERVED: `cell_reserve_usd` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def cell_reserve_usd_text(self) -> str | None:
+        return None if self.cell_reserve_usd is None else usd_text(self.cell_reserve_usd)
 
     def lines(self) -> list[str]:
         """The panel's rows as text, for a door that prints them: one wording, `LOOKAHEAD_WORDS`."""

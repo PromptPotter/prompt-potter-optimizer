@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal, NamedTuple, Self, TypedDict, Unpack, get_args
 
-from pydantic import Field, model_validator
+from pydantic import Field, computed_field, model_validator
 
 from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.paired_reading import (
@@ -20,6 +20,7 @@ from promptpotter.domain.paired_reading import (
     ReadPair,
     UnreadPair,
     UnreadState,
+    lift_text,
 )
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
 from promptpotter.domain.round_ending import Reelection
@@ -407,6 +408,12 @@ class _BenchScore(PassAdmission):
     reads_before: int | None = Field(description="Individuals graded on these rows before the selection's pass.")
     vs_origin: PairedReading = Field(description="`selected` over `origin`, paired on the bench rows both scored.")
     cost: LiftCost
+
+    @computed_field(description="SERVED: `cost.lift_per_usd` in its lift's word; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def lift_per_usd_text(self) -> str | None:
+        per, pair = self.cost.lift_per_usd, self.vs_origin
+        return None if per is None or not isinstance(pair, ReadPair) else lift_text(per, pair.headline.measurand.unit)
 
     def lift(self, column: BenchColumn) -> MeasuredLift | None:
         return self.vs_origin.lift(BENCH_COLUMNS[column].grade)

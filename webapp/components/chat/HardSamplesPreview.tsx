@@ -4,7 +4,6 @@ import { openView } from "@/lib/state/workspace";
 import { measured } from "@/components/measurements/columns";
 import { Roster } from "@/components/measurements/Roster";
 import { DataTable, Said, type Column } from "@/components/ui";
-import { fmtUnit } from "@/lib/format";
 import { cx } from "@/lib/cx";
 
 type SampleBucket = Exclude<DatasetItem["hit_spread"], "unmeasured">;
@@ -43,7 +42,7 @@ function Walk({ roster }: { roster: CellsResponse }) {
     },
     measured("sample", (p: Place) => p.id),
     measured("fitness", (p: Place) =>
-      p.item ? { mean: p.item.mean_fitness, graded: p.item.n_measured, unit: roster.fitness_unit } : { estimate: null },
+      p.item ? { mean: p.item.mean_fitness, text: p.item.mean_fitness_text, graded: p.item.n_measured, unit: roster.fitness_unit } : { estimate: null },
     ),
     walk
       ? {
@@ -94,7 +93,7 @@ function Walk({ roster }: { roster: CellsResponse }) {
         ) : (
           <span className="hsp-of">
             {roster.samples.length} rows, none measured here yet
-            {roster.fitness_unit && roster.mean_fitness != null ? ` · ${fmtUnit(roster.fitness_unit, roster.mean_fitness)} elsewhere` : ""}
+            {roster.mean_fitness_text != null ? ` · ${roster.mean_fitness_text} elsewhere` : ""}
           </span>
         )}
       </button>

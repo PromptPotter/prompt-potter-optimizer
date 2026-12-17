@@ -3,7 +3,7 @@ import type { Estimate, Evidence, SubjectReading, WinnerChainPoint } from "@/lib
 import { Empty, Matrix, Plot, PlotRows, type PlotRow, type PlotSeries } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { paddedDomain, plotAxis, roundLabel } from "@/lib/derivations";
-import { fmtCells, fmtMetric, PLACEHOLDER } from "@/lib/format";
+import { fmtCells, fmtPlotted, PLACEHOLDER } from "@/lib/format";
 
 export type EvidenceView = "grouped" | "lines" | "merged";
 
@@ -55,7 +55,7 @@ export const EvidenceCharts = memo(function EvidenceCharts({
   const said = (i: number) => {
     const cell = cells[i];
     if (cell === undefined) return "";
-    return `${cell} · ${evidence.subjects.map((s) => `${s.label} ${fmtMetric({ ...spec, value: s.values[cell] })}`).join(" · ")}`;
+    return `${cell} · ${evidence.subjects.map((s) => `${s.label} ${fmtPlotted(spec.unit, s.values[cell], spec.form)}`).join(" · ")}`;
   };
 
   return (

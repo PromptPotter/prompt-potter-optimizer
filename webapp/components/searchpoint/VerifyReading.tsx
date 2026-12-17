@@ -4,7 +4,7 @@ import {
   VERIFY_STRATEGY_LABELS,
 } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { fmtSigned, unitCount } from "@/lib/format";
+import { PLACEHOLDER, unitCount } from "@/lib/format";
 import { EstimateText, Term } from "@/components/ui";
 import { PairedLift } from "@/components/searchpoint/PairedLift";
 
@@ -29,7 +29,7 @@ export function VerifyReading({ reading, unit }: { reading: Reading; unit: Measu
             <strong>
               <EstimateText estimate={fresh.fitness} />
             </strong>{" "}
-            ({fmtSigned(reading.fitness_difference?.value, 2)})
+            ({reading.fitness_difference?.point ?? PLACEHOLDER})
           </dd>
         </div>
         <div>
@@ -43,7 +43,7 @@ export function VerifyReading({ reading, unit }: { reading: Reading; unit: Measu
             <strong>
               <EstimateText estimate={fresh.composite} />
             </strong>{" "}
-            ({fmtSigned(reading.composite_difference?.value, 2)})
+            ({reading.composite_difference?.point ?? PLACEHOLDER})
           </dd>
         </div>
         <div>

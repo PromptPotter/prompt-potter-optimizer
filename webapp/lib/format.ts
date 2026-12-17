@@ -7,7 +7,6 @@ import {
   SAMPLE_TAG_DIGITS,
   UNIT_FORMATS,
   type MeasurandUnit,
-  type UnitFormat,
 } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 
@@ -32,10 +31,6 @@ export function unitPlural(unit: MeasuredUnit): string {
 
 export function unitCount(n: number, unit: MeasuredUnit): string {
   return `${n} ${n === 1 ? unit : unitPlural(unit)}`;
-}
-
-export function fmtPct1(v: number | null | undefined): string {
-  return typeof v === "number" && Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : PLACEHOLDER;
 }
 
 export function cssPct(fraction: number): string {
@@ -66,18 +61,6 @@ export function fmtGap(seconds: number): string {
   if (seconds < 90 * 60) return `${Math.round(seconds / 60)}m`;
   if (seconds < 36 * 3600) return `${Math.round(seconds / 3600)}h`;
   return `${Math.round(seconds / 86_400)}d`;
-}
-
-// `paired_reading.py::money_places`: three significant digits under a dollar, else two places.
-function moneyPlaces(v: number): number {
-  if (v === 0 || Math.abs(v) >= 1) return 2;
-  const places = 2 - Math.floor(Math.log10(Math.abs(v)));
-  return Math.abs(Number(fixed(v, places))) < 1 ? places : 2;
-}
-
-// A sum of money as `domain/money_text.py::usd_text` prints it: the `usd` measurand's level.
-export function fmtUsd(n: number): string {
-  return fmtUnit("usd", n);
 }
 
 export function fmtCompact(v: number): string {
@@ -111,62 +94,34 @@ const COMPACT_STEPS: [number, string][] = [
   [1_000, "k"],
 ];
 
-// Python's `f"{v:.{digits}f}"` on |v|: an exact binary tie rounds to even, where `toFixed` rounds
-// it away from zero (1/40 as a rate reads `2%`, never `3%`). `toFixed(100)` is the exact expansion.
-function fixed(v: number, digits: number): string {
-  const exact = v.toFixed(100);
-  const cut = exact.indexOf(".") + 1 + digits;
-  const down = exact.slice(0, digits ? cut : cut - 1);
-  const tie = /^50*$/.test(exact.slice(cut));
-  return tie && Number(down.at(-1)) % 2 === 0 ? down : v.toFixed(digits);
-}
-
-// `paired_reading.py::_number`: a compact unit steps a thousand or more to one digit of k or M;
-// −0 keeps its sign, as Python prints it.
-function numberIn(f: UnitFormat, v: number, digits: number | null, signed: boolean): string {
-  const scaled = f.scale * v;
-  const size = Math.abs(scaled);
-  const step = f.compact ? COMPACT_STEPS.find(([at]) => size >= at) : undefined;
-  const places = digits ?? moneyPlaces(size);
-  const text = step ? `${fixed(size / step[0], 1)}${step[1]}` : fixed(size, places);
-  if (scaled < 0 || Object.is(scaled, -0)) return `-${text}`;
-  return signed ? `+${text}` : text;
-}
-
-// A level in its unit, as `paired_reading.py::level_text` prints it.
-export function fmtUnit(unit: MeasurandUnit, v: number | null | undefined): string {
-  if (!finite(v)) return PLACEHOLDER;
-  const f = UNIT_FORMATS[unit];
-  return `${f.prefix}${numberIn(f, v, f.digits, false)}${f.suffix}`;
-}
-
-
 // Ties a value to its word and a bound to its pair, so a narrow line breaks only between them.
 const NBSP = String.fromCharCode(0xa0);
 
-function signedIn(unit: MeasurandUnit, v: number): string {
-  const f = UNIT_FORMATS[unit];
-  return numberIn(f, v, f.lift_digits, true);
-}
-
-// A lift in its measurand's unit, as `paired_reading.py::lift_text` prints it on every other surface.
-export function fmtLift(unit: MeasurandUnit, v: number | null | undefined): string {
+// A plotted point in its unit's served format, where no served word can ride: money under a dollar
+// keeps three significant digits, so a sub-cent value never reads as zero; a lift reads signed.
+export function fmtPlotted(unit: MeasurandUnit, v: number | null | undefined, form?: Estimate["form"]): string {
   if (!finite(v)) return PLACEHOLDER;
-  return `${signedIn(unit, v)}${NBSP}${UNIT_FORMATS[unit].lift_word}`;
-}
-
-// An estimate's words are served (`paired_reading.py::Estimate`'s `point`, `band` and `text`); `fmtMetric`
-// words a bare value, as `point` would, held to Python's by `estimate-words.generated.json`: only a lift earns a sign.
-export function fmtMetric(e: Pick<Estimate, "unit" | "form"> & { value: number | null | undefined }): string {
-  return e.form === "lift" ? fmtLift(e.unit, e.value) : fmtUnit(e.unit, e.value);
+  const f = UNIT_FORMATS[unit];
+  const scaled = f.scale * v;
+  const size = Math.abs(scaled);
+  const lift = form === "lift";
+  const digits = lift ? f.lift_digits : f.digits;
+  const step = f.compact ? COMPACT_STEPS.find(([at]) => size >= at) : undefined;
+  const text = step
+    ? `${(size / step[0]).toFixed(1)}${step[1]}`
+    : digits !== null
+      ? size.toFixed(digits)
+      : size > 0 && size < 1
+        ? size.toPrecision(3)
+        : size.toFixed(2);
+  const sign = scaled < 0 ? "-" : lift ? "+" : "";
+  return lift ? `${sign}${text}${NBSP}${f.lift_word}` : `${f.prefix}${sign}${text}${f.suffix}`;
 }
 
 // The cells a pool read; `null` is unknown, never 0.
 export function fmtCells(n: number | null): string {
   return `${n ?? "?"} cell${n === 1 ? "" : "s"}`;
 }
-
-
 
 export function fmtSigned(v: number | null | undefined, digits: number): string {
   if (typeof v !== "number" || !Number.isFinite(v)) return PLACEHOLDER;
@@ -176,7 +131,6 @@ export function fmtSigned(v: number | null | undefined, digits: number): string 
 export function fmtLogits(v: number): string {
   return `${v.toFixed(2)} logits`;
 }
-
 
 // A side's served ink (`LIFT_SIDE_INFO`); no side reads as a band spanning zero.
 export function sideTone(side: LiftSide | null | undefined): string {

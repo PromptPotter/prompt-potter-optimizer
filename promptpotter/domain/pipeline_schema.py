@@ -8,6 +8,7 @@ from pydantic import ConfigDict, Field, computed_field, field_validator, model_v
 
 from promptpotter.domain.layer_fold import Folded, Lay
 from promptpotter.domain.optimizer_template import EDITABLE_TYPES
+from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import (
     PARAM_FORBIDDEN_KEYS,
     RESERVED_NODE_NAMES,
@@ -982,6 +983,26 @@ class ModelCapability(FrozenModel):
     output_usd_per_mtok: float | None = None
     modality: str = ""
     fetched_at: str = ""
+
+    @computed_field(description="SERVED: `context_length` in tokens; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def context_length_text(self) -> str | None:
+        return None if self.context_length is None else level_text(self.context_length, "tokens")
+
+    @computed_field(description="SERVED: `max_output_tokens` in tokens; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def max_output_tokens_text(self) -> str | None:
+        return None if self.max_output_tokens is None else level_text(self.max_output_tokens, "tokens")
+
+    @computed_field(description="SERVED: `input_usd_per_mtok` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def input_usd_per_mtok_text(self) -> str | None:
+        return None if self.input_usd_per_mtok is None else level_text(self.input_usd_per_mtok, "usd")
+
+    @computed_field(description="SERVED: `output_usd_per_mtok` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def output_usd_per_mtok_text(self) -> str | None:
+        return None if self.output_usd_per_mtok is None else level_text(self.output_usd_per_mtok, "usd")
 
 
 # `provider -> model -> capability`; the key is `PipelineNode.provider`, so `""` holds the nodes naming none.

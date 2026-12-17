@@ -8,7 +8,7 @@ import {
   START_BLOCK_WORDS,
 } from "@/lib/api/types";
 import { refusalText } from "@/lib/derivations";
-import { fmtAgo, fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import type { ReadResult } from "@/lib/read-cache";
 import { Button, FailureLine, ReadState } from "@/components/ui";
@@ -43,7 +43,7 @@ export function DatasetPickList({
       () => onDiscarded(draftId),
     );
   const originMeta = (o: OriginEntry): string => {
-    const acc = o.origin_fitness == null ? "" : ` · ${fmtUnit("score", o.origin_fitness)}`;
+    const acc = o.origin_fitness_text == null ? "" : ` · ${o.origin_fitness_text}`;
     return `${o.n_campaigns} campaign${o.n_campaigns === 1 ? "" : "s"}${acc}`;
   };
 
