@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done) | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
@@ -263,6 +263,16 @@ Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (lim
 none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`.
 
+**R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
+payer reads the account only past `holds_own_sends`; an unknown part makes a USD sum unknown). Its one row left:
+
+- **A round recounts the spend book per send**: below, under its **Waits**.
+
+**R16β · a hold is what the node's declared caps can spend**: rows 1, 2, the replayed outer cell and the set-aside
+row below, closed by
+chain r16b behind holdout h16b (`scn/r16b`), with decisions D1-D6 in [`roadmap.md`](roadmap.md) § Forks left to the
+operator.
+
 - **A cell is held far above its bill** (v0.9.0 preview, 11-30): all 630 cells were held at 119,112 tokens,
   against bills 57–450× smaller (median 153×). 119,112 = 3 attempts × (31,000 + 512 + 8,192): the
   `spend_bound` the backend serves on the node (read 12-01 off a run's `resolved_run`), which
@@ -281,15 +291,6 @@ none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a cappe
   rightly, but its multiplier (turns × max_tokens × context growth) is far from any episode measured. Root: bound
   an episode by what its own declared caps can spend, read off the node's config. **Re-test:** the same
   definition at `--max-usd 0.50` sends its origin cells.
-- **`BackendClient.cells_paid_by` asks for the bound account on a remote backend** (recovered; w9-payer; x18-dbpay;
-  one fact, filed twice until the reshape): `infrastructure/backend.py::BackendClient.cells_paid_by` reads
-  `bound_account` for every connector, though only a `holds_own_sends` one reads the keys; a backend that sends on
-  its own keys is asked too, harmless while every sending entry binds one. w11-connectors3 cut it there:
-  `cells_paid_by` takes `stores` eagerly, where it should read `bound_account` itself, only for a `holds_own_sends`
-  connector, as `sending_key` does. Root: the payer rule asks for stores only where the connector keys its own
-  sends or is host-paid (`wallet.py::cells_paid_by`), as `sending_key` does. **Rides with:** area 05's chain.
-  **Re-test:** `cells_paid_by` on a remote connector with no account bound returns `"host"`, and a remote cell
-  scored under no bound account is admitted.
 - **A round recounts the spend book per send** (b7-tests-2, 11-30; restated by b8-holds): one send passes
   about six book doors that `scoring/turns.py` calls at different moments, with bills landing between them
   (`fits` from `turns.py::affordable`, `exhausted` from `run_stop.py::budget_stop`, `hold` from `Admission`). Each
@@ -311,18 +312,11 @@ none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a cappe
   `connectors/harbor.py`, `dspy_module.py` and `dbllmbench.py` rows return it), so its replay files no part
   (`scoring/walk.py` ~:405–408). Root: the outer row records what its inner run billed. **Re-test:** a campaign's
   first read of a banked L4 outer cell files a replay part and its incurred meter counts it.
-- **Two derivations of a line's search spend differ in USD on equal tokens** (r31-cold-reads, 12-12): `bench/line.py::line_outlay`
-  files the ledger-descended `spend(root_hop, LINE_SPEND)` at each round close (`RoundClosedRecord.outlay`), and the
-  book's roll-up (`Money.filings_under(...).metered["search_incurred"]`, which `campaign_store.py::CampaignStore._metered`
-  reads for ceilings) is below it on all four desk lines, by +0.000003 to +0.000475 USD. The tokens are equal (6,045,651
-  / 26,131,477 / 5,401,762 / 4,804,818), so the gap is pricing or rounding, not a missing send; its cause is unknown.
-  A leg reaches it (h29 link 4, 12-13): a capped potter leg whose provider states a cost no bill can be (37 parts
-  rate-priced) serves its usd cap's `billed` 0.102816 against its sends' filed 0.1028117. That is 4.3e-6 apart,
-  past `served_leg.py::served_cap_is_its_books_count`'s 1e-6, and within 37 per-part roundings at 6 places. Root: one
-  book prices a line's search, once per part. **Re-test:** on a home where an L4 line ran,
-  `spend(root_hop, LINE_SPEND).spend.search_incurred_usd` equals the book's
-  `filings_under(<the line's ledger>).metered["search_incurred"]`; and the `capped-unmeasured` leg (h29b, frozen on
-  `scn/r16` while red at base) reads that rule green.
+- **A send admitted past a lowered cap while the bench's set-aside is held** (h16b link 3, 12-16): on
+  `potter/capped`, after the cap moved to $0.22072, two `backend_cell` sends were admitted with $0.19472 billed +
+  $0.022 set-aside + their own $0.019284 hold = $0.236 and $0.238, past the cap. The admission does not count the
+  set-aside that the stop counts, or the judge's clause (d) must leave it out; r16b decides which from the code.
+  **Re-test:** h16b link 3's clause (d) over `potter/capped` (`h16b/link3-stopped.patch` on `out/h16b-report`).
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -480,10 +474,7 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
   arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
 - **An admitted loss no leg reaches yet is held by an edge fact until its knob lands** (the suite cut, 12-12).
   Each knob is a holdout change: briefed apart, landed before code. Each landing deletes the fact it names.
-  - **A resumed steered fork that drifted:** a knob judged by `resolve_resume`'s drift check. Fact:
-    `tests/edges/test_fork_steer.py::test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift`.
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
-  - **A negative or NaN cell cost:** a `capped/` knob. Fact: `tests/edges/test_send_bound.py`'s non-finite cost fact.
 
   **Re-test:** each knob landed and its fact deleted.
 

@@ -77,6 +77,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A refused pool's cell count is the cells it read, never 0**; a count nobody measured shows `?`.
 - **A queued launch whose account was deleted is refused 401**, not served as an internal error.
 - **A run's readout ends on the bench status and the error kind**, as the completion box does, at every door.
+- **Spend adds up every bill.** Each bill and each replayed call was rounded to a millionth of a dollar before it
+  was added, so spend read slightly low (about 0.02% of what was billed, up to 1.2% of replayed calls, up to 0.25% of
+  a line's search spend), and two pages showing a line's search spend could disagree. Spend is now the sum of the
+  bills as billed, rounded only where it is shown.
+- **A spend cap stops at zero.** With exactly nothing left, a rounding leftover could let one more call through
+  past the cap; it no longer does.
+- **A call's cost is unknown when one of its sends' is.** A call retried after a send that may have
+  been billed, or one with an attempt that reported no price, recorded only the bills that were reported, as if they
+  were its whole bill, and its cached replays repeated that smaller bill as the provider's. Its cost now reads
+  unknown, and its replays are priced at our rate for the tokens they carry, labelled as our estimate.
 
 ## [0.9.1] — 2026-12-03
 

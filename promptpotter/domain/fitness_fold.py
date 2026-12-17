@@ -22,7 +22,7 @@ from promptpotter.domain.scoring import (
     all_verifier_graded,
     extract_item_label,
 )
-from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd
+from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.statistics import bounded_mean_interval, declared_two_valued
 
@@ -32,11 +32,8 @@ def _number(value: float | None) -> float | None:
 
 
 def _step_cost(steps: Mapping[str, StepUsage]) -> float | None:
-    """``None`` where any node carries neither figure: a partial sum reads as the whole cost."""
     costs = [bill_or_rate_usd(usage.cost_usd, usage.rate_priced_usd) for usage in steps.values()]
-    if not costs or any(cost is None for cost in costs):
-        return None
-    return sum(cost for cost in costs if cost is not None)
+    return usd_sum(*costs) if costs else None
 
 
 def _step_tokens(steps: Mapping[str, StepUsage]) -> float | None:

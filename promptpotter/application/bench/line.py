@@ -67,7 +67,7 @@ from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import Budget, usd_sum
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -717,7 +717,7 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin_id
         passes = BenchPasses(
             tolerance=session.drawn.split.tolerance,
             origin=origin_pass,
-            reserve_usd=after.usd_amount - before.usd_amount,
+            reserve_usd=usd_sum(after.usd_amount, -before.usd_amount),
             reserve_tokens=after.token_amount - before.token_amount,
             # A pass sent beside another reference pairs with nothing on this one.
             selections={},

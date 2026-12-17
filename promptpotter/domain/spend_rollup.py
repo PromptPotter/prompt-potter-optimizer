@@ -35,6 +35,7 @@ from promptpotter.domain.spend import (
     meter_usd,
     prefix_reading,
     spend_slot,
+    usd_sum,
 )
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -64,7 +65,7 @@ class SpendBucket(StrictModel):
     @property
     def sent_usd(self) -> float:
         """What a ``bill`` ceiling counts; never a figure called spent."""
-        return round(self.used_usd + self.rate_priced_usd, 6)
+        return usd_sum(self.used_usd, self.rate_priced_usd)
 
     def metered_usd(self, meter: CeilingMeter) -> float:
         return meter_usd(meter, sent=self.sent_usd, incurred=self.incurred_usd)
@@ -91,7 +92,7 @@ class SpendBucket(StrictModel):
     def bank(self, part: TokenUsageRecord, price: CallPrice, *, billed: bool) -> None:
         usd, in_tok, out_tok = price.usd, part.input_tokens, part.output_tokens
         if usd is not None:
-            self.incurred_usd = round(self.incurred_usd + usd, 6)
+            self.incurred_usd = usd_sum(self.incurred_usd, usd)
         elif in_tok or out_tok:
             self.incurred_unpriced_tokens += in_tok + out_tok
 
@@ -104,9 +105,9 @@ class SpendBucket(StrictModel):
             self.cache_read_tokens += part.cache_read_tokens or 0
             self.cache_write_tokens += part.cache_write_tokens or 0
             if price.cost_usd is not None:
-                self.used_usd = round(self.used_usd + price.cost_usd, 6)
+                self.used_usd = usd_sum(self.used_usd, price.cost_usd)
             elif price.rate_priced_usd is not None:
-                self.rate_priced_usd = round(self.rate_priced_usd + price.rate_priced_usd, 6)
+                self.rate_priced_usd = usd_sum(self.rate_priced_usd, price.rate_priced_usd)
             if usd is None and (in_tok or out_tok):
                 self.unpriced_tokens += in_tok + out_tok
 
@@ -114,7 +115,7 @@ class SpendBucket(StrictModel):
         for name in SpendBucket.model_fields:
             held, added = getattr(self, name), getattr(other, name)
             if isinstance(held, float):
-                setattr(self, name, round(held + added, 6))
+                setattr(self, name, usd_sum(held, added))
             else:
                 setattr(self, name, held + added)
 
@@ -201,9 +202,9 @@ class SpendRollup(StrictModel):
 
     def _retotal(self) -> None:
         buckets = self.by_kind.values()
-        self.total_used_usd = round(sum(b.used_usd for b in buckets), 6)
-        self.total_rate_priced_usd = round(sum(b.rate_priced_usd for b in buckets), 6)
-        self.total_incurred_usd = round(sum(b.incurred_usd for b in buckets), 6)
+        self.total_used_usd = usd_sum(*(b.used_usd for b in buckets))
+        self.total_rate_priced_usd = usd_sum(*(b.rate_priced_usd for b in buckets))
+        self.total_incurred_usd = usd_sum(*(b.incurred_usd for b in buckets))
         self.total_tokens_used = sum(b.input_tokens + b.output_tokens for b in buckets)
         self.unpriced_tokens = sum(b.unpriced_tokens for b in buckets)
 
@@ -229,20 +230,20 @@ class SpendRollup(StrictModel):
 
     @property
     def sent_usd(self) -> float:
-        return round(self.total_used_usd + self.total_rate_priced_usd, 6)
+        return usd_sum(self.total_used_usd, self.total_rate_priced_usd)
 
     def metered(self, meters: CeilingMeter) -> Budget:
         counted = [self.by_kind[k] for k in METER_KINDS[meters]]
         return Budget.amount(
-            sum(b.metered_usd(meters) for b in counted), sum(b.input_tokens + b.output_tokens for b in counted)
+            usd_sum(*(b.metered_usd(meters) for b in counted)), sum(b.input_tokens + b.output_tokens for b in counted)
         )
 
     @property
     def search_replay_share(self) -> float | None:
         """``None`` where the search incurred nothing."""
         search = [self.by_kind[k] for k in SEARCH_KINDS]
-        incurred = sum(b.incurred_usd for b in search)
-        return None if incurred <= 0.0 else 1.0 - sum(b.sent_usd for b in search) / incurred
+        incurred = usd_sum(*(b.incurred_usd for b in search))
+        return None if incurred <= 0.0 else 1.0 - usd_sum(*(b.sent_usd for b in search)) / incurred
 
     def billed_beside_incurred(self) -> str:
         share = self.search_replay_share
@@ -258,7 +259,7 @@ class SpendRollup(StrictModel):
         search = [self.by_kind[k] for k in SEARCH_KINDS]
         if any(b.incurred_unpriced_tokens for b in search):
             return None
-        return sum(b.incurred_usd for b in search)
+        return usd_sum(*(b.incurred_usd for b in search))
 
 
 class KindSpend(StrictModel):
@@ -357,8 +358,8 @@ class BilledSpend(FrozenModel):
     @classmethod
     def of(cls, by_kind: Mapping[TokenUsageKind, SpendBucket]) -> BilledSpend:
         kinds = {kind: by_kind[kind] for kind in SPEND_KIND_LABELS}
-        used = round(sum(b.used_usd for b in kinds.values()), 6)
-        rate_priced = round(sum(b.rate_priced_usd for b in kinds.values()), 6)
+        used = usd_sum(*(b.used_usd for b in kinds.values()))
+        rate_priced = usd_sum(*(b.rate_priced_usd for b in kinds.values()))
         rated = rate_priced_text(rate_priced, priced=calls_rate_priced(rate_priced))
         said = [
             bill_text(used, floor=bill_is_floor(sum(b.unpriced_tokens for b in kinds.values()))),

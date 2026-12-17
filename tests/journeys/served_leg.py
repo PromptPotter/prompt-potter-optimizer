@@ -23,9 +23,11 @@ from offline_run import (
     AUTHORED_TEXT,
     BANKED_ARMS,
     CAPPED,
+    CAPPED_UNMEASURED,
     CRITERIA,
     CROSSED,
     DIVERGED,
+    FORKED_DRIFTED,
     FORKED_ORIGINS,
     GATE_LOST,
     GATED,
@@ -55,7 +57,7 @@ from promptpotter.application.initialization.mint import standing_arms
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
-from promptpotter.config.paths import MEASUREMENTS_DIR
+from promptpotter.config.paths import BOX_LOG_FILE, MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.command_payloads import MintHeadToHeadPayload
 from promptpotter.domain.cycle_paths import Subject
@@ -606,6 +608,86 @@ def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
     parts = count.billed.usd_amount + count.unreported.usd_amount + count.set_aside.usd_amount
     if cap.used is None or not isclose(cap.used, parts, abs_tol=1e-6):
         yield f"{address} serves {cap.used} used, its served parts sum to {parts}"
+
+
+def a_cost_no_bill_can_be_is_kept_unread(leg: ServedLeg) -> Iterator[str]:
+    """A cost a reply said that is no measurement (below zero, not finite) is kept as said and never counted:
+    its bill is unread, or priced at our rate where one prices its model, never reported; no bill counts a
+    negative or non-finite dollar; and a cap lowered under such cells still stops the run."""
+    said: Counter[str] = Counter()
+    for cycle in leg.cycles:
+        for line in cycle.own:
+            if line["record_type"] != "token_usage" or (bill := cycle.book.bill(line)) is None:
+                continue
+            price, where = bill["price"], f"{cycle.entry.address} {line['money']['hold_id']} part {bill['part']}"
+            usd = price["usd"]
+            if usd is not None and not (isinstance(usd, float | int) and 0 <= usd < float("inf")):
+                yield f"{where} counts {usd!r} USD"
+            if price["said"] is None:
+                # A cell's rate price said alone is no figure a reply billed: priced at our rate, nothing kept.
+                said["step rate-priced, nothing said"] += price["kind"] == "backend" and price["read"] == "rate_priced"
+                continue
+            step = "step" if bill["tokens"] else "zero-token step"
+            said[f"{'web' if bill['part'] else step} said {price['said']}"] += 1
+            if price["read"] == "reported" or (usd is not None and repr(float(usd)) == price["said"]):
+                yield f"{where} counts the cost {price['said']} it said as {price['read']} {usd!r}"
+    if leg.stores.root.projects_root.parent.parent.name != CAPPED_UNMEASURED:
+        return
+    stop = [reason for cycle in leg.cycles for _, reason, _, _ in stops(cycle.own)][-1:]
+    if stop != [StopReason.SPEND_BUDGET]:
+        yield f"a cap lowered under cells reporting no cost stopped on {stop}"
+    rows = (
+        "step said -0.5",
+        "step rate-priced, nothing said",
+        "zero-token step said -0.5",
+        "web said -0.5",
+        "web said nan",
+    )
+    if not all(said[row] for row in rows):
+        yield f"held vacuously: the bills said {dict(said)}"
+
+
+def a_send_never_bills_past_its_hold(leg: ServedLeg) -> Iterator[str]:
+    """No send bills past its hold: the parts a send's hold files sum, in priced dollars and in tokens, to at most
+    the bound it held on each axis that bound names. A part whose price is unknown counts no dollar: its hold
+    keeps it (`SpendCount.unreported`)."""
+    lines = _jsonl(leg.stores.charges.path)
+    usd: Counter[str] = Counter()
+    tokens: Counter[str] = Counter()
+    for bill in lines:
+        if bill["record_type"] == "bill":
+            usd[bill["hold_id"]] += bill["price"]["usd"] if bill["price"]["read"] in ("reported", "rate_priced") else 0
+            tokens[bill["hold_id"]] += bill["tokens"]
+    for hold in lines:
+        if hold["record_type"] != "hold" or hold["node"] is None or hold["hold_id"] not in tokens:
+            continue
+        held, at = hold["bound"], hold["hold_id"]
+        # An axis the bound leaves `unbounded` holds no figure to pass.
+        if (isinstance(held["usd"], float | int) and usd[at] > held["usd"] + 1e-9) or (
+            isinstance(held["tokens"], int) and tokens[at] > held["tokens"]
+        ):
+            yield f"hold {at} of {hold['node']} billed ${usd[at]} and {tokens[at]} tokens past its bound {held}"
+
+
+def a_drifted_fork_resume_is_refused(leg: ServedLeg) -> Iterator[str]:
+    """A steered fork's resume past an edit of its root's definition is refused `config_drift`, on the box log:
+    a fork's declared start never waives its root's own check. Judged on `FORKED_DRIFTED` alone, whose one refusal
+    is its vacuity guard; the restored resume running whole is its builder's own check."""
+    if leg.stores.root.projects_root.parent.parent.name != FORKED_DRIFTED:
+        return
+    ended = [line for line in _jsonl(leg.stores.jobs_dir / BOX_LOG_FILE) if line["event"] == "ended"]
+    drifted = [line for line in ended if (line["refusal"] or {}).get("code") == "config_drift"]
+    if len(drifted) != 1:
+        yield f"the box log ended {len(drifted)} jobs refused config_drift, of {len(ended)} ended"
+        return
+    (line,) = drifted
+    campaigns = {c.campaign_id for c in leg.stores.campaigns.list_campaigns(lifecycle="all")}
+    if line["refusal"]["details"]["campaign_id"] not in campaigns:
+        yield f"the drift refused campaign {line['refusal']['details']['campaign_id']}, none of {sorted(campaigns)}"
+    job = JobRegistry.attach(leg.stores.jobs_dir).get(line["job_id"])
+    index = None if job is None or job.hop is None else leg.stores.campaigns.load(job.hop, moment=None)
+    if index is None or index.parent_cycle_id is None:
+        yield f"the refused job {line['job_id']} held {job and job.hop}, no fork's cycle"
 
 
 def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
@@ -1230,5 +1312,9 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_sends_parts_are_each_its_bill, ((FULL, WEB_PRICED),)),
     Invariant(a_campaign_runs_the_config_it_froze, ((FULL, RESUMED_EDITED),)),
     Invariant(a_fork_origin_reads_or_rescores, ((FULL, FORKED_ORIGINS),)),
+    Invariant(a_drifted_fork_resume_is_refused, ((FULL, FORKED_DRIFTED),)),
     Invariant(a_refused_arm_reads_by_its_key, ((CONTROLLED_KIND, ""),)),
+    Invariant(a_cost_no_bill_can_be_is_kept_unread, ((FULL, CAPPED_UNMEASURED),)),
+    # The full potter legs that bill, web-priced's sends in two parts, and the L4 runs'.
+    Invariant(a_send_never_bills_past_its_hold, (*_BILLED, (FULL, CAPPED_UNMEASURED), (FULL, WEB_PRICED), *_L4)),
 )

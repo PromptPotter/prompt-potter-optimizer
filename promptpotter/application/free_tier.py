@@ -61,7 +61,7 @@ def free_fence(stores: Stores, connector: Connector, calls: Iterable[NodeCall] |
     keys = stores.api_keys.load()
     named = providers() if calls is None else [connector.priced_as(call)[1] for call in calls]
     return FreeFence(
-        task=draws_coupon(cells_paid_by(stores, connector, named)),
+        task=draws_coupon(cells_paid_by(connector, named, stores=stores)),
         providers=frozenset(
             provider
             for provider in providers()

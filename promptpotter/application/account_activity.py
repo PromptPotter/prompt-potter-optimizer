@@ -6,7 +6,7 @@ from pydantic import Field
 
 from promptpotter.domain.money_text import bill_text, rate_priced_text
 from promptpotter.domain.records.money import Bill
-from promptpotter.domain.spend import KEY_SOURCE_LABELS, bill_is_floor, calls_rate_priced
+from promptpotter.domain.spend import KEY_SOURCE_LABELS, bill_is_floor, calls_rate_priced, usd_sum
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_spend import account_usage
 from promptpotter.infrastructure.store.stores import Stores
@@ -94,9 +94,9 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
         labels[label] = None
         spend[i].setdefault(label, 0.0)
         if bill.price.cost_usd is not None:
-            spend[i][label] += bill.price.cost_usd
+            spend[i][label] = usd_sum(spend[i][label], bill.price.cost_usd)
         elif bill.price.rate_priced_usd is not None:
-            rate_priced[i] += bill.price.rate_priced_usd
+            rate_priced[i] = usd_sum(rate_priced[i], bill.price.rate_priced_usd)
         else:
             unpriced[i] += bill.tokens
         tokens[i][label] = tokens[i].get(label, 0) + bill.tokens
