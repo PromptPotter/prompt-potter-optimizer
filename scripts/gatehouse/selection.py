@@ -17,8 +17,8 @@ class Selection:
     against: str | None = None
     # `equals-main` judges the derived files' verdict too (`--derived`), not decisions alone.
     derived: bool = False
-    # A builder's products the run reads (`Check.builds`): those its other checks read, or the walk
-    # world alone under `gate.py --walk-world`; `None`, every one, as where it was asked alone.
+    # A builder's products the run reads (`Check.builds`): those its other checks read; `None`, every
+    # one, as where it was asked alone.
     products: tuple[str, ...] | None = None
     # What reading the tree decided, said once the run is in its locked env (the re-exec reads it again).
     note: str = ""

@@ -308,7 +308,7 @@ INTERRUPTED = {1: "interrupted", 2: "interrupted-twice"}
 # a re-ask, a repair, a salvaged refusal, a repair salvaged, a repair failing into a re-ask.
 L4 = "l4"
 # The L4 fixtures by `--l4` member: an outer potter campaign whose every cell runs an inner potter
-# campaign on `DATASET`, in this world. `e2e` is the browser walk's; `pin` races its inner at the
+# campaign on `DATASET`, in this world. `e2e` is the served world's (`served-values`); `pin` races its inner at the
 # family's pin (`research/datasets/promptpotter-self/pin/`).
 L4_FAMILY = "promptpotter-self"
 # The inner benchmarks its search seats measure: two, so a round draws across them.
@@ -2658,7 +2658,7 @@ def parser() -> argparse.ArgumentParser:
         const=L4_E2E,
         choices=(L4_E2E, L4_PIN),
         help="under --straight: the walk entry, an L4 campaign over inner runs on this `promptpotter-self` "
-        f"member (bare: {L4_E2E}, the browser walk's world), into potter's data root after its straight run",
+        f"member (bare: {L4_E2E}, the served world's), into potter's data root after its straight run",
     )
     for flag, how in leg_flags():
         ap.add_argument(flag, **how, help=argparse.SUPPRESS)

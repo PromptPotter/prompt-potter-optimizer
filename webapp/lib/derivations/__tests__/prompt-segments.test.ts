@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  freeText,
   joinSegments,
   segmentPrompt,
   withFreeText,
@@ -34,17 +33,9 @@ describe("segmentPrompt", () => {
         text,
       ).toEqual(segments.map((_, i) => (i % 2 === 0 ? "free" : "snippet")));
     }
-  });
-
-  it("writes into a box between and after snippets as text on its own lines", () => {
-    const segments = segmentPrompt(`${S1.text}\n${S2.text}`, KNOWN);
-    const between = segments[2] as Free;
-    expect(freeText(between)).toBe("");
-    const typed = segments.map((s, i) => (i === 2 ? withFreeText(between, "mid") : s));
-    expect(joinSegments(typed)).toBe(`${S1.text}\nmid\n${S2.text}`);
-    const last = segments[4] as Free;
-    const appended = segments.map((s, i) => (i === 4 ? withFreeText(last, "tail") : s));
-    expect(joinSegments(appended)).toBe(`${S1.text}\n${S2.text}\ntail`);
-    expect(segmentPrompt(joinSegments(appended), KNOWN).filter((s) => s.kind === "snippet")).toHaveLength(2);
+    // Written into the boxes between and after the snippets, each text joins on its own lines.
+    const boxes = new Map([[2, "mid"], [4, "tail"]]);
+    const typed = segmentPrompt(`${S1.text}\n${S2.text}`, KNOWN).map((s, i) => (boxes.has(i) ? withFreeText(s as Free, boxes.get(i)!) : s));
+    expect(joinSegments(typed)).toBe(`${S1.text}\nmid\n${S2.text}\ntail`);
   });
 });

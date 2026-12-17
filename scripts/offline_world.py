@@ -1315,7 +1315,7 @@ def held(world: Router) -> None:
 
 
 def served() -> Router:
-    """The world a served app runs in (`webapp/e2e/serve_app.py`): its optimizer answers every
+    """The world a served app runs in (`served_reads`): its optimizer answers every
     installed optimizer's call, its backend the terms each run's session posts."""
     landing.entry_root()
     world = Router.idle()

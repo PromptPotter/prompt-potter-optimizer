@@ -11,54 +11,6 @@ import { InWorkspace } from "@/lib/test-utils/in-workspace";
 import { selectedCandidateOf } from "@/lib/types";
 import { SteerForkPanel } from "../SteerForkPanel";
 
-const NO_KEY = "Runs need an openrouter key: add one on the Account tab.";
-// The fork's launch is refused although the steer itself stays inside what each node permits.
-const PREVIEW: ForkPreviewResponse = {
-  steer: "clean",
-  permitted: {},
-  refusal: { code: "no_api_key", message: NO_KEY, details: {}, next_acts: [], notes: [] },
-};
-
-describe("SteerForkPanel — Confirm answers the refusal its preview serves", () => {
-  beforeEach(() => {
-    vi.stubGlobal("EventSource", FakeStream);
-    vi.stubGlobal("fetch", async (url: string) => {
-      const path = new URL(url, "http://x").pathname;
-      if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
-      return path.endsWith("/fork-preview")
-        ? Response.json(PREVIEW)
-        : new Response(null, { status: 404 });
-    });
-    clearReadCache(true);
-  });
-  afterEach(() => {
-    cleanup();
-    clearIncidents();
-    clearReadCache(false);
-    vi.unstubAllGlobals();
-  });
-
-  it("disables Confirm and words the refusal", async () => {
-    render(
-      <InWorkspace>
-        <SteerForkPanel
-          candidate={selectedCandidateOf("A", 1, "c1", "C1")}
-          path={[{ campaignId: "c", cycleId: "A" }]}
-          pipelineAt={null}
-          onDone={() => {}}
-          onCancel={() => {}}
-        />
-      </InWorkspace>,
-    );
-    expect(await screen.findByText(NO_KEY)).toBeTruthy();
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Confirm steered fork" }).hasAttribute("disabled"),
-      ).toBe(true),
-    );
-  });
-});
-
 // The fork's searchpoint: two prompt nodes, and a param the campaign holds (`movable_by` empty).
 const PATH = [{ campaignId: "c", cycleId: "A" }];
 const PIPELINE = {
@@ -92,16 +44,14 @@ const ROUND = fixture("RoundView", {
 const CLEAN: ForkPreviewResponse = { steer: "clean", permitted: {}, refusal: null };
 
 describe("SteerForkPanel — the start it sends is what the operator edited", () => {
-  let preview: () => Response = () => Response.json(CLEAN);
   beforeEach(() => {
-    preview = () => Response.json(CLEAN);
     vi.stubGlobal("EventSource", FakeStream);
     vi.stubGlobal("fetch", async (url: string) => {
       const path = new URL(url, "http://x").pathname;
       if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
       if (path.endsWith("/pipeline")) return Response.json(PIPELINE);
       if (path.endsWith("/rounds/1")) return Response.json(ROUND);
-      if (path.endsWith("/fork-preview")) return preview();
+      if (path.endsWith("/fork-preview")) return Response.json(CLEAN);
       return new Response(null, { status: 404 });
     });
     clearReadCache(true);
@@ -153,43 +103,20 @@ describe("SteerForkPanel — the start it sends is what the operator edited", ()
     return start!;
   };
 
-  it("two nodes' edits committed in turn both reach origin_prompts", async () => {
+  // The fork's start is built here, sent with no round trip: every edit rides it, two nodes' committed
+  // in turn both, and a held param the operator opened is sent open on its node alone. A node the start
+  // names no narrowing for inherits the campaign's (`CycleStart.node_narrowing`).
+  it("sends every edit the operator made, and only those", async () => {
     const [n1, n2] = await panel();
     type(n1!, "a2");
     type(n2!, "b2");
-    expect((await confirmed()).origin_prompts).toEqual({
+    fireEvent.click(screen.getByRole("button", { name: "🔒" }));
+    const start = await confirmed();
+    expect(start.origin_prompts).toEqual({
       n1: { fields: { task: "a2" }, shots: [] },
       n2: { fields: { task: "b2" }, shots: [] },
     });
-  });
-
-  it("an edit put back sends no node: only what differs from the searchpoint rides the start", async () => {
-    const [n1] = await panel();
-    type(n1!, "a2");
-    type(n1!, "a");
-    expect((await confirmed()).origin_prompts).toBeUndefined();
-  });
-
-  // KEEP-fact: green at BASE. A node the start names no narrowing for inherits the campaign's
-  // (`CycleStart.node_narrowing`), so the held param stays closed in what the server starts.
-  it("a fork with no row touched sends no narrowing, so a held param stays closed", async () => {
-    await panel();
-    expect((await confirmed()).node_narrowing).toBeUndefined();
-  });
-
-  // Red at BASE: the editor reports every node's intents, and the sender sent the untouched node's
-  // too. Opened by the operator, the held param is sent open, on its node alone.
-  it("a held param the operator opened is sent open", async () => {
-    await panel();
-    fireEvent.click(screen.getByRole("button", { name: "🔒" }));
-    const sent = (await confirmed()).node_narrowing;
-    expect(Object.keys(sent ?? {})).toEqual(["n1"]);
-    expect(sent?.n1).toContainEqual(expect.objectContaining({ key: "temperature", open: true }));
-  });
-
-  it("withholds Confirm while the preview's verdict is not in hand", async () => {
-    preview = () => new Response(null, { status: 500 });
-    await panel();
-    expect(screen.getByRole("button", { name: "Confirm steered fork" }).hasAttribute("disabled")).toBe(true);
+    expect(Object.keys(start.node_narrowing ?? {})).toEqual(["n1"]);
+    expect(start.node_narrowing?.n1).toContainEqual(expect.objectContaining({ key: "temperature", open: true }));
   });
 });

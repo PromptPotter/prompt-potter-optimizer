@@ -5,13 +5,12 @@ import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from offline_run import (
     CELL_ROWS,
     RESUME_APPENDS,
     ROW_SPLIT,
-    WARM,
     BehaviourTrace,
     _jsonl,
     data_root,
@@ -20,13 +19,12 @@ from offline_run import (
     paused_after,
 )
 
-from journeys.served_leg import filed_arms, rows_opened, stops
+from journeys.served_leg import stops
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
-from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
+from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 
 PAUSE_AFTER = paused_after(parser().get_default("rounds"))
@@ -65,90 +63,6 @@ def unsplit(node: Any, key: str = "") -> Any:
     return {k: unsplit(v, k) for k, v in node.items()}
 
 
-def recombined(workspace: Path, host: str) -> int:
-    """Distinct lineages naming two parents whose *host* step moved a locus."""
-    found: set[str] = set()
-
-    def walk(node: Any) -> None:
-        if isinstance(node, dict):
-            steps = node.get("variations")
-            if (
-                len(node.get("parent_ids") or ()) == 2
-                and isinstance(steps, list)
-                and any(s["node"].endswith(f":{host}") and s["loci"] for s in steps)
-            ):
-                found.add(json.dumps(node, sort_keys=True))
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for value in node:
-                walk(value)
-
-    for path in data_root(workspace).glob("projects/*/campaigns/*/cycles/*/rounds/*.json"):
-        walk(json.loads(path.read_text(encoding="utf-8")))
-    return len(found)
-
-
-def uneven_rounds(workspace: Path) -> list[int]:
-    """The rounds of a leg's line whose proposed arms walked apart: one ended its own walk early and
-    one stopped where its own was whole, the whole draw (no catch-up sends one past it). Only there
-    does a number read off another arm's walk differ from one read off the arm's own."""
-    walked: defaultdict[int, set[bool]] = defaultdict(set)
-    for (n, _), arm in filed_arms(leg_ledger(workspace))[0].items():
-        if asked := arm.asked or 0:
-            walked[n].add(len(arm.cells) < asked)
-    return [n for n, short in walked.items() if short == {True, False}]
-
-
-def less_heals(workspace: Path) -> dict[str, Any]:
-    """Less what a heal adds to a call: its sends, and the failed attempts the call records."""
-    doc = BehaviourTrace.read(workspace).decisions
-    calls = sorted(
-        ({**c, "repairs": None} for c in doc["ledger"]["optimizer_calls"]), key=lambda c: json.dumps(c, sort_keys=True)
-    )
-    harness = {k: v for k, v in doc["harness"].items() if k != "llm_calls"}
-    return {**doc, "ledger": {**doc["ledger"], "optimizer_calls": calls}, "harness": harness}
-
-
-def unhealed_marks(workspace: Path) -> Counter[str]:
-    """Each parse failure the run recorded: L1's by round, a layer's warning, a child's refusal."""
-    doc = BehaviourTrace.read(workspace).decisions
-    marks = Counter(w["kind"] for w in doc["ledger"]["round_warnings"])
-    for r in doc["rounds"]:
-        if r["l1_parse_failure"] is not None:
-            marks[r["l1_parse_failure"]] += 1
-        for arm in r["arms"].values():
-            marks.update(arm["failures"] or [])
-    parse_failures = (PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING, "layer_parse_failure")
-    return Counter({mark: n for mark, n in marks.items() if mark in parse_failures})
-
-
-def straight_otherwise(name: str, workspace: Path, *, leg: str = "") -> str | None:
-    """The straight run's reading, *leg* naming a straight run beside it, where its bench is
-    ungraded; `None` where it held."""
-    said = f"{name} {leg}" if leg else name
-    ran = BehaviourTrace.read(workspace).decisions["run"]
-    (cycle,) = (data_root(workspace) / PROJECTS_DIR).glob("*/campaigns/*/cycles/*")
-    bench = ran["bench"]
-    if _graded(bench):
-        return None
-    lift = None if bench is None else bench["vs_origin"]["lift"]
-    headline = (
-        f"{lift['value']:+.3f}"
-        if lift is not None
-        else "NO BENCH HEADLINE"
-        if bench is None
-        else f"none ({bench['vs_origin']['read']})"
-    )
-    return f"{said}: {ran['stop_reason']}, bench lift {headline} -- {cycle}"
-
-
-def settled_arms(workspace: Path) -> int:
-    """The arms the straight run's race settled `locked_in`."""
-    rounds = BehaviourTrace.read(workspace).decisions["rounds"]
-    return sum(arm["locked_at"] is not None for r in rounds for arm in r["arms"].values())
-
-
 def the_record(workspace: Path) -> dict[str, Any]:
     """A trace's decisions less the bill: the harness's counts, and which walk paid a cell and which
     replayed it (a cell the press bought ahead and no turn took replays on the arm's next walk)."""
@@ -157,15 +71,39 @@ def the_record(workspace: Path) -> dict[str, Any]:
     return record
 
 
-def resumed_otherwise(name: str, home: Path, straight: str, leg: str, pause_after: int) -> str | None:
-    """*leg* paused inside a walk and resumed against its *straight* twin: the warm run's requests,
-    and its twin's decisions, backend cells, bills, priced keys and filed answers. Its reading where
-    it moved, paused elsewhere or left its bench ungraded; `None` where it held."""
-    again = decided(home / leg, after=pause_after)
-    same = decided(home / straight, after=pause_after) == again
-    traces = {at: BehaviourTrace.read(home / at) for at in (WARM, straight, leg)}
+class Twin(NamedTuple):
+    """A leg paused and resumed, the *straight* run it ran beside, the round it pauses after, and
+    whether it pauses inside a walk of a round past it or at the boundary. *origin_stopped*: the
+    origin's charged errors stop its bench pass (crossover's), so its bench reads no grade, and the
+    resume grades the stopped pass again at the reserve it then holds: each reads once, its reserve aside."""
+
+    straight: str
+    leg: str
+    pause_after: int
+    inside: bool = True
+    origin_stopped: bool = False
+
+
+def _stopped_once(doc: dict[str, Any]) -> dict[str, Any]:
+    stopped = ReadingState.PASS_STOPPED.value
+    passes = [
+        {k: v for k, v in g.items() if k not in ("reserve_tokens", "reserve_usd")} if g["state"] == stopped else g
+        for g in doc["ledger"]["passes_graded"]
+    ]
+    once = [g for i, g in enumerate(passes) if g["state"] != stopped or g not in passes[:i]]
+    return {**doc, "ledger": {**doc["ledger"], "passes_graded": once}}
+
+
+def resumed_otherwise(name: str, home: Path, row: Twin) -> str | None:
+    """*row*'s leg paused where it pauses and resumed: its twin's decisions, requests, backend
+    cells, bills, priced keys and filed answers. Its reading where it moved, paused elsewhere or
+    left its bench ungraded; `None` where it held."""
+    straight, leg, pause_after, inside, origin_stopped = row
+    again, twin = (decided(home / at, after=pause_after) for at in (leg, straight))
+    same = (_stopped_once(twin) == _stopped_once(again)) if origin_stopped else twin == again
+    traces = {at: BehaviourTrace.read(home / at) for at in (straight, leg)}
     # A cell the press bought and no turn took is no memory of its campaign's, however it ended.
-    asked = sorted(n for n, h in traces[leg].requests.items() if traces[WARM].requests.get(n) != h)
+    asked = sorted(n for n, h in traces[leg].requests.items() if traces[straight].requests.get(n) != h)
     # A cell the race took before the pause, past its opening draw included (potter's `informative`
     # rows), is never bought again, and each is billed and priced once.
     cells = [(traces[at].decisions["harness"]["backend_cells"], *bought(home / at)) for at in (straight, leg)]
@@ -181,12 +119,13 @@ def resumed_otherwise(name: str, home: Path, straight: str, leg: str, pause_afte
     lines = [walked_lines(home / at) for at in (straight, leg)]
     redrawn = sorted(f"r{at[0]} {at[1][:8]}" for at in {*lines[0], *lines[1]} if lines[0].get(at) != lines[1].get(at))
     same = same and cells[0] == cells[1] and not refiled and not asked and not redrawn
-    at, inside = stopped_at(home / leg, StopReason.PAUSED)
-    # Inside a round past the boundary, whose walk banked.
-    landed = inside and at > pause_after
-    if _graded(again["run"]["bench"]) and same and landed:
+    at, stood_inside = stopped_at(home / leg, StopReason.PAUSED)
+    # Inside a round past the boundary, whose walk banked; or at the boundary itself.
+    landed = stood_inside and at > pause_after if inside else not stood_inside and at == pause_after
+    graded = origin_stopped or _graded(again["run"]["bench"])
+    if graded and same and landed:
         return None
-    where = f"inside round {at} past its banked walk" if inside else f"after round {at}"
+    where = f"inside round {at} past its banked walk" if stood_inside else f"after round {at}"
     return (
         f"{name}: {leg} paused {where}{'' if landed else ' (NOT where its leg pauses)'} and "
         f"resumed, decisions, requests, backend cells, bills, priced keys and filed answers "
@@ -194,7 +133,7 @@ def resumed_otherwise(name: str, home: Path, straight: str, leg: str, pause_afte
         f"{f', requests MOVED {asked}' if asked else ''}"
         f"{f', {len(refiled)} cells filed otherwise {refiled[:3]}' if refiled else ''}"
         f"{f', {len(redrawn)} arms filed walk lines otherwise {redrawn[:3]}' if redrawn else ''})"
-        f"{'' if _graded(again['run']['bench']) else ', its bench UNGRADED'}"
+        f"{'' if graded else ', its bench UNGRADED'}"
     )
 
 
@@ -225,28 +164,6 @@ def walked_lines(workspace: Path) -> dict[tuple[int, str], Counter[tuple[int, st
                 held = stand.setdefault((line["round"], line["individual_id"]), Counter())
                 held[line["walk"], line["draw"], line["result"]["sample_key"]] += 1
     return stand
-
-
-def graded_line(workspace: Path) -> tuple[list[str], Counter[str]]:
-    """A leg's line, the origin round 0 adopted and the individual each crowning election moved
-    to, and the bench cells it graded per individual, off its ledger."""
-    line: list[str] = []
-    graded: Counter[str] = Counter()
-    for record in leg_ledger(workspace):
-        match record.get("record_type"):
-            case "round_closed" if (election := record["election"]) and election["ending"] in (
-                RoundEnding.ADOPTED,
-                RoundEnding.CROWNED,
-            ):
-                line.append(election["leading"])
-            case "sample_scored" if record.get("role") == "bench":
-                graded[record["individual_id"]] += 1
-    return line, graded
-
-
-def rows_read(workspace: Path) -> list[str]:
-    """The row choice each round's measure opened on, in ledger order (`MeasureOpened.rows`)."""
-    return [rows for _, rows in rows_opened(leg_ledger(workspace))]
 
 
 @dataclass(frozen=True)

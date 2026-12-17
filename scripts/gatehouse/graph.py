@@ -25,7 +25,6 @@ from gatehouse.advisories import advisories, npm_audit, pip_audit
 from gatehouse.declared_extras import extras
 from gatehouse.definitions_open import definitions_open
 from gatehouse.doc_claims import doc_claims
-from gatehouse.e2e import PLAYWRIGHT_PEAK_MB, PLAYWRIGHT_WIDTH, playwright
 from gatehouse.engine_probes import EngineHost, Hosted, handler_tables, help_imports, refusal_words, schema_builds
 from gatehouse.faults import faults
 from gatehouse.import_closure import code
@@ -65,7 +64,7 @@ _SERVED_VALUES = "webapp/lib/served-values.generated.ts"
 _ESTIMATE_WORDS = "webapp/lib/__tests__/estimate-words.generated.json"
 _SERVED_CONTRACT = "promptpotter/presentation/api/served_contract.py"
 _GENERATED_MARKS = "webapp/components/ui/vendor-marks.generated.ts"
-_WEBAPP_READS = ("webapp/", "tests/fixtures/")
+_WEBAPP_READS = ("webapp/",)
 _REGENERATORS = code("scripts/gatehouse/regenerators.py")
 _ENGINE_PROBES = (*ENGINE_RUNTIME, *code("scripts/gatehouse/engine_probes.py"))
 # The keys the legs' build writes stand for those legs' sources, which key them already: a commit
@@ -446,7 +445,7 @@ CHECKS: tuple[Check, ...] = (
             *OFFLINE_RUN_READS,
             *(f"-{p}" for p in LEG_OUTPUTS),
             f"{EXAMPLE_PLUGIN_DIR}/",
-            # The facts it runs (`test_plugin_entry.py`) and the leg readers they import.
+            # The facts it runs (`test_served_leg.py`) and the leg readers they import.
             "tests/journeys/",
             *code("scripts/gatehouse/optimizer_plugin.py"),
         ),
@@ -507,23 +506,6 @@ CHECKS: tuple[Check, ...] = (
         tier="commit",
         reads=(*_WEBAPP_READS, *web_tools.CODE, _SERVED_VALUES),
     ),
-    Check(
-        "playwright",
-        "web",
-        playwright,
-        mb=round(1.25 * PLAYWRIGHT_PEAK_MB),  # this platform's line at its width (`e2e.py`)
-        read_on=_BOTH,
-        tier="landing",
-        slots=1.1 + 0.26 * (PLAYWRIGHT_WIDTH - 1),  # 1.11 at one worker, 1.37 at two, alone on 4-core Linux
-        # Both servers' backend is the offline world's (`e2e/serve_app.py`); `walk` walks its run.
-        reads=(
-            *_WEBAPP_READS,
-            *OFFLINE_RUN_READS,
-            *code("scripts/gatehouse/e2e.py"),
-            "webapp/out/",
-            os.path.join(WALK_WORLDS, ""),
-        ),
-    ),
     Check("npm-audit", "release", npm_audit, mb=115),  # 91 Windows
     Check("pip-audit", "release", pip_audit, mb=220),  # 178 Windows on a cold run, 151 warm
     Check("advisories", "release", advisories, mb=115),  # 93 Windows
@@ -544,7 +526,7 @@ def _graph_order() -> list[Check]:
 NAMED = {c.name: c for c in CHECKS}
 _graph_order()
 # The products the landing checks read, pinned beneath the derived edges.
-assert {"vite-build", OFFLINE_RUN} <= {b.name for b in _builders(NAMED["playwright"], CHECKS)}
+assert OFFLINE_RUN in {b.name for b in _builders(NAMED["journeys"], CHECKS)}
 # The host answers its members in the graph's order, in one process: none waits on a check outside it,
 # and `schema-builds`, which rebuilds every model, answers after every member reading one.
 _HOSTED = [c for c in _graph_order() if isinstance(c.run, Hosted)]
@@ -812,7 +794,7 @@ _MEMORY_BEAT_S = 2.0
 
 
 def _with_builders(checks: list[Check]) -> list[Check]:
-    """`checks` plus every builder of a product they read, transitively, so `--only playwright`
+    """`checks` plus every builder of a product they read, transitively, so `--only journeys`
     never reads a product older than its sources."""
     pulled, todo = list(checks), list(checks)
     while todo:

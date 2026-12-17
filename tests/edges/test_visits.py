@@ -1,5 +1,4 @@
-"""Only a stranger's visit is kept, it ages out, and the digest counts today and dates from when its
-store began (`promptpotter/presentation/api/middleware/visits.py`)."""
+"""Only a stranger's visit is kept, and it ages out (`promptpotter/presentation/api/middleware/visits.py`)."""
 
 from factories import fact_root
 from fastapi.testclient import TestClient
@@ -55,23 +54,3 @@ def test_only_a_strangers_visit_is_kept_its_query_only_where_nothing_answered_an
     assert [r.row["day"] for r in visits.kept(app_visits._DIGESTS)] == ["2001-01-02"], (
         "a digest past retention outlived the day's telling"
     )
-
-
-def test_a_visits_digest_counts_today_and_dates_counting_from_when_its_store_began() -> None:
-    now, day = 1_800_000_000.0, 86400.0
-    # (began, the week oldest first, whether it says when counting began)
-    for began, week, said in (
-        (now, "— · — · — · — · — · — · 0", True),
-        (now - 3 * day, "— · — · — · — · 0 · 0 · 0", True),
-        (now - 30 * day, "0 · 0 · 0 · 0 · 0 · 0 · 0", False),
-    ):
-        text = app_visits.visits_digest([], day="d", now=now, began=began).text
-        trend = next(line for line in text.splitlines() if line.startswith("People per day"))
-        assert trend.split(": ", 1)[1].split(" (")[0] == week, f"began {began}: {trend}"
-        assert ("counting began" in trend) is said, trend
-    # The store's first ask stamps it; neither a visit kept after nor a day's telling moves it.
-    visits = visit_record_store(fact_root())
-    began = visits.began()
-    visits.keep(app_visits.OUTSIDE_REQUESTS, VisitRecord(at="2030-01-01T00:00:00Z", row={}))
-    app_visits.mark_told(fact_root(), app_visits.VisitsDigest(day="2030-01-01", text="told", ring=False))
-    assert visits.began() == began, "when counting began moved after it was stamped"

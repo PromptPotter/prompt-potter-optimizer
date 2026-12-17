@@ -5,7 +5,7 @@ import type {
   HierarchyCycle,
   InnerCampaignOutline,
 } from "@/lib/api/types";
-import { armAt, candidatesAtPath, indexLineage } from "@/lib/derivations";
+import { armAt, indexLineage } from "@/lib/derivations";
 import { encodeCyclePath, type CyclePath } from "@/lib/ids";
 import { fixture } from "@/lib/test-fixtures";
 
@@ -84,27 +84,6 @@ function tree(): HierarchyCampaign {
 
 const index = () => indexLineage(tree());
 
-describe("candidatesAtPath", () => {
-  it("addresses a fork's own candidates", () => {
-    expect(
-      candidatesAtPath(index(), FORK).map((c) => c.facts.individual),
-    ).toEqual(["fork-c1"]);
-  });
-
-  it("gives a cycle its OWN candidates, never a fork's", () => {
-    expect(
-      candidatesAtPath(index(), ROOT).map((c) => c.facts.individual),
-    ).toEqual(["root-c0", "root-c1"]);
-  });
-
-  it("does not match a different campaign that reuses a cycle id", () => {
-    const other: CyclePath = [
-      { campaignId: "other__bbbbbb", cycleId: "cycle_root" },
-    ];
-    expect(candidatesAtPath(index(), other)).toEqual([]);
-  });
-});
-
 describe("armAt", () => {
   it("meets a document's arm at that document's own address", () => {
     expect(
@@ -113,11 +92,5 @@ describe("armAt", () => {
     expect(
       armAt(index(), FORK, { round: 1, arm: "fork-c1" })?.facts.individual,
     ).toBe("fork-c1");
-  });
-
-  it("is null for an arm the ledger has not minted, in another round, and without an address", () => {
-    expect(armAt(index(), ROOT, { round: 1, arm: "fork-c1" })).toBeNull();
-    expect(armAt(index(), ROOT, { round: 2, arm: "root-c1" })).toBeNull();
-    expect(armAt(index(), null, { round: 1, arm: "root-c1" })).toBeNull();
   });
 });

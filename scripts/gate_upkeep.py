@@ -19,6 +19,7 @@ from processes import (
     exclusive,
     lock_name,
     locked,
+    long_path,
     replace_changed,
     tree_cache,
 )
@@ -78,7 +79,7 @@ def prune_caches() -> None:
                 continue
             try:
                 if entry.is_dir() and not entry.is_symlink():
-                    shutil.rmtree(entry)
+                    shutil.rmtree(long_path(entry))  # a leg's home nests past MAX_PATH
                 else:
                     entry.unlink()
             except OSError as exc:

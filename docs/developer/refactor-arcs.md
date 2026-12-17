@@ -60,7 +60,8 @@ order of [`../specs/roadmap.md`](../specs/roadmap.md), whether run by a person o
   they pinned.
 - **The holdout is never the chain's** ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § The holdout). A
   code chain never edits what a journey asserts, a `Leg` row or knob in `scripts/offline_run.py`, or
-  `equals-main`; it re-points a call there only in a hunk its commit body names. A chain that needs a new
+  `equals-main` (`scripts/gatehouse/`, `scripts/gate.py`); it re-points a call there only in a hunk its commit body
+  names. It deletes only the facts its brief's census lists. A chain that needs a new
   scenario stops and reports, and the orchestrator briefs the scenario apart, to land first. A review flags any
   other hunk there, and the lander refuses the arc.
 - **One fix pass per batch, and one on the merge of arcs that conflict** (`git merge-tree` names the

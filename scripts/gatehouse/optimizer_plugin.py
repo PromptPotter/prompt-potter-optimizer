@@ -13,13 +13,13 @@ from gatehouse.offline_legs import stored
 from gatehouse.selection import Selection
 
 # The journeys that judge an entry a check hands them (`tests/journeys/conftest.py::legs_over`).
-_PLUGIN_ENTRY = "tests/journeys/test_plugin_entry.py"
+_PLUGIN_ENTRY = "tests/journeys/test_served_leg.py"
 
 
 def optimizer_plugin(_: Selection) -> Outcome:
     """The example installed as a distribution of its own, into a scratch venv layered on this
     one, then run offline and judged by the journeys an entry is handed to: the plug point holds
-    only if its straight run grades its bench, serves what it filed and its arms carry its source."""
+    only if its straight run serves what it filed (`served_leg.py::INVARIANTS`)."""
     uv = shutil.which("uv")
     if not uv:
         return 1, "`uv` is not on PATH, so the example plugin cannot be installed"

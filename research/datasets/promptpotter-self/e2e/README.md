@@ -3,7 +3,7 @@
 **A test fixture, not an instrument. Read no result off it.**
 
 This is `promptpotter-self/run`'s recursion with every property that makes an outer lift falsifiable
-taken out, so that the browser walk (`webapp/e2e/`) can exercise the L4 spawn path for a few cents:
+taken out, so that the offline run's L4 leg (`scripts/offline_run.py --l4`) exercises the L4 spawn path:
 one search cell and one held-out seat the outer bench grades, two inner rounds, one inner variant,
 two samples, one outer round of two variants.
 `dataset.yaml::campaign` and `dataset.yaml::panel` beside this file carry those numbers, and the real

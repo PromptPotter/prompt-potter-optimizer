@@ -89,7 +89,7 @@ class _DeclaredLaunch(NamedTuple):
     declared: RunDeclaration
 
 
-_DECL = {
+_DECL: dict[str, Any] = {
     "pipeline": {"connector": "termnorm", "nodes": {"llm_only": {"config": {"model": "openai/gpt-oss-20b:nitro"}}}},
     "campaign": {"optimization": {"degradation_threshold": 0.4}},
 }

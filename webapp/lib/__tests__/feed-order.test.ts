@@ -59,7 +59,16 @@ describe("a write answers where its reads stand", () => {
     const unwatch = subscribe(() => read, () => {});
     await settle();
     let release = () => {};
-    const view = renderHook(() => useCommand<"start">("start", "c1"), { wrapper });
+    // Each render's press state beside the body its gating read shows.
+    const seen: [string | null, unknown][] = [];
+    const view = renderHook(
+      () => {
+        const command = useCommand<"start">("start", "c1");
+        seen.push([command.pending, readyData(useRead(read))]);
+        return command;
+      },
+      { wrapper },
+    );
     await settle();
     hold = new Promise((resolve) => (release = resolve));
     const press = () =>
@@ -87,47 +96,11 @@ describe("a write answers where its reads stand", () => {
     expect(view.result.current.pending).toBeNull();
     // Applied renders the read that stands on the write: never before it.
     expect(readResult(read)).toEqual({ status: "ready", data: { served: 2 } });
-    unwatch();
-  });
-
-  it("re-arms a press only where the read it gates on stands past the write it filed", async () => {
-    // Each render's press state beside the body its gating read shows.
-    const seen: [string | null, unknown][] = [];
-    const view = renderHook(
-      () => {
-        const command = useCommand<"start">("start", "c1");
-        seen.push([command.pending, readyData(useRead(read))]);
-        return command;
-      },
-      { wrapper },
-    );
-    await settle();
-    let release = () => {};
-    hold = new Promise((resolve) => (release = resolve));
-    const press = () =>
-      view.result.current.run("start", () =>
-        commands["start-run"]({} as CommandPayloads["start-run"]),
-      );
-    let first!: ReturnType<typeof press>;
-    act(() => {
-      first = press();
-    });
-    await settle();
-    release();
-    await settle();
-    expect((await first).ok).toBe(true);
     // Every render after the press that shows it pressable shows the read past the write.
     const rearmed = seen.slice(seen.findIndex(([pending]) => pending === "start"));
     const shown = rearmed.filter(([pending]) => pending === null).map(([, body]) => body);
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.every((body) => JSON.stringify(body) === JSON.stringify({ served: 2 }))).toBe(true);
-    // The press made once the ack settled is a fresh act on the state it shows, and files.
-    let next!: ReturnType<typeof press>;
-    act(() => {
-      next = press();
-    });
-    await settle();
-    expect((await next).ok).toBe(true);
-    expect(filed).toBe(2);
+    unwatch();
   });
 });

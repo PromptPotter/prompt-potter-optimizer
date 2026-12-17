@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  CANDIDATE_SERIES,
-  activeSeries,
-  partialPanel,
-  plotSeries,
-  type SeriesCtx,
-} from "../series";
-import type { ArmReading, VerificationMark } from "@/lib/api/types";
+import { CANDIDATE_SERIES, costSeries } from "../series";
+import { barPaths, type PlotSeries } from "@/components/ui";
+import type { ArmReading, BilledSpend, ServedDashboard } from "@/lib/api/types";
+import { plotAxis } from "@/lib/derivations";
 import type { ArmBar, CandidateBar } from "@/lib/types";
 import { SERVED, fixture } from "@/lib/test-fixtures";
 
@@ -38,19 +34,23 @@ function bar(
   };
 }
 
-const ctx = (over: Partial<SeriesCtx> = {}): SeriesCtx => ({
-  metrics: new Set(["fitness", "composite"]),
-  showMask: false,
-  showCache: false,
-  showOverlap: false,
-  views: [],
-  overlapBasis: null,
-  benchBasis: null,
-  displayMetric: "fitness",
-  ...over,
-});
-
 const column = (key: string, views: CandidateBar[]) => views.map(CANDIDATE_SERIES.find((s) => s.key === key)!.valueOf);
+
+// The Spend lane's bills: round 0's one arm filed no call; round 1's first arm was replayed whole (a served $0), its second billed.
+const bill = (billed_usd: number[], reading: string): BilledSpend => ({ billed_usd, rate_priced_usd: 0, reading });
+const arm = (round: number, key: string, spend: BilledSpend | null) => ({
+  reading: fixture("ArmReading", { arm: { round, key, label: key.toUpperCase() }, spend }),
+});
+const SPEND: ServedDashboard = {
+  ...SERVED.ServedDashboard,
+  spend_by_round: { rounds: [0, 1], series: [{ label: "Connector", billed_usd: [0.1, 0.3] }], readings: [], empty: null },
+  rounds: [
+    fixture("ServedRound", { round: 0, candidates: [arm(0, "c0", null)] }),
+    fixture("ServedRound", { round: 1, candidates: [arm(1, "c1a", bill([0], "$0.00")), arm(1, "c1b", bill([0.2], "$0.20"))] }),
+  ],
+};
+const SLOTS = SPEND.rounds.flatMap((r) => r.candidates.map((c) => ({ round: r.round, arm: c.reading.arm.key, label: c.reading.arm.label })));
+const AXIS = plotAxis(SLOTS.map((s) => ({ key: `r${s.round}/${s.arm}`, round: s.round, label: s.label, ahead: false })));
 
 describe("a missing value draws blank, never as a measurement", () => {
   const started = [bar({ own: { ...own(0.5), composite: null } })];
@@ -59,118 +59,11 @@ describe("a missing value draws blank, never as a measurement", () => {
     for (const key of ["composite", "mask", "overlap", "verify"]) {
       expect(column(key, started)).toEqual([null]);
     }
-  });
-
-  it("marks a panel partial by its served walk, never by counting its cells", () => {
-    const counted = { ...SERVED.ArmReading.samples, scored: 2, expected: 8 };
-    const walk = (state: "measuring" | "measured" | "cut", walked_short: boolean) =>
-      partialPanel(bar({ state, walked_short, samples: counted }));
-    expect([
-      walk("measuring", false),
-      walk("measured", true),
-      // Stopped past its draw's end: short of nothing it was asked, and stopped all the same.
-      walk("cut", true),
-      walk("measured", false),
-    ]).toEqual([true, true, true, false]);
-  });
-
-  it("reads its own served number and nothing else", () => {
-    const v = bar(
-      {
-        own: own(0.7),
-        samples: {
-          ...SERVED.ArmReading.samples,
-          cached: 3,
-          scored: 6,
-          cached_share: 0.25,
-        },
-      },
-      { overlap: OVERLAP },
-    );
-    expect(column("fitness", [v])).toEqual([0.7]);
-    expect(column("overlap", [v])).toEqual([0.5]);
-    // 0.25, not 3/6: the served share, never the two counts beside it divided here.
-    expect(column("cached", [v])).toEqual([0.25]);
-    expect(column("cached", [bar()])).toEqual([null]);
-  });
-});
-
-const OVERLAP = { arm: { round: 1, label: "C1.1", key: "a" }, rate: 0.5, unit: "score", n: 4 } as const;
-
-describe("the series facts the chart cannot re-derive", () => {
-  it("keeps provenance a line, drawn last", () => {
-    const lines = CANDIDATE_SERIES.filter((s) => s.mark === "line");
-    expect(lines.map((s) => s.key)).toEqual(["cached"]);
-    expect(CANDIDATE_SERIES.at(-1)?.key).toBe("cached");
-  });
-
-  it("gives a chip only to the metric channels", () => {
-    expect(CANDIDATE_SERIES.filter((s) => s.metric).map((s) => s.key)).toEqual([
-      "fitness",
-      "composite",
-    ]);
-    for (const s of CANDIDATE_SERIES) {
-      if (!s.metric) expect(s.words?.legend).toBeTypeOf("string");
-    }
-  });
-});
-
-describe("what is on screen", () => {
-  it("shows the overlap bars at BOTH on-rungs, and only when a reading exists", () => {
-    const withReading = [bar({}, { overlap: OVERLAP })];
-    const on = (c: Partial<SeriesCtx>) =>
-      activeSeries(ctx(c)).map((s) => s.key);
-    expect(on({ showOverlap: true, views: withReading })).toContain("overlap");
-    expect(on({ showOverlap: true, views: [bar()] })).not.toContain("overlap");
-    expect(on({ showOverlap: false, views: withReading })).not.toContain(
-      "overlap",
-    );
-  });
-});
-
-describe("the confidence band", () => {
-  it("draws the served band only on the bar that produced it", () => {
-    const anchors = (c: Partial<SeriesCtx>) =>
-      plotSeries(ctx(c)).flatMap((sr) => (sr.lo ? [sr.key] : []));
-    expect(anchors({})).toEqual(["fitness"]);
-    const both: Partial<SeriesCtx> = {
-      displayMetric: "composite",
-      metrics: new Set(["fitness", "composite"]),
-    };
-    expect(anchors(both)).toEqual(["fitness"]);
-    expect(
-      anchors({ displayMetric: "composite", metrics: new Set(["composite"]) }),
-    ).toEqual([]);
-  });
-
-  it("puts a verify on its fresh cells alone, under the band those cells produced", () => {
-    const verify: VerificationMark = {
-      kind: "verify",
-      arm: { key: "a", round: 1, label: "C1.1" },
-      state: "done",
-      rows: 6,
-      scored: 6,
-      level: fixture("Estimate", { value: 0.5, ci_lo: 0.2, ci_hi: 0.8 }),
-      failed_as: null,
-    };
-    const running: VerificationMark = {
-      ...verify,
-      kind: "bench",
-      state: "running",
-      scored: 3,
-      level: fixture("Estimate", { value: 0.4, ci_lo: null, ci_hi: null }),
-    };
-    const views = [
-      bar({ own: own(0.75) }, { verify, bench: running }),
-      bar({ own: own(0.6) }),
-    ];
-    expect(column("verify", views)).toEqual([0.5, null]);
-    expect(column("bench", views)).toEqual([0.4, null]);
-    const bands = plotSeries(ctx({ metrics: new Set(), views })).map(({ key, lo, hi }) => ({ key, lo, hi }));
-    expect(bands).toEqual([
-      { key: "verify", lo: [0.2, null], hi: [0.8, null] },
-      // A pass in flight has a running level and no band yet.
-      { key: "bench", lo: [null, null], hi: [null, null] },
-    ]);
+    // An arm no call was filed on reads unknown, never $0; a served $0 is a measured zero.
+    expect(costSeries(SPEND, AXIS, SLOTS, true)[0]).toMatchObject({ values: [null, 0, 0.2], unknown: [true, false, false] });
+    // The renderer: one bar per measured value, a null none, a served 0 its own.
+    const bars = (key: string, values: (number | null)[]): PlotSeries => ({ key, label: key, ink: "", unit: "score", grain: "slot", mark: "bar", values });
+    const drawn = barPaths({ axis: AXIS, domain: [0, 1], widthPx: 320 }, [bars("fitness", [0.5, null, 0.7]), bars("zero", [0, null, null])]);
+    expect([drawn.get("fitness")?.match(/M/g), drawn.get("zero")?.match(/M/g)].map((m) => m?.length)).toEqual([2, 1]);
   });
 });

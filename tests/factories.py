@@ -7,7 +7,7 @@ import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from statistics import fmean
-from typing import Any, NoReturn, cast
+from typing import Any, cast
 
 from offline_world import FakeBackend
 from pydantic import Field
@@ -19,7 +19,7 @@ from promptpotter.application.optimizers.potter.records import L1Readout, L2Memo
 from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.scoring.formula.compiler import compile_scorer
 from promptpotter.application.scoring.paired import grade_measurands, mean_lift
-from promptpotter.config.paths import enter_home, install_datasets_root, optimizers_root
+from promptpotter.config.paths import enter_home, install_datasets_root
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import termnorm_wire_adapter
@@ -53,22 +53,14 @@ from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.l4.cells import InnerCell, InnerCells, Seat
-from promptpotter.domain.opt_search_point import IndividualLineage, NodePrompt, OptSearchPoint, Variation, VariationMode
+from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, OptimizerState
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, Estimate, ReadingState, RoundArm, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, PipelineParams
-from promptpotter.domain.pipeline_schema import (
-    NodeKind,
-    NodePromptInfo,
-    NodeRole,
-    ObservationMapping,
-    PipelineNode,
-    PipelineSchema,
-    config_key,
-)
+from promptpotter.domain.pipeline_schema import NodePromptInfo, PipelineNode, PipelineSchema, config_key
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.money import Bill, CallPrice, PriceRead, ReplayPart, TokenUsageRecord
@@ -107,23 +99,6 @@ _TRUTH = ["TRUE", "FALSE", "TRUE", "FALSE"]
 def prompted(node: str = "solve", **fields: str) -> OptSearchPoint:
     """An individual setting *fields* on one prompt node and nothing else."""
     return OptSearchPoint(prompts={node: NodePrompt(fields=fields)})
-
-
-def refused_by(writer: VariationMode) -> NoReturn:
-    """Raises the refusal of an individual *writer* wrote, setting a field its node takes from no one,
-    as its render refuses it (`OptSearchPoint.fields_of`)."""
-    node = PipelineNode(
-        name="rank",
-        kind=NodeKind.LLM,
-        role=NodeRole.RANKER,
-        observation_mappings=[ObservationMapping(pipeline_key="ranking")],
-        current_config=NodeCall(model="m"),
-        tunes_llm=False,
-    )
-    wrote = Variation(node="operator" if writer == "operator" else "potter:l1_generate", mode=writer)
-    point = prompted("rank", stray="text").model_copy(update={"lineage": IndividualLineage(variations=[wrote])})
-    point.fields_of(node)
-    raise AssertionError(f"guard: {writer}'s individual rendered")
 
 
 def pipeline_schema(nodes: Sequence[PipelineNode], **fields: Any) -> PipelineSchema:
@@ -266,17 +241,6 @@ def fake_connector(name: str = "fake", **declared: Any) -> Connector:
             **declared,
         },
     )
-
-
-def folder_of_rewrites(root: Root, changes: str = "{was}, reworded") -> Path:
-    """`<home>/optimizers/mine/`, rows and no code: capo's, its two rewrites renamed `merge` and `reword`, each a
-    `rewrite` row made of its own data (*changes* `reword`'s) and its own template."""
-    shipped = (optimizers_root() / "capo" / "pipeline.yaml").read_text(encoding="utf-8")
-    renamed = shipped.replace("capo_crossover", "merge").replace("capo_mutate", "reword")
-    authored = renamed.replace("'{was}, rephrased'", repr(changes)).replace("Please rephrase the prompt", "Reword it")
-    (folder := root.home / "optimizers" / "mine").mkdir(parents=True, exist_ok=True)
-    (folder / "pipeline.yaml").write_text(authored, encoding="utf-8")
-    return folder
 
 
 def fact_root() -> Root:

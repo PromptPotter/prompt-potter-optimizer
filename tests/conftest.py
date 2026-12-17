@@ -16,7 +16,7 @@ os.environ["RELEASE_CHECK"] = "false"
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import offline_world
 import pytest
@@ -95,25 +95,8 @@ print(json.dumps(paid))
 """
 
 
-# The stdio server as a host spawns it, on its tenant's account in the child's home.
-_STDIO_HOST = """
-import sys
-from promptpotter.presentation.cli.main import main
-sys.argv = ["promptpotter", "--tenant", sys.argv[2], "mcp"]
-main()
-"""
-
-
-class Child(NamedTuple):
-    """A child the suite reads: its process, its data root, and the tenant it acts in, if named."""
-
-    process: subprocess.Popen[str]
-    home: Path
-    tenant: str | None
-
-
 # Each child by the session fixture that reads it.
-_started: dict[str, tuple[Child, tempfile.TemporaryDirectory[str]]] = {}
+_started: dict[str, tuple[subprocess.Popen[str], tempfile.TemporaryDirectory[str]]] = {}
 _pays_session_setup: list[str] = []
 
 
@@ -128,14 +111,14 @@ def pytest_terminal_summary(terminalreporter: Any) -> None:
     terminalreporter.write_line(f"session setup: {' '.join(_pays_session_setup)}")
 
 
-def _start(name: str, code: str, tenant: str | None) -> Child:
+def _start(name: str, code: str) -> None:
     """*code* run in a child on a home of its own, off the data root as the box's is; held in
     `_started` so the directory outlives the child."""
     held = tempfile.TemporaryDirectory(prefix=f"pp-{name}-", ignore_cleanup_errors=True)
     out = Path(held.name)
     with (out / "stderr").open("w") as stderr:
         process = subprocess.Popen(
-            offline_world.child(code, str(out), *([tenant] if tenant else [])),
+            offline_world.child(code, str(out)),
             cwd=REPO / "tests",
             env={
                 **os.environ,
@@ -150,8 +133,7 @@ def _start(name: str, code: str, tenant: str | None) -> Child:
             # fails on its first non-ASCII line.
             encoding="utf-8",
         )
-    _started[name] = (Child(process, out / "home", tenant), held)
-    return _started[name][0]
+    _started[name] = (process, held)
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:
@@ -162,34 +144,26 @@ def pytest_collection_finish(session: pytest.Session) -> None:
     reading = [i for i in session.items if "dspy_child" in getattr(i, "fixturenames", ())]
     _pays_session_setup[:] = [i.nodeid for i in (session.items[:1] + reading[:1])]
     if reading:
-        _start("dspy_child", _DSPY_CHILD, None)
+        _start("dspy_child", _DSPY_CHILD)
 
 
 def pytest_sessionfinish() -> None:
     """A child its fact left running ends with the session."""
-    for child, _ in _started.values():
-        if child.process.poll() is None:
-            child.process.kill()
-            child.process.communicate()
+    for process, _ in _started.values():
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
 
 
 @pytest.fixture(scope="session")
 def dspy_child() -> dict[str, Any]:
     """What every dspy cell paid, run once for the suite in a child, where dspy is imported."""
-    child, held = _started["dspy_child"]
-    stdout, _ = child.process.communicate()
+    process, held = _started["dspy_child"]
+    stdout, _ = process.communicate()
     stderr = (Path(held.name) / "stderr").read_text(encoding="utf-8", errors="replace")
-    assert child.process.returncode == 0, f"the dspy cells did not run: {stderr[-2000:]}"
+    assert process.returncode == 0, f"the dspy cells did not run: {stderr[-2000:]}"
     paid: dict[str, Any] = json.loads(stdout.splitlines()[-1])
     return paid
-
-
-@pytest.fixture(scope="session")
-def stdio_host() -> Child:
-    """The stdio server a host spawns, started at its one fact's setup, which speaks to it and
-    ends it (`edges/test_host_surface.py::_stdio_host`). It boots beside that fact's in-process answers and
-    lives only as long as the fact, so the suite's memory peak never carries it."""
-    return _start("stdio_host", _STDIO_HOST, "stdio-host")
 
 
 @pytest.fixture(autouse=True, scope="session")
