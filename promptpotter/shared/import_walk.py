@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 
-from promptpotter.shared.hashing import normalized_tree
+from promptpotter.shared.hashing import normalized_module
 
 _PACKAGE = Path(__file__).resolve().parents[1]
 
@@ -95,7 +95,7 @@ def imported_files(path: Path) -> set[str]:
 
 def import_closure(modules: Iterable[str]) -> dict[str, str]:
     """Every package module *modules* reach through imports, to its code less its prose
-    (`hashing.py::normalized_tree`, off the one parse its walk read), themselves and each one's
+    (`hashing.py::normalized_module`, read once per text), themselves and each one's
     enclosing packages included (an import runs their `__init__`): the code a call into one can
     run, a function body's import included, so a module named may not be loaded yet."""
     root = _PACKAGE.parent
@@ -106,10 +106,10 @@ def import_closure(modules: Iterable[str]) -> dict[str, str]:
     while todo:
         if (rel := todo.pop()) in seen:
             continue
-        parsed = ast.parse((root / rel).read_text(encoding="utf-8"))
+        text = (root / rel).read_text(encoding="utf-8")
         name = names[rel]
         parents = (name.rpartition(".")[0],) if "." in name else ()
-        imported = {f for found, _ in resolved(_named(parsed, _home(root / rel)), files) for f in found}
-        seen[rel] = normalized_tree(parsed)
+        imported = {f for found, _ in resolved(_named(ast.parse(text), _home(root / rel)), files) for f in found}
+        seen[rel] = normalized_module(text)
         todo.extend({*imported, *(files[p] for p in parents)} - seen.keys())
     return {names[rel]: seen[rel] for rel in sorted(seen)}

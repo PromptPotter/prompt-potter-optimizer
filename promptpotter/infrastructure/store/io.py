@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import glob
+import gzip
 import hashlib
 import itertools
 import json
@@ -196,21 +197,22 @@ def _spelled(path: Path | str) -> str:
     return os.path.normcase(short_form(path))
 
 
-# The data roots this process opened (`store/root.py::Root`), each spelled with its separator, the
-# deepest first: a path is placed in the one it sits under, never in a root the environment names.
-_HOMES: list[str] = []
+# The data roots this process opened (`store/root.py::Root`), as spelled: a path is placed by its own
+# parents, the deepest first, in the one it sits under, never in a root the environment names.
+_HOMES: set[str] = set()
 
 
 def open_home(home: Path) -> None:
     with _STAMPS_LOCK:
-        if (root := _spelled(home) + os.sep) not in _HOMES:
-            _HOMES.append(root)
-            _HOMES.sort(key=len, reverse=True)
+        _HOMES.add(_spelled(home))
 
 
 def _placed(at: str) -> tuple[str, str] | None:
-    root = next((root for root in _HOMES if at.startswith(root)), None)
-    return None if root is None else (root[:-1], at[len(root) :].replace(os.sep, "/"))
+    cut = len(at)
+    while (cut := at.rfind(os.sep, 0, cut)) > 0:
+        if (home := at[:cut]) in _HOMES:
+            return home, at[cut + 1 :].replace(os.sep, "/")
+    return None
 
 
 def _from_root(path: Path | str) -> tuple[str, str] | None:
@@ -494,7 +496,7 @@ CYCLES_DIR = "cycles"
 DRAFTS_DIR = "drafts"
 # Beside `projects/`, never in it: no tenant walk can take an install's home for an account.
 ARCHIVE_HOMES_DIR = ".archives"
-# Under a workspace: its own ledger and active pointer, its head-to-heads.
+# Under a workspace: its own ledger, its command log, its head-to-heads.
 WORKSPACE_STATE_DIR = ".workspace"
 # A workspace, from the data root: an account's, or an inner tree's (`.inner/<owner path>/<tenant>`).
 WORKSPACE_SHAPES = (f"{PROJECTS_DIR}/*", f"{INNER_TREES_DIR}/*/*")
@@ -591,6 +593,12 @@ def _created[T](path: Path, create: Callable[[], T]) -> T:
 def _synced(f: IO[Any]) -> None:
     f.flush()
     os.fsync(f.fileno())
+
+
+def gzipped(text: str) -> bytes:
+    """A line file's text as a gzip file holds it (the archive's cold tier): level 6, no mtime, so one text is one
+    byte string whichever process writes it, and no reader reads a gzip's mtime."""
+    return gzip.compress(text.encode("utf-8"), 6, mtime=0)
 
 
 def write_bytes(path: Path, data: bytes) -> None:
