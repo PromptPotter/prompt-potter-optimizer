@@ -13035,11 +13035,6 @@
             "title": "Permitted",
             "type": "array"
           },
-          "permitted_stated": {
-            "default": false,
-            "title": "Permitted Stated",
-            "type": "boolean"
-          },
           "pickable": {
             "description": "What its reader may steer it to without the babysit act",
             "enum": [

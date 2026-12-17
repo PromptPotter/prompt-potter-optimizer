@@ -4,7 +4,7 @@ import {
   type Cell,
   type CellRow,
   type CellSpan,
-  RATE_PRICED_LABEL,
+  METERED_FIGURE_WORDS,
   SAMPLE_STATUS_LABELS,
 } from "@/lib/api/types";
 import { PLACEHOLDER } from "@/lib/format";
@@ -80,11 +80,11 @@ function SpanBody({ span, tab }: { span: CellSpan; tab: SpanTab }) {
       <dd>{span.output_tokens ?? PLACEHOLDER}</dd>
       <dt>Provider cache</dt>
       <dd>{span.cache_read_tokens ?? PLACEHOLDER}</dd>
-      <dt>Billed</dt>
+      <dt>{METERED_FIGURE_WORDS.billed}</dt>
       <dd>{span.cost_usd_text ?? PLACEHOLDER}</dd>
       {span.rate_priced_usd != null && (
         <>
-          <dt>{RATE_PRICED_LABEL}</dt>
+          <dt>{METERED_FIGURE_WORDS.rate_priced}</dt>
           <dd>{span.rate_priced_usd_text ?? PLACEHOLDER}</dd>
         </>
       )}

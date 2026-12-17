@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import level_text
@@ -5,10 +7,17 @@ from promptpotter.domain.spend import Budget, CeilingMeter, SpendCount, UserSpen
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
-RATE_PRICED_LABEL = "priced at our rate"
+# A spend figure's three readings, each headed by its word wherever it is printed or shown.
+type MeteredFigure = Literal["billed", "rate_priced", "incurred"]
+METERED_FIGURE_WORDS: Worded[MeteredFigure, str] = Worded(
+    {"billed": "billed", "rate_priced": "priced at our rate", "incurred": "incurred"}
+)
 
 CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
-    {"bill": f"billed + {RATE_PRICED_LABEL}", "search_incurred": "search incurred"}
+    {
+        "bill": f"{METERED_FIGURE_WORDS['billed']} + {METERED_FIGURE_WORDS['rate_priced']}",
+        "search_incurred": f"search {METERED_FIGURE_WORDS['incurred']}",
+    }
 )
 
 
@@ -24,7 +33,7 @@ def bill_text(usd: float, *, floor: bool) -> str:
 
 def rate_priced_text(usd: float) -> str | None:
     """What our rate prices, said beside a bill and never inside it; null where no call was."""
-    return f"{usd_text(usd)} {RATE_PRICED_LABEL}" if calls_rate_priced(usd) else None
+    return f"{usd_text(usd)} {METERED_FIGURE_WORDS['rate_priced']}" if calls_rate_priced(usd) else None
 
 
 def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: Budget) -> str:
@@ -80,9 +89,9 @@ def billed_beside_incurred_text(
 ) -> str:
     """THE spend sentence every surface reads; our rate's price only where it priced a call, a replay's share where given."""
     said = (
-        f"billed {bill_text(billed, floor=billed_floor)}",
+        f"{METERED_FIGURE_WORDS['billed']} {bill_text(billed, floor=billed_floor)}",
         rate_priced_text(rate_priced),
-        f"incurred {bill_text(incurred, floor=incurred_floor)}",
+        f"{METERED_FIGURE_WORDS['incurred']} {bill_text(incurred, floor=incurred_floor)}",
         None if replay_share is None else replay_text(replay_share),
     )
     return " · ".join(part for part in said if part is not None)

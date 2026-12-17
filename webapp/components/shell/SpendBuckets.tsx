@@ -1,9 +1,9 @@
 import { DataTable, Term, type Column } from "@/components/ui";
 import {
+  METERED_FIGURE_WORDS,
   type MeteredSpend,
   type ServedDashboard,
   PREFIX_STATE_TITLES,
-  RATE_PRICED_LABEL,
   type PrefixReading,
 } from "@/lib/api/types";
 import { spendLines } from "@/lib/derivations";
@@ -36,17 +36,23 @@ const COLUMNS: readonly Column<BucketRow>[] = [
         </>
       ),
   },
-  { id: "billed", label: "Billed", width: "9ch", align: "end", cell: (r) => usd(r, r.usd.billed_usd_text) },
+  {
+    id: "billed",
+    label: METERED_FIGURE_WORDS.billed,
+    width: "9ch",
+    align: "end",
+    cell: (r) => usd(r, r.usd.billed_usd_text),
+  },
   {
     id: "priced",
-    label: RATE_PRICED_LABEL,
+    label: METERED_FIGURE_WORDS.rate_priced,
     width: "9ch",
     align: "end",
     cell: (r) => usd(r, r.usd.rate_priced_usd_text),
   },
   {
     id: "incurred",
-    label: "Incurred",
+    label: METERED_FIGURE_WORDS.incurred,
     width: "9ch",
     align: "end",
     cell: (r) => usd(r, r.usd.incurred_usd_text),

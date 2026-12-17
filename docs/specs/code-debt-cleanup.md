@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 5 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, 12-17) | `p_served` 8 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24h, r24i |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 7 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -391,7 +391,7 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   `spend_metered`: two wire models for one subject, whose one browser reader is `HeadToHeadVerdict.tsx::Tokens`.
   Root: `HeadToHeadRow.spend` leaves the wire and `Tokens` reads `spend_metered`; a served field has a reader, or it
   leaves the wire (moves `SERVED_CONTRACT` and the export and charges kinds: L, one step). Chain r16f. **Re-test:**
-  `p_served` 8 → 4.
+  `p_served` 7 → 3.
 - **A bucket's token parts read 0 where none was reported** (r16e2, 12-16): `SpendBucket`'s token parts are `int`,
   default 0, so a fresh L4 row's reasoning and cache 0 cannot be told from unreported. Root: an unreported part is
   `None`, never a 0. Chain r16f (`spend_rollup.py`). **Re-test:** a bucket with no reasoning part reported serves
@@ -696,9 +696,10 @@ The heading stands while R24 cites it.
 Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** (r24e, 12-16: the event
 stream resumes on a cursor, the fork and start previews serve the press, the descent notes are served; r24f,
 12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
-served field has a reader; r24f-2, 12-17: a run's spend is one served sentence every surface reads) · next: r24g,
-r24h, r24i · probe: `complexity_ledger.py`'s `p_served` 8 (survivors `NodeConfigParam.permitted_stated` r24h (the
-row below), R16's four rollup fields r16f, and `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`) and
+served field has a reader; r24f-2, 12-17: a run's spend is one served sentence every surface reads; r24h, 12-17: a
+narrowing states only what differs from the layer it is laid over, and the word heading a spend figure or a facet
+is served) · next: r24g, r24i · probe: `complexity_ledger.py`'s `p_served` 7 (survivors R16's four rollup fields
+r16f, and `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
 `p_unread_fields` 1 (`SendWaiting.waits_on`, r16f's reader); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
@@ -710,17 +711,36 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `evidence/read.py::evidence_version` runs `_at` per subject and `subject_evidence` runs it again (`_Located` is not
   carried from the validator to the body). Root: the validator hands its location to the body. **Re-test:** a spy on
   `_at` counts one call per subject per read.
-- **`permitted_stated` is served and no surface reads it** (r10c, 12-16):
-  `domain/pipeline_schema.py::NodeConfigParam.permitted_stated` rides every served param (read only by the engine's
-  `narrowing_of`) and is the `p_served` survivor. Root, the operator's choice of two (chain r24h, WAITS-ON r24g): the
-  axis editor shows what the operator stated beside what the schema permits; or the field leaves the served and
-  recorded shape and `narrowing_of` reads the stated set where it is laid (`NodeConfigParam` nests in
-  `domain/records/lineage.py`: L, one step). **Re-test:** `python scripts/complexity_ledger.py` lists no
-  `permitted_stated` under `p_served`.
-- **A figure is headed by a browser word beside a served label** (r24f-2, 12-17): `shell/SpendBuckets.tsx:39,49` and
-  `measurements/OpenedCell.tsx:83` head figures "Billed" and "Incurred" by hand beside the served `RATE_PRICED_LABEL`.
-  Root: the label is served with its figure. Chain r24h (with `FACET_LABEL`). **Re-test:** `git grep -nE
-  '"(Billed|Incurred)"' -- webapp/components` prints nothing.
+- **An operator-added enum value is not marked `user_added`** (r24h, 12-17): `pipeline_schema.py::_axis` reads only
+  the served row, whose enum `options` folds the laid set into the declaration's menu (`node_config_schema`,
+  `options = [*menu, *permitted]`), so `AxisValue.user_added` is false for a value only the operator stated;
+  unfolding `options` would drop it from values mode (`webapp/lib/derivations/node-config.ts:94`). Root: the row
+  serves the declaration's menu apart from the laid set. Chain r24i. **Re-test:** an operator-added enum value
+  serves `user_added: true` and values mode still offers it.
+- **The steer fork sends the whole menu as untouched ticks** (r24h, 12-17): values mode ticks the menu
+  (`node-config.ts::configRows`), which is a stated difference wherever the menu differs from what the row permits,
+  so a fork changing one row narrows the node's model to a price-filtered menu and widens a line-narrowed enum to its
+  declared menu; `launching.py::_narrows`' `own` cuts only an all-untouched node. Never edit `_narrows`'
+  `own=row.options` until this closes. Root: an editor's untouched axis states nothing; values mode ticks
+  `permitted`, and the press's `own` reads `allowed=row.permitted`. Chain r24i. **Re-test:** a fork changing one row
+  files no narrowing on the others.
+- **The model row serves the catalogue as `permitted` while the verdict permits nothing** (r24h, 12-17): on a node
+  with no model list the row's `permitted` is the catalogue (`model_options` fallback), offered as clean picks to a
+  steer-bound reader (`NodeConfigEditor.tsx`), while `permitted_models_from_narrowing` permits none there, so the
+  preview babysits or refuses the pick; and an account whose tier admits no model is served `options == []` beside
+  four `permitted` (the draft-door probe). Root: one served reading of what a steer may pick; the search's draw stays
+  `model_options`. **Open, the operator's when r24i is briefed:** on a node with no model list, a steer may pick
+  nothing until a list is stated (lead's recommendation), or the whole catalogue. Chain r24i. **Re-test:** the row
+  serves exactly what the verdict permits.
+- **A draft cannot widen past a narrowing laid below it** (r24h, 12-17): restoring a draft's `reasoning_effort` to the
+  declaration clears the draft's block, yet the node stays `[low]` because the upload's defaults narrow it below
+  the draft (same at BASE). Root: what a layer's narrowing may widen is the fold's rule per layer author
+  (`layer_fold.py::fold_layers`), decided once. Chain r24i. **Re-test:** a draft restoring a declared list resolves
+  it, or the editor says which layer holds the narrowing.
+- **Hand words with no served table** (r24h, 12-17): `OpenedCell.tsx`'s `Input tokens`, `Output tokens`,
+  `Provider cache`; `SpendBuckets.tsx`'s `By bucket`, `Line total`. Root: a surface words nothing; each heading is
+  a served word, as `METERED_FIGURE_WORDS` is. Chain r24i. **Re-test:** `git grep -nE "Input tokens|Line total" --
+  webapp/components` prints nothing.
 
 - **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
   - Root: the server serves the number, word or body, and the client reads it through the generated contract
@@ -771,9 +791,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
   in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
   webd. **Re-test:** the rows riding with root E are closed.
-- **Candidates keep words for served sets** (w11-web census, 11-27; x15-candui served the lens labels; r24e served
-  the link notes, 12-16): `SnippetLibrary.tsx`'s `FACET_LABEL` Record. Action: the words are `Worded` rows.
-  **Rides with:** NODEUI (the facets). **Re-test:** `git grep -cE "FACET_LABEL" -- webapp/components` is 0.
 - **A dataset-cells read holds its own address** (x20-flagfield, 12-03, a symptom; x21-payloads closed the draft id
   half into `command_payloads.py::DraftAddressed.draft_id`): `read_params.py::DatasetCellsParams` holds its own
   optional `campaign_id`/`cycle_id`/`descend` beside `CycleAddressed`, where under `descend` the ids name the walk's

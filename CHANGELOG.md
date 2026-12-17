@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Editing a node that declares no model list (every uploaded dataset's, for example) no longer saves the whole model catalogue as its list.** Steering that node to another model later is the babysit act: the fork is marked babysat and its answers are graded at most B. An account without the babysit permission is refused. That was already so on a node you never edited. Forks saved before this update are read the same way. A draft saved before keeps its list until you next edit that node; a campaign keeps it.
+- **A node's search-space edit records only the value lists that differ from what the dataset declares.** Setting a list back to the declared one clears it.
+- **A fork that repeats a node's value lists exactly as its line has them changes none.** If it also steers a model outside them, it is the babysit act instead of an error. If it steers another listed setting outside them, it runs with that value added.
+- **The spend tables head their columns with the words the terminal prints** ("billed", "priced at our rate", "incurred").
 - **In a self-optimization run, an edit the outer optimizer proposes that the inner optimizer cannot run is recorded as that candidate's failure**, and the record now says what the inner optimizer refused.
 - **An inner run's settings page shows a value the outer run's candidate set as set by the outer run's arm.** Inner runs recorded before this release keep showing those values as set by this campaign: the old records do not say which values a candidate set.
 - **A spend figure that leaves out a call nothing priced now reads `≥`**, even where that call counted no token: a run's bill, incurred, per-kind, per-round and head-to-head figures, and `export.json`, now version 10, which counts such calls (`unpriced_parts`, `incurred_unpriced_parts`). Older exports are translated at the update; one whose run's ledger is gone reads `≥`. An account's own spend line does not yet.
@@ -93,6 +97,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A held-out bank is cut once anew** on its next use: the dataset loader's code changed, so a bank kept from before is re-cut under a new cut identity.
 - **A candidate answered wholly from the archive reads $0.00** where it read "no call filed", but only where this campaign sent nothing for it in any run; one it may have paid for (a stop and resume, a rewind, a verify or bench pass on it) reads unknown.
 - **A crash or refusal on a connector that cannot cancel waits for its open calls** before it surfaces.
+
+### Removed
+
+- **The pipeline read's param rows no longer carry `permitted_stated`**; no screen read it.
 
 ### Fixed
 

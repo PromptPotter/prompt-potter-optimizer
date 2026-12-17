@@ -133,11 +133,6 @@ ANSWER_AS_JSON: str = "json"
 ANSWER_AS_TEXT: str = "text"
 
 
-def _narrowing_stated(permitted: list[str], options: list[str], absent: list[str]) -> bool:
-    """Stated where it differs from the menu OR from the declaration; unstated, it IS the menu."""
-    return permitted != options or set(permitted) != set(absent)
-
-
 class NodeRole(enum.StrEnum):
     """What a node's OUTPUT is to the scorer; :class:`NodeKind` is the other axis, what it IS."""
 
@@ -802,7 +797,6 @@ class NodeConfigParam(FrozenModel):
     source: ParamLayer = "unset"
     # The ticks an axis draws; `[]` on one is "nothing may be picked", never "not stated".
     permitted: list[str] = Field(default_factory=list)
-    permitted_stated: bool = False
     role: ParamRole = Field(default="", description="The call fact a surface keys this row's control on")
     pickable: Pickable = Field(description="What its reader may steer it to without the babysit act")
     axis: list[AxisValue] = Field(
@@ -1042,7 +1036,8 @@ class ParamIntent(FrozenModel):
 
 
 def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) -> NodeSearchNarrowing:
-    """A value space is written where it DIFFERS from the menu, never "is a subset": axes may widen."""
+    """A value space is written where its ticks differ, as a set, from what *params* permit: the rows of the layer
+    it is laid over. Never "is a subset": axes may widen."""
     served = {p.key: p for p in params}
     keys: list[str] = []
     held: list[str] = []
@@ -1058,8 +1053,7 @@ def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) 
         axis = param.kind in ("enum", "model")
         if (len(intent.allowed) > 1) if axis else intent.open:
             keys.append(intent.key)
-        stated = param.permitted_stated or set(intent.allowed) != set(param.options)
-        if axis and intent.allowed and stated:
+        if axis and intent.allowed and set(intent.allowed) != set(param.permitted):
             allowed[intent.key] = intent.allowed
     return NodeSearchNarrowing(param_keys=keys, prompt_fields_held=held, param_allowed_values=allowed)
 
@@ -1267,7 +1261,6 @@ class PipelineSchema(FrozenModel):
             for key in ordered:
                 options: list[str] = []
                 permitted: list[str] = []
-                stated = False
                 # UNSET is a value the node RUNS: the fold writes nothing, so serve what it resolves to.
                 unset = (ANSWER_AS_JSON if n.output_schema else ANSWER_AS_TEXT) if key == SCHEMA_TOGGLE_PARAM else None
                 row = n.param_row(key)
@@ -1281,11 +1274,6 @@ class PipelineSchema(FrozenModel):
                     # The CATALOGUE, never the permitted set: narrowing must not shrink `options`.
                     options = list(self.available_models if model_menu is None else model_menu)
                     permitted = self.model_options(n)
-                    stated = _narrowing_stated(
-                        permitted,
-                        options,
-                        declared.model_options(declared_node) if declared and declared_node else permitted,
-                    )
                 elif row.kind == "enum":
                     # What THIS CAMPAIGN declared, never the model-resolved space: the editor emits it back.
                     permitted = list(row.allowed or ())
@@ -1293,7 +1281,6 @@ class PipelineSchema(FrozenModel):
                     # The toggle's whole space is its menu; the run refuses `json` until a schema exists.
                     menu = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
                     options = list(dict.fromkeys([*menu, *permitted]))
-                    stated = _narrowing_stated(permitted, options, absent)
                 never = never_axis(key)
                 reach = {"proposer": row.open, "optimizer": key in (own_axes or {}).get(n.name, set())}
                 movable: list[MovableAgent] = (
@@ -1312,7 +1299,6 @@ class PipelineSchema(FrozenModel):
                         },
                         key=key,
                         value=resolved.get(key, current.get(key, unset)),
-                        permitted_stated=stated,
                         never_axis=never,
                         movable_by=movable,
                         source=laid.stamps.get((n.name, key), "unset"),
