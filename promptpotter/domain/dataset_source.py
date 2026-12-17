@@ -1,10 +1,12 @@
 import random
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any
+from pathlib import Path
+from typing import Any, Protocol
 
+from promptpotter.domain.kinds import RegistryIncompleteError
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.extras import Extra
 from promptpotter.shared.hashing import stable_hash
@@ -41,20 +43,58 @@ class Recipe:
     fetches: bool = False
 
 
-# Every recipe a section may name, by its builder's: core's (`loaders.py`) or a connector's (`panel_recipes`).
+# Every bank recipe a section may name, by its builder's (`loaders.py::BANK_RECIPES`); a panel's is `PANEL_RECIPES`'.
 RECIPES: Mapping[str, Recipe] = {
     "rows": Recipe(("items", "shuffled")),
     "columns": Recipe(("query", "truth", "shuffled"), fetches=True),
     "table": Recipe(("query", "truth")),
-    "repo_file": Recipe(("path", "tasks")),
-    "harbor_tasks": Recipe(("agent", "environment", "template", "fields", "task_prefix"), fetches=True),
 }
+
+
+class PanelRecipeRow(Protocol):
+    """A recipe laying a panel (`connectors/protocol.py::PanelRecipe`): its section's keys, its lay and its reads."""
+
+    @property
+    def recipe(self) -> Recipe: ...
+    @property
+    def lay(self) -> Callable[[Source, Path], None]: ...
+    @property
+    def reads(self) -> Callable[[Source], object]: ...
+
+
+class _PanelRecipes:
+    """Every panel recipe by name, core's and each connector's, completed once (`landing.py::complete_registries`)."""
+
+    def __init__(self) -> None:
+        self._rows: dict[str, PanelRecipeRow] | None = None
+
+    def complete(self, *held: tuple[str, Mapping[str, PanelRecipeRow]]) -> None:
+        """*held*'s rows, each by its holder; a name a bank recipe or two holders hold refuses, naming both."""
+        rows: dict[str, PanelRecipeRow] = {}
+        holders = dict.fromkeys(RECIPES, "core's bank recipes")
+        for holder, recipes in held:
+            for name, row in recipes.items():
+                if (other := holders.setdefault(name, holder)) != holder:
+                    raise TypeError(f"panel recipe {name!r} is declared twice: by {other} and by {holder}")
+                rows[name] = row
+        self._rows = rows
+
+    @property
+    def rows(self) -> Mapping[str, PanelRecipeRow]:
+        if self._rows is None:
+            raise RegistryIncompleteError(
+                "the panel recipes were read before the registries completed (`land_at_entry`)"
+            )
+        return self._rows
+
+
+PANEL_RECIPES = _PanelRecipes()
 
 
 @dataclass(frozen=True, slots=True)
 class Source:
     """A definition's ``source:`` section: where the rows come from, at which commit, cut how by its
-    `RECIPES` row; a key the recipe reads and the section lacks refuses at this parse, never at a cut."""
+    `RECIPES` or `PANEL_RECIPES` row; a key the recipe reads and the section lacks refuses at this parse, never at a cut."""
 
     recipe: str
     kind: SourceKind
@@ -68,8 +108,12 @@ class Source:
             return None
         params = dict(section)
         recipe = str(params.pop("recipe", ""))
-        if recipe not in RECIPES:
-            raise _source_lacks("recipe", f"it names `recipe: {recipe}`, none of {sorted(RECIPES)}")
+        if (read := RECIPES.get(recipe)) is None and (panel := PANEL_RECIPES.rows.get(recipe)) is not None:
+            read = panel.recipe
+        if read is None:
+            raise _source_lacks(
+                "recipe", f"it names `recipe: {recipe}`, none of {sorted([*RECIPES, *PANEL_RECIPES.rows])}"
+            )
         kind = next(
             (k for k in (SourceKind.HUB, SourceKind.GITHUB, SourceKind.UPLOAD) if k.value in params), SourceKind.INLINE
         )
@@ -78,8 +122,8 @@ class Source:
         rev = "" if kind.local else str(params.pop("rev", ""))
         if not kind.local and not rev:
             raise _source_lacks("rev", f"it fetches {repo} at no pinned commit")
-        needs = [*RECIPES[recipe].keys]
-        if RECIPES[recipe].fetches and not kind.local and "path" not in params:
+        needs = [*read.keys]
+        if read.fetches and not kind.local and "path" not in params:
             needs.append("split" if kind is SourceKind.HUB else "path")
         if "stratum" in params:
             needs += ["per_stratum", *(["held_per_stratum"] if params.get("cut") == "held" else [])]

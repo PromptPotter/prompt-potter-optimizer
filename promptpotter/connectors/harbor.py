@@ -39,7 +39,7 @@ from promptpotter.connectors.protocol import Connector, PanelRecipe, cell_envelo
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.connector import InProcessWorkload, PricedPair
-from promptpotter.domain.dataset_source import BANK_SEED, Source, held_cut, row_value, stratified
+from promptpotter.domain.dataset_source import BANK_SEED, Recipe, Source, held_cut, row_value, stratified
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import LLMSpendBound
 from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
@@ -1455,7 +1455,13 @@ CONNECTOR = Connector(
     identity_config=_identity_config,
     resolve_experiment=_resolve_experiment,
     pin_roster=pin_roster,
-    panel_recipes={"harbor_tasks": PanelRecipe(_harbor_tasks, lambda src: _template(list(src["template"])))},
+    panel_recipes={
+        "harbor_tasks": PanelRecipe(
+            _harbor_tasks,
+            lambda src: _template(list(src["template"])),
+            Recipe(("agent", "environment", "template", "fields", "task_prefix"), fetches=True),
+        )
+    },
     measured_unit="cell",
     two_valued_observations=lambda panel: frozenset(
         {REWARD_KEY} if isinstance(panel, HarborPanel) and panel.binary_reward else ()

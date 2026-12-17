@@ -367,33 +367,21 @@ Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node docu
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 
 Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
-under its row's name, a race is three entries of one `Race`) · rows 1 to 4 are chain r10b's: judge h10b landed
-(12-16; its plugin-model leg is frozen as `scn/r10b`), and h10c judges row 2; row 5 is r10c's · probe:
+under its row's name, a race is three entries of one `Race`; r10b, 12-16: a node's reply schema is its member's, a
+member row states no `type`, a connector states its recipe's keys) · row 1 is chain r10d's (r10b's link 1), judged
+by h10c's `potter/renamed-rows`; row 2 is r10c's · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
 
-- **A member row's `type` restates its member's `kind`** (kind-row, 12-11): the builder refuses a mismatch
-  (`optimizer_manifest.py::row_members`), so the yaml states one fact twice. Root: derive `type` from the member,
-  keeping it where the bench runs the row. Moves the landing key, one step. **Re-test:**
-  `git grep -c "entry.kind is not row.type" -- promptpotter/application/optimizer_manifest.py` 1 → 0.
 - **A renamed potter row dies at render; a lever read by library name gets the floor layout** (r10, 12-16): potter's
   layouts are keyed by library name (`dispatch/facade.py::PotterView.layout`, `DispatchHub.fill`,
   `l1_wire_schema.py`) and its levers by row, so a row named apart from its member KeyErrors at render, and
   `view.layout("l1_generate")` (`l1.py`, `injections/layer_state.py`) reads the floor layout silently. Root: the
-  layout spec lives on the member class (`injections/registry.py::LayoutNode`) and `NODE_LAYOUTS` goes. Chain r10b
-  link 1, judged by h10c's `potter/renamed-rows` leg. **Re-test:** that leg's `l1_layout` clause green.
-- **A plugin node's reply model has no schema registry** (rewrite-kind, 12-10): `build_optimizer_schemas.py` covers
-  shipped folders only, so an install folder's node binding its own response model is refused at selection, and an
-  install folder reads every shipped `resolved_schemas.json` (`optimizer_manifest.py::_schemas`) that its reach
-  (`offline_run.py::unreached`) never names, so an edit there rebuilds none of its legs (h10b, 12-16). Root: a
-  folder carries its own registry, generated. **Re-test:** `optimizer-plugin` green on `scn/r10b`, and with a scratch
-  `potter-rows` folder (potter's manifest, every row renamed) `unreached["potter-rows"] == unreached["potter"]`.
-- **A connector's recipe keys are core's** (definitions-open, 12-10): `dataset_source.py::RECIPES` names
-  `harbor_tasks`'s keys, so a plugin connector's `Connector.panel_recipes` entry refuses at parse until core holds
-  its row. Root: the parse reaches the recipe roster without a lookup, for example a registry completed at landing
-  (`landing.py::complete_registries`). **Re-test:** a plugin connector declaring a new panel recipe parses its
-  definition.
+  layout spec lives on the member class (`injections/registry.py::LayoutNode`) and `NODE_LAYOUTS` goes. Chain r10d
+  (r10b's link 1, WAITS-ON h10c landed), judged by h10c's `potter/renamed-rows` leg; its stale
+  `dispatch/schemas.py:1` docstring ("regenerate via `build_optimizer_schemas.py`") goes with it. **Re-test:** that
+  leg's `l1_layout` clause green.
 - **A banked L1 variant reaches the browser untyped** (x15-nodeui, 12-03): `NodeOutput.response` is `Any`, and the
   audit read (`read_model.py::round_audits`, `round_audit.py::build_node_block`) sits below potter, which
   `_IMPORTS_OPTIMIZER` forbids importing, so `L1Variants.tsx::variantsOf` narrows the banked dict to the generated

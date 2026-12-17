@@ -587,7 +587,7 @@ class Steer(StateSlice, kind="steer"):
 
 class LlmNode(NodeMember):
     kind: ClassVar[NodeKind] = NodeKind.LLM
-    # ``None`` where the node answers in free text; else ``build_optimizer_schemas.py`` writes its schema.
+    # ``None`` where the node answers in free text; else its row's reply schema (`optimizer_manifest.py::reply_schema`).
     response_model: ClassVar[type[BaseModel] | None] = None
     # Set where its call runs outside the manifest's ``default``.
     phase: ClassVar[OptimizerPhase | None] = None

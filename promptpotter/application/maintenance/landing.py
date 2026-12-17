@@ -17,6 +17,7 @@ from promptpotter import connectors
 from promptpotter.application import health
 from promptpotter.application.bench.export import ExportProjection
 from promptpotter.application.datasets.authored import read_dataset_definition, runnable_definition
+from promptpotter.application.datasets.loaders import CORE_PANEL_RECIPES
 from promptpotter.application.datasets.prompts import proven_origin
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
@@ -51,6 +52,7 @@ from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import WorkspaceDir
+from promptpotter.domain.dataset_source import PANEL_RECIPES
 from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
@@ -121,6 +123,10 @@ def complete_registries() -> None:
     connector and the library's `rewrite` are the application's own built-ins, registered here; the roster gains the readers no
     run imports, every projection and the health probes' standing."""
     connectors.CONNECTORS.complete((spawn.__name__, spawn.CONNECTOR))
+    PANEL_RECIPES.complete(
+        ("core", CORE_PANEL_RECIPES),
+        *((f"connector {n!r}", c.panel_recipes) for n, c in connectors.CONNECTORS.table.items()),
+    )
     for name, connector in connectors.CONNECTORS.table.items():
         if shadowed := connector_name_refusals(connector.cell_terms, connector.reported_keys):
             where = f"connector {name!r} [{connectors.CONNECTORS.origins[name]}]"

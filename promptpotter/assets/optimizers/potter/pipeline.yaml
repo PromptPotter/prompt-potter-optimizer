@@ -1,8 +1,7 @@
 # potter — PromptPotter's own optimizer, selected with `optimization.optimizer: potter` and
 # adjusted with `optimization.nodes.{node}.config`. Every node's knobs are declared here and
 # nowhere else. A `resolved_prompts` edit is hashed into measurement identity, so it voids
-# banked outer origins; comments are not. The output schemas are generated into
-# resolved_schemas.json by scripts/build_optimizer_schemas.py.
+# banked outer origins; comments are not. A node's reply schema is the model its member declares.
 name: potter
 version: v1.0
 # The models a human may pick, never the one set (`optimization.call_target`). Outside the L4
@@ -29,13 +28,11 @@ nodes:
   # Run init's, both: the pools `l1_generate` draws from, seeded once before round 0's critique
   # reads them. The block pool leads with what earlier runs on this answer space earned.
   block_pool:
-    type: algorithm
     member: block_pool
     config:
       active: ['*']
       packs: []
   demo_pool:
-    type: algorithm
     member: demo_pool
     config:
       active: ['*']
@@ -43,14 +40,12 @@ nodes:
   # its strata interleaved; every walk reads that draw and no row past it
   # (`methods/verdict-resolution.md` § The round order).
   adaptive_queue:
-    type: sampler
     member: adaptive_queue
     config:
       sp_budget_round: 20
       per_round_resubset: true
       strata: none
   l1_generate:
-    type: llm
     member: l1_generate
     makes: rewrites
     # Menus the operator picks from; they open no search axis (`param_keys` stays empty, and
@@ -91,7 +86,6 @@ nodes:
   # Crossover, off at 0: after L1's variants, each a main (higher θ of two from the population)
   # given a minority of its differing loci by a donor drawn alike from every round's measured.
   mating:
-    type: algorithm
     member: mating
     makes: crossovers
     config:
@@ -99,7 +93,6 @@ nodes:
       donor_from: measured
       tournament: 2
   locus_crossover:
-    type: algorithm
     member: locus_crossover
     makes: donor sections
     config: {}
@@ -112,7 +105,6 @@ nodes:
   # A candidate keeps measuring while its share of P(best of the field) holds; ε is a family-wise
   # share, so a field of six reads 1/6 apiece on a tie (`methods/candidate-elimination.md`).
   pobb:
-    type: eliminator
     member: pobb
     config:
       epsilon: 0.05
@@ -126,7 +118,6 @@ nodes:
   # The next parent: the arm `crown` ranks first of those it crowns (`election.py::crowned`), else
   # the round's leader where the adopted did not beat it.
   paired_election:
-    type: selector
     member: paired_election
     config:
       admission: 0.85
@@ -134,7 +125,6 @@ nodes:
       next_parent: not_lost
       pool_parent: false
   l1_critique:
-    type: llm
     member: l1_critique
     optimizer: *node_menus
     config:
@@ -153,7 +143,6 @@ nodes:
     description: >-
       L1 Critique: reads round results, writes the critique L1 Generate reads next round.
   l2_context:
-    type: llm
     member: l2_context
     optimizer: *node_menus
     config:
@@ -167,7 +156,6 @@ nodes:
       L2 Context: moves which panels L1 generation reads and how widely it explores. Fires on L1
       stall.
   l3_plan:
-    type: llm
     member: l3_plan
     optimizer: *node_menus
     config:
@@ -182,7 +170,6 @@ nodes:
   # The stall ladder: fires `l2_context` / `l3_plan` at the boundary after a round, and decides
   # when the ladder gives up; the next round walks `default` under what they wrote.
   escalation:
-    type: controller
     member: escalation
     config:
       l1_patience: 3
