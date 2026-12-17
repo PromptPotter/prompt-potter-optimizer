@@ -40,6 +40,7 @@ from offline_run import (
     L4_FORKED_IN_WALK,
     L4_FORKED_RESUMED,
     L4_RENAMED_ROWS,
+    L4_SEAT_REFUSED,
     PRESSED,
     PRESSED_RESUMED,
     READ,
@@ -51,6 +52,7 @@ from offline_run import (
     RESUMED_EDITED,
     ROW_RENAMES,
     ROWS_LAID_LAYOUT,
+    SEAT_PACK,
     SERVED,
     SKIPPED,
     STEPPED,
@@ -1547,6 +1549,47 @@ def an_outer_reads_a_renamed_rows_lever(leg: ServedLeg) -> Iterator[str]:
                 yield f"{where} arm {key} laying `crit.layout` files {cells} cells: paid before it was judged"
 
 
+def a_seat_refusal_the_operator_owes_stops_the_outer(leg: ServedLeg) -> Iterator[str]:
+    """An input the operator owes an L4 seat, gone once the outer's init planned it (`L4_SEAT_REFUSED`: the pool's
+    `SEAT_PACK` removed at round 1's open arms gate), stops the outer: it ends `input_refused`, its job's filed
+    refusal carries the code the seat raised and names the pack to mend, and no cell of it is banked under that code
+    or as a degraded row naming `OperatorInputError`. Judged on `L4_SEAT_REFUSED` alone."""
+    if leg.stores.root.projects_root.parent.parent.name != L4_SEAT_REFUSED:
+        return
+    outers = [cycle for cycle in leg.cycles if cycle.own_nested]
+    if len(outers) != 1:
+        yield f"the leg serves {len(outers)} L4 outer cycles, not one"
+        return
+    (outer,) = outers
+    where = outer.entry.address
+    phases = [line["state"] for line in outer.own if line["record_type"] == "run_phase"]
+    ended: dict[str, Any] = next((s for s in reversed(phases) if s.get("stop_reason") is not None), {})
+    hop = Subject.parse_address(where).path[-1]
+    jobs = JobRegistry.attach(leg.stores.jobs_dir)
+    refusals = [
+        line["refusal"]
+        for line in _jsonl(leg.stores.jobs_dir / BOX_LOG_FILE)
+        if line["event"] == "ended"
+        and line["refusal"] is not None
+        and (job := jobs.get(line["job_id"])) is not None
+        and job.hop == hop
+    ]
+    named = [r for r in refusals if r["code"] == "optimizer_overlay" and SEAT_PACK in json.dumps(r)]
+    if ended.get("stop_reason") != StopReason.INPUT_REFUSED or not named:
+        yield f"{where} ended {ended.get('stop_reason')} ({ended.get('detail')}), its job refused {refusals}"
+    banked = [
+        line["result"]["query"]
+        for line in outer.own
+        if line["record_type"] == "sample_scored"
+        and line["result"]["error"] is not None
+        and (
+            line["result"]["error"].startswith("optimizer_overlay: ") or "OperatorInputError" in line["result"]["error"]
+        )
+    ]
+    if banked:
+        yield f"{where} banked the operator's refusal on {len(banked)} cells, at {sorted(set(banked))}"
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1606,4 +1649,5 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_waiting_send_names_holds_that_were_open, ((FULL, CAPPED_GRADED),)),
     Invariant(a_fork_leaves_its_parent_and_replays_its_cells, ((FULL, L4_FORKED_RESUMED), (FULL, L4_FORKED_IN_WALK))),
     Invariant(an_outer_reads_a_renamed_rows_lever, ((FULL, L4_RENAMED_ROWS),)),
+    Invariant(a_seat_refusal_the_operator_owes_stops_the_outer, ((FULL, L4_SEAT_REFUSED),)),
 )
