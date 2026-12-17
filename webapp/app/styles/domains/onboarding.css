@@ -42,7 +42,7 @@
 .prompt-field-input.is-structured{font-family:var(--font-mono);font-size:var(--text-xs);white-space:pre;overflow-x:auto}
 /* The library is a recessed shelf, never a second prompt: darker well, accent spine, a book glyph,
    rows as tiles with a "+". Under the prompt on a phone; beside it, sticky, on a wide screen. */
-/* Side by side only where its own width holds both, never the viewport's: a Compare card is narrow on any display. */
+/* Side by side only where its own width holds both, never the viewport's: a pane is narrow on any display. */
 .prompt-lib{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-6)}
 .prompt-lib > *{flex:3 1 20rem;min-width:0}
 .prompt-lib > .snippet-library{flex:2 1 14rem}

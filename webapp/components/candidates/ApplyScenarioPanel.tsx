@@ -2,7 +2,7 @@ import { useState } from "react";
 import { commands, cycleAddress } from "@/lib/api";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { useFiles } from "@/lib/hooks/useFiles";
-import { FailureLine, HoverCard, Said } from "@/components/ui";
+import { Button, FailureLine, HoverCard, Said } from "@/components/ui";
 import { encodeCyclePath, type CyclePath } from "@/lib/ids";
 import type { LensFork } from "@/lib/api/types";
 
@@ -61,9 +61,9 @@ export function ApplyScenarioPanel({
         <HoverCard
           content={`Mint a branch at round ${at} carrying this criterion, keeping every round before it. Tagged operator_rewind in lineage.`}
         >
-          <button type="button" className="cmp-button" disabled={pending} onClick={apply}>
+          <Button disabled={pending} onClick={apply}>
             {pending ? "Applying…" : isLive ? `Stop & apply from round ${at}` : `Apply from round ${at}`}
-          </button>
+          </Button>
         </HoverCard>
       ) : null}
     </div>

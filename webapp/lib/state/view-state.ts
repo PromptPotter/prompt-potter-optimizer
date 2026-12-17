@@ -38,6 +38,8 @@ export interface SubjectView {
   beforeMaxSpeed: { cells: LookaheadDepth["cells"]; abreast: LookaheadAbreastStep["abreast"] } | null;
   // The file the Files pane shows, under the viewed cycle it lists.
   filePick: { scope: string; path: string } | null;
+  // The candidate an open Steer & fork draft has edited, under its campaign (`lineage.tsx::useWithdrawn`).
+  steerEdited: string | null;
 }
 
 // What this device shows whatever the subject: its display preferences.
@@ -79,6 +81,7 @@ const FIELDS: Fields<SubjectView> = {
   samples: { initial: { by: "sample", status: null, hideUnmeasured: false }, stored: null },
   beforeMaxSpeed: { initial: null, stored: null },
   filePick: { initial: null, stored: null },
+  steerEdited: { initial: null, stored: null },
 };
 
 export const SIDEBAR_WIDTH = { initial: 200, min: 160, max: 480 } as const;

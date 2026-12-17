@@ -88,7 +88,8 @@ test("Start runs the round live, and it pauses, resumes and forks", async ({ pag
   await expect(pause).toBeHidden({ timeout: 120_000 });
   await page.getByRole("button", { name: "Dashboard" }).click();
   await page.getByRole("button", { name: /^Candidate C1\.\d/ }).first().click();
-  await page.getByRole("button", { name: "Steer & fork" }).click();
+  // The picked candidate's own Document: Leader's draws its point's fork too.
+  await page.getByRole("region", { name: /^Scoring · C1\.\d/ }).getByRole("button", { name: "Steer & fork" }).click();
   await shot(page, "05-steer");
   const answered = page.waitForResponse((r) => r.url().includes("/api/v1/commands/fork-cycle"));
   await page.getByRole("button", { name: "Confirm steered fork" }).click();
@@ -145,7 +146,8 @@ test("a resume, an applied lens and a steered fork refused at their money admiss
   await shot(page, "08-apply-refused");
 
   await page.getByRole("button", { name: /^Candidate C1\.\d/ }).first().click();
-  await page.getByRole("button", { name: "Steer & fork" }).click();
+  // The picked candidate's own Document: Leader's draws its point's fork too.
+  await page.getByRole("region", { name: /^Scoring · C1\.\d/ }).getByRole("button", { name: "Steer & fork" }).click();
   const panel = page.locator(".steer-fork");
   const confirm = panel.getByRole("button", { name: /Confirm steered fork|Stop & steer-fork/ });
   await expect(confirm).toBeVisible({ timeout: 60_000 });

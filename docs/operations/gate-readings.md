@@ -170,7 +170,7 @@ the old area sections and is superseded by the root it names, or by none.
   `2c7dff34e` (w7-small: `/campaigns/gone/pipeline` answers 404 with and without `at=`, over every hop shape); if
   the 400 recurs, capture the exact `at` the stale tab sent. **Re-test:** each campaign read of a deleted campaign
   answers 404.
-- **The running indicator hides behind another element** (EP 08, operator on air, 12-02; R26). Which element is [U]:
+- **The running indicator hides behind another element** (EP 08, operator on air, 12-02). Which element is [U]:
   x15-pageui's recon at 390 px (built page, served fixtures, a running cycle) found both the dock dot and the
   state figure's dot on top at their own centre, so it did not reproduce. Next: the operator's own screen, the page
   and width he saw it on. **Re-test:** a running cycle's dot is visible on its own page at 390 px.

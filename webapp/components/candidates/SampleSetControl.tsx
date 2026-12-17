@@ -3,7 +3,7 @@ import type { MeasuredUnit, OverlapReading, SampleCoverage, ServedRound } from "
 import { fmtSampleTag, unitCount } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
-import { sameSampleSet, toggleInSet } from "@/lib/derivations";
+import { roundLabel, sameSampleSet, toggleInSet } from "@/lib/derivations";
 import { Button, Chip, ChipGroup, HoverCard, SegmentedControl, type Segment } from "@/components/ui";
 import { SampleTrajectorySeries } from "@/components/dashboard/samples/SampleTrajectory";
 
@@ -98,7 +98,7 @@ export function SampleSetControl({
               title={`${unitCount(measured.length, unit)} measured in round ${round}`}
               onClick={() => setViewKeys({ samples: measured })}
             >
-              R{round}
+              {roundLabel(round)}
             </Chip>
           ))}
         </ChipGroup>

@@ -28,7 +28,7 @@ import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import { HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
 import { CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
-import { CompareToggle } from "./CompareToggle";
+import { PinToggle } from "./PinToggle";
 import { RowHoverCard } from "./RowHoverCard";
 
 // Every row starts closed; only the operator's press opens one (`view-state.ts::flipRow`), kept
@@ -253,7 +253,7 @@ function RunRow({ node, row }: RowProps<"run">) {
         >
           <CampaignRowLabel campaign={campaign} />
         </button>
-        <CompareToggle campaign={campaign} />
+        <PinToggle campaign={campaign} />
         <CampaignMenu campaign={campaign} />
       </Family>
     </RowHoverCard>

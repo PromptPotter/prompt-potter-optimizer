@@ -1,7 +1,7 @@
 from pydantic import Field
 
 from promptpotter.domain.arms import ArmStateKind
-from promptpotter.domain.cycle_paths import SUBJECT_ARITY, CycleHop, SubjectKind
+from promptpotter.domain.cycle_paths import SUBJECT_ARITY, SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.said import Said
@@ -102,9 +102,7 @@ class SubjectReading(StrictModel):
 
     key: str
     kind: SubjectKind
-    inside: list[CycleHop]
-    campaign_id: str
-    cycle_id: str
+    address: str = Field(description="The hierarchy address of the point it resolved to: its cycle, round and arm.")
     candidate_id: str
     label: str
     cycle: SubjectCycle

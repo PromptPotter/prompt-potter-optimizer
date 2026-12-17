@@ -14,7 +14,15 @@ import { SpendPane } from "@/components/dashboard/scoring/SpendPane";
 import { CandidatesPane } from "../CandidatesPane";
 import { DendrogramStrip, usePairedTree } from "../DendrogramStrip";
 import { useTimeLane } from "../TimeLane";
-import { useCandidatesModel } from "../useCandidatesModel";
+import { setViewState, useViewState } from "@/lib/state/view-state";
+import { useViewedLineage } from "@/lib/state/lineage";
+
+// What the pane and its toolbar read for the mask panel: the drawn campaign's view state.
+function useMaskPanel() {
+  const at = useViewedLineage().tree?.address ?? null;
+  const maskOpen = useViewState(at, "maskOpen");
+  return { maskOpen, setMaskOpen: (open: boolean) => setViewState(at, { maskOpen: open }), viewedPath: useViewed()?.path ?? null };
+}
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -78,7 +86,7 @@ const STEPS = { steps: [ray("A::c0", 10), ray("A::c0", 20), ray("A::c0", 30), ra
 const trees: Record<string, unknown> = {};
 
 beforeEach(() => {
-    window.history.replaceState(null, "", formatAddress({ subject: { path: inner("ia") }, views: DEFAULT_VIEWS, keys: NO_KEYS }));
+    window.history.replaceState(null, "", formatAddress({ subject: { path: inner("ia") }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }));
     trees["/hierarchy/A::c0/@"] = STEPS;
     vi.stubGlobal("EventSource", FakeStream);
     Object.assign(trees, {
@@ -102,7 +110,7 @@ afterEach(() => {
 
 describe("the mask panel's open state is the drawn campaign's own", () => {
   it("opened on inner run A, it reads closed on inner run B and on their outer", async () => {
-    const { result } = renderHook(() => useCandidatesModel(SERVED.ServedDashboard), { wrapper });
+    const { result } = renderHook(() => useMaskPanel(), { wrapper });
     await waitFor(() => {
       act(() => result.current.setMaskOpen(true));
       expect(result.current.maskOpen).toBe(true);
@@ -140,7 +148,7 @@ function behindHead({ measured = false, inner = false } = {}) {
     [`/hierarchy/${SERVED_CYCLE}/@`]: { steps: [ray(SERVED_CYCLE, 10), ray(SERVED_CYCLE, 20)], cursor_prev: null },
   });
   const path = [{ campaignId: SERVED.ServedDashboard.campaign_id, cycleId: SERVED.ServedDashboard.cycle_id }];
-  window.history.replaceState(null, "", formatAddress({ subject: { path, at: 15 }, views: DEFAULT_VIEWS, keys: { ...NO_KEYS, costDocked: true } }));
+  window.history.replaceState(null, "", formatAddress({ subject: { path, at: 15 }, views: DEFAULT_VIEWS, keys: { ...NO_KEYS, costDocked: true }, pins: [] }));
   return { path, word: `C1.2 · ${AHEAD_LABELS.ahead}` };
 }
 
@@ -187,7 +195,7 @@ describe("the cursor is the address: picking a step moves the viewed moment", ()
   const useLane = () => ({ lane: useTimeLane(BARS, AXIS), at: useAt(), viewed: useViewed() });
 
   it("a step picked is the playhead, the latest is now, and an inner run's step opens that run", async () => {
-    window.history.replaceState(null, "", formatAddress({ subject: { path: [{ campaignId: "A", cycleId: "c0" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }));
+    window.history.replaceState(null, "", formatAddress({ subject: { path: [{ campaignId: "A", cycleId: "c0" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }));
     const { result } = renderHook(useLane, { wrapper });
     await waitFor(() => expect(result.current.lane.placed).toHaveLength(4));
     expect(result.current.lane.k).toBe(2);

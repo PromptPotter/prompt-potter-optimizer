@@ -63,7 +63,7 @@ describe("CriticalAlertBanner — a 404 names a gone campaign on the viewed cycl
     window.history.replaceState(
       null,
       "",
-      formatAddress({ subject: { path: [{ campaignId: "c", cycleId: "y" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+      formatAddress({ subject: { path: [{ campaignId: "c", cycleId: "y" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }),
     );
     serve({ "/backends": [], "/hierarchy": { entries: [], docked: [] } });
     view();

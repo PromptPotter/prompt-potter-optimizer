@@ -25,6 +25,8 @@ interface Values {
     | { estimate: Estimate | null | undefined };
   // `reference` is said beside the lift where the column's rows do not share one.
   lift: { reading: PairedReading | null; reference: string | null };
+  // The cells a reading stood on: a pair's shared cells, a subject's own; null where none was read.
+  cells: number | null;
 }
 
 type Spec<V> = { label: ReactNode; width: string; cell: (value: V) => ReactNode };
@@ -66,10 +68,12 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
       </>
     ),
   },
+  cells: { label: "Cells", width: "7ch", cell: (n) => n ?? PLACEHOLDER },
 };
 
-// A surface picks a column by its id and hands it the value its record holds.
-export function measured<K extends keyof Values, T>(id: K, valueOf: (row: T) => Values[K]): Column<T> {
+// A surface picks a column by its id and hands it the value its record holds; `label` names what a
+// lift is over, where it is not the parent.
+export function measured<K extends keyof Values, T>(id: K, valueOf: (row: T) => Values[K], label?: ReactNode): Column<T> {
   const spec: Spec<Values[K]> = SPECS[id];
-  return { id, label: spec.label, width: spec.width, cell: (row) => spec.cell(valueOf(row)) };
+  return { id, label: label ?? spec.label, width: spec.width, cell: (row) => spec.cell(valueOf(row)) };
 }

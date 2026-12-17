@@ -30,7 +30,7 @@ for (const vp of WIDTHS) {
     });
 
     test("every view fits its viewport", async ({ page, rich }) => {
-      for (const views of ["", DASHBOARD_VIEWS, "/compare", "/samples/files", "/samples/spend"]) {
+      for (const views of ["", DASHBOARD_VIEWS, "/leader", "/samples/files", "/samples/spend"]) {
         await open(page, `${rich.addr}${views}`);
         await noSidewaysScroll(page);
         await everyTapLands(page);

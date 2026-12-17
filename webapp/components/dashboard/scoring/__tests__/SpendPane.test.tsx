@@ -5,7 +5,7 @@ import type { BilledSpend, ServedDashboard } from "@/lib/api/types";
 import { plotAxis } from "@/lib/derivations";
 import { SERVED, fixture } from "@/lib/test-fixtures";
 import { Plot } from "@/components/ui";
-import { costLane } from "../SpendPane";
+import { costLane } from "@/components/candidates/CostLane";
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });

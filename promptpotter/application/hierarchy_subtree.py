@@ -558,7 +558,6 @@ class _Build:
         head = cycle.head
         crowned = [c for c in cycle.candidates if c.status == "live" and c.arm.reading.election.selected]
         stands = crowned[-1].address if crowned else None
-        latest = next((c.address for c in reversed(cycle.candidates) if c.read_in is head), None)
         rounds: list[HierarchyRound] = []
         # A round re-run in place short of where a fork's cut stood still lists what ran there; one
         # it only re-elected lists on its parent.
@@ -567,7 +566,7 @@ class _Build:
             election = head.elections.get(round_)
             elects_on = None if election is None else election.elects_on
             members = [
-                self._candidate(cycle, c, stands=stands, latest=latest, stood_on=any(s.head.holds(c) for s in siblings))
+                self._candidate(cycle, c, stands=stands, stood_on=any(s.head.holds(c) for s in siblings))
                 for c in cycle.candidates
                 if c.round == round_
             ]
@@ -582,7 +581,7 @@ class _Build:
         return rounds
 
     def _candidate(
-        self, cycle: _ListedCycle, c: _Candidate, *, stands: str | None, latest: str | None, stood_on: bool
+        self, cycle: _ListedCycle, c: _Candidate, *, stands: str | None, stood_on: bool
     ) -> HierarchyCandidate:
         retired = c.status != "live"
         reading = c.arm.reading
@@ -601,7 +600,6 @@ class _Build:
             selected=not retired and reading.election.selected,
             crown=None if retired else reading.election.crown,
             stands=c.address == stands,
-            cycle_latest=c.address == latest,
             main_line=_main_line(c),
             descends_from=None if c.descends_from is None else c.descends_from.address,
             donor=None if c.donor is None else c.donor.address,
