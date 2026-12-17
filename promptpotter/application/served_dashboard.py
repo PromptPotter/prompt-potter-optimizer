@@ -27,6 +27,7 @@ from promptpotter.domain.dashboard_rows import (
     LineArm,
     RunLimits,
     SampleCoverage,
+    ServedOvershoot,
     run_said,
 )
 from promptpotter.domain.fork import ForkRemainder
@@ -267,9 +268,11 @@ class ServedDashboard(DashboardFacts):
     spend_metered: MeteredSpend = Field(description="The cycle's spend under the campaign's ceiling meter.")
     spend_by_round: SpendByRound
     metered_line: str = Field(description="This cycle's spend in the campaign's meter, the CLI's stop line.")
-    cap_lines: list[str] = Field(description="The rows of `caps` a money cap bounds; empty where none is.")
+    cap_lines: list[str] = Field(
+        description="The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds or on a replay."
+    )
     caps: ArmedCaps = Field(description="Every cap of `run_limits.budget` read against its own book.")
-    overshot: Overshoot | None = Field(description="The cycle's calls billed past their hold; null on a replay.")
+    overshot: ServedOvershoot | None = Field(description="The cycle's calls billed past their hold; null on a replay.")
     fork_remainder: ForkRemainder | None = Field(description="What an offshoot of this cycle starts under.")
     live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
@@ -699,10 +702,10 @@ def _serve(
             line
             for cap in standing.caps.caps
             if cap.count is not None and cap.armed is not None
-            for line in cap.lines()
+            for line in cap.terminal_lines()
         ],
         caps=_caps(run_limits, meter, asked=Budget(), used={}, count=None) if standing is None else standing.caps,
-        overshot=None if standing is None else standing.overshot,
+        overshot=None if standing is None else ServedOvershoot.of(standing.overshot),
         fork_remainder=None if standing is None else standing.fork_remainder,
         live=live,
         active=state.active if live else None,

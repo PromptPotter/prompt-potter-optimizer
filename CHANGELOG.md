@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A run whose process died while it waited on your arms answer resumes at that round**: it now ends as a lost run, and starting it again resumes at the round it was holding instead of re-running rounds it had finished.
 - PromptPotter now needs Python 3.14.
+- **Run limits read the same in the webapp and the terminal**: the run-limits panel words each cap as the terminal does, the dashboard and the terminal say how many calls went past their hold and by how much, and spend no provider reported reads "unreported — price unknown — counted at its hold".
 - **A Steer & fork draft blanks everything that rests on the point you edit**: the server names what each candidate and cycle rests on. A draft on a self-optimization candidate now also blanks the inner runs it hosted, and an inner run whose host is unknown reads `?` under any draft.
 - **A host assistant reading a check-in's origin resolution no longer fails**: the answer it keeps no longer holds served-only fields its own read refused.
 - **Listing your API tokens files nothing**: the account's token list is a read, `GET /api/v1/auth/api-tokens`, in place of `POST /api/v1/commands/list-api-tokens`; a listing files no command and writes no trail line.

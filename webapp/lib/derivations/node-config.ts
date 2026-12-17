@@ -134,45 +134,6 @@ export function flatConfigKey(node: string, param: string): string {
   return `${node}.${param}`;
 }
 
-// Diffed against the browser's own seed, never `SubjectReading.config`: its Python `str` reads a bool `"True"`.
-export function overlayEdits(
-  emitted: Record<string, Record<string, unknown>>,
-  seed: Record<string, unknown>,
-): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [node, params] of Object.entries(emitted)) {
-    const seeded = asObj(seed[node]);
-    for (const [param, value] of Object.entries(params)) {
-      const was = param in seeded ? String(seeded[param]) : "";
-      if (String(value) !== was) out[flatConfigKey(node, param)] = String(value);
-    }
-  }
-  // A seeded param the emission dropped was cleared to "inherit" — still an edit.
-  for (const [node, params] of Object.entries(seed)) {
-    const seeded = asObj(params);
-    for (const param of Object.keys(seeded)) {
-      if (!(param in (emitted[node] ?? {}))) out[flatConfigKey(node, param)] = "";
-    }
-  }
-  return out;
-}
-
-export function applyFlatEdits(
-  seed: Record<string, unknown>,
-  flat: ReadonlyMap<string, string>,
-): Record<string, unknown> {
-  if (flat.size === 0) return seed;
-  const out: Record<string, unknown> = { ...seed };
-  for (const [key, value] of flat) {
-    const cut = key.indexOf(".");
-    if (cut <= 0) continue;
-    const node = key.slice(0, cut);
-    const param = key.slice(cut + 1);
-    out[node] = { ...asObj(out[node]), [param]: value };
-  }
-  return out;
-}
-
 // A seeded key whose box an edit emptied is `null`, the wire's clear: the fork drops the
 // candidate's value and the layer below shows through.
 export function seedOverlayFromRows(
