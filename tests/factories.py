@@ -39,15 +39,7 @@ from promptpotter.domain.arms import (
     degradation_reading,
 )
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import (
-    BENCH_HEADLINE,
-    BenchCurve,
-    BenchScore,
-    LiftCost,
-    LiveCycleRun,
-    OwnLevel,
-    bench_status,
-)
+from promptpotter.domain.bench import BenchCurve, LiveCycleRun, OwnLevel, bench_score
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
@@ -628,34 +620,28 @@ def cycle_result(
     if bench_levels is None:
         bench_levels = [bench_origin if bench_origin is not None else 0.5] * len(levels)
     curve = bench_curve(bench_origin, bench_levels)
-    unheld = UnreadPair(state=ReadingState.NOT_HELD)
-    bench = BenchScore(
-        bench_size=0,
+    bench = bench_score(
+        None,
         scorer_id="",
-        headline=BENCH_HEADLINE,
-        status=bench_status(
-            None,
-            trigger="at_end",
-            bench_size=0,
-            on_live_cycle=True,
-            inner=False,
-            refused=None,
-            held_by=None,
-            run=LiveCycleRun(
-                selecting=False,
-                passing=False,
-                pass_open=False,
-                ending=stop_reason,
-                selection=None,
-                rounds_closed=0,
-                reelection=None,
-            ),
-            files=True,
+        usd=None,
+        cell_set=None,
+        instrument_id=None,
+        trigger="at_end",
+        bench_size=0,
+        on_live_cycle=True,
+        inner=False,
+        refused=None,
+        held_by=None,
+        run=LiveCycleRun(
+            selecting=False,
+            passing=False,
+            pass_open=False,
+            ending=stop_reason,
+            selection=None,
+            rounds_closed=0,
+            reelection=None,
         ),
-        origin=None,
-        selected=None,
-        vs_origin=unheld,
-        cost=LiftCost.of(unheld, None),
+        files=True,
     )
     return CycleResult(
         end=RunEnd(stop_reason),

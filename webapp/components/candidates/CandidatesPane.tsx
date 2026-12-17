@@ -136,7 +136,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     // A cycle bar is no arm: there is nothing to inspect. An arm is picked on the cycle that ran
     // it: a fork's bars lead with its parent's rounds below the cut.
     if (!v?.reading) pickCandidate(null);
-    else pickCandidate({ round: barRound(v), arm: v.reading.arm.key }, pathOfAddress(v.key));
+    else pickCandidate({ round: v.reading.arm.round, arm: v.reading.arm.key }, pathOfAddress(v.key));
   }, []);
   const onFreeHierarchy = useCallback(
     (cycle: { address: string }) => {
@@ -152,7 +152,10 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const lensFork = drilled ? null : (lensed?.lens_fork ?? null);
   const divergenceBoundary = useMemo(() => {
     if (!lensFork?.parts) return null;
-    const idx = views.findIndex((v) => barRound(v) >= lensFork.round);
+    const idx = views.findIndex((v) => {
+      const round = barRound(v);
+      return round !== null && round >= lensFork.round;
+    });
     return idx >= 0 ? idx : null;
   }, [lensFork, views]);
   // Each arm with a cell out, as its own line row says: arms racing abreast pulse together.
@@ -198,7 +201,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   );
   const lane = useTimeLane(laneBars, axis);
   // The paired tree is the bars' rows: each at its own slot's centre.
-  const treeAxis = useMemo(() => ({ ...axis, centers: views.map((_, v) => axis.centers[lay.slotOf(v)] ?? 0) }), [axis, views, lay]);
+  const treeAxis = useMemo(() => ({ ...axis, centers: views.map((_, v) => axis.centers[lay.slotOf(v)]!) }), [axis, views, lay]);
   const tree = usePairedTree(views, treeAxis);
   const pinMarks = usePinMarks();
   const series = useMemo(() => {

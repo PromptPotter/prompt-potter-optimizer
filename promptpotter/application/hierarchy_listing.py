@@ -9,7 +9,6 @@ from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading, fitness_terms_text
@@ -416,8 +415,7 @@ def campaign_entry(
     # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
     if moment is None and held_line.value is not None:
         try:
-            under = resolved(stores, live_at)
-            bench = cycle_bench(stores, live_at, under)
+            bench = cycle_bench(stores, live_at)
         except ScoringFormulaError as exc:
             held_line = Unread(None, str(exc))
     cycles: dict[str, HierarchyCycle] = {}

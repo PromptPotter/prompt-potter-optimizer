@@ -648,7 +648,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         help="Grade the campaign's origin and its selection on the held-out bench rows and bank the headline. It is "
         "the pass a `bench_trigger: manual` campaign (the default) sends only when asked, on the cycle holding its "
         "line. Reuses a pass the line already holds; refuses a line with a run in flight, a split holding nothing out "
-        "and a selection already graded — the served status's own answer (the cycle's `facts.bench.status`). Spends: "
+        "and a selection already graded — the served status's own answer (the cycle's `facts.bench`). Spends: "
         "two passes over the bench rows.",
         args=(ACTIVE_CAMPAIGN,),
     ),

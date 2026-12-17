@@ -8,7 +8,7 @@ from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
-from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
+from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walks_sheet
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands, mean_lift
@@ -17,16 +17,14 @@ from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, WalkOpeni
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, PointContext, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
+    BENCH_COLUMNS,
     BENCH_HEADLINE,
-    COLUMN_GRADE,
     BenchCurve,
     BenchLineFacts,
     BenchReading,
     BenchScore,
-    BenchStatus,
     BenchSubject,
     BenchTrigger,
-    LiftCost,
     LiveCycleRun,
     OwnLevel,
     PairedOutcomes,
@@ -35,8 +33,8 @@ from promptpotter.domain.bench import (
     PassRefusal,
     PassStop,
     UnpairedOutcomes,
+    bench_score,
     bench_split,
-    bench_status,
     verify_admission,
 )
 from promptpotter.domain.campaign import Campaign, CampaignCycle, worked_seconds
@@ -54,7 +52,7 @@ from promptpotter.domain.cycle_state import (
     wall_clock_of,
 )
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
-from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, ReadingState, UnreadPair
+from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
@@ -179,7 +177,9 @@ class _PairedLine(NamedTuple):
 
     @property
     def outcomes(self) -> PairedOutcomes:
-        return PairedOutcomes(self.origin.outcome, self.selected.outcome)
+        return PairedOutcomes(
+            self.origin.outcome, self.selected.outcome, self.origin.reading, self.selected.reading, self.vs_origin
+        )
 
 
 class _UnpairedLine(NamedTuple):
@@ -191,7 +191,11 @@ class _UnpairedLine(NamedTuple):
 
     @property
     def outcomes(self) -> UnpairedOutcomes:
-        return UnpairedOutcomes(self.origin.outcome, None if self.selected is None else self.selected.outcome)
+        return UnpairedOutcomes(
+            self.origin.outcome,
+            None if self.selected is None else self.selected.outcome,
+            (_level(self.origin), _level(self.selected)),
+        )
 
 
 class LineReading(NamedTuple):
@@ -322,7 +326,7 @@ def read_curve(
         ),
         ReadingState.READ,
     )
-    grade = ROW_GRADES[COLUMN_GRADE[BENCH_HEADLINE]]
+    grade = ROW_GRADES[BENCH_COLUMNS[BENCH_HEADLINE].grade]
     columns = {key: {} if held is None else held.sheet.column(grade) for key, held in reads.items()}
     rows = {row: [columns[key].get(row) for key in (origin, *standing)] for row in passes.origin.sample_keys}
     paired = [
@@ -373,8 +377,8 @@ def pair_on_bench(pairs: RoundPairs, a: MemberRows, b: MemberRows, *, sample_key
 
 def own_level(sheet: CellSheet) -> OwnLevel:
     return OwnLevel(
-        fitness=level_band(sheet, COLUMN_GRADE["fitness"]),
-        composite=level_band(sheet, COLUMN_GRADE["composite"]),
+        fitness=level_band(sheet, BENCH_COLUMNS["fitness"].grade),
+        composite=level_band(sheet, BENCH_COLUMNS["composite"].grade),
         n=len(sheet.scoreable),
     )
 
@@ -393,26 +397,13 @@ def read_bench(stores: Stores, passes: BenchPasses | None, scorer: Scorer, *, li
         run=line.run,
         files=line.files,
     )
-    if isinstance(graded, _PairedLine):
-        status: BenchStatus = bench_status(graded.outcomes, **facts)
-        vs_origin: PairedReading = graded.vs_origin
-    else:
-        status = unread = bench_status(None if graded is None else graded.outcomes, **facts)
-        vs_origin = UnreadPair(
-            state=unread.state,
-            cell_set=None if passes is None else bench_split(passes.origin.sample_keys, line.drawn.dataset_hash),
-            scope=RoleScope.BENCH,
-            instrument_id=line.drawn.instrument_id,
-        )
-    score = BenchScore(
-        bench_size=bench_size,
+    score = bench_score(
+        None if graded is None else graded.outcomes,
         scorer_id=scorer.id,
-        headline=BENCH_HEADLINE,
-        status=status,
-        origin=None if graded is None else _level(graded.origin),
-        selected=None if graded is None else _level(graded.selected),
-        vs_origin=vs_origin,
-        cost=LiftCost.of(vs_origin, None if line.spend is None else line.spend.search_incurred_usd),
+        usd=None if line.spend is None else line.spend.search_incurred_usd,
+        cell_set=None if passes is None else bench_split(passes.origin.sample_keys, line.drawn.dataset_hash),
+        instrument_id=line.drawn.instrument_id,
+        **facts,
     )
     return LineReading(line, score, (None, None) if graded is None else graded.members)
 
@@ -814,10 +805,9 @@ def line_passes(stores: Stores, campaign: Campaign) -> BenchPasses | None:
     return stores.campaigns.read(campaign.root_hop, BENCH_PASSES)
 
 
-def cycle_bench(
-    stores: Stores, at: CampaignCycle, under: Resolution, *, launch: LaunchWord | None = None
-) -> BenchScore:
-    """THE read of *at*'s line bench under *under*: only the line's holder reads its passes."""
+def cycle_bench(stores: Stores, at: CampaignCycle, *, launch: LaunchWord | None = None) -> BenchScore:
+    """THE read of *at*'s line bench, under the resolution its records name: only the line's holder reads its passes."""
+    under = resolved(stores, at)
     line = bench_line(stores, at, under.cycle.config, run=live_cycle_run(stores, at.hop, launch=launch))
     passes = line_passes(stores, at.campaign) if line.on_live_cycle else None
     return read_bench(stores, passes, under.scorer, line=line).score
@@ -855,9 +845,8 @@ def _refused(stores: Stores, campaign: Campaign) -> PassRefusal | None:
     return None if refused is None else refused.refusal
 
 
-def declare_line_bench(session: Session, *, launch: LaunchWord | None) -> BenchScore:
-    """Read under the session's bound resolution, whose scorer IS `session.scoring`'s, proven by each
-    caller before it gets here."""
-    score = cycle_bench(session.store, session.at, session.bound_resolution, launch=launch)
+def declare_line_bench(stores: Stores, at: CampaignCycle, *, launch: LaunchWord | None) -> BenchScore:
+    """`cycle_bench`, filed as the cycle ledger's `bench_scored` line."""
+    score = cycle_bench(stores, at, launch=launch)
     append_record(BenchScoredRecord(bench=score))
     return score

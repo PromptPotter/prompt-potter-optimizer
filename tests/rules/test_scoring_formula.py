@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 from factories import measurement, scorer_of, sheet
+from matcher_verdicts import HOSTILE_GOLDS, STATED
 
 from promptpotter import connectors
 from promptpotter.application.pipeline_resolve import graded_scorer
@@ -26,7 +27,6 @@ from promptpotter.domain.l4.cells import cell_key
 from promptpotter.domain.scoring import NO_RESULT, GradedCell, MeasuredCell, PipelineData, ScoringFormulaError
 from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_dials
 from promptpotter.shared.errors import PayloadInvalidError
-from promptpotter.shared.hashing import stable_hash
 from rules.scoring_values import _LLM_ONLY, _objective
 
 _BLOCKSWORLD_GOLD = (
@@ -47,19 +47,6 @@ _MEETING_GOLD = (
 
 
 _SCORE = {name: m.score for name, m in MATCHERS.table.items()}
-
-
-# Golds a matcher has read as another answer: a choice letter, an article, bare punctuation, a fraction.
-_HOSTILE_GOLDS = ("A", "the", "An", ".", "1/3", "-1/2", "1,000", "3")
-# Each gold-reading matcher's reply form, stating one answer.
-_STATED = {
-    "label_match": "so **{}**",
-    "em_match": "so **{}**",
-    "math_match": "so \\boxed{{{}}}",
-    "gsm8k_match": "so\n#### {}",
-    "aime_match": "so \\boxed{{{}}}",
-    "list_rr": "{}",
-}
 
 
 # Each matcher's verdict on one reply against its gold: (matcher, reply, gold, verdict).
@@ -158,15 +145,15 @@ _FIELD_ROWS: tuple[tuple[str, list[str]], ...] = (
 def test_every_gold_a_matcher_grades_is_one_it_can_tell_apart() -> None:
     graded = 0
     for name, matcher in MATCHERS.table.items():
-        for gold in _HOSTILE_GOLDS:
+        for gold in HOSTILE_GOLDS:
             if matcher.grades is None or not matcher.grades(gold):
                 continue
             graded += 1
-            for said in _HOSTILE_GOLDS:
-                verdict = matcher.score(_STATED[name].format(said), gold)
+            for said in HOSTILE_GOLDS:
+                verdict = matcher.score(STATED[name].format(said), gold)
                 assert verdict == (said == gold), f"{name} grades the gold {gold!r}, and read {said!r} as {verdict}"
-    assert graded > len(_HOSTILE_GOLDS), "the table graded next to nothing, so the rule proved nothing"
-    refused = {name: [g for g in _HOSTILE_GOLDS if not (MATCHERS.get(name).grades or bool)(g)] for name in _STATED}
+    assert graded > len(HOSTILE_GOLDS), "the table graded next to nothing, so the rule proved nothing"
+    refused = {name: [g for g in HOSTILE_GOLDS if not (MATCHERS.get(name).grades or bool)(g)] for name in STATED}
     assert refused == {
         "label_match": ["."],
         "em_match": ["A", "the", "An", "."],
@@ -187,17 +174,6 @@ def test_every_gold_a_matcher_grades_is_one_it_can_tell_apart() -> None:
         )
 
 
-# Each gold-reading matcher's verdicts on the hostile table, by the contract revision they were read at.
-_VERDICTS = {
-    ("label_match", 1): "d0894d33",
-    ("em_match", 2): "e1fc8e32",
-    ("math_match", 1): "15eb9b46",
-    ("gsm8k_match", 2): "8926575d",
-    ("aime_match", 2): "8926575d",
-    ("list_rr", 1): "ffd1b78c",
-}
-
-
 _PER_SAMPLE = "label_match(predicted, ground_truth)"
 _PER_CELL = "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"
 
@@ -209,19 +185,7 @@ def _solve(sid: int, said: str, tokens: int, usd: dict[str, float] | None = None
     return measurement(sid, None, pipeline_data={"step_tokens": steps}, **cell, **wire).facts
 
 
-def test_a_matchers_verdicts_move_only_with_its_revision() -> None:
-    read: dict[tuple[str, int], str] = {}
-    for name, form in _STATED.items():
-        matcher = MATCHERS.get(name)
-        assert matcher.answer is not None
-        replies = [*(form.format(gold) for gold in _HOSTILE_GOLDS), ""]
-        scores = [[matcher.score(reply, gold) for reply in replies] for gold in _HOSTILE_GOLDS]
-        spans = [matcher.answer(reply).text for reply in replies]
-        read[name, matcher.revision] = stable_hash([*scores, spans], length=8)
-    assert read == _VERDICTS, (
-        "a matcher reads some gold and reply otherwise under the revision it declared: raise `Matcher.revision` "
-        "(its grader's id and its L4 cells' keys move with it), then pin the new digest"
-    )
+def test_a_revision_moves_its_graders_id_and_nothing_else() -> None:
     # A revision moves its grader's id and nothing else does: each literal as it read at d1526bc71 and as it
     # reads now. The five shipped em_match and gsm8k_match definitions are the first two formulas.
     for formula, at_base, now in (

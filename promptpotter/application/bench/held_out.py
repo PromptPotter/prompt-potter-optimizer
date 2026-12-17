@@ -14,7 +14,7 @@ from promptpotter.application.scoring.closed_rounds import LineCells, walked_row
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import COLUMN_GRADE, PASS_REFUSAL_INFO, BenchColumn
+from promptpotter.domain.bench import BENCH_COLUMNS, PASS_REFUSAL_INFO, BenchColumn
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -66,7 +66,7 @@ def pick_fresh(
 def _difference(fresh: CellSheet, recorded: CellSheet, column: BenchColumn, unit: MeasurandUnit) -> Estimate | None:
     """Fresh − recorded in *column*, with the band of the difference of two independent means
     (`difference_interval`); ``None`` where a side reads no cell."""
-    grade = COLUMN_GRADE[column]
+    grade = BENCH_COLUMNS[column].grade
     a, b = (list(sheet.column(ROW_GRADES[grade]).values()) for sheet in (fresh, recorded))
     if not a or not b:
         return None

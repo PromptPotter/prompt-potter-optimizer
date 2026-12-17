@@ -16,7 +16,7 @@
     "fork-cycle": "5865d6b7976ff36e",
     "grant-delegation": "5a77c9fc3b62d085",
     "head-to-head": "3085f4331fbce487",
-    "held-out": "c4ccd9df142d7831",
+    "held-out": "9ae244bbe0b1754c",
     "ingest-upload": "996f3547320bd7b3",
     "mint-api-token": "b4c44c34d5c8436a",
     "mint-campaign": "b75214b0b1a9b49f",
@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "fa075e04952748be",
+  "key": "2fe054c24283340f",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -74,9 +74,9 @@
     "command log": "d20704db1ce36e59",
     "consent trail": "583865f3ddf6bc26",
     "cycle dashboard": "d03963a52e724ff2",
-    "cycle export": "2b37603603d09c57",
+    "cycle export": "76aad3dfee3b0c03",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "7b218dac3902b3e2",
+    "cycle ledger": "8d987cc4d988f157",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized surface": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -90,9 +90,9 @@
     "draft": "11e24953e97908b8",
     "draft claim": "f6057f7cd9dccc8f",
     "draft dashboard": "b4a28a872ab5ee55",
-    "draft export": "0a9af62ea321beba",
+    "draft export": "1d3edfe937baf5f7",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "9128df847893e77c",
+    "draft ledger": "e3dba7ea5779b11e",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized surface": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -129,7 +129,7 @@
     "task context": "64f76cc48047cc1a",
     "upload": "332d4b274086e276",
     "user": "3c5f2e93f46f2d01",
-    "workspace ledger": "0f3c52fa511adbc5"
+    "workspace ledger": "1035ef0ed20e299c"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",

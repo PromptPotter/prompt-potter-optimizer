@@ -49,5 +49,5 @@ class CycleFinal(StrictModel):
     scorer_id: str
     cycle_id: str | None = None
     resumed_from_round: int = 1
-    # ``None`` where the line banked no origin pass: `bench.status` says why.
+    # ``None`` where the line banked no origin pass: `bench.state` says why.
     curve: BenchCurve | None

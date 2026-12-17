@@ -198,7 +198,7 @@ export function MeasurementsPane({
     body?.fitness_unit && body.mean_fitness != null
       ? `${fmtUnit(body.fitness_unit, body.mean_fitness)} mean fitness`
       : null,
-    `${body?.measured_samples ?? 0} measured · ${body?.unmeasured_samples ?? 0} unmeasured`,
+    body ? `${body.measured_samples} measured · ${body.unmeasured_samples} unmeasured` : null,
   ]
     .filter(Boolean)
     .join(" · ");

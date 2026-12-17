@@ -20,11 +20,12 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     rows_bound,
 )
 from promptpotter.domain.opt_search_point import Locus
-from promptpotter.domain.optimizer_template import wire_closed
+from promptpotter.domain.optimizer_template import unbounded_arrays, wire_closed
 from promptpotter.domain.pipeline_schema import (
     NESTED_PARAM_TYPES,
     SCHEMA_RENAME_PARAM,
     NodeParam,
+    NodePromptInfo,
     PipelineNode,
     PipelineSchema,
 )
@@ -241,3 +242,22 @@ def build_l1_response_schema(
         _rename_variant_schema(variant_items, field_names)
 
     return wire_closed(inlined)
+
+
+# At import, as `schemas.py` checks the other wires: L1's at its smallest legal call (one prompt node, one variant,
+# the least rows, one shot, a one-locus recombination), with no array unbounded.
+_smallest = build_l1_response_schema(
+    PipelineSchema(
+        declared_nodes=[PipelineNode(name="n", tunes_llm=False, prompt_info=NodePromptInfo(fields=("f",)))],
+        pipelines={"default": ["n"]},
+    ),
+    n_variants=1,
+    recombination=RecombinationOffer(children=1, mains=("a",), ids=("b",), loci=("f",)),
+    field_names={},
+    length_budget=1,
+    marked=2,
+    k_max=1,
+)
+if _open := unbounded_arrays(_smallest):
+    raise RuntimeError(f"The L1 response schema sends arrays with no `maxItems`: {_open}")
+del _smallest, _open

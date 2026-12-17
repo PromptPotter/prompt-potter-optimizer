@@ -14,7 +14,7 @@ from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.bench import BENCH_HEADLINE, COLUMN_GRADE, BenchColumn, BenchScore
+from promptpotter.domain.bench import BENCH_COLUMNS, BENCH_HEADLINE, BenchColumn, BenchScore, ReadBench
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -362,7 +362,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
     scorer, record = grader.scorer, grader.record
     read = [_read(e, scorer, record) for e in entries]
     base = next((g.row for g in read if g.row.spend is not None and g.row.worked_s is not None), None)
-    graded = [g for g in read if g.row.bench.graded is not None]
+    graded = [g for g in read if isinstance(g.row.bench, ReadBench)]
     origins = _origins_read(graded, scorer)
     reference = (
         max(graded, key=lambda g: sum(_agree(g, o, origins) for o in graded), default=None) if record is None else None
@@ -371,7 +371,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
     ungraded_arms = [
         g.row.campaign_id
         for g in read
-        if g.row.bench.graded is None and record is not None and _joins(g.row.member, record)
+        if not isinstance(g.row.bench, ReadBench) and record is not None and _joins(g.row.member, record)
     ]
     refused = [] if record is None else refused_arms(entries[0].stores, [record.group_id])
     verdict_absent = (
@@ -388,7 +388,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
             g.row.model_copy(
                 update={
                     "guard": g.row.guard
-                    if reference is None or g.row.bench.graded is None
+                    if reference is None or not isinstance(g.row.bench, ReadBench)
                     else _guard([g, reference], None, origins),
                     "swapped_in": sorted(g.walks - everywhere),
                     **_ratios(g.row, base),
@@ -559,7 +559,7 @@ def _contrasts(graded: list[_Entry], record: Group | None, scorer: Scorer, origi
     for g in graded:
         if g.selected is not None:
             arms.setdefault(g.row.treatment_digest, []).append(g)
-    headline = next(m for m in grade_measurands(scorer) if m.key == COLUMN_GRADE[BENCH_HEADLINE])
+    headline = next(m for m in grade_measurands(scorer) if m.key == BENCH_COLUMNS[BENCH_HEADLINE].grade)
     read = [_contrast(a, b, headline, _guard([*a, *b], record, origins)) for a, b in _pairs(list(arms.values()))]
     # decisions.md § 0009: a controlled and an uncontrolled reading never share a family; one that differs is in none.
     for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED):

@@ -40,15 +40,15 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
-| C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
+| C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decided 12-11: the author may edit `answer_format` |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
-| C 4 | R19 | an identity names what was measured | OPEN | none yet · 6 rows | T | decided 12-11: each stratum seeded by its key |
-| C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
-| C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
+| C 4 | R19 | an identity names what was measured | DONE | shuffle, mtime, module digest 0 · 0 rows | T (moved once, r19) | — |
+| C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
+| C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,579 · `test_facts` 224 · 2 rows | none | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
@@ -343,7 +343,7 @@ and the release's SELinux `bin_t` label under `Enforcing`.
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
 Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empty home, prints 9 `short` lines (all
-`termnorm`); 1 row stands · keys: none (moved none) · files: `connectors/protocol.py::serves_pipeline`,
+`termnorm`); 2 rows stand · keys: none (moved none) · files: `connectors/protocol.py::serves_pipeline`,
 `pipeline_resolve.py::served_pipeline`, `scripts/gatehouse/definitions_open.py`.
 
 - **A shipped definition whose graph is not its own opens only to its config** (#100 desk proof, 12-09; its L4 half
@@ -353,6 +353,12 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
   backend's repo, so this tree cannot close it alone. **Re-test:** the check's probe
   (`definitions_open.py::_PROBE`, run directly in an empty home: `gate.py --only` answers from the leg store and
   prints nothing) prints no `short` line.
+- **A resume binds today's two-valued reading beside the draw's** (r22 lander, 12-13): `wiring.py::bind_resolution`
+  reads `two_valued_observations` from the connector live at each launch, while the bench, since r22, reads it under
+  the draw's (`partition.py`). After a panel change the run's cells and its bench grade under two readings. Root: a
+  resume binds the reading its draw filed, so one `Resolution` holds one. **Rides with:** R23's next chain.
+  **Re-test:** `git grep -n "two_valued_observations=session" -- promptpotter/application/initialization/wiring.py`
+  prints nothing.
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
@@ -450,52 +456,24 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
-Lane C, after R10 · **OPEN** · probe: none yet; 6 rows stand · keys: T (bank cuts, cell addresses, cycle ids: every
-seat) · files: `datasets/loaders.py`, `dataset_source.py`, `campaign_config.py`, `wiring.py`, `vite.config.ts` ·
-needs: the decision first, strata-seed ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-
-- **`origin_panel_cells` sizes a monitor yet keys every measured address** (window-b, 12-10):
-  `campaign_config.py:248`. A knob for a monitor moves the address of every measured cell. **Re-test:** changing
-  `origin_panel_cells` moves no cell address outside the panel.
-- **`arm_gate=author` re-keys the cycle, so the origin's C0 does not replay** (authored trec round 1, 12-10):
-  `cycle_856697b458b4` against `cycle_389add…`, and round 0 re-measured the origin (≈ $0.36 on trec). Who proposes is
-  a control, not measurement identity. Suspected root: the gate reaches the cycle key or the outer cells' archive key;
-  only what is measured should. **Re-test:** an authored `new` on a campaign whose C0 is banked replays round 0 at $0.
+Lane C, after R10 · **DONE** (r19, 12-13) · probe: `git grep -cE "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
+promptpotter/domain/dataset_source.py promptpotter/application/datasets/loaders.py promptpotter/shared/hashing.py` 0;
+0 rows stand · keys: T (every stratified bank re-cut; every cut identity moved once) · each stratum is drawn under the
+seed and its key; a cut's identity and a panel's stamp digest the defs the recipe's code reaches, within its own
+package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`mint.py:97`). Refuted: the trec
+origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
+`bddf487e…` differ in that one field on all 13 seats), and the seat pins `arm_gate: off` (`inner/tasks.py:148`).
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
-Lane C, after R19 · **PARTLY** (`25082f2ae`, `2c1eebe15`) · probe: none yet; 5 rows stand · keys: L (`bench_scored`);
-B unv. (the row: "may move a leg's decisions") · files: `domain/bench.py`, `bench/line.py`, `run_standing.py`;
-readers in `webapp/components/searchpoint/` · needs: the crown / `pool_parent` / `stops_on` defaults
-([`roadmap.md`](roadmap.md) § Forks left to the operator).
+Lane C, after R19 · **DONE** · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
+0 rows stand · keys: L (`bench_scored`), moved once; the standing holds the pick's ladder level (`RunStanding.lift`)
+and serves the origin panel's pair as a monitor that prices nothing.
 
-- **A line bench is read under two resolutions** (bench-one-reading, 12-11): `bench/line.py::declare_line_bench`
-  reads under the launch's bound resolution (`wiring.py::bind_resolution`), while `commands/measuring.py` and the
-  hierarchy listing read `cycle_bench` under `pipeline_resolve.py::resolved`. Root: one resolution reads a line's
-  bench; prove both scorers' ids equal on every leg, then `declare_line_bench` takes `at` alone. May move a leg's
-  decisions. **Re-test:** `git grep -c "session.bound_resolution, launch=" -- promptpotter/application/bench/line.py`
-  1 → 0.
-- **A read bench is filed as optionals** (bench-one-reading, 12-11): `BenchScore`'s `origin`/`selected` are
-  nullable beside `status`, so `_read_holds_both` and `.graded`'s assert each restate "READ holds both levels", and
-  `GradedBench` re-carries them. Root: `BenchScore`'s READ variant holds non-null `origin`, `selected` and its
-  `PairedReading`. Landing key: one step translating `bench_scored` lines; every behaviour key via `HELD_OUT`'s
-  paths; the webapp's four readers. **Re-test:** `git grep -c "assert self.origin is not None" --
-  promptpotter/domain/bench.py` 1 → 0.
-- **`RunStanding.climb` prices the panel's lead** (window-b, 12-10): `run_standing.py:328`. Under unseen draws the
-  panel mostly reads nothing, so Climb mostly prices nothing. Suspected root: the panel is a monitor that was never
-  retired from pricing. **Re-test:** Climb reads only what the round's election read.
-- **A bench column's own level is read by name beside its grade map** (x23-readings, 12-03, a symptom):
-  `domain/bench.py::BenchReading` reads its headline column by `getattr`, and `COLUMN_GRADE` maps the same columns to
-  grades. Root: one column row carries both. **Re-test:** `git grep -n "COLUMN_GRADE\|getattr(own" -- promptpotter`.
-- **`RunStanding.vs_origin` still reads the panel** (window-c, 12-10):
-  `webapp/lib/derivations/candidate-views.ts:18` holds it (its `rate_b` draws the cycle bars), so the standing serves
-  the origin panel's lead. Root: the standing holds the declared pick's level on the line's paired-lift ladder.
-  **Re-test:** `git grep -c "origin_panel" -- promptpotter/domain/run_standing.py` is 0.
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
 
-Lane C, after R22 · **DONE** · probes: `tests/journeys/test_potter_wire.py::test_every_list_a_potter_reply_may_write_but_edits_is_bounded_on_the_schema_sent`
-(0 unbounded lists sent), `tests/rules/test_fence.py::test_a_row_holding_the_fence_tags_stays_inside_its_one_fence`
+Lane C, after R22 · **DONE** · probes: the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`gate.py --only schema-builds`; 0 unbounded lists sent), `tests/rules/test_fence.py::test_a_row_holding_the_fence_tags_stays_inside_its_one_fence`
 (0 bare), `tests/rules/test_potter_schemas.py::test_a_reply_whose_prose_holds_a_role_or_fence_tag_fails_its_parse_as_injected_markup`,
 `git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); 0 rows stand · keys: P, moved once per
 link 1 to 4, each paid proof the lander's (a bound ends a loop only where the host's decoder enforces the schema) ·
@@ -512,9 +490,17 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
+
+- **An L4 cell's latency is the wall's** (r30f lander, 12-13): an L4 outer cell's `latency` channel is its inner
+  run's step seconds (`fitness_fold.py:53`, `facts.cost_s`), and in the offline world that inner run is in-process,
+  timed by the wall clock. So `potter/l4-pin`'s and `nested/potter/l4`'s `readout.log` read `lat=9.496` on one build
+  and `lat=9.737` on the next of the same tree, and a fitness that weights latency could move a decision with the
+  machine's load. r29d parked the beat; this is the clock's other reader. Root: the world times a cell, as it parks
+  the beat, so a world cell's seconds are the world's. **Re-test:** two builds of `potter/l4-pin` on one tree, one
+  beside load, file equal `derived.json`.
 
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
@@ -576,41 +562,25 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
 Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c; the suite cut to its charter 12-12,
-`test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted) · probe: `complexity_ledger.py`
-rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`, `webapp/**/__tests__/`,
-`scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's cold import,
-vitest's start): [`gate-readings.md`](../operations/gate-readings.md).
+`test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted; the suite's wall read as work
+and the judge given seven edge facts' losses by r30f, 12-13) · probe:
+`complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`,
+`webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
+cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
-- **The suite's wall is work, not waiting** (operator, 2026-12-12: R30 owns it). Each tier's wall is its facts' work:
-  a fact stays within its budget ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § Budget per test), a phase past
-  it is a shared read whose own line states its cost, and the gate builds nothing twice and keeps no store entry
-  nothing names. **Re-test (the lander's; read on the cloud's 4-core Linux, the desk's reading beside it with its
-  `% Processor Performance`; never a rail in the gate or CI):** (1) `python -X utf8 -m pytest --durations=0 -p
-  no:cacheprovider` over the two tiers, then over `tests/journeys` on legs read once before: pytest's `passed in`
-  seconds are its phases' sum within 5 %, and every phase at 2 s or more is one whose own line states its cost (a
-  shared run's fixture, `tests/CLAUDE.md` § The world, `tests/journeys/conftest.py::otherwise_than_filed`,
-  `journeys/test_landing.py`'s fact), within 1.25× of it; (2) `CI=1 python scripts/gate.py --only pytest` and
-  `--only journeys` each read at least 0.9 cpu/wall; (3) `python scripts/gate.py --py --against <a revision whose
-  entries the store lacks>`: `equals-main`'s line stays within its MB cap; (4) `.gate_cache/legs` holds only
-  the homes the leg store names, and each owner directory only its `kept.json` homes, `kept.json`, its lock and the
-  build lock.
-- **The judge misses losses an edge fact holds today** (the suite cut, 12-12). Each fix is a holdout change, landed
-  before code, and it deletes the edge fact it names.
-  - `served_leg.py::INVARIANTS` lacks "a fork's partition is its parent's" over `diverged/` and `rebased/`. The new
-    invariant gives `diverged/` its own judge. Fact: `test_fork.py`'s applied-scenario fork.
-  - `INVARIANTS` lacks "a served spend count is its book's stop count" over `potter/capped/`. Fact:
-    `tests/edges/test_admission_holds.py::test_the_served_spend_cap_reads_the_count_its_books_stop_reads`.
-  - `INVARIANTS` lacks "a dataset scope's cells grade under their buying campaign's criterion". Fact:
-    `tests/edges/test_measurement_log.py`'s two-criteria refusal.
-  - `dispatch/schemas.py` sends an unbounded array unrefused. Fix: a module check at import, to which R27's probe
-    re-points. Fact: `tests/journeys/test_potter_wire.py`'s bounded-list fact.
-  - GEPA's per-arm gate bar is reachable only through a walk. Fix: expose it as a pure function and move its fact
-    to a rules row. Fact: `tests/edges/test_optimizer_members.py`'s GEPA gate fact.
-  - A lint refusing `?? 0` over `webapp/` retires the "unobserved never 0" rows and V1's series fact.
-  - `equals-main` leaves derived money out unless `--derived`. Fix: the landing proof always reads derived money.
-  - A hand-pinned verdict digest becomes a generated gate key.
-
-  **Re-test:** each fix landed and its fact deleted.
+- **The judge holds no served cap's unreported or set-aside part** (r30f, 12-13): `served_cap_is_its_books_count`
+  holds a served cap's `billed` and `used` over `potter/capped/` and `unpriced/`, but no leg serves an `unreported`
+  or `set_aside` part (printed 0), so the edge fact
+  `tests/edges/test_admission_holds.py::test_the_served_spend_cap_reads_the_count_its_books_stop_reads` stands.
+  Root: a leg whose world reports no usage for a call, so the judge reads that part. **Rides with:** R29's next chain
+  (the world's doors). **Re-test:** the fact deleted, the invariant red on a falsifying edit of the unreported part.
+- **`equals-main` leaves derived files out unless `--derived`** (the suite cut, 12-12): a landing proves decisions
+  and requests and reads its derived files only on request. Root: the landing proof always reads them, `--derived`
+  and `Selection.derived` deleted (`gate.py`, `gatehouse/selection.py`, `gatehouse/offline_legs.py::equals_main`,
+  `offline-run.md` § Proving parity). Applied and backed out at r30f's landing (12-13): against `ffcb2e14a` the two
+  L4 legs' `readout.log` moved by their inner cells' wall-clock latency alone. **Waits on:** R29's "An L4 cell's
+  latency is the wall's". **Re-test:** `git grep -n "\-\-derived" -- scripts docs` prints nothing, and a landing's
+  `--against` reads every leg's derived files `UNMOVED` twice running on one tree.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 

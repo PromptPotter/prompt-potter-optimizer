@@ -30,6 +30,7 @@ from promptpotter.application.optimizers.race import (
     PoBBStop,
     ThresholdTested,
     bar_test,
+    gate_tests,
 )
 from promptpotter.domain.crowning_bar import CrowningBar, NextParent
 from promptpotter.domain.origin_panel import OverlapReading
@@ -195,3 +196,17 @@ def test_a_gates_thresholds_are_its_stages_and_a_walk_past_the_last_passed() -> 
             assert _replays(tested, False, regraded), "the replay read its recorded mean, not the rescored rows"
     ungraded = bar_test(BeatsBarKnobs(bar="fixed", thresholds=[0.0]), {}, arm, [measurement(0, None)], block)
     assert ungraded is not None and ungraded[1] is False, "a stage with no graded cell passed"
+
+
+def test_a_parent_gate_tests_each_arm_against_the_bar_banked_for_its_own_parent() -> None:
+    # No `_gated` row states this: those hold one arm's replay, never which bar the gate read for which arm.
+    weak, strong = ArmKey("weak"), ArmKey("strong")
+    bars: dict[str, MinibatchBar] = {
+        weak: MinibatchBar(parent_id="p1", objectives={"0": 0.1, "1": 0.1}),
+        strong: MinibatchBar(parent_id="p2", objectives={"0": 0.9, "1": 0.9}),
+    }
+    level = [measurement(i, 1.0, objective=0.5) for i in range(2)]
+    tests = gate_tests(BeatsBarKnobs(bar="parent", thresholds=[]), bars, dict.fromkeys((weak, strong), level), 2)
+    assert {arm: passed for arm, (_, passed) in tests.items()} == {weak: True, strong: False}
+    tested = tests[strong][0]
+    assert isinstance(tested, MinibatchTested) and tested.parent_id == "p2", "one arm's parent bar decided another's"

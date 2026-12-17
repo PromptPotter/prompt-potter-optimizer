@@ -4,7 +4,7 @@ import types
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal, TypeAliasType, Union, cast, get_args, get_origin, overload
+from typing import Annotated, Any, Literal, TypeAliasType, Union, cast, get_args, get_origin, overload
 
 from pydantic import BaseModel, TypeAdapter
 
@@ -280,7 +280,9 @@ def command_answer(kind: CommandKind) -> object | None:
         return None
     if isinstance(applied, TypeAliasType):
         applied = applied.__value__
-    arms = get_args(applied) if get_origin(applied) in (Union, types.UnionType) else (applied,)
+    # A discriminated union is carried whole (its discriminator is the answer's shape); its arms are what it annotates.
+    carried = get_args(applied)[0] if get_origin(applied) is Annotated else applied
+    arms = get_args(carried) if get_origin(carried) in (Union, types.UnionType) else (carried,)
     if all(arm is type(None) or (isinstance(arm, type) and issubclass(arm, BaseModel)) for arm in arms):
         return applied
     raise TypeError(f"{kind} applies {applied!r}, which no wire model carries")

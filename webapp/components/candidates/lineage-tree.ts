@@ -74,7 +74,8 @@ const FLOOR_H = NODE_ROW_Y + PAIRED_NODE_R + BOTTOM_PAD;
 // No live value here: the caller content-stabilizes it so a per-sample tick does not re-run packing.
 export interface PairedRow {
   key: string;
-  round: number;
+  // null on a run bar, which holds no round.
+  round: number | null;
   label: string;
   address: string;
   is_selected: boolean;
@@ -84,8 +85,8 @@ export interface PairedRow {
   descent: Descent;
 }
 
-export function barRound(bar: CandidateBar): number {
-  return bar.reading?.arm.round ?? 0;
+export function barRound(bar: CandidateBar): number | null {
+  return bar.reading?.arm.round ?? null;
 }
 
 // served: `facts.selected` / `facts.crown`, a retired arm's already cleared; a run drawn as a bar wears none.
