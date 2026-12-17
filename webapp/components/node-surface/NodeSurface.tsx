@@ -253,16 +253,19 @@ function SchemaAuthor({
   onLock,
   onAuthor,
 }: Omit<ContractTree, "onAuthor"> & { onAuthor: AuthorSchema }) {
-  const open = tuning?.descriptions_open ?? 0;
   return (
     <div className="node-output-schema">
       <div className="schema-head">
         <span className="node-output-title">Structured output</span>
         {onLock && tuning && tuning.descriptions > 0 ? (
           <>
-            <LockButton locked={open === 0} readOnly={false} onClick={() => onLock("", open > 0)} />
+            <LockButton
+              locked={tuning.descriptions_open === 0}
+              readOnly={false}
+              onClick={() => onLock("", tuning.descriptions_open > 0)}
+            />
             <small className="config-hint">
-              {open}/{tuning.descriptions} descriptions tunable
+              {tuning.descriptions_open}/{tuning.descriptions} descriptions tunable
             </small>
           </>
         ) : null}
