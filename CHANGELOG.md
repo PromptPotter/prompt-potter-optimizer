@@ -120,6 +120,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Steer & fork names each node above its settings.** With several nodes open at once, their `response_format` and `layout` rows read as one list repeated.
+- **A hover card on a phone spans the screen.** Beside its trigger it was too narrow: the spend-by-bucket table ran off its edge.
 - **An unknown cost counts against a comparison's budget at the most it could have been, never as zero.** A comparison run reusing an answer whose cost was never learned counted it as free.
 - **A reused model reply whose original call may have been billed twice reads as cost unknown.** The cache of reused model replies is cleared once by this update.
 - **A reused measurement whose original request was dropped and sent again reads as cost unknown.** A head-to-head under a dollar cap on search spend stops at the first cell measured before this release, since how many times it was resent is not on file; `compact-archive reclaim --dataset <d> --apply` clears that dataset's stored cells so the next run measures them fresh. Cells measured from this release on carry their count. L4 self-optimization measurements record none dropped: they make no request of their own that could be dropped.
