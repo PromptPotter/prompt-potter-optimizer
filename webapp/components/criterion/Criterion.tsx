@@ -1,5 +1,6 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import {
+  Button,
   CommitInput,
   FailureLine,
   IconBolt,
@@ -122,7 +123,8 @@ export function Criterion({
   const terms = dialTerms(useCellTerms());
   const weights = mask.kind === "dials" ? mask.weights : NO_WEIGHTS;
   const shown = terms.filter((m) => {
-    const on = (weights[m.name] ?? 0) > 0;
+    const w = weights[m.name];
+    const on = w !== undefined && w > 0;
     return onMask ? m.primary || on || added.includes(m.name) : on;
   });
   const addable = terms.filter((m) => !shown.includes(m));
@@ -175,7 +177,7 @@ export function Criterion({
                 <DialRow
                   key={term.name}
                   term={term}
-                  weight={weights[term.name] ?? 0}
+                  weight={weights[term.name]}
                   anchor={anchors?.[term.name]}
                   onWeight={onMask ? (w) => setWeight(term.name, w) : undefined}
                   onRemove={
@@ -190,9 +192,9 @@ export function Criterion({
               ))
             ) : onMask ? (
               <label className="criterion-field">
-                <span className="cmp-expr-label">Score it as…</span>
+                <span className="criterion-label">Score it as…</span>
                 <CommitInput
-                  className="cmp-expr-input"
+                  className="criterion-input"
                   value={mask.lens}
                   placeholder="score:fitness * (1 - 0.1 * degraded)"
                   aria-invalid={invalid ? true : undefined}
@@ -251,15 +253,15 @@ export function Criterion({
               )}
               {formula ? (
                 <div className="criterion-field">
-                  <span className="cmp-expr-label">Scored as</span>
+                  <span className="criterion-label">Scored as</span>
                   <code className="criterion-formula">{formula}</code>
                 </div>
               ) : null}
               {onSamples && (
                 <label className="criterion-field">
-                  <span className="cmp-expr-label">…over these samples only</span>
+                  <span className="criterion-label">…over these samples only</span>
                   <CommitInput
-                    className="cmp-expr-input"
+                    className="criterion-input"
                     value={samples ?? ""}
                     placeholder="3,7,11 — blank for every sample it measured"
                     onCommit={onSamples}
@@ -270,14 +272,9 @@ export function Criterion({
           )}
 
           {(!!formula || !!onSamples || (!!onMask && !dialsOnly)) && (
-            <button
-              type="button"
-              className="cmp-link"
-              aria-expanded={rung === 2}
-              onClick={() => setRung(rung === 2 ? 1 : 2)}
-            >
+            <Button variant="ghost" aria-expanded={rung === 2} onClick={() => setRung(rung === 2 ? 1 : 2)}>
               {rung === 2 ? "Less" : "Formula and more"}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -295,7 +292,8 @@ function DialRow({
   onRemove,
 }: {
   term: CellTerm;
-  weight: number;
+  // `undefined`: the mask holds no weight for this dial, which reads blank, never 0.
+  weight: number | undefined;
   anchor: number | undefined;
   onWeight: ((weight: number) => void) | undefined;
   onRemove: (() => void) | undefined;
@@ -303,21 +301,21 @@ function DialRow({
   const Glyph = TERM_GLYPHS[term.name];
 
   return (
-    <div className={cx("criterion-row", weight === 0 && "off")}>
+    <div className={cx("criterion-row", !weight && "off")}>
       <span className="criterion-glyph" aria-hidden="true">
         {Glyph ? <Glyph /> : null}
       </span>
       <Term className="criterion-name" content={term.description || term.name}>
         {term.name}
       </Term>
-      {/* Commits on release: on Compare the mask is in the fetch key, so a drag is one read. */}
+      {/* Commits on release: on a pin the mask is in the evidence read's key, so a drag is one read. */}
       <CommitInput
         type="range"
         className="criterion-range"
         min={0}
         max={1}
         step={0.01}
-        value={String(weight)}
+        value={weight === undefined ? "" : String(weight)}
         disabled={!onWeight}
         aria-label={`${term.name} importance`}
         onCommit={(raw) => onWeight?.(Number(raw))}
@@ -326,13 +324,13 @@ function DialRow({
         <CommitInput
           className="criterion-pct"
           inputMode="decimal"
-          value={pct(weight)}
+          value={weight === undefined ? "" : pct(weight)}
           aria-label={`${term.name} importance, percent`}
           validate={(raw) => raw.trim() !== "" && Number(raw) >= 0 && Number(raw) <= 100}
           onCommit={(raw) => onWeight(Number(raw) / 100)}
         />
       ) : (
-        <span className="criterion-pct">{pct(weight)}</span>
+        <span className="criterion-pct">{weight === undefined ? "" : pct(weight)}</span>
       )}
       <span className="criterion-unit">%</span>
       <span className="criterion-anchor">
