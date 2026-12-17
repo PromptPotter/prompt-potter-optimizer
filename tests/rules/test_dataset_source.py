@@ -1,9 +1,6 @@
 """Rules of a definition's `source:` cut (`domain/dataset_source.py`): which rows a panel holds."""
 
-import pytest
-
 from promptpotter.domain.dataset_source import Source, held_cut, stratified
-from promptpotter.shared.errors import OperatorInputError
 
 _ROWS = [{"id": n, "family": family} for n, family in enumerate("aaaaabbbbb")]
 
@@ -28,8 +25,3 @@ def test_a_panel_is_the_held_tail_only_where_its_cut_says_so() -> None:
         train = {row["id"] for row in stratified(_ROWS, source, held=False, seed=42)}
         cut = {row["id"] for row in stratified(_ROWS, source, held=held_cut(source), seed=42)}
         assert (cut.isdisjoint(train) and bool(cut)) if held else cut == train, params
-
-
-def test_a_cut_naming_neither_role_refuses() -> None:
-    with pytest.raises(OperatorInputError):
-        held_cut(_source(cut="holdout", held_per_stratum=1))

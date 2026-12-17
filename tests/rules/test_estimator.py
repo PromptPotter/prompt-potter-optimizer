@@ -4,11 +4,18 @@ they were drawn on."""
 from typing import Any
 
 import numpy as np
-from factories import measurement, scorer_of
+from factories import measurement, measurements, scorer_of, sheet
 
 from promptpotter.application.bench.difficulty import JudgingRuler
-from promptpotter.application.intelligence.rasch import Observation, fit_rasch, fit_theta, graduate_ruler_model
-from promptpotter.domain.ruler import RulerScope, RulerStamp
+from promptpotter.application.intelligence.rasch import (
+    Observation,
+    fit_rasch,
+    fit_theta,
+    graduate_ruler_model,
+    most_informative,
+)
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.ruler import AbilityReading, RulerScope, RulerStamp
 from rules.ruler_values import _anchored
 
 
@@ -26,27 +33,6 @@ def _synth(
             p = 1.0 / (1.0 + np.exp(-(1.0 if disc is None else disc[key]) * (t - d)))
             obs.extend(Observation(cid, key, float(rng.random() < p)) for _ in range(n_per_pair))
     return obs
-
-
-def test_the_estimator_recovers_the_scale_its_data_was_drawn_on() -> None:
-    theta_true = {"strong": 1.5, "mid": 0.0, "weak": -1.5}
-    delta_true = {"1": -1.0, "2": 0.0, "3": 1.0, "4": 2.0}
-    posterior = fit_rasch(_synth(theta_true, delta_true, n_per_pair=80, rng=np.random.default_rng(42)))
-    assert posterior.converged, "the joint fit stopped short of its root"
-    assert abs(sum(posterior.theta.values()) / len(posterior.theta)) < 1e-6, "θ is mean-centred"
-    # 0.5 logits is the noise floor at n=80 obs/pair: the guard is correctness, not precision.
-    offset = sum(theta_true.values()) / len(theta_true)
-    for cid, t_true in theta_true.items():
-        assert abs(posterior.theta[cid] - (t_true - offset)) < 0.5, f"θ[{cid}] off its truth"
-    for sid, d_true in delta_true.items():
-        assert abs(posterior.delta[sid] - (d_true - offset)) < 0.5, f"δ[{sid}] off its truth"
-    # The population the data was drawn from: the spread of each truth, and δ's centre on θ's scale.
-    for fitted, truth, tol in (
-        (posterior.sigma_theta, np.std(list(theta_true.values())), 0.6),
-        (posterior.sigma_delta, np.std(list(delta_true.values())), 0.6),
-        (posterior.mu_delta, np.mean(list(delta_true.values())) - offset, 0.4),
-    ):
-        assert abs(fitted - truth) < tol, "the population spread is not the one drawn"
 
 
 _EASY, _HARD = ["1", "2", "3"], ["4", "5", "6"]
@@ -69,91 +55,89 @@ def _theta_of(responses: dict[str, float], scale: Any, *, binary: bool = True) -
     return read
 
 
-def test_theta_on_a_fixed_ruler_ranks_arms_by_ability_never_by_the_subset_they_read() -> None:
-    rng, ruler, theta_of = np.random.default_rng(7), _LEVELS, _theta_of
-    able, weak = _drawn(1.5, _HARD, rng), _drawn(-0.5, _EASY, rng)
-    assert np.mean(list(weak.values())) > np.mean(list(able.values())), (
-        "guard: raw accuracy must INVERT the true ability here"
-    )
-    able_theta, weak_theta = theta_of(able, ruler)[0], theta_of(weak, ruler)[0]
-    assert able_theta > weak_theta, "θ on a fixed ruler ranked the arms by their subset"
-    assert abs(able_theta - 1.5) < 0.5 and abs(weak_theta + 0.5) < 0.5, "θ off its truth"
-    same_easy = theta_of(_drawn(0.8, _EASY, rng), ruler)[0]
-    same_hard = theta_of(_drawn(0.8, _HARD, rng), ruler)[0]
-    assert abs(same_easy - same_hard) < 0.5, "one ability read differently on two subsets"
+def test_the_estimator_recovers_the_scale_its_data_was_drawn_on() -> None:
+    theta_true = {"strong": 1.5, "mid": 0.0, "weak": -1.5}
+    delta_true = {"1": -1.0, "2": 0.0, "3": 1.0, "4": 2.0}
+    posterior = fit_rasch(_synth(theta_true, delta_true, n_per_pair=80, rng=np.random.default_rng(42)))
+    assert posterior.converged, "the joint fit stopped short of its root"
+    assert abs(sum(posterior.theta.values()) / len(posterior.theta)) < 1e-6, "θ is mean-centred"
+    # 0.5 logits is the noise floor at n=80 obs/pair: the guard is correctness, not precision.
+    offset = sum(theta_true.values()) / len(theta_true)
+    for cid, t_true in theta_true.items():
+        assert abs(posterior.theta[cid] - (t_true - offset)) < 0.5, f"θ[{cid}] off its truth"
+    for sid, d_true in delta_true.items():
+        assert abs(posterior.delta[sid] - (d_true - offset)) < 0.5, f"δ[{sid}] off its truth"
+    # The population the data was drawn from: the spread of each truth, and δ's centre on θ's scale.
+    for fitted, drawn_from, tol in (
+        (posterior.sigma_theta, np.std(list(theta_true.values())), 0.6),
+        (posterior.sigma_delta, np.std(list(delta_true.values())), 0.6),
+        (posterior.mu_delta, np.mean(list(delta_true.values())) - offset, 0.4),
+    ):
+        assert abs(fitted - drawn_from) < tol, "the population spread is not the one drawn"
 
+    # On a fixed ruler θ is the arm's ability, never its subset's ease (rows: truth, the slots it answered).
+    rng = np.random.default_rng(7)
+    drawn = [
+        (truth, _drawn(truth, sids, rng)) for truth, sids in ((1.5, _HARD), (-0.5, _EASY), (0.8, _EASY), (0.8, _HARD))
+    ]
+    (_, able), (_, weak) = drawn[:2]
+    assert np.mean(list(weak.values())) > np.mean(list(able.values())), "guard: raw accuracy INVERTS the ability"
+    thetas = [_theta_of(responses, _LEVELS)[0] for _, responses in drawn]
+    for (truth, _), theta in zip(drawn, thetas, strict=True):
+        assert abs(theta - truth) < 0.5, f"θ {theta:.2f} off its truth {truth}: ranked by its subset"
+    assert abs(thetas[2] - thetas[3]) < 0.5, "one ability read differently on two subsets"
+    # δ=0 is a position on the scale, not neutral: a cell off a warm ruler enters no θ.
+    for got, want, why in (
+        (fit_theta({"99": 1.0}, _LEVELS, binary=True), None, "a cell off the ruler carried a θ"),
+        (fit_theta({**able, "99": 0.0}, _LEVELS, binary=True), fit_theta(able, _LEVELS, binary=True), "it moved θ"),
+    ):
+        assert got == want, why
+    assert _theta_of({"99": 1.0}, None)[0] > 0.0, "a COLD ruler reads plain logit-fitness: one hit is θ > 0"
 
-def test_a_cell_off_a_warm_ruler_enters_no_theta_and_a_cold_one_reads_logit_fitness() -> None:
-    # δ=0 is a position on the scale, not neutral.
-    ruler, theta_of = _LEVELS, _theta_of
-    able = _drawn(1.5, _HARD, np.random.default_rng(7))
-    assert fit_theta({"99": 1.0}, ruler, binary=True) is None, "a cell off the ruler carried a θ"
-    assert fit_theta({**able, "99": 0.0}, ruler, binary=True) == fit_theta(able, ruler, binary=True), (
-        "an off-ruler cell moved θ"
-    )
-    assert theta_of({"99": 1.0}, None)[0] > 0.0, "a COLD ruler reads plain logit-fitness: one hit is θ > 0"
-
-
-def test_theta_se_reads_the_dispersion_its_scorer_declares() -> None:
-    # A GRADED response varies less about its mean than Bernoulli.
-    ruler, theta_of, easy, hard = _LEVELS, _theta_of, _EASY, _HARD
-    graded = {f"{sid}.{i}": 0.5 + 0.02 * i for i, sid in enumerate(easy * 6)}
-    spread = {f"{sid}.{i}": float(i % 2) for i, sid in enumerate(easy * 6)}
-    assert theta_of(graded, ruler, binary=False)[1] < theta_of(spread, ruler)[1], (
+    # θ_se reads the dispersion its scorer declares: a GRADED response varies less about its mean than Bernoulli.
+    graded = {f"{sid}.{i}": 0.5 + 0.02 * i for i, sid in enumerate(_EASY * 6)}
+    spread = {f"{sid}.{i}": float(i % 2) for i, sid in enumerate(_EASY * 6)}
+    assert _theta_of(graded, _LEVELS, binary=False)[1] < _theta_of(spread, _LEVELS)[1], (
         "a graded response was read as noisy as a coin flip"
     )
     # Hits far below θ and misses far above: φ fitted on them is ≪ 1. Through `frontier`, a sheet
     # under `label_match` holds φ = 1 by its scorer's declaration; the same cells under `rr` fit it.
-    separated = [(f"{s}.{i}", float(s in easy)) for i, s in enumerate([*easy, *hard] * 6)]
+    separated = [(f"{s}.{i}", float(s in _EASY)) for i, s in enumerate([*_EASY, *_HARD] * 6)]
     cells = [measurement(n, y, objective=y, sample_key=k) for n, (k, y) in enumerate(separated)]
     stamp = RulerStamp(id="v", version=0, own=None, scope=RulerScope(scorer="s", dataset="ds"), excluded=())
-    judging = JudgingRuler(_anchored(ruler), stamp)
     rate, score = (
-        judging.frontier(scorer_of(formula).graded(cells))
+        JudgingRuler(_anchored(_LEVELS), stamp).frontier(scorer_of(formula).graded(cells))
         for formula in ("label_match(predicted, ground_truth)", "rr(ground_truth_rank)")
     )
-    assert rate is not None and score is not None and score.se < 0.8 * rate.se, (
+    assert isinstance(rate, AbilityReading) and isinstance(score, AbilityReading) and score.se < 0.8 * rate.se, (
         "θ_se read one φ under a two-valued scorer and a graded one"
     )
     # φ is the scorer's declaration, never read off the values: a 0.999 for a 1.0 is still Bernoulli.
-    hits = {f"{sid}.{i}": float(i % 3 != 0) for i, sid in enumerate(easy * 4)}
-    nudged = theta_of({**hits, next(k for k, y in hits.items() if y): 0.999}, ruler)[1]
-    assert abs(nudged - theta_of(hits, ruler)[1]) < 0.01 * nudged, "a 0.999 re-read φ off the values"
-
-    flat = {f"{sid}.{i}": 0.5 for i, sid in enumerate(easy * 6)}
-    assert theta_of(flat, ruler, binary=False)[1] > 0.1, (
+    hits = {f"{sid}.{i}": float(i % 3 != 0) for i, sid in enumerate(_EASY * 4)}
+    nudged = _theta_of({**hits, next(k for k, y in hits.items() if y): 0.999}, _LEVELS)[1]
+    assert abs(nudged - _theta_of(hits, _LEVELS)[1]) < 0.01 * nudged, "a 0.999 re-read φ off the values"
+    flat = {f"{sid}.{i}": 0.5 for i, sid in enumerate(_EASY * 6)}
+    assert _theta_of(flat, _LEVELS, binary=False)[1] > 0.1, (
         "no residual spread read as infinite confidence: every gate would fire"
     )
 
-
-def test_theta_holds_across_a_2pl_graduation_and_converges_five_logits_out() -> None:
-    theta_of = _theta_of
-    # A 1PL entry and a 2PL entry at a = 1 are one ruler.
-    bare = {str(s): 0.2 * s - 1.0 for s in range(8)}
-    on_unit_a = {s: (d, 1.0) for s, d in bare.items()}
-    for arm in ({str(s): float(s % 2 == 0) for s in range(8)}, {str(s): float(s % 3 == 0) for s in range(8)}):
-        assert abs(theta_of(arm, bare)[0] - theta_of(arm, on_unit_a)[0]) < 1e-9, "every θ shifts at 2PL graduation"
-
-    # Every δ sits five logits from the θ=0 seed, where an undamped `grad / info` step limit-cycles.
-    far = dict.fromkeys(map(str, range(20)), 5.55)
-    parent_theta, parent_se = theta_of(dict.fromkeys(far, 0.20), far, binary=False)
-    better_theta, better_se = theta_of(dict.fromkeys(far, 0.45), far, binary=False)
-
-    assert 2.0 < parent_theta < better_theta < 7.0 and parent_theta < 5.55, (parent_theta, better_theta)
-    assert parent_se < 1.0 and better_se < 1.0, "an SE in the hundreds: the iteration never converged"
-
-
-def test_the_ruler_graduates_to_2pl_only_where_2pl_wins_held_out() -> None:
-    theta = {f"c{i}": float(t) for i, t in enumerate(np.linspace(-2.5, 2.5, 20))}
-    delta = {str(s): float(d) for s, d in enumerate(np.linspace(-2.0, 2.0, 12))}
-    varied = _synth(
-        theta,
-        delta,
-        n_per_pair=8,
-        rng=np.random.default_rng(2),
-        disc={s: 2.5 if int(s) % 2 == 0 else 0.4 for s in delta},
+    # A merge of two reads of one cell fits θ on one row: θ over the merge is θ over the cells it stands on.
+    judging = JudgingRuler(None, stamp)
+    merged = sheet(measurements([float(i % 2) for i in range(10)])).merged(sheet(measurements([1.0, 0.0], [0, 1])))
+    assert len(merged) == 10, "a merge held one cell twice"
+    reading = judging.frontier(merged)
+    folded = judging.frontier(sheet(measurements([1.0, 0.0, *[float(i % 2) for i in range(2, 10)]])))
+    assert isinstance(reading, AbilityReading) and reading.cells == 10, "θ was fit on a cell's duplicate"
+    assert isinstance(folded, AbilityReading) and (reading.theta, reading.se) == (folded.theta, folded.se), (
+        "θ over the merge is not θ over the cells it stands on"
     )
-    unit_a = _synth(theta, delta, n_per_pair=8, rng=np.random.default_rng(3))
+
+    # The ruler graduates to 2PL only where 2PL wins held out.
+    abilities = {f"c{i}": float(t) for i, t in enumerate(np.linspace(-2.5, 2.5, 20))}
+    delta = {str(s): float(d) for s, d in enumerate(np.linspace(-2.0, 2.0, 12))}
+    disc = {s: 2.5 if int(s) % 2 == 0 else 0.4 for s in delta}
+    varied = _synth(abilities, delta, n_per_pair=8, rng=np.random.default_rng(2), disc=disc)
+    unit_a = _synth(abilities, delta, n_per_pair=8, rng=np.random.default_rng(3))
     sparse = [Observation("a", "1", True), Observation("a", "2", False), Observation("b", "1", False)]
     for data, model, why in (
         (varied, "2PL", "varied discrimination never graduated"),
@@ -163,3 +147,20 @@ def test_the_ruler_graduates_to_2pl_only_where_2pl_wins_held_out() -> None:
         graduated, post = graduate_ruler_model(data)
         assert graduated == model, why
         assert bool(post.discrimination) == (model == "2PL"), "the posterior is not the model named"
+
+
+def test_a_walk_sends_first_the_row_an_answer_at_its_theta_tells_most() -> None:
+    # 1PL: an answer tells θ p(1-p), most where δ = θ; hand-worked at θ 0 and 2.5 on δ -2, 0.5, 3, summed over
+    # both. A row off the ruler tells nothing, and a cold ruler tells every row alike: a tie keeps the draw's order.
+    rows = [Sample(id=i, query=q, ground_truth=None) for i, q in enumerate(("easy", "even", "hard", "unseen"))]
+    keyed = {s.key: s.query for s in rows}
+    by_query = {q: k for k, q in keyed.items()}
+    ruler = _anchored({by_query["easy"]: -2.0, by_query["even"]: 0.5, by_query["hard"]: 3.0})
+    for thetas, scale, order in (
+        ([0.0], ruler, ["even", "easy", "hard", "unseen"]),
+        ([2.5], ruler, ["hard", "even", "easy", "unseen"]),
+        ([0.0, 2.5], ruler, ["even", "hard", "easy", "unseen"]),
+        ([2.5], None, ["easy", "even", "hard", "unseen"]),
+    ):
+        led = [keyed[s.key] for s in most_informative(rows, thetas, scale)]
+        assert led == order, f"θ {thetas} on {'a cold' if scale is None else 'a warm'} ruler led with {led}"

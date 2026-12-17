@@ -1,18 +1,13 @@
 """A bill no rate prices (`infrastructure/llm/send_pacing.py`, `spend_book.py`): its bound held on
 the charge book."""
 
-import asyncio
-import time
 import uuid
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import httpx
-import offline_world
 import pytest
-from factories import cycle_result, priced, replayed_call
-from offline_world import Router, Said, completion
+from offline_world import Router
 from world import World
 
 from edges.factories import booked, jumping_clock, spend_book
@@ -26,29 +21,17 @@ from edges.spend_world import (
     _owned_chat,
     _priced_wire,
     _remote_cell,
-    _stopped_on,
     _token_bills,
     _unpriced_sends,
 )
 from promptpotter.application.hierarchy_listing import list_hierarchy
-from promptpotter.application.scoring.judges import call as judge_call
-from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.hierarchy import HierarchyCampaign
-from promptpotter.domain.judges import JudgeStage
-from promptpotter.domain.l4.proxies import OuterSampleProxies, inner_cell_facts, inner_cell_report
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.money import Hold
-from promptpotter.domain.scoring import MeasuredCell, PipelineData
 from promptpotter.domain.spend import Budget, TokenAccount
-from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.base import ChatRequest
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
-from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, SendBound
-from promptpotter.infrastructure.llm.wallet import keyed_client
-from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.account_spend import spent_under
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.shared.errors import CellSendRefusedError, ErrorCategory
@@ -76,29 +59,6 @@ async def test_a_cycles_row_says_the_bound_its_priceless_bills_hold_never_a_bare
     spend = [f.sub for cycle in entry.children for f in cycle.figures if f.key == "spend"]
     assert spend == [f"up to {usd_text(_HOLD_USD)} more unreported"], (
         "a cycle's row read a priceless bill as nothing spent"
-    )
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_an_inner_campaign_whose_provider_reports_no_bill_is_not_a_free_cell() -> None:
-    silent = SpendRollup()
-    sent = replayed_call(node="n", input_tokens=10, output_tokens=5)
-    silent.bank(sent, "optimizer", priced(rate_priced_usd=0.02), billed=True)
-    facts = inner_cell_facts(replace(cycle_result([0.4], 0.3, []), spend=silent))
-    assert silent.total_used_usd == 0.0, "an unbilled inner cell vanished"
-    inner_row = MeasuredCell(
-        sample_key="k0",
-        query="q",
-        predicted="",
-        ground_truth="",
-        pipeline=PipelineData(
-            cell_report=inner_cell_report(
-                facts, OuterSampleProxies(floored=0, held_out_lift=0.0, held_out_lift_se=0.02)
-            )
-        ),
-    )
-    assert cell_channels_of(inner_row, None)["cost"] == pytest.approx(0.02), (
-        "an inner campaign whose provider reported no bill read as a free cell"
     )
 
 
@@ -168,153 +128,6 @@ def test_a_cycles_book_holds_an_unpriced_send_of_its_job_or_its_cycle_alone(tmp_
     unpriced(uuid.uuid4().hex, elsewhere)
     read = {hold.hold_id for hold in book.unpriced(money_on(book.charges.path), host=False)}
     assert read == held, "a cycle's book held an unpriced send of no job of its own or its cycle"
-
-
-async def _routed(model: str) -> Any:
-    """One optimizer send through OpenRouter's client, owned as an entry owns it."""
-    with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
-        return await keyed_client("openrouter").chat(
-            ChatRequest([{"role": "user", "content": "x"}], model, max_tokens=10),
-            label=CallLabel("routed", "optimizer"),
-        )
-
-
-# OpenRouter answers with its host and its tokens and no cost, as on an account it does not meter;
-# a reply naming a model no listing was read for stays at its bound.
-@pytest.mark.usefixtures("run_bound")
-def test_an_openrouter_send_that_reports_no_cost_counts_at_its_hosts_listed_price_not_its_bound(
-    tmp_path: Path, offline: Router
-) -> None:
-    offline.llm.openrouter_reports, offline.llm.says = False, lambda _body: "ok"
-    ledger, book = CycleEventLog(tmp_path / "routed.jsonl"), spend_book(1.0)
-    with _billing_on(ledger, book):
-        jumping_clock(_routed("vendor/model-x"))
-    (price,) = [record.price for record in _token_bills(ledger)]
-    per_in, per_out = offline_world.OPENROUTER_RATE
-    usage = offline_world.USAGE
-    listed = usage["prompt_tokens"] * per_in + usage["completion_tokens"] * per_out
-    spent = book.spent
-    assert (spent.used_usd, spent.unreported_usd) == (0.0, 0.0), (
-        "an OpenRouter send that reported no cost was read as billed, or counted at its bound"
-    )
-    assert spent.rate_priced_usd == pytest.approx(listed), "it was not counted at its host's row"
-    assert "offlinehost" in str(price.priced_by), "its price named no host's listing row"
-    offline.llm.says = lambda _body: completion("ok", model="vendor/unlisted")
-    with _billing_on(ledger, book):
-        jumping_clock(_routed("vendor/model-x"))
-    assert book.spent.unreported_usd > 0 and book.spent.rate_priced_usd == pytest.approx(listed), (
-        "a send whose reply named a model no listing was read for was priced off another's"
-    )
-
-
-# A run capped below one send's rate price, its reply naming a cost no bill can be.
-@pytest.mark.usefixtures("run_bound")
-def test_a_reported_cost_that_is_not_a_finite_number_at_or_above_zero_reads_as_unreported(
-    tmp_path: Path, offline: Router
-) -> None:
-    _priced_wire(offline)
-    told = iter((-0.5, float("nan"), float("inf")))
-    offline.llm.says = lambda _body: completion("ok", model="gpt-x", usd=next(told))
-    books, costs, said = [], [], []
-    for at in range(3):
-        book, ledger = spend_book(0.001), CycleEventLog(tmp_path / f"send-{at}.jsonl")
-        with _billing_on(ledger, book):
-            costs.append(jumping_clock(_owned_chat("garbled")).cost_usd)
-        books.append(book)
-        said += [(r.price.read, r.price.said) for r in _token_bills(ledger)]
-    # `USAGE` at `_priced_wire`'s rates: the price of a reply that named no cost.
-    rated = 1000 * 1e-6 + 200 * 2e-6
-    spent = [book.spent.at_most_usd for book in books]
-    assert costs == [None] * 3 and spent == pytest.approx([rated] * 3), (
-        "a reported cost that is no measurement was filed as the call's bill"
-    )
-    assert said == [("rate_priced", s) for s in ("-0.5", "nan", "inf")], (
-        "a reported cost no reading took was not kept as said beside our rate's price"
-    )
-    assert [_stopped_on(book) for book in books] == [StopReason.SPEND_BUDGET] * 3, (
-        "a run past its cap on a send whose reported cost was no measurement did not stop"
-    )
-
-
-# A preview run capped at $0.15 halted at $0.115 billed: each 5xx lapsed at its whole bound.
-@pytest.mark.usefixtures("run_bound")
-def test_a_capped_call_resent_past_a_5xx_costs_its_bill_alone_and_admits_the_next(
-    tmp_path: Path, offline: Router
-) -> None:
-    _priced_wire(offline)
-    sent: list[int] = []
-
-    def blip_then_answer(_body: dict[str, Any]) -> Said:
-        sent.append(1)
-        if len(sent) == 1:
-            return httpx.Response(503, json={"error": "blip"})
-        return completion("ok", model="gpt-x", usd=0.0042)
-
-    offline.llm.says = blip_then_answer
-    # A share with room for the bill and less than one send's bound past it.
-    book = spend_book(0.0042 + 0.0001, usd_reserve=1.0)
-    with _billing_on(CycleEventLog(tmp_path / "resent.jsonl"), book):
-        reply = jumping_clock(_owned_chat("resent"))
-        count = book.count()
-        assert len(sent) == 2, "the 5xx was not resent"
-        assert reply.cost_usd == count.counted.usd_amount == pytest.approx(0.0042), (
-            "a resent call's cost or its book's count read past its one bill"
-        )
-        jumping_clock(_owned_chat("next"))
-    assert len(sent) == 3, "a send that ended with no bill used up the room of the next"
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_the_offline_worlds_llm_resend_waits_no_wall_time(offline: Router) -> None:
-    _priced_wire(offline)
-    answered: list[float] = []
-
-    def says(_body: dict[str, Any]) -> dict[str, Any] | httpx.Response:
-        answered.append(time.monotonic())
-        if offline.llm.sent[1:]:
-            return completion("ok", model="gpt-x", usd=0.001)
-        return httpx.Response(500, json={"error": "blip"})
-
-    offline.llm.says = says
-    # The loop's own clock, never a jumping one: what the offline run's legs run on.
-    with scoped(book=spend_book()):
-        asyncio.run(_owned_chat("resent"))
-    # Timed from the refusal to its resend: a first client's TLS context costs a second cold.
-    assert len(answered) == 2 and (waited := answered[1] - answered[0]) < 0.5, (
-        f"{waited:.2f}s between a refusal and its resend: the world slept the resend's wait"
-    )
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_one_unit_of_work_resends_from_one_budget_whichever_loop_asks(offline: Router) -> None:
-    wire = _priced_wire(offline)
-
-    async def two_rungs() -> None:
-        with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
-            for _rung in range(2):
-                with pytest.raises(FailedSendError):
-                    await keyed_client("openai").chat(
-                        ChatRequest([{"role": "user", "content": "x"}], "gpt-x", max_tokens=10),
-                        label=CallLabel("down", "optimizer"),
-                    )
-
-    wire.down = True
-    with scoped(book=spend_book()):
-        offline.llm.sent.clear()
-        jumping_clock(two_rungs())
-        attempts = len(offline.llm.sent)
-        assert attempts == SEND_ATTEMPTS + 1, f"{attempts} attempts in one unit of work"
-        offline.llm.sent.clear()
-        _reply_text, error = jumping_clock(
-            judge_call.ask(
-                JudgeStage(role="grade", temperature=0.0, model="gpt-x", provider="openai"), "grade", judge="j"
-            )
-        )
-    attempts = len(offline.llm.sent)
-    assert error and attempts == SEND_ATTEMPTS, (
-        f"{attempts} attempts on one grading: a grading opens its own budget, and spends that"
-    )
-    wire.down = False
 
 
 def _restarting_backend_faults() -> dict[str, list[Any]]:

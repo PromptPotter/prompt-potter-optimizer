@@ -85,8 +85,7 @@ def slot_rate(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, asked:
 
 
 # A read is what a poll repeats, so it has the wider bucket: sized above a person opening every tab in
-# a row, each mount firing its reads at once (`e2e/cold/first-run.spec.ts`'s tab sweep is the probe),
-# then two tabs re-asking what the feed moved. A write is every other request, a free verb's included:
+# a row, each mount firing its reads at once, then two tabs re-asking what the feed moved. A write is every other request, a free verb's included:
 # sized above a person working a check-in by hand, each committed edit one write, none on a timer.
 _REQUEST_RATES = {  # by `read`: (bucket, burst, per second, refusal)
     True: ("read", 300.0, 20.0, "Too many reads, faster than the dashboard polls; slow down and retry shortly."),
@@ -146,7 +145,7 @@ def campaigns_today(stores: Stores, job_registry: JobRegistry, user_id: str) -> 
             continue
         on = launch_campaign(job.holder, job.hop)
         campaign = None if on is None else stores.campaigns.load_campaign(on)
-        if campaign is None and job_registry.refusal(job.job_id) is not None:
+        if campaign is None and job_registry.refusal(job) is not None:
             continue  # refused at its release, past admission: no campaign was minted
         if campaign is None or campaign.created_at[:10] == job.created_at[:10]:
             minted.add(job.job_id if campaign is None else campaign.campaign_id)

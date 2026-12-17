@@ -19,7 +19,7 @@ permissions:
 jobs:
   # Every verdict but the platform's, in one job: the offline worlds are built once, and every
   # check reading one reads that build. Its caches are keyed by content (`uv.lock`,
-  # `package-lock.json`, Playwright's version); no verdict is carried from one commit to the next.
+  # `package-lock.json`); no verdict is carried from one commit to the next.
   check:
     runs-on: ubuntu-latest
 
@@ -42,23 +42,6 @@ jobs:
 
       - name: Install webapp dependencies
         run: npm ci
-        working-directory: webapp
-
-      # The `playwright` check walks the walk entry `offline-run` built through the API `e2e/serve.mjs`
-      # runs out of `.venv`. The browser is cached by the Playwright version `npm ci` installed;
-      # `--with-deps` still runs, because a bare runner has none of Chromium's shared libraries.
-      - name: Read the Playwright version
-        id: playwright
-        run: echo "version=$(npx playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-        working-directory: webapp
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
         working-directory: webapp
 
       # The leg store holds each entry by the content it reaches (`leg_store.py::Stored`), so an

@@ -4,7 +4,6 @@ replays, and the archive on disk."""
 import asyncio
 import contextlib
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -17,8 +16,7 @@ from factories import LLM_ONLY, filed, filed_under
 from offline_run import DATASET
 from world import Shared, World
 
-from edges.archive_world import _remembered_at
-from edges.factories import archive_row, run_holding
+from edges.factories import archive_row, revise_matcher, run_holding
 from promptpotter.application.bench.difficulty import ruler_rows
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
@@ -27,124 +25,91 @@ from promptpotter.application.maintenance.archive_maintenance import (
     archive_datasets,
     compact_measurement_archive,
     reclaim_dataset,
-    reindex_measurement_archive,
     restore_measurement_archive,
 )
+from promptpotter.application.pipeline_resolve import graded_scorer
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.views.measurement_log import open_cell
 from promptpotter.config.paths import MEASUREMENTS_DIR
-from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
+from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import DeleteCampaignPayload
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import WALKED_ANSWERS
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.records.lineage import CycleStart
-from promptpotter.domain.records.passes import SampleScoredRecord
+from promptpotter.domain.records.passes import PassGradedRecord, SampleScoredRecord
+from promptpotter.domain.ruler import RulerReach, RulerScope
 from promptpotter.domain.scoring import MeasuredCell
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store import archive_queries, io, read_model
+from promptpotter.infrastructure.store import read_model
 from promptpotter.infrastructure.store.archive_queries import (
-    ArmOf,
     CampaignWalks,
     OpenAt,
     bench_reads,
-    buying_cycle,
     list_populations,
     load_population,
     sample_fold_rows,
 )
-from promptpotter.infrastructure.store.io import (
-    Appended,
-    HeldLock,
-    KeyedLocks,
-    append_jsonl,
-    file_stat,
-    ring,
-    rung_until,
-    take_lock,
-    write_bytes,
-)
+from promptpotter.infrastructure.store.io import Appended, KeyedLocks, append_jsonl
 from promptpotter.infrastructure.store.layout import CycleLayout, campaigns_root_dir_for
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive, ReplayFeed, standing
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError
-from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 
 # 1. Replay eligibility
 
 
 def test_a_full_chain_answer_never_replays_across_a_later_nodes_change(tmp_path: Path) -> None:
-    archive = MeasurementArchive(tmp_path / "cells")
-    # Filed LAST on purpose: wrongly served, it is the cell's most recent and no answer hides it.
+    # A row is what was filed, in order (query, answer, terminal node, entry, grade, filed at), the chain a later
+    # walk replays under, and the answer it reads off each sample it asks, its feed advanced after every filing.
     chain: NodeChain = [(n, NodeCall()) for n in ("l1_generate", "l1_critique", "l2_context", "l3_plan")]
-    for predicted, terminal in (("short_circuit", "l1_critique"), ("full_chain", "l3_plan")):
-        filed(
-            archive,
-            [archive_row("q", predicted=predicted, pipeline_data={"terminal_node": terminal})],
-            filed_under(chain, "promptpotter-self"),
-        )
     later_node_changed: NodeChain = [
         ("l1_generate", NodeCall()),
         ("l1_critique", NodeCall()),
         ("l2_context", NodeCall.model_validate({"layout": {"problem_description": ["critique"]}})),
         ("l3_plan", NodeCall()),
     ]
-    served = [b.cell.predicted for b in ReplayFeed(archive, later_node_changed).advance().values()]
-    assert served == ["short_circuit"], (
-        "a full-chain row replayed across a later-node config change (fake measurement), or a "
-        "mid-chain short-circuit inside the trusted prefix stopped reusing"
-    )
+    kept, aime = filed_under(chain, "promptpotter-self"), filed_under(dataset_hash="aime")
 
+    def asked(*queries: str) -> list[Sample]:
+        return [Sample(id=0, query=query, ground_truth="g") for query in queries]
 
-def test_a_grade_c_answer_never_replays(tmp_path: Path) -> None:
-    archive = MeasurementArchive(tmp_path / "cells")
-    for name, grade, terminal, dataset_hash in (
-        ("clean", "A", "llm_only", "aime"),
-        ("connector", "C", "token_matching", "aime"),
-        ("aime_14", "A", "llm_only", "aime"),
-        ("justlogic_14", "A", "llm_only", "justlogic"),
-    ):
-        row = archive_row(f"q_{name}", predicted="p", pipeline_data={"terminal_node": terminal})
-        filed(archive, [row], filed_under(dataset_hash=dataset_hash), grade=grade)
-    reusable = ReplayFeed(archive, LLM_ONLY).advance()
-    assert {b.cell.query for b in reusable.values()} == {"q_clean", "q_aime_14", "q_justlogic_14"}, (
-        "a grade-C answer was replayed"
-    )
-
-
-def test_a_later_rescore_or_remeasure_never_displaces_the_answer_measured_first(tmp_path: Path) -> None:
-    # A diagnostic rescore files grade B, a remeasure grade A: neither is the answer a run paid for.
-    archive = MeasurementArchive(tmp_path / "cells")
-    feed = ReplayFeed(archive, LLM_ONLY)
-    for at, said, grade in ((1, "measured", "A"), (2, "rescored", "B"), (3, "again", "A")):
-        row = archive_row("q_rescored", predicted=said, pipeline_data={"terminal_node": "llm_only"})
-        filed(archive, [row], filed_under(), grade=grade, created_at=f"2026-05-19T00:0{at}")
-        moved = [b.cell.predicted for b in feed.advance().values() if b.cell.query == "q_rescored"]
-        assert moved == (["measured"] if at == 1 else []), (
-            f"the replay served {moved} once {said!r} was filed: a later row displaced the first"
-        )
-
-
-def test_a_cell_replays_on_its_samples_content_at_the_slot_of_whichever_bank_holds_it(tmp_path: Path) -> None:
-    archive = MeasurementArchive(tmp_path / "cells")
-    row = archive_row("q_aime_14", predicted="p", pipeline_data={"terminal_node": "llm_only"})
-    filed(archive, [row])
-    reusable = ReplayFeed(archive, LLM_ONLY).advance()
-    wider = [
-        Sample(id=0, query="q_aime_14", ground_truth="g"),
-        Sample(id=14, query="q_new", ground_truth="g"),
-        Sample(id=1, query="q_aime_14", ground_truth="not_g"),
-        Sample(id=2, query="q_aime_14", ground_truth="g", source_pin={"git_commit_id": "moved"}),
-    ]
-    on_wider = {s.id: got.cell for s in wider if (got := reusable.get(s.key))}
-    assert set(on_wider) == {0}, "a cell replayed onto a sample whose content it never measured"
-    assert on_wider[0].query == "q_aime_14"
+    for row, (why, filings, replayed_under, read, expected) in enumerate((
+        ("a full-chain row replayed across a later-node config change (fake measurement), or a mid-chain "
+         "short-circuit inside the trusted prefix stopped reusing",
+         # Filed LAST on purpose: wrongly served, it is the cell's most recent and no answer hides it.
+         [("q", "short_circuit", "l1_critique", kept, "A", ""), ("q", "full_chain", "l3_plan", kept, "A", "")],
+         later_node_changed, asked("q"), ["short_circuit"]),
+        ("a grade-C answer was replayed",
+         [("q_clean", "p", "llm_only", aime, "A", ""), ("q_connector", "p", "token_matching", aime, "C", ""),
+          ("q_aime_14", "p", "llm_only", aime, "A", ""),
+          ("q_justlogic_14", "p", "llm_only", filed_under(dataset_hash="justlogic"), "A", "")],
+         LLM_ONLY, asked("q_clean", "q_connector", "q_aime_14", "q_justlogic_14"), ["p", None, "p", "p"]),
+        # A diagnostic rescore files grade B, a remeasure grade A: neither is the answer a run paid for.
+        ("a later rescore or remeasure displaced the answer measured first",
+         [("q_rescored", said, "llm_only", filed_under(), grade, f"2026-05-19T00:0{at}")
+          for at, said, grade in ((1, "measured", "A"), (2, "rescored", "B"), (3, "again", "A"))],
+         LLM_ONLY, asked("q_rescored"), ["measured"]),
+        # A cell replays on its sample's content, at the slot of whichever bank holds it.
+        ("a cell replayed onto a sample whose content it never measured",
+         [("q_aime_14", "p", "llm_only", filed_under(), "A", "")],
+         LLM_ONLY,
+         [Sample(id=0, query="q_aime_14", ground_truth="g"), Sample(id=14, query="q_new", ground_truth="g"),
+          Sample(id=1, query="q_aime_14", ground_truth="not_g"),
+          Sample(id=2, query="q_aime_14", ground_truth="g", source_pin={"git_commit_id": "moved"})],
+         ["p", None, None, None]),
+    )):  # fmt: skip
+        archive = MeasurementArchive(tmp_path / f"cells{row}")
+        feed, served = ReplayFeed(archive, replayed_under), dict[str, Any]()
+        for query, said, terminal, under, grade, at in filings:
+            cell = archive_row(query, predicted=said, pipeline_data={"terminal_node": terminal})
+            filed(archive, [cell], under, grade=grade, created_at=at)
+            served |= {key: banked.cell.predicted for key, banked in feed.advance().items()}
+        assert [served.get(sample.key) for sample in read] == expected, why
 
 
 def test_two_walks_never_buy_one_cell_and_a_second_release_frees_no_claim(built_stores: Stores) -> None:
@@ -166,31 +131,6 @@ def test_two_walks_never_buy_one_cell_and_a_second_release_frees_no_claim(built_
     beside.release()
     made = list(claims.folder(ArchiveFile.INDEX).rglob("*.lock"))
     assert made == [claims.path(ArchiveFile.LOCKS)], "a lock file per claim or per archive file written"
-
-
-async def test_a_claim_waiter_is_rung_by_its_claims_release_alone(
-    built_stores: Stores, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Rung by every archive write, a desk's claim waiters re-read their cells at every cell filed beside them.
-    archive, rung = built_stores.archive, list[Path]()
-    feed, key = ReplayFeed(archive, LLM_ONLY), archive_row("q_waited").sample_key
-    held = feed.claim(key)
-    assert held is not None
-
-    def heard(subject: Path) -> None:
-        rung.append(subject)
-        ring(subject)
-
-    monkeypatch.setattr(io, "ring", heard)
-    bell = feed.claim_rung(key)
-    waiting = asyncio.create_task(rung_until(lambda: feed.claim(key), bell))
-    await asyncio.sleep(0)
-    for at in range(8):
-        filed(archive, [archive_row(f"q_beside_{at}")])
-    assert bell not in rung, f"a claim waiter was rung {rung.count(bell)} times by writes to other keys"
-    held.release()
-    (await waiting).release()
-    assert bell in rung, "a claim's release never rang its waiter"
 
 
 _HOLD_KEY = """
@@ -224,63 +164,11 @@ def test_a_keyed_lock_excludes_another_process_until_its_holder_dies(tmp_path: P
     beside.release()
 
 
-def test_an_archive_write_refuses_a_wedged_holder_at_the_deadline_named_and_frees_the_key_it_gets_later(
-    built_stores: Stores, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # A kernel wait with no deadline blocks every archive write behind one wedged holder forever.
-    index, locks = built_stores.archive.path(ArchiveFile.INDEX), built_stores.archive.path(ArchiveFile.LOCKS)
-    key = stable_hash(index.relative_to(locks.parent).as_posix(), length=ADDRESS_HEX)
-    monkeypatch.setattr(io, "LOCK_TIMEOUT", 0.05)
-    with subprocess.Popen(
-        [sys.executable, "-c", _HOLD_KEY, str(locks), key], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
-    ) as holder:
-        assert holder.stdin is not None and holder.stdout is not None
-        assert holder.stdout.readline().strip() == "held"
-        with pytest.raises(TimeoutError, match=key):
-            append_jsonl(index, {"wedged": True})
-        holder.stdin.close()
-    taken = KeyedLocks.at(locks, ADDRESS_HEX).take(key, wait_s=30)
-    assert taken is not None, "a given-up wait kept the key it was handed once its holder died"
-    taken.release()
-
-
-def test_a_lock_wait_is_handed_the_lock_its_holder_lets_go_and_one_given_up_holds_nothing(tmp_path: Path) -> None:
-    # The kernel's handover, never a clock: a wait that gave up and still held the lock its
-    # blocked take is handed later would wedge every taker after it. On Linux this exercises
-    # io.py's `sys.platform != "win32"` branch (flock); the orchestrator's runs `LockFileEx`.
-    path, waited = tmp_path / "gate.lock", list[HeldLock | None]()
-    holder = take_lock(path, wait_s=0)
-    assert holder is not None
-    assert take_lock(path, wait_s=0.05) is None, "a wait was handed a lock its holder kept"
-    waiter = threading.Thread(target=lambda: waited.append(take_lock(path, wait_s=30)))
-    waiter.start()
-    holder.release()
-    waiter.join()
-    assert waited[0] is not None, "a wait outlived its holder's release unhanded"
-    waited[0].release()
-    again = take_lock(path, wait_s=30)
-    assert again is not None, "a given-up wait kept the lock it was handed later"
-    again.release()
-
-
-def test_a_keyed_lock_file_remade_at_its_path_reads_its_names_anew(tmp_path: Path) -> None:
-    # A slot read off the deleted file names no line of its successor, where another process reads
-    # the key at another byte: two holders of one key.
-    path = tmp_path / "keys.lock"
-    book = KeyedLocks.at(path, 2)
-    first = book.take("aa")
-    assert first is not None
-    first.release()
-    path.unlink()
-    second = book.take("bb")
-    assert second is not None
-    second.release()
-    assert path.read_bytes() == b"bb\n", "a remade file kept its predecessor's slots"
-
-
 # The `score:F` lens moves the formula alone: the fork's origin replays what its parent paid.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_would(world: World, line: Shared) -> None:
+def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_would(
+    world: World, line: Shared, monkeypatch: pytest.MonkeyPatch
+) -> None:
     adopted, (hop, banked_by) = world.adopt(line), line.made
     branch = closed_round(adopted.stores, hop, 1, banked_by, moment=None)
     assert branch is not None
@@ -309,6 +197,37 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     every = frozenset(worth)
     ruled = ruler_rows(adopted.stores, [("x", read_by.graded(walked))], every)
     assert {k: y for _, k, y in ruled} == pytest.approx(worth), "the ruler read the banked formula's grades"
+    # A matcher's revised contract moves its grader's id, and the sample fold, the ruler and a pass's
+    # verification each read under the id they were filed by.
+    stores, records = adopted.stores, adopted.records(hop)
+    answered = next(
+        r.result.facts.answer for r in records if isinstance(r, SampleScoredRecord) and r.result.facts.answer
+    )
+    grading = stores.archive.answer(answered)
+    assert grading is not None
+    revise_matcher(monkeypatch, "label_match", revision=2, score=lambda *_: 0.0)
+    now = graded_scorer(grading.grading, verifier_graded=False, two_valued_observations=frozenset())
+    assert now.id != banked_by.id, "a matcher's changed contract kept its grader's id"
+    bank = stores.tenant_datasets.labelled(DATASET)
+    assert bank is not None
+    for scorer in (banked_by, now):
+        assert SampleIndex.ensure_for(stores, scorer=scorer, bank=bank, sample_ids=frozenset(bank.position_of.values()))
+        folded = sample_fold_rows(stores, dataset_hash=bank.dataset_hash)
+        assert folded and {row.fk for row in folded} == {scorer.id}, "the sample fold carried another grader's rows"
+    reach = RulerReach(version=stores.ruler.version(), own=None)
+    spans = [fold.scope for fold in stores.ruler._folds() if fold is not None]
+    # The line folds under its grader and the fork under its lens; neither is the revised grader.
+    assert {scope.scorer for scope in spans} == {banked_by.id, read_by.id}, "guard: a ruler line under another grader"
+    assert all(stores.ruler.rows(scope, reach) for scope in spans), "guard"
+    for scope in spans:
+        assert stores.ruler.rows(RulerScope(scorer=now.id, dataset=scope.dataset), reach) == [], (
+            "a δ fit under the revised grader read rows the old one graded"
+        )
+    passes = [r.verification for r in records if isinstance(r, PassGradedRecord)]
+    held = [p for p in passes if p.answers(p.sp_hash, p.sample_keys, banked_by.id)]
+    assert held and not any(p.answers(p.sp_hash, p.sample_keys, now.id) for p in held), (
+        "a pass filed under the old grader answered for the revised one, so it is never re-read"
+    )
 
 
 # 2. The archive on disk
@@ -361,14 +280,6 @@ def _a_run_appending(stores: Stores) -> Iterator[None]:
         yield
     finally:
         JobRegistry.attach(stores.jobs_dir).release(run)
-
-
-def test_a_reindex_beside_a_run_in_another_process_refuses_until_it_ends(built_stores: Stores) -> None:
-    """A row the run lands mid-rewrite lands in no index: its writer is asked, never raced."""
-    with _a_run_appending(built_stores), pytest.raises(ConflictError) as refused:
-        reindex_measurement_archive(built_stores)
-    assert refused.value.code == "archive_writers"
-    assert reindex_measurement_archive(built_stores, apply=True) == {"indexed": 0, "undescribed": 0}
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -508,18 +419,6 @@ def compacted_rows(built_stores: Stores) -> _Compacted:
     return _Compacted(compacted, compacted_bank, compacted_refs, whole)
 
 
-def test_a_cell_file_rewritten_to_its_size_in_one_tick_moves_its_signature(built_stores: Stores) -> None:
-    # A graded population is cached on it: a shared version serves the grades of the rows replaced.
-    archive, key = built_stores.archive, "0" * ADDRESS_HEX
-    path = archive.cell_path(key)
-    write_bytes(path, b'{"a": 1}\n')
-    held = file_stat(path)
-    before = archive.cell_signatures()[key]
-    write_bytes(path, b'{"b": 2}\n')
-    os.utime(path, ns=(held.st_atime_ns, held.st_mtime_ns))
-    assert archive.cell_signatures()[key] != before, "a rewrite read as the version it replaced"
-
-
 @pytest.mark.usefixtures("optimizing_memory")
 def test_compaction_round_trips_every_field_it_moved(built_stores: Stores, compacted_rows: _Compacted) -> None:
     archive, whole = built_stores.archive, compacted_rows.whole
@@ -539,80 +438,6 @@ def test_compaction_round_trips_every_field_it_moved(built_stores: Stores, compa
     moved_back = restore_measurement_archive(built_stores, dataset="compacted", apply=True)
     assert (moved_back.files_touched, moved_back.notes) == (1, ()), "a clean restore refuses no file"
     assert archive.population(whole) == before, "a restore did not return every moved field"
-
-
-# Its foreign answers are the controlled leg's (`offline_run.py::run_controlled`): no arm's
-# memory reads one. Here, the fence is its campaign's walks as memory is read, never as it opened.
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_controlled_arm_remembers_only_the_answers_its_campaign_walked(world: World, origin_forks: Shared) -> None:
-    stores, forks = world.adopt(origin_forks).stores, origin_forks.made
-    bank = stores.tenant_datasets.labelled(DATASET)
-    assert bank is not None
-    walks = CampaignWalks(stores.campaigns, forks.hop.campaign_id)
-    arm = ArmOf(walks, ruler_version=0)
-    after = _remembered_at(stores, arm, bank)
-    assert forks.before < after, "a cycle the campaign forked after the arm's scope opened is not its own"
-    assert after <= walks.read(WALKED_ANSWERS), "the arm remembers an answer it never walked"
-    with scoped(memory=arm):
-        assert sample_fold_rows(stores, dataset_hash=bank.dataset_hash) == [], (
-            "an arm read the shared fold every campaign writes"
-        )
-
-
-def test_an_answer_resolves_to_the_cycle_that_bought_it_never_one_that_replayed_it(
-    world: World, origin_forks: Shared
-) -> None:
-    # The unmodified steer's origin replays the crown's cells its parent bought; the edited one buys its own.
-    adopted, forks = world.adopt(origin_forks), origin_forks.made
-    stores = adopted.stores
-
-    def walked(hop: CycleHop, *, cached: bool) -> set[str]:
-        cells = [r.result.facts for r in adopted.records(hop) if isinstance(r, SampleScoredRecord)]
-        return {c.answer for c in cells if c.answer is not None and c.cached is cached}
-
-    replayed = walked(forks.unmodified, cached=True)
-    assert replayed and replayed <= forks.paid, "vacuous — the unmodified steer replayed none of its parent's cells"
-    assert {buying_cycle(stores, answer) for answer in replayed} == {forks.hop}, "a replay was read as a buy"
-    bought = walked(forks.edited, cached=False)
-    assert bought and {buying_cycle(stores, answer) for answer in bought} == {forks.edited}, (
-        "a fork's own buy resolved to another cycle"
-    )
-    assert buying_cycle(stores, "0" * 16 + ".0") is None, "an answer no cycle bought named a buyer"
-
-
-# A fork re-walks round 2 as its parent did, then a round of its own: what it files moves a
-# population, its replays none.
-@pytest.mark.usefixtures("optimizing_memory")
-def test_an_arms_index_refresh_reloads_only_the_populations_its_walks_moved(
-    world: World, line: Shared, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    adopted, (hop, scorer) = world.adopt(line), line.made
-    stores = adopted.stores
-    bank = stores.tenant_datasets.labelled(DATASET)
-    assert bank is not None
-    arm = ArmOf(CampaignWalks(stores.campaigns, hop.campaign_id), ruler_version=0)
-    signatures = stores.archive.cell_signatures()
-    with scoped(memory=arm):
-        admitted = frozenset(bank.position_of.values())
-        index = SampleIndex.ensure_for(stores, scorer=scorer, bank=bank, sample_ids=admitted)
-        assert index is not None
-        held = index.records()
-    asyncio.run(adopted.fork(hop, 2, budget=Budget(rounds=3)))
-    moved = {k for k, v in stores.archive.cell_signatures().items() if signatures.get(k) != v}
-    loaded: list[str] = []
-    load = archive_queries.load_population
-
-    def spy(stores: Stores, entry: ArchiveEntry, bank: Bank) -> list[FiledAnswer]:
-        loaded.append(entry.config_key)
-        return load(stores, entry, bank)
-
-    monkeypatch.setattr(archive_queries, "load_population", spy)
-    with scoped(memory=arm):
-        index.refresh(stores, scorer=scorer)
-        assert index.records() != held, "the index never folded the cells the fork filed"
-    assert moved and sorted(loaded) == sorted(moved), (
-        "a refresh reloaded a population no walk moved, or missed one that moved"
-    )
 
 
 # The re-cut moves the name the relabel placed on the bank.

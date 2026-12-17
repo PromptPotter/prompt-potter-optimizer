@@ -204,14 +204,13 @@ promptpotter = [
     "connectors/resources/*.yaml",  # connectors/harbor.py::_DOCKER_OVERLAY
     "connectors/resources/*.Dockerfile",  # connectors/dbllmbench.py runner image
     "assets/optimizers/*/*.yaml",   # one pipeline manifest per optimizer
-    "assets/optimizers/*/*.json",   # + each one's generated schema registry
     "assets/checkin/*.yaml",        # the bench's check-in node
     "assets/checkin/*.json",        # + its generated schema registry
     "assets/free_tier.yaml",        # what a free account may run
     "assets/model_catalogue.yaml",  # the shipped model rows the host's catalogue lies over
     "assets/behaviour_keys.json",   # each built-in optimizer's fingerprint (offline_run.py)
     "assets/estimator_corpus.json", # + the estimator's input its key names (optimizer_contract.py)
-    "application/maintenance/landing_key.json",  # the key a data root lands under (build_specs.py)
+    "infrastructure/landing_key.json",  # the key a data root lands under (build_specs.py)
     "assets/datasets/**/*.yaml",    # dataset definitions, family and install defaults
     "assets/datasets/**/*.md",      # + task framing and READMEs
     "assets/panels/**/*",           # Harbor task templates a panel recipe lays per row
@@ -268,8 +267,6 @@ module = [
     "promptpotter.application.bench.node_context",
     "example_optimizer.*",
     "edges.test_inner_tasks",
-    "edges.test_node_context",
-    "edges.test_escalation",
 ]
 disable_error_code = ["type-abstract"]
 
@@ -361,7 +358,7 @@ extend_exclude = [
     "examples/.*",  # each a distribution of its own, with its own dependency list
 ]
 # `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name.
-known_first_party = ["gate_upkeep", "gatehouse", "last_green", "leg_store", "metering", "offline_world", "processes"]
+known_first_party = ["gate_upkeep", "gatehouse", "last_green", "leg_store", "matcher_verdicts", "metering", "offline_world", "processes"]
 
 [tool.deptry.per_rule_ignores]
 # CLI/tool deps — invoked by command, not imported.

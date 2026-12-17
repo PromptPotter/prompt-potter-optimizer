@@ -27,9 +27,8 @@ from gate_upkeep import Walls, prune_caches, queue_behind_siblings
 from gatehouse.doors import prove_index, prove_subject, prove_tips, tree_is_index
 from gatehouse.environment import reexec_pinned
 from gatehouse.kit import PLATFORM_JOBS
-from gatehouse.offline_legs import WALK_WORLDS, walk_world_of
 from gatehouse.selection import Selection
-from last_green import OFFLINE_RUN, WALLS, LastGreen
+from last_green import WALLS, LastGreen
 from leg_store import unvouched
 from metering import free_mb, on_battery
 from processes import LEG_STORE, branch_base, clone_cache, end_children_with_this_process, git
@@ -76,14 +75,6 @@ def _parser() -> argparse.ArgumentParser:
         help="a landing's parity (`equals-main`): the offline run's traces against this revision's, "
         "out of the leg store, which builds them where it lacks them",
     )
-    parser.add_argument(
-        "--derived", action="store_true", help="under --against: `equals-main` fails on a moved derived file too"
-    )
-    parser.add_argument(
-        "--walk-world",
-        action="store_true",
-        help="answer this tree's walk world on stdout, `offline-run` building it alone when absent (`npm run e2e` asks)",
-    )
     parser.add_argument("--commit-msg", metavar="FILE", help="the commit-msg hook: a subject opening on ASCII")
     return parser
 
@@ -126,11 +117,6 @@ def main() -> int:
     # Past the hook doors: building the check graph reads every check's code, which no hook pays.
     from gatehouse.graph import CORES, NAMED, asked_checks, asked_kinds, file_walls, owed_readings, query, schedule
 
-    answer = sys.stdout
-    if args.walk_world:
-        # The path alone on stdout, which `playwright.config.ts` reads; the check reports on stderr.
-        args.only = [OFFLINE_RUN]
-        sys.stdout = sys.stderr
     asked = asked_checks(args)
     if unknown := sorted(asked - NAMED.keys()):
         parser.error(f"no such check: {', '.join(unknown)} (have: {', '.join(NAMED)})")
@@ -140,18 +126,21 @@ def main() -> int:
         parser.error("--platform-bound names its own checks: no --only, --py, --web or --release")
     if args.platform_bound and args.platform_bound not in PLATFORM_JOBS:
         parser.error(f"--platform-bound names one of CI's windows jobs: {', '.join(PLATFORM_JOBS)}")
-    if args.derived and args.against is None:
-        parser.error("--derived judges equals-main, which reads the revision `--against` names")
 
     sel = selected(args.staged, args.changed)
-    if args.walk_world:
-        sel = dataclasses.replace(sel, products=(str(WALK_WORLDS),))
     checks = query(args, sel)
     # Over the very checks the run executes, builders included: `--web` runs offline-run, an engine run.
     if any(c.pinned for c in checks):
         reexec_pinned()
     if sel.note:
         print(sel.note)
+    if sel.changed is not None and not checks:
+        label = "staged" if args.staged else f"{'+'.join(sorted(asked_kinds(args)))}/changed"
+        print(
+            f"gate[{label}]: "
+            + (f"no check reads what changed ({len(sel.changed)} paths)" if sel.changed else "nothing changed")
+        )
+        return 1
     if args.staged and checks and not tree_is_index():
         return prove_index()
     kinds = "+".join(sorted(asked_kinds(args)))
@@ -173,7 +162,7 @@ def main() -> int:
     # `--staged` checks less than any key names, so it neither reads nor records a green, and CI
     # keeps none.
     store = None if args.staged else LastGreen.open()
-    sel = dataclasses.replace(sel, unqueued=unqueued, against=args.against, derived=args.derived)
+    sel = dataclasses.replace(sel, unqueued=unqueued, against=args.against)
     started = time.monotonic()
     # CI's configuration, never the desk's: no `.env` and no workspace, or a verdict reads either.
     with tempfile.TemporaryDirectory(prefix="pp-gate-", ignore_cleanup_errors=True) as home:
@@ -200,7 +189,7 @@ def main() -> int:
             print(f"\n--- {r.check.name} ---\n{r.out}")
     for owed in owed_readings([*((r.check, r.peak_mb) for r in results), *hosts]):
         print(f"cap reading owed: {owed}")
-    # Said by every gate that keeps a green: a changed gate builds the walk entry alone, so each
+    # Said by every gate that keeps a green: a changed gate builds the nested entry alone, so each
     # default entry an edit moved is named here, never built to be found out.
     if store is not None and (unbuilt := unvouched(store)):
         print(unbuilt)
@@ -216,8 +205,6 @@ def main() -> int:
         print(f"\ngate[{label}]: {len(results)} checks, {len(failed)} failed{unchanged}, {timed}")
         return 1
     print(f"gate[{label}]: {len(results)} checks green in {timed}{unchanged}")
-    if args.walk_world:
-        print(walk_world_of(), file=answer)
     return 0
 
 
