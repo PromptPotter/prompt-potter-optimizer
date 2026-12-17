@@ -3427,6 +3427,34 @@ def _breached_levers_are_member_refusals(tree: StepTree) -> None:
     _mend_lines(tree, _LEDGER, breached)
 
 
+# ---- fe2f576b → e47710e2: a param row no longer serves whether its set was stated --------------------------------------
+_PARAM_ROWS_FILED = frozenset({"cycle_minted", "command_ack"})
+
+
+def _param_rows_state_no_stated(tree: StepTree) -> None:
+    """A param row (`NodeConfigParam`, the one model naming `permitted_stated`) filed on a mint's cut or a kept
+    answer drops the flag: a narrowing now reads the stated set where it is laid. A second walk counts none."""
+
+    def dropped(row: object) -> bool:
+        if not isinstance(row, dict) or row.get("record_type") not in _PARAM_ROWS_FILED:
+            return False
+        if gone := sum(held.pop("permitted_stated", _ABSENT) is not _ABSENT for held in list(_dicts(row))):
+            tree.did["param row(s) no longer filed with permitted_stated"] += gone
+        return bool(gone)
+
+    _mend_lines(tree, _LEDGER, lambda _ledger, line: dropped(line))
+    for log in tree.files(
+        *(f"{ws}/.workspace/{name}" for ws in _WORKSPACES for name in ("events.jsonl", "commands.jsonl"))
+    ):
+        rows = list(_raw_rows(tree, log))
+        lines = [line for _, line, _ in rows]
+        for at, _line, row in rows:
+            if dropped(row):
+                lines[at - 1] = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+        if lines != [line for _, line, _ in rows]:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -3648,5 +3676,11 @@ STEPS: tuple[Step, ...] = (
         "r21b link 1: `ParamLayer` gains `outer_arm`; nothing re-filed, since a seat's stamps file its arm's keys and its"
         " instrument's alike `campaign`, its spawn line names its asker's individual, not its edit, and its id hashes both",
         translate=None,
+    ),
+    Step(
+        "8538d79c3bc99f2f",
+        "35af7c5f059067c0",
+        "r24h: a narrowing states only what differs from the layer it is laid over",
+        _param_rows_state_no_stated,
     ),
 )

@@ -4108,7 +4108,6 @@ export interface NodeConfigParam {
   held: boolean;
   source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
   permitted: string[];
-  permitted_stated: boolean;
   /** The call fact a surface keys this row's control on */
   role: '' | 'provider' | 'effort' | 'answer_format' | 'schema_family';
   /** What its reader may steer it to without the babysit act */
@@ -5699,7 +5698,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "019c817b85bc8cac";
+export const SERVED_CONTRACT = "88cee74be4da633e";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5955,6 +5954,9 @@ export type SlotBound = 'throttle' | 'machine';
 // promptpotter.shared.errors::LaunchRefusalReason
 export type LaunchRefusalReason = 'used_up' | 'held' | 'over_declared' | 'no_key' | 'unpriced';
 
+// promptpotter.application.library::SnippetFacet
+export type SnippetFacet = 'source' | 'method' | 'pack' | 'tag';
+
 // promptpotter.application.served_dashboard::WalkPlace
 export type WalkPlace = 'measured' | 'just_measured' | 'now' | 'next' | 'queued';
 
@@ -6002,6 +6004,9 @@ export type LensForkWay = 'parts' | 'held';
 
 // promptpotter.domain.hierarchy::RankMove
 export type RankMove = 'up' | 'down' | 'unchanged';
+
+// promptpotter.domain.money_text::MeteredFigure
+export type MeteredFigure = 'billed' | 'rate_priced' | 'incurred';
 
 // promptpotter.domain.origin_panel::PanelTrigger
 export type PanelTrigger = 'n_min';
@@ -6322,6 +6327,14 @@ export const LAUNCH_REFUSAL_LABELS: Record<LaunchRefusalReason, string> = {
   "unpriced": "No rate bounds the cells",
 };
 
+// Mirror of application/library.py::SNIPPET_FACET_WORDS, in display order.
+export const SNIPPET_FACET_WORDS: Record<SnippetFacet, string> = {
+  "source": "Source",
+  "method": "Method",
+  "pack": "Pack",
+  "tag": "Tags",
+};
+
 // Mirror of application/mask/record.py::SCORE_LENS_LABELS, in display order.
 export const SCORE_LENS_LABELS: Record<string, string> = {
   "score:fitness": "Fitness",
@@ -6590,6 +6603,13 @@ export const RUN_ACTION_WORDS: Record<'pause' | 'resume' | 'start', string> = {
 export const CEILING_METER_LABELS: Record<'bill' | 'search_incurred', string> = {
   "bill": "billed + priced at our rate",
   "search_incurred": "search incurred",
+};
+
+// Mirror of domain/money_text.py::METERED_FIGURE_WORDS, in display order.
+export const METERED_FIGURE_WORDS: Record<MeteredFigure, string> = {
+  "billed": "billed",
+  "rate_priced": "priced at our rate",
+  "incurred": "incurred",
 };
 
 // Mirror of domain/narration.py::LOOKAHEAD_WORDS, in display order.
@@ -6929,6 +6949,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [SUBJECT_KIND_LABELS, ["campaign", "cycle", "candidate"]],
   [SLOT_BOUND_WORDS, ["throttle", "machine"]],
   [LAUNCH_REFUSAL_LABELS, ["used_up", "held", "over_declared", "no_key", "unpriced"]],
+  [SNIPPET_FACET_WORDS, ["source", "method", "pack", "tag"]],
   [SCORE_LENS_LABELS, ["score:fitness"]],
   [ABORT_LENS_LABELS, ["abort:all_off"]],
   [LAYER_SET_BY, ["default", "dataset", "campaign", "outer_arm", "free_tier", "start", "model_floor", "evolved", "origin_prompt", "output_contract", "unset"]],
@@ -6962,6 +6983,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [REFUSED_WITH_WORDS, ["refused_with"]],
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
+  [METERED_FIGURE_WORDS, ["billed", "rate_priced", "incurred"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
   [PANEL_TRIGGER_INFO, ["n_min"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
@@ -6996,8 +7018,6 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
 
 // domain/pipeline_schema.py::SCHEMA_DESCRIPTION_PREFIX.
 export const SCHEMA_DESCRIPTION_PREFIX = "output_schema_descriptions.";
-// The word beside a figure our rate table priced (domain/money_text.py::RATE_PRICED_LABEL).
-export const RATE_PRICED_LABEL = "priced at our rate";
 // How wide a row's slot is printed (domain/bank.py::sample_tag).
 export const SAMPLE_TAG_DIGITS = 3;
 // An arm's bill no call names, where it may have paid (domain/dashboard_rows.py::ARM_BILL_UNKNOWN).

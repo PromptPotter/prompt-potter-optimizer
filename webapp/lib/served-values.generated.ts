@@ -3011,7 +3011,6 @@ export const SERVED: ServedValues = {
    "held": false,
    "source": "unset",
    "permitted": [],
-   "permitted_stated": false,
    "role": "",
    "pickable": "any",
    "axis": [],
