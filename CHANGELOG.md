@@ -125,6 +125,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **On Windows, two runs measuring the same example at once no longer hang each other**: a run waiting for the other's answer stalled its own archive writes, and the other waited on one of them to file that answer.
+- **Two launches at once on a dataset not yet framed pay its task decomposition once**; before, both paid and the first campaign stopped with `config_drift`. A fork's job reads "a fork in <campaign>", not "a new campaign".
 - **A box's health sees a failed warm start**: the probe reads the box log, so the admin bot reports the fault instead of "no warm fault on file".
 - **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.
 - **A Start whose starting prompts set a field their node does not take is refused before anything is created**, and the check-in says why before you press Start. Before, it left an empty campaign folder behind; the next update read that as a broken campaign and refunded its spend.

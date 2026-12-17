@@ -4500,4 +4500,5 @@ STEPS: tuple[Step, ...] = (
         _arms_name_their_reply_items,
     ),
     Step("cde36efe5eeed511", "e0b064f7f2b5f97f", "panel: an origin panel of 0 cells is off; no file's shape"),
+    Step("e0b064f7f2b5f97f", "cdf5e7c0624262e0", "framing: a decomposition is paid under its claim; no shape moves"),
 )
