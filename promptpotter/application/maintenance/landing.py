@@ -382,8 +382,8 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         for path, why in why_at.items()
     )
     swept = plan_reset(projects_root, tenant_id=None) if reset and not survivor_refuses else None
-    # A file no row names refuses whether or not the reset would drop it.
-    gone = set() if swept is None else {drop.path for drop in swept.drops if drop.kind is not None}
+    # A file no row names outside a campaign or a draft refuses whether or not the reset would drop it.
+    gone = set() if swept is None else {drop.path for drop in swept.drops if drop.runs}
     unproven: list[Unloadable] = []
     for path, found in found_at.items():
         if path in gone or found is None:
@@ -668,11 +668,11 @@ def _walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
 
 
 def _run_data(root: Root) -> ResetPlan:
-    """A reset of the whole root cut to the files a row files as run data: what goes before its steps walk, so a step
-    reads survivors only. A file no row names stays for the plan to judge after them (`plan_landing`): a survivor a
-    pending step would move may sit at a path today's rows do not name."""
+    """A reset of the whole root cut to its run data (`reset.py::Drop.runs`): what goes before its steps walk, so a
+    step reads survivors only, a campaign's file an older release named included. A file no row names elsewhere stays
+    for the plan to judge after them (`plan_landing`)."""
     swept = plan_reset(root.projects_root, tenant_id=None)
-    return dataclasses.replace(swept, drops=tuple(drop for drop in swept.drops if drop.kind is not None))
+    return dataclasses.replace(swept, drops=tuple(drop for drop in swept.drops if drop.runs))
 
 
 def _reset_counts(landing: Landing, dropped: ResetPlan | None) -> Landing:

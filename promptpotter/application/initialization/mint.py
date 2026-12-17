@@ -653,12 +653,8 @@ async def open_source(
     documents = upload_documents(stores, draft, pipeline)
     # Off the loop: the slug's claim reads every tier.
     definition = await asyncio.to_thread(draft_definition, stores, draft, documents)
-    # An origin authored over an existing slug writes no dataset: only the override carries it.
-    # `committed_prompts` rather than the raw map, or the label enumeration is lost.
-    override = None
-    if isinstance(draft.basis, DatasetBasis) and draft.authored_prompts():
-        prompts = draft.committed_prompts(pipeline.chain)
-        override = {step: NodePrompt(fields=fields) for step, fields in prompts.items()}
+    # An origin authored over an existing slug writes no dataset: only the start its draft lays carries it.
+    override = None if (start := pipeline.cycle.own_start) is None else start.origin_prompts
     async with init_services(definition, stores=stores, served=served) as session:
         layers = draft_source(stores, draft).layers
         yield OpenedSource(session, layers, override, draft, documents)

@@ -12,7 +12,9 @@ the old area sections and is superseded by the root it names, or by none.
   (cloud) · 8.6 s cold, 0.2 s kept on a second run; peak 184 MB (`wait4`'s max resident set), so `mb=230`; the fact
   alone 3.5 s at BASE and at the tip. Its reads: the homes and 25 files (`python_tools.py::STEP_HOMES_READS`;
   `--noconftest` fails it on the install's home). `gate.py --changed` after a one-line engine docstring edit: 99 s at
-  `e18698ae4`, 70 s at r30j's link 10 (step-homes 10.3 s beside pytest 56.4 s) · owed: the desk's reading.
+  `e18698ae4`, 70 s at r30j's link 10 (step-homes 10.3 s beside pytest 56.4 s), 76.9 s at r30k's tip (step-homes
+  9.8 s beside pytest 57.1 s, the cloud's reading). The walk reruns on an engine edit by design: it proves the walked
+  root loads (12-17), off the wall; what keeps its key the engine's is R18's · owed: the desk's reading.
 
 - **Pytest is the changed gate's wall, and doubles beside the stack** (gate-hubs draft, 12-11; R30): `gate.py --only
   pytest` · desk, 16 cores · 361 s alone, 753–1008 s inside a changed gate; each test file's import closure reaches

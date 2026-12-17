@@ -122,6 +122,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A Start whose starting prompts set a field their node does not take is refused before anything is created**, and the check-in says why before you press Start. Before, it left an empty campaign folder behind; the next update read that as a broken campaign and refunded its spend.
+- **`update.sh --reset` drops every campaign and draft whole**, files an older release named included, so nothing is left to read as broken and no spend is refunded. A charges lock left by a book never written goes too.
+- **An update reads an older draft's opening by its folder**, where the draft's id is; before, it stopped on a draft its own record did not name.
 - **A reply the optimizer refuses is no longer kept for reuse**: the next ask sends again instead of replaying the refusal.
 - **A rename giving several fields one name is refused once**, not once per field.
 - **Steer & fork names each node above its settings.** With several nodes open at once, their `response_format` and `layout` rows read as one list repeated.

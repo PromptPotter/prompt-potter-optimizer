@@ -853,11 +853,15 @@ def _money_is_the_books(tree: StepTree) -> None:
 
 def _limits_are_holds(tree: StepTree) -> None:
     """`charges.jsonl` becomes `charge_book.jsonl`; a ledger's holder line goes, since the book's claim of the cycle
-    names its holder, and the ledger becomes `cycle_ledger.jsonl`."""
+    names its holder, and the ledger becomes `cycle_ledger.jsonl`. A book's lock goes with its name, held over a
+    book never written included."""
     _mend_lines(tree, "ledger.jsonl", lambda _ledger, line: None if line["record_type"] == "hold" else False)
     _renamed_ledgers(tree, "ledger.jsonl", "cycle_ledger.jsonl")
     for book in tree.files("projects/*/charges.jsonl"):
         _renamed_book(tree, book, "charge_book.jsonl", tree.lines(book), ledger=("ledger.jsonl", "cycle_ledger.jsonl"))
+    for lock in tree.files("projects/*/.charges.jsonl.lock"):
+        tree.remove(lock)
+        tree.did["lock(s) of a book never written removed"] += 1
 
 
 # ---- c88d15d3 → 547f0284: x25 boxlog, a job is the fold of its lines in one box log --------------------------------
@@ -2583,9 +2587,10 @@ def _one_map(ledger: Path, line: dict[str, Any]) -> bool:
     return moved
 
 
-def _opener_of(tree: StepTree, path: Path, draft: dict[str, Any]) -> str | None:
+def _opener_of(tree: StepTree, path: Path) -> str | None:
     """The origin a `dataset`-basis draft was opened from, off the APPLIED `draft_opened` acks of its workspace's
-    command log naming it and each ack's command: `None` where only a dataset pick opened it."""
+    command log naming it (by its folder, the draft's id) and each ack's command: `None` where only a dataset pick
+    opened it."""
     if path.relative_to(tree.home).parts[0] == ".inner":
         raise StepRefusedError(path, "a dataset draft in an inner tree, which no command log opens")
     log = path.parent.parent.parent / ".workspace" / "commands.jsonl"
@@ -2597,7 +2602,7 @@ def _opener_of(tree: StepTree, path: Path, draft: dict[str, Any]) -> str | None:
         if ack["record_type"] == "command_ack"
         and ack["status"] == "applied"
         and (ack.get("effect") or {}).get("kind") == "draft_opened"
-        and ack["effect"]["draft_id"] == draft["draft_id"]
+        and ack["effect"]["draft_id"] == path.parent.name
     ]
     if not kinds:
         raise StepRefusedError(path, "no applied command opened this draft, so its opener is unknown")
@@ -2627,7 +2632,7 @@ def _params_are_one_map(tree: StepTree) -> None:
         draft = tree.json(path)
         if draft["basis"]["kind"] != "dataset" or "opened_from_origin" in draft["basis"]:
             continue
-        draft["basis"]["opened_from_origin"] = _opener_of(tree, path, draft)
+        draft["basis"]["opened_from_origin"] = _opener_of(tree, path)
         tree.write_json(path, draft)
         tree.did["dataset draft(s) naming their opener"] += 1
     homes = Scope.ARCHIVE_HOME.prefixes

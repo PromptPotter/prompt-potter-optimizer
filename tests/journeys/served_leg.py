@@ -633,7 +633,10 @@ def fork_stands_on_its_parents_partition(leg: ServedLeg) -> Iterator[str]:
 def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
     """A served dollar cap counts what its book's stop counts: its `billed` is the bills the cycle's
     sends filed, and its `used` the sum of the parts it serves. Judged on a campaign of one cycle and
-    no inner run, whose whole count is that cycle's sends."""
+    no inner run, whose whole count is that cycle's sends. Where its leg filed the cap it served live
+    (`READ`'s `aside`, `offline_run.py::reading_aside`), its `set_aside` then is the book's open set-aside
+    at the filed line, and non-zero, its parts summing to its `used`; at the end it is the book's open
+    set-aside at its last line: a cap served short of its set-aside halts a run on money no door showed."""
     unread = leg.workspace.name in _UNREPORTED
     cycle = leg.cycles[0] if len(leg.cycles) == 1 else None
     dashboard = None if cycle is None or cycle.nested else cycle.dashboard
@@ -659,6 +662,30 @@ def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
     parts = count.billed.usd_amount + count.unreported.usd_amount + count.set_aside.usd_amount
     if cap.used is None or not isclose(cap.used, parts, abs_tol=1e-6):
         yield f"{address} serves {cap.used} used, its served parts sum to {parts}"
+    if not (leg.workspace / READ).is_file() or "aside" not in (filed := leg_read(leg.workspace)):
+        return
+    book, (live, lines) = _jsonl(leg.stores.charges.path), (filed["aside"]["cap"], filed["aside"]["lines"])
+    served, held = live["count"]["set_aside"]["usd"], _open_aside(book[:lines])
+    if not held:
+        yield f"{address} held no set-aside at line {lines} of its book: its live clause held vacuously"
+    elif not isclose(served, held, abs_tol=1e-9):
+        yield f"{address} served a ${served} set-aside live, its book held ${held} at line {lines}"
+    live_parts = sum(live["count"][part]["usd"] for part in ("billed", "unreported", "set_aside"))
+    if live["used"] is None or not isclose(live["used"], live_parts, abs_tol=1e-6):
+        yield f"{address} served {live['used']} used live, its served parts sum to {live_parts}"
+    if not isclose(count.set_aside.usd_amount, ended := _open_aside(book), abs_tol=1e-9):
+        yield f"{address} serves a ${count.set_aside.usd_amount} set-aside at its end, its book holds ${ended}"
+
+
+def _open_aside(book: Sequence[dict[str, Any]]) -> float:
+    """The book's open set-aside: each `…:set-aside` hold's last filed bound, unless it was released."""
+    held: dict[str, float] = {}
+    for line in book:
+        if line["record_type"] == "hold" and line["hold_id"].endswith(":set-aside"):
+            held[line["hold_id"]] = line["bound"]["usd"]
+        elif line["record_type"] == "release":
+            held.pop(line["hold_id"], None)
+    return sum(held.values())
 
 
 def a_cost_no_bill_can_be_is_kept_unread(leg: ServedLeg) -> Iterator[str]:
@@ -1666,12 +1693,42 @@ def _dropped_replays_read_unread(leg: ServedLeg, kind: str) -> Iterator[str]:
     were dropped (D6): a send that left and was never read may have been billed, so a replay of what it bought files
     no known price. **Dropped** is a first-campaign hold of that resource closed with no priced bill part, a `release`
     or `unread` parts alone (the book holds a `release`), its cycle's and its set-aside's holds left out. A replay line
-    names no cell and no call, so the rule counts lines, one per send only on a world whose cell bills one step
-    (`run_dropped_replayed` checks it). The control: one replay of *kind* at least reads priced. `DROPPED_REPLAYED`."""
+    names no cell and no call, so the rule counts lines, one per send only on a world whose cell bills one step.
+    The control: one replay of *kind* at least reads priced. Judged against the world's `READ`
+    (`offline_run.py::run_dropped_replayed`): the first campaign released one hold of *kind* per drop the world filed
+    of it; the replay sent no optimizer call the world answered, held none, and ended with no exit code; and every
+    banked cell billed one step. A replay that sends again bills twice for what its first campaign bought.
+    `DROPPED_REPLAYED`."""
     if leg.workspace.name != DROPPED_REPLAYED:
         return
     first, later = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
-    book = _jsonl(leg.stores.charges.path)
+    book, world = _jsonl(leg.stores.charges.path), leg_read(leg.workspace)
+    holds = {line["hold_id"]: line for line in book if line["record_type"] == "hold"}
+    if kind == "optimizer":
+        if (again := world["sends"]["replay"] - world["sends"]["first"]) != 0:
+            yield f"{later.campaign_id} sent {again} optimizer calls the world answered, of what {first.campaign_id} bought"
+        if held := [
+            h for h in holds.values() if h["resource"] == kind and f"/{later.campaign_id}/" in f"/{h['ledger']}"
+        ]:
+            yield f"{later.campaign_id} held {len(held)} optimizer sends, replaying what {first.campaign_id} bought"
+        ended = [reason for _, reason, _, _ in stops(_jsonl(leg.stores.campaigns.layout(later.root_hop).ledger))][-1:]
+        if not ended or stop_reason_outcome(ended[0]).exit_code:
+            yield f"{later.campaign_id} ended {ended}, the replay of a finished campaign"
+    closed = sum(
+        1
+        for line in book
+        if line["record_type"] == "release"
+        and (hold := holds[line["hold_id"]])["resource"] == kind
+        and f"/{first.campaign_id}/" in f"/{hold['ledger']}"
+    )
+    if closed != world["drops"][kind]:
+        yield f"{first.campaign_id} released {closed} {kind} holds, the world dropped {world['drops'][kind]}"
+    if kind == "backend":
+        cells = leg.stores.archive.folder(ArchiveFile.CELLS).glob("*.jsonl")
+        if steps := sorted(
+            {n for path in cells for row in _jsonl(path) if (n := len(row["pipeline_data"]["step_tokens"])) != 1}
+        ):
+            yield f"a banked cell billed {steps} steps, so a replay line is no send"
     parts: defaultdict[str, list[str]] = defaultdict(list)
     for line in book:
         if line["record_type"] == "bill":
@@ -1709,6 +1766,24 @@ def a_replay_of_a_dropped_send_reads_unread(leg: ServedLeg) -> Iterator[str]:
 def a_replay_of_a_dropped_cell_reads_unread(leg: ServedLeg) -> Iterator[str]:
     """A cell whose POST was dropped once and sent again, replayed by a second campaign, reads `unread` (D6's cell)."""
     yield from _dropped_replays_read_unread(leg, "backend")
+
+
+def a_manual_bench_waits_for_its_ask(leg: ServedLeg) -> Iterator[str]:
+    """A manual launch's bench waits for its operator: before the held-out ask its leg files the bench its door
+    served and its ledger's line count (`READ`'s `manual`, `offline_run.py::banked`); no bench send stands among the
+    lines before that count, the served bench is `not_asked` and can run, and a held-out pass scored the bench past
+    it. A manual launch that sends bench cells before its operator asks bills a bench nobody asked for. Judged where
+    a leg filed its manual read."""
+    if not (leg.workspace / READ).is_file() or "manual" not in (read := leg_read(leg.workspace)):
+        return
+    held, lines = read["manual"], leg_ledger(leg.workspace)
+    before, after = lines[: held["lines"]], lines[held["lines"] :]
+    if sent := [line for line in before if line["record_type"] == "token_usage" and line["money"]["kind"] == "bench"]:
+        yield f"{len(sent)} bench cells sent before the operator asked"
+    if held["bench"]["state"] != "not_asked" or not held["bench"]["can_run"]:
+        yield f"served the bench {held['bench']['state']} (can run: {held['bench']['can_run']}) before the ask"
+    if not any(line["record_type"] == "bench_scored" and line["bench"]["scored"] for line in after):
+        yield f"no held-out pass scored the bench past line {held['lines']}"
 
 
 def _press_served(filed: dict[str, Any], name: str, wrong: list[str], unserved: str) -> dict[str, Any] | None:
@@ -1967,6 +2042,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_replayed_outer_cell_is_metered, ((FULL, f"{L4}-replayed"),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
     Invariant(a_cut_reply_is_asked_again, ((FULL, HEALED_CUT),)),
+    Invariant(a_manual_bench_waits_for_its_ask, ((FULL, HEALED_CUT),)),
     Invariant(an_unread_band_is_filed_unread, ((FULL, REPLICATED_UNREAD),)),
     Invariant(a_sends_parts_are_each_its_bill, ((FULL, WEB_PRICED),)),
     Invariant(a_campaign_runs_the_config_it_froze, ((FULL, RESUMED_EDITED),)),

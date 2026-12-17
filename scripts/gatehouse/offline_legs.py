@@ -106,13 +106,17 @@ def equals_main(sel: Selection) -> Outcome:
     said = [
         line
         for leg, moved, files, told in compared
-        for line in (
-            f"{leg}: against {sel.against}: "
-            + (moved if isinstance(moved, str) else f"{_verdict(moved)}; derived {_verdict(files)}"),
-            *told,
-        )
+        for line in (f"{leg}: against {sel.against}: {_verdicts(moved, files)}", *told)
     ]
-    return int(any(_red(verdict) for _, *verdicts, _ in compared for verdict in verdicts)), "\n".join(said)
+    red = any(_red(verdict) for _, *verdicts, _ in compared for verdict in verdicts if verdict is not None)
+    return int(red), "\n".join(said)
+
+
+def _verdicts(moved: list[str] | str | None, files: list[str] | str) -> str:
+    """A leg's line: one verdict where one side lacks it, its derived one alone where it files no trace."""
+    if isinstance(moved, str):
+        return moved
+    return f"derived {_verdict(files)}" if moved is None else f"{_verdict(moved)}; derived {_verdict(files)}"
 
 
 def _verdict(moved: list[str] | str) -> str:
@@ -146,31 +150,34 @@ def base_entries(rev: str) -> tuple[int, str, dict[str, Path]]:
     return 0, out, bases
 
 
-def _traces(home: Path) -> list[Path]:
-    """Every trace *home* holds, at any depth: its straight run's, and each leg's beside or nested in it,
-    never one inside a run's data root."""
-    return sorted(t for t in home.rglob(TRACE) if t.is_file() and _DATA not in t.relative_to(home).parts)
+def _traces(home: Path, filed: str = TRACE) -> list[Path]:
+    """Every *filed* file *home* holds, at any depth: its straight run's, and each leg's beside or nested in
+    it, never one inside a run's data root."""
+    return sorted(t for t in home.rglob(filed) if t.is_file() and _DATA not in t.relative_to(home).parts)
 
 
 def _legs(name: str, workspace: Path) -> dict[str, Path]:
-    """Each leg whose trace an entry's *workspace* holds, by its name (its path off the entry's home, under
-    the entry's *name* where its workspace is named otherwise: the nested entry's, its owner's), its path."""
-    ats = (trace.parent.relative_to(workspace.parent).as_posix() for trace in _traces(workspace))
+    """Each leg whose trace or derived values an entry's *workspace* holds, by its name (its path off the
+    entry's home, under the entry's *name* where its workspace is named otherwise: the nested entry's, its
+    owner's), its path."""
+    found = {p.parent for filed in (TRACE, DERIVED) for p in _traces(workspace, filed)}
+    ats = (at.relative_to(workspace.parent).as_posix() for at in sorted(found))
     return {(at if workspace.name == name else f"{name}/{at}"): Path(at) for at in ats}
 
 
 def moved_against(
     workspaces: Mapping[str, Path], bases: Mapping[str, Path]
-) -> list[tuple[str, list[str] | str, list[str] | str, list[str]]]:
+) -> list[tuple[str, list[str] | str | None, list[str] | str, list[str]]]:
     """Per leg either side holds, each entry by its name (*workspaces* this tree's, *bases* the base's
-    homes), the fields of its trace that moved, then the derived files that did, each side as its run
-    filed them, and the lines naming each moved file's first moved entry (`moved_entries`). A leg one
-    side lacks reads as one verdict: `new leg` where the base's entry lacks its directory or is
-    missing whole, `gone` where this tree's does; `no base` where the base's entry holds its directory
-    and no trace, `no trace` where this tree's does; `derived no base` where the base filed no derived
-    files. The nested entry's are its owner's copied straight run and the L4 leg nested in it, which no
-    other entry runs."""
-    compared: list[tuple[str, list[str] | str, list[str] | str, list[str]]] = []
+    homes), the fields of its trace that moved (`None` where neither side's leg files a trace), then the
+    derived files that did, each side as its run filed them, and the lines naming each moved file's first
+    moved entry (`moved_entries`). A leg one side lacks reads as one verdict: `new leg` where the base's
+    entry lacks its directory or is missing whole, `gone` where this tree's does; `no base` where the
+    base's entry holds its directory and no trace or derived files, `no trace` where this tree's does;
+    `derived no base` where the base filed no derived files, `derived no trace` where this tree did not.
+    The nested entry's are its owner's copied straight run and the L4 leg nested in it, which no other
+    entry runs."""
+    compared: list[tuple[str, list[str] | str | None, list[str] | str, list[str]]] = []
     for name in sorted(workspaces.keys() | bases.keys()):
         # This tree's workspace names the base's; an entry only the base holds lays its out under its name.
         named = workspaces[name].name if name in workspaces else name
@@ -183,15 +190,22 @@ def moved_against(
                 verdict = (_NO_BASE if held else _NEW) if leg in mine else (_NO_TRACE if held else _GONE)
                 compared.append((leg, verdict, verdict, []))
                 continue
-            trace, then = (home / at[leg] / TRACE for home, at in zip(homes, (mine, theirs), strict=True) if home)
-            now, was = (json.loads(p.read_text(encoding="utf-8")) for p in (trace, then))
-            moved = trace_moved(now, was)
-            files: list[str] | str = _NO_BASE
-            told = requests_moved(now, was, trace.parent, then.parent)
-            if (then.parent / DERIVED).is_file():
-                now, was = (json.loads((p / DERIVED).read_text(encoding="utf-8")) for p in (trace.parent, then.parent))
+            ours, base = (home / at[leg] for home, at in zip(homes, (mine, theirs), strict=True) if home)
+            moved: list[str] | str | None = None
+            told: list[str] = []
+            if (ours / TRACE).is_file() or (base / TRACE).is_file():
+                if not (base / TRACE).is_file() or not (ours / TRACE).is_file():
+                    verdict = _NO_BASE if (ours / TRACE).is_file() else _NO_TRACE
+                    compared.append((leg, verdict, verdict, []))
+                    continue
+                now, was = (json.loads((p / TRACE).read_text(encoding="utf-8")) for p in (ours, base))
+                moved = trace_moved(now, was)
+                told = requests_moved(now, was, ours, base)
+            files: list[str] | str = _NO_BASE if not (base / DERIVED).is_file() else _NO_TRACE
+            if (base / DERIVED).is_file() and (ours / DERIVED).is_file():
+                now, was = (json.loads((p / DERIVED).read_text(encoding="utf-8")) for p in (ours, base))
                 if files := derived_moved(now, was):
-                    told += moved_entries(now, was, trace.parent, then.parent)
+                    told += moved_entries(now, was, ours, base)
             compared.append((leg, moved, files, told))
     return compared
 

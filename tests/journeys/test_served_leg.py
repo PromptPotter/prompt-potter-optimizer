@@ -16,6 +16,7 @@ from journeys.served_leg import (
     a_fork_leaves_its_parent_and_replays_its_cells,
     a_fork_origin_reads_or_rescores,
     a_fork_press_is_the_asks_moves,
+    a_manual_bench_waits_for_its_ask,
     a_refused_arm_reads_by_its_key,
     a_renamed_row_runs_its_member,
     a_replay_of_a_dropped_cell_reads_unread,
@@ -222,6 +223,12 @@ def test_a_replay_of_a_dropped_send_reads_unread(otherwise_than_filed: dict[str,
 
 def test_a_replay_of_a_dropped_cell_reads_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_replay_of_a_dropped_cell_reads_unread)
+
+
+def test_a_manual_launch_sends_no_bench_cell_before_its_operator_asks(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, a_manual_bench_waits_for_its_ask)
 
 
 def test_a_fork_press_is_the_asks_moves_and_nothing_else(otherwise_than_filed: dict[str, list[str]]) -> None:
