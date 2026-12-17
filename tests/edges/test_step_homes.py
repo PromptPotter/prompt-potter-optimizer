@@ -9,7 +9,7 @@ from promptpotter.application.jobs.interlock import deploy_lock
 from promptpotter.application.maintenance.landing import plan_landing, walk_steps
 from promptpotter.application.maintenance.migration import steps_from
 from promptpotter.application.maintenance.steps import STEPS
-from promptpotter.config.paths import DEPLOY_LOCK, LANDED_SCHEMA_FILE
+from promptpotter.config.paths import DEPLOY_LOCK, LANDED_SCHEMA_FILE, long_form
 from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.store.io import STAMP_FILE, held_lock
 from promptpotter.infrastructure.store.root import Root
@@ -31,7 +31,9 @@ def test_every_step_walks_each_older_home_to_a_root_that_loads_twice_as_once_and
     homes = sorted(_HOMES.iterdir(), key=lambda home: keys.index(home.name))
     bitten = set()
     for home in homes:
-        root = replace(Root.from_env(), home=shutil.copytree(home, tmp_path / home.name))
+        # Long-form, as `paths.py::home_from_env` hands every process its home: an inner tree nests past MAX_PATH.
+        copy = Path(shutil.copytree(long_form(home), long_form(tmp_path / home.name)))
+        root = replace(Root.from_env(), home=copy)
         walk = steps_from(home.name, landing_key(), STEPS)
         # As `deploy-linux/update.sh` runs a landing: under the deploy lock it holds.
         root.jobs_dir.mkdir(parents=True, exist_ok=True)

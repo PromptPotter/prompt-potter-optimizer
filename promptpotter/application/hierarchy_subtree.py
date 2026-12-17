@@ -144,8 +144,8 @@ def measured_before[T](rounds: Iterable[int], walked: Iterable[Walked[T]]) -> di
 
 
 def inner_host[C](spawned: SpawnedBy | None, ran: Mapping[tuple[int, ArmKey], C] | None) -> C | None:
-    """The candidate an inner run hangs on: the arm its spawn record names, looked up on its asking
-    cycle's *ran* (None where that cycle is not listed), never searched for."""
+    """The candidate an inner run hangs on: the arm its spawn record names, looked up on the *ran* of the cycle whose
+    inner tree holds it (None where that cycle is not listed), never searched for."""
     arm = None if spawned is None else spawned.arm
     return None if ran is None or arm is None else ran.get((arm.round, arm.arm))
 
@@ -356,15 +356,13 @@ def _main_line(c: _Candidate) -> list[MainLineStep]:
     return main_line(c.round, c.address, crowns, through)
 
 
-def unplaced_reason(spawned: SpawnedBy | None, *, asker_listed: bool) -> str:
+def unplaced_reason(spawned: SpawnedBy | None) -> str:
     """Why no candidate holds a run, in the words of the pass its record names."""
     asked = (
         "it carries no spawn record"
         if spawned is None
         else "it was spawned by an origin pass, which measures no candidate"
         if spawned.role is None
-        else "the cycle its record names is not among this campaign's cycles"
-        if not asker_listed
         else f"the {spawned.role.value} arm its record names is not on that cycle as read"
         if PASSES[spawned.role].arm
         else f"the pass that spawned it ({spawned.role.value}) is not one of a round's arms"
@@ -431,24 +429,36 @@ def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | No
 
 
 class _Hang(NamedTuple):
-    """Where an inner campaign hangs: on the candidate its spawn record names, else under its asking cycle or the
-    cycle whose inner tree holds it, saying why."""
+    """Where an inner campaign hangs: on the candidate its spawn record names, else under the cycle whose inner tree
+    holds it, saying why."""
 
     held: CycleReads
     spawned: SpawnedBy | None
-    asker: _ListedCycle | None
     host: _Candidate | None
     cycle: _ListedCycle
 
+    @classmethod
+    def of(cls, tree: Stores, listed: Campaign, cycle: _ListedCycle, moment: Moment | None) -> _Hang | None:
+        """Where *listed*, in *cycle*'s inner tree, hangs: looked up, never searched for; None where its root is unread."""
+        held = campaign_cycle_reads(tree, listed, moment=moment)
+        index = next((i for hop, i, _ in held.cycles if hop == listed.root_hop), None)
+        if index is None:
+            return None
+        return cls(held, index.spawned_by, inner_host(index.spawned_by, cycle.ran), cycle)
+
     @property
     def parent(self) -> str:
-        return (self.host or self.asker or self.cycle).address
+        return (self.host or self.cycle).address
+
+    def lists(self, nested: InnerCampaignOutline) -> None:
+        """*nested* placed where it hangs: on its host candidate, else among its cycle's unplaced."""
+        (self.cycle.unplaced if self.host is None else self.host.inner).append(nested)
 
     @property
     def caveat(self) -> Said | None:
         if self.host is not None:
             return None
-        return caveat_row("unplaced", unplaced_reason(self.spawned, asker_listed=self.asker is not None))
+        return caveat_row("unplaced", unplaced_reason(self.spawned))
 
     def hung(self, nested: HierarchyCampaign) -> HierarchyCampaign:
         caveat = self.caveat
@@ -472,18 +482,18 @@ class _Build:
         held = campaign_cycle_reads(stores, campaign, moment=self.moment)
         inside: CyclePath = ()
         hung: _Hang | None = None
+        depth = MAX_CYCLE_DEPTH  # inner trees the descent may still open: `_inners`' one reading
         below = (*(hop.campaign_id for hop in subject.inside), subject.campaign_id)[1:]
         for hop, name in zip(subject.inside, below, strict=True):
             cycles, found = self._placed(stores, inside, held, hung)
             _descents(cycles, list(found.values()))
             cycle = next((c for c in cycles if c.hop == hop), None)
-            tree = None if cycle is None or len(inside) >= MAX_CYCLE_DEPTH else inner_tree(stores, (hop,))
+            tree = inner_tree(stores, (hop,)) if cycle is not None and depth > 0 else None
             nested = None if tree is None else tree.campaigns.load_campaign(name)
-            hung = None if cycle is None or tree is None or nested is None else self._hang(tree, nested, cycle, cycles)
+            hung = _Hang.of(tree, nested, cycle, self.moment) if cycle and tree and nested else None
             if tree is None or nested is None or hung is None:
                 raise NotFoundError(f"No hierarchy entry at {address!r}")
-            stores, inside, campaign, held = tree, (*inside, hop), nested, hung.held
-        depth = MAX_CYCLE_DEPTH - len(inside)
+            stores, inside, campaign, held, depth = tree, (*inside, hop), nested, hung.held, depth - 1
         built = self.campaign(stores, inside, campaign, held, depth=depth, hang=hung)
         return built if hung is None else hung.hung(built)
 
@@ -501,17 +511,6 @@ class _Build:
             else:
                 cycle.hangs_from = _UNKNOWN
         return cycles, found
-
-    def _hang(self, tree: Stores, listed: Campaign, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> _Hang | None:
-        """Where *listed*, in *cycle*'s inner tree, hangs: looked up, never searched for; None where its root is unread."""
-        held = campaign_cycle_reads(tree, listed, moment=self.moment)
-        index = next((i for hop, i, _ in held.cycles if hop == listed.root_hop), None)
-        if index is None:
-            return None
-        spawned = index.spawned_by
-        by_cycle = {s.hop.cycle_id: s for s in siblings}
-        asker = None if spawned is None else by_cycle.get(spawned.cycle_id or "")
-        return _Hang(held, spawned, asker, inner_host(spawned, None if asker is None else asker.ran), cycle)
 
     def campaign(
         self, stores: Stores, inside: CyclePath, campaign: Campaign, held: CycleReads, *, depth: int, hang: _Hang | None
@@ -543,13 +542,8 @@ class _Build:
             walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
             cycle.unreadable = [u.entry() for u in walk.unreadable]
             for listed in walk.readable:
-                if (hang := self._hang(tree, listed, cycle, cycles)) is None:
-                    continue
-                nested = self._outline(tree, (*inside, cycle.hop), listed, hang, depth=depth - 1)
-                if hang.host is not None:
-                    hang.host.inner.append(nested)
-                else:
-                    (hang.asker or cycle).unplaced.append(nested)
+                if (hang := _Hang.of(tree, listed, cycle, self.moment)) is not None:
+                    hang.lists(self._outline(tree, (*inside, cycle.hop), listed, hang, depth=depth - 1))
 
     def _outline(
         self, stores: Stores, inside: CyclePath, campaign: Campaign, hang: _Hang, *, depth: int

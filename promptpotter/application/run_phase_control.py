@@ -96,6 +96,11 @@ class RunControl:
         """The log every command it reads is filed on, whose append rings a wait on it."""
         return () if self.commands is None else (self.commands.path,)
 
+    @property
+    def around_spawn(self) -> tuple[Subject, ...]:
+        """The runs enclosing a run this control's run spawns, outermost first: the last is the asking cycle."""
+        return self.enclosing if self.cycle is None else (*self.enclosing, self.cycle)
+
     def _log(self) -> CommandLog:
         assert self.commands is not None, "an armed control holds the log (`__post_init__`)"
         return self.commands

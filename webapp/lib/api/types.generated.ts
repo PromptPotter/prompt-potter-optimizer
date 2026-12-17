@@ -1685,7 +1685,8 @@ export interface ServedDashboard {
   cap_lines: string[];
   /** Every cap of `run_limits.budget` read against its own book. */
   caps: ArmedCaps;
-  /** The cycle's calls billed past their hold; null on a replay. */
+  /** The cycle's calls and its inner runs' calls billed past their hold; null on a
+   * replay. */
   overshot: ServedOvershoot | null;
   /** What an offshoot of this cycle starts under. */
   fork_remainder: ForkRemainder | null;
@@ -5405,7 +5406,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "fa211a67db6b0cfa";
+export const SERVED_CONTRACT = "a3f33b92be517257";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
