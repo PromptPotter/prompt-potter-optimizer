@@ -27,10 +27,12 @@ class Divergence(FrozenModel):
 
 
 class DivergenceResult(FrozenModel):
-    """``divergences`` are the markers; ``divergent`` the dimmed ``(cycle_id, round)`` STRICTLY after each."""
+    """``divergences`` are the markers; ``divergent`` the dimmed ``(cycle_id, round)`` STRICTLY after each, and every
+    round of ``forked_after``: the cycles forked after an ancestor's parting, closed rounds or none."""
 
     divergences: list[Divergence] = Field(default_factory=list)
     divergent: list[tuple[str, int]] = Field(default_factory=list)
+    forked_after: list[str] = Field(default_factory=list)
 
 
 class MaskedElection(NamedTuple):
@@ -126,9 +128,10 @@ def find_divergences(record: MaskRecord, verdict: Verdict) -> DivergenceResult:
 
     divergences: list[Divergence] = []
     divergent: list[tuple[str, int]] = []
+    forked_after: list[str] = []
     for root in sorted(roots, key=lambda c: c.cycle_id):
-        _walk(root, children, verdict, divergences, divergent)
-    return DivergenceResult(divergences=divergences, divergent=divergent)
+        _walk(root, children, verdict, divergences, divergent, forked_after)
+    return DivergenceResult(divergences=divergences, divergent=divergent, forked_after=forked_after)
 
 
 def _walk(
@@ -137,6 +140,7 @@ def _walk(
     verdict: Verdict,
     divergences: list[Divergence],
     divergent: list[tuple[str, int]],
+    forked_after: list[str],
 ) -> None:
     div_round: int | None = None
     for rnd in sorted(cycle.rounds, key=lambda r: r.round):
@@ -157,16 +161,17 @@ def _walk(
     for child in sorted(children.get(cycle.cycle_id, []), key=lambda c: c.cycle_id):
         rooted_after = div_round is not None and child.cut_round is not None and child.cut_round > div_round
         if rooted_after:
-            _mark_subtree_divergent(child, children, divergent)
+            _mark_subtree_divergent(child, children, divergent, forked_after)
         else:
             # An unknown root round lands here too: it cannot be proven counterfactual.
-            _walk(child, children, verdict, divergences, divergent)
+            _walk(child, children, verdict, divergences, divergent, forked_after)
 
 
 def _mark_subtree_divergent(
-    cycle: MaskCycle, children: dict[str, list[MaskCycle]], divergent: list[tuple[str, int]]
+    cycle: MaskCycle, children: dict[str, list[MaskCycle]], divergent: list[tuple[str, int]], forked_after: list[str]
 ) -> None:
+    forked_after.append(cycle.cycle_id)
     for rnd in cycle.rounds:
         divergent.append((cycle.cycle_id, rnd.round))
     for child in children.get(cycle.cycle_id, []):
-        _mark_subtree_divergent(child, children, divergent)
+        _mark_subtree_divergent(child, children, divergent, forked_after)

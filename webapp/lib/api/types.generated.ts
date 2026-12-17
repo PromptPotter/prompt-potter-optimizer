@@ -25,7 +25,7 @@ export interface NextAct {
   field: string;
   value: string | number | boolean;
   reads: string;
-  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token' | null;
+  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token' | null;
 }
 
 export interface HealthResponse {
@@ -63,7 +63,7 @@ export interface MeResponse {
   available_providers: string[];
   capabilities: string[];
   /** The kinds this account may file (`command_kinds.py::filable`). */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
   /** The kinds outside `filable`, grouped by what a control for one says. */
   filable_refusals: RefusedKinds[];
   access_state: 'active' | 'blocked';
@@ -84,7 +84,7 @@ export interface ConnectedAccount {
 
 /** Kinds outside `filable`, grouped by what a control for one says. */
 export interface RefusedKinds {
-  kinds: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
+  kinds: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
   said: Said;
 }
 
@@ -111,6 +111,24 @@ export interface ServedBulletin {
 /** The caller's per-user preferences. */
 export interface UserSettings {
   demo_mode_enabled: boolean;
+}
+
+export interface AccountTokens {
+  /** Oldest first, the revoked kept beside the live. */
+  tokens: TokenEntry[];
+  /** The scopes a token of this account may carry. */
+  grantable: string[];
+}
+
+/** One of the account's API tokens, as every read after its mint serves it: never
+ * its text. */
+export interface TokenEntry {
+  id: string;
+  name: string;
+  /** The `grant-delegation` names of what it may command. */
+  scopes: string[];
+  created_at: string;
+  revoked_at: string | null;
 }
 
 /** Usage against the next launch's machine gates; the money is `/auth/coupon`'s. */
@@ -647,7 +665,7 @@ export interface CampaignDeep {
   /** What `cleanup-empty-cycles` deletes now; 0 where its reader may not. */
   deletable_stubs: number;
   /** The kinds this read's reader may file. */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
   /** The kinds outside `filable`, grouped by what a control for one says. */
   filable_refusals: RefusedKinds[];
   /** Its own cycles' candidates; a nested campaign's are its own. */
@@ -1068,7 +1086,9 @@ export interface CycleDeep {
   lens_criterion: string | null;
   /** How the lens reorders its candidates; null without a rank. */
   lens_shift: LensShift | null;
-  /** Where a fork applying the lens or sample mask cuts, or null. */
+  /** Where a fork applying the lens or sample mask cuts; null without either, and
+   * on a line forked after an ancestor's parting, which parts on no round of
+   * its own (its fork is that ancestor's). */
   lens_fork: LensFork | null;
   /** The round-0 arm its standing pairs against; null on a branch cut before. */
   origin: string | null;
@@ -1097,6 +1117,140 @@ export interface LensFork {
   parts: boolean;
   /** What applying the lens keeps and where it continues. */
   lede: Said;
+  /** The `fork-cycle` press applying the lens's `per_cell` criterion from `round`
+   * on the full bank, posted as served; null where no fork carries this read:
+   * the lens names no criterion (an `abort:` lens, a bare sample mask), a
+   * sample mask chose the cut (the fork scores every sample), or the cycle is
+   * an inner run's (`FORK_CYCLE.on_inner`). */
+  press: ForkCyclePayload | null;
+}
+
+/** The cut, and the shape of the fork's first run (``mode``) — one act, so one
+ * command. A parent a producer still holds is paused by the fork's act once
+ * the fork's run is admitted. */
+export interface ForkCyclePayload {
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
+  campaign_id: string;
+  cycle_id: string;
+  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
+   * lookahead`. */
+  lookahead: LookaheadPress | null;
+  /** Recorded with the command. */
+  reason: string;
+  /** Bounds the fork's first launch, as a start-run's; an axis left out is the
+   * fork's config's, inherited from its parent. */
+  budget: Budget;
+  mode: RunMode;
+  round: number;
+  candidate_id: string;
+  start: CycleStart;
+  /** False (the default) is `operator_steered`: a clean offshoot from the origin,
+   * re-scoring the edited searchpoint. True is `operator_rewind` — rounds
+   * 0..round-1 are lifted and the fork continues at `round` under the start's
+   * overrides, which is what an 'apply this from here' press means and what
+   * the terminal spells `resume --rewind N`. */
+  keep_rounds: boolean;
+}
+
+/** How many cells ahead each candidate sends, how many candidates send at once,
+ * and whether that stands every round. */
+export interface LookaheadPress {
+  /** Samples per candidate: 1 is one at a time; `max` holds as many as the backend
+   * admits, wherever its ceiling moves. */
+  cells: number | 'max';
+  /** Candidates at once, counted from the one deciding in walk order: 1 sends ahead
+   * for that one alone; `all` for every candidate still walking. */
+  abreast: number | 'all';
+  /** This press stands every round, until pressed off. */
+  auto: boolean;
+}
+
+/** What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back
+ * as ``None``, no bound), and an omitted or null one inherits, as a null
+ * clears on every layer. ``usd`` is the ONE axis a head-to-head holds equal
+ * across its arms: cells, tokens, rounds and seconds are what each arm's
+ * money bought, and differ by arm. */
+export interface Budget {
+  /** The campaign's USD, in its ceiling meter: one book its live cycles share. */
+  usd?: number | null | 'unbounded';
+  /** The campaign's billed tokens, shared like `usd`; the axis that still binds
+   * where a model has no rate on file. */
+  tokens?: number | null | 'unbounded';
+  /** Closed rounds after the origin, per cycle, read at each round boundary; 0
+   * measures the origin only. */
+  rounds?: number | null | 'unbounded';
+  /** Seconds ONE launch runs, its clock afresh at every launch; a remote cell still
+   * open at the edge is cut and the run stops `wall_clock`. */
+  wall_clock_s?: number | null | 'unbounded';
+}
+
+/** The SHAPE a run takes, on the wire and in the runner alike. How far it goes is
+ * its ``Budget``. */
+export interface RunMode {
+  /** Rewind in place to this round before running; unset continues the ledger. */
+  from_round: number | null;
+  /** Where the replay departs the record: `halt`, `accept` the departure and run
+   * on, or `fork` a sibling cycle there and run it. */
+  on_divergence: 'halt' | 'accept' | 'fork';
+}
+
+/** One cycle's own ask, as sent: a root's origin, a rebase's overrides, a fork's
+ * edit. Laid over its parent's laid starts and what its cut read
+ * (`CycleConfig.laid`). */
+export interface CycleStart {
+  /** Library snippets this prompt text edits, each banked into the account's pack
+   * as its next version; a text the prompts sent beside it do not carry is
+   * refused. */
+  snippet_versions: SnippetVersion[] | null;
+  /** C0's prompt loci, per prompt node; empty when the start carries no origin. */
+  origin_prompts: Record<string, NodePrompt>;
+  /** Per node, its keys laid over the forked candidate's: `null` drops the
+   * candidate's own value, so the layer below shows through. */
+  pipeline_overlay: Record<string, Record<string, unknown>>;
+  config_overrides: ConfigOverrides;
+  /** Per node, the rows as drawn; overrides the campaign's narrowing for this cycle
+   * only, and a node it does not name inherits. */
+  node_narrowing: Record<string, ParamIntent[]>;
+}
+
+export interface SnippetVersion {
+  /** The id of the snippet the text was edited from. */
+  supersedes: string;
+  /** The edited text. */
+  text: string;
+}
+
+/** One prompt node's loci: its fields by name and its shots, both written only
+ * through ``derive`` / ``edited``. */
+export interface NodePrompt {
+  /** Each field it sets, by the name its node declares; an empty field is absent. */
+  fields: Record<string, string>;
+  /** Its few-shot shots in render order, as `Sample.key`s of the campaign's demo
+   * pool — resolved to each row's query and ground truth only when the prompt
+   * renders. */
+  shots: string[];
+}
+
+/** A fork's campaign-config delta, in which an absent field inherits the parent's
+ * value. */
+export interface ConfigOverrides {
+  budget: Budget;
+  nodes: Record<string, ManifestNodeOverlay>;
+  scoring: string | Record<string, string> | null;
+}
+
+/** One optimizer node's delta over its manifest's ``config``. */
+export interface ManifestNodeOverlay {
+  config: Record<string, unknown>;
+}
+
+/** What an operator set on one config row: a free param's padlock, or an axis's
+ * ticks. */
+export interface ParamIntent {
+  key: string;
+  open: boolean;
+  allowed: string[];
 }
 
 /** A campaign whose manifest this build cannot read, listed by its directory:
@@ -1759,17 +1913,6 @@ export interface LiveCandidate {
   open_cells: number[];
 }
 
-/** One prompt node's loci: its fields by name and its shots, both written only
- * through ``derive`` / ``edited``. */
-export interface NodePrompt {
-  /** Each field it sets, by the name its node declares; an empty field is absent. */
-  fields: Record<string, string>;
-  /** Its few-shot shots in render order, as `Sample.key`s of the campaign's demo
-   * pool — resolved to each row's query and ground truth only when the prompt
-   * renders. */
-  shots: string[];
-}
-
 /** An L1 output that broke a parse-time invariant, scoring its candidate a
  * synthetic zero. */
 export interface ValidationFailure {
@@ -1906,25 +2049,6 @@ export interface RunLimits {
   /** Whether a call holds its node's mean billed cost rather than its worst case. */
   overshoot: boolean;
   optimizer: OptimizerLimit[];
-}
-
-/** What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back
- * as ``None``, no bound), and an omitted or null one inherits, as a null
- * clears on every layer. ``usd`` is the ONE axis a head-to-head holds equal
- * across its arms: cells, tokens, rounds and seconds are what each arm's
- * money bought, and differ by arm. */
-export interface Budget {
-  /** The campaign's USD, in its ceiling meter: one book its live cycles share. */
-  usd?: number | null | 'unbounded';
-  /** The campaign's billed tokens, shared like `usd`; the axis that still binds
-   * where a model has no rate on file. */
-  tokens?: number | null | 'unbounded';
-  /** Closed rounds after the origin, per cycle, read at each round boundary; 0
-   * measures the origin only. */
-  rounds?: number | null | 'unbounded';
-  /** Seconds ONE launch runs, its clock afresh at every launch; a remote cell still
-   * open at the edge is cut and the run stops `wall_clock`. */
-  wall_clock_s?: number | null | 'unbounded';
 }
 
 /** One knob an optimizer declares as bounding its run, which a fork may
@@ -3007,11 +3131,6 @@ export interface OptimizationOverrides {
   halt_at_fitness: number | null;
 }
 
-/** One optimizer node's delta over its manifest's ``config``. */
-export interface ManifestNodeOverlay {
-  config: Record<string, unknown>;
-}
-
 /** One layer of a ``campaign`` declaration, by `CampaignConfig`'s own paths: a
  * definition file's, or a mint's stand-in for the dataset's own. Its budget
  * is the declaration's standing one at every door
@@ -4060,13 +4179,6 @@ export interface EditDraftPatch {
   answer_terms_file: AnswerTermsFile | null;
 }
 
-export interface SnippetVersion {
-  /** The id of the snippet the text was edited from. */
-  supersedes: string;
-  /** The edited text. */
-  text: string;
-}
-
 /** A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields
  * sent move anything: its ``exclude_unset`` dump is a layer of
  * `campaign_config.py::CAMPAIGN_RULE`'s fold. */
@@ -4180,14 +4292,6 @@ export interface ConfigEdit {
    * `manual`: its comparison is the bench score. */
   bench_trigger: 'manual' | 'at_end' | 'every_adoption' | null;
   optimization: OptimizationOverrides | null;
-}
-
-/** What an operator set on one config row: a free param's padlock, or an axis's
- * ticks. */
-export interface ParamIntent {
-  key: string;
-  open: boolean;
-  allowed: string[];
 }
 
 /** One node's authored output contract: the schema whole, and the fields carrying
@@ -4709,24 +4813,6 @@ export interface MintedToken {
   secret: string;
 }
 
-/** One of the account's API tokens, as every read after its mint serves it: never
- * its text. */
-export interface TokenEntry {
-  id: string;
-  name: string;
-  /** The `grant-delegation` names of what it may command. */
-  scopes: string[];
-  created_at: string;
-  revoked_at: string | null;
-}
-
-export interface AccountTokens {
-  /** Oldest first, the revoked kept beside the live. */
-  tokens: TokenEntry[];
-  /** The scopes a token of this account may carry. */
-  grantable: string[];
-}
-
 /** Node keys stay loose so a backend-specific node name never fails the parse; a
  * no-op variant parses beside one that edits, and
  * `validators.py::detect_invariants` drops that arm alone. */
@@ -4865,84 +4951,6 @@ export interface DismissBulletinPayload {
   bulletin_id: string;
 }
 
-/** The cut, and the shape of the fork's first run (``mode``) — one act, so one
- * command. A parent a producer still holds is paused by the fork's act once
- * the fork's run is admitted. */
-export interface ForkCyclePayload {
-  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
-   * is named by its full id. */
-  campaign_id: string;
-  cycle_id: string;
-  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
-   * lookahead`. */
-  lookahead: LookaheadPress | null;
-  /** Recorded with the command. */
-  reason: string;
-  /** Bounds the fork's first launch, as a start-run's; an axis left out is the
-   * fork's config's, inherited from its parent. */
-  budget: Budget;
-  mode: RunMode;
-  round: number;
-  candidate_id: string;
-  start: CycleStart;
-  /** False (the default) is `operator_steered`: a clean offshoot from the origin,
-   * re-scoring the edited searchpoint. True is `operator_rewind` — rounds
-   * 0..round-1 are lifted and the fork continues at `round` under the start's
-   * overrides, which is what an 'apply this from here' press means and what
-   * the terminal spells `resume --rewind N`. */
-  keep_rounds: boolean;
-}
-
-/** How many cells ahead each candidate sends, how many candidates send at once,
- * and whether that stands every round. */
-export interface LookaheadPress {
-  /** Samples per candidate: 1 is one at a time; `max` holds as many as the backend
-   * admits, wherever its ceiling moves. */
-  cells: number | 'max';
-  /** Candidates at once, counted from the one deciding in walk order: 1 sends ahead
-   * for that one alone; `all` for every candidate still walking. */
-  abreast: number | 'all';
-  /** This press stands every round, until pressed off. */
-  auto: boolean;
-}
-
-/** The SHAPE a run takes, on the wire and in the runner alike. How far it goes is
- * its ``Budget``. */
-export interface RunMode {
-  /** Rewind in place to this round before running; unset continues the ledger. */
-  from_round: number | null;
-  /** Where the replay departs the record: `halt`, `accept` the departure and run
-   * on, or `fork` a sibling cycle there and run it. */
-  on_divergence: 'halt' | 'accept' | 'fork';
-}
-
-/** One cycle's own ask, as sent: a root's origin, a rebase's overrides, a fork's
- * edit. Laid over its parent's laid starts and what its cut read
- * (`CycleConfig.laid`). */
-export interface CycleStart {
-  /** Library snippets this prompt text edits, each banked into the account's pack
-   * as its next version; a text the prompts sent beside it do not carry is
-   * refused. */
-  snippet_versions: SnippetVersion[] | null;
-  /** C0's prompt loci, per prompt node; empty when the start carries no origin. */
-  origin_prompts: Record<string, NodePrompt>;
-  /** Per node, its keys laid over the forked candidate's: `null` drops the
-   * candidate's own value, so the layer below shows through. */
-  pipeline_overlay: Record<string, Record<string, unknown>>;
-  config_overrides: ConfigOverrides;
-  /** Per node, the rows as drawn; overrides the campaign's narrowing for this cycle
-   * only, and a node it does not name inherits. */
-  node_narrowing: Record<string, ParamIntent[]>;
-}
-
-/** A fork's campaign-config delta, in which an absent field inherits the parent's
- * value. */
-export interface ConfigOverrides {
-  budget: Budget;
-  nodes: Record<string, ManifestNodeOverlay>;
-  scoring: string | Record<string, string> | null;
-}
-
 /** Delegate capabilities, named by a comma-separated list, from the host's
  * account to another; only its host may. */
 export interface GrantDelegationPayload {
@@ -4956,9 +4964,6 @@ export interface HeldOutPayload {
    * is named by its full id. */
   campaign_id: string;
 }
-
-/** List the caller's tokens, live and revoked, never their text. */
-export type ListApiTokensPayload = Record<string, never>;
 
 /** Mint a named bearer token of the caller's account, scoped to what it may
  * command; its text is served by this answer alone. */
@@ -5237,7 +5242,7 @@ export const TONES = ["quiet", "success", "live", "attention", "warn", "danger"]
 export type Tone = (typeof TONES)[number];
 
 // Every command kind, in its table's order (domain/command_kinds.py::CommandKind).
-export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "head-to-head", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "set-concurrent-cycles", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "rename-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "list-api-tokens", "revoke-api-token"] as const;
+export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "head-to-head", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "set-concurrent-cycles", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "rename-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "revoke-api-token"] as const;
 
 // How each kind whose `Press` claims the browser door (domain/command_kinds.py::CommandKind.browser) posts its body:
 // read off its mounted route, so the browser folds its senders from this and types no kind.
@@ -5257,7 +5262,6 @@ export const BROWSER_BODIES = {
   "fork-cycle": "json",
   "held-out": "json",
   "ingest-upload": "form",
-  "list-api-tokens": "json",
   "mint-api-token": "json",
   "open-dataset-draft": "json",
   "open-origin-draft": "json",
@@ -5305,7 +5309,6 @@ export interface CommandPayloads {
   "grant-delegation": CommandSent<GrantDelegationPayload, "user_id" | "capabilities">;
   "head-to-head": CommandSent<MintHeadToHeadPayload, "dataset_name" | "head_to_head">;
   "held-out": CommandSent<HeldOutPayload, "campaign_id">;
-  "list-api-tokens": CommandSent<ListApiTokensPayload, never>;
   "mint-api-token": CommandSent<MintApiTokenPayload, "name" | "scopes">;
   "mint-campaign": CommandSent<MintCampaignPayload, "dataset_name">;
   "open-dataset-draft": CommandSent<OpenDatasetDraftPayload, "dataset_name">;
@@ -5364,7 +5367,6 @@ export interface CommandResponses {
   "head-to-head": LaunchAnswer;
   "held-out": BenchScore;
   "ingest-upload": DraftCampaignWire;
-  "list-api-tokens": AccountTokens;
   "mint-api-token": MintedToken;
   "mint-campaign": LaunchAnswer;
   "open-dataset-draft": DraftCampaignWire;
@@ -5397,6 +5399,7 @@ export const READ_ROUTES = {
   "active-session": "/sessions/active",
   "activity": "/auth/activity",
   "answer": "/answers/{answer}",
+  "api-tokens": "/auth/api-tokens",
   "archive-datasets": "/workspace/archive/datasets",
   "backend-health": "/backends/{backend_id}/health",
   "backends": "/backends",
@@ -5440,7 +5443,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7e0c6e351985920b";
+export const SERVED_CONTRACT = "78d6fa2cddfad041";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5623,6 +5626,7 @@ export interface ReadAnswers {
   "active-session": ActiveSessionResponse;
   "activity": ActivityResponse;
   "answer": Cell;
+  "api-tokens": AccountTokens;
   "archive-datasets": ArchiveDatasets;
   "backend-health": BackendHealthResponse;
   "backends": BackendResponse[];

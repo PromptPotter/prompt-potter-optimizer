@@ -134,6 +134,17 @@ export function couponRead(): ReadDescriptor<ReadAnswers["coupon"]> {
   return { ...read("coupon", readUrl("coupon", {})), auth: true, subject: STORES };
 }
 
+// The account's tokens and the scopes a new one may carry; a mint's and a revoke's ack name the account.
+export function apiTokensRead(): ReadDescriptor<ReadAnswers["api-tokens"] | null> {
+  return {
+    ...read<"api-tokens", ReadAnswers["api-tokens"] | null>("api-tokens", readUrl("api-tokens", {})),
+    // A 404 is an honest empty, answered null: its reader holds no `account.tokens`.
+    expects: "gone",
+    auth: true,
+    subject: ACCOUNT,
+  };
+}
+
 // Its own draft, and Start's refusal tracks the wallet, which every ledger moves.
 export function draftRead(draftId: string): ReadDescriptor<ReadAnswers["draft"]> {
   return { ...read("draft", readUrl("draft", { draft_id: draftId })), subject: ACCOUNT };

@@ -4206,7 +4206,6 @@
           "set-api-key",
           "remove-api-key",
           "mint-api-token",
-          "list-api-tokens",
           "revoke-api-token"
         ],
         "title": "CommandKind",
@@ -5118,7 +5117,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where a fork applying the lens or sample mask cuts, or null."
+            "description": "Where a fork applying the lens or sample mask cuts; null without either, and on a line forked after an ancestor's parting, which parts on no round of its own (its fork is that ancestor's)."
           },
           "lens_shift": {
             "anyOf": [
@@ -7819,7 +7818,7 @@
         "title": "FlipCounts",
         "type": "object"
       },
-      "ForkCyclePayload": {
+      "ForkCyclePayload-Input": {
         "additionalProperties": false,
         "description": "The cut, and the shape of the fork's first run (``mode``) — one act, so one command.\nA parent a producer still holds is paused by the fork's act once the fork's run is admitted.",
         "properties": {
@@ -7858,6 +7857,89 @@
             ],
             "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
+          },
+          "keep_rounds": {
+            "default": false,
+            "description": "False (the default) is `operator_steered`: a clean offshoot from the origin, re-scoring the edited searchpoint. True is `operator_rewind` — rounds 0..round-1 are lifted and the fork continues at `round` under the start's overrides, which is what an 'apply this from here' press means and what the terminal spells `resume --rewind N`.",
+            "title": "Keep Rounds",
+            "type": "boolean"
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RunMode",
+            "default": {
+              "on_divergence": "halt"
+            }
+          },
+          "reason": {
+            "default": "",
+            "description": "Recorded with the command.",
+            "maxLength": 512,
+            "title": "Reason",
+            "type": "string"
+          },
+          "round": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Round",
+            "type": "integer"
+          },
+          "start": {
+            "$ref": "#/components/schemas/CycleStart",
+            "default": {
+              "config_overrides": {
+                "budget": {},
+                "nodes": {}
+              },
+              "node_narrowing": {},
+              "origin_prompts": {},
+              "pipeline_overlay": {}
+            }
+          }
+        },
+        "required": [
+          "campaign_id",
+          "cycle_id"
+        ],
+        "title": "ForkCyclePayload",
+        "type": "object"
+      },
+      "ForkCyclePayload-Output": {
+        "additionalProperties": false,
+        "description": "The cut, and the shape of the fork's first run (``mode``) — one act, so one command.\nA parent a producer still holds is paused by the fork's act once the fork's run is admitted.",
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "description": "Bounds the fork's first launch, as a start-run's; an axis left out is the fork's config's, inherited from its parent."
+          },
+          "campaign_id": {
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "candidate_id": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "cycle_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Cycle Id",
+            "type": "string"
           },
           "keep_rounds": {
             "default": false,
@@ -9941,6 +10023,17 @@
             "title": "Parts",
             "type": "boolean"
           },
+          "press": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForkCyclePayload-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `fork-cycle` press applying the lens's `per_cell` criterion from `round` on the full bank, posted as served; null where no fork carries this read: the lens names no criterion (an `abort:` lens, a bare sample mask), a sample mask chose the cut (the fork scores every sample), or the cycle is an inner run's (`FORK_CYCLE.on_inner`)."
+          },
           "round": {
             "description": "The first round re-elected or dimmed, else the next round.",
             "title": "Round",
@@ -9950,7 +10043,8 @@
         "required": [
           "round",
           "parts",
-          "lede"
+          "lede",
+          "press"
         ],
         "title": "LensFork",
         "type": "object"
@@ -10442,13 +10536,6 @@
           "alternative"
         ],
         "title": "LineageDivergence",
-        "type": "object"
-      },
-      "ListApiTokensPayload": {
-        "additionalProperties": false,
-        "description": "List the caller's tokens, live and revoked, never their text.",
-        "properties": {},
-        "title": "ListApiTokensPayload",
         "type": "object"
       },
       "ListingLifecycle": {
@@ -21029,6 +21116,38 @@
         ]
       }
     },
+    "/api/v1/auth/api-tokens": {
+      "get": {
+        "description": "The account's API tokens, oldest first, the revoked beside the live, each by its id, name,\nscopes and dates, never its text; and the scopes a new one may carry. Its owner's alone\n(`account.tokens`), read in its browser: no host calls it.",
+        "operationId": "api_tokens_api_v1_auth_api_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountTokens"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Api-Tokens",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
     "/api/v1/auth/bulletins": {
       "get": {
         "description": "What the host posted to every account, newest first, each marked if this account dismissed it.",
@@ -23243,7 +23362,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ForkCyclePayload"
+                "$ref": "#/components/schemas/ForkCyclePayload-Input"
               }
             }
           },
@@ -23546,79 +23665,6 @@
           }
         },
         "summary": "Ingest-Upload",
-        "tags": [
-          "Commands"
-        ]
-      }
-    },
-    "/api/v1/commands/list-api-tokens": {
-      "post": {
-        "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
-        "operationId": "list_api_tokens_api_v1_commands_list_api_tokens_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Command-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Command-Id"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 256,
-              "title": "Idempotency-Key",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ListApiTokensPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountTokens"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "List-Api-Tokens",
         "tags": [
           "Commands"
         ]

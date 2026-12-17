@@ -100,12 +100,14 @@ def _move(before: int | None, after: int | None) -> RankMove | None:
 
 
 class _Overlay:
-    def __init__(self, records: dict[CyclePath, MaskRecord], verdict: Verdict):
+    def __init__(self, records: dict[CyclePath, MaskRecord], verdict: Verdict, *, sampled: bool):
+        self.sampled = sampled
         self.diverged: dict[tuple[CyclePath, int], LineageDivergence] = {}
         self.readings: dict[tuple[CyclePath, int, str], MaskReading | None] = {}
         # Presence is what serves a `lens_value`: an `abort:` lens and a bare sample mask name none.
         self.criteria = {path: record.criterion for path, record in records.items()}
         dimmed: set[tuple[CyclePath, int]] = set()
+        forked_after: set[CyclePath] = set()
         for path, record in records.items():
             owner, campaign_id = path[:-1], path[-1].campaign_id
             result = find_divergences(record, verdict)
@@ -117,6 +119,9 @@ class _Overlay:
             dimmed.update(
                 ((*owner, CycleHop(campaign_id=campaign_id, cycle_id=cid)), rnd) for cid, rnd in result.divergent
             )
+            forked_after.update(
+                (*owner, CycleHop(campaign_id=campaign_id, cycle_id=cid)) for cid in result.forked_after
+            )
             for cyc in record.cycles:
                 cycle = (*owner, CycleHop(campaign_id=campaign_id, cycle_id=cyc.cycle_id))
                 self.criteria.setdefault(cycle, record.criterion)
@@ -124,6 +129,8 @@ class _Overlay:
                     for cand in rnd_rec.candidates:
                         self.readings[(cycle, rnd_rec.round, cand.key)] = cand.reading
         self.dimmed: frozenset[tuple[CyclePath, int]] = frozenset(dimmed)
+        # A line forked after an ancestor's parting parts on no round of its own: its fork is that ancestor's.
+        self.forked_after: frozenset[CyclePath] = frozenset(forked_after)
         # Each candidate's lensed facts, stamped by its cycle, taken by the map when it reaches it.
         self._stamped: dict[str, CandidateFacts] = {}
 
@@ -145,15 +152,18 @@ class _Overlay:
         # Ranked here, not in the build: the lens values exist only once this fold stamps them.
         moves, shift = _rank_moves(list(read.values()))
         parted = [r for p, r in (*self.diverged, *self.dimmed) if p == path]
-        fork = (
-            LensFork.at(min(parted), parts=True) if parted else LensFork.at(entry.facts.rounds_closed + 1, parts=False)
-        )
+        cut = min(parted) if parted else entry.facts.rounds_closed + 1
+        criterion = self.criteria.get(path)
+        # The press forks a root cycle on the full bank: none on an inner run's (never pressed) or under a sample
+        # mask (the subset chose the cut).
+        hop = path[0] if len(path) == 1 and not self.sampled else None
+        fork = None if path in self.forked_after else LensFork.at(cut, parts=bool(parted), hop=hop, criterion=criterion)
         self._stamped |= {a: c.facts.model_copy(update={"lens_rank_move": moves[a]}) for a, c in read.items()}
         return {
             "facts": entry.facts.model_copy(
                 update={
                     "deep": CycleDeep(
-                        lens_criterion=self.criteria.get(path),
+                        lens_criterion=criterion,
                         lens_shift=shift,
                         lens_fork=fork,
                         origin=deep.origin,
@@ -205,6 +215,6 @@ def lensed(
         if lens is not None and lens.kind == "abort"
         else make_scoring_verdict()
     )
-    out = map_entries(root, _Overlay(_mask_records(stores, root, samples, lens), verdict))
+    out = map_entries(root, _Overlay(_mask_records(stores, root, samples, lens), verdict, sampled=samples is not None))
     assert isinstance(out, HierarchyCampaign)
     return out

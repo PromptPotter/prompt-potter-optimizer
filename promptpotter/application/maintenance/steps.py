@@ -2155,6 +2155,50 @@ def _no_line_names_a_commit(tree: StepTree) -> None:
             tree.write(box, "\n".join(kept).encode("utf-8"))
 
 
+# ---- r01c: a listing is a read; no command files one --------------------------------------------------------------
+
+_LISTING = "list-api-tokens"
+
+
+def _raw_rows(tree: StepTree, log: Path) -> Iterator[tuple[int, str, Any]]:
+    """Each line of *log* as read, by its number, with its JSON (None where blank); a line that is not JSON refuses."""
+    for at, line in enumerate(tree.read(log).decode("utf-8").split("\n"), start=1):
+        try:
+            yield at, line, json.loads(line) if line.strip() else None
+        except ValueError as exc:
+            raise StepRefusedError(log, f"line {at} is not JSON: {exc}") from exc
+
+
+def _names_listing(value: object) -> bool:
+    if isinstance(value, dict):
+        return any(_names_listing(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_names_listing(v) for v in value)
+    return bool(value == _LISTING)
+
+
+def _listings_are_reads(tree: StepTree) -> None:
+    """The token listing is a read now, so no command line of its kind would load (`CommandRecord.kind` refuses an
+    unknown kind): each listing's ask goes with its acks. A listing acted on nothing, so nothing done is lost, and
+    the account trail loses its line. Every other line stands byte for byte, and a log holding no listing is not
+    rewritten. A kept line naming the kind anywhere else (a remedy's kind, a kept answer) refuses, as does a box
+    line naming it: the box log's digest moves with the enum, and no such line is known to exist."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows = list(_raw_rows(tree, log))
+        asked = {row["command_id"] for _, _, row in rows if isinstance(row, dict) and row.get("kind") == _LISTING}
+        kept = [one for one in rows if not (isinstance(one[2], dict) and one[2].get("command_id") in asked)]
+        for at, _, row in kept:
+            if _names_listing(row):
+                raise StepRefusedError(log, f"line {at} names {_LISTING} outside a listing's ask and acks")
+        if asked:
+            tree.write(log, "\n".join(line for _, line, _ in kept).encode("utf-8"))
+            tree.did["listing(s) no longer filed"] += len(asked)
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        for at, _, row in _raw_rows(tree, box):
+            if _names_listing(row):
+                raise StepRefusedError(box, f"line {at} names {_LISTING}, a kind no longer filed")
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -2292,4 +2336,7 @@ STEPS: tuple[Step, ...] = (
         _no_line_names_a_commit,
     ),
     Step("f07af957b0466967", "a0c717d2e13faede", "charges: a claim is its own fold"),
+    Step(
+        "a0c717d2e13faede", "094c51294fe855fd", "r01c: a listing is a read; no command files one", _listings_are_reads
+    ),
 )

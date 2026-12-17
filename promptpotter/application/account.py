@@ -61,6 +61,7 @@ from promptpotter.shared.errors import (
     UnauthorizedError,
 )
 from promptpotter.shared.identity import (
+    ACCOUNT_TOKENS_CAP,
     DELEGABLE_CAPABILITIES,
     AccessState,
     IdentityContext,
@@ -69,6 +70,7 @@ from promptpotter.shared.identity import (
     capability_names,
     default_identity,
     display_name,
+    require_capability,
 )
 from promptpotter.shared.worded import Worded
 
@@ -628,7 +630,10 @@ def _holder(stores: Stores) -> str:
     return acting_principal(stores.identity).id
 
 
-def account_tokens(stores: Stores) -> AccountTokens:
+def listed_tokens(stores: Stores) -> AccountTokens:
+    """The token listing read's answer, asked of its own rung first: a delegate, a blocked account
+    and a bearer hold no `account.tokens`, so each is refused as absent."""
+    require_capability(stores.identity, ACCOUNT_TOKENS_CAP, subject="api tokens")
     held = tokens.account_tokens(_tokens_file(stores), _holder(stores))
     return AccountTokens(
         tokens=[_entry(token) for token in held],
