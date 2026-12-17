@@ -3642,4 +3642,11 @@ STEPS: tuple[Step, ...] = (
         "fe2f576b680ec132",
         "r14b: a launch files its standing roster's refusal; one filed before is read at its own INIT alone",
     ),
+    Step(
+        "fe2f576b680ec132",
+        "8538d79c3bc99f2f",
+        "r21b link 1: `ParamLayer` gains `outer_arm`; nothing re-filed, since a seat's stamps file its arm's keys and its"
+        " instrument's alike `campaign`, its spawn line names its asker's individual, not its edit, and its id hashes both",
+        translate=None,
+    ),
 )

@@ -306,7 +306,8 @@ async def run_job(
 ) -> tuple[Session, CycleResult]:
     """THE run of a job at every door, a job's own process and an inner seat's too, from its id alone: its exit from
     the first line, its *act* (admitted, held on its cycle, the cycle opened), START, the run, its END. Until its
-    START a raise is the job's refusal, on its END line, and its cycle keeps the stop it had. Where a person watches
+    START a raise is the job's refusal, on its END line, and its cycle keeps the stop it had; past it the refusal its
+    line stopped on is filed there too, beside its cycle's stop (`RunEnd.refused`). Where a person watches
     (*readout_sink*) the readout pointer names its cycle first. Answers the session the run ENDED on: a fork run init
     or a rebase took is a cycle of its own. Its START and its hold wait on gates, off the loop."""
     # Its job's claim holds the cycle: a raise stamps it (its release, `JobRegistry.release`), an interrupt from its
@@ -332,6 +333,8 @@ async def run_job(
                     ended = close_cycle(None, session, run_end(stop), entered=entered, rebasing=False)
                 else:
                     session, ended = await _run_line(origin, framing, session=session, entered=entered, mode=mode)
+                # The refusal its line closed into the cycle's stop: its job's END line's, never re-raised.
+                opening.refused = ended.end.refused
                 if ended.end.owed is not None:
                     # The caught instance, not a fresh class — it carries the reason its raise site named.
                     raise ended.end.owed

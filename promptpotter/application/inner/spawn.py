@@ -86,8 +86,9 @@ from promptpotter.shared.errors import (
     CellSendRefusedError,
     CellUnscoreableError,
     ErrorCategory,
+    InputAuthor,
     OperatorInputError,
-    PayloadInvalidError,
+    OptimizerOutputError,
     cell_fault_said,
 )
 from promptpotter.shared.hashing import stable_hash
@@ -214,10 +215,10 @@ def _cells(ctx: InnerSpawnContext) -> InnerCells:
     return ctx.cells
 
 
-def arm_layer(overrides: Overrides) -> Layer[str]:
-    """An arm's edit, each node's on that node alone, laid last over the cell's own overlay."""
+def arm_edit(overrides: Overrides) -> dict[str, Any]:
+    """An arm's edit, each node's on that node alone, laid last over the cell's own overlay (`outer_arm`)."""
     nodes = {node: {"config": edit} for node, edit in overrides.items()}
-    return Layer("arm", {"optimization": {"nodes": nodes}} if nodes else {})
+    return {"optimization": {"nodes": nodes}} if nodes else {}
 
 
 def _seat_rows(session: Launch, dataset: str) -> list[Sample]:
@@ -229,9 +230,10 @@ def _seat_rows(session: Launch, dataset: str) -> list[Sample]:
 def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, overrides: Overrides) -> tuple[Launch, CampaignConfig]:
     """*cell*'s instrument with the arm's edits laid last: what its seat runs, and its key reads."""
     solver = session.pipeline_read.declared_schema().prompt_nodes()
-    armed = cells.held(cell).campaign.overlaid(seat_layer(cell, solver), arm_layer(overrides))
+    seated = cells.held(cell).campaign.overlaid(seat_layer(cell, solver))
     # The instrument stands in for the cell dataset's block: the outer campaign set every knob.
-    return laid_session(session, ConfigLayers((), armed.model_dump(mode="json", exclude_unset=True)))
+    edit = seated.model_dump(mode="json", exclude_unset=True)
+    return laid_session(session, ConfigLayers((), edit, arm_edit(overrides)))
 
 
 async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str, Any]]:
@@ -268,23 +270,22 @@ async def _open_seat(
     # reaches the drift refusal rather than a fresh root.
     campaign = store.campaigns.load_campaign(cell.campaign_id)
     if campaign is not None and (refused := campaign_refusal(store, campaign)) is not None:
-        raise CellFaultError(refused.code, refused.details) from refused
+        # The operator archived it or moved its definition, and they alone lift it: their refusal, the run's stop.
+        raise OperatorInputError(str(refused), details={"code": refused.code, **refused.details}) from refused
     dataset = ctx.definitions[cell.dataset]
     async with init_services(dataset, stores=store) as session:
         train_data = _seat_rows(session, cell.dataset)
         try:
             session, config = _laid_seat(session, _cells(ctx), cell.cell, cell.overrides)
-            if campaign is None:
-                plan, at = resolve_cycle_plan(session, config, ctx.purpose, train_data), None
-            else:
-                resumed = _continue_inner_campaign(session, campaign, train_data)
-                assert isinstance(resumed.session, Session), "a resume plans on its bound cycle"
-                plan, at = resumed, resumed.session.at
-        except PayloadInvalidError as refused:
-            if refused.code != "optimizer_overlay":
-                raise
+        except OptimizerOutputError as refused:
             # The arm's fault, banked on its cell under the selection's code, before anything is sent.
             raise CellFaultError(refused.code, refused.details) from refused
+        if campaign is None:
+            plan, at = resolve_cycle_plan(session, config, ctx.purpose, train_data), None
+        else:
+            resumed = _continue_inner_campaign(session, campaign, train_data)
+            assert isinstance(resumed.session, Session), "a resume plans on its bound cycle"
+            plan, at = resumed, resumed.session.at
         # A spawner's run sends nothing of its own: each send is admitted by its book AND the ROOT's.
         declared = plan.cycle.config.optimization.budget
         armed = Budget() if at is None else store.campaigns.armed_budget(at)
@@ -354,6 +355,9 @@ async def run_inner_cycle(
             break
     # Its reason alone: the words its stop filed are its own run state's to serve.
     said = cell_fault_said("inner_stopped", {"campaign": cell.campaign_id, "reason": result.end.reason})
+    if result.end.reason is StopReason.INPUT_REFUSED:
+        # The operator's refusal inside the seat: no cell answers for it, so the run that asked stops.
+        raise OperatorInputError(f"{said}: {result.end.detail}", details={"campaign": cell.campaign_id})
     if refused is not None:
         # The inner run spends the outer's key and ceiling, so the refusal halts the walk for every later cell.
         raise CellSendRefusedError(said, category=refused, spent={})
@@ -444,10 +448,9 @@ def _overlay_refusals(
 
     def refusal(seat: Seat, edit: Overrides) -> str | None:
         try:
-            select_optimizer(cells.held(seat).campaign.overlaid(arm_layer(edit)).optimization, stores.root)
-        except PayloadInvalidError as breach:
-            if breach.code != "optimizer_overlay":
-                raise
+            armed = cells.held(seat).campaign.overlaid(Layer("outer_arm", arm_edit(edit)))
+            select_optimizer(armed.optimization, stores.root, author=InputAuthor.OPTIMIZER)
+        except OptimizerOutputError as breach:
             return str(breach)
         return None
 

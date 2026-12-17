@@ -734,6 +734,7 @@ ParamLayer = Literal[
     "default",
     "dataset",
     "campaign",
+    "outer_arm",  # an L4 seat's: the asking run's individual laid on this inner run's config, not its own search
     "free_tier",
     "start",
     "model_floor",

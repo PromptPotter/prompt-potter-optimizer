@@ -367,10 +367,14 @@ def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineS
 def laid_config(
     stores: Stores, layers: ConfigLayers, *, connector: Connector, schema: PipelineSchema | None
 ) -> tuple[CampaignConfig, MintLaid]:
-    """THE read of a run's config, the draft's and the mint's: the dataset's block, the door's edit, then a free
-    account's tier, bound to each node of *schema* (``None`` binds none), and what its mint lays of the read."""
+    """THE read of a run's config, the draft's and the mint's: the dataset's block, the door's edit, an L4 seat's arm,
+    then a free account's tier, bound to each node of *schema* (``None`` binds none), and what its mint lays of the read."""
     folded = layers.folded()
     config, selected = selected_config(folded.document, stores.root)
+    if layers.outer_arm:
+        # The fold beneath it selected, so what the arm breaks is the search's.
+        folded = fold_layers(CAMPAIGN_RULE, [Layer("outer_arm", layers.outer_arm)], under=folded)
+        config, selected = selected_config(folded.document, stores.root, author=InputAuthor.OPTIMIZER)
     # Asked of the declared nodes, before the tier's layer, which lays a model and its bounds on them.
     calls = None if schema is None else [declared_call(config, n) for n in schema.declared_nodes if n.is_llm]
     fence = free_fence(stores, connector, calls)
