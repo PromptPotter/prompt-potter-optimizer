@@ -11,10 +11,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **You hear when a security fix is out**: once a day the app asks pypi.org whether your version was yanked for security or has an advisory, and shows the host a banner and a line on `new` and `resume`. `RELEASE_CHECK=false` turns it off.
 - **`context_limit` for agent tasks.** A Harbor agent node can declare the most context an episode may use; the agent summarizes against it and the run reserves money for that much, not for the model's whole window, so a small budget can run agent tasks.
 - **A backend may state the schema of an object-valued setting**, and the optimizer is offered it.
+- **Every arm names the replies it was built from.** The node pane shows the arms a round built; a recombination that cannot be built is a refused arm that says why.
 - **A forked or rebased run links to where its line runs now**, one press away.
 
 ### Changed
 
+- **A round's audit shows every call a node made**, each by its call id, and the webapp lets you pick one. Before, a node that called once per candidate showed only its last call. Banked L4 measurements of every optimizer are asked again once.
 - **The live sample table reads the run's one record of its walk**: a re-measured cell whose archived answer was outdated now counts in the round's election, as it already did in the race, and a cell scored after its round closed shows in the round's table without rewriting the reading the round closed on.
 - **An L4 inner run seated by several outer asks shows each launch's lines under the arm that asked it** (before, every line showed under the last one).
 - **A verb naming no campaign acts on the launch you started last**, as the job log records it, even where an older run forks after it; once that cycle is deleted, or its campaign archived or deleted, it asks you to name one.
@@ -124,6 +126,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **On Windows, two runs measuring the same example at once no longer hang each other**: a run waiting for the other's answer stalled its own archive writes, and the other waited on one of them to file that answer.
 - **A box's health sees a failed warm start**: the probe reads the box log, so the admin bot reports the fault instead of "no warm fault on file".
 - **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.
+- **A Start whose starting prompts set a field their node does not take is refused before anything is created**, and the check-in says why before you press Start. Before, it left an empty campaign folder behind; the next update read that as a broken campaign and refunded its spend.
+- **`update.sh --reset` drops every campaign and draft whole**, files an older release named included, so nothing is left to read as broken and no spend is refunded. A charges lock left by a book never written goes too.
+- **An update reads an older draft's opening by its folder**, where the draft's id is; before, it stopped on a draft its own record did not name.
+- **A reply the optimizer refuses is no longer kept for reuse**: the next ask sends again instead of replaying the refusal.
+- **A rename giving several fields one name is refused once**, not once per field.
 - **Steer & fork names each node above its settings.** With several nodes open at once, their `response_format` and `layout` rows read as one list repeated.
 - **A hover card on a phone spans the screen.** Beside its trigger it was too narrow: the spend-by-bucket table ran off its edge.
 - **An unknown cost counts against a comparison's budget at the most it could have been, never as zero.** A comparison run reusing an answer whose cost was never learned counted it as free.

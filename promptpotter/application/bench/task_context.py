@@ -161,12 +161,13 @@ async def run_checkin(
 ) -> tuple[CheckinOutput, int]:
     """Every record the call writes lands on the scope's ledger, which its door binds over the
     draft's (`draft_campaign.py::draft_ledger`): no run scope stands at a turn."""
-    return await answer(
+    replied, repairs = await answer(
         checkin_call_context(stores),
         response_model,
         FilledPrompt({}, {"consultation_instruction": consultation_instruction}),
         user_content=user_content,
     )
+    return replied.said, repairs
 
 
 def checkin_call_context(stores: Stores) -> LLMCallContext:

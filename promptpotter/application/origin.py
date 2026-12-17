@@ -276,7 +276,9 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
             code="pipeline_config_invalid",
         )
     scoring_set = sample_dataset(dataset, campaign_config.sp_budget_origin) if dataset else []
-    proposed = Proposed(role=MeasurementRole.ORIGIN, position=ORIGIN_POSITION, individual=resolved_origin)
+    proposed = Proposed(
+        role=MeasurementRole.ORIGIN, position=ORIGIN_POSITION, individual=resolved_origin, built_from=[]
+    )
     unmeasured = measuring(
         proposed,
         sp,

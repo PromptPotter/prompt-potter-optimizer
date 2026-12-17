@@ -109,6 +109,7 @@ from promptpotter.application.optimizers.potter.records import (
 from promptpotter.application.optimizers.potter.validators import l3_plan_breaches
 from promptpotter.application.optimizers.race import PBestTest, Race
 from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.domain.arms import Replied
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.failures import OptimizerPromptParseError, ValidationReason
@@ -251,15 +252,18 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         if not isinstance(rename, Mapping):
             return [f"{SCHEMA_RENAME_PARAM} is no field-to-name map"]
         fields = set(L1Variant.model_fields)
-        taken = [*rename.values(), *(fields - set(rename))]
+        holders: dict[str, list[str]] = {field: [field] for field in sorted(fields - set(rename))}
         refused: list[str] = []
         for field, wire in rename.items():
             if field not in fields:
                 refused.append(f"{SCHEMA_RENAME_PARAM} renames {field!r}, no L1 variant field")
             elif not isinstance(wire, str) or not wire.isidentifier() or wire == field:
                 refused.append(f"{SCHEMA_RENAME_PARAM} renames {field!r} to {wire!r}, no new identifier")
-            elif taken.count(wire) > 1:
-                refused.append(f"{SCHEMA_RENAME_PARAM} names {wire!r} for two fields")
+            else:
+                holders.setdefault(wire, []).append(field)
+        for wire, held in holders.items():
+            if len(held) > 1:
+                refused.append(f"{SCHEMA_RENAME_PARAM} names {wire!r} for {', '.join(map(repr, held))}")
         return [*super().lever_refusals(declared), *refused]
 
     def bounded_steer(self, knobs: StrictModel, steer: Mapping[str, Any]) -> dict[str, Any]:
@@ -410,7 +414,8 @@ class L2Context(LayoutNode):
             stand_on=tuple(view.reelect_offer),
         )
 
-    def parse(self, ctx: NodeContext, raw: L2ContextOutput) -> TransitionResult:
+    def parse(self, ctx: NodeContext, replied: Replied[L2ContextOutput]) -> TransitionResult:
+        raw = replied.said
         steer, accepted, layout_result = l2_steer(raw, ctx.read(Calls).levers(ctx.row(L1Generate)))
         named = raw.recombinations if isinstance(raw, L2RecombiningOutput) else []
         return TransitionResult(
@@ -423,8 +428,8 @@ class L2Context(LayoutNode):
             fork_proposal=proposed_fork(raw),
             terminate_proposal=proposed_terminate(raw),
             recombinations=[
-                Recombination.model_validate(spec.model_dump())
-                for spec in named[: ctx.knobs(L1GenerateKnobs).recombine]
+                Recombination.model_validate({**spec.model_dump(), "source": replied.item(f"recombinations.{i}")})
+                for i, spec in enumerate(named[: ctx.knobs(L1GenerateKnobs).recombine])
             ],
             # The round the view renders for, as the next round's L1 reads it.
             for_round=ctx.read(Lineage).rounds[-1].round + 1,
@@ -514,7 +519,8 @@ class L3Plan(LayoutNode):
             stand_on=tuple(view.reelect_offer),
         )
 
-    def parse(self, ctx: NodeContext, raw: L3PlanOutput) -> TransitionResult:
+    def parse(self, ctx: NodeContext, replied: Replied[L3PlanOutput]) -> TransitionResult:
+        raw = replied.said
         failures = l3_plan_breaches(raw.plan, prior_plan=ctx.slice(L3Memory).plan)
         return TransitionResult(
             rationale=raw.rationale,

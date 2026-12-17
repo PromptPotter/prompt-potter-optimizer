@@ -865,17 +865,13 @@ def _resolved(root: Root, name: str) -> PipelineManifest:
     return manifest
 
 
-def _llm(schema: PipelineSchema) -> list[PipelineNode]:
-    return [n for n in schema.declared_nodes if n.kind is NodeKind.LLM]
-
-
 def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
     """Each llm node laying no ``reasoning_effort``, with the rung a pipeline node's floor is
     (`PipelineSchema.effort_floor`), where its model's catalogue row files a measured refusal: on
     any other model the floor is unknown, so the field stays omitted and the provider's rung runs."""
     measured = [
         n
-        for n in _llm(schema)
+        for n in schema.declared_llm_nodes
         if "reasoning_effort" not in n.current_config.laid_keys()
         and (row := model_row(str(n.current_config.model))) is not None
         and row.profile is not None
@@ -921,7 +917,7 @@ def _select(
         parsed = parse_manifest(overlaid.laid_over(laid), schemas)
     schema = _carrying_knobs(parsed, manifest, members)
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
-    llm = _llm(schema)
+    llm = schema.declared_llm_nodes
     stated, steered = _llm_members(members), _steered_axes(members, (n.name for n in llm))
     levers = {
         n.name: {*stated[n.name].outer_levers, *_steer_levers(members, n.name, steered.get(n.name, set()))}

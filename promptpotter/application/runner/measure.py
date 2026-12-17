@@ -274,7 +274,9 @@ async def _walk_population(
         if (adopted := ArmKey(cycle.adopted.individual.id)) not in proposed:
             # Announced before the walks, so its catch-up is its arm's pass, which its read continues.
             at = walked_position(cycle.rounds, adopted)
-            state = Proposed(role=MeasurementRole.ADOPTED, position=at, individual=cycle.adopted.individual)
+            state = Proposed(
+                role=MeasurementRole.ADOPTED, position=at, individual=cycle.adopted.individual, built_from=[]
+            )
             append_record(ArmRecord(round=round_num, arm=adopted, state=state))
         catch_ups = CatchUps(
             race,

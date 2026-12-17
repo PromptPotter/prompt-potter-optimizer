@@ -1323,9 +1323,14 @@ class PipelineSchema(FrozenModel):
         return self._node_map.get(name)
 
     @property
+    def declared_llm_nodes(self) -> list[PipelineNode]:
+        """Its declared llm nodes, in declaration order."""
+        return [n for n in self.declared_nodes if n.kind is NodeKind.LLM]
+
+    @property
     def llm_node_names(self) -> list[str]:
         """Its declared llm nodes' names, in declaration order."""
-        return [n.name for n in self.declared_nodes if n.kind is NodeKind.LLM]
+        return [n.name for n in self.declared_llm_nodes]
 
     def narrow(self, narrowing: dict[str, NodeSearchNarrowing] | None) -> PipelineSchema:
         """Keys SUBSET, values REPLACE (:class:`NodeSearchNarrowing`)."""

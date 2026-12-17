@@ -513,7 +513,7 @@ class CycleState:
         # Each round's optimizer calls and warnings, under the live round (round 0 before the first
         # entry; a call after a close is its round's), when it was entered and closed, and the rounds
         # that answer: closed, left for the next or stopped in (`audit`).
-        self._calls: dict[int, dict[str, NodeBlock]] = {}
+        self._calls: dict[int, dict[str, list[NodeBlock]]] = {}
         self._warned: dict[int, list[RoundWarningRecord]] = {}
         self._opened: dict[int, str] = {}
         self._closed: dict[int, str] = {}
@@ -614,7 +614,7 @@ class CycleState:
             case RunPhaseRecord():
                 pass
             case LLMCallRecord():
-                self._calls.setdefault(rnd, {})[record.node] = build_node_block(record)
+                self._calls.setdefault(rnd, {}).setdefault(record.node, []).append(build_node_block(record))
             case RoundWarningRecord():
                 self._warned.setdefault(rnd, []).append(record)
             case _:
@@ -638,7 +638,7 @@ class CycleState:
             round=rnd,
             started_at=self._opened.get(rnd),
             finished_at=self._closed.get(rnd),
-            nodes=dict(self._calls.get(rnd, {})),
+            nodes={node: list(calls) for node, calls in self._calls.get(rnd, {}).items()},
             warnings=list(self._warned.get(rnd, [])),
         )
 
@@ -792,7 +792,7 @@ class CycleState:
             live,
             formula=None if self.formula is None else self.formula.formula,
             error=self.facts.error,
-            nodes=dict(self._calls.get(live, {})),
+            nodes={node: list(calls) for node, calls in self._calls.get(live, {}).items()},
             bench=self._benched,
         )
 

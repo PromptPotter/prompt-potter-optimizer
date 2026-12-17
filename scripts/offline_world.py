@@ -38,10 +38,10 @@ from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizer_manifest import bench_choice, optimizer_names, running_prompt, select_optimizer
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite
 from promptpotter.application.pipeline_resolve import cycle_config
-from promptpotter.application.scoring.judges.simpleqa import SIMPLEQA
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.judges import Judge
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
@@ -252,23 +252,6 @@ def throttled_once(
             return says(body)
         throttled.append(_asker())
         return held.pop()
-
-    return said
-
-
-def graded_correct(
-    says: Callable[[dict[str, Any]], Said | Awaitable[Said]],
-) -> Callable[[dict[str, Any]], Said | Awaitable[Said]]:
-    """*says*, a `simpleqa` grader's call answered CORRECT: told by the rubric's head, which its prompt
-    opens on (`simpleqa.py::_rater`'s `rubric.format`); every other call goes to *says*. Its request is
-    kept in no capture: `ByCallIdentity` never sees it."""
-    head = SIMPLEQA.rubric.split("{question}")[0]
-
-    def said(body: dict[str, Any]) -> Said | Awaitable[Said]:
-        if str(body["messages"][0]["content"]).startswith(head):
-            # The rubric's letter for CORRECT (`simpleqa.py::_LETTER_TO_LABEL`); the word parses to no verdict.
-            return "A"
-        return says(body)
 
     return said
 
@@ -541,6 +524,8 @@ class ByCallIdentity:
         self.rebasing = rebasing
         self.crossing = crossing
         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
+        # A judge's grader laid as a row (`grading`), and the verdict it answers.
+        self.graders: dict[str, str] = {}
         # A structured call's node, by the reply model its member declares: its wire names that model alone,
         # and an L4 cell's inner campaign sends under a manifest this run's templates do not hold.
         self.layers = {m.response_model.__name__: n for n, m in llm_nodes().items() if m.response_model}
@@ -562,6 +547,14 @@ class ByCallIdentity:
             raise KeyError(f"offline run: no llm node's template opens {prompt[:80]!r}")
         return max(opened, key=lambda node: len(self.prefixes[node]))
 
+    def grading(self, judge: Judge) -> None:
+        """*judge*'s grader laid as a row: its call told by its rubric's head, as a node's by its template's
+        (`simpleqa.py::_rater`'s `rubric.format`), and named by what it grades (question, gold and answer: a
+        row an arm and its sibling both answer is graded twice), since a judge sends no seed and its turn
+        counts arrivals. Answered the rubric's letter for CORRECT (`simpleqa.py::_LETTER_TO_LABEL`)."""
+        self.prefixes[judge.name] = judge.rubric.split("{question}")[0]
+        self.graders[judge.name] = "A"
+
     def __call__(self, body: dict[str, Any]) -> Said:
         # A retry re-sends the call's own turns, then the failed answer and the ask to mend it.
         asked = itertools.takewhile(lambda m: m["role"] != "assistant", body["messages"])
@@ -572,6 +565,9 @@ class ByCallIdentity:
         asker = _asker()
         if (asker, node) in self.healing:
             call, turn = self.healing.pop((asker, node))
+        elif node in self.graders:
+            graded = hashlib.sha256(prompt[len(self.prefixes[node]) :].encode()).hexdigest()[:12]
+            call, turn = ".".join(p for p in (asker, graded) if p), 0
         else:
             # Concurrent text sends of one node land in any order; their seeds tell them apart. A
             # structured node sends one at a time per asker, so its turn is the asker's count of it.
@@ -585,7 +581,7 @@ class ByCallIdentity:
             layer = self.layers.get(node)
             content = json.dumps(self._shape(layer, call, turn, obj, filler, schema["schema"], prompt))
         else:
-            content = self._text(node, call, prompt)
+            content = self.graders.get(node) or self._text(node, call, prompt)
         key = f"{node}_{call}"
         attempt = self.sends[key]
         self.sends[key] += 1
@@ -871,23 +867,15 @@ class FakeBackend:
         self.web_usd = 0.0
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
         self.answers: Callable[[str, str], bool] | None = None
-        # Whether every arm answers at the origin's skill, each cell its own draw: an A/A world,
-        # where any arm a race cuts is cut falsely.
-        self.even = False
-        # Whether half the cells asked in text drop the reply form their scorer asks, burying their label in
-        # prose a fallback reads past: a format failure, its misses parted from its hits by the form.
-        self.formless = False
         # The graph `/pipeline` serves, one pipeline walking every node in order.
         self.nodes: dict[str, dict[str, Any]] = {"llm_only": LLM_ONLY_NODE}
 
-    def _said(self, label: str, node: str, sent: dict[str, Any], *, buried: bool) -> str:
+    def _said(self, label: str, node: str, sent: dict[str, Any]) -> str:
         """A label as TermNorm hands it back: a call asked in one JSON slot gets the slot's value bare,
-        one asked in text the form `label_match` asks, bolded unless *buried* or the pipeline's ERROR."""
+        one asked in text the form `label_match` asks, bolded unless it is the pipeline's ERROR."""
         served = parse_pipeline_response(self.declared()).get_node(node)
         if reply_slot(NodeCall.model_validate(sent), None if served is None else served.output_schema) is not None:
             return label
-        if buried:
-            return f"{label}, I think.\nThat is all."
         return label if label == "ERROR" else f"**{label}**"
 
     def declared(self, *_: Any) -> dict[str, Any]:
@@ -970,7 +958,7 @@ class FakeBackend:
         prompt = self.prompt(payload)
         marks = MARKER.findall(prompt)
         tag = marks[-1] if marks else None
-        k = self.SKILL[None] if self.even else self.SKILL.get(tag, 1 + draw("skill", tag) % 9)
+        k = self.SKILL.get(tag, 1 + draw("skill", tag) % 9)
         k += self.hardness * (draw("hard", query) % 3 - 1)
         labels: tuple[str, ...] = LABELS
         if (gt := self.truth.get(query)) is None:
@@ -989,7 +977,6 @@ class FakeBackend:
         else:
             wrong = [lab for lab in labels if lab != gt] or [gt]
             label = wrong[draw("wrong", prompt, query) % len(wrong)]
-        buried = self.formless and draw("form", prompt, query) % 2 == 0
         row = draw("cost", prompt, query) % 6 if self.unmeasured_cost else 5
         self.measured_usd += (0.0 if row in (0, 1, 2) else self.cell_usd) + (0.0 if row in (3, 4) else self.web_usd)
         step: dict[str, Any] = {
@@ -1009,9 +996,7 @@ class FakeBackend:
             "status": "success",
             "message": "ok",
             "data": {
-                "final_ranking": [
-                    {"candidate": self._said(label, terminal, node_cfg, buried=buried), "relevance_score": 1.0}
-                ],
+                "final_ranking": [{"candidate": self._said(label, terminal, node_cfg), "relevance_score": 1.0}],
                 "reasoning_trace": f"offline trace for k={k}",
                 **web,
                 "diagnostics": {"step_statuses": {terminal: "success"}, "warnings": []},
@@ -1158,15 +1143,12 @@ class Router:
         # Upstream's rows, `provider/model` -> its per-token costs, as `refresh_rates` fetches them:
         # the bundled floor, unless a journey says what upstream lists.
         self.rates: dict[str, dict[str, Any]] = json.loads(_bundled_listing())
-        # Upstream unreachable, as a dead host fails `urlopen`; every try at it counted alike.
-        self.upstream_dead = False
+        # Every try at upstream's price list, counted.
         self.rate_fetches = 0
         # `host/path` of a token endpoint -> the (status, body) it answers every code with.
         self.token_endpoints: dict[str, tuple[int, dict[str, Any]]] = {}
         # An OpenRouter model -> the hosts its gateway lists; one unnamed lists `openrouter_endpoints`.
         self.hosts: dict[str, dict[str, Any]] = {}
-        # OpenRouter unreachable, as a dead host fails `urlopen` on its endpoints list.
-        self.openrouter_dead = False
         self.unrouted: set[str] = set()
 
     @classmethod
@@ -1328,14 +1310,10 @@ def install_network(router: Router) -> Callable[[], None]:
     def urlopen(url: Any, *_: Any, **__: Any) -> Any:
         target = url if isinstance(url, str) else url.full_url
         if "openrouter.ai/api/v1/models/" in target and target.endswith("/endpoints"):
-            if router.openrouter_dead:
-                raise urllib.error.URLError("offline: OpenRouter's host list is unreachable")
             model = target.partition("/models/")[2].removesuffix("/endpoints")
             return _Body(json.dumps(router.hosts.get(model) or openrouter_endpoints(model)).encode())
         if target == UPSTREAM_URL:
             router.rate_fetches += 1
-            if router.upstream_dead:
-                raise urllib.error.URLError("offline: upstream's price list is unreachable")
             return _Body(json.dumps(router.rates).encode())
         router.unrouted.add(f"urlopen {target}")
         raise urllib.error.URLError("offline run")

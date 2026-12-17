@@ -5,7 +5,7 @@ from typing import Any, Literal, NamedTuple, get_args
 from pydantic import Field, computed_field
 
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.arms import ArmState, Proposed
+from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
@@ -134,6 +134,10 @@ class ServedArm(DashboardCandidate):
     resolved_params: dict[str, Any] | None = None
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
     evidence_grounding: EvidenceGrounding | None = None
+    built_from: list[ReplyItem] | None = Field(
+        description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed"
+        " before arms named them."
+    )
 
     @classmethod
     def of(cls, reading: ArmReading, arm: ArmState, rank: int | None) -> ServedArm:
@@ -144,6 +148,7 @@ class ServedArm(DashboardCandidate):
             evidence_grounding=arm.individual.lineage.evidence_grounding,
             resolved_params=None if isinstance(arm, Proposed) else arm.resolved_params,
             validation_failures=arm.validation_failures,
+            built_from=arm.built_from,
         )
 
 

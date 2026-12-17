@@ -45,6 +45,10 @@ class ValidationReason(enum.StrEnum):
     INJECTED_MARKUP = "injected_markup"
     # An edit's anchor names no one span of its field's text: absent, or held twice.
     EDIT_ANCHOR_NOT_ONE_SPAN = "edit_anchor_not_one_span"
+    # A recombination spec's main or donor names no measured individual, or its main no population member.
+    RECOMBINATION_PARENT_UNKNOWN = "recombination_parent_unknown"
+    # A recombination spec's donor gives none of the loci the two differ on, or more than `most_donated`.
+    RECOMBINATION_TAKE_OUT_OF_RANGE = "recombination_take_out_of_range"
     # The generator's own reply.
     OPTIMIZER_PROMPT_PARSE_FAILURE = "optimizer_prompt_parse_failure"
     L1_PROVIDER_EMPTY_RESPONSE = "l1_provider_empty_response"

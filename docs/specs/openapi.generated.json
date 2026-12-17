@@ -5177,7 +5177,10 @@
           },
           "nodes": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/NodeBlock"
+              "items": {
+                "$ref": "#/components/schemas/NodeBlock"
+              },
+              "type": "array"
             },
             "title": "Nodes",
             "type": "object"
@@ -11114,6 +11117,21 @@
         "additionalProperties": false,
         "description": "A candidate of the round in flight, with its sample tape beside its served arm.",
         "properties": {
+          "built_from": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReplyItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed before arms named them.",
+            "title": "Built From"
+          },
           "evidence_grounding": {
             "anyOf": [
               {
@@ -11206,7 +11224,8 @@
         },
         "required": [
           "reading",
-          "rank"
+          "rank",
+          "built_from"
         ],
         "title": "LiveCandidate",
         "type": "object"
@@ -12781,6 +12800,11 @@
             "title": "Asked Model",
             "type": "string"
           },
+          "call_id": {
+            "description": "Its `llm_call` line's: the key an arm's `built_from` names it by.",
+            "title": "Call Id",
+            "type": "string"
+          },
           "config": {
             "additionalProperties": true,
             "description": "The config the call asked for: its model's routing suffix kept.",
@@ -12874,6 +12898,7 @@
           }
         },
         "required": [
+          "call_id",
           "input",
           "output",
           "timestamp",
@@ -16489,6 +16514,34 @@
         "title": "RepairAttempt",
         "type": "object"
       },
+      "ReplyItem": {
+        "additionalProperties": false,
+        "description": "Where in one optimizer call's reply an arm was written.",
+        "properties": {
+          "call_id": {
+            "description": "The `llm_call` line that answered.",
+            "title": "Call Id",
+            "type": "string"
+          },
+          "item": {
+            "description": "Where in that call's reply: a filed reply's dotted path (`variants.2`, `recombinations.0`); for a text reply, the index of the text its member read off it where one reply made several children, else empty: the reply whole.",
+            "title": "Item",
+            "type": "string"
+          },
+          "node": {
+            "description": "The row that call was filed under (`LLMCallContext.node`).",
+            "title": "Node",
+            "type": "string"
+          }
+        },
+        "required": [
+          "call_id",
+          "node",
+          "item"
+        ],
+        "title": "ReplyItem",
+        "type": "object"
+      },
       "ResolveOriginPayload": {
         "additionalProperties": false,
         "description": "One resolver turn over the draft's open gaps; what it proposes waits on a click. The turn\nis bought only where one is owed (no turn ever set the draft up, and its prompts are not\nauthored), whichever door sends it: any other is refused `resolver_not_owed`, unless it is the\noperator's re-run.",
@@ -16639,7 +16692,7 @@
       },
       "RoundAudit": {
         "additionalProperties": false,
-        "description": "One round's audit twin: each optimizer node's call in firing order, and the warnings the round raised.",
+        "description": "One round's audit twin: each optimizer node's calls in firing order, and the warnings the round raised.",
         "properties": {
           "finished_at": {
             "anyOf": [
@@ -16655,8 +16708,12 @@
           },
           "nodes": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/NodeBlock"
+              "items": {
+                "$ref": "#/components/schemas/NodeBlock"
+              },
+              "type": "array"
             },
+            "description": "Each node's calls in the round, in firing order.",
             "title": "Nodes",
             "type": "object"
           },
@@ -18027,6 +18084,21 @@
         "additionalProperties": false,
         "description": "One arm as every round read serves it: its reading, its searchpoint and why it was refused.",
         "properties": {
+          "built_from": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReplyItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed before arms named them.",
+            "title": "Built From"
+          },
           "evidence_grounding": {
             "anyOf": [
               {
@@ -18089,7 +18161,8 @@
         },
         "required": [
           "reading",
-          "rank"
+          "rank",
+          "built_from"
         ],
         "title": "ServedArm",
         "type": "object"
@@ -21268,6 +21341,8 @@
           "over_ceiling",
           "injected_markup",
           "edit_anchor_not_one_span",
+          "recombination_parent_unknown",
+          "recombination_take_out_of_range",
           "optimizer_prompt_parse_failure",
           "l1_provider_empty_response",
           "no_op_variant",

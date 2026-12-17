@@ -212,7 +212,7 @@ class CurrentRound(StrictModel):
     measurement_node: str = Field(description="The optimizer node every scoring pass of the run runs as.")
     inner: CycleHop | None = Field(default=None, description="The inner cycle an open L4 cell runs, or null.")
     candidates: list[LiveCandidate] = Field(default_factory=list)
-    nodes: dict[str, NodeBlock] = Field(default_factory=dict)
+    nodes: dict[str, list[NodeBlock]] = Field(default_factory=dict)
 
     def served(self, spent: SpendRollup | None) -> CurrentRound:
         """Each candidate with its own bill so far off the round's calls (`ServedRound.served`)."""
@@ -575,7 +575,7 @@ class DashboardFold:
         *,
         formula: str | None,
         error: ErrorRecord | None,
-        nodes: dict[str, NodeBlock],
+        nodes: dict[str, list[NodeBlock]],
         bench: Mapping[int, BenchReading],
     ) -> LiveDashboard | None:
         """A snapshot, ``None`` before the first wiring (a check-in still authoring its origin): the

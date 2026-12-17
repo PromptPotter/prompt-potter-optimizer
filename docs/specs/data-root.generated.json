@@ -8835,6 +8835,8 @@
               "over_ceiling",
               "injected_markup",
               "edit_anchor_not_one_span",
+              "recombination_parent_unknown",
+              "recombination_take_out_of_range",
               "optimizer_prompt_parse_failure",
               "l1_provider_empty_response",
               "no_op_variant",
@@ -8979,7 +8981,7 @@
         "$defs": {
           "Recombination": {
             "additionalProperties": false,
-            "description": "One recombination spec as a host wrote it: the main's and the donor's pool id heads, and the\nloci the donor gives.",
+            "description": "One recombination spec as a host wrote it: the main's and the donor's pool id heads, the\nloci the donor gives, and the reply item that wrote it.",
             "properties": {
               "changes_description": {
                 "default": "",
@@ -9000,14 +9002,46 @@
               "main": {
                 "title": "Main",
                 "type": "string"
+              },
+              "source": {
+                "$ref": "#/$defs/ReplyItem"
               }
             },
             "required": [
               "main",
               "donor",
-              "from_donor"
+              "from_donor",
+              "source"
             ],
             "title": "Recombination",
+            "type": "object"
+          },
+          "ReplyItem": {
+            "additionalProperties": false,
+            "description": "Where in one optimizer call's reply an arm was written.",
+            "properties": {
+              "call_id": {
+                "description": "The `llm_call` line that answered.",
+                "title": "Call Id",
+                "type": "string"
+              },
+              "item": {
+                "description": "Where in that call's reply: a filed reply's dotted path (`variants.2`, `recombinations.0`); for a text reply, the index of the text its member read off it where one reply made several children, else empty: the reply whole.",
+                "title": "Item",
+                "type": "string"
+              },
+              "node": {
+                "description": "The row that call was filed under (`LLMCallContext.node`).",
+                "title": "Node",
+                "type": "string"
+              }
+            },
+            "required": [
+              "call_id",
+              "node",
+              "item"
+            ],
+            "title": "ReplyItem",
             "type": "object"
           },
           "ValidatorOutcome": {

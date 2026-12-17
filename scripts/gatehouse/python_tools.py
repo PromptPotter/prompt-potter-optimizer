@@ -32,6 +32,15 @@ def deptry(_: Selection) -> Outcome:
 
 # `tests/journeys/` judges the legs: its check (`journeys`) runs after `offline-run`, on its keys.
 JOURNEYS = "tests/journeys"
+# The step-homes walk and the homes it lands: its own check (`step-homes`), out of the suite's key and run.
+STEP_HOMES = "tests/edges/test_step_homes.py"
+HOMES = "tests/edges/step_homes/"
+# What the walk reads: the homes, the test, the conftests its fixtures come from and this module, each with its
+# imports (`--noconftest` fails it: the install's home is the root conftest's).
+STEP_HOMES_READS = (
+    HOMES,
+    *code(STEP_HOMES, "tests/conftest.py", "tests/edges/conftest.py", "scripts/gatehouse/python_tools.py"),
+)
 
 
 @functools.cache
@@ -44,8 +53,8 @@ def suite_code(*, journeys: bool) -> tuple[str, ...]:
 
 
 def pytest(*, journeys: bool) -> Callable[[Selection], Outcome]:
-    # Bare, pyproject's `testpaths`: the rules and edges tiers.
-    argv = (JOURNEYS,) if journeys else ()
+    # Bare, pyproject's `testpaths`: the rules and edges tiers, but the step-homes walk.
+    argv = (JOURNEYS,) if journeys else (f"--ignore={STEP_HOMES}",)
     scripts = [rel for rel in suite_code(journeys=journeys) if rel.startswith("scripts/")]
 
     def check(sel: Selection) -> Outcome:
@@ -62,6 +71,12 @@ def pytest(*, journeys: bool) -> Callable[[Selection], Outcome]:
     return check
 
 
+def step_homes(_sel: Selection) -> Outcome:
+    """The step-homes walk (`tests/CLAUDE.md` § Step homes), run alone on what it reads."""
+    rc, out = run(py("compileall", "-q", "promptpotter"), REPO, unmetered=True)
+    return (rc, out) if rc else run(py("pytest", STEP_HOMES), REPO)
+
+
 # The tiers `pyproject.toml`'s `testpaths` names: what a bare `pytest` collects.
 _TIERS = ("tests/rules/", "tests/edges/")
 
@@ -75,13 +90,15 @@ def moved_tests(changed: Sequence[str]) -> tuple[str, ...] | None:
     conftests = [p.relative_to(REPO).as_posix() for p in (REPO / "tests").rglob("conftest.py")]
     hit: set[str] = set()
     for path in changed:
+        if path.startswith(HOMES):  # the step-homes walk's, never the suite's (`step_homes`)
+            continue
         if not path.startswith("tests/") or not path.endswith((".py", ".md")):
             return None
         if path.endswith(".md"):  # prose: no test reads it
             continue
         name = path.rpartition("/")[2]
         dirs = tuple(c.removesuffix("conftest.py") for c in conftests if path in code(c))
-        under = [t for t in tests if t.startswith(dirs) or path in code(t)]
+        under = [t for t in tests if t != STEP_HOMES and (t.startswith(dirs) or path in code(t))]
         if not under and not (path.startswith(_TIERS) and name.startswith("test_")):
             return None  # a helper no test imports by name, or one deleted: its readers cannot be told
         hit.update(under)

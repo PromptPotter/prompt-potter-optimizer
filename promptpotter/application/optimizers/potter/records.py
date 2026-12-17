@@ -3,6 +3,7 @@ from typing import cast
 
 from pydantic import Field
 
+from promptpotter.domain.arms import ReplyItem
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.optimizer_state import RoundOutput, StateSlice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -26,13 +27,14 @@ class L1Layout(StrictModel):
 
 
 class Recombination(FrozenModel):
-    """One recombination spec as a host wrote it: the main's and the donor's pool id heads, and the
-    loci the donor gives."""
+    """One recombination spec as a host wrote it: the main's and the donor's pool id heads, the
+    loci the donor gives, and the reply item that wrote it."""
 
     main: str
     donor: str
     from_donor: list[str]
     changes_description: str = ""
+    source: ReplyItem
 
 
 class L2Memory(StateSlice, kind="l2_memory"):

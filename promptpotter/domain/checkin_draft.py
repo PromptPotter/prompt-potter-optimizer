@@ -139,15 +139,15 @@ class DraftFile(FrozenModel):
         return any(t.strip() for fields in self.origin_prompts.values() for t in fields.values())
 
     def committed_prompts(self, chain: PipelineSchema) -> dict[str, dict[str, str]]:
-        """Over the *chain* the draft runs. The raw task seeds `instruction` only on a chain of ONE
-        prompt node that declares it, and only where that node holds no authored text."""
-        nodes = chain.prompt_nodes()
+        """Over the *chain* the draft runs. The raw task, where held, seeds `instruction` only on a chain
+        of ONE prompt node that declares it, and only where that node holds no authored text."""
+        nodes, task = chain.prompt_nodes(), self.raw_task_description
         committed = {}
         for node in nodes:
             fields = dict(self.origin_prompts.get(node.name, {}))
             seeds = len(nodes) == 1 and "instruction" in node.prompt_fields
-            if seeds and not any(text.strip() for text in fields.values()):
-                fields = {"instruction": self.confirmed_task()}
+            if seeds and task and not any(text.strip() for text in fields.values()):
+                fields = {"instruction": task}
             committed[node.name] = fields
         return committed
 

@@ -6,6 +6,7 @@ import {
   DISPLAY_METRIC_INFO,
   type DisplayMetric,
   type OverlapReading,
+  type ServedArm,
 } from "@/lib/api/types";
 import type { ViewKeys } from "@/lib/address";
 import type { CandidateBar } from "@/lib/types";
@@ -22,6 +23,16 @@ export function barLevel(metric: DisplayMetric, bar: CandidateBar): number | nul
 
 export function barValueLabel(metric: DisplayMetric, bar: CandidateBar): string {
   return fmtPlotted(DISPLAY_METRIC_INFO[metric].unit, barLevel(metric, bar));
+}
+
+// The round's arms one optimizer call built, each beside the reply item that wrote it, a lookup on two served
+// keys (`ServedArm.built_from`, `NodeBlock.call_id`); `null` where an arm of the round was filed before arms named
+// their reply items: not filed for this round.
+export function armsBuiltBy(arms: ServedArm[], callId: string): { arm: ServedArm; item: string }[] | null {
+  if (arms.some((arm) => arm.built_from === null)) return null;
+  return arms.flatMap((arm) =>
+    (arm.built_from ?? []).filter((from) => from.call_id === callId).map((from) => ({ arm, item: from.item })),
+  );
 }
 
 export function barsAreCycles(viewedNode: LineageNode | undefined): boolean {

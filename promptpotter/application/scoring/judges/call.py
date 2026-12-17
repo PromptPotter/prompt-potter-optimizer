@@ -6,7 +6,6 @@ from promptpotter.domain.judges import JudgeStage, JudgeVerdict
 from promptpotter.domain.scoring import NO_RESULT, MeasuredCell
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.reuse_cache import hash_call
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
@@ -37,12 +36,7 @@ async def ask(stage: JudgeStage, prompt: str, *, judge: str) -> tuple[str, str]:
     try:
         response = (
             await cache.answer(
-                hash_call(request, provider=stage.provider),
-                send,
-                node=f"{judge}:{stage.role}",
-                kind="judge",
-                provider=stage.provider,
-                request=request,
+                send, node=f"{judge}:{stage.role}", kind="judge", provider=stage.provider, request=request
             )
         ).response
     except SendRefusedError as refused:

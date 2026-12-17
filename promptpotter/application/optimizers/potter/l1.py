@@ -17,7 +17,6 @@ from promptpotter.application.optimizer_contract import (
 )
 from promptpotter.application.optimizers.descriptors import note_fact, stat_fact
 from promptpotter.application.optimizers.potter.behavior_checks import (
-    CHECK_REGISTRY,
     ValidatorContext,
     run_all_checks,
     run_all_l2_checks,
@@ -134,11 +133,9 @@ async def l1_generate(view: PotterView) -> L1Generation:
         reason = PARSE_FAILURE_TOOLING if parse_err.is_empty else PARSE_FAILURE_MALFORMED
         return L1Generation([], reason, budget)
 
-    variants_list = generated.variants
-
     children = ctx.read(Children)
     population: list[Proposal] = []
-    for v in variants_list[:n_variants]:
+    for i, v in enumerate(generated.said.variants[:n_variants]):
         # Unfiltered: `bench/children.py::carried_writes` fails the child on an undeclared node or field.
         texts, failures = applied_edits(v.edits, opt_sp, pooled=pooled)
         prompt_loci: dict[Locus, Any] = dict(texts)
@@ -163,14 +160,18 @@ async def l1_generate(view: PotterView) -> L1Generation:
                 prompt_loci=prompt_loci,
                 changes_description=v.mechanism,
                 evidence_grounding=grounding,
+                built_from=[generated.item(f"variants.{i}")],
             )
         )
     lineage = ctx.read(Lineage)
     if view.recombines("l1_generate"):
-        own = [Recombination.model_validate(spec.model_dump()) for spec in generated.recombinations[: view.recombine]]
-        population.extend(_recombined(children, own, lineage, pipeline_schema, host=None))
+        own = [
+            Recombination.model_validate({**spec.model_dump(), "source": generated.item(f"recombinations.{i}")})
+            for i, spec in enumerate(generated.said.recombinations[: view.recombine])
+        ]
+        population.extend(_recombined(children, own, lineage, pipeline_schema, opt_sp))
     # What L2's last fire named for this round, L1 the node that adds it.
-    population.extend(_recombined(children, hosted, lineage, pipeline_schema, host="l2_context"))
+    population.extend(_recombined(children, hosted, lineage, pipeline_schema, opt_sp))
 
     return L1Generation(population, None, budget)
 
@@ -216,27 +217,31 @@ def applied_edits(
 
 
 def _recombined(
-    children: Children, specs: Sequence[Recombination], lineage: Lineage, schema: PipelineSchema, *, host: str | None
+    children: Children, specs: Sequence[Recombination], lineage: Lineage, schema: PipelineSchema, parent: OptSearchPoint
 ) -> list[Proposal]:
     """Each spec a child of its main, a population member, and its donor, any other measured
     individual, both by id head, the donor giving the loci it names: from one to `most_donated` of
-    those the two differ on. A spec failing any of these is dropped."""
+    those the two differ on. A spec failing any of these is a refused child of its main (else the
+    round's *parent*) saying which."""
     by_id = {individual.id[:RECOMBINATION_ID_CHARS]: individual for individual in lineage.measured}
     mains = {individual.id for individual in lineage.population}
     out: list[Proposal] = []
-    dropped: list[str] = []
     for spec in specs:
+        described, built_from = spec.changes_description, [spec.source]
         main, donor = by_id.get(spec.main), by_id.get(spec.donor)
         if main is None or donor is None or main.id not in mains:
-            dropped.append(spec.changes_description)
-            continue
-        cross = Cross(main, donor)
-        loci = crossable(cross, schema)
-        take = {locus: 1 for locus in loci if locus.name in spec.from_donor}
-        if not 0 < len(take) <= most_donated(len(loci)):
-            dropped.append(spec.changes_description)
-            continue
-        out.append(children.child(cross, take=take, changes_description=spec.changes_description, hosted_by=host))
+            refused = ValidationReason.RECOMBINATION_PARENT_UNKNOWN
+        else:
+            loci = crossable(cross := Cross(main, donor), schema)
+            take = {locus: 1 for locus in loci if locus.name in spec.from_donor}
+            if 0 < len(take) <= most_donated(len(loci)):
+                out.append(children.child(cross, take=take, changes_description=described, built_from=built_from))
+                continue
+            refused = ValidationReason.RECOMBINATION_TAKE_OUT_OF_RANGE
+        value = f"{spec.main}+{spec.donor}: {', '.join(spec.from_donor)}"
+        failure = ValidationFailure(axis="recombinations", value=value, reason=refused)
+        on = main if main is not None and main.id in mains else parent
+        out.append(children.child([on], failures=[failure], changes_description=described, built_from=built_from))
     return out
 
 
@@ -248,7 +253,7 @@ async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: Node
     # A cluster an edit could fix whole and still not separate from its parent is noise to target.
     least = max(CLUSTER_ROWS_MIN, detectable_rows(view) or 0)
     result = await calls.answer(critique_response_model(frozenset(clustered_sample_ids(view)), least), filled)
-    return Critique(readout=cast(CritiqueReadout, result.model_dump()))
+    return Critique(readout=cast(CritiqueReadout, result.said.model_dump()))
 
 
 def parse_population(
@@ -355,7 +360,6 @@ def review_reading(
     verdict = _compute_round_1_verdict(rounds, round_1_behavior=l1_checks[0] if l1_checks else [])
     return ReviewReading(
         checks=l1_checks,
-        check_ids=tuple(CHECK_REGISTRY),
         verdict=ReviewStat("round-1 conformance", verdict),
         stats=(
             ReviewStat("yield_rate", sum(yields) / len(yields) if yields else None, ".2f"),

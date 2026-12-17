@@ -26,7 +26,7 @@ def test_an_l1_edit_adding_a_role_or_fence_tag_is_refused_and_a_held_tag_or_path
     ):
         child = OptSearchPoint(prompts={"solve": NodePrompt(fields={"instruction": written})})
         (parsed,) = parse_population(
-            [Proposal(individual=child)], parent, schema, runtime_failures=[], schema_field_rename=False
+            [Proposal(individual=child, built_from=[])], parent, schema, runtime_failures=[], schema_field_rename=False
         )
         reasons = [f.reason for f in parsed.validation_failures]
         assert (markup in reasons) == refused, f"{written!r}: {reasons}"

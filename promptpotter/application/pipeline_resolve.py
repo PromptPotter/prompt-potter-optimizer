@@ -49,7 +49,7 @@ from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
-from promptpotter.domain.opt_search_point import OptSearchPoint, render_prompt
+from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, render_prompt
 from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
     node_rule,
@@ -86,6 +86,7 @@ from promptpotter.domain.pipeline_schema import (
     running_only,
 )
 from promptpotter.domain.prompt_block import Presumption
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import (
     DefaultsDrift,
@@ -499,10 +500,23 @@ class Resolution:
 
     def refuse_unrunnable(self, *, dataset: str, ships_prompts: bool) -> None:
         """What run init refuses before its first row read (`wiring.py::bind_resolution`), asked as well
-        where no bank is held: so a channel the connector cannot run stops init, not every cell of the origin."""
+        where no bank is held: so a channel the connector cannot run stops init, not every cell of the origin,
+        and a Start's origin stops before its mint opens a campaign."""
         refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
+        self.refuse_untaken_start()
         refuse_unowned_models(self.params, self.schema, dataset=dataset)
         self.connector.prompt_delivery(self.params)
+
+    def refuse_untaken_start(self) -> None:
+        """C0's prompts as its start states them (`CycleConfig.origin`) on each node the origin reads them on
+        (`origin.py::resolve_origin_opt_search_point`), each field taken there (`PipelineNode.taking`), as a
+        dataset's are in `rendered_origin`."""
+        if (span := self.cycle.origin) is None:
+            return
+        prompts = span.origin_prompts
+        for node in self.schema.prompt_nodes():
+            if node.name in prompts:
+                node.taking(prompts[node.name].fields, by="the start's origin", author=InputAuthor.OPERATOR)
 
     def overlaid(self, *layers: Layer[str]) -> Self:
         return self.configured_as(self.cycle.config.overlaid(*layers))
@@ -734,9 +748,17 @@ def merge_outside_run(
 
 
 def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Resolution:
+    """*draft*'s, its Start's start laid: an origin it authors over a dataset's rides it (`mint.py::open_source`),
+    so what run init refuses of that origin reads on the draft as on its mint."""
     source = draft_source(stores, draft)
     bank = draft_bank(stores, draft, source.dataset)
-    return merge_outside_run(stores, source.local, source.layers, served, bank=bank)
+    res = merge_outside_run(stores, source.local, source.layers, served, bank=bank)
+    # An upload's origin is its definition's own (`mint.py::upload_documents`).
+    if not isinstance(draft.basis, DatasetBasis) or not draft.authored_prompts():
+        return res
+    prompts = draft.committed_prompts(res.schema)
+    start = CycleStart(origin_prompts={step: NodePrompt(fields=fields) for step, fields in prompts.items()})
+    return replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start, scoring_lock=None)]))
 
 
 def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | None) -> OperatorInputError | None:
