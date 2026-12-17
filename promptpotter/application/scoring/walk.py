@@ -500,7 +500,9 @@ class Walk:
         return samples
 
     def end(self, outcome: WalkOutcome | None, *, cancel: bool) -> list[asyncio.Task[Acquired]]:
-        """A cell in flight or returned-not-taken is DISCARDED: written, the rows depend on in-flight depth."""
+        """A cell in flight or returned-not-taken is DISCARDED: written, the rows depend on in-flight depth.
+        A walk ended ahead of its turn files the launch lines it holds: its sends are this launch's."""
+        self.release()
         self.outcome = outcome
         for cell in self.finished.values():
             _quiet(cell)

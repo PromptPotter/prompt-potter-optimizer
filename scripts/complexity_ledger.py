@@ -48,9 +48,9 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 105726,
+    "package_lines": 105880,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 128,
+    "model_copy_updates": 129,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
@@ -87,7 +87,7 @@ BASELINE = {
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
     # outside the declaring module reads by name, nor the config map by path (`_served_unread`).
-    "p_served": 33,
+    "p_served": 34,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
     "p_unread_fields": 1,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
@@ -100,7 +100,7 @@ BASELINE = {
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
     "p_reads": 271,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
-    "test_files": 161,
+    "test_files": 163,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.

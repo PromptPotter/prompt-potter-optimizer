@@ -144,6 +144,7 @@ export const SERVED: ServedValues = {
     }
    },
    "verify": null,
+   "launches_unreplayed": null,
    "spend": null,
    "on_origin_panel": null,
    "vs_reference_name": null
@@ -427,6 +428,7 @@ export const SERVED: ServedValues = {
       },
       "bench": null,
       "verify": null,
+      "launches_unreplayed": 20,
       "spend": {
        "billed_usd": [
         0.0
@@ -820,6 +822,7 @@ export const SERVED: ServedValues = {
      }
     },
     "verify": null,
+    "launches_unreplayed": 24,
     "spend": {
      "billed_usd": [
       0.0
@@ -1525,6 +1528,7 @@ export const SERVED: ServedValues = {
       }
      },
      "verify": null,
+     "launches_unreplayed": null,
      "spend": null,
      "on_origin_panel": null,
      "vs_reference_name": null
@@ -2143,6 +2147,7 @@ export const SERVED: ServedValues = {
         }
        },
        "verify": null,
+       "launches_unreplayed": null,
        "spend": null,
        "on_origin_panel": null,
        "vs_reference_name": null
@@ -2484,6 +2489,7 @@ export const SERVED: ServedValues = {
             }
            },
            "verify": null,
+           "launches_unreplayed": null,
            "spend": null,
            "on_origin_panel": null,
            "vs_reference_name": null
@@ -2752,6 +2758,7 @@ export const SERVED: ServedValues = {
           }
          },
          "verify": null,
+         "launches_unreplayed": null,
          "spend": null,
          "on_origin_panel": null,
          "vs_reference_name": null
@@ -2975,6 +2982,7 @@ export const SERVED: ServedValues = {
     },
     "bench": null,
     "verify": null,
+    "launches_unreplayed": 20,
     "spend": {
      "billed_usd": [
       0.0
@@ -3476,6 +3484,7 @@ export const SERVED: ServedValues = {
       },
       "bench": null,
       "verify": null,
+      "launches_unreplayed": null,
       "spend": null,
       "on_origin_panel": null,
       "vs_reference_name": null
@@ -3600,6 +3609,7 @@ export const SERVED: ServedValues = {
     },
     "bench": null,
     "verify": null,
+    "launches_unreplayed": null,
     "spend": null,
     "on_origin_panel": null,
     "vs_reference_name": null
@@ -3744,6 +3754,7 @@ export const SERVED: ServedValues = {
     },
     "bench": null,
     "verify": null,
+    "launches_unreplayed": null,
     "spend": null,
     "on_origin_panel": null,
     "vs_reference_name": null
@@ -3933,6 +3944,7 @@ export const SERVED: ServedValues = {
          }
         },
         "verify": null,
+        "launches_unreplayed": 24,
         "spend": {
          "billed_usd": [
           0.0
@@ -4253,6 +4265,7 @@ export const SERVED: ServedValues = {
        },
        "bench": null,
        "verify": null,
+       "launches_unreplayed": 20,
        "spend": {
         "billed_usd": [
          0.0
@@ -4895,6 +4908,7 @@ export const SERVED: ServedValues = {
        }
       },
       "verify": null,
+      "launches_unreplayed": 24,
       "spend": {
        "billed_usd": [
         0.0
@@ -5095,6 +5109,7 @@ export const SERVED: ServedValues = {
        }
       },
       "verify": null,
+      "launches_unreplayed": 24,
       "spend": {
        "billed_usd": [
         0.0

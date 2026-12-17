@@ -381,7 +381,7 @@ CHECKS: tuple[Check, ...] = (
         "pytest",
         "py",
         pytest(journeys=False),
-        mb=595,  # 541 Windows (the desk) at launch-lines' landing (2026-12-10; 481 before s3c's checkpoint frames), ~10% above
+        mb=660,  # 599 Windows (the desk) at r13e's landing (2026-12-12; 541 at launch-lines', 2026-12-10), ~10% above
         reads=(*ENGINE_RUNTIME, "tests/", *suite_code(journeys=False), f"-{JOURNEYS}/"),
         narrow=moved_tests,
         platform_job="suite",

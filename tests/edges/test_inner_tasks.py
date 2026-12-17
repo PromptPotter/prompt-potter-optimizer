@@ -37,6 +37,7 @@ from promptpotter.application.optimizers.potter.l1 import parse_population
 from promptpotter.application.optimizers.potter.records import Ladder
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import experiment_outside_run, served_pipeline
+from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.l4.cells import OUTER_PROMPT_FIELDS
 from promptpotter.domain.l4.proxies import INNER_CAMPAIGN_KEY, nodes_banked
@@ -271,6 +272,28 @@ async def test_a_replayed_l4_cell_reads_the_inner_run_of_the_cycle_that_bought_i
     assert [r.text for r in replayed] == [r.text for r in l4_outer.made], (
         "a replayed cell's critique read other words than its buying cycle's own"
     )
+
+
+@on_jumping_clock
+async def test_an_l4_arm_whose_every_cell_was_replayed_serves_a_measured_zero_bill_never_unknown(
+    world: World, l4_outer: Shared
+) -> None:
+    adopted = world.adopt(l4_outer)
+    (buyer,) = adopted.stores.campaigns.cycle_hops()
+    await _transcripts(adopted)
+    (replayer,) = set(adopted.stores.campaigns.cycle_hops()) - {buyer}
+
+    def round_zero(hop: Any) -> Any:
+        dash = served_dashboard(adopted.stores, hop)
+        assert isinstance(dash, ServedDashboard), "guard: the dashboard is warm"
+        [arm] = dash.rounds[0].candidates
+        return arm.reading
+
+    bought, replayed = round_zero(buyer), round_zero(replayer)
+    assert bought.spend is not None and sum(bought.spend.billed_usd) > 0, f"guard: the buyer billed {bought.spend}"
+    assert replayed.samples.cached == replayed.samples.scored, "guard: the re-open bought a cell"
+    assert replayed.spend is not None, "an arm that sent nothing serves its bill as unknown"
+    assert replayed.spend.billed_usd == [0.0] * len(replayed.spend.billed_usd), replayed.spend
 
 
 @on_jumping_clock
