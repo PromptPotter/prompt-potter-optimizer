@@ -101,11 +101,7 @@ function Spent({ row }: { row: HeadToHeadRow }) {
   if (m === null) return PLACEHOLDER;
   return (
     <span>
-      {m.bill}{" "}
-      <span className="l4-dim">
-        {m.rate_priced_line ? `${m.rate_priced_line} · ` : ""}incurred {m.incurred_usd_text} · against the
-        cap {m.metered_usd_text} {m.buckets_line} · {m.replay_line}
-      </span>
+      {m.billed_beside_incurred} <span className="l4-dim">{m.buckets_line}</span>
     </span>
   );
 }

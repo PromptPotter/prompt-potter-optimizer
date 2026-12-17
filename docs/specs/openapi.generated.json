@@ -12035,9 +12035,9 @@
         "additionalProperties": false,
         "description": "What a run's spend caps have counted, in the units they meter, by kind, and its words.",
         "properties": {
-          "bill": {
-            "description": "The bill as a person reads it: `≥` where it is a floor.",
-            "title": "Bill",
+          "billed_beside_incurred": {
+            "description": "THE spend sentence, as `SpendRollup` words it.",
+            "title": "Billed Beside Incurred",
             "type": "string"
           },
           "billed_tokens": {
@@ -12095,18 +12095,6 @@
             "title": "Metered Usd Text",
             "type": "string"
           },
-          "rate_priced_line": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What our rate priced, said beside the bill; null where no call was.",
-            "title": "Rate Priced Line"
-          },
           "rate_priced_usd": {
             "title": "Rate Priced Usd",
             "type": "number"
@@ -12131,8 +12119,7 @@
           "incurred_usd",
           "billed_tokens",
           "kinds",
-          "bill",
-          "rate_priced_line",
+          "billed_beside_incurred",
           "replay_line",
           "buckets_line",
           "billed_usd_text",

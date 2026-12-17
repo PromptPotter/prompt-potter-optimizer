@@ -2982,10 +2982,9 @@ export const SERVED: ServedValues = {
      "rate_priced_usd_text": "$0.00"
     }
    },
-   "bill": "$0.00162",
-   "rate_priced_line": null,
+   "billed_beside_incurred": "billed $0.00162 · incurred $0.00162 · 0% of the search replayed",
    "replay_line": "0% of the search replayed",
-   "buckets_line": "billed + priced at our rate: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00",
+   "buckets_line": "billed + priced at our rate $0.00162: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00",
    "billed_usd_text": "$0.00162",
    "incurred_usd_text": "$0.00162",
    "metered_usd_text": "$0.00162",
@@ -4747,10 +4746,9 @@ export const SERVED: ServedValues = {
       "rate_priced_usd_text": "$0.00"
      }
     },
-    "bill": "$0.00162",
-    "rate_priced_line": null,
+    "billed_beside_incurred": "billed $0.00162 · incurred $0.00162 · 0% of the search replayed",
     "replay_line": "0% of the search replayed",
-    "buckets_line": "billed + priced at our rate: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00",
+    "buckets_line": "billed + priced at our rate $0.00162: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00",
     "billed_usd_text": "$0.00162",
     "incurred_usd_text": "$0.00162",
     "metered_usd_text": "$0.00162",

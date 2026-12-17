@@ -2413,10 +2413,8 @@ export interface MeteredSpend {
   incurred_usd: number;
   billed_tokens: number;
   kinds: Record<string, KindSpend>;
-  /** The bill as a person reads it: `≥` where it is a floor. */
-  bill: string;
-  /** What our rate priced, said beside the bill; null where no call was. */
-  rate_priced_line: string | null;
+  /** THE spend sentence, as `SpendRollup` words it. */
+  billed_beside_incurred: string;
   /** What share of the search a replay served free. */
   replay_line: string;
   /** Each kind in the meter's units: those inside the caps, then those beside. */
@@ -5701,7 +5699,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "f9280ca4a8f52199";
+export const SERVED_CONTRACT = "127a734f975a85e4";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

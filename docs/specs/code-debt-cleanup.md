@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 5 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16) | `p_served` 8 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f-2/r24g |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, 12-17) | `p_served` 8 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24h, r24i |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -349,7 +349,7 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   that kind, and `spend_book.py::file_wait` mints a `send_id` no hold carries; on that leg all three close on
   another waiter's answer. Root: the wait names the hold its send then takes and closes on it (`room` → its two
   callers → `admitted` → `SpendBook.hold`), the field renamed for what it holds (L, one step). Chain r16f, which
-  owns the `SendWaiting` record whole with its reader (r24f-2's link 2: `p_unread_fields` 1, `waits_on`).
+  owns the `SendWaiting` record whole with its reader (r16f's reader: `p_unread_fields` 1, `waits_on`).
   **Re-test:** `a_waiting_send_names_holds_that_were_open` gains "each wait a hold closes is closed by the hold it
   names", green on `potter/capped-graded`, and a surface reads `waits_on`.
 - **`_ScoringPhase.wait`'s stall branch is entered by no leg** (h16e, 12-16; six legs instrumented, L4, forks,
@@ -381,11 +381,15 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   `domain/bench.py::CostAbsence.UNPRICED_TOKENS` is a banked value (`unpriced_tokens`) its words now read as "search
   parts unpriced"; the value stands because a result filed it. Root: the value names parts (L, one step over banked
   results). Chain r16g. **Re-test:** `git grep -c "UNPRICED_TOKENS" -- promptpotter` prints nothing.
-- **Three rollup fields are served and read nowhere** (r16e2, 12-16): `SpendRollup.total_tokens_used` (its one
-  reader, `InnerCellFacts.tokens`, went with r16e2 link 3), `incurred_unpriced_tokens` (its browser reader,
-  `HeadToHeadVerdict.tsx`, went with link 2) and `incurred_unpriced_parts` (served with no webapp reader); `p_served`
-  5 → 8. Root: a served field has a reader, or it leaves the wire (moves `SERVED_CONTRACT` and the export and charges
-  kinds: L, one step). Chain r16f. **Re-test:** `p_served` back to 5.
+- **Four rollup fields are served and read nowhere** (r16e2, 12-16; the fourth from r24f-2, 12-17):
+  `SpendRollup.total_tokens_used` (its one reader, `InnerCellFacts.tokens`, went with r16e2 link 3),
+  `incurred_unpriced_tokens` (its browser reader, `HeadToHeadVerdict.tsx`, went with link 2),
+  `incurred_unpriced_parts` (served with no webapp reader) and `total_incurred_usd` (its readers sit in its own file,
+  which the counter ignores). All four ride `HeadToHeadRow.spend`, the raw `SpendRollup` served beside
+  `spend_metered`: two wire models for one subject, whose one browser reader is `HeadToHeadVerdict.tsx::Tokens`.
+  Root: `HeadToHeadRow.spend` leaves the wire and `Tokens` reads `spend_metered`; a served field has a reader, or it
+  leaves the wire (moves `SERVED_CONTRACT` and the export and charges kinds: L, one step). Chain r16f. **Re-test:**
+  `p_served` 8 → 4.
 - **A bucket's token parts read 0 where none was reported** (r16e2, 12-16): `SpendBucket`'s token parts are `int`,
   default 0, so a fresh L4 row's reasoning and cache 0 cannot be told from unreported. Root: an unreported part is
   `None`, never a 0. Chain r16f (`spend_rollup.py`). **Re-test:** a bucket with no reasoning part reported serves
@@ -671,10 +675,10 @@ The heading stands while R24 cites it.
 Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** (r24e, 12-16: the event
 stream resumes on a cursor, the fork and start previews serve the press, the descent notes are served; r24f,
 12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
-served field has a reader) · next: r24f-2, r24g · probe: `complexity_ledger.py`'s `p_served` 8 (survivors
-`NodeConfigParam.permitted_stated` r24h (the row below), `SpendRollup.total_incurred_usd` r24f-2, R16's three rollup fields r16f, and
-`BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`) and `p_unread_fields` 1 (`SendWaiting.waits_on`,
-r24f-2 link 2's reader); `git ls-files webapp/lib/derivations` 25 files ·
+served field has a reader; r24f-2, 12-17: a run's spend is one served sentence every surface reads) · next: r24g,
+r24h, r24i · probe: `complexity_ledger.py`'s `p_served` 8 (survivors `NodeConfigParam.permitted_stated` r24h (the
+row below), R16's four rollup fields r16f, and `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`) and
+`p_unread_fields` 1 (`SendWaiting.waits_on`, r16f's reader); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 - **An inner row names its outer arm by its id** (r02b, 12-16): `domain/narration.py::on_enclosing_ray` words
@@ -692,6 +696,10 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   recorded shape and `narrowing_of` reads the stated set where it is laid (`NodeConfigParam` nests in
   `domain/records/lineage.py`: L, one step). **Re-test:** `python scripts/complexity_ledger.py` lists no
   `permitted_stated` under `p_served`.
+- **A figure is headed by a browser word beside a served label** (r24f-2, 12-17): `shell/SpendBuckets.tsx:39,49` and
+  `measurements/OpenedCell.tsx:83` head figures "Billed" and "Incurred" by hand beside the served `RATE_PRICED_LABEL`.
+  Root: the label is served with its figure. Chain r24h (with `FACET_LABEL`). **Re-test:** `git grep -nE
+  '"(Billed|Incurred)"' -- webapp/components` prints nothing.
 
 - **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
   - Root: the server serves the number, word or body, and the client reads it through the generated contract
@@ -703,9 +711,12 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
     terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
     webapp fact r24e deleted.
   - **Re-test:** each one served, and its webapp fact gone.
-- **The terminal words a served value by hand** (r24f, 12-16): `views/render/ansi.py:289,302-303` words
-  `incurred_usd`/`rate_priced_usd` where `*_usd_text` is served (r24f-2); `ansi.py:67` and
-  `views/render/answers.py:281-294` word origin fitness and a price cell (r24i). Root: a surface words nothing; the
+- **The terminal words a served value by hand** (r24f, 12-16; its spend half closed by r24f-2, 12-17): `ansi.py:67`
+  and `views/render/answers.py:281-294` word origin fitness and a price cell, `answers.py::install_spend`
+  (`:202,221`) words an account's "billed + priced at our rate", `spend_rollup.py::MeteredSpend.replay_line` words
+  "The search incurred nothing…" for `SpendBuckets.tsx` where the served sentence omits the replay share (two rules
+  for one fact), and `StopSpend.meter_lines`' `metered_line` repeats "billed + priced at our rate" on the stop line
+  (r24i). Root: a surface words nothing; the
   terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
   holds no served figure. `presentation/cli/commands/launch.py` dumps `ended.spend.model_dump()`, the raw rollup,
   with r16e2's counts in it (r24i).

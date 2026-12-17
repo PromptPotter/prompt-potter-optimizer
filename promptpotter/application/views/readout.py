@@ -75,7 +75,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.said import GLYPH
-from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
+from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
@@ -273,7 +273,7 @@ class ReadoutProjection(Projection):
         if record.spend is not None:
             # The stop's ledger, folded once: its line and its digest read one rollup.
             spent = self._campaigns.spend(self._bound.hop, LEDGER_SPEND).spend
-            self._write(render_run_spend(record.spend, MeteredSpend.of(spent, record.spend.meter)))
+            self._write(render_run_spend(record.spend, spent))
             self._stop_digest(spent)
         state = record.state
         if not isinstance(state, Paused | Ended):

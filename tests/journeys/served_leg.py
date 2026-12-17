@@ -420,8 +420,8 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             yield f"{where} billed {total} in all, served {metered.billed_usd}"
         if metered.billed_tokens != tokens:
             yield f"{where} was billed {tokens} tokens, served {metered.billed_tokens}"
-        if metered.bill.startswith("≥") is not unpriced:
-            yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.bill}"
+        if metered.billed_usd_text.startswith("≥") is not unpriced:
+            yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.billed_usd_text}"
 
 
 def row_spend_is_its_own_filed_bill(leg: ServedLeg) -> Iterator[str]:

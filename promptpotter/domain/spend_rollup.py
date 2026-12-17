@@ -7,8 +7,8 @@ from pydantic import Field, PrivateAttr, computed_field, field_validator
 
 from promptpotter.domain.money_text import (
     CEILING_METER_LABELS,
-    RATE_PRICED_LABEL,
     bill_text,
+    billed_beside_incurred_text,
     budget_text,
     count_text,
     metered_line,
@@ -31,7 +31,6 @@ from promptpotter.domain.spend import (
     TokenAccount,
     TokenUsageKind,
     bill_is_floor,
-    calls_rate_priced,
     meter_usd,
     prefix_reading,
     spend_slot,
@@ -103,6 +102,16 @@ class SpendBucket(StrictModel):
     def incurred_floor(self) -> bool:
         """`incurred_usd` leaves out a part nothing priced, or how many is not counted."""
         return bill_is_floor(self.incurred_unpriced_parts)
+
+    @property
+    def billed_beside_incurred(self) -> str:
+        return billed_beside_incurred_text(
+            self.used_usd,
+            self.rate_priced_usd,
+            self.incurred_usd,
+            billed_floor=self.bill_floor,
+            incurred_floor=self.incurred_floor,
+        )
 
     def bank(self, part: TokenUsageRecord, price: CallPrice, *, billed: bool) -> None:
         usd, in_tok, out_tok = price.usd, part.input_tokens, part.output_tokens
@@ -282,13 +291,15 @@ class SpendRollup(StrictModel):
         incurred = usd_sum(*(b.incurred_usd for b in search))
         return None if incurred <= 0.0 else 1.0 - usd_sum(*(b.sent_usd for b in search)) / incurred
 
+    @property
     def billed_beside_incurred(self) -> str:
-        share = self.search_replay_share
-        replayed = "" if share is None else f" · {replay_text(share)}"
-        incurred = bill_text(self.total_incurred_usd, floor=self.incurred_floor)
-        return (
-            f"billed {bill_text(self.total_used_usd, floor=self.bill_floor)} · {RATE_PRICED_LABEL} "
-            f"{usd_text(self.total_rate_priced_usd)} · incurred {incurred}{replayed}"
+        return billed_beside_incurred_text(
+            self.total_used_usd,
+            self.total_rate_priced_usd,
+            self.total_incurred_usd,
+            billed_floor=self.bill_floor,
+            incurred_floor=self.incurred_floor,
+            replay_share=self.search_replay_share,
         )
 
     @property
@@ -354,10 +365,7 @@ class MeteredSpend(StrictModel):
     incurred_usd: float
     billed_tokens: int
     kinds: dict[TokenUsageKind, KindSpend]
-    bill: str = Field(description="The bill as a person reads it: `≥` where it is a floor.")
-    rate_priced_line: str | None = Field(
-        description="What our rate priced, said beside the bill; null where no call was."
-    )
+    billed_beside_incurred: str = Field(description="THE spend sentence, as `SpendRollup` words it.")
     replay_line: str = Field(description="What share of the search a replay served free.")
     buckets_line: str = Field(description="Each kind in the meter's units: those inside the caps, then those beside.")
 
@@ -366,7 +374,6 @@ class MeteredSpend(StrictModel):
     def metered_usd_text(self) -> str:
         return usd_text(self.metered_usd)
 
-    # `bill`'s words again, by `KindSpend`'s name, so the totals row reads as each kind's row.
     billed_usd_text: str = Field(description="`billed_usd` in dollars, `≥` where a part nothing priced is left out.")
     incurred_usd_text: str = Field(description="`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.")
 
@@ -377,32 +384,28 @@ class MeteredSpend(StrictModel):
 
     @classmethod
     def of(cls, spend: SpendRollup, meter: CeilingMeter) -> MeteredSpend:
-        bill = bill_text(spend.total_used_usd, floor=spend.bill_floor)
         counted = METER_KINDS[meter]
         kinds = {kind: KindSpend.of(b, meter, counted=kind in counted) for kind, b in spend.by_kind.items()}
-        share = spend.search_replay_share
+        share, metered_usd = spend.search_replay_share, spend.metered(meter).usd_amount
         return cls(
             meter=meter,
-            metered_usd=spend.metered(meter).usd_amount,
+            metered_usd=metered_usd,
             billed_usd=spend.total_used_usd,
             rate_priced_usd=spend.total_rate_priced_usd,
             incurred_usd=spend.total_incurred_usd,
             billed_tokens=spend.total_tokens_used,
             kinds=kinds,
-            bill=bill,
-            billed_usd_text=bill,
+            billed_beside_incurred=spend.billed_beside_incurred,
+            billed_usd_text=bill_text(spend.total_used_usd, floor=spend.bill_floor),
             incurred_usd_text=bill_text(spend.total_incurred_usd, floor=spend.incurred_floor),
-            rate_priced_line=rate_priced_text(
-                spend.total_rate_priced_usd, priced=calls_rate_priced(spend.total_rate_priced_usd)
-            ),
             replay_line="The search incurred nothing, so no share of it replayed"
             if share is None
             else replay_text(share),
-            buckets_line=_buckets_line(meter, kinds),
+            buckets_line=_buckets_line(meter, metered_usd, kinds),
         )
 
 
-def _buckets_line(meter: CeilingMeter, kinds: Mapping[TokenUsageKind, KindSpend]) -> str:
+def _buckets_line(meter: CeilingMeter, total_usd: float, kinds: Mapping[TokenUsageKind, KindSpend]) -> str:
     def said(inside: bool) -> str:
         return " · ".join(
             f"{label.lower()} {kinds[key].metered_usd_text}"
@@ -411,7 +414,7 @@ def _buckets_line(meter: CeilingMeter, kinds: Mapping[TokenUsageKind, KindSpend]
         )
 
     inside, beside = said(True), said(False)
-    return f"{CEILING_METER_LABELS[meter]}: {inside}" + (f" — beside: {beside}" if beside else "")
+    return f"{CEILING_METER_LABELS[meter]} {usd_text(total_usd)}: {inside}" + (f" — beside: {beside}" if beside else "")
 
 
 class BilledSpend(FrozenModel):
@@ -427,7 +430,7 @@ class BilledSpend(FrozenModel):
         kinds = {kind: by_kind[kind] for kind in SPEND_KIND_LABELS}
         used = usd_sum(*(b.used_usd for b in kinds.values()))
         rate_priced = usd_sum(*(b.rate_priced_usd for b in kinds.values()))
-        rated = rate_priced_text(rate_priced, priced=calls_rate_priced(rate_priced))
+        rated = rate_priced_text(rate_priced)
         said = [
             bill_text(used, floor=_pooled(kinds.values()).bill_floor),
             *(

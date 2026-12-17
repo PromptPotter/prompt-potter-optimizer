@@ -19,7 +19,6 @@ from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Concluded
 from promptpotter.domain.candidate_diff import group_diff_keys, loci_text
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
-from promptpotter.domain.money_text import RATE_PRICED_LABEL, bill_text, usd_text
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_text
 from promptpotter.domain.phase_acts import (
@@ -46,7 +45,7 @@ from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading
-from promptpotter.domain.spend_rollup import MeteredSpend, SpendBucket, SpendRollup, StopSpend
+from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.composite import render_composite_fitness_block
@@ -281,15 +280,8 @@ def to_text(phase: str, act: InitOpened | InitClosed | MeasureOpened | PassOpene
             assert_never(act)
 
 
-def render_run_spend(v: StopSpend, spent: MeteredSpend) -> str:
-    bits = [
-        f"billed {spent.bill} (what the provider reported it charged)",
-        *([] if spent.rate_priced_line is None else [spent.rate_priced_line]),
-        f"incurred {spent.incurred_usd_text} (every cell priced, replays included)",
-        spent.replay_line,
-        *v.meter_lines(),
-    ]
-    return f"  {DIM}spend: {' · '.join(bits)}{RESET}"
+def render_run_spend(v: StopSpend, spent: SpendRollup) -> str:
+    return f"  {DIM}spend: {' · '.join((spent.billed_beside_incurred, *v.meter_lines()))}{RESET}"
 
 
 def render_spend_breakdown(spend: SpendRollup) -> list[str]:
@@ -297,10 +289,7 @@ def render_spend_breakdown(spend: SpendRollup) -> list[str]:
     one text a host pin's verdict reads (realized cache share and $/M beside running uncached)."""
 
     def row(name: str, bucket: SpendBucket) -> str:
-        return (
-            f"    {name}: billed {bill_text(bucket.used_usd, floor=bucket.bill_floor)} · {RATE_PRICED_LABEL} "
-            f"{usd_text(bucket.rate_priced_usd)} · incurred {bill_text(bucket.incurred_usd, floor=bucket.incurred_floor)}"
-        )
+        return f"    {name}: {bucket.billed_beside_incurred}"
 
     lines = ["  spend by kind:", *(row(kind, b) for kind, b in spend.by_kind.items())]
     if spend.by_role:
