@@ -15,7 +15,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
 from promptpotter.domain.spend_rollup import SpendRollup
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.domain.treatment import Treatment
 from promptpotter.shared.worded import Worded
 
@@ -138,7 +138,7 @@ class PromptExport(_ProvModel):
         return "\n\n".join(self.prompts[node].values())
 
     def to_json(self) -> str:
-        return self.model_dump_json(indent=2) + "\n"
+        return filed_json(self, indent=2) + "\n"
 
 
 def parse_prompt_export(text: str) -> PromptExport:

@@ -664,7 +664,6 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
   - **Numbers and words:**
-    - `lib/format.ts::fmtMetric`, `fmtBand`, `fmtEstimate`: Python's `Estimate` words them.
     - `shell/remote/RunLimitsControl.tsx::countText` and `capText`: a money line, served as a `Said` on the cap
       reading.
     - `::armAt`: the resolved address.

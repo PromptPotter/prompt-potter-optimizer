@@ -10,7 +10,7 @@ from pydantic import AwareDatetime, TypeAdapter, ValidationError
 from promptpotter.config.paths import entered_home
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_schema import CapabilityMenu, LLMSpendBound, ModelCapability, PipelineSchema
-from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.strict_model import StrictModel, filed_json
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CatalogueRow, catalogue, model_row
 from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import lookup_rate
@@ -240,5 +240,5 @@ async def refresh_model_capabilities() -> int:
     cache = CapabilitiesCache(
         fetched_at=datetime.now(UTC), models={normalize_model_id(entry.id): entry for entry in catalogue.data}
     )
-    write_bytes(snapshot_path(), CACHE_SHAPE.dump_json(cache))
+    write_bytes(snapshot_path(), filed_json(cache).encode())
     return len(cache.models)

@@ -6965,8 +6965,21 @@
       },
       "Estimate": {
         "additionalProperties": false,
-        "description": "THE estimate off cells, a level or a lift in its unit with its 95% band: facts alone, worded by `text`.",
+        "description": "THE estimate off cells, a level or a lift in its unit with its 95% band: facts, served with its words `point`, `band` and `text`.",
         "properties": {
+          "band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: the interval alone, null with no spread.",
+            "readOnly": true,
+            "title": "Band"
+          },
           "ci_hi": {
             "anyOf": [
               {
@@ -7010,6 +7023,12 @@
             "description": "The cells it was read on; null where none was counted.",
             "title": "N"
           },
+          "point": {
+            "description": "SERVED: the value alone, as a person reads it in its unit.",
+            "readOnly": true,
+            "title": "Point",
+            "type": "string"
+          },
           "se": {
             "anyOf": [
               {
@@ -7021,6 +7040,12 @@
             ],
             "description": "Its standard error; null where none was taken.",
             "title": "Se"
+          },
+          "text": {
+            "description": "SERVED: `point`, then `band` where there is one.",
+            "readOnly": true,
+            "title": "Text",
+            "type": "string"
           },
           "unit": {
             "$ref": "#/components/schemas/MeasurandUnit"
@@ -7037,7 +7062,10 @@
           "n",
           "se",
           "unit",
-          "form"
+          "form",
+          "band",
+          "point",
+          "text"
         ],
         "title": "Estimate",
         "type": "object"

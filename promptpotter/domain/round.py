@@ -29,7 +29,7 @@ from promptpotter.domain.round_ending import (
 )
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import RoleScope
 
@@ -37,7 +37,7 @@ from promptpotter.shared.measurement_context import RoleScope
 def round_document_digest(rr: Round) -> str:
     """The WHOLE round, never a chosen subset: under-firing goes stale in silence."""
     rows = rr.held_rows
-    outcome = rr.model_dump(mode="json", exclude={"at_offset", "sheets"})
+    outcome = filed_dump(rr, exclude={"at_offset", "sheets"})
     return stable_hash([outcome, rows.addresses()])
 
 

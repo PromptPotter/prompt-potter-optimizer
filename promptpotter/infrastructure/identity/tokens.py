@@ -9,7 +9,7 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError, field_serializer, field_validator
 
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError
@@ -87,7 +87,7 @@ def _file(held: _Held) -> TokensFile:
         kept[token.user_id] = kept.get(token.user_id, 0) + 1
         if kept[token.user_id] > _KEPT_REVOKED:
             del tokens[digest]
-    loaded = {digest: token.model_dump(mode="json") for digest, token in tokens.items()}
+    loaded = {digest: filed_dump(token) for digest, token in tokens.items()}
     return TokensFile(tokens={**held.torn, **loaded})
 
 

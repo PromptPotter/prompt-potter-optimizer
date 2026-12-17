@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from promptpotter.domain.spend import TokenUsageKind
+from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.telemetry import call_price, claim_call_price, emit_replay_usage
 from promptpotter.infrastructure.store.io import read_bytes_optional, write_text
@@ -130,5 +131,5 @@ class LLMReuseCache:
         return Answered(banked, replayed=True, duration_s=duration_s)
 
     def _save(self, key: str, response: LLMResponse) -> None:
-        write_text(self._path(key), response.model_dump_json(indent=2))
+        write_text(self._path(key), filed_json(response, indent=2))
         logger.debug("LLMReuseCache[%s]: saved %s", self._namespace, key)

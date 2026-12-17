@@ -38,6 +38,7 @@ from promptpotter.domain.phases import ProducerState, RunPhase
 from promptpotter.domain.pipeline_schema import SCHEMA_DESCRIPTION_PREFIX
 from promptpotter.domain.said import TONES
 from promptpotter.domain.spend import LiftWord
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
 from promptpotter.infrastructure.run_state import RECENT_STEP_S
 from promptpotter.main import API_ROUTERS, app
@@ -587,16 +588,14 @@ _WORDED_VALUES = (
 
 
 def _estimate_words() -> str:
-    """Python's words for an `Estimate`'s facts, per unit × form, which the browser's
-    `format.ts::fmtEstimate` is held to by vitest: Python's formatter is the one spec."""
+    """Python's `point` words for a bare value, per unit × form, which the browser's
+    `format.ts::fmtMetric` is held to by vitest: Python's formatter is the one spec."""
     cases = []
     for unit in UNIT_FORMATS:
         for form in typing.get_args(EstimateForm):
-            for lo, value in zip(_WORDED_VALUES[-1:] + _WORDED_VALUES, _WORDED_VALUES, strict=False):
-                for band in ((None, None), (lo, value)):
-                    e = Estimate(value=value, ci_lo=band[0], ci_hi=band[1], n=None, se=None, unit=unit, form=form)
-                    words = {"point": e.point, "band": e.band, "text": e.text}
-                    cases.append({"facts": e.model_dump(mode="json"), **words})
+            for value in _WORDED_VALUES:
+                e = Estimate(value=value, ci_lo=None, ci_hi=None, n=None, se=None, unit=unit, form=form)
+                cases.append({"facts": filed_dump(e), "point": e.point})
     rows = ",\n".join(json.dumps(case, ensure_ascii=False) for case in cases)
     return f"[\n{rows}\n]\n"
 

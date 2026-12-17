@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir, validate_path_component
+from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, unlink_robust, write_bytes, write_lock
 from promptpotter.infrastructure.store.read_model import read_file
 
@@ -23,7 +24,7 @@ def _point(workspace: WorkspaceDir, hop: CycleHop | None) -> None:
         return
     validate_path_component(hop.campaign_id)
     validate_path_component(hop.cycle_id)
-    write_bytes(path, hop.model_dump_json().encode("utf-8"))
+    write_bytes(path, filed_json(hop).encode("utf-8"))
 
 
 def swap_pointer(workspace: WorkspaceDir, was: CycleHop | None, now: CycleHop | None) -> bool:

@@ -59,6 +59,7 @@ from promptpotter.domain.records.rounds import RoundClosedRecord, stale_file_war
 from promptpotter.domain.round import round_walks
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import WalkedCell
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.file_kinds import RECORD_TYPE
 from promptpotter.infrastructure.store.io import (
     ABSENT,
@@ -950,11 +951,11 @@ def ledger_log(path: Path) -> Log[CycleRecord]:
 
 
 def model_line(row: BaseModel) -> bytes:
-    return json.dumps(row.model_dump(mode="json"), ensure_ascii=False).encode()
+    return json.dumps(filed_dump(row), ensure_ascii=False).encode()
 
 
 def _ledger_row(record: CycleRecord) -> bytes:
-    return json.dumps(record.model_dump(mode="json", fallback=str), ensure_ascii=False).encode()
+    return json.dumps(filed_dump(record, fallback=str), ensure_ascii=False).encode()
 
 
 class _Feeder:

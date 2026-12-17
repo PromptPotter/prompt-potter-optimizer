@@ -28,7 +28,7 @@ from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.strict_model import RequestBody, StrictModel, UploadBytes, WireInt
+from promptpotter.domain.strict_model import RequestBody, StrictModel, UploadBytes, WireInt, filed_dump
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.named_rows import require_own_docstring
 from promptpotter.shared.worded import Worded
@@ -124,7 +124,7 @@ class CommandPayload(CliSpelled, RequestBody):
     def act_digest(self) -> str:
         """What an idempotency key names: the act as its `CommandRecord` keeps it, and the bytes of
         each field it leaves out; a secret's text enters no stored digest."""
-        dump = json.dumps(self.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
+        dump = json.dumps(filed_dump(self), ensure_ascii=False, separators=(",", ":"))
         digest = hashlib.sha256(f"{self.kind}\0".encode())
         digest.update(dump.encode())
         for name, info in type(self).model_fields.items():

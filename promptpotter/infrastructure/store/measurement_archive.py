@@ -19,6 +19,7 @@ from promptpotter.domain.pipeline_params import NodeCall, NodeChain, laid_chain
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.scoring import PIPELINE_ROW, UNREAD_PIPELINE_KEYS, MeasuredCell, PipelineData
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.infrastructure.store.io import (
     ARCHIVE_LOCKS_FILE,
@@ -371,9 +372,9 @@ class MeasurementArchive:
     def _register(self, entry: ArchiveEntry) -> None:
         config_path = self.path(ArchiveFile.CONFIG, entry.config_key)
         if not config_path.exists():
-            write_json(config_path, entry.model_dump(mode="json", include=set(ArchiveConfig.model_fields)))
+            write_json(config_path, filed_dump(entry, include=set(ArchiveConfig.model_fields)))
         fold_key = _fold_key(entry.config_key, entry.dataset_hash)
-        row = {_INDEX_FOLD_KEY: fold_key, **entry.model_dump(mode="json")}
+        row = {_INDEX_FOLD_KEY: fold_key, **filed_dump(entry)}
         # Asked and appended under the index's write lock: two processes never both land one key.
         with appending(self._index_path()) as put:
             if fold_key not in self._live_rows():
@@ -504,8 +505,7 @@ class MeasurementArchive:
                 )
         indexed = sorted(first.items(), key=lambda held: (held[1].created_at, held[0]))
         lines = [
-            json.dumps({_INDEX_FOLD_KEY: k, **entry.model_dump(mode="json")}, ensure_ascii=False) + "\n"
-            for k, entry in indexed
+            json.dumps({_INDEX_FOLD_KEY: k, **filed_dump(entry)}, ensure_ascii=False) + "\n" for k, entry in indexed
         ]
         return lines, {"indexed": len(indexed), "undescribed": undescribed}
 

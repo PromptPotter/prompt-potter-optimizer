@@ -11,7 +11,7 @@ import {
   READING_STATE_INFO,
 } from "@/lib/api/types";
 import { COPY_WITHOUT_CELLS, liftOf } from "@/lib/derivations";
-import { fmtEstimate, fmtMetric, fmtUnit, PLACEHOLDER, sideTone } from "@/lib/format";
+import { fmtUnit, PLACEHOLDER, sideTone } from "@/lib/format";
 import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
 import { useRound } from "@/lib/hooks/useRound";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
@@ -172,7 +172,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
   return (
     <div className="inspector-body">
       <Fact k="label" v={reading.arm.label} />
-      {fitness != null && <Fact k="fitness" v={`${fmtEstimate(fitness)}${onPanel(reading.samples)}`} />}
+      {fitness != null && <Fact k="fitness" v={`${fitness.text}${onPanel(reading.samples)}`} />}
       {(benchPass != null || bench != null) && (
         <Fact
           k="bench · held out"
@@ -181,11 +181,11 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
             benchPass?.failed_as != null ? (
               <FailedPass state={benchPass.failed_as} />
             ) : benchPass != null ? (
-              `${fmtMetric(benchPass.level)} so far · ${benchPass.scored} of ${benchPass.rows} in flight`
+              `${benchPass.level?.point ?? PLACEHOLDER} so far · ${benchPass.scored} of ${benchPass.rows} in flight`
             ) : bench?.level == null ? (
               `${PLACEHOLDER} of ${bench?.n}`
             ) : (
-              `${fmtEstimate(bench.level)} of ${bench.n}`
+              `${bench.level.text} of ${bench.n}`
             )
           }
         />
@@ -203,7 +203,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
           hint="Mean per-cell (candidate − parent) across the cells both measured, Student-t bracketed. Pairing removes the parent's cell-to-cell variation, so this is sharper than the candidate's own mean band."
           v={
             <>
-              {fmtEstimate(paired.estimate)}
+              {paired.estimate.text}
               <span className={sideTone(paired.side)}> — {LIFT_SIDE_INFO[paired.side].verdict}</span>
             </>
           }

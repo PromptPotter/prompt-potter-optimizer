@@ -4,8 +4,6 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import field_serializer
-
 from promptpotter.domain.arms import ArmState
 from promptpotter.domain.cell_fold import CellFold, ScoreSummary, field_accuracy, recall_at
 from promptpotter.domain.cell_terms import CELL_TERMS
@@ -360,11 +358,6 @@ class FoldBasis(FrozenModel):
     fitness_unit: MeasurandUnit
     terms: frozenset[str]
     chain: PipelineSchema
-
-    @field_serializer("chain")
-    def _declared(self, chain: PipelineSchema) -> object:
-        # Without what it serves (`NodeOutputSchema.contract`), which its read refuses.
-        return chain.model_dump(mode="json", exclude_computed_fields=True)
 
     @classmethod
     def of(cls, scorer: Scorer, chain: PipelineSchema) -> FoldBasis:

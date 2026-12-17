@@ -62,7 +62,10 @@ export const SERVED: ServedValues = {
      "n": 14,
      "se": null,
      "unit": "rate",
-     "form": "level"
+     "form": "level",
+     "band": "[8%, 58%]",
+     "point": "29%",
+     "text": "29% [8%, 58%]"
     },
     "composite": {
      "value": 0.419392,
@@ -71,7 +74,10 @@ export const SERVED: ServedValues = {
      "n": 14,
      "se": null,
      "unit": "score",
-     "form": "level"
+     "form": "level",
+     "band": null,
+     "point": "0.42",
+     "text": "0.42"
     },
     "n": 14
    },
@@ -114,7 +120,10 @@ export const SERVED: ServedValues = {
      "n": 10,
      "se": null,
      "unit": "rate",
-     "form": "level"
+     "form": "level",
+     "band": "[12%, 74%]",
+     "point": "40%",
+     "text": "40% [12%, 74%]"
     },
     "composite": {
      "value": 0.508863,
@@ -123,7 +132,10 @@ export const SERVED: ServedValues = {
      "n": 10,
      "se": null,
      "unit": "score",
-     "form": "level"
+     "form": "level",
+     "band": "[0.21, 0.80]",
+     "point": "0.51",
+     "text": "0.51 [0.21, 0.80]"
     },
     "n": 10,
     "arm": {
@@ -141,7 +153,10 @@ export const SERVED: ServedValues = {
      "n": 10,
      "se": null,
      "unit": "rate",
-     "form": "level"
+     "form": "level",
+     "band": "[12%, 74%]",
+     "point": "40%",
+     "text": "40% [12%, 74%]"
     }
    },
    "verify": null,
@@ -272,7 +287,10 @@ export const SERVED: ServedValues = {
         "n": 20,
         "se": null,
         "unit": "rate",
-        "form": "level"
+        "form": "level",
+        "band": "[46%, 88%]",
+        "point": "70%",
+        "text": "70% [46%, 88%]"
        },
        "composite": {
         "value": 0.738743,
@@ -281,7 +299,10 @@ export const SERVED: ServedValues = {
         "n": 20,
         "se": null,
         "unit": "score",
-        "form": "level"
+        "form": "level",
+        "band": null,
+        "point": "0.74",
+        "text": "0.74"
        },
        "n": 20
       },
@@ -385,7 +406,10 @@ export const SERVED: ServedValues = {
          "n": 20,
          "se": 0.12301,
          "unit": "rate",
-         "form": "lift"
+         "form": "lift",
+         "band": "[-50.7, +0.7]",
+         "point": "-25.0 pts",
+         "text": "-25.0 pts [-50.7, +0.7]"
         },
         "side": "spans",
         "p_value": 0.125,
@@ -415,7 +439,10 @@ export const SERVED: ServedValues = {
           "n": 20,
           "se": 0.095485,
           "unit": "score",
-          "form": "lift"
+          "form": "lift",
+          "band": "[-0.387, +0.013]",
+          "point": "-0.187 score",
+          "text": "-0.187 score [-0.387, +0.013]"
          },
          "side": "spans",
          "p_value": 0.065373,
@@ -749,7 +776,10 @@ export const SERVED: ServedValues = {
       "n": 14,
       "se": null,
       "unit": "rate",
-      "form": "level"
+      "form": "level",
+      "band": "[8%, 58%]",
+      "point": "29%",
+      "text": "29% [8%, 58%]"
      },
      "composite": {
       "value": 0.419392,
@@ -758,7 +788,10 @@ export const SERVED: ServedValues = {
       "n": 14,
       "se": null,
       "unit": "score",
-      "form": "level"
+      "form": "level",
+      "band": null,
+      "point": "0.42",
+      "text": "0.42"
      },
      "n": 14
     },
@@ -801,7 +834,10 @@ export const SERVED: ServedValues = {
       "n": 10,
       "se": null,
       "unit": "rate",
-      "form": "level"
+      "form": "level",
+      "band": "[12%, 74%]",
+      "point": "40%",
+      "text": "40% [12%, 74%]"
      },
      "composite": {
       "value": 0.508863,
@@ -810,7 +846,10 @@ export const SERVED: ServedValues = {
       "n": 10,
       "se": null,
       "unit": "score",
-      "form": "level"
+      "form": "level",
+      "band": "[0.21, 0.80]",
+      "point": "0.51",
+      "text": "0.51 [0.21, 0.80]"
      },
      "n": 10,
      "arm": {
@@ -828,7 +867,10 @@ export const SERVED: ServedValues = {
       "n": 10,
       "se": null,
       "unit": "rate",
-      "form": "level"
+      "form": "level",
+      "band": "[12%, 74%]",
+      "point": "40%",
+      "text": "40% [12%, 74%]"
      }
     },
     "verify": null,
@@ -856,7 +898,10 @@ export const SERVED: ServedValues = {
    "n": 10,
    "se": null,
    "unit": "rate",
-   "form": "level"
+   "form": "level",
+   "band": "[12%, 74%]",
+   "point": "40%",
+   "text": "40% [12%, 74%]"
   },
   HierarchyCampaign: {
    "address": "justlogic.d234__000011",
@@ -1200,7 +1245,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": null,
          "unit": "rate",
-         "form": "level"
+         "form": "level",
+         "band": "[12%, 74%]",
+         "point": "40%",
+         "text": "40% [12%, 74%]"
         },
         "composite": {
          "value": 0.508863,
@@ -1209,7 +1257,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": null,
          "unit": "score",
-         "form": "level"
+         "form": "level",
+         "band": "[0.21, 0.80]",
+         "point": "0.51",
+         "text": "0.51 [0.21, 0.80]"
         },
         "n": 10,
         "arm": {
@@ -1227,7 +1278,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": null,
          "unit": "rate",
-         "form": "level"
+         "form": "level",
+         "band": "[12%, 74%]",
+         "point": "40%",
+         "text": "40% [12%, 74%]"
         }
        },
        "selected": {
@@ -1238,7 +1292,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": null,
          "unit": "rate",
-         "form": "level"
+         "form": "level",
+         "band": "[69%, 100%]",
+         "point": "100%",
+         "text": "100% [69%, 100%]"
         },
         "composite": {
          "value": 0.964041,
@@ -1247,7 +1304,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": null,
          "unit": "score",
-         "form": "level"
+         "form": "level",
+         "band": "[0.62, 1.00]",
+         "point": "0.96",
+         "text": "0.96 [0.62, 1.00]"
         },
         "n": 10,
         "arm": {
@@ -1265,7 +1325,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": null,
          "unit": "rate",
-         "form": "level"
+         "form": "level",
+         "band": "[69%, 100%]",
+         "point": "100%",
+         "text": "100% [69%, 100%]"
         }
        },
        "vs_origin": {
@@ -1336,7 +1399,10 @@ export const SERVED: ServedValues = {
           "n": 10,
           "se": 0.163299,
           "unit": "rate",
-          "form": "lift"
+          "form": "lift",
+          "band": "[+23.1, +96.9]",
+          "point": "+60.0 pts",
+          "text": "+60.0 pts [+23.1, +96.9]"
          },
          "side": "above",
          "p_value": 0.03125,
@@ -1366,7 +1432,10 @@ export const SERVED: ServedValues = {
            "n": 10,
            "se": 0.127841,
            "unit": "score",
-           "form": "lift"
+           "form": "lift",
+           "band": "[+0.166, +0.744]",
+           "point": "+0.455 score",
+           "text": "+0.455 score [+0.166, +0.744]"
           },
           "side": "above",
           "p_value": 0.006115,
@@ -1454,7 +1523,10 @@ export const SERVED: ServedValues = {
        "n": 14,
        "se": null,
        "unit": "rate",
-       "form": "level"
+       "form": "level",
+       "band": "[8%, 58%]",
+       "point": "29%",
+       "text": "29% [8%, 58%]"
       },
       "composite": {
        "value": 0.419392,
@@ -1463,7 +1535,10 @@ export const SERVED: ServedValues = {
        "n": 14,
        "se": null,
        "unit": "score",
-       "form": "level"
+       "form": "level",
+       "band": null,
+       "point": "0.42",
+       "text": "0.42"
       },
       "n": 14
      },
@@ -1506,7 +1581,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "rate",
-       "form": "level"
+       "form": "level",
+       "band": "[12%, 74%]",
+       "point": "40%",
+       "text": "40% [12%, 74%]"
       },
       "composite": {
        "value": 0.508863,
@@ -1515,7 +1593,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "score",
-       "form": "level"
+       "form": "level",
+       "band": "[0.21, 0.80]",
+       "point": "0.51",
+       "text": "0.51 [0.21, 0.80]"
       },
       "n": 10,
       "arm": {
@@ -1533,7 +1614,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "rate",
-       "form": "level"
+       "form": "level",
+       "band": "[12%, 74%]",
+       "point": "40%",
+       "text": "40% [12%, 74%]"
       }
      },
      "verify": null,
@@ -1814,7 +1898,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "rate",
-       "form": "level"
+       "form": "level",
+       "band": "[12%, 74%]",
+       "point": "40%",
+       "text": "40% [12%, 74%]"
       },
       "composite": {
        "value": 0.508863,
@@ -1823,7 +1910,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "score",
-       "form": "level"
+       "form": "level",
+       "band": "[0.21, 0.80]",
+       "point": "0.51",
+       "text": "0.51 [0.21, 0.80]"
       },
       "n": 10,
       "arm": {
@@ -1841,7 +1931,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "rate",
-       "form": "level"
+       "form": "level",
+       "band": "[12%, 74%]",
+       "point": "40%",
+       "text": "40% [12%, 74%]"
       }
      },
      "selected": {
@@ -1852,7 +1945,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "rate",
-       "form": "level"
+       "form": "level",
+       "band": "[69%, 100%]",
+       "point": "100%",
+       "text": "100% [69%, 100%]"
       },
       "composite": {
        "value": 0.964041,
@@ -1861,7 +1957,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "score",
-       "form": "level"
+       "form": "level",
+       "band": "[0.62, 1.00]",
+       "point": "0.96",
+       "text": "0.96 [0.62, 1.00]"
       },
       "n": 10,
       "arm": {
@@ -1879,7 +1978,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "rate",
-       "form": "level"
+       "form": "level",
+       "band": "[69%, 100%]",
+       "point": "100%",
+       "text": "100% [69%, 100%]"
       }
      },
      "vs_origin": {
@@ -1950,7 +2052,10 @@ export const SERVED: ServedValues = {
         "n": 10,
         "se": 0.163299,
         "unit": "rate",
-        "form": "lift"
+        "form": "lift",
+        "band": "[+23.1, +96.9]",
+        "point": "+60.0 pts",
+        "text": "+60.0 pts [+23.1, +96.9]"
        },
        "side": "above",
        "p_value": 0.03125,
@@ -1980,7 +2085,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": 0.127841,
          "unit": "score",
-         "form": "lift"
+         "form": "lift",
+         "band": "[+0.166, +0.744]",
+         "point": "+0.455 score",
+         "text": "+0.455 score [+0.166, +0.744]"
         },
         "side": "above",
         "p_value": 0.006115,
@@ -2075,7 +2183,10 @@ export const SERVED: ServedValues = {
          "n": 14,
          "se": null,
          "unit": "rate",
-         "form": "level"
+         "form": "level",
+         "band": "[8%, 58%]",
+         "point": "29%",
+         "text": "29% [8%, 58%]"
         },
         "composite": {
          "value": 0.419392,
@@ -2084,7 +2195,10 @@ export const SERVED: ServedValues = {
          "n": 14,
          "se": null,
          "unit": "score",
-         "form": "level"
+         "form": "level",
+         "band": null,
+         "point": "0.42",
+         "text": "0.42"
         },
         "n": 14
        },
@@ -2127,7 +2241,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": null,
          "unit": "rate",
-         "form": "level"
+         "form": "level",
+         "band": "[12%, 74%]",
+         "point": "40%",
+         "text": "40% [12%, 74%]"
         },
         "composite": {
          "value": 0.508863,
@@ -2136,7 +2253,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": null,
          "unit": "score",
-         "form": "level"
+         "form": "level",
+         "band": "[0.21, 0.80]",
+         "point": "0.51",
+         "text": "0.51 [0.21, 0.80]"
         },
         "n": 10,
         "arm": {
@@ -2154,7 +2274,10 @@ export const SERVED: ServedValues = {
          "n": 10,
          "se": null,
          "unit": "rate",
-         "form": "level"
+         "form": "level",
+         "band": "[12%, 74%]",
+         "point": "40%",
+         "text": "40% [12%, 74%]"
         }
        },
        "verify": null,
@@ -2424,7 +2547,10 @@ export const SERVED: ServedValues = {
              "n": 2,
              "se": null,
              "unit": "rate",
-             "form": "level"
+             "form": "level",
+             "band": "[0%, 84%]",
+             "point": "0%",
+             "text": "0% [0%, 84%]"
             },
             "composite": {
              "value": 0.0,
@@ -2433,7 +2559,10 @@ export const SERVED: ServedValues = {
              "n": 2,
              "se": null,
              "unit": "score",
-             "form": "level"
+             "form": "level",
+             "band": null,
+             "point": "0.00",
+             "text": "0.00"
             },
             "n": 2
            },
@@ -2474,7 +2603,10 @@ export const SERVED: ServedValues = {
              "n": 2,
              "se": null,
              "unit": "rate",
-             "form": "level"
+             "form": "level",
+             "band": "[1%, 99%]",
+             "point": "50%",
+             "text": "50% [1%, 99%]"
             },
             "composite": {
              "value": 0.5,
@@ -2483,7 +2615,10 @@ export const SERVED: ServedValues = {
              "n": 2,
              "se": null,
              "unit": "score",
-             "form": "level"
+             "form": "level",
+             "band": "[0.01, 0.99]",
+             "point": "0.50",
+             "text": "0.50 [0.01, 0.99]"
             },
             "n": 2,
             "arm": {
@@ -2501,7 +2636,10 @@ export const SERVED: ServedValues = {
              "n": 2,
              "se": null,
              "unit": "rate",
-             "form": "level"
+             "form": "level",
+             "band": "[1%, 99%]",
+             "point": "50%",
+             "text": "50% [1%, 99%]"
             }
            },
            "verify": null,
@@ -2698,7 +2836,10 @@ export const SERVED: ServedValues = {
            "n": 2,
            "se": null,
            "unit": "rate",
-           "form": "level"
+           "form": "level",
+           "band": "[0%, 84%]",
+           "point": "0%",
+           "text": "0% [0%, 84%]"
           },
           "composite": {
            "value": 0.0,
@@ -2707,7 +2848,10 @@ export const SERVED: ServedValues = {
            "n": 2,
            "se": null,
            "unit": "score",
-           "form": "level"
+           "form": "level",
+           "band": null,
+           "point": "0.00",
+           "text": "0.00"
           },
           "n": 2
          },
@@ -2748,7 +2892,10 @@ export const SERVED: ServedValues = {
            "n": 2,
            "se": null,
            "unit": "rate",
-           "form": "level"
+           "form": "level",
+           "band": "[1%, 99%]",
+           "point": "50%",
+           "text": "50% [1%, 99%]"
           },
           "composite": {
            "value": 0.5,
@@ -2757,7 +2904,10 @@ export const SERVED: ServedValues = {
            "n": 2,
            "se": null,
            "unit": "score",
-           "form": "level"
+           "form": "level",
+           "band": "[0.01, 0.99]",
+           "point": "0.50",
+           "text": "0.50 [0.01, 0.99]"
           },
           "n": 2,
           "arm": {
@@ -2775,7 +2925,10 @@ export const SERVED: ServedValues = {
            "n": 2,
            "se": null,
            "unit": "rate",
-           "form": "level"
+           "form": "level",
+           "band": "[1%, 99%]",
+           "point": "50%",
+           "text": "50% [1%, 99%]"
           }
          },
          "verify": null,
@@ -2840,7 +2993,10 @@ export const SERVED: ServedValues = {
       "n": 20,
       "se": null,
       "unit": "rate",
-      "form": "level"
+      "form": "level",
+      "band": "[46%, 88%]",
+      "point": "70%",
+      "text": "70% [46%, 88%]"
      },
      "composite": {
       "value": 0.738743,
@@ -2849,7 +3005,10 @@ export const SERVED: ServedValues = {
       "n": 20,
       "se": null,
       "unit": "score",
-      "form": "level"
+      "form": "level",
+      "band": null,
+      "point": "0.74",
+      "text": "0.74"
      },
      "n": 20
     },
@@ -2953,7 +3112,10 @@ export const SERVED: ServedValues = {
        "n": 20,
        "se": 0.12301,
        "unit": "rate",
-       "form": "lift"
+       "form": "lift",
+       "band": "[-50.7, +0.7]",
+       "point": "-25.0 pts",
+       "text": "-25.0 pts [-50.7, +0.7]"
       },
       "side": "spans",
       "p_value": 0.125,
@@ -2983,7 +3145,10 @@ export const SERVED: ServedValues = {
         "n": 20,
         "se": 0.095485,
         "unit": "score",
-        "form": "lift"
+        "form": "lift",
+        "band": "[-0.387, +0.013]",
+        "point": "-0.187 score",
+        "text": "-0.187 score [-0.387, +0.013]"
        },
        "side": "spans",
        "p_value": 0.065373,
@@ -3273,7 +3438,10 @@ export const SERVED: ServedValues = {
     "n": 14,
     "se": null,
     "unit": "rate",
-    "form": "level"
+    "form": "level",
+    "band": "[8%, 58%]",
+    "point": "29%",
+    "text": "29% [8%, 58%]"
    },
    "composite": {
     "value": 0.419392,
@@ -3282,7 +3450,10 @@ export const SERVED: ServedValues = {
     "n": 14,
     "se": null,
     "unit": "score",
-    "form": "level"
+    "form": "level",
+    "band": null,
+    "point": "0.42",
+    "text": "0.42"
    },
    "n": 14
   },
@@ -3365,7 +3536,10 @@ export const SERVED: ServedValues = {
      "n": 10,
      "se": 0.163299,
      "unit": "rate",
-     "form": "lift"
+     "form": "lift",
+     "band": "[+23.1, +96.9]",
+     "point": "+60.0 pts",
+     "text": "+60.0 pts [+23.1, +96.9]"
     },
     "side": "above",
     "p_value": 0.03125,
@@ -3395,7 +3569,10 @@ export const SERVED: ServedValues = {
       "n": 10,
       "se": 0.127841,
       "unit": "score",
-      "form": "lift"
+      "form": "lift",
+      "band": "[+0.166, +0.744]",
+      "point": "+0.455 score",
+      "text": "+0.455 score [+0.166, +0.744]"
      },
      "side": "above",
      "p_value": 0.006115,
@@ -3461,7 +3638,10 @@ export const SERVED: ServedValues = {
         "n": 14,
         "se": null,
         "unit": "rate",
-        "form": "level"
+        "form": "level",
+        "band": "[8%, 58%]",
+        "point": "29%",
+        "text": "29% [8%, 58%]"
        },
        "composite": {
         "value": 0.419392,
@@ -3470,7 +3650,10 @@ export const SERVED: ServedValues = {
         "n": 14,
         "se": null,
         "unit": "score",
-        "form": "level"
+        "form": "level",
+        "band": null,
+        "point": "0.42",
+        "text": "0.42"
        },
        "n": 14
       },
@@ -3586,7 +3769,10 @@ export const SERVED: ServedValues = {
       "n": 14,
       "se": null,
       "unit": "rate",
-      "form": "level"
+      "form": "level",
+      "band": "[8%, 58%]",
+      "point": "29%",
+      "text": "29% [8%, 58%]"
      },
      "composite": {
       "value": 0.419392,
@@ -3595,7 +3781,10 @@ export const SERVED: ServedValues = {
       "n": 14,
       "se": null,
       "unit": "score",
-      "form": "level"
+      "form": "level",
+      "band": null,
+      "point": "0.42",
+      "text": "0.42"
      },
      "n": 14
     },
@@ -3731,7 +3920,10 @@ export const SERVED: ServedValues = {
       "n": 14,
       "se": null,
       "unit": "rate",
-      "form": "level"
+      "form": "level",
+      "band": "[8%, 58%]",
+      "point": "29%",
+      "text": "29% [8%, 58%]"
      },
      "composite": {
       "value": 0.419392,
@@ -3740,7 +3932,10 @@ export const SERVED: ServedValues = {
       "n": 14,
       "se": null,
       "unit": "score",
-      "form": "level"
+      "form": "level",
+      "band": null,
+      "point": "0.42",
+      "text": "0.42"
      },
      "n": 14
     },
@@ -3884,7 +4079,10 @@ export const SERVED: ServedValues = {
           "n": 14,
           "se": null,
           "unit": "rate",
-          "form": "level"
+          "form": "level",
+          "band": "[8%, 58%]",
+          "point": "29%",
+          "text": "29% [8%, 58%]"
          },
          "composite": {
           "value": 0.419392,
@@ -3893,7 +4091,10 @@ export const SERVED: ServedValues = {
           "n": 14,
           "se": null,
           "unit": "score",
-          "form": "level"
+          "form": "level",
+          "band": null,
+          "point": "0.42",
+          "text": "0.42"
          },
          "n": 14
         },
@@ -3936,7 +4137,10 @@ export const SERVED: ServedValues = {
           "n": 10,
           "se": null,
           "unit": "rate",
-          "form": "level"
+          "form": "level",
+          "band": "[12%, 74%]",
+          "point": "40%",
+          "text": "40% [12%, 74%]"
          },
          "composite": {
           "value": 0.508863,
@@ -3945,7 +4149,10 @@ export const SERVED: ServedValues = {
           "n": 10,
           "se": null,
           "unit": "score",
-          "form": "level"
+          "form": "level",
+          "band": "[0.21, 0.80]",
+          "point": "0.51",
+          "text": "0.51 [0.21, 0.80]"
          },
          "n": 10,
          "arm": {
@@ -3963,7 +4170,10 @@ export const SERVED: ServedValues = {
           "n": 10,
           "se": null,
           "unit": "rate",
-          "form": "level"
+          "form": "level",
+          "band": "[12%, 74%]",
+          "point": "40%",
+          "text": "40% [12%, 74%]"
          }
         },
         "verify": null,
@@ -4123,7 +4333,10 @@ export const SERVED: ServedValues = {
          "n": 20,
          "se": null,
          "unit": "rate",
-         "form": "level"
+         "form": "level",
+         "band": "[46%, 88%]",
+         "point": "70%",
+         "text": "70% [46%, 88%]"
         },
         "composite": {
          "value": 0.738743,
@@ -4132,7 +4345,10 @@ export const SERVED: ServedValues = {
          "n": 20,
          "se": null,
          "unit": "score",
-         "form": "level"
+         "form": "level",
+         "band": null,
+         "point": "0.74",
+         "text": "0.74"
         },
         "n": 20
        },
@@ -4236,7 +4452,10 @@ export const SERVED: ServedValues = {
           "n": 20,
           "se": 0.12301,
           "unit": "rate",
-          "form": "lift"
+          "form": "lift",
+          "band": "[-50.7, +0.7]",
+          "point": "-25.0 pts",
+          "text": "-25.0 pts [-50.7, +0.7]"
          },
          "side": "spans",
          "p_value": 0.125,
@@ -4266,7 +4485,10 @@ export const SERVED: ServedValues = {
            "n": 20,
            "se": 0.095485,
            "unit": "score",
-           "form": "lift"
+           "form": "lift",
+           "band": "[-0.387, +0.013]",
+           "point": "-0.187 score",
+           "text": "-0.187 score [-0.387, +0.013]"
           },
           "side": "spans",
           "p_value": 0.065373,
@@ -4848,7 +5070,10 @@ export const SERVED: ServedValues = {
         "n": 14,
         "se": null,
         "unit": "rate",
-        "form": "level"
+        "form": "level",
+        "band": "[8%, 58%]",
+        "point": "29%",
+        "text": "29% [8%, 58%]"
        },
        "composite": {
         "value": 0.419392,
@@ -4857,7 +5082,10 @@ export const SERVED: ServedValues = {
         "n": 14,
         "se": null,
         "unit": "score",
-        "form": "level"
+        "form": "level",
+        "band": null,
+        "point": "0.42",
+        "text": "0.42"
        },
        "n": 14
       },
@@ -4900,7 +5128,10 @@ export const SERVED: ServedValues = {
         "n": 10,
         "se": null,
         "unit": "rate",
-        "form": "level"
+        "form": "level",
+        "band": "[12%, 74%]",
+        "point": "40%",
+        "text": "40% [12%, 74%]"
        },
        "composite": {
         "value": 0.508863,
@@ -4909,7 +5140,10 @@ export const SERVED: ServedValues = {
         "n": 10,
         "se": null,
         "unit": "score",
-        "form": "level"
+        "form": "level",
+        "band": "[0.21, 0.80]",
+        "point": "0.51",
+        "text": "0.51 [0.21, 0.80]"
        },
        "n": 10,
        "arm": {
@@ -4927,7 +5161,10 @@ export const SERVED: ServedValues = {
         "n": 10,
         "se": null,
         "unit": "rate",
-        "form": "level"
+        "form": "level",
+        "band": "[12%, 74%]",
+        "point": "40%",
+        "text": "40% [12%, 74%]"
        }
       },
       "verify": null,
@@ -4962,7 +5199,10 @@ export const SERVED: ServedValues = {
        "n": 10,
        "se": null,
        "unit": "rate",
-       "form": "level"
+       "form": "level",
+       "band": "[12%, 74%]",
+       "point": "40%",
+       "text": "40% [12%, 74%]"
       },
       "failed_as": null
      },
@@ -5049,7 +5289,10 @@ export const SERVED: ServedValues = {
         "n": 14,
         "se": null,
         "unit": "rate",
-        "form": "level"
+        "form": "level",
+        "band": "[8%, 58%]",
+        "point": "29%",
+        "text": "29% [8%, 58%]"
        },
        "composite": {
         "value": 0.419392,
@@ -5058,7 +5301,10 @@ export const SERVED: ServedValues = {
         "n": 14,
         "se": null,
         "unit": "score",
-        "form": "level"
+        "form": "level",
+        "band": null,
+        "point": "0.42",
+        "text": "0.42"
        },
        "n": 14
       },
@@ -5101,7 +5347,10 @@ export const SERVED: ServedValues = {
         "n": 10,
         "se": null,
         "unit": "rate",
-        "form": "level"
+        "form": "level",
+        "band": "[12%, 74%]",
+        "point": "40%",
+        "text": "40% [12%, 74%]"
        },
        "composite": {
         "value": 0.508863,
@@ -5110,7 +5359,10 @@ export const SERVED: ServedValues = {
         "n": 10,
         "se": null,
         "unit": "score",
-        "form": "level"
+        "form": "level",
+        "band": "[0.21, 0.80]",
+        "point": "0.51",
+        "text": "0.51 [0.21, 0.80]"
        },
        "n": 10,
        "arm": {
@@ -5128,7 +5380,10 @@ export const SERVED: ServedValues = {
         "n": 10,
         "se": null,
         "unit": "rate",
-        "form": "level"
+        "form": "level",
+        "band": "[12%, 74%]",
+        "point": "40%",
+        "text": "40% [12%, 74%]"
        }
       },
       "verify": null,
@@ -5269,7 +5524,10 @@ export const SERVED: ServedValues = {
     "n": 10,
     "se": null,
     "unit": "rate",
-    "form": "level"
+    "form": "level",
+    "band": "[12%, 74%]",
+    "point": "40%",
+    "text": "40% [12%, 74%]"
    },
    "failed_as": null
   },

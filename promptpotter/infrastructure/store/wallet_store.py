@@ -25,7 +25,7 @@ from promptpotter.domain.records.money import (
     ReplayMetered,
 )
 from promptpotter.domain.spend import Budget, KeySource
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump, filed_json
 from promptpotter.infrastructure.holders import hold_released
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.store.doc import Doc
@@ -146,7 +146,7 @@ class TenantApiKeyStore:
             unlink_robust(self.path)
             return
         key = sealing.held_key(self.box_key) or self._first_key()
-        write_json(self.path, sealed_keys(key, self.tenant, keys).model_dump(mode="json"))
+        write_json(self.path, filed_dump(sealed_keys(key, self.tenant, keys)))
 
     def _first_key(self) -> bytes:
         """A key is made only on an install no sealed file is on: else the key was lost."""
@@ -184,7 +184,7 @@ class ChargeBook:
         self.account_dir = account_dir
         self._log = Log[ChargeLine](
             account_dir / CHARGES_FILE,
-            lambda line: line.model_dump_json().encode(),
+            lambda line: filed_json(line).encode(),
             durable=lambda line: isinstance(line, Hold | Refund | Granted),
         )
 

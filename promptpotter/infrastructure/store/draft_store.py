@@ -3,6 +3,7 @@ from pathlib import Path
 
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.cycle_paths import WorkspaceDir
+from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.store.io import (
     HeldLock,
     make_dirs,
@@ -70,7 +71,7 @@ class DraftStore:
     def write_draft(self, draft: DraftFile) -> Path:
         """Under its claim, or a fresh id: a keep makes its draft's dir, as no write under it does."""
         make_dirs((path := self.draft_dir(draft.draft_id) / DRAFT_FILE).parent)
-        write_bytes(path, draft.model_dump_json(indent=2).encode("utf-8"))
+        write_bytes(path, filed_json(draft, indent=2).encode("utf-8"))
         return path
 
     def read_draft(self, draft_id: str) -> DraftFile | None:

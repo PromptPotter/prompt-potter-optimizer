@@ -5,7 +5,7 @@ from typing import Required, get_type_hints
 from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.pipeline_params import NodeChain, PipelineParams
 from promptpotter.domain.scoring import CELL_ROW, MeasuredCell
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -107,7 +107,7 @@ class FiledAnswer:
             "provenance": self.provenance,
             "created_at": self.created_at,
             "output_keys": {node: list(keys) for node, keys in self.output_keys.items()},
-            "grading": self.grading.model_dump(mode="json"),
+            "grading": filed_dump(self.grading),
         }
         if self.compaction is not None:
             out["compaction"] = self.compaction

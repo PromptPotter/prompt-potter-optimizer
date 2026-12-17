@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey, RSAPubli
 from pydantic import Field, ValidationError
 
 from promptpotter.domain.cycle_paths import validate_path_component
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.infrastructure.store.io import read_bytes_optional, unlink_robust, write_json
 from promptpotter.shared.errors import FileKind, FileUnreadableError, validation_reason
 from promptpotter.shared.tls import tls_context
@@ -433,7 +433,7 @@ class OIDCSessionStore:
             created_at=now,
             expires_at=now + self._ttl_s,
         )
-        write_json(self._dir / f"{session_id}.json", data.model_dump(mode="json"))
+        write_json(self._dir / f"{session_id}.json", filed_dump(data))
         return session_id, data
 
     def read(self, session_id: str) -> SessionData | None:
