@@ -26,7 +26,7 @@ from promptpotter.domain.connector import (
     bearer,
     data_envelope,
 )
-from promptpotter.domain.dataset_source import Source
+from promptpotter.domain.dataset_source import Recipe, Source
 from promptpotter.domain.layer_fold import Rule, rules_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.spend import TokenAccount
@@ -63,8 +63,17 @@ ExperimentResolver = Callable[["Stores", Mapping[str, Any]], BaseModel]
 # `(http, base_url) -> the backend's self-reported revision`, `None` where it is silent.
 VersionCheck = Callable[["httpx.AsyncClient", str], Awaitable[str | None]]
 
-# `(source, panel dir) -> tasks built`: the definition's `source:` laid as a panel into the tenant tier.
-PanelRecipe = Callable[[Source, Path], int]
+
+@dataclass(frozen=True, slots=True)
+class PanelRecipe:
+    """The definition's `source:` laid as a panel into the tenant tier (`lay(source, panel dir)`), what it reads
+    beside that section, as data (`reads`): both stamp the panel (`loaders.py::build_panel`); and the keys it reads off
+    that section, which its parse checks (`dataset_source.py::PANEL_RECIPES`)."""
+
+    lay: Callable[[Source, Path], None]
+    reads: Callable[[Source], object]
+    recipe: Recipe
+
 
 # `backend_url -> why the backend is down`, `None` where it is up; read through `Connector.unreachable`.
 PreflightFn = Callable[[str], Awaitable[str | None]]
@@ -188,7 +197,7 @@ class Connector:
     Every experiment hook is handed the ``experiment_model`` instance."""
 
     experiment_model: type[BaseModel] | None = None
-    """What a panel parses to; an owned panel needs one. A pinned panel is its unset-free dump."""
+    """What a panel parses to; an owned panel needs one. A pinned panel is its whole dump."""
 
     declared_panel_model: type[BaseModel] | None = None
     """What a dataset's ``panel`` layers fold by, where ``resolve_experiment`` reads the declared
@@ -234,7 +243,8 @@ class Connector:
     """Model strings are litellm's ``provider/model``, priced as ``pricing.py::priced_pair`` splits."""
 
     cancel_stops_billing: bool = False
-    """``False``: a sent cell is left to land, since the provider bills it whether or not anyone waits."""
+    """``False``: a sent cell is waited for until it lands, since the provider bills it whether or not anyone
+    waits; only a cancel of the phase itself, or a cut of `land` (`turns.py::_ScoringPhase.discard`), cancels it."""
 
     cell_hop: CellHop | None = None
     """Rides the cell's ONE heartbeat as an ADDRESS, so a cell that runs a whole campaign names it."""
@@ -256,6 +266,13 @@ class Connector:
     prompt_delivery: PromptDelivery = lambda _pipeline_params: "request"
     """Per run, off the params it hashes; ``artifact_body`` may never ARRIVE and owes an observation."""
 
+    prompt_body_max_lines: int | None = None
+    """The most lines a prompt body it ships as a file may hold; ``None``: it bounds no body."""
+
+    overlay_refusals: Callable[[Stores, Any, dict[str, dict[str, Any]]], Mapping[tuple[str, str], str]] | None = None
+    """What its backend would refuse of an overlay's config keys off the panel's experiment, by ``(node, key)`` in
+    its words, answered free before a cell; ``None``: it refuses nothing before a cell."""
+
     required_observation_keys: tuple[str, ...] = ()
     """Keys the backend ALWAYS emits: run init raises unless the schema maps each."""
 
@@ -265,12 +282,16 @@ class Connector:
     offer them."""
 
     reported_keys: tuple[str, ...] = ()
-    """Answer keys beyond its terms that land on ``PipelineData.cell_report``: a core channel no
-    node usage answers (an L4 cell's inner spend), or the facts its tape reads."""
+    """Answer keys beyond its terms that land on ``PipelineData.cell_report``: the facts its tape
+    reads, never a core channel's name."""
 
     @property
     def cell_report_keys(self) -> frozenset[str]:
         return frozenset({*(t.name for t in self.cell_terms), *self.reported_keys})
+
+    cell_report_model: type[BaseModel] | None = None
+    """The report its rows are held to, where a stored row's reader holds them to one: the landing key
+    hashes it (`scripts/build_specs.py::landing_key_table`), so a reshape of it lands as one step."""
 
     answer_key: str | None = None
     """The ``data`` key holding the answer TEXT; ``None``: ``predicted`` is the terminal ranker's."""
