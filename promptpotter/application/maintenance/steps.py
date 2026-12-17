@@ -4116,12 +4116,15 @@ def _seats_name_their_asker(tree: StepTree) -> None:
 
 
 def _launches_read_off_their_own_lines(tree: StepTree) -> None:
-    """Each workspace's active session pointer goes: the box log holds every launch, and the latest is its fold. Each
-    `resolved_run` line holding no `panel_moved` files whether it moved, and where it did, the roster it resolved as its
-    own `experiment` (the standing one is the chain's first)."""
+    """Each workspace's active session pointer goes, with the lock its writer held: the box log holds every launch, and
+    the latest is its fold. Each `resolved_run` line holding no `panel_moved` files whether it moved, and where it did,
+    the roster it resolved as its own `experiment` (the standing one is the chain's first)."""
     for pointer in tree.files(*(f"{ws}/.workspace/active_session.json" for ws in _WORKSPACES)):
         tree.remove(pointer)
         tree.did["active session pointer(s) removed: the latest launch is the box's"] += 1
+    for lock in tree.files(*(f"{ws}/.workspace/.active_session.json.lock" for ws in _WORKSPACES)):
+        tree.remove(lock)
+        tree.did["active session pointer lock(s) removed"] += 1
 
     def own(_ledger: Path, line: dict[str, Any]) -> bool:
         if line["record_type"] != "resolved_run" or "panel_moved" in line:
