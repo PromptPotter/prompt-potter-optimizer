@@ -60,7 +60,7 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
         Lift
       </Term>
     ),
-    width: "minmax(0, 2fr)",
+    width: "minmax(35ch, 2fr)",
     cell: ({ reading, reference }) => (
       <>
         {reading === null ? PLACEHOLDER : <PairedLift reading={reading}>{({ estimate }) => <EstimateText estimate={estimate} />}</PairedLift>}

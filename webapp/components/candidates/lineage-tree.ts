@@ -10,7 +10,6 @@ import type {
 } from "@/lib/api/types";
 import { campaignCandidates, candidatesOf, figureOf, tagLabel } from "@/lib/derivations";
 import { type CyclePath, pathOfAddress } from "@/lib/ids";
-import { fmtUnit } from "@/lib/format";
 import type { CandidateBar } from "@/lib/types";
 
 // The lineage tree, laid out two ways: PAIRED under the candidates' bars, x-aligned on the bars
@@ -30,32 +29,20 @@ interface DescentLink<N> {
 }
 
 // The served descent of a candidate (one gene source per locus); a run drawn as a bar has none.
-type Descent = Pick<
-  HierarchyCandidate["facts"],
-  "descends_from" | "donor" | "donated_loci" | "gene_sources"
-> | null;
+type Descent = Pick<HierarchyCandidate["facts"], "descends_from" | "donor" | "donor_note" | "gene_sources"> | null;
 
-function descentLinks<N extends { label: string }>(
-  descent: Descent,
-  nodeAt: (address: string) => N | undefined,
-): DescentLink<N>[] {
+// Which links draw is the tree's (a giver that is not the parent, a source the tree lists); what each says is served.
+function descentLinks<N>(descent: Descent, nodeAt: (address: string) => N | undefined): DescentLink<N>[] {
   if (descent === null) return [];
-  const { descends_from: parent, donor, donated_loci: donated, gene_sources: genes } = descent;
+  const { descends_from: parent, donor, donor_note, gene_sources: genes } = descent;
   const from = parent === null ? undefined : nodeAt(parent);
   const links: DescentLink<N>[] = from ? [{ from, variant: "chain", note: null }] : [];
   const giver = donor === null ? undefined : nodeAt(donor);
-  if (giver && giver !== from) {
-    const gave = donated.length > 0 ? donated.join(", ") : "no locus verbatim";
-    links.push({ from: giver, variant: "donor", note: `donor ${giver.label} gave ${gave}` });
-  }
+  if (giver && giver !== from) links.push({ from: giver, variant: "donor", note: donor_note });
   // Unread sources (an arm whose proposal filed none) draw no gene link, as a source the tree lists no node for.
   for (const gene of genes ?? []) {
     const source = gene.source === null ? undefined : nodeAt(gene.source);
-    if (source && source !== from && source !== giver) {
-      const alike = fmtUnit("rate", gene.similarity);
-      const note = `${gene.locus} resembles ${source.label} (${alike} alike)`;
-      links.push({ from: source, variant: "gene", note });
-    }
+    if (source && source !== from && source !== giver) links.push({ from: source, variant: "gene", note: gene.note });
   }
   return links;
 }

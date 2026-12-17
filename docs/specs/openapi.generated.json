@@ -1056,7 +1056,7 @@
             "description": "Its own level on its round's cells; null before a grade, or `invalid`."
           },
           "partial_panel": {
-            "description": "SERVED: it holds less than its panel: still measuring, or `walked_short`.",
+            "description": "SERVED: it holds less than its panel: still measuring, or its own walks drew fewer cells than asked.",
             "readOnly": true,
             "title": "Partial Panel",
             "type": "boolean"
@@ -2901,14 +2901,6 @@
             "title": "Divergent",
             "type": "boolean"
           },
-          "donated_loci": {
-            "description": "The loci the donor gave and none later rewrote.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Donated Loci",
-            "type": "array"
-          },
           "donor": {
             "anyOf": [
               {
@@ -2920,6 +2912,18 @@
             ],
             "description": "Its crossover donor, last measured before it; null without one.",
             "title": "Donor"
+          },
+          "donor_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: the loci the donor gave and none later rewrote, worded; null without a donor.",
+            "title": "Donor Note"
           },
           "gene_sources": {
             "anyOf": [
@@ -3025,7 +3029,7 @@
           "descends_from",
           "donor",
           "rests_on",
-          "donated_loci",
+          "donor_note",
           "gene_sources",
           "lens_value",
           "lens_rank_move",
@@ -7828,6 +7832,16 @@
       "ForkPreviewBody": {
         "additionalProperties": false,
         "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "description": "Bounds the fork's first launch, as a start-run's; an axis left out is the fork's config's, inherited from its parent."
+          },
+          "candidate_id": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Candidate Id",
+            "type": "string"
+          },
           "descend": {
             "anyOf": [
               {
@@ -7841,25 +7855,61 @@
             "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           },
-          "pipeline_overlay": {
-            "additionalProperties": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "description": "The `nodes.*.config` overlay the fork would carry, as its `CycleStart` sends it",
-            "title": "Pipeline Overlay",
-            "type": "object"
+          "keep_rounds": {
+            "default": false,
+            "description": "False (the default) is `operator_steered`: a clean offshoot from the origin, re-scoring the edited searchpoint. True is `operator_rewind` — rounds 0..round-1 are lifted and the fork continues at `round` under the start's overrides, which is what an 'apply this from here' press means and what the terminal spells `resume --rewind N`.",
+            "title": "Keep Rounds",
+            "type": "boolean"
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RunMode",
+            "default": {
+              "on_divergence": "halt"
+            }
+          },
+          "reason": {
+            "default": "",
+            "description": "Recorded with the command.",
+            "maxLength": 512,
+            "title": "Reason",
+            "type": "string"
+          },
+          "round": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Round",
+            "type": "integer"
+          },
+          "start": {
+            "$ref": "#/components/schemas/CycleStart",
+            "default": {
+              "config_overrides": {
+                "budget": {},
+                "nodes": {}
+              },
+              "node_narrowing": {},
+              "origin_prompts": {},
+              "pipeline_overlay": {}
+            }
           }
         },
-        "required": [
-          "pipeline_overlay"
-        ],
         "title": "ForkPreviewBody",
         "type": "object"
       },
       "ForkPreviewResponse": {
         "additionalProperties": false,
-        "description": "What `POST /commands/fork-cycle` would decide about this steer, asked without forking.",
+        "description": "What `POST /commands/fork-cycle` would decide about this ask, asked without forking.",
         "properties": {
           "permitted": {
             "additionalProperties": {
@@ -7872,6 +7922,17 @@
             "title": "Permitted",
             "type": "object"
           },
+          "press": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForkCyclePayload-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `fork-cycle` press of this ask, posted as served: every field as asked, its `start` cut to what moved off what the fork starts from; null where `steer` is `refused`."
+          },
           "refusal": {
             "anyOf": [
               {
@@ -7881,7 +7942,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the fork's launch is refused with, or null"
+            "description": "What the fork is refused with, its steer's or its launch's money, or null"
           },
           "steer": {
             "description": "`clean` inside what each node permits; `babysat` or `refused` outside it",
@@ -7897,7 +7958,8 @@
         "required": [
           "steer",
           "permitted",
-          "refusal"
+          "refusal",
+          "press"
         ],
         "title": "ForkPreviewResponse",
         "type": "object"
@@ -7948,15 +8010,17 @@
         "additionalProperties": false,
         "description": "A candidate one locus of a child may have come from, other than its main.",
         "properties": {
-          "locus": {
-            "description": "The locus the child moved off its parent, as `node.key`.",
-            "title": "Locus",
-            "type": "string"
-          },
-          "similarity": {
-            "description": "0 to 1, above the child's similarity to its parent.",
-            "title": "Similarity",
-            "type": "number"
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: which locus resembles the source and how alike, above its parent; null where `source` is.",
+            "title": "Note"
           },
           "source": {
             "anyOf": [
@@ -7972,9 +8036,8 @@
           }
         },
         "required": [
-          "locus",
           "source",
-          "similarity"
+          "note"
         ],
         "title": "GeneSource",
         "type": "object"
@@ -8202,7 +8265,14 @@
           "heads": {
             "description": "Per budget point: dispatched, it mints its arms.",
             "items": {
-              "$ref": "#/components/schemas/MintHeadToHeadPayload-Output"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MintHeadToHeadPayload-Output"
+                },
+                {
+                  "$ref": "#/components/schemas/StartCheckinPayload-Output"
+                }
+              ]
             },
             "title": "Heads",
             "type": "array"
@@ -9779,15 +9849,9 @@
           "top": {
             "$ref": "#/components/schemas/Said",
             "description": "The first by composite and by `lens_value`, worded."
-          },
-          "top_changed": {
-            "description": "The lens ranks another candidate first.",
-            "title": "Top Changed",
-            "type": "boolean"
           }
         },
         "required": [
-          "top_changed",
           "top",
           "moves"
         ],
@@ -18250,6 +18314,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "landing": {
+            "description": "The landing the root stood under when this frame was read: a landing may rewrite any ledger, so a `sequence` is valid within one.",
+            "title": "Landing",
+            "type": "string"
+          },
           "payload": {
             "anyOf": [
               {
@@ -18265,10 +18334,17 @@
             "title": "Payload"
           },
           "sequence": {
-            "description": "Ledger offset at append. Live-tail frames carry the record's offset; the leading stream_snapshot frame carries the offset captured at subscribe time.",
-            "minimum": 0.0,
-            "title": "Sequence",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The offset of the last ledger line the frame stands on: a record frame's own, a stream_snapshot's the head it read; null where the ledger holds no line.",
+            "title": "Sequence"
           }
         },
         "required": [
@@ -18276,6 +18352,7 @@
           "kind",
           "cycle_id",
           "sequence",
+          "landing",
           "activity",
           "payload"
         ],
@@ -18341,7 +18418,7 @@
         "title": "StartBlock",
         "type": "string"
       },
-      "StartCheckinPayload": {
+      "StartCheckinPayload-Input": {
         "additionalProperties": false,
         "description": "The draft says what the campaign IS; ``budget`` bounds what THIS launch spends, and no\ndraft field holds it. Acked at admission, so it lands with the draft on the root cycle.",
         "properties": {
@@ -18383,6 +18460,174 @@
           "draft_id"
         ],
         "title": "StartCheckinPayload",
+        "type": "object"
+      },
+      "StartCheckinPayload-Output": {
+        "additionalProperties": false,
+        "description": "The draft says what the campaign IS; ``budget`` bounds what THIS launch spends, and no\ndraft field holds it. Acked at admission, so it lands with the draft on the root cycle.",
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "default": {}
+          },
+          "draft_id": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "head_to_head": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeadToHeadRequest-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start the draft as these arms of one head-to-head, its origin every arm's, in place of one campaign. Its own `budget` binds each arm, so `budget` is refused beside it."
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "title": "StartCheckinPayload",
+        "type": "object"
+      },
+      "StartPreview": {
+        "additionalProperties": false,
+        "description": "A draft's Start as its form holds it: the `start-checkin` press it posts, priced on the arms that press mints.",
+        "properties": {
+          "press": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartCheckinPayload-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Posted as served: the launch as asked, or its arms as one head-to-head on the launch's bound; null where run init refuses a config it lays (`refusal`)."
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeadToHeadPrice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The press's arms priced; null with no arm or no priced cell."
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Run init's refusal of a config the press lays: no press is served."
+          },
+          "unpriced": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`cell_unpriced`: no archive row prices a cell of the press's arms, so the price is unknown and the press stands."
+          },
+          "unsent": {
+            "description": "Each launch field the press leaves out, and why.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Unsent",
+            "type": "array"
+          }
+        },
+        "required": [
+          "press",
+          "unsent",
+          "price",
+          "unpriced",
+          "refusal"
+        ],
+        "title": "StartPreview",
+        "type": "object"
+      },
+      "StartPreviewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "arms": {
+            "description": "Empty: one campaign. Each arm runs the launch's bound.",
+            "items": {
+              "$ref": "#/components/schemas/ArmRequest-Input"
+            },
+            "maxItems": 16,
+            "title": "Arms",
+            "type": "array"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "default": {}
+          },
+          "head_to_head": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeadToHeadRequest-Input"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start the draft as these arms of one head-to-head, its origin every arm's, in place of one campaign. Its own `budget` binds each arm, so `budget` is refused beside it."
+          },
+          "head_to_head_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The head-to-head the arms join; with an arm.",
+            "title": "Head To Head Id"
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          }
+        },
+        "title": "StartPreviewBody",
         "type": "object"
       },
       "StartRunPayload": {
@@ -21378,7 +21623,7 @@
     },
     "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe": {
       "get": {
-        "description": "Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the offset the\ntail picks up at), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s. It ends at the\nfirst tick its caller's session or token no longer stands.",
+        "description": "Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it\nread), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s; every frame names\nits ``landing``. Resumed on a frame's ``since`` and ``landing``, it answers only the lines\npast it; on a cursor of another landing, a snapshot first. It ends at the first tick its\ncaller's session or token no longer stands.",
         "operationId": "cycle_events_api_v1_campaigns__campaign_id__cycles__cycle_id__events_subscribe_get",
         "parameters": [
           {
@@ -21420,6 +21665,41 @@
               ],
               "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
               "title": "Descend"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `sequence` of the last frame the asker read.",
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "landing",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `landing` that frame named; asked with `since` alone.",
+              "title": "Landing"
             }
           }
         ],
@@ -21702,7 +21982,7 @@
     },
     "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/fork-preview": {
       "post": {
-        "description": "Whether this steer takes the babysit path: the gate's own verdict on a fork cut at this\ncycle, asked without forking.\n\nA read despite the POST: nothing is written, and no capability is needed to ask.",
+        "description": "The `fork-cycle` press of this ask, with what the fork would meet: its steer's verdict on the\nbabysit path and its launch's refusal, asked without forking. The ask is the press's own field\nset, its `start` as the editor holds it, whole.\n\nA read despite the POST: nothing is written, and no capability is needed to ask.",
         "operationId": "cycle_fork_preview_api_v1_campaigns__campaign_id__cycles__cycle_id__fork_preview_post",
         "parameters": [
           {
@@ -24747,7 +25027,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StartCheckinPayload"
+                "$ref": "#/components/schemas/StartCheckinPayload-Input"
               }
             }
           },
@@ -25634,6 +25914,62 @@
           }
         },
         "summary": "Draft",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/drafts/{draft_id}/start-preview": {
+      "post": {
+        "description": "The `start-checkin` press of this ask and what it costs: the launch's own fields, and the arms it starts as\none head-to-head in place of one campaign, priced on the source its Start opens. Refused where the Start's read\nrefuses.\n\nA read despite the POST: no LLM call is made and nothing is started.",
+        "operationId": "draft_start_preview_api_v1_drafts__draft_id__start_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartPreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Draft-Start-Preview",
         "tags": [
           "Reads"
         ]

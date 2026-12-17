@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { cyclePathUrl } from "@/lib/api";
 import { openLiveStream } from "@/lib/live-stream";
-import { decodeCyclePath, encodeCyclePath, pathLeaf, type CyclePath } from "@/lib/ids";
+import { encodeCyclePath, pathLeaf, type CyclePath } from "@/lib/ids";
 import { useGoneAddress } from "@/lib/state/workspace";
 import type { ActivityState, StampedEnvelope } from "@/lib/api/types";
 
@@ -15,10 +15,13 @@ export function useCycleEvents(path: CyclePath | null): CycleEventsState {
   const [activity, setActivity] = useState<ActivityState>(NO_ACTIVITY);
   const [connected, setConnected] = useState(false);
 
+  // The path as it stood when its `key` last moved: the effect is keyed on it, not the array's per-render identity.
   const key = path ? encodeCyclePath(path) : "";
   const [prevKey, setPrevKey] = useState(key);
+  const [held, setHeld] = useState(path);
   if (key !== prevKey) {
     setPrevKey(key);
+    setHeld(path);
     setActivity(NO_ACTIVITY);
     setConnected(false);
   }
@@ -26,23 +29,25 @@ export function useCycleEvents(path: CyclePath | null): CycleEventsState {
   const goneAddress = useGoneAddress();
   const addressGone = goneAddress?.cause === "gone" && goneAddress.address === key;
 
-  // Keyed on the stable `key` string, not the path array's per-render identity.
   useEffect(() => {
-    const p = decodeCyclePath(key);
-    if (!p || addressGone) return;
+    if (!held || addressGone) return;
     // A frame queued across a reconnect would paint and linger: this feed never re-validates.
-    const expectedCycleId = pathLeaf(p).cycleId;
+    const expectedCycleId = pathLeaf(held).cycleId;
+    // The newest frame's cursor, sent back as read: a reopen asks only what came after it.
+    let cursor: { since: string; landing: string } | null = null;
     return openLiveStream<StampedEnvelope>(
-      cyclePathUrl("cycle-events", p, {}),
-      { surface: "cycle-events", address: key },
+      () => cyclePathUrl("cycle-events", held, {}, cursor ?? {}),
+      { surface: "cycle-events", address: encodeCyclePath(held) },
       {
         connected: setConnected,
         frame: (env) => {
-          if (env.cycle_id === expectedCycleId) setActivity(env.activity);
+          if (env.cycle_id !== expectedCycleId) return;
+          cursor = env.sequence === null ? null : { since: String(env.sequence), landing: env.landing };
+          setActivity(env.activity);
         },
       },
     );
-  }, [key, addressGone]);
+  }, [held, addressGone]);
 
   return { ...activity, connected };
 }

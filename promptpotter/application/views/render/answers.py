@@ -25,7 +25,12 @@ from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.application.views.render.primitives import _table, said_text
 from promptpotter.domain.cell_rows import CellsResponse
-from promptpotter.domain.command_payloads import CommandPayload, HeadToHeadRequest, MintHeadToHeadPayload
+from promptpotter.domain.command_payloads import (
+    CommandPayload,
+    HeadToHeadRequest,
+    MintHeadToHeadPayload,
+    StartCheckinPayload,
+)
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
 from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
@@ -220,8 +225,11 @@ def install_spend(spend: InstallSpend) -> str:
     return "\n".join(lines)
 
 
-def head_to_head_command(mint: MintHeadToHeadPayload) -> str:
-    """The `head-to-head` that dispatches *mint*, read back through its own grammar first."""
+def head_to_head_command(mint: MintHeadToHeadPayload | StartCheckinPayload) -> str:
+    """The `head-to-head` that dispatches *mint*, read back through its own grammar first; no terminal line starts a
+    draft's arms (`new --draft` starts one campaign)."""
+    if not isinstance(mint, MintHeadToHeadPayload):
+        raise AssertionError(f"no terminal line starts draft {mint.draft_id}'s arms")
     request = mint.head_to_head
     specs = [arm_spec(arm) for arm in request.arms]
     words = ["head-to-head", mint.dataset_name, "--head-to-head", request.head_to_head_id]

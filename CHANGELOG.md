@@ -12,6 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The live event stream resumes where it left off.** `events:subscribe?since=<sequence>&landing=<landing>` sends only what came after, and the app reopens a dropped stream from the last frame it read. A snapshot's `sequence` is now the last line it holds (one less than before).
+- **A run's readout names its cycle by the whole id** on its `Initialized` line, as every other page does.
+- **Steer & fork sends exactly what the server says changed**: Confirm posts the server's press, and a `--steer` equal to the candidate's own value is no longer recorded as an edit.
 - **An optimizer plugin's node can answer in its own structured reply**: the reply schema is read from the member that declares it, and the `resolved_schemas.json` files beside the shipped manifests are gone.
 - **A manifest row that names a member no longer states a `type`**; manifests you keep in your install are rewritten by the update.
 - **A connector plugin declares its own `source:` recipe**: its keys are checked from the connector's declaration, where a recipe the core did not list was refused.
@@ -80,6 +83,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.
 - **On a phone, the Ability table's caveats and rulers fold under their row instead of being cut.**
 - **Storage counts self-optimization runs.** The storage page left out the inner runs a self-optimization campaign holds, so a campaign could show far less than deleting it frees. A campaign's size and the account total now include them.
+- **Starting a head-to-head from a draft is priced on the arms it will run**, one arm and an uploaded dataset included, and the form says when a look-ahead is not sent or a price is unknown.
+- **A table's long cells are shown whole in a narrow pane on any screen.**
 - **A forked self-optimization run pays for its own inner runs.** A run that forked while resuming kept its first inner runs in the folder of the run it forked from, which was billed for them. A fork now keeps and pays for its own; existing forks are moved when the update lands.
 - **Calls billed past their hold show on the outer run too.** An inner run's call that billed more than was held for it showed only on the inner run's page; the self-optimization run above it now counts it.
 - **A self-optimization run's steps say which inner run they belong to.** On the outer run's step list an inner run's rounds read "Round 1", as if they were the outer run's. Each now names its task, the outer candidate it measures and its own inner round.

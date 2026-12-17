@@ -10,6 +10,7 @@ from promptpotter.config.paths import LANDED_SCHEMA_FILE
 from promptpotter.config.settings import RELEASE_PATTERN
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import read_json, read_text_optional
+from promptpotter.shared.hashing import stable_hash
 
 # The key a data root lands under (`LandedStamp`): derived from the shapes it stores and each
 # shipped member's models a manifest shadow holds and each command's payload and kept answer (`scripts/build_specs.py::landing_key_table`), so
@@ -34,6 +35,12 @@ class LandedAs(FrozenModel):
 
 def landed_stamp(jobs_dir: Path) -> Path:
     return jobs_dir / LANDED_SCHEMA_FILE
+
+
+def landing_of(jobs_dir: Path) -> str:
+    """The landing a root stands under: its last landing's stamp as filed, hashed whole (a root never landed hashes
+    none). Every landing writes the stamp anew, so it moves wherever a landing may have rewritten a ledger."""
+    return stable_hash(read_text_optional(landed_stamp(jobs_dir)), length=12)
 
 
 def landed_as_stamped(jobs_dir: Path) -> LandedAs | None:

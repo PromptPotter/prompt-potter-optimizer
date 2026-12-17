@@ -18,7 +18,7 @@ from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunStat
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import RunStanding
-from promptpotter.domain.said import Said
+from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import ActValue
 from promptpotter.shared.worded import Worded
@@ -52,13 +52,14 @@ type RankMove = Literal["up", "down", "unchanged"]
 class RankMoveInfo(NamedTuple):
     glyph: str
     word: str
+    tone: Tone
 
 
 RANK_MOVE_INFO: Worded[RankMove, RankMoveInfo] = Worded(
     {
-        "up": RankMoveInfo("▲", "moved up"),
-        "down": RankMoveInfo("▼", "moved down"),
-        "unchanged": RankMoveInfo("·", "unchanged"),
+        "up": RankMoveInfo("▲", "moved up", "success"),
+        "down": RankMoveInfo("▼", "moved down", "warn"),
+        "unchanged": RankMoveInfo("·", "unchanged", "quiet"),
     }
 )
 DeleteKind = Literal[CommandKind.DELETE_CAMPAIGN, CommandKind.DISCARD_DRAFT]
@@ -345,7 +346,6 @@ CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
 
 
 class LensShift(FrozenModel):
-    top_changed: bool = Field(description="The lens ranks another candidate first.")
     top: Said = Field(description="The first by composite and by `lens_value`, worded.")
     moves: list[Said] = Field(description="Per rank move, keyed by it: its glyph and count, then its word.")
 
@@ -359,7 +359,7 @@ def lens_top(composite: str | None, lens: str | None, *, changed: bool) -> Said:
 
 def rank_moves(tally: Mapping[RankMove | None, int]) -> list[Said]:
     """`LensShift.moves`, one per move: its glyph and count, then its word."""
-    return [Said(key=m, tone="quiet", label=f"{i.glyph} {tally[m]}", value=i.word) for m, i in RANK_MOVE_INFO.items()]
+    return [Said(key=m, tone=i.tone, label=f"{i.glyph} {tally[m]}", value=i.word) for m, i in RANK_MOVE_INFO.items()]
 
 
 NO_FIRST = "no standing candidate"
@@ -382,11 +382,12 @@ class RoundFacts(FrozenModel):
 class GeneSource(FrozenModel):
     """A candidate one locus of a child may have come from, other than its main."""
 
-    locus: str = Field(description="The locus the child moved off its parent, as `node.key`.")
     source: str | None = Field(
         description="The address of the candidate whose value it resembles; null where the tree lists none."
     )
-    similarity: float = Field(description="0 to 1, above the child's similarity to its parent.")
+    note: str | None = Field(
+        description="SERVED: which locus resembles the source and how alike, above its parent; null where `source` is."
+    )
 
 
 class CandidateFacts(FrozenModel):
@@ -407,7 +408,9 @@ class CandidateFacts(FrozenModel):
         "donor's and its cycle's. An edit to any of them leaves its numbers describing a setup nothing would run; "
         "null is unknown (a producer this read does not hold)."
     )
-    donated_loci: list[str] = Field(description="The loci the donor gave and none later rewrote.")
+    donor_note: str | None = Field(
+        description="SERVED: the loci the donor gave and none later rewrote, worded; null without a donor."
+    )
     gene_sources: list[GeneSource] | None = Field(
         description="Per other moved locus, the earlier candidate closest to it, as its proposal filed; null where it filed none."
     )

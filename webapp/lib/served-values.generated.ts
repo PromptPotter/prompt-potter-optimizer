@@ -1622,7 +1622,7 @@ export const SERVED: ServedValues = {
     "rests_on": [
      "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001"
     ],
-    "donated_loci": [],
+    "donor_note": null,
     "gene_sources": [],
     "lens_value": null,
     "lens_rank_move": null,
@@ -2226,7 +2226,7 @@ export const SERVED: ServedValues = {
       "rests_on": [
        "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001"
       ],
-      "donated_loci": [],
+      "donor_note": null,
       "gene_sources": [],
       "lens_value": null,
       "lens_rank_move": null,

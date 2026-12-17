@@ -188,10 +188,10 @@ the old area sections and is superseded by the root it names, or by none.
   `Initialized bench=1 cycle=cycle_4a171b fitness=— held origin out samples=4 ✓` → `… cycle=cycle_b5e28f …`
   (read by each tree's own `derived` with `stable_hash` as the identity, its digests re-derived; this tree's reader
   refuses those homes' inner ledgers, `basis.chain.declared`). The id is content-addressed
-  (`promptpotter/application/initialization/mint.py::root_cycle_id_of`), cut to 12 characters by
-  `promptpotter/application/views/render/ansi.py::_render_init_exit`; `Canon` now labels that cut as its cycle
-  (`scripts/offline_run.py::Canon.cycle`, r30h), so a landing that moves the L4 outer's origin or measured knobs
-  moves no derived file by the id.
+  (`promptpotter/application/initialization/mint.py::root_cycle_id_of`), which
+  `promptpotter/application/views/render/ansi.py::_render_init_exit` now prints whole (r30i); `Canon` labels the
+  whole id as its cycle and refuses any cut (`scripts/offline_run.py::Canon.cycle`), so a landing that moves the
+  L4 outer's origin or measured knobs moves no derived file by the id.
 
 ## Run and store timings
 

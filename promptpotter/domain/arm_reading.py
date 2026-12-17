@@ -256,10 +256,12 @@ class ArmReading(FrozenModel):
         pair = self.vs_reference
         return None if pair is None else lift_versus("parent", pair.cell_set)
 
-    @computed_field(description="SERVED: it holds less than its panel: still measuring, or `walked_short`.")  # type: ignore[prop-decorator]
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: it holds less than its panel: still measuring, or its own walks drew fewer cells than asked."
+    )
     @property
     def partial_panel(self) -> bool:
-        return self.state == "measuring" or self.walked_short
+        return self.state == "measuring" or self.samples.short
 
     @classmethod
     def of(

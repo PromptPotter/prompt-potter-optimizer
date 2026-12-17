@@ -559,6 +559,8 @@ class ReadKind(StrEnum):
     # A read on a POST: no LLM call is made and nothing is minted.
     HEAD_TO_HEAD_PRICE = "head-to-head-price"
     DRAFT = "draft"
+    # A read on a POST: no LLM call is made and nothing is started.
+    DRAFT_START_PREVIEW = "draft-start-preview"
     CAMPAIGN_PIPELINE = "campaign-pipeline"
     # A read on a POST: nothing is written.
     CYCLE_FORK_PREVIEW = "cycle-fork-preview"

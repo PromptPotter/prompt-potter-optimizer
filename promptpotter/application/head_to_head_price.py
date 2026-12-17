@@ -9,23 +9,28 @@ from pydantic import Field
 
 from promptpotter.application.bench.line import line_launches
 from promptpotter.application.command_reading import RefusedArm, refused_arms
-from promptpotter.application.datasets.authored import ConfigLayers, dataset_experiment
-from promptpotter.application.datasets.startability import offered_dataset
+from promptpotter.application.datasets.authored import RunnableDefinition
 from promptpotter.application.initialization.wiring import session_bank
 from promptpotter.application.pipeline_resolve import (
+    DraftSource,
     Resolution,
+    ServedPipeline,
     campaign_admits,
+    experiment_outside_run,
     merge_outside_run,
     served_pipeline,
     unrunnable_refusal,
 )
 from promptpotter.application.preflight import check_cap_funds_round, check_search_split_holds_round
 from promptpotter.application.scoring.sample_measurement import measured_cell_price
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.command_payloads import MintHeadToHeadPayload
+from promptpotter.domain.command_payloads import HeadToHeadRequest, MintHeadToHeadPayload, StartCheckinPayload
 from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
+from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.treatment import Treatment
@@ -70,7 +75,9 @@ class ArmPrice(StrictModel):
 class HeadToHeadPrice(StrictModel):
     """Every arm of every budget point, priced at what the archive says a cell of this bank costs."""
 
-    heads: list[MintHeadToHeadPayload] = Field(description="Per budget point: dispatched, it mints its arms.")
+    heads: list[MintHeadToHeadPayload | StartCheckinPayload] = Field(
+        description="Per budget point: dispatched, it mints its arms."
+    )
     dataset_hash: str
     search_rows: int
     bench_rows: int
@@ -135,37 +142,80 @@ def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice
     )
 
 
-async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHeadPrice:
+class StartPreview(StrictModel):
+    """A draft's Start as its form holds it: the `start-checkin` press it posts, priced on the arms that press mints."""
+
+    press: StartCheckinPayload | None = Field(
+        description="Posted as served: the launch as asked, or its arms as one head-to-head on the launch's bound; "
+        "null where run init refuses a config it lays (`refusal`)."
+    )
+    unsent: list[Said] = Field(description="Each launch field the press leaves out, and why.")
+    price: HeadToHeadPrice | None = Field(description="The press's arms priced; null with no arm or no priced cell.")
+    unpriced: Refusal | None = Field(
+        description="`cell_unpriced`: no archive row prices a cell of the press's arms, so the price is unknown and "
+        "the press stands."
+    )
+    refusal: Refusal | None = Field(description="Run init's refusal of a config the press lays: no press is served.")
+
+
+async def dataset_price(stores: Stores, plan: HeadToHeadPlan, dataset: RunnableDefinition) -> HeadToHeadPrice:
+    """*plan*'s heads over the stored *dataset* it names, its bank as a mint on it opens it."""
+    source = DraftSource(dataset, dataset.owner, dataset.endpoint, {}, stores.root)
+    experiment = experiment_outside_run(stores, dataset)
+    served = await served_pipeline(stores, dataset.owner, endpoint=dataset.endpoint, experiment=experiment)
+    bank, _ = await session_bank(stores, dataset, connector=dataset.owner, experiment=experiment)
     heads = plan.heads()
-    dataset = offered_dataset(stores, plan.dataset_name)
-    connector = dataset.owner
-    panel = dataset_experiment(stores, dataset, connector)
-    experiment = None if panel is None else panel.experiment
-    served = await served_pipeline(stores, connector, endpoint=dataset.endpoint, experiment=experiment)
-    bank, _ = await session_bank(stores, dataset, connector=connector, experiment=experiment)
-    layers = ConfigLayers.of(stores.root, dataset, None)
-    # Each arm's as its mint lays it (`mint.py::arm_config`), in *heads*' order.
+    merges = arm_resolutions(stores, heads, source, served, bank, name=plan.dataset_name)
+    return price_head_to_head(stores, heads, merges, source, bank, name=plan.dataset_name)
+
+
+def arm_resolutions(
+    stores: Stores,
+    heads: Sequence[MintHeadToHeadPayload | StartCheckinPayload],
+    source: DraftSource,
+    served: ServedPipeline,
+    bank: Bank,
+    *,
+    name: str,
+) -> list[Resolution]:
+    """Each arm of *heads* as its mint lays it (`mint.py::arm_config`) over the launch *source* a start reads (its
+    connector, local pipeline and layers), in *heads*' order; run init's refusal of any is raised: nothing is priced
+    that run init refuses. *name* is the dataset its mint holds."""
     merges = [
-        merge_outside_run(
-            stores, dataset.pipeline, layers.over(head.head_to_head.declared_optimization(arm)), served, bank=bank
-        )
-        for head in heads
-        for arm in head.head_to_head.arms
+        merge_outside_run(stores, source.local, source.layers.over(arms.declared_optimization(arm)), served, bank=bank)
+        for arms in map(_arms_of, heads)
+        for arm in arms.arms
     ]
-    # Nothing is priced that run init refuses: asked of each arm, whose layers differ.
+    # Asked of each arm, whose layers differ.
     for merge in merges:
-        if (refused := unrunnable_refusal(merge, dataset.name, dataset)) is not None:
+        if (refused := unrunnable_refusal(merge, name, source.dataset)) is not None:
             raise refused
+    return merges
+
+
+def price_head_to_head(
+    stores: Stores,
+    heads: Sequence[MintHeadToHeadPayload | StartCheckinPayload],
+    merges: Sequence[Resolution],
+    source: DraftSource,
+    bank: Bank,
+    *,
+    name: str,
+) -> HeadToHeadPrice:
+    """*heads* priced on their arms' *merges* (`arm_resolutions`) and *bank*."""
     # Every arm runs one environment (`Group.shared`): the first resolves what all run.
     config = merges[0].cycle.config
     partition = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)
     cell = measured_cell_price(stores, bank.dataset_hash, merges[0].params)
     if cell is None:
+        # An upload names no dataset a campaign could be minted on yet.
+        mint = NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=name)
+        minted = () if source.dataset is None else (mint,)
         raise OperatorInputError(
-            f"no archive row prices a cell of {plan.dataset_name} on the models it runs, so there is no measured price "
+            f"no archive row prices a cell of {name} on the models it runs, so there is no measured price "
             "to read. Buy one with a campaign's origin round, whose cells the archive files.",
             code="cell_unpriced",
-            next_acts=(NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=plan.dataset_name),),
+            next_acts=minted,
         )
     armed = [(m, arm_treatment(stores, m).digest) for m in merges]
     return priced_head_to_head(
@@ -176,13 +226,19 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
         bench=len(partition.bench),
         cell=cell,
         optimizers={d: optimizer_round_price(stores, d) for d in sorted({d for _, d in armed})},
-        cells_in_flight=connector.max_cells_in_flight,
-        refused=refused_arms(stores, {head.head_to_head.head_to_head_id for head in heads}),
+        cells_in_flight=source.connector.max_cells_in_flight,
+        refused=refused_arms(stores, {_arms_of(head).head_to_head_id for head in heads}),
     )
 
 
+def _arms_of(head: MintHeadToHeadPayload | StartCheckinPayload) -> HeadToHeadRequest:
+    """The arms *head* mints, dispatched: a draft's Start priced is one that starts arms."""
+    assert head.head_to_head is not None, "a priced start names its arms"
+    return head.head_to_head
+
+
 def priced_head_to_head(
-    heads: Sequence[MintHeadToHeadPayload],
+    heads: Sequence[MintHeadToHeadPayload | StartCheckinPayload],
     armed: Sequence[tuple[Resolution, str]],
     *,
     dataset_hash: str,
@@ -197,7 +253,7 @@ def priced_head_to_head(
     treatment's digest (`arm_treatment`), in *heads*' order; *refused*: the arms of them asked before that minted
     no campaign (`command_reading.py::refused_arms`)."""
     ended = {(arm.head_to_head_id, arm.arm_key): arm for arm in refused}
-    keyed = [(head.head_to_head.head_to_head_id, arm.arm_key) for head in heads for arm in head.head_to_head.arms]
+    keyed = [(arms.head_to_head_id, arm.arm_key) for arms in map(_arms_of, heads) for arm in arms.arms]
     arms = [
         _arm_price(
             head_to_head_id,

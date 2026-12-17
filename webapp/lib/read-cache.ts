@@ -335,7 +335,7 @@ function followFeed(signedIn: boolean): void {
   closeFeedStream?.();
   closeFeedStream =
     signedIn && typeof EventSource !== "undefined"
-      ? openLiveStream<StampedFeedFrame>(`${API}${READ_ROUTES.feed}`, { surface: "feed" }, { frame: moved })
+      ? openLiveStream<StampedFeedFrame>(() => `${API}${READ_ROUTES.feed}`, { surface: "feed" }, { frame: moved })
       : null;
 }
 
