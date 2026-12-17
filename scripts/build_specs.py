@@ -62,8 +62,9 @@ _DATA_ROOT_DESCRIPTION = f"""\
 Every SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns
 under the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops
 loading is dropped by the landing, which says so. Beside them, each shipped member's knob model
-(and a row-built one's data model), which a manifest shadow's row holds as open dicts, and the
-report each shipped connector holds its rows to, which a cell row holds as an open dict.
+(and a row-built one's data model), which a manifest shadow's row holds as open dicts, the
+report each shipped connector holds its rows to, which a cell row holds as an open dict, and
+every kind table's shapes, which a row reads by kind.
 """
 
 
@@ -90,7 +91,15 @@ def data_root() -> dict[str, Any]:
         "members": member_models(shipped_members()),
         "reports": report_models(),
         "panels": panel_models(),
+        "tables": kind_tables(rowless=True),
     }
+
+
+def kind_tables(*, rowless: bool = False) -> dict[str, Any]:
+    """Every kind table's shapes, by its name (`KindTable.every`): a load dispatches by kind through these alone,
+    a reply's or an optimizer state's as much as a ledger line's. *rowless*: only those no row's shape is."""
+    rows = {id(shape.model) for kind in KINDS if not isinstance(shape := kind.shape, TypeAdapter | Opaque)}
+    return {table._what: table.schemas() for table in KindTable.every if not (rowless and id(table) in rows)}
 
 
 def member_models(registered: Iterable[tuple[str, object]]) -> dict[str, Any]:
@@ -163,7 +172,7 @@ def landing_key_table(members: Iterable[tuple[str, object]]) -> dict[str, Any]:
     to land, an added knob with a default as much as a required one, and two revisions' tables name the
     rows that moved between their keys. Words are not shape, so a reworded description moves neither."""
     rows = {kind.name: row_schema(kind) for kind in KINDS}
-    parts = {"kinds": rows, "members": member_models(members), "commands": command_models()}
+    parts = {"kinds": rows, "members": member_models(members), "commands": command_models(), "tables": kind_tables()}
     hashed = cast(
         dict[str, dict[str, object]], _wordless(parts | {"reports": report_models(), "panels": panel_models()})
     )

@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import Field
 
-from promptpotter.domain.records.llm_calls import LLMCallRecord
+from promptpotter.domain.records.llm_calls import FiledReply, LLMCallRecord
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.spend import PrefixReading, TokenAccount
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -21,7 +21,8 @@ class NodeInput(FrozenModel):
 class NodeOutput(FrozenModel):
     """What a node's call answered."""
 
-    response: Any
+    reply: FiledReply | None = Field(description="The parsed reply, read by its kind; null where none is filed.")
+    content: str | None = Field(description="The reply as the provider sent it; null on a call that failed unsent.")
     reasoning: str | None = Field(description="The model's own thinking, where returned; for a human reader only.")
     error: str | None = Field(description="Why the call failed; null on an answered call.")
 
@@ -77,7 +78,10 @@ def build_node_block(record: LLMCallRecord) -> NodeBlock:
             messages=[] if rendered else payload.get("messages") or [],
         ),
         output=NodeOutput(
-            response=payload.get("response"), reasoning=payload.get("reasoning") or None, error=payload.get("error")
+            reply=record.reply,
+            content=payload.get("content"),
+            reasoning=payload.get("reasoning") or None,
+            error=payload.get("error"),
         ),
         timestamp=record.timestamp,
         config=config,

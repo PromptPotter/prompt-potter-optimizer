@@ -22,7 +22,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER, FEED_VERSIONS_HEADER
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
-from promptpotter.application.optimizers.potter.dispatch.schemas import L1Variant
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.domain.bank import SAMPLE_TAG_DIGITS
@@ -35,6 +34,7 @@ from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.money_text import RATE_PRICED_LABEL
 from promptpotter.domain.phases import ProducerState, RunPhase
 from promptpotter.domain.pipeline_schema import SCHEMA_DESCRIPTION_PREFIX
+from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply
 from promptpotter.domain.said import TONES
 from promptpotter.domain.spend import LiftWord
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
@@ -52,8 +52,7 @@ def _served_roots() -> list[typing.Any]:
             # FastAPI sets `response_model` on the instance outside `APIRoute`'s declared attributes.
             if answer := vars(route)["response_model"]:
                 roots.append(answer)
-    # The audit's `l1_generate` response rides `NodeOutput.response` untyped: its shape is this.
-    return [*roots, L1Variant]
+    return roots
 
 
 REPO = PACKAGE_ROOT.parent
@@ -68,6 +67,18 @@ def _export(owner: type) -> str:
         _EXPORTED[owner] = ""  # held before its fields are walked: a type may reach itself
         _EXPORTED[owner] = _emit_interface(owner)
     return str(owner.__name__)
+
+
+def _emit_filed_reply() -> str:
+    """One arm per registered reply kind, tagged by its literal `kind`, as `FiledReply`'s JSON Schema states it."""
+    if FiledReply not in _EXPORTED:
+        _EXPORTED[FiledReply] = ""
+        arms = [
+            f"{{ kind: {json.dumps(kind)}; offered: string[]; said: {_export(shape)} }}"
+            for kind, shape in REPLY_KINDS.registered().items()
+        ]
+        _EXPORTED[FiledReply] = f"{_doc_block(FiledReply)}export type FiledReply =\n  | " + "\n  | ".join(arms) + ";"
+    return FiledReply.__name__
 
 
 def _array_of(member: typing.Any) -> str:
@@ -140,6 +151,8 @@ def _emit_type(annotation: typing.Any) -> str:
         _k, v_type = args
         return f"Record<string, {_emit_type(v_type)}>"
 
+    if annotation is FiledReply:
+        return _emit_filed_reply()
     # Before the model branch: a hooked model emits the schema it declares, unless that is its own.
     if _hooked(annotation):
         hooked: typing.Any = annotation
@@ -681,6 +694,10 @@ def _first_values(annotation: typing.Any, value: object, into: dict[str, object]
         members = [a for a in args if a is not type(None) and _fits(a, value)]
         if members:
             _first_values(members[0], value, into)
+        return
+    if annotation is FiledReply:
+        filed = typing.cast("dict[str, typing.Any]", value)
+        _first_values(REPLY_KINDS.registered()[filed["kind"]], filed["said"], into)
         return
     if _hooked(annotation):
         hooked: typing.Any = annotation

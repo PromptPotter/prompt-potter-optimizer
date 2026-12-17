@@ -720,6 +720,11 @@
         "title": "BackendWarningRecord",
         "type": "object"
       },
+      "BaseModel": {
+        "properties": {},
+        "title": "BaseModel",
+        "type": "object"
+      },
       "BenchReading": {
         "additionalProperties": false,
         "description": "One individual's bench pass, read under a named scorer.",
@@ -1093,6 +1098,55 @@
         ],
         "title": "CellSetName",
         "type": "string"
+      },
+      "CheckinTaskContext": {
+        "additionalProperties": false,
+        "properties": {
+          "data_characteristics": {
+            "default": "",
+            "description": "One sentence (<=40 words): the sample properties L1 must account for — length, modality, distribution skew, known bias.",
+            "title": "Data Characteristics",
+            "type": "string"
+          },
+          "domain": {
+            "default": "",
+            "description": "One noun phrase — the task family, e.g. 'competition mathematics'.",
+            "title": "Domain",
+            "type": "string"
+          },
+          "downstream_context": {
+            "default": "",
+            "description": "Short framing appended around problem_description, or empty.",
+            "title": "Downstream Context",
+            "type": "string"
+          },
+          "key_challenges": {
+            "default": "",
+            "description": "One sentence (<=40 words): the 1-2 dominant failure patterns to defend against THIS round — a single current challenge, never a growing list.",
+            "title": "Key Challenges",
+            "type": "string"
+          },
+          "optimization_goals": {
+            "default": "",
+            "description": "One sentence (<=40 words): what we optimise for, in operator vocabulary.",
+            "title": "Optimization Goals",
+            "type": "string"
+          },
+          "pipeline_purpose": {
+            "default": "",
+            "description": "One sentence: what this campaign produces, for an outside reader.",
+            "title": "Pipeline Purpose",
+            "type": "string"
+          },
+          "upstream_context": {
+            "default": "",
+            "description": "Short framing prepended around problem_description, or empty.",
+            "title": "Upstream Context",
+            "type": "string"
+          }
+        },
+        "title": "CheckinTaskContext",
+        "type": "object"
       },
       "CommandKind": {
         "description": "A command kind: the `/commands/{kind}` path and the command log's key, one `Row`.",
@@ -1639,6 +1693,37 @@
         "title": "EvidenceGrounding",
         "type": "object"
       },
+      "FailureCluster": {
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "description": "WHY these rows land wrong, in your own words: the step that breaks and what was said against the truth. General over the cluster, never one row's procedure.",
+            "title": "Claim",
+            "type": "string"
+          },
+          "mechanism": {
+            "description": "The ONE root cause, as a short label naming the cognitive move that fails.",
+            "title": "Mechanism",
+            "type": "string"
+          },
+          "sample_ids": {
+            "description": "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the whole reply: never twice in a list, never in two clusters. Two rows that fail for different reasons are two clusters, never one.",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "title": "Sample Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mechanism",
+          "claim",
+          "sample_ids"
+        ],
+        "title": "FailureCluster",
+        "type": "object"
+      },
       "Figure": {
         "additionalProperties": false,
         "properties": {
@@ -1719,6 +1804,371 @@
           "fitness_terms"
         ],
         "type": "string"
+      },
+      "FiledReply": {
+        "discriminator": {
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "bench.checkin"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "answer_format": {
+                    "description": "The output contract only: the exact shape of the reply. Offered only where scoring declares no form of its own.",
+                    "title": "Answer Format",
+                    "type": "string"
+                  },
+                  "assessment": {
+                    "default": "",
+                    "description": "One-line read of the current origin state.",
+                    "title": "Assessment",
+                    "type": "string"
+                  },
+                  "findings": {
+                    "items": {
+                      "$ref": "#/components/schemas/OriginFinding"
+                    },
+                    "title": "Findings",
+                    "type": "array"
+                  },
+                  "instruction": {
+                    "default": "",
+                    "title": "Instruction",
+                    "type": "string"
+                  },
+                  "next_action": {
+                    "$ref": "#/components/schemas/OriginNextAction"
+                  },
+                  "persona": {
+                    "default": "",
+                    "title": "Persona",
+                    "type": "string"
+                  },
+                  "problem_description": {
+                    "default": "",
+                    "title": "Problem Description",
+                    "type": "string"
+                  },
+                  "recap": {
+                    "default": "",
+                    "description": "On a 'ready' turn: a jargon-free paragraph restating what the campaign will do, for the operator to confirm intent.",
+                    "title": "Recap",
+                    "type": "string"
+                  },
+                  "task_context": {
+                    "$ref": "#/components/schemas/CheckinTaskContext"
+                  },
+                  "task_intent": {
+                    "title": "Task Intent",
+                    "type": "string"
+                  },
+                  "thinking_style": {
+                    "default": "",
+                    "description": "How to reason. Never the output shape or the scoring rule — those are answer_format's.",
+                    "title": "Thinking Style",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "task_intent",
+                  "answer_format"
+                ],
+                "title": "CheckinReply",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "potter.l1_critique"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "failure_highlights": {
+                    "description": "One per DISTINCT failure cluster, ≤3, largest first.",
+                    "items": {
+                      "$ref": "#/components/schemas/FailureCluster"
+                    },
+                    "maxItems": 3,
+                    "title": "Failure Highlights",
+                    "type": "array"
+                  },
+                  "priority_fix": {
+                    "description": "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
+                    "title": "Priority Fix",
+                    "type": "string"
+                  },
+                  "suggested_axes": {
+                    "description": "≤4 axis names from the same list.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 4,
+                    "title": "Suggested Axes",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "priority_fix"
+                ],
+                "title": "L1CritiqueOutput",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "potter.l1_generate"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "recombinations": {
+                    "items": {
+                      "$ref": "#/components/schemas/L1Recombination"
+                    },
+                    "title": "Recombinations",
+                    "type": "array"
+                  },
+                  "variants": {
+                    "items": {
+                      "$ref": "#/components/schemas/L1Variant"
+                    },
+                    "title": "Variants",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "variants"
+                ],
+                "title": "L1GenerateOutput",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "potter.l2_context"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "axis_targeted": {
+                    "default": "",
+                    "description": "Where the failure cluster's fix lands in the TARGET prompt, as `<node>.<field>` for a semantic failure or a param for a quantitative one — even where it shares a name with an l1_layout region. Name it on every fire; it is the anchor the lever is judged against, not a label for the lever.",
+                    "title": "Axis Targeted",
+                    "type": "string"
+                  },
+                  "fork_proposal": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/StandingForkProposal"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "l1_layout": {
+                    "additionalProperties": false,
+                    "description": "Where in the reader node's own prompt each evidence panel is rendered. A region is a position in that prompt, never the target-prompt field the evidence is about: the reader gets every placed panel whichever region holds it. Keyed by REGION — the properties are the only regions there are — each listing the panels to place there: a listed panel MOVES to that region, an omitted one stays where it is, and a panel is only ever in one place.",
+                    "properties": {
+                      "problem_description": {
+                        "items": {
+                          "enum": [
+                            "answer_distribution",
+                            "axis_memory",
+                            "block_pool",
+                            "budget_state",
+                            "confounds",
+                            "critique",
+                            "demo_pool",
+                            "detectable_move",
+                            "diagnostics",
+                            "escalation_panel",
+                            "failing_samples",
+                            "l1_failures",
+                            "measurand",
+                            "mutation_memory",
+                            "pipeline_param_catalogue",
+                            "plan",
+                            "recombination_pool",
+                            "rendered_prompt",
+                            "sample_transcripts",
+                            "task_context"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 20,
+                        "type": "array"
+                      }
+                    },
+                    "title": "L1 Layout",
+                    "type": "object"
+                  },
+                  "l1_overrides": {
+                    "$ref": "#/components/schemas/L1Overrides"
+                  },
+                  "rationale": {
+                    "default": "",
+                    "description": "Why this fire, in 1-2 sentences: the failure cluster you are attacking and the named data point behind it — a sample id, a count, a yield number. Required on every fire, including one that pulls no lever; a lever with no diagnosis behind it cannot be told from a guess.",
+                    "title": "Rationale",
+                    "type": "string"
+                  },
+                  "recombinations": {
+                    "items": {
+                      "$ref": "#/components/schemas/L1Recombination"
+                    },
+                    "title": "Recombinations",
+                    "type": "array"
+                  },
+                  "terminate_proposal": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TerminateProposal"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  }
+                },
+                "title": "L2ContextReply",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "potter.l3_plan"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "fork_proposal": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/StandingForkProposal"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "note": {
+                    "default": "",
+                    "title": "Note",
+                    "type": "string"
+                  },
+                  "plan": {
+                    "description": "The strategy every later prompt reads until the next replan. Say what L2 and L1 should DO with the levers they hold — L2 moves which panels L1 sees and how wide it explores; L1 rewrites the target prompt's fields. A plan written in the solver's vocabulary instructs neither, and rides every downstream call regardless.",
+                    "title": "Plan",
+                    "type": "string"
+                  },
+                  "rationale": {
+                    "default": "",
+                    "title": "Rationale",
+                    "type": "string"
+                  },
+                  "terminate_proposal": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TerminateProposal"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "plan"
+                ],
+                "title": "L3PlanReply",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "FlipCounts": {
         "additionalProperties": false,
@@ -1969,6 +2419,168 @@
           "incurred_usd_text"
         ],
         "title": "KindSpend",
+        "type": "object"
+      },
+      "L1Edit": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "description": "A verbatim span the field's CURRENT text holds once; empty for the whole field.",
+            "title": "Anchor",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "replace",
+              "insert_after",
+              "delete"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "text": {
+            "description": "The new text; empty for delete.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "op",
+          "anchor",
+          "text"
+        ],
+        "title": "L1Edit",
+        "type": "object"
+      },
+      "L1Overrides": {
+        "additionalProperties": false,
+        "properties": {
+          "n_variants": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How many variants L1 writes.",
+            "title": "N Variants"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "L1's sampling temperature.",
+            "title": "Temperature"
+          }
+        },
+        "title": "L1Overrides",
+        "type": "object"
+      },
+      "L1Recombination": {
+        "additionalProperties": false,
+        "properties": {
+          "changes_description": {
+            "title": "Changes Description",
+            "type": "string"
+          },
+          "donor": {
+            "description": "Another pool id, of any round: it gives the `from_donor` loci.",
+            "title": "Donor",
+            "type": "string"
+          },
+          "from_donor": {
+            "description": "The loci, as `node.field`, the donor gives: fewer than half of those the two differ on, one where they differ on two; more drops the child mechanically.",
+            "items": {
+              "type": "string"
+            },
+            "title": "From Donor",
+            "type": "array"
+          },
+          "main": {
+            "description": "A RECOMBINATION POOL id marked main: the line the child continues, giving every locus `from_donor` omits.",
+            "title": "Main",
+            "type": "string"
+          }
+        },
+        "required": [
+          "main",
+          "donor",
+          "from_donor",
+          "changes_description"
+        ],
+        "title": "L1Recombination",
+        "type": "object"
+      },
+      "L1Variant": {
+        "additionalProperties": false,
+        "properties": {
+          "edits": {
+            "items": {
+              "$ref": "#/components/schemas/L1Edit"
+            },
+            "title": "Edits",
+            "type": "array"
+          },
+          "evidence_grounding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VariantEvidenceGrounding"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "mechanism": {
+            "description": "The failure mechanism this variant tests and the change that tests it.",
+            "title": "Mechanism",
+            "type": "string"
+          },
+          "pipeline_overlay": {
+            "additionalProperties": false,
+            "description": "Nested {node: {param: value}} — scalar backend tunables and `output_schema_descriptions.<path>` prose, each a param under ITS NODE, NEVER a top-level key beside the nodes. Scalar params (temperature, tokens, effort) are a last resort: at most one, and only where a panel or a runtime failure points there.",
+            "properties": {},
+            "title": "Pipeline Overlay",
+            "type": "object"
+          },
+          "shots": {
+            "additionalProperties": false,
+            "description": "Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL panel, in order. Replaces that node's list; null keeps it.",
+            "properties": {},
+            "title": "Shots",
+            "type": "object"
+          },
+          "targets_rows": {
+            "description": "The rows this edit must hold for, by their `[#id]` marks — at least two, and all inside ONE critique cluster where the CRITIQUE panel lists clusters.",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "title": "Targets Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mechanism"
+        ],
+        "title": "L1Variant",
         "type": "object"
       },
       "LineArm": {
@@ -2801,6 +3413,18 @@
         "additionalProperties": false,
         "description": "What a node's call answered.",
         "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reply as the provider sent it; null on a call that failed unsent.",
+            "title": "Content"
+          },
           "error": {
             "anyOf": [
               {
@@ -2825,12 +3449,21 @@
             "description": "The model's own thinking, where returned; for a human reader only.",
             "title": "Reasoning"
           },
-          "response": {
-            "title": "Response"
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FiledReply"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parsed reply, read by its kind; null where none is filed."
           }
         },
         "required": [
-          "response",
+          "reply",
+          "content",
           "reasoning",
           "error"
         ],
@@ -2951,6 +3584,85 @@
           "integer"
         ],
         "title": "OptimizerLimit",
+        "type": "object"
+      },
+      "OriginFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "default": "low",
+            "description": "'high' or 'low'. Only 'high' auto-confirms.",
+            "title": "Confidence",
+            "type": "string"
+          },
+          "evidence": {
+            "default": "",
+            "description": "What in the input supports this — a header name, a sample value, or a stated operator preference. Findings with no evidence are rejected.",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "field": {
+            "default": "",
+            "description": "Checklist field id, e.g. 'task_description', 'column.query'.",
+            "title": "Field",
+            "type": "string"
+          },
+          "proposed_value": {
+            "default": "",
+            "description": "The value proposed for this field.",
+            "title": "Proposed Value",
+            "type": "string"
+          }
+        },
+        "title": "OriginFinding",
+        "type": "object"
+      },
+      "OriginNextAction": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "propose",
+            "description": "'ask' (need operator input), 'propose' (findings applied), or 'ready' (resolver believes origin complete — re-checked).",
+            "title": "Kind",
+            "type": "string"
+          },
+          "questions": {
+            "description": "For kind='ask': operator-facing questions, each naming the field it resolves so the answer applies directly.",
+            "items": {
+              "$ref": "#/components/schemas/OriginQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          }
+        },
+        "title": "OriginNextAction",
+        "type": "object"
+      },
+      "OriginQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "default": "",
+            "description": "Checklist field id the answer resolves, e.g. 'column.query'.",
+            "title": "Field",
+            "type": "string"
+          },
+          "options": {
+            "description": "Optional closed set of acceptable answers; empty = free text.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "prompt": {
+            "default": "",
+            "description": "Short operator-facing question.",
+            "title": "Prompt",
+            "type": "string"
+          }
+        },
+        "title": "OriginQuestion",
         "type": "object"
       },
       "OverlapReading": {
@@ -5004,6 +5716,30 @@
         "title": "StampedEnvelope",
         "type": "object"
       },
+      "StandingForkProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "",
+            "description": "1-2 sentences: why this line is exhausted, and what the fork changes.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "stand_on": {
+            "default": "",
+            "title": "Stand On",
+            "type": "string"
+          },
+          "unlock_schema_field_rename": {
+            "default": false,
+            "description": "Let the fork's L1 rename a field on the inner l1_generate's output schema (it can only describe fields today). Set ONLY when the panels show the search stalling on what a field is FOR rather than on what it says — a field whose name misdescribes its content. Default false.",
+            "title": "Unlock Schema Field Rename",
+            "type": "boolean"
+          }
+        },
+        "title": "StandingForkProposal",
+        "type": "object"
+      },
       "StopReading": {
         "additionalProperties": false,
         "description": "Why a cycle reads stopped: its declared stop, or an accepted pause not yet reached.",
@@ -5105,6 +5841,19 @@
         ],
         "title": "StopReason",
         "type": "string"
+      },
+      "TerminateProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "",
+            "description": "1-2 sentences naming the cause and what the operator must fix.",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "TerminateProposal",
+        "type": "object"
       },
       "TestFamily": {
         "additionalProperties": false,
@@ -5438,6 +6187,34 @@
         ],
         "title": "ValidationReason",
         "type": "string"
+      },
+      "VariantEvidenceGrounding": {
+        "additionalProperties": false,
+        "properties": {
+          "citation": {
+            "description": "A verbatim run of words from ONE line of that entry, its id left out; `…` stands where you skip words or where the panel cut the line.",
+            "title": "Citation",
+            "type": "string"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The `[#id]` of the row whose entry holds the quote; null for a line naming no row.",
+            "title": "Row"
+          }
+        },
+        "required": [
+          "citation"
+        ],
+        "title": "VariantEvidenceGrounding",
+        "type": "object"
       },
       "VerificationMark": {
         "additionalProperties": false,

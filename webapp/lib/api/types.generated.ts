@@ -2027,11 +2027,250 @@ export interface NodeInput {
 
 /** What a node's call answered. */
 export interface NodeOutput {
-  response: unknown;
+  /** The parsed reply, read by its kind; null where none is filed. */
+  reply: FiledReply | null;
+  /** The reply as the provider sent it; null on a call that failed unsent. */
+  content: string | null;
   /** The model's own thinking, where returned; for a human reader only. */
   reasoning: string | null;
   /** Why the call failed; null on an answered call. */
   error: string | null;
+}
+
+/** A parsed reply as its line files it: its kind, what the call offered, and what
+ * it said, read as the kind's shape. A path of ``said`` not in ``offered``
+ * was never asked, so its value says nothing. */
+export type FiledReply =
+  | { kind: "bench.checkin"; offered: string[]; said: CheckinReply }
+  | { kind: "potter.l1_critique"; offered: string[]; said: L1CritiqueOutput }
+  | { kind: "potter.l1_generate"; offered: string[]; said: L1GenerateOutput }
+  | { kind: "potter.l2_context"; offered: string[]; said: L2ContextReply }
+  | { kind: "potter.l3_plan"; offered: string[]; said: L3PlanReply };
+
+/** A check-in's reply as its line files it: whatever slots `checkin_output`
+ * offered it, read whole; its call already held the starting prompt to them,
+ * and the line's ``offered`` names them. */
+export interface CheckinReply {
+  persona: string;
+  task_intent: string;
+  /** The output contract only: the exact shape of the reply. Offered only where
+   * scoring declares no form of its own. */
+  answer_format: string;
+  problem_description: string;
+  instruction: string;
+  /** How to reason. Never the output shape or the scoring rule — those are
+   * answer_format's. */
+  thinking_style: string;
+  task_context: CheckinTaskContext;
+  /** One-line read of the current origin state. */
+  assessment: string;
+  findings: OriginFinding[];
+  next_action: OriginNextAction;
+  /** On a 'ready' turn: a jargon-free paragraph restating what the campaign will
+   * do, for the operator to confirm intent. */
+  recap: string;
+}
+
+/** Every field renders VERBATIM into every optimizer prompt, frozen for the run:
+ * over budget is REFUSED at mint. */
+export interface CheckinTaskContext {
+  /** One noun phrase — the task family, e.g. 'competition mathematics'. */
+  domain: string;
+  /** One sentence: what this campaign produces, for an outside reader. */
+  pipeline_purpose: string;
+  /** One sentence (<=40 words): the sample properties L1 must account for — length,
+   * modality, distribution skew, known bias. */
+  data_characteristics: string;
+  /** One sentence (<=40 words): what we optimise for, in operator vocabulary. */
+  optimization_goals: string;
+  /** One sentence (<=40 words): the 1-2 dominant failure patterns to defend against
+   * THIS round — a single current challenge, never a growing list. */
+  key_challenges: string;
+  /** Short framing prepended around problem_description, or empty. */
+  upstream_context: string;
+  /** Short framing appended around problem_description, or empty. */
+  downstream_context: string;
+}
+
+/** An UNCITED finding is rejected by the apply loop, and only ``confidence ==
+ * "high"`` auto-confirms. */
+export interface OriginFinding {
+  /** Checklist field id, e.g. 'task_description', 'column.query'. */
+  field: string;
+  /** The value proposed for this field. */
+  proposed_value: string;
+  /** 'high' or 'low'. Only 'high' auto-confirms. */
+  confidence: string;
+  /** What in the input supports this — a header name, a sample value, or a stated
+   * operator preference. Findings with no evidence are rejected. */
+  evidence: string;
+}
+
+/** The deterministic checklist, not this field, decides completeness: a false
+ * ``ready`` is re-checked and rejected. */
+export interface OriginNextAction {
+  /** 'ask' (need operator input), 'propose' (findings applied), or 'ready'
+   * (resolver believes origin complete — re-checked). */
+  kind: string;
+  /** For kind='ask': operator-facing questions, each naming the field it resolves
+   * so the answer applies directly. */
+  questions: OriginQuestion[];
+}
+
+export interface OriginQuestion {
+  /** Checklist field id the answer resolves, e.g. 'column.query'. */
+  field: string;
+  /** Short operator-facing question. */
+  prompt: string;
+  /** Optional closed set of acceptable answers; empty = free text. */
+  options: string[];
+}
+
+export interface L1CritiqueOutput {
+  /** One per DISTINCT failure cluster, ≤3, largest first. */
+  failure_highlights: FailureCluster[];
+  /** The single strongest steer, as `<axis>: <concrete change>`. The axis leads,
+   * before the colon, named VERBATIM from the axis list this node's prompt
+   * states. One you invent is dropped downstream and takes the steer's axis
+   * menu with it, so the next round reads a fix naming no lever it can pull. */
+  priority_fix: string;
+  /** ≤4 axis names from the same list. */
+  suggested_axes: string[];
+}
+
+export interface FailureCluster {
+  /** The ONE root cause, as a short label naming the cognitive move that fails. */
+  mechanism: string;
+  /** WHY these rows land wrong, in your own words: the step that breaks and what
+   * was said against the truth. General over the cluster, never one row's
+   * procedure. */
+  claim: string;
+  /** The rows showing this mechanism, by the `[#id]` marks in the panels — at least
+   * two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the
+   * whole reply: never twice in a list, never in two clusters. Two rows that
+   * fail for different reasons are two clusters, never one. */
+  sample_ids: number[];
+}
+
+export interface L1GenerateOutput {
+  variants: L1Variant[];
+  recombinations: L1Recombination[];
+}
+
+/** Node keys stay loose so a backend-specific node name never fails the parse; a
+ * no-op variant parses beside one that edits, and
+ * `validators.py::detect_invariants` drops that arm alone. */
+export interface L1Variant {
+  evidence_grounding: VariantEvidenceGrounding | null;
+  /** The failure mechanism this variant tests and the change that tests it. */
+  mechanism: string;
+  /** The rows this edit must hold for, by their `[#id]` marks — at least two, and
+   * all inside ONE critique cluster where the CRITIQUE panel lists clusters. */
+  targets_rows: number[];
+  edits: L1Edit[];
+  /** Nested {node: {param: value}} — scalar backend tunables and
+   * `output_schema_descriptions.<path>` prose, each a param under ITS NODE,
+   * NEVER a top-level key beside the nodes. Scalar params (temperature,
+   * tokens, effort) are a last resort: at most one, and only where a panel or
+   * a runtime failure points there. */
+  pipeline_overlay: Record<string, Record<string, unknown>>;
+  /** Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL
+   * panel, in order. Replaces that node's list; null keeps it. */
+  shots: Record<string, number[]>;
+}
+
+/** `validators.py::l1_evidence_grounding` reads the quote in the row's own entry
+ * or a panel header, else in one panel line. */
+export interface VariantEvidenceGrounding {
+  /** The `[#id]` of the row whose entry holds the quote; null for a line naming no
+   * row. */
+  row: number | null;
+  /** A verbatim run of words from ONE line of that entry, its id left out; `…`
+   * stands where you skip words or where the panel cut the line. */
+  citation: string;
+}
+
+export interface L1Edit {
+  at: string;
+  op: 'replace' | 'insert_after' | 'delete';
+  /** A verbatim span the field's CURRENT text holds once; empty for the whole
+   * field. */
+  anchor: string;
+  /** The new text; empty for delete. */
+  text: string;
+}
+
+/** A recombination spec: ids and loci only, so a child carries no text of L1's
+ * own. */
+export interface L1Recombination {
+  /** A RECOMBINATION POOL id marked main: the line the child continues, giving
+   * every locus `from_donor` omits. */
+  main: string;
+  /** Another pool id, of any round: it gives the `from_donor` loci. */
+  donor: string;
+  /** The loci, as `node.field`, the donor gives: fewer than half of those the two
+   * differ on, one where they differ on two; more drops the child
+   * mechanically. */
+  from_donor: string[];
+  changes_description: string;
+}
+
+export interface L2ContextReply {
+  fork_proposal: StandingForkProposal | null;
+  terminate_proposal: TerminateProposal | null;
+  /** Where the failure cluster's fix lands in the TARGET prompt, as
+   * `<node>.<field>` for a semantic failure or a param for a quantitative one
+   * — even where it shares a name with an l1_layout region. Name it on every
+   * fire; it is the anchor the lever is judged against, not a label for the
+   * lever. */
+  axis_targeted: string;
+  l1_layout: Record<string, string[]>;
+  l1_overrides: L1Overrides;
+  /** Why this fire, in 1-2 sentences: the failure cluster you are attacking and the
+   * named data point behind it — a sample id, a count, a yield number.
+   * Required on every fire, including one that pulls no lever; a lever with
+   * no diagnosis behind it cannot be told from a guess. */
+  rationale: string;
+  recombinations: L1Recombination[];
+}
+
+/** A ``fork_proposal`` that may name the arm it stands on; only
+ * ``fork_proposal_model`` builds one, its ``stand_on`` closed on what
+ * ``PotterView.reelect_offer`` lists. */
+export interface StandingForkProposal {
+  /** 1-2 sentences: why this line is exhausted, and what the fork changes. */
+  reason: string;
+  /** Let the fork's L1 rename a field on the inner l1_generate's output schema (it
+   * can only describe fields today). Set ONLY when the panels show the search
+   * stalling on what a field is FOR rather than on what it says — a field
+   * whose name misdescribes its content. Default false. */
+  unlock_schema_field_rename: boolean;
+  stand_on: string;
+}
+
+export interface TerminateProposal {
+  /** 1-2 sentences naming the cause and what the operator must fix. */
+  reason: string;
+}
+
+export interface L1Overrides {
+  /** L1's sampling temperature. */
+  temperature: number | null;
+  /** How many variants L1 writes. */
+  n_variants: number | null;
+}
+
+export interface L3PlanReply {
+  fork_proposal: StandingForkProposal | null;
+  terminate_proposal: TerminateProposal | null;
+  /** The strategy every later prompt reads until the next replan. Say what L2 and
+   * L1 should DO with the levers they hold — L2 moves which panels L1 sees
+   * and how wide it explores; L1 rewrites the target prompt's fields. A plan
+   * written in the solver's vocabulary instructs neither, and rides every
+   * downstream call regardless. */
+  plan: string;
+  note: string;
+  rationale: string;
 }
 
 /** One attempt a call's repair ladder re-asked past: why it stopped, what it
@@ -4882,49 +5121,6 @@ export interface MintedToken {
   secret: string;
 }
 
-/** Node keys stay loose so a backend-specific node name never fails the parse; a
- * no-op variant parses beside one that edits, and
- * `validators.py::detect_invariants` drops that arm alone. */
-export interface L1Variant {
-  evidence_grounding: VariantEvidenceGrounding | null;
-  /** The failure mechanism this variant tests and the change that tests it. */
-  mechanism: string;
-  /** The rows this edit must hold for, by their `[#id]` marks — at least two, and
-   * all inside ONE critique cluster where the CRITIQUE panel lists clusters. */
-  targets_rows: number[];
-  edits: L1Edit[];
-  /** Nested {node: {param: value}} — scalar backend tunables and
-   * `output_schema_descriptions.<path>` prose, each a param under ITS NODE,
-   * NEVER a top-level key beside the nodes. Scalar params (temperature,
-   * tokens, effort) are a last resort: at most one, and only where a panel or
-   * a runtime failure points there. */
-  pipeline_overlay: Record<string, Record<string, unknown>>;
-  /** Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL
-   * panel, in order. Replaces that node's list; null keeps it. */
-  shots: Record<string, number[]>;
-}
-
-/** `validators.py::l1_evidence_grounding` reads the quote in the row's own entry
- * or a panel header, else in one panel line. */
-export interface VariantEvidenceGrounding {
-  /** The `[#id]` of the row whose entry holds the quote; null for a line naming no
-   * row. */
-  row: number | null;
-  /** A verbatim run of words from ONE line of that entry, its id left out; `…`
-   * stands where you skip words or where the panel cut the line. */
-  citation: string;
-}
-
-export interface L1Edit {
-  at: string;
-  op: 'replace' | 'insert_after' | 'delete';
-  /** A verbatim span the field's CURRENT text holds once; empty for the whole
-   * field. */
-  anchor: string;
-  /** The new text; empty for delete. */
-  text: string;
-}
-
 /** Record the caller's acceptance of the Terms, server-stamped; a version other
  * than the live one is refused. */
 export interface AcceptTermsPayload {
@@ -5498,7 +5694,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "fc7582c0c18615bc";
+export const SERVED_CONTRACT = "8c759aa25bf5cd81";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

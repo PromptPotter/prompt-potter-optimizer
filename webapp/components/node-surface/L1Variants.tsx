@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SegmentedControl } from "@/components/ui";
 import { promptFieldLabel } from "@/lib/derivations";
-import type { L1Edit, L1Variant, ServedArm } from "@/lib/api/types";
+import type { L1Edit, L1GenerateOutput, L1Variant, ServedArm } from "@/lib/api/types";
 import { fmtSampleTag, fmtValue } from "@/lib/format";
 
 function shotLoci(v: L1Variant): Record<string, unknown> {
@@ -37,13 +37,6 @@ function locusLabel(key: string): string {
   return dot < 0 ? promptFieldLabel(key) : `${key.slice(0, dot)} · ${promptFieldLabel(key.slice(dot + 1))}`;
 }
 
-// The node's banked response is per-schema (`NodeOutput.response`); `l1_generate`'s is generated.
-export function variantsOf(response: unknown): L1Variant[] | null {
-  if (!response || typeof response !== "object") return null;
-  const v = (response as { variants?: unknown }).variants;
-  return Array.isArray(v) ? (v as L1Variant[]) : null;
-}
-
 function Overrides({ title, map }: { title: string; map: Record<string, unknown> | null | undefined }) {
   const entries = Object.entries(map ?? {}).filter(([, v]) => {
     if (v == null || v === "") return false;
@@ -68,8 +61,41 @@ function Overrides({ title, map }: { title: string; map: Record<string, unknown>
   );
 }
 
-export function L1Variants({ variants, arms }: { variants: L1Variant[]; arms: ServedArm[] }) {
-  // Index is the key: a variant's POSITION mints its candidate label (`C{round}.{idx}`).
+// The arms of the round that file a grounding, each by its served label: the panel is the arm's fact, never
+// joined to a variant by its quote.
+function GroundedArms({ arms }: { arms: ServedArm[] }) {
+  const grounded = arms.filter((a) => a.evidence_grounding);
+  if (grounded.length === 0) return null;
+  return (
+    <div className="l1v-block">
+      <span className="l1v-block-head">Arms grounded this round</span>
+      <dl className="l1v-fields">
+        {grounded.map((a) => (
+          <div key={a.reading.arm.key} className="l1v-field">
+            <dt>
+              {a.reading.arm.label}
+              <code className="l1v-panel">{a.evidence_grounding?.field}</code>
+            </dt>
+            <dd>
+              <blockquote className="l1v-cite">{a.evidence_grounding?.citation}</blockquote>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+export function L1Variants({
+  said,
+  offered,
+  arms,
+}: {
+  said: L1GenerateOutput;
+  offered: string[];
+  arms: ServedArm[];
+}) {
+  const { variants } = said;
   const [pick, setPick] = useState("0");
   // A pick past a shrunk list reads its last variant, the one the control shows lit.
   const idx = Math.min(Number(pick), variants.length - 1);
@@ -78,11 +104,8 @@ export function L1Variants({ variants, arms }: { variants: L1Variant[]; arms: Se
 
   const citation = shown.evidence_grounding?.citation;
   const citedRow = shown.evidence_grounding?.row;
-  // The panel is the quote's: every arm of the round quoting it was held by the same one.
-  const held = citation
-    ? arms.find((a) => a.evidence_grounding?.citation === citation.trim())
-    : undefined;
-  const panel = held?.evidence_grounding?.field;
+  // A path the call did not offer is not "none": nothing is drawn for it.
+  const asked = new Set(offered);
 
   return (
     <section className="l1-variants" aria-label="Generated candidates">
@@ -91,8 +114,8 @@ export function L1Variants({ variants, arms }: { variants: L1Variant[]; arms: Se
         <SegmentedControl
           options={variants.map((_, i) => ({
             value: String(i),
-            label: `.${i + 1}`,
-            hint: `Candidate ${i + 1} of ${variants.length}`,
+            label: `${i + 1} of ${variants.length}`,
+            hint: `Variant ${i + 1} of ${variants.length} the reply wrote`,
           }))}
           value={String(idx)}
           onChange={setPick}
@@ -108,7 +131,7 @@ export function L1Variants({ variants, arms }: { variants: L1Variant[]; arms: Se
       {citation && (
         <div className="l1v-block">
           <span className="l1v-block-head">
-            Grounded in{panel && <code className="l1v-panel">{panel}</code>}
+            Grounded in
             {citedRow != null && <code className="l1v-panel">{fmtSampleTag(citedRow)}</code>}
           </span>
           <blockquote className="l1v-cite">{citation}</blockquote>
@@ -123,8 +146,24 @@ export function L1Variants({ variants, arms }: { variants: L1Variant[]; arms: Se
       )}
 
       <Edits edits={shown.edits} />
-      <Overrides title="Shot changes" map={shotLoci(shown)} />
-      <Overrides title="Param changes" map={shown.pipeline_overlay} />
+      {asked.has("variants.shots") && <Overrides title="Shot changes" map={shotLoci(shown)} />}
+      {asked.has("variants.pipeline_overlay") && <Overrides title="Param changes" map={shown.pipeline_overlay} />}
+      {asked.has("recombinations") && said.recombinations.length > 0 && (
+        <div className="l1v-block">
+          <span className="l1v-block-head">Recombinations</span>
+          <dl className="l1v-fields">
+            {said.recombinations.map((r, i) => (
+              <div key={i} className="l1v-field">
+                <dt>
+                  {r.main} ← {r.donor}: {r.from_donor.map(locusLabel).join(", ")}
+                </dt>
+                <dd>{r.changes_description}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      <GroundedArms arms={arms} />
     </section>
   );
 }

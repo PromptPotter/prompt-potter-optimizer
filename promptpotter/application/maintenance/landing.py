@@ -57,6 +57,7 @@ from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.box import BOX_LINE
+from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.spend import ZERO_SPEND, usd_sum
 from promptpotter.domain.strict_model import FrozenModel, filed_json
@@ -136,6 +137,7 @@ def complete_registries() -> None:
     for member in NODE_MEMBERS.table.values():
         member.complete()
     STATE_KINDS.complete()
+    REPLY_KINDS.complete()
     project_every_cycle(
         ReadoutProjection.on_cycle,
         lambda s: CycleIndexProjection(s.store.campaigns, s.hop),
