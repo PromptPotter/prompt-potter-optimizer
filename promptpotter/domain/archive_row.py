@@ -1,11 +1,13 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
+from functools import cached_property
 from typing import Required, get_type_hints
 
 from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.pipeline_params import NodeChain, PipelineParams
+from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.scoring import CELL_ROW, MeasuredCell
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -13,12 +15,15 @@ from promptpotter.shared.measurement_context import MeasurementRole
 class ArchiveConfig(FrozenModel):
     """A configuration as its archive file holds it: nothing any dataset or answer says of it."""
 
-    # The archive's address: what its cells file under, the cell identity hashed in.
-    config_key: str
     # ``PipelineSchema.sp_hash``, what the arm sends; never indexes entries.
     prompt_fields_id: str
     node_configs: NodeChain
     pipeline_params: PipelineParams
+
+    @cached_property
+    def config_key(self) -> str:
+        """The archive's address: what its cells file under, the cell identity hashed in (a hot read: once per cell)."""
+        return config_key(self.node_configs)
 
     @property
     def individual(self) -> str:
@@ -107,7 +112,7 @@ class FiledAnswer:
             "provenance": self.provenance,
             "created_at": self.created_at,
             "output_keys": {node: list(keys) for node, keys in self.output_keys.items()},
-            "grading": self.grading.model_dump(mode="json"),
+            "grading": filed_dump(self.grading),
         }
         if self.compaction is not None:
             out["compaction"] = self.compaction

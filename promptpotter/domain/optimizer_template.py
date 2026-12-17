@@ -17,16 +17,15 @@ PROMPT_FIELDS: tuple[str, ...] = (
     "answer_format",
 )
 """The six fields a check-in decomposes a task into, in the order a prompt node declares them."""
+# The field carrying a round's changing injection: rendered last, and no lever of an outer's.
+INJECTED_FIELD = "problem_description"
 
 
 class OptimizerPromptTemplate(StrictModel):
     """A prompt the optimizer RUNS ON (`dispatch/llm_call`), never one it produces."""
 
-    RENDER_ORDER: ClassVar[tuple[str, ...]] = (
-        *(f for f in PROMPT_FIELDS if f != "problem_description"),
-        "problem_description",
-    )
-    """Prefix-cache order: a value that CHANGES between rounds goes in ``problem_description``, last."""
+    RENDER_ORDER: ClassVar[tuple[str, ...]] = (*(f for f in PROMPT_FIELDS if f != INJECTED_FIELD), INJECTED_FIELD)
+    """Prefix-cache order: a value that CHANGES between rounds goes in `INJECTED_FIELD`, last."""
 
     persona: str = ""
     task_intent: str = ""
@@ -91,6 +90,26 @@ def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
     return {"anyOf": [inner, {"type": "null"}], **named}
 
 
+EDITABLE_TYPES = ("string", "number", "boolean", "object", "array")
+
+
+def authored_output_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """An operator's output contract as the wire holds it: each field of an editable type and said
+    (required), each object closed; an open map or another type raises."""
+    return wire_closed(_every_field_said(schema))
+
+
+def _every_field_said(schema: dict[str, Any]) -> dict[str, Any]:
+    if schema.get("type") not in EDITABLE_TYPES:
+        raise ValueError(f"an authored field is one of {EDITABLE_TYPES}: {schema!r:.200}")
+    if schema["type"] == "array":
+        return {**schema, "items": _every_field_said(dict(schema.get("items") or {}))}
+    if schema["type"] != "object":
+        return schema
+    props = {k: _every_field_said(dict(v)) for k, v in (schema.get("properties") or {}).items()}
+    return {**schema, "properties": props, "required": list(props)}
+
+
 def wire_closed(schema: dict[str, Any]) -> dict[str, Any]:
     """The one wire rule a strict host enforces: every object closed, every property required, one
     the model may leave unsaid nullable. An open map or an untyped value cannot be stated, so it raises."""
@@ -114,6 +133,18 @@ def wire_closed(schema: dict[str, Any]) -> dict[str, Any]:
     out["required"] = list(props)
     out["additionalProperties"] = False
     return out
+
+
+def unbounded_arrays(node: object, at: str = "") -> list[str]:
+    """Each array under a wire schema *node* declaring no `maxItems`, by path: a list with no bound is one a decoder
+    may run to `max_tokens`, re-asked at a full call's price. An `edits` list is exempt: it is bounded by its arm's
+    `length_budget`, stated in prose, since several edits may land on one field."""
+    if isinstance(node, list):
+        return [found for i, v in enumerate(node) for found in unbounded_arrays(v, f"{at}[{i}]")]
+    if not isinstance(node, dict):
+        return []
+    here = [at] if node.get("type") == "array" and "maxItems" not in node else []
+    return here + [found for k, v in node.items() if k != "edits" for found in unbounded_arrays(v, f"{at}/{k}")]
 
 
 def _unsaid(value: object) -> object:

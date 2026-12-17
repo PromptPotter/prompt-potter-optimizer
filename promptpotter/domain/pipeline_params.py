@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Annotated, Any, Self
 
 from pydantic import (
+    AfterValidator,
     ConfigDict,
     Field,
     GetJsonSchemaHandler,
@@ -18,6 +19,7 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, fold_layers
+from promptpotter.domain.optimizer_template import authored_output_schema
 from promptpotter.domain.strict_model import FrozenModel
 
 # Where the laid document names the chain beside its nodes: the wire's spelling, and the dump's.
@@ -146,6 +148,20 @@ class NodeCall(_LaidDocument):
         if self.provider is None or self.model is None:
             raise ValueError(f"a call names no provider/model: {self.laid_keys()}")
         return self.provider, self.model
+
+
+def _closed_contract(call: NodeCall) -> NodeCall:
+    """*call* with the output contract it lays closed as an authored one is (`authored_output_schema`)."""
+    if (schema := (call.model_extra or {}).get("output_schema")) is None:
+        return call
+    if not isinstance(schema, dict):
+        raise ValueError(f"an output_schema is a JSON schema object, not {type(schema).__name__}")
+    return NodeCall.model_validate({**call.laid_keys(), "output_schema": authored_output_schema(schema)})
+
+
+# An operator's call (a dataset's or a campaign's overlay): a contract it lays is closed, an open one refused;
+# a backend's served call keeps its own.
+OperatorCall = Annotated[NodeCall, AfterValidator(_closed_contract)]
 
 
 def laid_calls(calls: Mapping[str, NodeCall]) -> dict[str, dict[str, Any]]:

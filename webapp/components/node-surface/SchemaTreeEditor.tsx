@@ -23,7 +23,7 @@ function fieldsOf(obj: Schema): Fields {
   return Object.entries(asObj(obj.properties)).map(([k, v]) => [k, asObj(v)] as const);
 }
 
-// The server says each field and closes each object (`NodeOutputSchema.authored`).
+// The server says each field and closes each object (`optimizer_template.py::authored_output_schema`).
 function withFields(obj: Schema, fields: Fields): Schema {
   return { ...obj, type: "object", properties: Object.fromEntries(fields) };
 }
