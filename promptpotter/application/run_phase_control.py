@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SubmitArmsPayload
@@ -73,13 +73,14 @@ def close_dead_bench(stores: Stores, hop: CycleHop) -> None:
 
 @dataclass(frozen=True)
 class RunControl:
-    """Every ``take_*`` / ``spend_*`` acks ``applied`` on the account's log, on *cycle*'s commands.
-    Unarmed, it reads an empty inbox."""
+    """What a producer is FOR: *cycle* is the cycle it holds, a run's or a scoring pass's, under the job *hold* names,
+    and its inbox (pause, skips, look-ahead, arms answers) is read there and nowhere else. Every ``take_*`` /
+    ``spend_*`` acks ``applied`` on the account's log. Unarmed, it reads an empty inbox."""
 
     commands: CommandLog | None = None
     cycle: Subject | None = None
-    # Outermost first. Their pause stops this run; of their look-ahead only Max speed reaches it,
-    # through its cycle's subject (`CommandBook.lookahead`).
+    # The runs AROUND *cycle*, outermost first, never *cycle* itself. Their pause stops this run; of their
+    # look-ahead only Max speed reaches it, through its cycle's subject (`CommandBook.lookahead`).
     enclosing: tuple[Subject, ...] = ()
     # The commands whose passes this control acts for, outermost first: a `cancel` of one is its
     # pause while that command acts, and of no other act on its cycle.
@@ -96,6 +97,12 @@ class RunControl:
         """The log every command it reads is filed on, whose append rings a wait on it."""
         return () if self.commands is None else (self.commands.path,)
 
+    @property
+    def around_spawn(self) -> tuple[Subject, ...]:
+        """The runs around a run this control's run spawns, outermost first, ending at its own cycle, which asks;
+        none where it is for no cycle."""
+        return () if self.cycle is None else (*self.enclosing, self.cycle)
+
     def _log(self) -> CommandLog:
         assert self.commands is not None, "an armed control holds the log (`__post_init__`)"
         return self.commands
@@ -103,7 +110,7 @@ class RunControl:
     def _inbox(self) -> Controls:
         if self.cycle is None:
             return Controls()
-        return self._log().book().controls(self.cycle).for_hold(self.hold)
+        return self._log().book().controls(self.cycle).for_holds({self.hold})
 
     def _outer_paused(self) -> Subject | None:
         """The innermost enclosing run a pause stands on."""
@@ -138,10 +145,10 @@ class RunControl:
         inbox = self._inbox()
         if (asked := inbox.pause) is not None:
             self._log().ack(asked.command_id, "applied")
-            return PauseCause.COMMAND, f"pause by {asked.issued_by.display}"
+            return PauseCause.COMMAND, asked.said
         # Its pass's own end drops it: nothing to ack.
         if (stop := self._cancelled()) is not None:
-            return PauseCause.COMMAND, f"cancel by {stop.issued_by.display}"
+            return PauseCause.COMMAND, stop.said
         if (outer := self._outer_paused()) is not None:
             return PauseCause.ENCLOSING, f"enclosing run {outer.cycle_id} was paused"
         return None
@@ -153,16 +160,26 @@ class RunControl:
         skips = self._inbox().skips
         if not skips:
             return False
-        self._log().ack(skips[0], "applied")
+        self._log().ack(skips[0].command_id, "applied")
         return True
 
-    def standing_submission(self) -> tuple[str, SubmitArmsPayload] | None:
-        """Read, not taken: the round's arms are banked before `take_submission` acks them."""
+    def standing_submission(self, opened_at: str) -> tuple[str, SubmitArmsPayload] | None:
+        """The first answer to the gate declared at *opened_at*, not taken: the round's arms are banked before
+        `take_submission` acks them. An answer filed before that gate read an earlier one open, its ack landing once
+        that one closed however late: it answers no gate, and is voided as this one meets it."""
         standing = self._inbox().submissions
-        return standing[0] if standing else None
+        if stale := [ask.command_id for ask, _ in standing if ask.at < opened_at]:
+            self._log().void(stale, "it was asked before this gate opened")
+        return next(((ask.command_id, asked) for ask, asked in standing if ask.at >= opened_at), None)
 
     def take_submission(self, command_id: str) -> None:
         self._log().ack(command_id, "applied")
+
+    def void_submissions(self) -> None:
+        """The gate's close (`round.py::operator_arms`): every answer still standing under this run's hold answers no
+        later gate."""
+        if standing := self._inbox().submissions:
+            self._log().void([ask.command_id for ask, _ in standing], "the gate closed on another answer")
 
     def sample_lookahead(self) -> LookaheadPress:
         if self.cycle is None:
@@ -185,18 +202,21 @@ def run_control() -> RunControl:
 
 class RunBoundary:
     """A producer's stretch on a cycle, a run's or a scoring pass's, which its job's claim holds
-    (`holders.py::holder_of`): the control its pause reaches it by, keyed by that job. Its end voids what
-    the producer never took while that job still holds the cycle: a run's stop, a pass's close."""
+    (`holders.py::holder_of`): the one writer of a control's *cycle* and *hold*, armed over the control it is opened
+    under (its runs around, its acts then these), keyed by that job. A pass's close calls `release`, which settles
+    what it never took while its job still holds the cycle (`CampaignStore.settle_inbox`: an answer it banked is
+    applied, the rest voided); a run's stop settles at `CampaignStore.declare_stop`, and a run never calls it."""
 
     def __init__(self, stores: Stores, hop: CycleHop, *, acting: tuple[str, ...] = ()) -> None:
         self._stores, self._hop = stores, hop
-        held = stores.campaigns.holder(hop)
-        self.control = RunControl(
+        held, opener = stores.campaigns.holder(hop), run_control()
+        self.control = replace(
+            opener,
             commands=stores.commands,
             cycle=stores.campaigns.subject(hop),
-            acting=acting,
+            acting=(*opener.acting, *acting),
             hold=None if held is None else held.job.job_id,
         )
 
     def release(self) -> None:
-        self._stores.campaigns.void_inbox(self._hop)
+        self._stores.campaigns.settle_inbox(self._hop)

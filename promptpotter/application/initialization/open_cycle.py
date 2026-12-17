@@ -3,7 +3,7 @@ the launch's book on its own cycle (`onto_fork`)."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.fork import stand_held_budget
@@ -15,10 +15,10 @@ from promptpotter.application.jobs.launcher.opening import open_spend_book, supe
 from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
-from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench, run_control
+from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.scoring.turns import NEXT_CELL
-from promptpotter.application.session import Session, cycle_projections, retarget_inner_spawn
+from promptpotter.application.session import Session, cycle_projections
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
@@ -27,7 +27,7 @@ from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, RUN_LIMITS
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase
-from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
+from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.search_point import TaskDecomposition
@@ -39,7 +39,6 @@ from promptpotter.infrastructure.llm.telemetry import billing_ledger
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import held, rescope, run_scope
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projecting, Projection
-from promptpotter.infrastructure.store.session_pointer import save_active_pointer
 
 
 async def open_launch(session: Session) -> tuple[Concluded, TaskDecomposition]:
@@ -83,9 +82,8 @@ def arm_run_controls(session: Session) -> None:
     if (spawner := scope.spawner) is not None:
         book.enclosing = held(spawner.book, SpendBook)
         book.root_round, book.root_pass = spawner.root_round, spawner.root_pass
-    # Its cycle's, held by its job, under the runs enclosing it and the commands it acts for.
-    cycle, hold = session.store.campaigns.subject(session.hop), granted.job_id
-    control = replace(run_control(), commands=session.store.commands, cycle=cycle, hold=hold)
+    # Its cycle's, held by its job, armed at the one door over the runs around it and the commands it acts for.
+    control = RunBoundary(session.store, session.hop).control
     # On the loop alone (off it, a rescope dies with its thread's copy); the rate-limit wait polls the pause.
     rescope(book=book, pause=control, flight=FlightGauge())
 
@@ -120,15 +118,11 @@ def enter_cycle(
         projecting.add(readout := line_readout(session, sink, parent))
         for made in made_each:
             projecting.add(made(session))
-        prior = store.campaigns.last(session.hop, RunPhaseRecord)
         # Any declaration after a `terminal` one retires that ending (`cycle_state.py::CycleFacts`).
         store.campaigns.append(session.hop, RunPhaseRecord(state=Running()))
-        # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's
-        # included; the run a gate held resumes, what it was asked standing.
-        if prior is None or not isinstance(prior.state, ArmsGate):
-            store.campaigns.void_inbox(session.hop, sparing=hold.control.hold)
-        # The latest launch is the latest run held: a mint, a fork or a resume, from every door.
-        save_active_pointer(store.base_dir, session.hop)
+        # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's included:
+        # a resumed gate is a new gate, and asks again.
+        store.campaigns.settle_inbox(session.hop, sparing=hold.control.hold)
         close_dead_bench(store, session.hop)
     except BaseException:
         projecting.close(drain=False)
@@ -298,5 +292,3 @@ def close_init(cycle: Cycle) -> None:
             ),
         )
     )
-    # The cycle id is FINAL only here; the spawn context was published before a fork could move it.
-    retarget_inner_spawn(session)

@@ -129,7 +129,7 @@ class FoldBasisRecord(CycleRecord):
 
 class UntakenBoughtRecord(CycleRecord):
     """The answers a phase's walks BOUGHT and none took (a look-ahead cell its cut discarded,
-    arrived before the close or after it): filed, so another campaign remembers them, and kept
+    landed before the phase ended): filed, so another campaign remembers them, and kept
     out of this campaign's own memory until one of its walks takes them."""
 
     record_type: Literal["untaken_bought"] = "untaken_bought"
@@ -147,5 +147,5 @@ class CellBeatRecord(CycleRecord):
     position: int
     elapsed_s: float
     detail: str | None = None
-    # The cycle the cell runs (`Connector.cell_hop`), in the inner tree of the cycle its process entered.
+    # The cycle the cell runs (`Connector.cell_hop`), in the asking cycle's inner tree.
     inner: CycleHop | None = None
