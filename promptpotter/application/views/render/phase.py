@@ -138,8 +138,7 @@ def round_verdict_basis(round_result: Round) -> list[str]:
         )
 
     # The ONLY line two rounds can be differenced on: every other number is read on the subset this round bought.
-    if series := overlap_series(round_result.origin_panel):
-        lines.append(f"overlap ({series})")
+    lines.append(f"overlap ({overlap_series(round_result.origin_panel)})")
     return lines
 
 

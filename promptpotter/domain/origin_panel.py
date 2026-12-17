@@ -62,10 +62,10 @@ class TriggeredReading(FrozenModel):
 
 
 class OverlapReading(FrozenModel):
-    """The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, off
-    what the archive holds (it buys none). A monitor: a round's advance is its election's (`Election.advance`)."""
+    """The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, every
+    member topped up to the whole set. A monitor: a round's advance is its election's (`Election.advance`)."""
 
-    # :func:`origin_panel`, by sample slot, ascending; empty where no pass was sent.
+    # :func:`origin_panel`, by sample slot, ascending; empty where the panel holds no cell.
     positions: tuple[int, ...]
     lead: PairedReading = Field(description="The standing pick (`b`) over C0 (`a`) on the origin panel.")
     earlier: tuple[PairedReading, ...] = Field(description="Each earlier pick over C0 on the panel, oldest first.")
@@ -100,11 +100,6 @@ def overlap_line(overlap: OverlapReading) -> list[LineRate]:
     head = anchor.headline
     origin = LineRate(arm=anchor.a.address.arm, rate=head.rate_a, unit=head.measurand.unit, n=anchor.a.n)
     return [origin, *_read_b_rates((*overlap.earlier, overlap.lead))]
-
-
-def newest_line(panels: Iterable[OverlapReading]) -> OverlapReading | None:
-    """The first of *panels*, newest first, whose line holds a member: the panel a line is served on."""
-    return next((panel for panel in panels if overlap_line(panel)), None)
 
 
 def _read_b_rates(readings: Iterable[PairedReading]) -> list[LineRate]:

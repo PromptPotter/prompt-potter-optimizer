@@ -4,7 +4,7 @@ from typing import Any
 
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line, triggered_rates
-from promptpotter.domain.paired_reading import Coverage, level_text
+from promptpotter.domain.paired_reading import READING_STATE_INFO, Coverage, level_text
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.said import Said, pins
@@ -36,7 +36,7 @@ def fmt_coverage(coverage: Coverage) -> str:
 def overlap_series(overlap: OverlapReading) -> str:
     line = overlap_line(overlap)
     if not line:
-        return ""
+        return f"origin panel of {len(overlap.positions)}: {READING_STATE_INFO[overlap.lead.state].label}"
     triggered = triggered_rates(overlap)
 
     def rate(m: LineRate) -> str:

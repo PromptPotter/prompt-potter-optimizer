@@ -296,14 +296,16 @@ class CampaignConfig(StrictModel):
         "scored on a superset stays like-for-like. A bank smaller than this scores on the whole bank (`sample_dataset` "
         "is a prefix slice) — not an error.",
     )
-    origin_panel_cells: Annotated[int | None, Knob(Estimand.DISPLAY)] = Field(
+    origin_panel_cells: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
         None,
-        ge=1,
+        ge=0,
         le=MAX_PASS_ROWS,
         description="How many of each benchmark's cells the origin panel holds — the fixed set every pick is read "
-        "against C0 on. It is cut from the cells the origin's own round "
-        "measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks. "
-        "A monitor's size: it decides nothing a run measures, so it is no part of a cycle's measured address.",
+        "against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from "
+        "the cells the origin's "
+        "own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the "
+        "first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part "
+        "of a cycle's measured address.",
     )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
         None,

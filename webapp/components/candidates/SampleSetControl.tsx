@@ -3,7 +3,7 @@ import type { MeasuredUnit, OverlapReading, SampleCoverage, ServedRound } from "
 import { fmtSampleTag, unitCount } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
-import { roundLabel, sameSampleSet, toggleInSet } from "@/lib/derivations";
+import { overlapReads, roundLabel, sameSampleSet, toggleInSet } from "@/lib/derivations";
 import { Button, Chip, ChipGroup, HoverCard, SegmentedControl, type Segment } from "@/components/ui";
 import { SampleTrajectorySeries } from "@/components/dashboard/samples/SampleTrajectory";
 
@@ -34,7 +34,8 @@ export function SampleSetControl({
   const universe = coverage.samples.map((s) => s.sample_id);
   const measuring = rounds.filter((r) => r.measured.length > 0);
   const inSet = new Set(sampleSet);
-  const shared = new Set(overlap?.positions ?? []);
+  const read = overlapReads(overlap) ? overlap : null;
+  const shared = new Set(read?.positions ?? []);
 
   return (
     <div className="ss-control">
@@ -72,15 +73,15 @@ export function SampleSetControl({
             Off
           </Button>
         </HoverCard>
-        {overlap != null && (
+        {read != null && (
           <HoverCard
-            content={`The ${unitCount(overlap.positions.length, unit)} C0 and each new best since have all answered — the one basis they can be differenced on, and what the overlap bars sit on until you replace it.`}
+            content={`The ${unitCount(read.positions.length, unit)} C0 and each new best since have all answered — the one basis they can be differenced on, and what the overlap bars sit on until you replace it.`}
           >
             <Chip
-              on={sameSampleSet(sampleSet, overlap.positions)}
-              onClick={() => setViewKeys({ samples: overlap.positions })}
+              on={sameSampleSet(sampleSet, read.positions)}
+              onClick={() => setViewKeys({ samples: read.positions })}
             >
-              overlap · {overlap.positions.length}
+              overlap · {read.positions.length}
             </Chip>
           </HoverCard>
         )}

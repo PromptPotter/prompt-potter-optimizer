@@ -39,6 +39,11 @@ export function barsAreCycles(viewedNode: LineageNode | undefined): boolean {
   return viewedNode?.entry_kind === "candidate" && childNodes(viewedNode).length > 0;
 }
 
+// The served origin panel holds a line to draw: its lead read, or an arm a trigger read onto it.
+export function overlapReads(overlap: OverlapReading | null): overlap is OverlapReading {
+  return overlap != null && [overlap.lead, ...overlap.triggered.map((t) => t.reading)].some((r) => r.state === "read");
+}
+
 // The overlap reading's rung: 2 a picked set, 1 the served overlap shown, 0 neither.
 export function overlapRung(
   keys: Pick<ViewKeys, "samples" | "overlapHidden">,
@@ -46,7 +51,7 @@ export function overlapRung(
 ): 0 | 1 | 2 {
   if (areCycles) return 0;
   if (keys.samples != null) return 2;
-  return !keys.overlapHidden && overlap != null ? 1 : 0;
+  return !keys.overlapHidden && overlapReads(overlap) ? 1 : 0;
 }
 
 type Row = { node: InnerCycleOutline; arm: null } | { node: HierarchyCandidate; arm: LineArm };
