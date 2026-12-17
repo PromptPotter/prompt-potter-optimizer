@@ -1090,9 +1090,8 @@ export interface LensShift {
   top_changed: boolean;
   /** The first by composite and by `lens_value`, worded. */
   top: Said;
-  moved_up: number;
-  moved_down: number;
-  unchanged: number;
+  /** Per rank move, keyed by it: its glyph and count, then its word. */
+  moves: Said[];
 }
 
 /** The round a fork carrying the lens is cut at: where record and re-reading
@@ -1298,9 +1297,6 @@ export interface CandidateFacts {
   selected: boolean;
   /** `reading.election.crown`; null once retired. */
   crown: 'elected' | 'uncontested' | null;
-  /** How it ended: its walk's short `end` label where one stands, else its
-   * verdict's. */
-  fate: string;
   /** Its cycle's newest crowned live candidate: the next parent. */
   stands: boolean;
   /** The line to it, origin first, read off crowns. */
@@ -1391,6 +1387,8 @@ export interface ArmReading {
   on_origin_panel: LineRate | null;
   /** SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`. */
   vs_reference_name: string | null;
+  /** SERVED: it holds less than its panel: still measuring, or `walked_short`. */
+  partial_panel: boolean;
 }
 
 /** One individual's own level on one set of rows, in both columns; never one side
@@ -2040,8 +2038,6 @@ export interface RepairAttempt {
 /** Every sample a closed round measured, in id order: the set a sample-set picker
  * offers. */
 export interface SampleCoverage {
-  /** The closed rounds that measured any sample */
-  measuring_rounds: number;
   samples: SampleRounds[];
   /** The same samples in the order the rounds first measured them. */
   first_measured: number[];
@@ -2049,10 +2045,10 @@ export interface SampleCoverage {
 
 export interface SampleRounds {
   sample_id: number;
-  /** How many of the measuring rounds measured it */
-  rounds: number;
   /** Whether every measuring round measured it */
   in_every_round: boolean;
+  /** How many of the measuring rounds measured it, and what a bar reads on it. */
+  said: Said;
 }
 
 /** A cycle's limits: its launch's wiring and every standing patch, folded in
@@ -5409,7 +5405,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "b4c3853f014b1de0";
+export const SERVED_CONTRACT = "fa211a67db6b0cfa";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5697,8 +5693,14 @@ export type ExportTier = 'chat' | 'report' | 'notebook' | 'deploy' | 'package';
 // promptpotter.domain.hierarchy::CandidatesEmpty
 export type CandidatesEmpty = 'no_candidates' | 'no_reading' | 'no_rounds' | 'no_registry';
 
+// promptpotter.domain.hierarchy::CycleMint
+export type CycleMint = 'root' | 'fork' | 'inner';
+
 // promptpotter.domain.hierarchy::LensForkWay
 export type LensForkWay = 'parts' | 'held';
+
+// promptpotter.domain.hierarchy::RankMove
+export type RankMove = 'up' | 'down' | 'unchanged';
 
 // promptpotter.domain.origin_panel::PanelTrigger
 export type PanelTrigger = 'n_min';
@@ -5804,6 +5806,16 @@ export interface CandidateSeriesWords {
 export interface ExportTierInfo {
   label: string;
   pasted: boolean;
+}
+
+export interface CycleMintInfo {
+  word: string;
+  glyph: string;
+}
+
+export interface RankMoveInfo {
+  glyph: string;
+  word: string;
 }
 
 export interface PanelTriggerInfo {
@@ -6239,10 +6251,24 @@ export const CANDIDATES_EMPTY_WORDS: Record<CandidatesEmpty, string> = {
   "no_registry": "Evaluator registry loads with round 1, then candidates surface here as scoring completes — toggle these on/off to preview alternative scoring without re-running.",
 };
 
+// Mirror of domain/hierarchy.py::CYCLE_MINT_INFO, in display order.
+export const CYCLE_MINT_INFO: Record<CycleMint, CycleMintInfo> = {
+  "root": { word: "root", glyph: "●" },
+  "fork": { word: "fork", glyph: "⑂" },
+  "inner": { word: "inner run", glyph: "◇" },
+};
+
 // Mirror of domain/hierarchy.py::LENS_FORK_WORDS, in display order.
 export const LENS_FORK_WORDS: Record<LensForkWay, [string, string, string]> = {
   "parts": ["Under this criterion the record and the counterfactual", "part at round {at}", "— rounds 0 to {last} are a stretch both readings agree on. Applying it keeps those and continues from {at}. Nothing past that point is claimed: the run would have stood on a parent it never had, so there is no measurement to read."],
   "held": ["This criterion", "never parts from the record", "— every election it re-decides lands on the winner that was crowned. Applying it keeps all {kept} and changes only what happens from round {at}."],
+};
+
+// Mirror of domain/hierarchy.py::RANK_MOVE_INFO, in display order.
+export const RANK_MOVE_INFO: Record<RankMove, RankMoveInfo> = {
+  "up": { glyph: "▲", word: "moved up" },
+  "down": { glyph: "▼", word: "moved down" },
+  "unchanged": { glyph: "·", word: "unchanged" },
 };
 
 // Mirror of domain/hierarchy.py::REFUSED_WITH_WORDS, in display order.
@@ -6627,7 +6653,9 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [START_BLOCK_WORDS, ["verifier_graded", "empty", "missing_extra", "unreadable", "backend_unreachable", "source_unreachable"]],
   [EXPORT_TIER_INFO, ["chat", "report", "notebook", "deploy", "package"]],
   [CANDIDATES_EMPTY_WORDS, ["no_candidates", "no_reading", "no_rounds", "no_registry"]],
+  [CYCLE_MINT_INFO, ["root", "fork", "inner"]],
   [LENS_FORK_WORDS, ["parts", "held"]],
+  [RANK_MOVE_INFO, ["up", "down", "unchanged"]],
   [REFUSED_WITH_WORDS, ["refused_with"]],
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],

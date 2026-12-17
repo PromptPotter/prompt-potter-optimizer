@@ -47,11 +47,11 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,576 · `test_facts` 231 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 10 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; 12-15: resume from `sequence` |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d: phone fold, served verdict/lens/mint words, 12-16) | `p_served` 10 · `p_unread_fields` 2 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; 12-15: resume from `sequence`; next r24e, then r24f/r24g |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -356,8 +356,8 @@ Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node docu
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 
 Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
-under its row's name, a race is three entries of one `Race`) · rows 1, 3, 4, 5 are chain r10b's behind judges h10b and
-h10c; row 6 is r10c's · probe:
+under its row's name, a race is three entries of one `Race`) · rows 1 to 4 are chain r10b's: judge h10b landed
+(12-16; its plugin-model leg is frozen as `scn/r10b`), and h10c judges row 2; row 5 is r10c's · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
@@ -373,8 +373,11 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
   layout spec lives on the member class (`injections/registry.py::LayoutNode`) and `NODE_LAYOUTS` goes. Chain r10b
   link 1, judged by h10c's `potter/renamed-rows` leg. **Re-test:** that leg's `l1_layout` clause green.
 - **A plugin node's reply model has no schema registry** (rewrite-kind, 12-10): `build_optimizer_schemas.py` covers
-  shipped folders only, so an install folder's node binding its own response model is refused at selection. Root: a
-  folder carries its own registry, generated. **Re-test:** a folder node with a plugin model selects.
+  shipped folders only, so an install folder's node binding its own response model is refused at selection, and an
+  install folder reads every shipped `resolved_schemas.json` (`optimizer_manifest.py::_schemas`) that its reach
+  (`offline_run.py::unreached`) never names, so an edit there rebuilds none of its legs (h10b, 12-16). Root: a
+  folder carries its own registry, generated. **Re-test:** `optimizer-plugin` green on `scn/r10b`, and with a scratch
+  `potter-rows` folder (potter's manifest, every row renamed) `unreached["potter-rows"] == unreached["potter"]`.
 - **A connector's recipe keys are core's** (definitions-open, 12-10): `dataset_source.py::RECIPES` names
   `harbor_tasks`'s keys, so a plugin connector's `Connector.panel_recipes` entry refuses at parse until core holds
   its row. Root: the parse reaches the recipe roster without a lookup, for example a registry completed at landing
@@ -428,7 +431,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -472,6 +475,12 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.
+- **Two step facts rebuild older run data from today's run** (h10b, 12-16):
+  `tests/edges/test_landing_steps.py::_as_v091_wrote_it` and `_as_window_c_found_it` rework today's ledgers into
+  the shape an older key wrote, so the "older" input is fiction and a reshape of today's run moves what the step is
+  judged on. Root: an as-written input is a literal or a step home at the key that wrote it (as h10b link 1 did for
+  manifests). **Rides with:** R29's next chain. **Re-test:**
+  `git grep -cE "_as_v091_wrote_it|_as_window_c_found_it" -- tests/edges` is 0.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
@@ -479,7 +488,9 @@ Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c; the sui
 `test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted; the suite's wall read as work
 and the judge given seven edge facts' losses by r30f, 12-13; every leg files its derived values and a moved file
 names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check clean twice on one tree, the second
-cold) · probe:
+cold; the canon labels a cycle id whole or in the readout's cut, by r30h, 12-16) · next: r30i (a base build runs
+its own tree's engine, the readout prints the whole id, equals-main reads every trace, `--changed` selects the
+plugin check), then r30j · probe:
 `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
@@ -490,14 +501,13 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   `tests/edges/test_admission_holds.py::test_the_served_spend_cap_reads_the_count_its_books_stop_reads` stands.
   Root: a leg whose world reports no usage for a call, so the judge reads that part. **Rides with:** R29's next chain
   (the world's doors). **Re-test:** the fact deleted, the invariant red on a falsifying edit of the unreported part.
-- **The readout prints a root cycle id that `Canon` leaves unlabelled** (r30g, 12-16):
-  `views/render/ansi.py::_render_init_exit` prints `cycle_id[:12]`, a content-addressed id
-  (`initialization/mint.py::root_cycle_id_of`), so a landing that moves the L4 outer's origin or measured knobs reads
-  `derived MOVED readout.log` on `nested/potter/l4` and `potter/l4-pin` (r15b's and r30f's two sightings were this).
-  Root (decided by the lead): the canon labels a whole cycle id, or exactly the cut the readout prints, and
-  another campaign's id apart from the campaign's own; judge chain r30h, landed alone in its compared range.
-  **Re-test:** a landing that moves only the root id reads `derived UNMOVED`, and a falsifying edit of the cut
-  still reads `MOVED`.
+- **A judge's cost has no guard: a leg kept for a world switch, two spend clauses no leg feeds, the served presses
+  outside `INVARIANTS`** (r30h's links 2 to 4, unbuilt, 12-16): leg `capo-pobb/a-a` exists only for
+  `FakeBackend.even`; `row_spend_is_its_own_filed_bill` and `round_bills_as_filed` each spell "a send that sent
+  tokens and whose bill reads `unread`" and no leg feeds either clause; `test_served_presses.py` holds two facts
+  beside the rule roster. Root: a judge's every part is fed by a leg and listed once. Judge chain r30j, WAITS-ON
+  r30i and h16d landed (links 3-4 also h02b, h10b's scenario, r24e/h24e). **Re-test:** r30h's brief § Links 2-4
+  probes, as amended in r30j's.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
@@ -527,18 +537,12 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `evidence/read.py::evidence_version` runs `_at` per subject and `subject_evidence` runs it again (`_Located` is not
   carried from the validator to the body). Root: the validator hands its location to the body. **Re-test:** a spy on
   `_at` counts one call per subject per read.
-- **A phone cuts a long cell and holds a fold inside a scrolling row** (r24's shots, 12-15): `ui/DataTable` lays
-  every row as one grid line and ellipsizes each cell, so on a phone the Ability (θ) table cuts a withheld θ's
-  caveat ("θ is plain fitne…") and its ruler `Details` opens inside a sideways-scrolling cell, not as the details
-  row the 12-13 decision asked for. Root: the table's phone form lays a row's wide cells as a details row under it.
-  **Re-test:** a 390×844 shot of the Ability table shows the whole caveat and the ruler folded under its subject.
 
 - **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
   - Root: the server serves the number, word or body, and the client reads it through the generated contract
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
   - **Numbers and words:**
-    - `candidates/series.ts::partialPanel`.
     - The `lib/ids.ts` parsers.
     - `node-surface/L1Variants.tsx`'s quote join.
   - **Command bodies (R01's served bodies):**
@@ -562,17 +566,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
   in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
   webd. **Re-test:** the rows riding with root E are closed.
-- **The tree's crown sentences are client-worded** (x15-candui, 12-03): `DendrogramStrip.tsx` and `Forest.tsx`
-  hand-word a crown ("round winner…", "the round's only arm…", "selected — its round has not closed yet"). Root: a
-  crown `Said` served on `CandidateFacts`. **Re-test:** `git grep -c "the round's only arm" -- webapp/components` is 0.
-- **The lens movement line and rank marks are client-worded** (x15-candui, 12-03): `FitnessRankSummary.tsx` builds
-  "moved up/down/unchanged" and the `MOVE_MARK` Record over served counts, and `SampleSetControl.tsx` writes
-  "Measured in n/of rounds" itself. Root: `LensShift` and `SampleRounds` serve their sentences as `Said` parts.
-  **Re-test:** `git grep -cE "MOVE_MARK|Measured in" -- webapp/components` is 0.
-- **A lane title prints `undefined` on a missing state figure; the mint's glyph is client-side** (x15-candui,
-  12-03): `Forest.tsx` reads `figureOf(cycle, "state")?.value` into its title, and `lineage-tree.ts::KIND_GLYPH`
-  words the mint. Root: the state figure is a typed field (or its miss is said), and the `mint` tag serves its glyph.
-  **Re-test:** `git grep -cE 'figureOf\(cycle, "state"\)\?\.value|KIND_GLYPH' -- webapp/components` is 0.
 - **Candidates and node-surface keep words for served sets** (w11-web census, 11-27; x15-candui served the lens
   labels): `SnippetLibrary.tsx`'s `FACET_LABEL` Record and `lineage-tree.ts`'s hand-written link-note words. Action:
   the words are `Worded` rows. **Rides with:** NODEUI (the facets). **Re-test:** `git grep -cE "FACET_LABEL" --

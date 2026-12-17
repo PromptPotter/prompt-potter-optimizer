@@ -80,8 +80,8 @@ export interface PairedRow {
   address: string;
   is_selected: boolean;
   crown: ArmElection["crown"];
-  // served: `facts.fate`; null on a run bar.
-  fate: string | null;
+  // served: its `verdict` tag's label; null on a run bar.
+  verdict: string | null;
   descent: Descent;
 }
 
@@ -100,7 +100,7 @@ export function pairedRow(bar: CandidateBar): PairedRow {
     address: bar.node.address,
     is_selected: selected,
     crown,
-    fate: bar.reading === null ? null : bar.node.facts.fate,
+    verdict: bar.reading === null ? null : tagLabel(bar.node, "verdict"),
     descent: bar.node.entry_kind === "candidate" ? bar.node.facts : null,
   };
 }
@@ -230,12 +230,6 @@ export const LANE_H = 26;
 export const HEADER_H = 18;
 export const TOP_PAD = HEADER_H + 8;
 export const NODE_R = 3.5;
-
-export const KIND_GLYPH: Record<CycleMint, string> = {
-  root: "●",
-  fork: "⑂",
-  inner: "◇",
-};
 
 const candidateRound = (c: HierarchyCandidate): number => c.facts.reading.arm.round;
 // The served `superseded` tag's words: "retired by" the card of the cycle that took its place.

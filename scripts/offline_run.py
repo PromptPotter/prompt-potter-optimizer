@@ -1065,8 +1065,12 @@ class BehaviourTrace:
     """What one optimizer's run decided, canonical (`extract`), the race standings among them, and
     the hash of each optimizer request it sent, in the world `offline_world.py::WORLD` names; an
     L4 outer's inner campaigns' requests apart from its own, as their decisions are. It names
-    no campaign and no cycle, whose ids are minted at random: two runs file one trace, and `SERVED`
-    beside it names the campaign whose derived files (`derived_files`) the judge reads off disk at
+    no campaign and no cycle. A root cycle's id addresses its origin and measured knobs
+    (`initialization/mint.py::root_cycle_id_of`), an inner campaign's its cell and edits
+    (`application/inner/spawn.py::inner_campaign_id`); a fork's hashes a clock
+    (`application/bench/fork.py::_sibling_id`), and a root campaign's is drawn at random until it
+    claims a directory no campaign and no charge holds (`infrastructure/store/campaign_store.py::
+    claim_campaign_id`). Two runs file one trace, and `SERVED` beside it names the campaign whose derived files (`derived_files`) the judge reads off disk at
     each comparison, a second verdict no fingerprint reads."""
 
     world: str
@@ -1160,12 +1164,12 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     sent = [json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*")]
     line = Path(stores.campaigns.cycle_dir(session.hop))
     decisions = extract(line, None)
-    labels = _fork_labels(line)
+    labels = _cycle_labels(line)
     # The fork count and what each fork unlocked, by the rounds its line was cut at.
     decisions["rebase"] = {
         labels[c.name]: _jsonl(c / ".runtime" / "cycle_events.jsonl")[0]["start"]["config_overrides"]
         for c in line.parent.iterdir()
-        if c.name in labels
+        if labels[c.name] != "<cycle>"
     }
     BehaviourTrace(
         world=WORLD,
@@ -2060,8 +2064,11 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 _EMBEDDED_HEX32 = re.compile(r"[0-9a-f]{32}")
 _EMBEDDED_HEX16 = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 _SHORT_HEX = re.compile(r"\b[0-9a-f]{6,12}\b")
-_CYCLE_ID = re.compile(r"cycle_[0-9a-f]{8,}")
-_FORK_ID = re.compile(r"cycle_[0-9a-f]{8,}_fork_[0-9a-f]{8}")
+# A cycle id (`mint.py::root_cycle_id_of`'s 12 hex, a fork's 8 after it), or the one cut of it a
+# render prints (`ansi.py::_render_init_exit`'s `cycle_id[:12]`: `cycle_` and 6 hex); bounded on
+# both sides, so `cycle_final` is none. `Canon.cycle` labels it by lookup.
+_CYCLE = re.compile(r"(?<![a-z0-9_])cycle_[0-9a-f]{6,12}(?:_fork_[0-9a-f]{8})?(?![a-z0-9_])")
+_CUT = len("cycle_") + 6
 # Any dataset's campaign (`layout.py::dataset_id_prefix`, then `__`): a root's 6 hex, an inner
 # one's 12 (`spawn.py::inner_campaign_id`).
 _CAMPAIGN_ID = re.compile(r"(?<![a-z0-9_.-])[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)*__[0-9a-f]{6}(?:[0-9a-f]{6})?")
@@ -2070,9 +2077,9 @@ _WIN_PATH = re.compile(r"(?:\\\\\?\\)?[A-Za-z]:[\\/][^\s'\"<>|]*")
 
 
 class Canon:
-    def __init__(self, ids: dict[str, str], forks: dict[str, str]) -> None:
+    def __init__(self, ids: dict[str, str], cycles: dict[str, str]) -> None:
         self.ids = ids
-        self.forks = forks
+        self.cycles = cycles
         # Prose names a candidate by an id prefix ("crossover 2dda4b+917e53", "parent c27b1862").
         self.short = {k[:n]: v for k, v in ids.items() for n in range(6, 13)}
         self.hashes: dict[str, str] = {}
@@ -2091,8 +2098,7 @@ class Canon:
         v = _EMBEDDED_HEX16.sub(lambda m: self.hashes.setdefault(m.group(0), f"<hash {len(self.hashes)}>"), v)
         v = _SHORT_HEX.sub(lambda m: self.minted(m.group(0), v), v)
         v = _CAMPAIGN_ID.sub("<campaign>", v)
-        v = _FORK_ID.sub(lambda m: self.forks[m.group(0)], v)
-        v = _CYCLE_ID.sub("<cycle>", v)
+        v = _CYCLE.sub(lambda m: self.cycle(m.group(0), v), v)
         v = _SESSION_ID.sub("<session>", v)
         return _WIN_PATH.sub("<path>", v)
 
@@ -2104,6 +2110,19 @@ class Canon:
         if short.isdecimal():
             return short
         raise SystemExit(f"offline run: the canon places no minted id at {short!r} in {line!r}")
+
+    def cycle(self, token: str, line: str) -> str:
+        """A cycle id's label, by the campaign's cycles (`_cycle_labels`): a whole id it holds; the
+        6-hex cut a render prints, as the shortest id it prefixes (a fork's cut holds its root's part
+        alone); a whole id it does not hold is another campaign's (a head-to-head's paired origin).
+        Any other cut no code prints fails the canon, as `minted` fails an id no run minted."""
+        if (label := self.cycles.get(token)) is not None:
+            return label
+        if len(token) == _CUT and (held := sorted((c for c in self.cycles if c.startswith(token)), key=len)):
+            return self.cycles[held[0]]
+        if len(token.partition("_fork_")[0]) == _CUT + 6:
+            return "<other cycle>"
+        raise SystemExit(f"offline run: the canon places no cycle at {token!r} in {line!r}")
 
     def __call__(self, o: Any) -> Any:
         if isinstance(o, dict):
@@ -2149,9 +2168,11 @@ def _cycle_index(cycle: Path) -> CycleIndex:
     return index
 
 
-def _fork_labels(cycle: Path) -> dict[str, str]:
-    """Each fork of *cycle*'s campaign by the rounds its line was cut at: its id hashes the clock.
-    Off each written `index.json`, so a home whose ledgers this build cannot read still labels."""
+def _cycle_labels(cycle: Path) -> dict[str, str]:
+    """Each cycle of *cycle*'s campaign by its label: a root `<cycle>`, a fork by the rounds its
+    line was cut at (its id hashes the clock). `Canon.cycle` reads a whole id, or the 6-hex cut
+    the readout prints, through it. Off each written `index.json`, so a home whose ledgers this
+    build cannot read still labels."""
     parents: dict[str, tuple[str | None, int | None]] = {}
     offsets: dict[str, int | None] = {}
     for minted in cycle.parent.iterdir():
@@ -2167,10 +2188,10 @@ def _fork_labels(cycle: Path) -> dict[str, str]:
             return "<cycle>"
         return f"{label(parent)}/R{cut}" + (f"@{offsets[cycle_id]}" if cuts[parent, cut] > 1 else "")
 
-    labels = {c: label(c) for c, (parent, _) in parents.items() if parent is not None}
-    if len(set(labels.values())) < len(labels):
-        raise SystemExit(f"offline run: two forks of one parent cut at one round: {labels}")
-    return labels
+    forks = {c: label(c) for c, (parent, _) in parents.items() if parent is not None}
+    if len(set(forks.values())) < len(forks):
+        raise SystemExit(f"offline run: two forks of one parent cut at one round: {forks}")
+    return {c: forks.get(c, "<cycle>") for c in parents}
 
 
 @dataclass(frozen=True)
@@ -2440,7 +2461,7 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
     rounds = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((cycle / "rounds").glob("*.json"))]
     ledger = _jsonl(cycle / ".runtime" / "cycle_events.jsonl")
     ids = _id_map(ledger)
-    canon = Canon(ids, _fork_labels(cycle))
+    canon = Canon(ids, _cycle_labels(cycle))
     facts = read_line(cycle, CYCLE_FACTS)
     closes = read_line(cycle, STANDING_ROUNDS).rounds
     run = picked({
@@ -2592,14 +2613,14 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, An
     cycle's `served.json` reads (*served*, `served_reads`) through `Canon`, each ledger offset by
     the line it names (`_addressed`); the readout as a sorted set of `_prose` lines, as it prints
     walks in the order they return."""
-    forks = _fork_labels(cycle)
+    labels = _cycle_labels(cycle)
     ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_events.jsonl") for c in cycle.parent.iterdir()}
     inner = _inner_ids(cycle)
     out: dict[str, dict[str, Any]] = {}
     # The cycles its trace served: one a leg mints past its trace (a controlled arm's fork) is no part of it.
     for minted in sorted(c for c in cycle.parent.iterdir() if c.name in served):
         ledger = ledgers[minted.name]
-        canon = Canon(inner | _id_map(ledger), forks)
+        canon = Canon(inner | _id_map(ledger), labels)
         parent = sibling_cycle_id(ledger[0].get("parent")) if ledger else None
         own, above = _addresses(ledger), _addresses(ledgers.get(parent or "", []))
         shapes = [minted / "index.json", minted / "dashboard.json", minted / "export.json"]
@@ -2614,7 +2635,7 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, An
         if (log := minted / "readout.log").is_file():
             lines = log.read_text(encoding="utf-8").splitlines()
             files["readout.log"] = sorted(_prose(line, canon) for line in lines)
-        out[forks.get(minted.name, "<cycle>")] = files
+        out[labels[minted.name]] = files
     return out
 
 
@@ -2887,14 +2908,13 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
         full = directory.resolve()
         return f"{full.relative_to(REPO).as_posix()}/" if full.is_relative_to(REPO) else None
 
-    # A toolkit kind's module is no member package: every optimizer reaches the toolkit (`shared`).
-    packages = {
-        node: owned(source.parent)
-        for node, member in NODE_MEMBERS.table.items()
-        if (source := Path(inspect.getfile(type(member)))).parent != _OPTIMIZERS
-    }
+    def package(member: object) -> str | None:
+        # A toolkit kind's module is no member package: every optimizer reaches the toolkit (`shared`).
+        source = Path(inspect.getfile(type(member))).parent
+        return None if source == _OPTIMIZERS else owned(source)
+
     root = Root.from_env()
-    owners = {d for d in packages.values() if d} | {
+    owners = {d for member in NODE_MEMBERS.table.values() if (d := package(member))} | {
         d for n in optimizer_names(root) if (d := owned(optimizer_directory(root, n)))
     }
 
@@ -2910,7 +2930,8 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
     out = {}
     for name in names:
         selected = select_optimizer(bench_choice(root, name), root)
-        named = [packages.get(n) for n in selected.member_nodes] + [owned(d) for d in selected.directories]
+        # A row's member by its class, never by the row's name: a manifest names its rows freely.
+        named = [package(m) for m in selected.members] + [owned(d) for d in selected.directories]
         reached = shared | {d for d in named if d}
         todo = list(reached)
         while todo:
@@ -3293,7 +3314,9 @@ def main() -> int:
     check_every_treatment(root)
     if (tree := LastGreen.of_tree()) is None:
         raise SystemExit("offline run: git lists no tree, so no leg has a key to stand under")
-    names = optimizer_names(Root.from_env())
+    names = optimizer_names(home := Root.from_env())
+    if strays := sorted(set(args.optimizer or ()) - set(names)):
+        ap.error(f"--optimizer {', '.join(strays)}: no such optimizer under {home.home / 'optimizers'}")
     # The one fact a key needs from the engine, filed for every reader of this tree (`leg_store.py`).
     file_reach(tree, reach := Reach(tuple(names), unreached(names)))
     plan = planned(tree, asked_of(args), reach)

@@ -27,7 +27,7 @@ def _bytes(home: Path) -> dict[Path, bytes]:
 def test_every_step_walks_each_older_home_to_a_root_that_loads_twice_as_once_and_every_translator_bites(
     tmp_path: Path,
 ) -> None:
-    keys = [step.leaves for step in STEPS]
+    keys = [*(step.leaves for step in STEPS), STEPS[-1].enters]
     homes = sorted(_HOMES.iterdir(), key=lambda home: keys.index(home.name))
     bitten = set()
     for home in homes:

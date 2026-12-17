@@ -22,6 +22,7 @@ from promptpotter.domain.hierarchy import (
     entries_under,
     lens_top,
     map_entries,
+    rank_moves,
 )
 from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.paired_reading import ArmName
@@ -85,9 +86,7 @@ def _rank_moves(kids: list[HierarchyCandidate]) -> tuple[dict[str, RankMove | No
     return moves, LensShift(
         top_changed=changed,
         top=lens_top(live.get(top_composite or ""), live.get(top_lens or ""), changed=changed),
-        moved_up=tally["up"],
-        moved_down=tally["down"],
-        unchanged=tally["unchanged"],
+        moves=rank_moves(tally),
     )
 
 

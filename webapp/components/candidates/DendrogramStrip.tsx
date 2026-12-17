@@ -52,18 +52,12 @@ export const DendrogramStrip = memo(function DendrogramStrip({
             <g
               {...pressable(() => onSelect(selected ? null : (view ?? null)))}
               aria-pressed={selected}
-              aria-label={`Candidate ${n.label}${n.crown === "elected" ? ", round winner" : ""} — ${value}`}
+              aria-label={`Candidate ${n.label}${n.verdict === null ? "" : `, ${n.verdict}`} — ${value}`}
               className={cx("cand-dendro-hit", selected && "selected")}
             >
             <title>
               {n.label}
-              {n.crown === "elected"
-                ? " · round winner (the parent this round elected)"
-                : n.crown === "uncontested"
-                  ? " · the round's only arm — it advances without an election"
-                  : n.is_selected
-                    ? " · selected — its round has not closed yet"
-                    : n.fate && ` · ${n.fate}`}
+              {n.verdict && ` · ${n.verdict}`}
             </title>
             {/* Centred on the dot: a full-height stub would take the hit test off every node it crosses. */}
             <circle cx={cssPct(n.xf)} cy={n.y} r={8} className="cand-dendro-hitarea" />
