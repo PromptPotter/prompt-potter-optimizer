@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,742 · `test_facts` 224 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01; decision: the served-unread fields |
+| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decision: the served-unread fields |
 | D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 3 rows | `charges` (the claims fold) | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
@@ -654,7 +654,7 @@ The heading stands while R24 cites it.
 ## R24 · One wire model per subject; a surface words nothing; a served field has a reader
 
 Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** · probe:
-`complexity_ledger.py`'s `p_served` 34 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 37 files ·
+`complexity_ledger.py`'s `p_served` 34 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: the decisions on the served-unread fields and a frame's `sequence`
 ([`roadmap.md`](roadmap.md) § Forks left to the operator).
@@ -663,12 +663,10 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
   - Root: the server serves the number, word or body, and the client reads it through the generated contract
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
-  - Descendants come first: serving them unblocks r31's link 4.
   - **Numbers and words:**
     - `lib/format.ts::fmtMetric`, `fmtBand`, `fmtEstimate`: Python's `Estimate` words them.
     - `shell/remote/RunLimitsControl.tsx::countText` and `capText`: a money line, served as a `Said` on the cap
       reading.
-    - `derivations/lineage-candidates.ts::withdrawnUnder`: each candidate's descendants.
     - `::armAt`: the resolved address.
     - `candidates/series.ts::partialPanel`.
     - `candidates/lineage-tree.ts::pairedRow`: the fate word.
@@ -680,14 +678,13 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
     - `ingest/HeadToHeadArms.tsx::pricePlan` and `startOptions`: the Start body, whose look-ahead the form keeps
       unsent and unsaid.
   - **Re-test:** each one served, and its webapp fact gone.
-- **The served contract is generated and the browser derives nothing (root E)**: re-measured at `a1329cc69`
-  (recon `.scratch/wave-10/recon-served.md`). `webapp/lib/derivations` has 37 files: 1,576 source lines and 2,111
-  of tests. Its 23 sources already read served facts (`facts.stands`, `facts.standing`, `main_line`, `origin`,
-  `RUN_PHASE_INFO.walks`) and recompute none. 19 are presentation (1,037 lines) and 4 are mixed (539), and the
-  mixed share is a surface's own:
+- **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
+  first landing (`rests_on`). `webapp/lib/derivations` has 25 files: 23 sources, 1,794 lines, and 2 test files, 136
+  lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
+  `origin`, `rests_on`, `RUN_PHASE_INFO.walks`) and recompute none. 19 are presentation (`compare-items.ts` went,
+  `plot-axis.ts` came) and 4 are mixed, and the mixed share is a surface's own:
   - `run-phase.ts::withActs` and `refusalText` word served acts "in the browser's words", as the terminal's
     `views/render/*::acts_line` does;
-  - `lineage-candidates.ts::withdrawnUnder` previews the operator's unrun scenario edits (`useScenarioEdits`);
   - `node-config.ts::configRows` (`ConfigMode`) and `parseParam` lay and check an editor's rows over the served
     schema and bounds;
   - `wonOnTheta` and the run-phase act copy are gone.

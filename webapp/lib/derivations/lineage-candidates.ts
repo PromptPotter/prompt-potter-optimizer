@@ -134,27 +134,6 @@ export function armAt(
   return entry?.entry_kind === "candidate" ? entry : null;
 }
 
-// Every candidate *edited* holds and each descending from one along the served descent
-// (`descends_from`, `donor`), by address at any depth: an edit withdraws every measurement under it.
-export function withdrawnUnder(
-  index: LineageIndex,
-  edited: (c: HierarchyCandidate) => boolean,
-): ReadonlySet<string> {
-  const settled = new Map<string, boolean>();
-  const walk = (address: string | null): boolean => {
-    const c = candidateAt(index, address);
-    if (c === null) return false;
-    const held = settled.get(c.address);
-    if (held !== undefined) return held;
-    // Settled false first, so a cycle in the served edges terminates instead of hanging the tab.
-    settled.set(c.address, false);
-    const out = edited(c) || walk(c.facts.descends_from) || walk(c.facts.donor);
-    settled.set(c.address, out);
-    return out;
-  };
-  return new Set([...index.byAddress.keys()].filter(walk));
-}
-
 export type LineStep =
   | { kind: "step"; node: HierarchyCandidate }
   | { kind: "held"; round: number }

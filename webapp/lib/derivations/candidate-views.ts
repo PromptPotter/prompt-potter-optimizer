@@ -23,6 +23,7 @@ function cycleLevel(node: InnerCycleOutline): number | null {
 
 // A cycle bar's standing rate is a fitness, so it is blank under the other metrics.
 export function barLevel(metric: DisplayMetric, bar: CandidateBar): number | null {
+  if (bar.withdrawn) return null;
   if (bar.reading) return metricLevel(metric, bar.reading);
   return metric === "fitness" ? cycleLevel(bar.node) : null;
 }
@@ -55,6 +56,8 @@ interface CandidateBarsInput {
   // Off, a held round reads as its leading arm, the one its election is read off; a round not yet
   // held shows every arm it races.
   every: boolean;
+  // served `rests_on` read against the open draft (`useWithdrawn`): a withdrawn bar reads `?`.
+  withdrawn: ReadonlySet<string>;
 }
 
 export function candidateBars({
@@ -62,6 +65,7 @@ export function candidateBars({
   viewedNode,
   line,
   every,
+  withdrawn,
 }: CandidateBarsInput): CandidateBar[] {
   // A cycle's bars are its served line, each arm keyed into the tree by address, then the inner
   // runs it holds unplaced; a candidate's are its inner cycles.
@@ -82,7 +86,7 @@ export function candidateBars({
     ({ arm }) => every || !arm || !arm.reading.election.held || arm.reading.election.leading,
   );
   return shown.map<CandidateBar>(({ node, arm }, idx) => {
-    const bar = { key: node.address, idx, label: node.label };
+    const bar = { key: node.address, idx, label: node.label, withdrawn: withdrawn.has(node.address) };
     if (arm === null) return { ...bar, node, reading: null };
     const { reading, in_flight: inFlight, overlap, verify, bench } = arm;
     return { ...bar, node, reading, inFlight, overlap, verify, bench };

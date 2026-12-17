@@ -202,7 +202,7 @@ Rows, Compare into Leader and the one searchpoint Document have landed (§ Alrea
   - 44px boxes.
   - Pulse and tweens sit under `prefers-reduced-motion`.
   - No CSS anchor positioning.
-- **The `?` rule.** No number stays alive under a changed setup (`lineage-candidates.ts::withdrawnUnder`). When
+- **The `?` rule.** No number stays alive under a changed setup (`lib/state/lineage.tsx::useWithdrawn`). When
   config-edit goes, the Steer & fork draft becomes what feeds it.
 - **Tests.** Only facts [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists admits, and their count
   falls. The Leader + pins pane is looked at by eye at phone width first, on the private screenshot harness.
