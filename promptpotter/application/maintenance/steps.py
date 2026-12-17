@@ -2807,4 +2807,5 @@ STEPS: tuple[Step, ...] = (
         "r10b link 3: a manifest row that names its member states no type",
         _kind_stated_once,
     ),
+    Step("2cabee657cab06b5", "034ec823d1dd4519", "r16b link 1: a ledger files a send waiting for room", translate=None),
 )

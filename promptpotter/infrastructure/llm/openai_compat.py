@@ -46,7 +46,7 @@ from promptpotter.infrastructure.llm.send_pacing import (
     raise_if_request_too_large,
     window_slot,
 )
-from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, replied
+from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, HeldOut, admitted, answered, replied, room
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, validation_reason
 
@@ -369,50 +369,60 @@ class OpenAICompatibleClient:
         backpressure = self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}"))
         budget = drawn_budget()
         booked: float | None = 0.0
+        told = False
         while True:
-            # Queued for the window BEFORE it is held: one cancelled while it waits holds nothing.
-            async with (
-                backpressure.send() as ticket,
-                window_slot(self._rate_limiter, messages, max_tokens, provider_name=self._provider_name) as slot,
-            ):
-                with admitted(
-                    label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by
-                ) as admission:
-                    slot.leaves()
-                    try:
-                        headers, reply = await send()
-                    except Exception as exc:
-                        outcome = failed_send(exc)
-                        admission.close(outcome)
-                        booked = usd_sum(booked, admission.booked_usd)
-                        if outcome.failure is ErrorCategory.PROVIDER_CREDIT:
-                            raise SendRefusedError(
-                                f"{self._provider_name} refused the call for lack of credit: {outcome.detail[:300]}",
-                                category=ErrorCategory.PROVIDER_CREDIT,
-                            ) from exc
-                        if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
-                            backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
-                            continue
-                        what = f"{self._provider_name} {label.node}"
-                        cause = type(exc).__name__
-                        wait = budget.resend_wait(what, cause) if outcome.resendable else None
-                        if wait is None:
-                            # The wire's failure carries its close, a raw `ConnectionError` too;
-                            # a typed refusal, a model's missing remedy or a bug raises as itself.
-                            wire = isinstance(exc, httpx.HTTPError)
-                            if not wire and outcome.failure is not ErrorCategory.CONNECTION:
-                                raise
-                            raise FailedSendError(outcome) from exc
-                    else:
-                        backpressure.eased(ticket)
-                        apply_discovered_caps(
-                            self._rate_limiter, headers, rpm_header=self._spec.rpm_header, tpm_header=OPENAI_TPM_HEADER
-                        )
-                        spent = billed(reply)
-                        admission.close(answered(spent))
-                        if spent is not None:
-                            slot.billed(spent.usage.total)
-                        return reply, usd_sum(booked, admission.booked_usd)
+            # The spend book's room first, then the window: a send waiting on either holds nothing.
+            told = await room(label, bound, model=model, paid_by=self._key.paid_by, told=told)
+            try:
+                async with (
+                    backpressure.send() as ticket,
+                    window_slot(self._rate_limiter, messages, max_tokens, provider_name=self._provider_name) as slot,
+                ):
+                    with admitted(
+                        label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by
+                    ) as admission:
+                        slot.leaves()
+                        try:
+                            headers, reply = await send()
+                        except Exception as exc:
+                            outcome = failed_send(exc)
+                            admission.close(outcome)
+                            booked = usd_sum(booked, admission.booked_usd)
+                            if outcome.failure is ErrorCategory.PROVIDER_CREDIT:
+                                raise SendRefusedError(
+                                    f"{self._provider_name} refused the call for lack of credit: "
+                                    f"{outcome.detail[:300]}",
+                                    category=ErrorCategory.PROVIDER_CREDIT,
+                                ) from exc
+                            if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
+                                backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
+                                continue
+                            what = f"{self._provider_name} {label.node}"
+                            cause = type(exc).__name__
+                            wait = budget.resend_wait(what, cause) if outcome.resendable else None
+                            if wait is None:
+                                # The wire's failure carries its close, a raw `ConnectionError` too;
+                                # a typed refusal, a model's missing remedy or a bug raises as itself.
+                                wire = isinstance(exc, httpx.HTTPError)
+                                if not wire and outcome.failure is not ErrorCategory.CONNECTION:
+                                    raise
+                                raise FailedSendError(outcome) from exc
+                        else:
+                            backpressure.eased(ticket)
+                            apply_discovered_caps(
+                                self._rate_limiter,
+                                headers,
+                                rpm_header=self._spec.rpm_header,
+                                tpm_header=OPENAI_TPM_HEADER,
+                            )
+                            spent = billed(reply)
+                            admission.close(answered(spent))
+                            if spent is not None:
+                                slot.billed(spent.usage.total)
+                            return reply, usd_sum(booked, admission.booked_usd)
+            except HeldOut:
+                # Its ticket and slot are given back: it waits for the room again.
+                continue
             await send_pacing.held_wait(wait, f"{label.node} {self._provider_name}")
 
     async def _post(self, body: dict[str, Any]) -> httpx.Response:

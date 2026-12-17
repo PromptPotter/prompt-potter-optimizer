@@ -33,7 +33,6 @@ import types
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from math import isclose
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -275,6 +274,9 @@ SERVED = "served.json"
 # What a leg's builder read off its live run and no stored file says (`file_read`), beside its trace:
 # a `tests/journeys/` fact judges it, so a wrong reading names its rule and never kills the leg.
 READ = "read.json"
+# What a banked cycle's ledger billed beside what its world answered, as `banked` compared them; a
+# journey judges it (`served_leg.py::a_bill_is_what_its_world_answered`), so a misbill files its leg.
+BILL = "bill.json"
 # Beside `BEHAVIOUR_KEYS_FILE`, which names it: the L4 leg's inner half the estimator key hashes.
 ESTIMATOR_CORPUS = "estimator_corpus.json"
 # Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
@@ -324,9 +326,16 @@ CAPPED_AFTER_ARMS = "capped-after-arms"
 UNPRICED = "unpriced"
 # `CAPPED`'s run, its cells reporting a cost that is no measurement: the cap still stops it, on its bound.
 CAPPED_UNMEASURED = "capped-unmeasured"
+# `CAPPED`'s run, its cap leaving `HOLD_ROOM` cells' holds of settled room past what the cells out bill, its cells
+# landing one tick apart (`--capped-lag=1`): a send the holds out refuse fits what settles, so it waits, never stops.
+CAPPED_ROOM = "capped-room"
+# `CAPPED_ROOM`'s twin, its cells landing `CAPPED_LAG` apart: both latencies count the same.
+CAPPED_ROOM_APART = "capped-room-apart"
 STEPPED = "stepped"
 CAPPED_CELLS = 2
 CAPPED_LAG = 40
+# Cells' holds of settled room the cap leaves past what the cells out bill: a send the holds out refuse fits what settles.
+HOLD_ROOM = 1.5
 # Potter's warm run pressed and paused inside a walk, then resumed: what the press bought ahead and
 # no turn took stays out of the campaign's own memory across the pause.
 PRESSED_RESUMED = f"{PRESSED}-{RESUMED}"
@@ -715,6 +724,8 @@ async def run_one(
     refuse_in_bench: bool = False,
     cell_usd: float = 0.0,
     cap_in_walk: int | None = None,
+    capped_lag: int = CAPPED_LAG,
+    hold_room: bool = False,
     unpriced: bool = False,
     web_usd: float = 0.0,
     edit_definition: bool = False,
@@ -766,7 +777,7 @@ async def run_one(
     harness.backend.refuse_from_ask = REPLICATES if unread_band else None
     harness.backend.web_usd = web_usd
     if cap_in_walk is not None:
-        harness.backend.lag = CAPPED_LAG
+        harness.backend.lag = capped_lag
     if unhealed:
         harness.llm.unhealed = {key: sent for key, (sent, _) in UNHEALED[optimizer].items()}
 
@@ -781,7 +792,11 @@ async def run_one(
         *([pausing_in_walk(stores, pause_in_walk)] if pause_in_walk is not None else []),
         *([skipping(stores, skip_at, then_pause=skip_resumed)] if skip_at is not None else []),
         *([pausing_in_bench(stores, rounds)] if pause_in_bench else []),
-        *([capping(stores, harness.backend, workspace, cap_in_walk)] if cap_in_walk is not None else []),
+        *(
+            [capping(stores, harness.backend, workspace, cap_in_walk, hold_room=hold_room)]
+            if cap_in_walk is not None
+            else []
+        ),
     ]
 
     async def acting() -> None:
@@ -958,11 +973,14 @@ def pressing(stores: Stores) -> Callable[[], Awaitable[None]]:
     return press
 
 
-def capping(stores: Stores, backend: FakeBackend, workspace: Path, round_num: int) -> Callable[[], Awaitable[None]]:
+def capping(
+    stores: Stores, backend: FakeBackend, workspace: Path, round_num: int, *, hold_room: bool
+) -> Callable[[], Awaitable[None]]:
     """The cap an operator lowers as a cell is answered of a round from *round_num* on whose walk
     banked, two or more of its cells out and every cell it launched sent (one launched and not yet
     held would be refused at its hold): to what the run's book counts, what the cells out bill and
-    `CAPPED_CELLS` cells more, under what the cells out hold."""
+    `CAPPED_CELLS` cells more, under what the cells out hold; where *hold_room*, `HOLD_ROOM` of the mean hold of the
+    cells out more (`CAPPED_ROOM`)."""
     asked, answered = False, Counter[int | None]()
 
     async def cap() -> None:
@@ -977,8 +995,10 @@ def capping(stores: Stores, backend: FakeBackend, workspace: Path, round_num: in
             return
         asked = True
         # The act runs in the run's context: the book is the run's own.
-        counted = require_spend_book("a lowered cap").count().counted.usd_amount
-        usd = counted + (out + CAPPED_CELLS) * backend.cell_usd
+        count = require_spend_book("a lowered cap").count()
+        usd = count.counted.usd_amount + (out + CAPPED_CELLS) * backend.cell_usd
+        if hold_room:
+            usd += HOLD_ROOM * (count.out.usd or 0.0) / out
         await _pressed(stores, ChangeRunLimitsPayload(**_run_hop(stores).model_dump(), budget=Budget(usd=usd)))
 
     return cap
@@ -1035,12 +1055,14 @@ async def banked(
         line.add(cycle.parent / at)
         at = _cycle_index(cycle.parent / at).parent_cycle_id
     sends = sum(usd for payer, usd in harness.router.llm.billed if payer and payer.parents[1] in line)
-    # A cell reporting no measured cost is billed at our rate where one prices its model, else not at all.
-    billed, priced = spend.total_used_usd, backend.measured_usd + sends
-    if not (billed >= priced - 1e-9 if backend.unmeasured_cost else isclose(billed, priced, abs_tol=1e-9)):
-        raise SystemExit(
-            f"offline run billed ${billed}: its backend answered ${priced - sends} of cells, its LLM ${sends} of sends"
-        )
+    # Filed as it stands now (`BILL`): the held-out pass a manual launch asks below moves the ledger again.
+    bill = {
+        "cycle": cycle.name,
+        "billed": spend.total_used_usd,
+        "cells": backend.measured_usd,
+        "sends": sends,
+        "unmeasured": backend.unmeasured_cost,
+    }
     bench, searched_cells = result.bench, backend.cells
     # An arm is minted `at_end` whatever its config says, so only an ordinary campaign waits.
     if bench_trigger == "manual" and not arm:
@@ -1080,6 +1102,7 @@ async def banked(
         requests={n: h for n, h in captured.items() if n not in asked},
         inner_requests={n: h for n, h in captured.items() if n in asked},
     ).write(out, cycle)
+    (out / BILL).write_text(json.dumps(bill, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return cycle
 
 
@@ -3337,6 +3360,18 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", UNPRICED, ("--unpriced", f"--cell-usd={CELL_USD}"), "a metered account"),
         Leg(
             "potter", CAPPED_UNMEASURED, (*capped, "--unmeasured-cost"), "a cap lowered under cells that report no cost"
+        ),
+        Leg(
+            "potter",
+            CAPPED_ROOM,
+            (*capped, "--hold-room", "--capped-lag=1"),
+            "a cap leaving a cell's hold of room under calls out",
+        ),
+        Leg(
+            "potter",
+            CAPPED_ROOM_APART,
+            (*capped, "--hold-room", f"--capped-lag={CAPPED_LAG}"),
+            "the same cap, its cells landing apart",
         ),
         Leg("potter", HEALED_CUT, ("--heal-cut",), "a cut or errored reply re-asked"),
         Leg("potter", WEB_PRICED, ("--rounds=1", f"--web-usd={WEB_USD}"), "cells billing a web search"),

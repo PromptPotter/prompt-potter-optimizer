@@ -185,9 +185,11 @@ def sent_llm_bound(
     *,
     attempts: int,
     hosts: tuple[str, ...] | None = None,
+    context_limit: int | None = None,
 ) -> LLMSpendBound:
-    """What a node's sends bill at most: *attempts*, each reading *route*'s whole window off its
-    card and answering ``max_tokens``. An unknown of either refuses, before a cell is bought."""
+    """What a node's sends bill at most: *attempts*, each reading ``context_limit`` (else *route*'s
+    whole window off its card) and answering ``max_tokens``. An unknown of either, or a
+    ``context_limit`` past the window, refuses, before a cell is bought."""
     model, provider = route
     window = context_window(model, provider)
     if max_tokens is None or window is None:
@@ -197,7 +199,18 @@ def sent_llm_bound(
             else f"{where}: no catalogue card gives {model!r} on {provider!r} a context window, "
             "so its sends have no bound"
         )
-    return LLMSpendBound(kind="llm", attempts=attempts, input_tokens=window, max_tokens=max_tokens, hosts=hosts)
+    if context_limit is not None and not 0 < context_limit <= window:
+        raise ValueError(
+            f"{where} declares `context_limit: {context_limit}`, outside the {window}-token window "
+            f"{model!r}'s card gives it on {provider!r}"
+        )
+    return LLMSpendBound(
+        kind="llm",
+        attempts=attempts,
+        input_tokens=window if context_limit is None else context_limit,
+        max_tokens=max_tokens,
+        hosts=hosts,
+    )
 
 
 def resolve_menu(routes: Iterable[tuple[str, str]]) -> CapabilityMenu:

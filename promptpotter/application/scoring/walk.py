@@ -36,7 +36,7 @@ from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.spend_book import bound_book
+from promptpotter.infrastructure.llm.spend_book import HeldOut, bound_book
 from promptpotter.infrastructure.llm.telemetry import bound_round, claim_campaign_price, current_round
 from promptpotter.infrastructure.run_scope import scope_context
 from promptpotter.infrastructure.store.command_log import LookaheadWindow
@@ -180,6 +180,12 @@ def _returned_row(cell: asyncio.Task[Acquired]) -> GradedCell | None:
     if not cell.done() or cell.cancelled() or cell.exception() is not None:
         return None
     return cell.result().result
+
+
+def held_out(call: asyncio.Future[Any]) -> bool:
+    """A cell the spend book's door handed back unsent (`HeldOut`): it holds nothing, and its
+    phase sends its row again in its own order."""
+    return call.done() and not call.cancelled() and isinstance(call.exception(), HeldOut)
 
 
 def _quiet(call: asyncio.Future[Any]) -> None:
@@ -350,17 +356,19 @@ class Walk:
 
     def launch(self, idx: int, armed: LookaheadWindow) -> tuple[Sample, asyncio.Task[Acquired]]:
         sample = self.order[idx]
-        # `armed` is the window the round RUNS at, never the in-flight count, empty at each candidate's start.
-        event: LaunchEvent = (sample, armed)
-        if self.held is not None:
-            self.held.append(event)
-        else:
-            self._started(event)
+        # A row starts once: a handed-back cell sent again files nothing and keeps its first launch's time.
+        if sample.id not in self.launched_at:
+            # `armed` is the window the round RUNS at, never the in-flight count, empty at each candidate's start.
+            event: LaunchEvent = (sample, armed)
+            if self.held is not None:
+                self.held.append(event)
+            else:
+                self._started(event)
+            self.launched_at[sample.id] = time.time()
         cell = asyncio.create_task(
             _acquire(sample, self.ctx, self.claiming), name=f"scoring:{sample.id}", context=self.context.copy()
         )
         self.running[sample.id] = cell
-        self.launched_at[sample.id] = time.time()
         return sample, cell
 
     def release(self) -> None:
@@ -388,8 +396,10 @@ class Walk:
             )
 
     def collect(self) -> None:
+        """A landed cell is back; a handed-back one leaves its row unsent."""
         for sid in [sid for sid, cell in self.running.items() if cell.done()]:
-            self.finished[sid] = self.running.pop(sid)
+            if not held_out(cell := self.running.pop(sid)):
+                self.finished[sid] = cell
 
     def head(self) -> asyncio.Task[Acquired] | None:
         if self.settling is not None or len(self.results) >= len(self.order):

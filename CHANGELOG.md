@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **You hear when a security fix is out**: once a day the app asks pypi.org whether your version was yanked for security or has an advisory, and shows the host a banner and a line on `new` and `resume`. `RELEASE_CHECK=false` turns it off.
+- **`context_limit` for agent tasks.** A Harbor agent node can declare the most context an episode may use; the agent summarizes against it and the run reserves money for that much, not for the model's whole window, so a small budget can run agent tasks.
 
 ### Changed
 
@@ -88,6 +89,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Storage counts self-optimization runs.** The storage page left out the inner runs a self-optimization campaign holds, so a campaign could show far less than deleting it frees. A campaign's size and the account total now include them.
 - **Starting a head-to-head from a draft is priced on the arms it will run**, one arm and an uploaded dataset included, and the form says when a look-ahead is not sent or a price is unknown.
 - **A table's long cells are shown whole in a narrow pane on any screen.**
+- **A run near its spend cap spends up to it.** A cell that did not fit only because calls still out were holding money was refused, and the run could stop with budget left. Such a cell is now sent once those calls settle, and the run stops once what it spent reaches the cap, past it by at most its last call's bill.
 - **A forked self-optimization run pays for its own inner runs.** A run that forked while resuming kept its first inner runs in the folder of the run it forked from, which was billed for them. A fork now keeps and pays for its own; existing forks are moved when the update lands.
 - **Calls billed past their hold show on the outer run too.** An inner run's call that billed more than was held for it showed only on the inner run's page; the self-optimization run above it now counts it.
 - **A self-optimization run's steps say which inner run they belong to.** On the outer run's step list an inner run's rounds read "Round 1", as if they were the outer run's. Each now names its task, the outer candidate it measures and its own inner round.

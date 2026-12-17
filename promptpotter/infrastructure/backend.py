@@ -41,12 +41,14 @@ from promptpotter.infrastructure.llm.spend_book import (
     UNREAD_SEND,
     Admission,
     CallLabel,
+    HeldOut,
     ReportedSpend,
     SendBound,
     SendOutcome,
     admitted,
     replied,
     reserved,
+    room,
 )
 from promptpotter.infrastructure.llm.wallet import cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
@@ -352,6 +354,7 @@ class BackendClient[C: CellConnector]:
         run = self._connector.in_process_run
         if run is None:
             raise RuntimeError(f"execution={self._connector.execution!r} but no in_process_run wired")
+        # A `HeldOut` leaves as raised, its ticket and slot given back: its phase sends the row again.
         while True:
             # Backpressure before the slot: a cell held by a cooldown must hold no machine slot.
             machine = self._machine_slots.hold() if self._machine_slots is not None else contextlib.nullcontext()
@@ -370,19 +373,27 @@ class BackendClient[C: CellConnector]:
         self, query: str, payload: dict[str, Any], *, bound: SendBound, billed: CellBilling[S], paid_by: KeySource
     ) -> _Answered[S]:
         sends = CellSends(query, drawn_budget())
-        while True:
-            answer = await self._post_once(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
-            if isinstance(answer, _Answered):
-                return answer
+        # Its first send held out (`HeldOut`) is handed back to its phase; a resend has begun, and
+        # its resend budget and outage clock ride this call, so it waits for the room at its door.
+        answer = await self._post_once(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
+        told = False
+        while not isinstance(answer, _Answered):
             if isinstance(answer, _Unreachable):
                 await self._wait_out_outage(answer, sends)
             elif answer.wait_s:
                 await send_pacing.held_wait(answer.wait_s, "backend")
+            told = await room(CELL, bound, model=None, paid_by=paid_by, told=told)
+            try:
+                answer = await self._post_once(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
+            except HeldOut:
+                answer = _Resend(0.0)
+        return answer
 
     async def _post_once[S](
         self, payload: dict[str, Any], sends: CellSends, *, bound: SendBound, billed: CellBilling[S], paid_by: KeySource
     ) -> _Answered[S] | _Resend | _Unreachable:
-        """One send, its ticket and admission closed before it returns."""
+        """One send, its ticket and admission closed before it returns; one the door holds out
+        raises `HeldOut`, its ticket given back."""
         client = self.http
         async with self.backpressure.send() as ticket:
             with admitted(CELL, bound, model=None, provider=None, paid_by=paid_by) as admission:

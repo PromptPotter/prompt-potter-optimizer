@@ -42,6 +42,7 @@ from promptpotter.infrastructure.llm.send_pacing import SendBudget
 from promptpotter.infrastructure.llm.spend_book import (
     FRAMING_TOKENS,
     Billed,
+    HeldOut,
     ReportedSpend,
     SendBound,
     require_spend_book,
@@ -454,8 +455,9 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
                 judge_readings=terms.judged,
             ),
         )
-    except SendRefusedError:
-        # A refused send is refused for every cell after it: a stop, never a row.
+    except SendRefusedError, HeldOut:
+        # A refused send is refused for every cell after it: a stop, never a row. A held-out one is
+        # no fault of the cell: it is handed back unsent, and its phase sends the row again.
         raise
     except Exception as exc:  # noqa: BLE001 -- any fault of the cell is its row
         return _failed_row(sample, exc)
