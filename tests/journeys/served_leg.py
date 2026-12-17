@@ -37,9 +37,11 @@ from offline_run import (
     HEALED_CUT,
     INTERRUPTED,
     L4,
+    L4_FORKED_IN_WALK,
     L4_FORKED_RESUMED,
     PRESSED,
     PRESSED_RESUMED,
+    READ,
     REBASED,
     RENAMED_ROWS,
     REPLICATED_UNREAD,
@@ -55,6 +57,8 @@ from offline_run import (
     WARM,
     WEB_PRICED,
     _jsonl,
+    inner_ledger_lines,
+    leg_read,
 )
 
 from promptpotter.application.caller import Caller
@@ -68,7 +72,7 @@ from promptpotter.application.served_dashboard import ServedDashboard, WarmingDa
 from promptpotter.config.paths import BOX_LOG_FILE, MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.command_payloads import MintHeadToHeadPayload
-from promptpotter.domain.cycle_paths import Subject
+from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.dashboard_rows import DashboardCandidate
 from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
@@ -737,8 +741,16 @@ def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
     """An arm's served counts are the rows its round filed for it: the cells it holds, those of
     them replayed, and those its archive files a verdict of; of them, its own walk's and those its
     race caught it up on as its lines drew them, and a count sentence exactly where it holds fewer
-    of its own than it was asked or any caught up."""
+    of its own than it was asked or any caught up. An arm of the round its dashboard stands in
+    serves one sample row for each cell it serves scored: a launch wired past a pause leaves both."""
     for cycle in leg.cycles:
+        if not isinstance(cycle.dashboard, WarmingDashboard):
+            live = cycle.dashboard.current_round
+            for one in live.candidates:
+                scored, rows = one.reading.samples.scored or 0, len(one.samples)
+                if rows != scored:
+                    where = f"dashboard {cycle.entry.address}/r{live.round}/{one.reading.arm.key}"
+                    yield f"{where} serves {scored} cells scored, {rows} sample rows"
         for where, filed, reading in cycle.arms():
             cells = [] if filed is None else list(filed.cells.values())
             held = (
@@ -1369,6 +1381,47 @@ def a_waiting_send_names_holds_that_were_open(leg: ServedLeg) -> Iterator[str]:
         yield "held vacuously: no node's send waited on a cell's hold"
 
 
+def a_fork_leaves_its_parent_and_replays_its_cells(leg: ServedLeg) -> Iterator[str]:
+    """The loss: a fork's cell billed on its parent's ledger, or a scored cell paid twice, silent on the filed bill.
+    An L4 outer's fork leaves its parent's inner tree as the fork found it (`offline_run.py::inner_ledger_lines`,
+    filed as `parent_inner`), and each cell an inner run its parent left unfinished scored, the fork's inner runs
+    replay off the archive, never sending it again. Judged on a leg whose read files `parent_inner`."""
+    out = leg.stores.root.projects_root.parent.parent
+    if not (out / READ).is_file() or "parent_inner" not in (read := leg_read(out)):
+        return
+    hops = {hop.cycle_id: hop for hop in leg.stores.campaigns.cycle_hops()}
+    parent, fork = hops[read["parent"]], hops[read["fork"]]
+    if (now := inner_ledger_lines(leg.stores, parent)) != read["parent_inner"]:
+        found = read["parent_inner"]
+        moved = {c: (found.get(c), now.get(c)) for c in sorted({*now, *found}) if found.get(c) != now.get(c)}
+        yield f"{parent.cycle_id}'s inner tree moved after the fork found it (lines then, now): {moved}"
+    left = {
+        (scored["individual_id"], scored["result"]["sample_key"])
+        for _, stop, cells in _inner_scored(leg.stores, parent)
+        if stop in (None, StopReason.PAUSED)
+        for scored in cells
+    }
+    met = 0
+    for campaign_id, _, cells in _inner_scored(leg.stores, fork):
+        for scored in cells:
+            if (key := (scored["individual_id"], scored["result"]["sample_key"])) in left:
+                met += 1
+                if not scored["result"].get("cached"):
+                    yield f"{fork.cycle_id}'s {campaign_id} paid again for {key}, a cell its parent's left unfinished"
+    if out.name == L4_FORKED_IN_WALK and not met:
+        yield f"held vacuously: the fork met none of the {len(left)} cells its parent's unfinished inner runs scored"
+
+
+def _inner_scored(stores: Stores, outer: CycleHop) -> Iterator[tuple[str, str | None, list[dict[str, Any]]]]:
+    """Each inner run of *outer*'s tree: its campaign, its last stop and its scored cells."""
+    campaigns = inner_tree(stores, (outer,)).campaigns
+    for hop in campaigns.cycle_hops():
+        lines = _jsonl(campaigns.layout(hop).ledger)
+        stops = [line["state"].get("stop_reason") for line in lines if line["record_type"] == "run_phase"]
+        scored = [line for line in lines if line["record_type"] == "sample_scored"]
+        yield hop.campaign_id, stops[-1] if stops else None, scored
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1425,4 +1478,5 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_bill_is_what_its_world_answered, (*_BILLED, (FULL, L4_FORKED_RESUMED))),
     Invariant(a_renamed_row_runs_its_member, ((FULL, RENAMED_ROWS),)),
     Invariant(a_waiting_send_names_holds_that_were_open, ((FULL, CAPPED_GRADED),)),
+    Invariant(a_fork_leaves_its_parent_and_replays_its_cells, ((FULL, L4_FORKED_RESUMED), (FULL, L4_FORKED_IN_WALK))),
 )

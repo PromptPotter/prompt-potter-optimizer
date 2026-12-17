@@ -50,7 +50,6 @@ from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
 from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.money_admit import job_hold
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, SentPart, TokenUsageRecord
-from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_handles import LaunchClock, Spawner
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MeasuredCell
@@ -381,22 +380,6 @@ async def launched(running: Session, *, round_num: int) -> AsyncIterator[RoundCo
                 yield round_context(cycle, round_num)
     finally:
         entered.release()
-
-
-def run_wiring(measurement_node: str = "l1_score") -> RunWiringRecord:
-    """A launch's wiring on one cell at a time, declaring no limit: what a dashboard folds first."""
-    return RunWiringRecord(
-        round_walk_cells_ceiling=1,
-        display_metric="fitness",
-        elects_on="fitness",
-        max_cells_in_flight=1,
-        measured_unit="sample",
-        measurement_node=measurement_node,
-        budget=Budget(),
-        optimizer_limits=[],
-        defaults_drift=None,
-        backend_revision=None,
-    )
 
 
 def laid_ledger(cycle_dir: Path) -> CycleEventLog:

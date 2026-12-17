@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 108215,
+    "package_lines": 108421,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 130,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -82,7 +82,7 @@ BASELINE = {
     # falls. `--edges` prints each under its pieces' pair.
     "piece_edges": 400,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    "p_record": 12,
+    "p_record": 13,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
@@ -103,8 +103,8 @@ BASELINE = {
     "test_files": 91,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 17682,
-    "test_facts": 236,
+    "test_lines": 17726,
+    "test_facts": 237,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.

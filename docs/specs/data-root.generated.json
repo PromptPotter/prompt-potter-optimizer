@@ -7263,6 +7263,237 @@
       }
     }
   },
+  "panels": {
+    "dbllmbench": {
+      "additionalProperties": true,
+      "description": "Lax on purpose: a key beyond the questions rides into the pin as the panel spelled it.",
+      "properties": {
+        "questions": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Questions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "questions"
+      ],
+      "title": "DbllmbenchPanel",
+      "type": "object"
+    },
+    "harbor": {
+      "additionalProperties": true,
+      "description": "A resolved panel. Lax on purpose: a key beyond these rides into the pin as it was spelled.",
+      "properties": {
+        "agent": {
+          "additionalProperties": true,
+          "title": "Agent",
+          "type": "object"
+        },
+        "binary_reward": {
+          "default": false,
+          "title": "Binary Reward",
+          "type": "boolean"
+        },
+        "package_cache": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Package Cache"
+        },
+        "reward_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reward Key"
+        },
+        "tasks": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Tasks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks",
+        "agent"
+      ],
+      "title": "HarborPanel",
+      "type": "object"
+    },
+    "promptpotter": {
+      "$defs": {
+        "InnerTasks": {
+          "additionalProperties": false,
+          "description": "A panel of seats, each a fresh inner campaign run as an inner hop of the arm's cell.",
+          "properties": {
+            "inner_benchmark": {
+              "minLength": 1,
+              "title": "Inner Benchmark",
+              "type": "string"
+            },
+            "inner_campaign": {
+              "additionalProperties": true,
+              "title": "Inner Campaign",
+              "type": "object"
+            },
+            "inner_nodes": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/ManifestNodeOverlay"
+                },
+                "type": "object"
+              },
+              "default": {},
+              "title": "Inner Nodes",
+              "type": "object"
+            },
+            "tasks": {
+              "items": {
+                "$ref": "#/$defs/Seat"
+              },
+              "minItems": 1,
+              "title": "Tasks",
+              "type": "array"
+            }
+          },
+          "required": [
+            "inner_benchmark",
+            "inner_campaign",
+            "tasks"
+          ],
+          "title": "InnerTasks",
+          "type": "object"
+        },
+        "ManifestNodeOverlay": {
+          "additionalProperties": false,
+          "description": "One optimizer node's delta over its manifest's ``config``.",
+          "properties": {
+            "config": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Config",
+              "type": "object"
+            }
+          },
+          "title": "ManifestNodeOverlay",
+          "type": "object"
+        },
+        "Seat": {
+          "additionalProperties": false,
+          "description": "One fresh inner campaign, declared off its panel. ``id`` labels it in its panel and keys\nnothing a row files; omitted overrides inherit the panel's benchmark and model.",
+          "properties": {
+            "held_out": {
+              "default": false,
+              "title": "Held Out",
+              "type": "boolean"
+            },
+            "id": {
+              "minLength": 1,
+              "title": "Id",
+              "type": "string"
+            },
+            "inner_dataset": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Inner Dataset"
+            },
+            "inner_model": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Inner Model"
+            },
+            "inner_provider": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Inner Provider"
+            },
+            "inner_route_order": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Inner Route Order"
+            },
+            "kind": {
+              "const": "seat",
+              "title": "Kind",
+              "type": "string"
+            },
+            "run_seed": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Run Seed",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "title": "Seat",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The panel with its cells resolved (`read`); each cell's key is laid where the bank is built\n(`spawn.py::panel_rows`).",
+      "properties": {
+        "inner_panel": {
+          "$ref": "#/$defs/InnerTasks"
+        }
+      },
+      "required": [
+        "inner_panel"
+      ],
+      "title": "ResolvedInnerPanel",
+      "type": "object"
+    }
+  },
   "reports": {
     "promptpotter": {
       "$defs": {

@@ -9,7 +9,12 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, dataset_experiment
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    RunnableDefinition,
+    dataset_experiment,
+    default_laid,
+)
 from promptpotter.application.datasets.loaders import build_panel, opened_bank, samples_from_dicts
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -191,6 +196,10 @@ async def bind_cycle_session(
 def declare_run_wiring(session: Session, budget: Budget) -> None:
     """The one writer of ``RunWiringRecord``: a mint's under its declared *budget*, a launch's under its run's."""
     campaign_config, selected = session.bound_resolution.cycle.config, session.bound_resolution.optimizer
+    admits = campaign_admits(campaign_config, session.bound_resolution.chain)
+    treatment = selected.treatment(admits, session.store.block_packs)
+    default, manifest = default_laid(session.campaign.declaration.spec, session.store.root), selected.manifest_laid()
+    before = session.store.campaigns.last(session.hop, RunWiringRecord)
     session.store.campaigns.append(
         session.hop,
         RunWiringRecord(
@@ -202,13 +211,10 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
             measurement_node=selected.plan.measurement,
             budget=budget,
             optimizer_limits=list(selected.limits),
-            defaults_drift=defaults_drift(
-                session.store,
-                session.campaign,
-                running=selected.treatment(
-                    campaign_admits(campaign_config, session.bound_resolution.chain), session.store.block_packs
-                ),
-            ),
+            treatment=treatment,
+            default_laid=default,
+            manifest_laid=manifest,
+            defaults_drift=defaults_drift(before, treatment, default, manifest),
             backend_revision=session.backend_revision,
         ),
     )

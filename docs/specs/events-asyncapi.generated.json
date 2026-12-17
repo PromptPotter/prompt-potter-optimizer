@@ -1415,7 +1415,7 @@
       },
       "DefaultsDrift": {
         "additionalProperties": false,
-        "description": "Something the run's declaration is a delta over moved since it was declared, so the launch\nruns today's value under the same declaration.",
+        "description": "What the run's declaration is a delta over that moved since the launch before, so this launch\nruns today's value under the same declaration; filed at that launch alone.",
         "properties": {
           "bench": {
             "anyOf": [
@@ -1431,17 +1431,32 @@
             ],
             "title": "Bench"
           },
-          "declared": {
-            "$ref": "#/components/schemas/Treatment"
+          "manifest": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MovedDefault"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifest"
           },
-          "running": {
-            "$ref": "#/components/schemas/Treatment"
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
           }
         },
         "required": [
           "bench",
-          "declared",
-          "running"
+          "manifest",
+          "parts"
         ],
         "title": "DefaultsDrift",
         "type": "object"
@@ -2577,7 +2592,7 @@
       },
       "MovedDefault": {
         "additionalProperties": false,
-        "description": "One leaf today's defaults lay other than the mint filed it; ``None`` where a side lays none.",
+        "description": "One leaf this launch lays other than the launch before filed it; ``None`` where a side lays none.",
         "properties": {
           "filed": {
             "title": "Filed"
@@ -4294,7 +4309,7 @@
               }
             ],
             "default": null,
-            "description": "Set where a leaf the bench defaults laid at the mint, or the treatment the campaign's declaration is a delta over, moved since, under an unchanged origin: this launch runs today's values. `bench` null: the mint filed no values, so what moved is unknown."
+            "description": "Set where a leaf the bench defaults or the optimizer's manifest laid, or another part of the treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: the launch before filed no values, so what moved is unknown."
           },
           "display_metric": {
             "$ref": "#/components/schemas/DisplayMetric"
@@ -5225,44 +5240,6 @@
           "danger"
         ],
         "type": "string"
-      },
-      "Treatment": {
-        "additionalProperties": false,
-        "description": "Two runs are one treatment only where ``digest`` agrees; no measurement key reads it.",
-        "properties": {
-          "behaviour": {
-            "title": "Behaviour",
-            "type": "string"
-          },
-          "manifest": {
-            "title": "Manifest",
-            "type": "string"
-          },
-          "optimizer": {
-            "title": "Optimizer",
-            "type": "string"
-          },
-          "prompt_hashes": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Prompt Hashes",
-            "type": "object"
-          },
-          "version": {
-            "title": "Version",
-            "type": "string"
-          }
-        },
-        "required": [
-          "optimizer",
-          "version",
-          "prompt_hashes",
-          "manifest",
-          "behaviour"
-        ],
-        "title": "Treatment",
-        "type": "object"
       },
       "TriggeredReading": {
         "additionalProperties": false,

@@ -9,8 +9,9 @@ class Treatment(FrozenModel):
     version: str
     # Per llm node; a resume diverges on these.
     prompt_hashes: dict[str, str]
-    # The manifest with its overlay laid on and its members' knobs resolved, code defaults in: a
-    # knob, a walk, a roster edit or a moved member default is a new treatment.
+    # The roster, each row's kind, member and member data, the walks, and each walked member's resolved
+    # knobs, code defaults in (`ManifestSelection.manifest_values`): a knob, a walk, a roster edit or a
+    # moved member default is a new treatment; a row's call settings, levers and prompt are `prompt_hashes`'s.
     manifest: str
     # Its behaviour key (`optimizer_manifest.py::behaviour_key`) beside its initializers' material.
     behaviour: str

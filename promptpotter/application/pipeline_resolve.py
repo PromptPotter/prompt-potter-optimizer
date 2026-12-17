@@ -13,7 +13,6 @@ from promptpotter.application.datasets.authored import (
     DatasetDefinition,
     RunnableDefinition,
     dataset_experiment,
-    default_laid,
     effective_config,
     load_dataset_campaign_config,
     runnable_definition,
@@ -93,6 +92,7 @@ from promptpotter.domain.records.run_wiring import (
     MintLaid,
     MovedDefault,
     PipelineRead,
+    RunWiringRecord,
     ScoringLockedRecord,
 )
 from promptpotter.domain.scoring import Scorer
@@ -398,25 +398,30 @@ def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
     return laid_config(stores, source.layers, connector=source.connector, schema=None)[0]
 
 
-def defaults_drift(stores: Stores, campaign: Campaign, *, running: Treatment) -> DefaultsDrift | None:
-    """The one answer to whether what the declaration is a delta over moved since its mint: each
-    leaf the defaults laid then against today's, and the treatment by part. It warns, never refuses."""
-    minted = stores.campaigns.read(campaign.root_hop, RESOLVED_RUN)
-    bench: list[MovedDefault] | None = []
-    if minted is not None:
-        filed, now = minted.default_laid, default_laid(campaign.declaration.spec, stores.root)
-        bench = (
-            None
-            if filed is None
-            else [
-                MovedDefault(path=path, filed=filed.get(path), now=now.get(path))
-                for path in sorted({*filed, *now})
-                if filed.get(path) != now.get(path)
-            ]
-        )
-    if bench == [] and running == campaign.treatment:
+def defaults_drift(
+    before: RunWiringRecord | None, treatment: Treatment, default: dict[str, Any], manifest: dict[str, Any]
+) -> DefaultsDrift | None:
+    """The one answer to what moved since the launch before (*before*, the chain's last wiring), value by
+    value: its bench and manifest leaves, and each other part of its *treatment*. `Treatment.manifest`, a
+    hash of those leaves, is compared nowhere, so a recipe moved with no value says nothing. It warns."""
+    if before is None:
         return None
-    return DefaultsDrift(bench=bench, declared=campaign.treatment, running=running)
+    parts = [
+        p for p in Treatment.model_fields if p != "manifest" and getattr(before.treatment, p) != getattr(treatment, p)
+    ]
+    drift = DefaultsDrift(
+        bench=_moved_leaves(before.default_laid, default),
+        manifest=_moved_leaves(before.manifest_laid, manifest),
+        parts=parts,
+    )
+    return None if drift.bench == [] and drift.manifest == [] and not parts else drift
+
+
+def _moved_leaves(filed: dict[str, Any] | None, now: dict[str, Any]) -> list[MovedDefault] | None:
+    if filed is None:
+        return None
+    paths = sorted({*filed, *now})
+    return [MovedDefault(path=p, filed=filed.get(p), now=now.get(p)) for p in paths if filed.get(p) != now.get(p)]
 
 
 def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
