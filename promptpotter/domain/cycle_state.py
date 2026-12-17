@@ -38,7 +38,7 @@ from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
-from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, row_basis
+from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, on_enclosing_ray, row_basis
 from promptpotter.domain.paired_reading import ArmKey, PairedReading
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
@@ -396,7 +396,8 @@ class _Shared[T]:
         return self._run[start:stop]
 
 
-# What an enclosing cycle's ray shows of an inner one: a provider hold is filed on its sender alone.
+# What an enclosing cycle's ray shows of an inner one, worded by `CycleState.ray_page`: a provider hold is filed on
+# its sender alone.
 RAY_INNER_KINDS: frozenset[str] = frozenset(
     {"cycle_minted", "round_closed", "round_warning", "error", "provider_hold", "provider_eased"}
 )
@@ -786,7 +787,12 @@ class CycleState:
         return self.chat(), self._ray.kinds_past(line)
 
     def ray_page(self, inner: bool, below: tuple[float, float] | None, keep: int | None) -> tuple[list[RayRow], bool]:
-        return self._ray.page(inner, below, keep)
+        """*inner*: asked by an enclosing cycle's ray, which words a spawned cycle's lines by its spawn line; a cycle
+        that filed none (a rebase pair) keeps its own, since nothing is known of a host."""
+        rows, dropped = self._ray.page(inner, below, keep)
+        if inner and (by := self.facts.spawned_by) is not None:
+            rows = [row._replace(row=row.row._replace(said=on_enclosing_ray(row.row, by))) for row in rows]
+        return rows, dropped
 
 
 # The lines that move which rounds stand: a view of them re-reads the fold at each.

@@ -9693,7 +9693,7 @@
             "type": "integer"
           },
           "total": {
-            "description": "The whole campaign dir: the sum of `leaves`.",
+            "description": "The campaign dir and its part of each inner tree it owns: the sum of `leaves`.",
             "title": "Total",
             "type": "integer"
           }
@@ -20517,12 +20517,12 @@
             "type": "array"
           },
           "other_bytes": {
-            "description": "Everything else under the tenant: sessions, workspace ledger, dataset/backend stores",
+            "description": "Everything else under the tenant: sessions, workspace ledger, dataset/backend stores, and its part of an inner tree whose root campaign it does not list",
             "title": "Other Bytes",
             "type": "integer"
           },
           "total_bytes": {
-            "description": "What this account holds on disk — campaigns + other, + the archive home when the account owns it",
+            "description": "What this account holds on disk — campaigns (each with the inner trees it owns) + other, + the archive home when the account owns it",
             "title": "Total Bytes",
             "type": "integer"
           },

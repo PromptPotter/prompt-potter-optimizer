@@ -178,6 +178,19 @@ the old area sections and is superseded by the root it names, or by none.
   `reasoning_chars` 63,020, then a full `clean_reask`; 1 of 466 critique calls on the desk home
   (`.promptpotter/.inner/…trec…`, the `llm_call` record's `schema_repair_errors`). No list ran, so no wire bound
   ends it. **Re-test:** none; a second sighting names its node, model and `reasoning_chars` here.
+- **The L4 legs' `derived MOVED readout.log` is the landing's own move, never a flake** (r30g, 12-16; R30): cloud
+  Linux, 4 cores · `rm -rf .gate_cache/legs; python scripts/offline_run.py` six times at `838b8db73` plus link 1
+  (builds 4-6 beside one busy loop a core), each store paired with build 1's by `derived.json` path: 0 of 90 legs
+  moved in 5 of 5 pairs; `waiting —` 0 and `calls outside every phase` 1 (`potter/capped`) in every build. The
+  sightings, `--straight --l4` and `--l4=pin` built cold at r15b's landing `a9203c8a1` twice and its parent
+  `8baa95678`, at r30f's `20b1bdf9a` twice and `ffcb2e14a`: a landing against itself unmoved; against its parent
+  `nested/potter/l4` `readout.log` moved, both landings, both flags, one entry a side, first moved entry
+  `Initialized bench=1 cycle=cycle_4a171b fitness=— held origin out samples=4 ✓` → `… cycle=cycle_b5e28f …`
+  (read by each tree's own `derived` with `stable_hash` as the identity, its digests re-derived; this tree's reader
+  refuses those homes' inner ledgers, `basis.chain.declared`). The id is content-addressed
+  (`promptpotter/application/initialization/mint.py::root_cycle_id_of`), cut to 12 characters by
+  `promptpotter/application/views/render/ansi.py::_render_init_exit` where `Canon` labels no id: a landing that moves
+  the L4 outer's origin or measured knobs moves this entry. No fix: nothing moved in one tree.
 
 ## Run and store timings
 

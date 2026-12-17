@@ -26,7 +26,7 @@ from promptpotter.infrastructure.store.layout import (
     draft_dirs,
     drafts_root_dir_for,
     in_inner_tree,
-    inner_trees,
+    inner_parts,
     tenant_workspace,
 )
 from promptpotter.shared.errors import ConflictError
@@ -50,14 +50,6 @@ class ResetPlan:
     kept: int
     # Why the reset may not go now; asked again under the claims, since a run may start after the plan.
     refusal: str | None
-
-
-def _inner_parts(projects_root: Path, tenant_id: str) -> list[Path]:
-    """The tenant's part of each inner tree (`.inner/<owner>/<tenant>`); a tree whose name spells no owner is no
-    tenant's: only a reset of every tenant takes it."""
-    return [
-        part for tree, owner in inner_trees(projects_root) if owner is not None and (part := tree / tenant_id).is_dir()
-    ]
 
 
 def _drop(path: Path, size: int, data_root: Path) -> Drop | None:
@@ -131,7 +123,7 @@ def plan_reset(projects_root: Path, *, tenant_id: str | None) -> ResetPlan:
         )
     else:
         workspace = tenant_workspace(projects_root, tenant_id)
-        roots = (workspace, *_inner_parts(projects_root, tenant_id))
+        roots = (workspace, *(part for part, _ in inner_parts(projects_root, tenant_id)))
         workspaces = (workspace,)
     drops: list[Drop] = []
     kept = 0

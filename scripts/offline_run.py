@@ -14,6 +14,7 @@ import contextlib
 import copy
 import dataclasses
 import functools
+import gzip
 import hashlib
 import inspect
 import json
@@ -57,7 +58,18 @@ os.environ["RELEASE_CHECK"] = "false"
 import httpx
 import yaml
 from gate_upkeep import Walls
-from last_green import CONTROLLED_KIND, DERIVED, FULL, NESTED, OFFLINE_RUN, STRAIGHT, TRACE, WALLS, LastGreen
+from last_green import (
+    CONTROLLED_KIND,
+    DERIVED,
+    DERIVED_VALUES,
+    FULL,
+    NESTED,
+    OFFLINE_RUN,
+    STRAIGHT,
+    TRACE,
+    WALLS,
+    LastGreen,
+)
 from leg_store import (
     BENCH_TRIGGER,
     CONTROLLED,
@@ -383,8 +395,8 @@ CRITERION_HALVED = ({"per_sample": "label_match(predicted, ground_truth)", "per_
 # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
 # one of its two straight draws must settle one, so the catch-up a locked arm owes is walked by the real loop.
 LOCKS_IN = ("capo",)
-# Each of them run straight again on a second `run_seed`: its bench lift and its settled path
-# then read off two draws, never one.
+# Each of them run straight again on a second `run_seed`: CAPO's behaviour key hashes both straight
+# draws (`straight_draws`, `draws_material`), and this is the draw whose race settles an arm `locked_in`.
 SEEDED = "seed-1"
 # Each optimizer racing on PoBB, run straight in an A/A world (`FakeBackend.even`): every arm it
 # cuts is cut falsely, and the rate is read against its ε.
@@ -1074,9 +1086,10 @@ class BehaviourTrace:
             dumped = json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False)
             (out / name).write_text(dumped + "\n", encoding="utf-8")
 
-    def derived(self, workspace: Path) -> dict[str, dict[str, str]]:
-        """Its cycles' derived files, read by the tree that ran them and filed as `DERIVED` as the
-        leg ends (`file_derived`): a home is compared as its run filed it, so a landing step that
+    def derived(self, workspace: Path) -> dict[str, dict[str, Any]]:
+        """Its cycles' derived files' canonical values, read by the tree that ran them and filed as
+        `DERIVED_VALUES`, their digests as `DERIVED`, as the leg ends (`file_derived`): a home is
+        compared as its run filed it, so a landing step that
         moved a shape leaves an earlier home readable. *workspace* holds the trace: its leg's own,
         or an output beside the data root of the leg that ran it (`data_root`), as a controlled
         arm's is, so the nearest data root holds it."""
@@ -2455,8 +2468,8 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
 
 # What two runs of one tree never share in a derived file (two runs diffed raw, offline-run.md
 # § Proving parity): by its key a clock or a duration, a filed answer's address, and in the readout's prose a
-# duration, a date, a path, a rule's width (it pads a duration) and which calls a phase bracket missed (their clock
-# spans decide it). A cell's seconds are the world's (`offline_world.py::CELL_SECONDS`), so they are compared.
+# duration, a date, a path and a rule's width (it pads a duration). A cell's seconds are the world's
+# (`offline_world.py::CELL_SECONDS`), so they are compared.
 _UNSHARED_KEYS = frozenset(
     {
         "at",
@@ -2573,8 +2586,8 @@ def served_reads(cycle: Path) -> dict[str, Any]:
     return out
 
 
-def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, str]]:
-    """Per cycle of *cycle*'s campaign, by its fork label, the digest of each file it derives
+def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Per cycle of *cycle*'s campaign, by its fork label, each file it derives
     (`index.json`, `dashboard.json`, `export.json`, each `rounds/*.json`, `readout.log`) and each
     cycle's `served.json` reads (*served*, `served_reads`) through `Canon`, each ledger offset by
     the line it names (`_addressed`); the readout as a sorted set of `_prose` lines, as it prints
@@ -2582,7 +2595,7 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, st
     forks = _fork_labels(cycle)
     ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_events.jsonl") for c in cycle.parent.iterdir()}
     inner = _inner_ids(cycle)
-    out: dict[str, dict[str, str]] = {}
+    out: dict[str, dict[str, Any]] = {}
     # The cycles its trace served: one a leg mints past its trace (a controlled arm's fork) is no part of it.
     for minted in sorted(c for c in cycle.parent.iterdir() if c.name in served):
         ledger = ledgers[minted.name]
@@ -2601,7 +2614,7 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, st
         if (log := minted / "readout.log").is_file():
             lines = log.read_text(encoding="utf-8").splitlines()
             files["readout.log"] = sorted(_prose(line, canon) for line in lines)
-        out[forks.get(minted.name, "<cycle>")] = {n: stable_hash(v) for n, v in files.items()}
+        out[forks.get(minted.name, "<cycle>")] = files
     return out
 
 
@@ -3211,11 +3224,15 @@ def run_child_leg(args: argparse.Namespace) -> None:
 
 
 def file_derived(workspace: Path) -> None:
-    """Beside each trace the leg wrote, its own and its arms', the digests of what its cycles derive."""
+    """Beside each trace the leg wrote, its own and its arms', what its cycles derive: each file's
+    canonical value, gzipped with no clock stamped so two builds file equal bytes, and its digest."""
     for trace in [workspace / TRACE, *workspace.glob(f"*/{TRACE}")]:
         if trace.is_file():
-            derived = BehaviourTrace.read(trace.parent).derived(trace.parent)
-            (trace.parent / DERIVED).write_text(json.dumps(derived, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            values = BehaviourTrace.read(trace.parent).derived(trace.parent)
+            digests = {label: {n: stable_hash(v) for n, v in files.items()} for label, files in values.items()}
+            (trace.parent / DERIVED).write_text(json.dumps(digests, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            dumped = json.dumps(values, sort_keys=True, ensure_ascii=False).encode()
+            (trace.parent / DERIVED_VALUES).write_bytes(gzip.compress(dumped, mtime=0))
 
 
 def parser() -> argparse.ArgumentParser:
