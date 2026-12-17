@@ -2355,4 +2355,5 @@ STEPS: tuple[Step, ...] = (
         "a0c717d2e13faede", "094c51294fe855fd", "r01c: a listing is a read; no command files one", _listings_are_reads
     ),
     Step("094c51294fe855fd", "145770652fd15082", "r01f: a banked round names its press", _rounds_name_their_press),
+    Step("145770652fd15082", "fa075e04952748be", "r18d: the key hashes each command's payload and answer; no shape"),
 )

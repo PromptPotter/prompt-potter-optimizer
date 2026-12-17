@@ -26,22 +26,27 @@ units, `ss -tlnp`.
 The admin bot's process also loads `/etc/promptpotter-admin-bot.env` (`BOT_ENV_FILE`), over it. Read names
 or a value's hash, never a value. An edit lands only when the operator restarts the service.
 
-**Before calling a deployed behaviour broken, check the code the box runs** (`git log --oneline -1` in the
-install dir). **`update.sh` force-matches tracked files to origin**, destroying hand edits — run
-`git status --porcelain` there first.
+**Before calling a deployed behaviour broken, check the code the box runs** (`readlink "$INSTALL_DIR/current"`:
+the release tree the unit runs; the checkout beside it is the object store, never reset). **`update.sh`
+builds the target's release beside the live one and switches `current` at the stop**: a refusal changes nothing.
+
+**A verb on the box runs through `deploy-linux/verb.sh`** (as the unit runs: its data root, env file and box key;
+`sudo`, so the operator's). A bare `venv/bin/python -m promptpotter` from a login shell reads a data root the service
+never uses; unaided, read `<data root>/jobs/box.jsonl` and a cycle's `readout.log` instead.
 
 **Live moves only at a release** (`/potter-release` step 4: the release branch, then its tag). Daily work deploys to the
 **preview**, a second instance that tracks `release/next`:
 - unit `promptpotter-preview`, serving `127.0.0.1:8002` at `https://preview.promptpotter.com`;
 - its own checkout, `.env` and data root `/var/lib/promptpotter-preview`;
-- only the host signs in (`MAX_ACCOUNTS=0`), and one run at a time (`MACHINE_RUN_CAPACITY=1`), on live's provider key.
+- only the host signs in (`MAX_ACCOUNTS=0`), on live's provider key, with run slots of its own (`MACHINE_RUN_CAPACITY` in
+  its `.env`: the README sets 1; the operator may raise it to test, so check it before expecting a launch to queue).
 
 How a preview is set up and what it must never share: [`deploy-linux/README.md`](../../../deploy-linux/README.md)
 § A preview beside live.
 
 ```bash
-ssh -t potter-box 'cd ~/potter/preview/prompt-potter-optimizer/deploy-linux && ./update.sh'    # preview: release/next's tip
-ssh -t potter-box 'cd ~/potter/prompt-potter-optimizer/deploy-linux && ./update.sh v0.8.17'    # live: a release branch or tag, never a bare ./update.sh
+ssh -t potter-box '~/potter/preview/prompt-potter-optimizer/current/deploy-linux/update.sh'    # preview: release/next's tip
+ssh -t potter-box '~/potter/prompt-potter-optimizer/current/deploy-linux/update.sh v0.8.17'    # live: a release branch or tag, never a bare update.sh
 ```
 
 ## TermNorm runs in a window on the box's own display — open it first, every time

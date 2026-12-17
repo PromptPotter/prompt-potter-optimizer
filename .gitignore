@@ -29,6 +29,9 @@ venv/
 ENV/
 env/
 .venv
+/releases/
+/current
+/current.new
 
 # Environment variables
 .env

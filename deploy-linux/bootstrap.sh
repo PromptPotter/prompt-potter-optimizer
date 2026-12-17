@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Linux bootstrap — clones the repo, installs Python 3.14 if missing, installs
-# Node.js (CI's major) if missing, sets up a venv, builds the webapp, and creates an .env.
+# Node.js (CI's major) if missing, builds the first release tree, and creates an .env.
 # Idempotent: safe to re-run. Reads adopter values from deploy.config — see
 # deploy.config.example.
 set -euo pipefail
@@ -20,6 +20,7 @@ HEALTH_PATH="${HEALTH_PATH:-/api/v1/health}"
 ENV_FILE="$INSTALL_DIR/.env"
 # ------------------------------------------------------------------------
 
+ok()   { printf '  \033[1;32m✓\033[0m %s\n' "$*"; }
 say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!! \033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mxx \033[0m %s\n' "$*" >&2; exit 1; }
@@ -28,6 +29,8 @@ die()  { printf '\033[1;31mxx \033[0m %s\n' "$*" >&2; exit 1; }
 source "$HERE/brand-env.sh"
 source "$HERE/health.sh"
 source "$HERE/uv.sh"
+source "$HERE/verb.sh"
+source "$HERE/release-tree.sh"
 
 [[ "$(uname -s)" == "Linux" ]] || die "this script is Linux-only"
 [[ "$REPO_URL" != *"CHANGE-ME"* ]] || die "edit REPO_URL at the top of bootstrap.sh first (or pass REPO_URL=...)"
@@ -120,17 +123,7 @@ else
 fi
 cd "$INSTALL_DIR"
 
-# --- 4. venv + uv sync (pinned graph from uv.lock) ----------------------
-if [[ ! -d .venv ]]; then
-    say "creating .venv"
-    python3.14 -m venv .venv
-fi
-say "installing python deps from uv.lock (this can take a minute)"
-# Install the exact pinned graph from uv.lock — same source of truth as CI.
-ensure_uv
-"$UV" sync --frozen --extra all --extra dev
-
-# --- 5. env file ---------------------------------------------------------
+# --- 4. env file ---------------------------------------------------------
 if [[ ! -f "$ENV_FILE" ]]; then
     say "creating $ENV_FILE from .env.example"
     install -m 600 .env.example "$ENV_FILE"
@@ -151,7 +144,7 @@ fi
 # is the declaration, so editing it and re-running must actually repaint the install.
 brand_write_env "$ENV_FILE"
 
-# --- 5b. shared TermNorm bearer token (both sides already implement the check) ---
+# --- 4b. shared TermNorm bearer token (both sides already implement the check) ---
 # The optimizer authenticates to the TermNorm backend with a shared secret sent as
 # `Authorization: Bearer` (PromptPotter: connectors/termnorm.py; TermNorm:
 # config/middleware.py::bearer_auth_middleware, gated on TERMNORM_REQUIRE_AUTH). This
@@ -173,17 +166,17 @@ else
     say "backend side not co-managed (BACKEND_DIR unset) — set the SAME TERMNORM_TOKEN + TERMNORM_REQUIRE_AUTH=true in TermNorm's .env"
 fi
 
-# --- 6. webapp build -----------------------------------------------------
-say "building webapp (Vite → $WEBAPP_DIR/out/)"
-brand_export_webapp   # Vite inlines VITE_* at build time — the rebuild IS the rename
-cd "$WEBAPP_DIR"
-npm ci
-npm run build
-cd ..
+# --- 5. the first release: venv, pinned graph, webapp and wheel, built beside `current` ------
+if [[ ! -e "$CURRENT" ]]; then
+    first="$(git -C "$INSTALL_DIR" rev-parse HEAD)"
+    release="$(release_dir_for "$first")"
+    build_release "$first" "$release" || die "the first release did not build"
+    switch_current "$release"
+fi
 
-# --- 7. smoke ------------------------------------------------------------
+# --- 6. smoke ------------------------------------------------------------
 say "smoke test: starting uvicorn until it answers"
-.venv/bin/python -m uvicorn "$APP_MODULE" --host "$BIND_HOST" --port "$BIND_PORT" &
+"$CURRENT/venv/bin/python" -m uvicorn "$APP_MODULE" --host "$BIND_HOST" --port "$BIND_PORT" &
 uv_pid=$!
 if wait_healthy "http://$BIND_HOST:$BIND_PORT$HEALTH_PATH"; then
     say "health check passed"

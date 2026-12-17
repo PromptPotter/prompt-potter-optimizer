@@ -53,6 +53,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **On Fedora or RHEL with SELinux enforcing, the service starts after every update**: the `current` link is labelled `bin_t` at each switch, and a release installs its pinned packages without reading the project's uv config.
 - **A refused pool's cell count is the cells it read, never 0**; a count nobody measured shows `?`.
 - **A queued launch whose account was deleted is refused 401**, not served as an internal error.
 - **A run's readout ends on the bench status and the error kind**, as the completion box does, at every door.
