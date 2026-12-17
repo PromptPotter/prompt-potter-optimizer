@@ -11,7 +11,6 @@ from promptpotter.application.intelligence.rasch import (
 )
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import Concluded
-from promptpotter.domain.cell_fold import is_prior_dominated
 from promptpotter.domain.measurement_provenance import meets_grade
 from promptpotter.domain.round import InRunCells, Round
 from promptpotter.domain.ruler import (
@@ -24,10 +23,11 @@ from promptpotter.domain.ruler import (
     RulerScope,
     RulerStamp,
     ThetaCaveat,
+    UnreadAbility,
     flat_ruler_id,
     theta_caveat,
 )
-from promptpotter.domain.scoring import CellSheet, GradedCell
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, memory_scope
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.ruler_store import RulerStore
@@ -54,22 +54,21 @@ class JudgingRuler(NamedTuple):
     ruler: DeltaRuler | None
     stamp: RulerStamp
 
-    def caveat(self, rows: Iterable[GradedCell]) -> ThetaCaveat | None:
-        rows = list(rows)
-        cells = [cell.key for cell in rows if cell.scored]
-        return theta_caveat(self.ruler, cells, prior_dominated=is_prior_dominated(rows))
-
-    def frontier(self, sheet: CellSheet) -> AbilityReading | None:
-        """The SOLE stamping site: θ, its scale and its caveat are minted together."""
+    def frontier(self, sheet: CellSheet) -> AbilityReading | UnreadAbility | None:
+        """The SOLE stamping site: θ, its scale and its caveat are minted together; the absence where a warm scale
+        carries none of the scored cells; ``None`` where none is scored."""
         scored = [cell for cell in sheet if cell.scored]
+        if not scored:
+            return None
         ruler = self.ruler
+        caveat = theta_caveat(ruler, sheet.cells)
+        if caveat is ThetaCaveat.NO_CARRIED_CELL:
+            return UnreadAbility(cells=len(scored))
         responses = {cell.key: graded_response(cell) for cell in scored}
-        entries = ruler.entries() if ruler is not None else None
-        theta = fit_theta(responses, entries, binary=responses_binary(sheet))
+        theta = fit_theta(responses, ruler.entries() if ruler is not None else None, binary=responses_binary(sheet))
+        assert theta is not None, "a scored cell on the scale reads a θ"
         # The flat scale carries every cell.
         on = [c.key for c in scored if ruler is None or c.key in ruler.delta]
-        if theta is None or not on:
-            return None
         band = ruler.band_span(on) if ruler is not None else None
         return AbilityReading(
             theta=theta[0],
@@ -79,7 +78,7 @@ class JudgingRuler(NamedTuple):
             ruler_span=ruler.delta_span if ruler is not None else None,
             round_span=band[0] if band is not None else None,
             calibration_model=ruler.calibration_model if ruler is not None else None,
-            caveat=self.caveat(sheet),
+            caveat=caveat,
             unlinked=ruler.unlinked(responses) if ruler is not None else 0,
             pinned_share=ruler.pinned_share(on) if ruler is not None else None,
         )

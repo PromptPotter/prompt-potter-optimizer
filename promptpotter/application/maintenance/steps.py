@@ -1995,6 +1995,19 @@ class _ForkMend:
         return None if took and rebased and not self._kept_take_follows(at) else False
 
 
+def _on_top(cycles: dict[Path, _MintedCycle], wiped: Mapping[Path, str], ledger: Path) -> str | None:
+    """The wiped cycle *ledger*'s mint chain passes through. A chain that leaves its campaign refuses: no door
+    cuts a campaign's root from a fork (`cut_fork` mints a sibling), and wiping it would strand its campaign."""
+    parent = cycles[ledger].parent
+    while parent is not None and parent in cycles:
+        if parent in wiped:
+            if (below := cycles[parent]).campaign_id != cycles[ledger].campaign_id:
+                raise cycles[ledger].refused(f"its campaign stands on {below.named}, which this landing wipes")
+            return below.cycle_id
+        parent = cycles[parent].parent
+    return None
+
+
 def _fork_asks_are_starts(tree: StepTree) -> None:
     """A mint's start becomes the ask as sent, beside what its cut read (`CycleMintedRecord.cut`); `origin_source`,
     `origin_params` and `optimizer_narrowing` leave the line. A mint whose `cut` key stands is translated already.
@@ -2038,19 +2051,11 @@ def _fork_asks_are_starts(tree: StepTree) -> None:
                 "class (c): its ask cleared a key and named no walked candidate, so it ran without the clear"
             )
 
-    def on_top(ledger: Path) -> str | None:
-        """The wiped cycle *ledger*'s mint chain passes through. A chain that leaves its campaign refuses: no door
-        cuts a campaign's root from a fork (`cut_fork` mints a sibling), and wiping it would strand its campaign."""
-        parent = cycles[ledger].parent
-        while parent is not None and parent in cycles:
-            if parent in wiped:
-                if (below := cycles[parent]).campaign_id != cycles[ledger].campaign_id:
-                    raise cycles[ledger].refused(f"its campaign stands on {below.named}, which this landing wipes")
-                return below.cycle_id
-            parent = cycles[parent].parent
-        return None
-
-    wiped |= {ledger: f"on top of {below}" for ledger in cycles if ledger not in wiped and (below := on_top(ledger))}
+    wiped |= {
+        ledger: f"on top of {below}"
+        for ledger in cycles
+        if ledger not in wiped and (below := _on_top(cycles, wiped, ledger))
+    }
     minted: dict[Path, dict[str, Any]] = {}
     for ledger in old:
         if ledger in wiped:
@@ -3455,6 +3460,138 @@ def _param_rows_state_no_stated(tree: StepTree) -> None:
             tree.write(log, "\n".join(lines).encode("utf-8"))
 
 
+# ---- r14c: a legacy null level with scored rows on a warm stamp is a stated absence -------------------------------------
+
+# `domain/phases.py::ERROR_CATEGORY_INFO`'s charged categories as the code it leaves read them: a charged error is a
+# scored miss (`GradedCell.scored`), any other errored row no score.
+_CHARGED_ERRORS = frozenset({"CLIENT", "PARAMETER_REFUSED", "PIPELINE", "HALTED", "UNKNOWN"})
+
+
+def _scored_keys(lines: list[dict[str, Any]], at: int, rnd: int) -> int | None:
+    """The distinct scored sample keys of round *rnd*'s ended-on individual (`Election.ended_on`) over every close
+    standing at the level series line *at* (its own round's close, filed right after it, included), each entry graded
+    by the `sample_scored` line filing its answer (`InRunCells.sheet`, `CellSheet._standing`). ``None`` where an
+    entry's answer no line files: a count the raw lines cannot make."""
+    closes = {line["round"]: line for line in lines[: at + 2] if line["record_type"] == "round_closed"}
+    election = closes[rnd]["election"]
+    ended_on = election["adopted"]["arm"] if election["ending"] == "held" else election["leading"]
+    graded = {line["result"]["answer"]: line["result"] for line in lines if line["record_type"] == "sample_scored"}
+    keys: set[str] = set()
+    for close in closes.values():
+        for key, answer, _replayed in close["cells"].get(ended_on, ()):
+            if (result := graded.get(answer)) is None:
+                return None
+            category = result.get("error_category")
+            if result.get("fitness") is not None and (category is None or category in _CHARGED_ERRORS):
+                keys.add(key)
+    return len(keys)
+
+
+def _stated_levels(tree: StepTree, lines: list[dict[str, Any]], start: int) -> bool | None:
+    """Each null level of the series lines at or past *start* stated where its round's ended-on individual held scored
+    rows on a warm stamp, in place; whether one moved, ``None`` where a count the raw lines cannot make stops it."""
+    moved = False
+    for at, line in enumerate(lines[start:], start=start):
+        if line["record_type"] != "level_series" or None not in (levels := line["series"]["levels"]).values():
+            continue
+        nulls = [rnd for rnd, level in levels.items() if level is None]
+        after = lines[at + 1] if at + 1 < len(lines) else {}
+        if after.get("record_type") != "round_closed" or after["round"] != line["round"]:
+            tree.did["null level(s) of a series no close follows, kept as filed"] += len(nulls)
+            continue
+        if line["series"]["stamp"]["id"].startswith("flat"):
+            tree.did["null level(s) on a cold stamp kept null"] += len(nulls)
+            continue
+        for rnd in nulls:
+            if (n := _scored_keys(lines, at, int(rnd))) is None:
+                return None
+            if n:
+                levels[rnd] = {"caveat": "no_carried_cell", "cells": n}
+                tree.did["null level(s) on a warm stamp stated as no_carried_cell"] += 1
+                moved = True
+            else:
+                tree.did["null level(s) with no scored row kept null"] += 1
+    return moved
+
+
+def _dropped(tree: StepTree, cycles: dict[Path, _MintedCycle], unsettled: dict[Path, str]) -> None:
+    """Each ledger the raw lines cannot count, dropped: a cycle with every cycle on top of it, as
+    `_fork_asks_are_starts` wipes; an inner one with the outer cycle that owns its tree; a draft's directory whole."""
+    wiped: dict[Path, str] = {}
+    for ledger, why in unsettled.items():
+        if (parts := ledger.relative_to(tree.home).parts)[0] == ".inner":
+            workspace = tree.home.joinpath(*parts[:3])
+            if not (owner := inner_tree_owner(workspace.parent)):
+                raise StepRefusedError(ledger, f"{why}, in an inner tree whose name spells no owner")
+            hop = owner[0]
+            outer = tree.home / "projects" / workspace.name / "campaigns" / hop.campaign_id / "cycles" / hop.cycle_id
+            if (outer := outer / _RUNTIME / _LEDGER) not in cycles:
+                raise StepRefusedError(ledger, f"{why}, in an inner tree whose outer cycle is not on disk")
+            wiped[outer] = f"its inner cycle holds {why}"
+        elif ledger in cycles:
+            wiped[ledger] = why
+        else:
+            root = ledger.parents[1]
+            for path in tree.files(f"{root.relative_to(tree.home).as_posix()}/**"):
+                tree.remove(path)
+            rmtree_robust(root)
+            tree.did[f"draft(s) removed: {root.name}: {why}"] += 1
+    if not wiped:
+        return
+    wiped |= {
+        ledger: f"on top of {below}"
+        for ledger in cycles
+        if ledger not in wiped and (below := _on_top(cycles, wiped, ledger))
+    }
+    _wipe_cycles(tree, cycles, wiped, {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")})
+    _mend_ledgers(tree, _LEDGER, functools.partial(_ForkMend, cycles, {}, set(wiped)))
+
+
+def _null_levels_say_why(tree: StepTree) -> None:
+    """Each `null` level of a series on a warm stamp whose round's ended-on individual held scored rows becomes the
+    absence (`UnreadAbility`: `no_carried_cell` and its scored count); a cold stamp's, or one with no scored row, stays
+    `null`, as does every level of a series no close follows (read by nothing). A fork counts its chain's lines under
+    its cut. A ledger the raw lines cannot count (a fork's mint chain not on disk, an entry whose answer no line files)
+    drops (`_dropped`). Then each export whose `ability` is `null` takes its series' translated level."""
+    cycles = {
+        ledger: _MintedCycle(tree, ledger)
+        for ledger in tree.files(*(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}" for ws in _WORKSPACES))
+    }
+    mended: dict[Path, list[dict[str, Any]]] = {}
+    unsettled: dict[Path, str] = {}
+    for ledger in _ledgers(tree, _LEDGER):
+        cycle = cycles.get(ledger)
+        own = cycle.lines if cycle is not None else tree.lines(ledger)
+        if not any(None in line["series"]["levels"].values() for line in own if line["record_type"] == "level_series"):
+            continue
+        parent = None if cycle is None else cycle.parent
+        while parent is not None and parent in cycles:
+            parent = cycles[parent].parent
+        if parent is not None:
+            unsettled[ledger] = "a null level, its fork's mint chain not on disk"
+            continue
+        stood = [] if cycle is None or cycle.parent is None else list(_stood_at_cut(cycles, cycle))
+        if (moved := _stated_levels(tree, [*stood, *own], len(stood))) is None:
+            unsettled[ledger] = "a null level, an answer its close walked that no line files"
+        elif moved:
+            mended[ledger] = own
+            tree.write_lines(ledger, own)
+    _dropped(tree, cycles, unsettled)
+    for export in tree.files(
+        *(f"{ws}/campaigns/*/cycles/*/export.json" for ws in _WORKSPACES),
+        *(f"{ws}/drafts/*/export.json" for ws in _WORKSPACES),
+    ):
+        if (measurement := (doc := tree.json(export))["measurement"])["ability"] is not None:
+            continue
+        series = [
+            line for line in mended.get(export.parent / _RUNTIME / _LEDGER, ()) if line["record_type"] == "level_series"
+        ]
+        if series and (level := series[-1]["series"]["levels"].get(str(measurement["round"]))) is not None:
+            measurement["ability"] = level
+            tree.write_json(export, doc)
+            tree.did["export ability(ies) stated as no_carried_cell"] += 1
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -3682,5 +3819,11 @@ STEPS: tuple[Step, ...] = (
         "35af7c5f059067c0",
         "r24h: a narrowing states only what differs from the layer it is laid over",
         _param_rows_state_no_stated,
+    ),
+    Step(
+        "35af7c5f059067c0",
+        "e3e6a5ea63811154",
+        "r14c: a legacy null level with scored rows on a warm stamp is a stated absence; an unsettled cycle drops",
+        _null_levels_say_why,
     ),
 )

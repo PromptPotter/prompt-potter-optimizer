@@ -44,7 +44,7 @@ from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
-from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading
+from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadAbility
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
@@ -163,7 +163,7 @@ def _render_measure_enter(v: MeasureOpened) -> str:
 
 
 def render_round_verdict(
-    v: Round, basis: Sequence[str], level: AbilityReading | None, *, cell_formula: CellFormula | None
+    v: Round, basis: Sequence[str], level: AbilityReading | UnreadAbility | None, *, cell_formula: CellFormula | None
 ) -> str:
     """Never re-chosen by a point estimate here, which could name another arm than the one kept."""
     # Less the proposals an invariant collapsed: they burned no call.

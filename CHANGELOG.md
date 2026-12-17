@@ -14,6 +14,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Banked potter results, and banked optimizer-tuning (L4) cells whose tuned optimizer is potter, are measured again, and paid for, on their next run.**
+- **The run's readout names the caveat that withholds a promotion's θ hold**, as the dashboard does.
+- **The hard-samples view ranks by difficulty rather than information gain when the cycle's θ is not ability** (a flat or prior-pinned scale, or no rated sample), instead of steering by a θ that does not hold.
 - **Editing a node that declares no model list (every uploaded dataset's, for example) no longer saves the whole model catalogue as its list.** Steering that node to another model later is the babysit act: the fork is marked babysat and its answers are graded at most B. An account without the babysit permission is refused. That was already so on a node you never edited. Forks saved before this update are read the same way. A draft saved before keeps its list until you next edit that node; a campaign keeps it.
 - **A node's search-space edit records only the value lists that differ from what the dataset declares.** Setting a list back to the declared one clears it.
 - **A fork that repeats a node's value lists exactly as its line has them changes none.** If it also steers a model outside them, it is the babysit act instead of an error. If it steers another listed setting outside them, it runs with that value added.
@@ -104,6 +107,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **When a candidate or round has no θ because none of its samples is rated yet, the evidence θ table, the export, the run's readout and the optimizer's own prompt now say so**, instead of leaving θ blank.
 - **A problem in your own settings that shows up while an inner run is being set up or run (a missing pack, an archived inner campaign) now stops the run and names itself**, and the run's job record carries the refusal. It could be recorded against a candidate before.
 - **Relaunching an optimizer-tuning panel whose earlier roster names a dataset you have since removed says so** in the run's readout, naming the dataset, instead of reporting a panel you changed.
 - **An optimizer tuning another optimizer whose rows you renamed is offered each row's layout.**

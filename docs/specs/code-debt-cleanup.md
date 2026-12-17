@@ -35,7 +35,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 8 rows | L, B unv. | next r13g |
-| B | R14 | a fault is a filed fact | PARTLY (r14b, 12-17) | 1 row (h16d's θ) | L | next r14c |
+| B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16) | none yet · 13 rows | B unv. | R15; next r16c, r16g, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 5 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 5 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 7 rows | none | first: every chain pays it; next r30j |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 7 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
@@ -243,19 +243,14 @@ moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
-Lane B, beside R13 where files allow · **PARTLY** (its rows went with r13 and r04; found by h16d and r19c, 12-16;
-r14b, 12-17: a standing roster that no longer resolves is a refusal its launch files and its readout says) ·
-next: r14c · probe: `git grep -c "standing_refusal" -- promptpotter/application/views/readout.py` is 2 and
-`git grep -c "was = None" -- promptpotter/application/session.py` is nothing; 1 row stands · keys: L · files:
-`application/session.py`, `domain/records/run_wiring.py`, `infrastructure/store/campaign_store.py`,
-`application/views/readout.py`.
-
-- **A parent whose cells a warm ruler does not carry has no θ, and nothing says so** (h16d, 12-16): on a second
-  potter campaign over one dataset, `panels.py::detectable_rows` answers `None` on its first condition, no parent θ
-  (first campaign θ −0.288, information 3.43; second θ `None`, a δ ruler of 20 cells carrying 0 of the round's 14
-  rows), so `DETECTABLE MOVE` and the θ caveat drop with no `domain/ruler.py::ThetaCaveat` naming why
-  (`UNMEASURED_DELTA` words the partial case only). Root: a missing θ is a caveat the panel states, as a partial
-  one is. Chain r14c. **Re-test:** that campaign's L1 panel names why its parent has no θ.
+Lane B, beside R13 where files allow · **DONE** (its rows went with r13 and r04; found by h16d and r19c, 12-16;
+r14b, 12-17: a standing roster that no longer resolves is a refusal its launch files and its readout says; r14c,
+12-17: a frontier states its absence, `UnreadAbility`, on every surface θ reaches) · probe: `git grep -c
+"standing_refusal" -- promptpotter/application/views/readout.py` is 2; `git grep -c "NO_CARRIED_CELL" --
+promptpotter/domain/ruler.py` is 4; `git grep -c "def caveat" -- promptpotter/application/bench/difficulty.py` is
+nothing; 0 rows stand · keys: L · files: `application/session.py`, `domain/records/run_wiring.py`,
+`infrastructure/store/campaign_store.py`, `application/views/readout.py`, `domain/ruler.py`,
+`application/bench/difficulty.py`.
 
 ## R15 · A stop is declared at one door and owns its cut
 
@@ -639,7 +634,7 @@ names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check cl
 cold; the canon labels a cycle id whole, by r30h and r30i, 12-16; a base build runs its own tree's engine in every
 process, the readout prints the whole id, equals-main reads every trace and names a leg one side holds, `--changed`
 selects the plugin check, by r30i, 12-16; a leg's bill against its world is a rule, by h02b link 1, 12-16) · next:
-r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 5 rows stand · keys: none · files: `tests/`,
+r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 7 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -673,6 +668,15 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   label, and `export.json` and `rounds/round_0000.json` read moved with no value moved (r13f's six movers, 28 entries
   on `potter/forked-drifted`). Root: a label is named by its content. Chain r30j. **Re-test:** a value added early in
   a derived file moves only its own entry under `--against`.
+- **equals-main prints a moved entry's first 300 characters** (r14c, 12-17): `scripts/gatehouse/offline_legs.py:300`
+  cuts a moved entry to a prefix, so a request whose change sits past the shared prompt head reads identical on both
+  sides; r14c hand-diffed 174 request files under `.gate_cache/legs/*/requests` to trace its moves. Root: the
+  printer shows the span that differs. Chain r30j. **Re-test:** a request moved past its first 300 characters prints
+  its differing span.
+- **A web file can drift from prettier and no check says so** (r14c, 12-17):
+  `webapp/components/searchpoint/EvidenceDetail.tsx` is not prettier-clean at `aa01e6694`, so a chain editing it
+  cannot format without reflowing lines it does not own. Root: `--web` checks the format of every file it lints, or
+  the repo names that it does not. Chain r30j. **Re-test:** `gate.py --web` reds on a file prettier would rewrite.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 

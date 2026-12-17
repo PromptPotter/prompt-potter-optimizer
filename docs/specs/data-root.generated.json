@@ -7653,8 +7653,9 @@
           "type": "string"
         },
         "ThetaCaveat": {
-          "description": "A state in which θ is NOT ability, read off the cells a θ was read on.",
+          "description": "A state in which θ is NOT ability, read off the cells a θ is read on, or would be.",
           "enum": [
+            "no_carried_cell",
             "prior_dominated",
             "cold_ruler",
             "flat_ruler",

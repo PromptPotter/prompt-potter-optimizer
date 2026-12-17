@@ -78,7 +78,7 @@ from promptpotter.domain.records.rounds import (
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Election, Round, round_document_digest
 from promptpotter.domain.round_ending import Reelection, RoundEnding
-from promptpotter.domain.ruler import AbilityReading, DeltaRuler
+from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
@@ -363,7 +363,7 @@ class BenchRuler(_BenchRead, Ruler):
     def delta_ruler(self) -> DeltaRuler | None:
         return self._cycle.difficulty.ruler
 
-    def frontier(self, sheet: CellSheet) -> AbilityReading | None:
+    def frontier(self, sheet: CellSheet) -> AbilityReading | UnreadAbility | None:
         return self._cycle.difficulty.judging.frontier(sheet)
 
     @property

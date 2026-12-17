@@ -12,7 +12,7 @@ from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.round import Round
-from promptpotter.domain.ruler import AbilityReading
+from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.strict_model import FrozenModel, filed_json
@@ -103,8 +103,8 @@ class ExportMeasurement(FrozenModel):
         description="The winner over the origin on the origin panel (the round's overlap lead), "
         "or the state that says why it was not read. The origin's level is its `rate_a`."
     )
-    # ``None`` where no scored cell sits on the series' scale.
-    ability: AbilityReading | None
+    # The absence where the series' warm scale carries none of its scored cells; ``None`` where none is scored.
+    ability: AbilityReading | UnreadAbility | None
 
 
 class PromptExport(_ProvModel):
@@ -168,7 +168,7 @@ def build_prompt_export(
     finished_at: str,
     formula: str | None,
     own: OwnLevel,
-    level: AbilityReading | None,
+    level: AbilityReading | UnreadAbility | None,
     schema: PipelineSchema,
     framing: TaskDecomposition,
     demo: Sequence[Sample],
