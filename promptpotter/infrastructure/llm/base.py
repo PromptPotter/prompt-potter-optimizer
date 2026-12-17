@@ -142,6 +142,14 @@ class LLMResponse(StrictModel):
             "smaller price; our rate prices it in its own field (``telemetry.py::rate_priced_usd``)."
         ),
     )
+    unread_sends: int = Field(
+        ...,
+        description=(
+            "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), "
+            "over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` "
+            "``None`` alone cannot say so."
+        ),
+    )
     served_by: str | None = Field(
         None,
         description=(

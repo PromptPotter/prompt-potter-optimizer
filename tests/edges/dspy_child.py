@@ -2,6 +2,7 @@
 imported in."""
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -75,7 +76,7 @@ def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -
 
     # A real clock: the student runs in a worker thread, which a jumping clock outruns.
     with scoped(ledger=CycleEventLog(ledger)), scoped(book=spend_book(1.0)):
-        data, _ = asyncio.run(one_cell())
+        data, _, _ = asyncio.run(one_cell())
     return dict(data)
 
 
@@ -217,8 +218,8 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
 
         # A real clock: the student runs in a worker thread, which a jumping clock outruns.
         with _billing_on(dspy_ledger, purse):
-            data, spent = asyncio.run(one_cell())
-        rows.append(spent)
+            data, spent, unread_sends = asyncio.run(one_cell())
+        rows.append(replace(spent, unread_sends=unread_sends))
         return cast("dict[str, Any]", data)
 
     def lm_bills() -> list[tuple[int, int, float | None, float | None]]:
@@ -250,7 +251,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
         replays = CycleEventLog(out / "replays.jsonl")
         replay_arm = spend_book(1.0, meters="search_incurred", metered_on=replays.path)
         with _billing_on(replays, replay_arm):
-            emit_replayed_step_tokens(rows[-1].step_tokens, {})
+            emit_replayed_step_tokens(rows[-1], None, "replayed")
         step = rows[-1].step_tokens[dspy_module.PROGRAM_NODE]
         paid = {
             "score": answered[dspy_module.SCORE_KEY],

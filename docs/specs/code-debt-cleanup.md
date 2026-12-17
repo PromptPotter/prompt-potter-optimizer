@@ -37,9 +37,9 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 8 rows | L, B unv. | next r13g |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16) | none yet · 13 rows | B unv. | R15; next r16c, r16g, r16f |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c, 12-17) | none yet · 19 rows | B unv. | R15; next r16g, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 5 rows (cold archive; r19c's two; r16e2's folded key; r10e's home the CLI refuses) | L (moved r18c, r18d) | next r18e |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, 12-17: a folded kind hashes the line it stores) | fates decided 5 · 4 rows (cold archive; r19c's two; r10e's home the CLI refuses) | L (moved r18c, r18d, r16c) | next r18e |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 3 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10e, 12-17) | `Proposer` subclasses 7/4 · 4 rows | L, T, P, B | next r10f |
@@ -288,8 +288,8 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
 Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (limits are holds, `2449b2be2`; r16b's D1,
 D2 with r16b2, 12-16; D3's key half, r16e link A, 12-16: the landing key hashes the report an L4 outer cell is held
 to; the first leg filing a `SendWaiting`, h16e, 12-16; r16e2, 12-16: a stop files what it read, a part at no price
-is counted as a part and reads `≥`, an L4 outer row carries its inner run's bill) · next: r16c, r16g, r16f · probe:
-none yet; 13 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+is counted as a part and reads `≥`, an L4 outer row carries its inner run's bill; r16c, 12-17: an unknown price is
+never read as a smaller one) · next: r16g, r16f · probe: none yet; 19 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
@@ -311,7 +311,9 @@ held out only by others' holds waits for its book's next write, a node's send an
 (`room`), a cell's first send with its scoring phase, which is handed it back unsent and sends its rows in its own
 order, one poll `spend_book.py::until_moved`; the planner reads every level the door refuses on; a Harbor node's
 `context_limit` holds its episode), judged by h16c's `potter/capped-room` legs; the replayed outer cell (D3)
-landed by r16e2 (12-16) on r16e link A's key half, judged by `scn/r16e`; D5 and D6 are chain r16c's, judged by `scn/r16b` and h16d. Decisions in [`roadmap.md`](roadmap.md) § Forks
+landed by r16e2 (12-16) on r16e link A's key half, judged by `scn/r16e`; D5 and D6 landed by r16c (12-17: an
+unread replay meters at its bound or is refused `no_rate`; a banked reply and a cell row count their sends that
+closed unread), judged by h16d's `potter/arms-unread` and `capo/dropped-replayed`. Decisions in [`roadmap.md`](roadmap.md) § Forks
 left to the operator. Standing by design: rule 4 waits only on the book's own level, so a nested send asking past
 its job's hold is refused on sibling runs' holds with settled room left at its spawner's level (a wait there could
 wait on a sibling that waits on it), as is a send asking past its own cell's reservation.
@@ -391,11 +393,37 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   default 0, so a fresh L4 row's reasoning and cache 0 cannot be told from unreported. Root: an unreported part is
   `None`, never a 0. Chain r16f (`spend_rollup.py`). **Re-test:** a bucket with no reasoning part reported serves
   `null` there.
-- **An unknown older row's floor sits in a field named for a rate price** (r16e2, 12-16): an L4 outer row banked
-  before r16e2 whose inner ledger is gone carries one step `{"rate_priced_usd": <old cost>, "unreported_attempts":
-  1}`, and `measurement_log.py` and `_step_cost` read `StepUsage.reported_no_count` and serve none, so a reader
-  telling the floor from a rate price needs `left_unreported` beside it. Root: a floor is its own field. Chain r16c
-  (D6's unread sends). **Re-test:** no `rate_priced_usd` holds a value no rate priced.
+- **An unknown amount has no home in `Budget`** (r16c, 12-17): `Budget.plus` raises on `usd=None`; an unpriced bill
+  whose hold holds no USD counts none, and the bench reserve folds unknown as `0.0`; a replay's bound is served inside
+  `billed`; unread lines with no USD bound meter none while their ledger's count is unknown. Root: a meter amount can
+  be unknown. Chain r16f. **Re-test:** a dollar cap armed after such a line reads its ledger's count unknown.
+- **A cell row a raise filed carries no count of its unread sends** (r16c, 12-17): a charged error after a dropped
+  request files a cell row with no `unread_sends`, so its replay is refused like an older row's. Root: a raised send
+  carries what its cell's sends closed. Chain r16f. **Re-test:** a charged error after a dropped request files
+  `unread_sends: 1`.
+- **An unread reply's replay drops a priced rung's price and bounds an unread rung below its own** (r16c, 12-17): a
+  banked reply keeps one unread count for the whole ladder, so a replay prices no rung its sends priced and bounds
+  each unread one by the node's figure, not its own request. Root: a banked reply keeps each send's read price beside
+  its unread count, and a rung is bounded by its own request. Chain r16f. **Re-test:** a replay of a two-rung reply
+  whose first rung closed priced serves that rung's price and the second's own bound.
+- **A campaign's delete leaves its hold on the book, at both doors** (r16c, 12-17): `delete_campaign` and
+  `steps.py::_wipe_campaigns` remove a campaign and leave its ceiling's `hold` lines standing, restated by every
+  `reshare`. Root: a delete releases its hold in the same write. Chain r16f. **Re-test:** after a delete, the book
+  holds no hold line naming the campaign.
+- **A web search bills and replays no part** (r16c, 12-17): `scoring/sample_measurement.py:236-242` bills a web
+  search as `Billed`, but a replay of its cell meters no part for it, so a replay under a dollar cap counts the
+  search free. Root: every billed part of a cell is a part its replay meters. Chain r16f. **Re-test:** a replayed
+  cell that searched the web meters the search at its price.
+- **A send that closed unread has two more spellings** (r16c, 12-17): `infrastructure/llm/telemetry.py:82-94`
+  prices a said cost below zero or not finite `unread` with `left_unreported` False and `unread_sends` 0 (the host at
+  `scripts/offline_world.py:998`), and `connectors/harbor.py::_step_tokens` rate-prices an agent send that closed
+  unread, never counting it in `unreported_attempts`, beside the one reading `PipelineData.step_closed_unread`. Root:
+  one reading of an unread close; a cost no provider bills is unreported. Chain r16f. **Re-test:** a host saying a
+  negative cost files the step unreported, and a Harbor send that closed unread counts in `unread_sends`.
+- **A cell's replay bound is read beside its row def** (r16c, 12-17): `scoring/sample_measurement.py:208` reads
+  `pipeline.unread_sends` beside the row def, since a domain def cannot reach `telemetry.py::replay_bound`. Root: the
+  bound is a domain reading the row def owns. Chain r16f. **Re-test:** the row def states its replay's bound, and
+  `sample_measurement.py` names no `unread_sends`.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -404,8 +432,9 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
-Lane B, last · **PARTLY** (r18d) · next: r18e · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 5 rows stand · keys: L moved once (r18d's
+Lane B, last · **PARTLY** (r18d; r16c, 12-17: a folded kind hashes the line it stores, `FoldedLines.model`) · next:
+r18e · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 4 rows stand · keys: L moved once (r18d's
 empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Unrun until the operator's first deploy of the
 release layout: `update.sh`'s `flock -w` riding out a probe's shared lock, `land-data` under the held lock on Linux,
 and the release's SELinux `bin_t` label under `Enforcing`.
@@ -423,10 +452,6 @@ and the release's SELinux `bin_t` label under `Enforcing`.
   pydantic's JSON schema, which omits a `default_factory`'s value; r19c fixed the `panels` part alone, so a factory
   default moving in the members, reports or kinds parts moves no key and owes no step. Root: one schema generator for
   every hashed part. Chain r18e. **Re-test:** a factory default moved on a member model moves the landing key.
-- **A folded kind's key moves with no byte moved** (r16e2, 12-16): `infrastructure/data_root.py::CHARGES` folds
-  `Money.banked` rollups, so r16e2 link 2's rollup fields moved the `charges` key though no stored line changed.
-  Root: a folded kind hashes the shape it stores, never the shape it folds to. Chain r18e (`build_specs.py`,
-  `data_root.py`). **Re-test:** a field added to `SpendRollup` alone leaves the `charges` digest as it was.
 - **`land-data` refuses a committed step home the test lands** (r10e, 12-17): the CLI refuses home `88d7a519` as "a
   survivor does not load" at r10e's base and tip alike, while `tests/edges/test_step_homes.py` walks it by its own
   route and passes. Root: one route lands a home, the plan `land-data` runs, so a home the CLI refuses is red in the

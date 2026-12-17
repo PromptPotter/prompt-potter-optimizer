@@ -1103,7 +1103,7 @@ class _AgentModel:
             raise ContextLengthExceededError(str(exc)) from exc
         except (SendRefusedError, FailedSendError) as exc:
             self._ended = exc
-            if isinstance(exc, FailedSendError) and exc.outcome.may_have_billed:
+            if isinstance(exc, FailedSendError) and exc.outcome.closed_unread:
                 self._cost = None
             raise
         except Exception as exc:

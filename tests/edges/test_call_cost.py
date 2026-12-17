@@ -15,6 +15,7 @@ from edges.spend_world import _priced, _token_bills
 from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens, measure_sample
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
@@ -104,7 +105,12 @@ async def test_an_ungraded_cell_bills_what_it_spent_and_a_replay_states_its_rows
             row_ = await measure_sample(Sample(id=0, query="10452", ground_truth=None), session, PipelineParams())
         with scoped(ledger=cells), scoped(book=unbounded):
             emit_replayed_step_tokens(
-                {"agent": StepUsage(TokenAccount(input=1200, output=300), rate_priced_usd=0.25)}, {}
+                PipelineData(
+                    step_tokens={"agent": StepUsage(TokenAccount(input=1200, output=300), rate_priced_usd=0.25)},
+                    unread_sends=0,
+                ),
+                None,
+                "replayed",
             )
     *ran, replayed = _token_bills(cells)
     assert row_.error_category == ErrorCategory.UNSCOREABLE, "an ungraded cell read as graded"

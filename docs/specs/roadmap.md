@@ -65,7 +65,12 @@ blocked root is asked before any free chain is picked):
   write (a cell's first send with its scoring phase, in the phase's order), and the planner reads every level the
   door refuses on; a Harbor node declares `context_limit` and its episode is held at it. **D3:** its key half landed (r16e
   link A, 12-16: the landing key hashes the report an outer cell is held to); **chain r16e2** rebuilds an older
-  row's steps from its inner run's own ledger where the home holds it, measured; only the rest replay unread. **D5, D6: chain r16c.**
+  row's steps from its inner run's own ledger where the home holds it, measured; only the rest replay unread. **D5
+  and D6 DONE** (r16c, 12-17): an unread replay meters at `(unread_sends+1)×` its node's or request's bound, or is
+  refused `no_rate`; a banked reply and a cell row count their sends that closed unread; older rows read unknown,
+  but L4 outer rows, which make no request of their own, read `0`. Standing, by design: on `capo/dropped-replayed` the
+  sending campaign closes its dropped send as a `release` at no cost, while a campaign replaying that cell meters it
+  `unread` at its bound ($0.038568, twice the node figure).
 - **R21 — an authored arm reaches `l1_generate.answer_format` (DONE; DECIDED 2026-12-11: the operator seat may write
   the output contract's prose)** (authored trec round 1, 12-10): an L4 outer's levers are the inner node's own
   `prompt_fields` less `optimizer_template.py::INJECTED_FIELD`, so `bench/children.py::carried_writes` admits the

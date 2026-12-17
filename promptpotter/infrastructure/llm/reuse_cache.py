@@ -10,7 +10,16 @@ from typing import Any
 from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.telemetry import call_price, claim_call_price, emit_replay_usage
+from promptpotter.infrastructure.llm.openai_compat import request_bound
+from promptpotter.infrastructure.llm.registry import openai_compat_spec
+from promptpotter.infrastructure.llm.spend_book import bound_book, refuse_unbounded_replay
+from promptpotter.infrastructure.llm.telemetry import (
+    call_priced,
+    claim_call_price,
+    emit_replay_usage,
+    replay_bound,
+    replay_price,
+)
 from promptpotter.infrastructure.store.io import read_bytes_optional, write_text
 from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 
@@ -96,11 +105,13 @@ class LLMReuseCache:
         node: str,
         kind: TokenUsageKind,
         provider: str,
-        model: str,
+        request: ChatRequest,
     ) -> Answered:
         """The banked reply, else *send*'s. A replay is metered once per campaign, so incurred
         cost stays invariant to cache history; a fresh reply is kept unless empty, or a transient
-        failure replays tenant-wide. A send that raises keeps and meters nothing."""
+        failure replays tenant-wide. A send that raises keeps and meters nothing. A replay whose
+        price is unread meters at *request*'s send bound, read keyless, and is refused before
+        its claim where a dollar ceiling cannot count it."""
         started = time.monotonic()
         async with _claim(self._path(key)):
             if (banked := self._replay(key)) is None:
@@ -112,22 +123,29 @@ class LLMReuseCache:
                 return Answered(response, replayed=False, duration_s=round(time.monotonic() - started, 2))
         duration_s = round(time.monotonic() - started, 2)
         # A reply that reported no count replays none, as its send filed none.
-        if claim_call_price(key) and (usage := banked.usage) is not None:
-            emit_replay_usage(
-                node=node,
-                usage=usage,
-                duration_s=duration_s,
-                price=call_price(
-                    kind,
-                    usage,
-                    model=banked.model or model,
-                    provider=provider,
-                    served_by=banked.served_by,
-                    cost_usd=banked.cost_usd,
-                    recorded=None,
-                ),
+        if (usage := banked.usage) is not None and not call_priced(key):
+            price = replay_price(
+                kind,
+                usage,
+                unread=banked.unread_sends > 0,
+                model=banked.model or request.model,
+                provider=provider,
                 served_by=banked.served_by,
+                cost_usd=banked.cost_usd,
+                recorded=None,
             )
+            bound = None
+            if price.read == "unread" and bound_book() is not None:
+                spec = openai_compat_spec(provider)
+                each = None if spec is None else (await request_bound(spec, provider, request)).budget
+                bound = replay_bound(each, banked.unread_sends)
+                refuse_unbounded_replay(price.kind, bound, f"the replay of {node}'s call {key}, its bill never read")
+            if claim_call_price(key):
+                emit_replay_usage(
+                    node=node, usage=usage, duration_s=duration_s, price=price, served_by=banked.served_by, bound=bound
+                )
+        else:
+            claim_call_price(key)
         return Answered(banked, replayed=True, duration_s=duration_s)
 
     def _save(self, key: str, response: LLMResponse) -> None:

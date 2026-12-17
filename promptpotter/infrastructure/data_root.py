@@ -34,10 +34,10 @@ from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
 from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleHop
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
-from promptpotter.domain.money_fold import Money
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
 from promptpotter.domain.prompt_block import BlockPack
 from promptpotter.domain.records.box import BOX_LINE
+from promptpotter.domain.records.money import ChargeLine
 from promptpotter.domain.ruler import RulerFold
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.identity.grants import Blocklist, GrantsFile, IdentityPaths
@@ -204,7 +204,7 @@ _DATASETS = "datasets"
 _WS = Scope.WORKSPACE
 # The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
 # is the face `grant.json` keeps): a landing refunds on it what a torn mint it deletes billed (`landing.py::_refunds`).
-CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, Money))
+CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, ChargeLine))
 _DEFINITION = Parsed(definition_layer, dict[str, Any] | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
 # An account dataset's starting prompts: their reader's proof in the landing reads them as Start does, beside their

@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A comparison under a dollar budget refuses to reuse an answer whose cost nothing bounds**, as it refuses to send one.
 - **Banked potter results, and banked optimizer-tuning (L4) cells whose tuned optimizer is potter, are measured again, and paid for, on their next run.**
 - **The run's readout names the caveat that withholds a promotion's θ hold**, as the dashboard does.
 - **The hard-samples view ranks by difficulty rather than information gain when the cycle's θ is not ability** (a flat or prior-pinned scale, or no rated sample), instead of steering by a θ that does not hold.
@@ -103,9 +104,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- **A campaign in which a run's record holds a reused answer of unknown cost is deleted whole by this update**, with every run and fork in it: that record named no bound for the answer, so the campaign's budget count could never be known.
 - **The pipeline read's param rows no longer carry `permitted_stated`**; no screen read it.
 
 ### Fixed
+
+- **An unknown cost counts against a comparison's budget at the most it could have been, never as zero.** A comparison run reusing an answer whose cost was never learned counted it as free.
+- **A reused model reply whose original call may have been billed twice reads as cost unknown.** The cache of reused model replies is cleared once by this update.
+- **A reused measurement whose original request was dropped and sent again reads as cost unknown.** A head-to-head under a dollar cap on search spend stops at the first cell measured before this release, since how many times it was resent is not on file; `compact-archive reclaim --dataset <d> --apply` clears that dataset's stored cells so the next run measures them fresh. Cells measured from this release on carry their count. L4 self-optimization measurements record none dropped: they make no request of their own that could be dropped.
 
 - **When a candidate or round has no θ because none of its samples is rated yet, the evidence θ table, the export, the run's readout and the optimizer's own prompt now say so**, instead of leaving θ blank.
 - **A problem in your own settings that shows up while an inner run is being set up or run (a missing pack, an archived inner campaign) now stops the run and names itself**, and the run's job record carries the refusal. It could be recorded against a candidate before.

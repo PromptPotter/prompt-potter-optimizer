@@ -19,7 +19,7 @@ from pydantic import TypeAdapter
 from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.datasets.prompts import held_form
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
-from promptpotter.config.paths import MEASUREMENTS_DIR
+from promptpotter.config.paths import JUDGE_REUSE_DIR, MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.cycle_paths import (
     ID_COMPONENT_RE,
@@ -2090,6 +2090,40 @@ def _wipe_cycles(
     held = set(wiped) | {
         parent for ledger in wiped if (parent := cycles[ledger].parent) is not None and parent in cycles
     }
+    _refuse_jobs_in_flight(tree, cycles, held, boxes)
+    banks: dict[Path, list[dict[str, Any]]] = {}
+    pointers: dict[Path, CycleHop | None] = {}
+    roots: list[Path] = []
+    for ledger, why in wiped.items():
+        cycle, stamp = cycles[ledger], cycles[ledger].lines[-1]["timestamp"]
+        tombstones = [
+            TombstoneRecord.banking(Subject(cycle.campaign_id, cycle.cycle_id), _banked_stops(tree, [ledger]), stamp)
+        ]
+        tree.did[f"cycle(s) wiped: {cycle.named}: {why}; {cycle.spent()}"] += 1
+        roots.append(cycle.dir)
+        tombstones += _inner_tombstones(tree, cycle, roots, stamp)
+        _bank_tombstones(tree, banks, cycle.workspace, tombstones)
+        pointer = cycle.workspace / ".workspace" / "active_session.json"
+        if pointer.is_file() and tree.json(pointer) == cycle.hop.model_dump(mode="json"):
+            up = cycle.parent
+            while up is not None and up in wiped:
+                up = cycles[up].parent
+            pointers[pointer] = None if up is None or up not in cycles else cycles[up].hop
+            tree.did["active pointer(s) moved to the nearest surviving ancestor"] += 1
+    for events, lines in banks.items():
+        tree.write_lines(events, lines)
+    for pointer, survivor in pointers.items():
+        if survivor is None:
+            tree.remove(pointer)
+        else:
+            tree.write(pointer, survivor.model_dump_json().encode("utf-8"))
+    _remove_trees(tree, roots)
+
+
+def _refuse_jobs_in_flight(
+    tree: StepTree, cycles: dict[Path, _MintedCycle], held: set[Path], boxes: dict[Path, list[dict[str, Any]]]
+) -> None:
+    """A job in flight on a cycle of *held* refuses: a landing waits for a pause, and never kills a run."""
     for box, lines in boxes.items():
         ended = {line["job_id"] for line in lines if line.get("event") == "ended"}
         asked = {line["job_id"]: line["workspace"] for line in lines if line.get("event") == "asked"}
@@ -2106,63 +2140,130 @@ def _wipe_cycles(
                     "mends: pause or stop it, then land",
                 )
 
-    def stops(ledgers: Iterable[Path]) -> Iterator[BankedStop]:
-        for cycle in (_MintedCycle(tree, ledger) for ledger in ledgers):
-            # A banked stop reads no spend, whose shape a later step reshapes: the live model parses the rest.
-            phases = (
-                RECORDS.parse(k, dict(x, spend=None)) for x in cycle.lines if (k := x["record_type"]) == "run_phase"
-            )
-            yield from (stop for record in phases if (stop := BankedStop.of(cycle.hop, record)))
 
-    banks: dict[Path, list[dict[str, Any]]] = {}
-    pointers: dict[Path, CycleHop | None] = {}
-    roots: list[Path] = []
-    for ledger, why in wiped.items():
-        cycle, stamp = cycles[ledger], cycles[ledger].lines[-1]["timestamp"]
-        tombstones = [TombstoneRecord.banking(Subject(cycle.campaign_id, cycle.cycle_id), stops([ledger]), stamp)]
-        tree.did[f"cycle(s) wiped: {cycle.named}: {why}; {cycle.spent()}"] += 1
-        roots.append(cycle.dir)
-        for inner in sorted((tree.home / ".inner").glob("*")):
-            owner, root = inner_tree_owner(inner), inner / cycle.workspace.name
-            if not owner or cycle.hop not in owner or root in roots or not root.is_dir():
-                continue
-            roots.append(root)
-            ledgers = tree.files(f"{root.relative_to(tree.home).as_posix()}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}")
-            for campaign_id, held_by in itertools.groupby(ledgers, key=lambda held: held.parents[3].name):
-                tombstones.append(TombstoneRecord.banking(Subject(campaign_id, inside=owner), stops(held_by), stamp))
-                tree.did["inner campaign(s) of a wiped cycle banked"] += 1
-        events = cycle.workspace / ".workspace" / "events.jsonl"
-        if events not in banks:
-            listed = tree.files("*/*/.workspace/events.jsonl", ".inner/*/*/.workspace/events.jsonl")
-            banks[events] = tree.lines(events) if events in listed else []
-        standing = {
-            TombstoneRecord.model_validate(line).subject for line in banks[events] if line["record_type"] == "tombstone"
-        }
-        filed = [t.model_dump(mode="json") for t in tombstones if t.subject not in standing]
-        banks[events] += filed
-        tree.did["tombstone(s) filed for a wiped cycle and its inner campaigns"] += len(filed)
-        pointer = cycle.workspace / ".workspace" / "active_session.json"
-        if pointer.is_file() and tree.json(pointer) == cycle.hop.model_dump(mode="json"):
-            up = cycle.parent
-            while up is not None and up in wiped:
-                up = cycles[up].parent
-            pointers[pointer] = None if up is None or up not in cycles else cycles[up].hop
-            tree.did["active pointer(s) moved to the nearest surviving ancestor"] += 1
-    for events, lines in banks.items():
-        tree.write_lines(events, lines)
-    for pointer, survivor in pointers.items():
-        if survivor is None:
-            tree.remove(pointer)
-        else:
-            tree.write(pointer, survivor.model_dump_json().encode("utf-8"))
+def _banked_stops(tree: StepTree, ledgers: Iterable[Path]) -> Iterator[BankedStop]:
+    for cycle in (_MintedCycle(tree, ledger) for ledger in ledgers):
+        # A banked stop reads no spend, whose shape a later step reshapes: the live model parses the rest.
+        phases = (RECORDS.parse(k, dict(x, spend=None)) for x in cycle.lines if (k := x["record_type"]) == "run_phase")
+        yield from (stop for record in phases if (stop := BankedStop.of(cycle.hop, record)))
+
+
+def _inner_tombstones(tree: StepTree, cycle: _MintedCycle, roots: list[Path], stamp: str) -> list[TombstoneRecord]:
+    """A tombstone per inner campaign of each L4 inner tree *cycle* owns, each tree added to *roots*."""
+    tombstones: list[TombstoneRecord] = []
+    for inner in sorted((tree.home / ".inner").glob("*")):
+        owner, root = inner_tree_owner(inner), inner / cycle.workspace.name
+        if not owner or cycle.hop not in owner or root in roots or not root.is_dir():
+            continue
+        roots.append(root)
+        ledgers = tree.files(f"{root.relative_to(tree.home).as_posix()}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}")
+        for campaign_id, held_by in itertools.groupby(ledgers, key=lambda held: held.parents[3].name):
+            tombstones.append(
+                TombstoneRecord.banking(Subject(campaign_id, inside=owner), _banked_stops(tree, held_by), stamp)
+            )
+            tree.did["inner campaign(s) of a wiped tree banked"] += 1
+    return tombstones
+
+
+def _bank_tombstones(
+    tree: StepTree, banks: dict[Path, list[dict[str, Any]]], workspace: Path, tombstones: list[TombstoneRecord]
+) -> None:
+    """*tombstones* not standing on *workspace*'s bank, added to *banks*, its lines as read: the caller writes them."""
+    events = workspace / ".workspace" / "events.jsonl"
+    if events not in banks:
+        listed = tree.files("*/*/.workspace/events.jsonl", ".inner/*/*/.workspace/events.jsonl")
+        banks[events] = tree.lines(events) if events in listed else []
+    standing = {
+        TombstoneRecord.model_validate(line).subject for line in banks[events] if line["record_type"] == "tombstone"
+    }
+    filed = [t.model_dump(mode="json") for t in tombstones if t.subject not in standing]
+    banks[events] += filed
+    tree.did["tombstone(s) filed for what was wiped and its inner campaigns"] += len(filed)
+
+
+def _remove_trees(tree: StepTree, roots: list[Path]) -> None:
+    """Each root's files, then the root, and an inner tree's emptied registry entry."""
     for root in roots:
         for path in tree.files(f"{root.relative_to(tree.home).as_posix()}/**"):
             tree.remove(path)
         rmtree_robust(root)
         if root.parent.parent.name == ".inner":
-            tree.did["inner tree(s) of a wiped cycle wiped"] += 1
+            tree.did["inner tree(s) wiped"] += 1
             if not any(root.parent.iterdir()):
                 root.parent.rmdir()
+
+
+def _wipe_campaigns(
+    tree: StepTree,
+    cycles: dict[Path, _MintedCycle],
+    campaigns: dict[Path, str],
+    boxes: dict[Path, list[dict[str, Any]]],
+) -> None:
+    """Each workspace campaign of *campaigns* (its directory, and why) removed whole, as `delete_campaign` removes it in
+    a step's terms: one tombstone banking every cycle's stops, stamped at the latest last line among them; a
+    tombstone per inner campaign of each inner tree a cycle owns, then those trees; the active pointer where it names
+    one of its cycles; the directory, manifest included. The campaign ceiling's `hold` lines stay on the book, as
+    `delete_campaign` leaves them. Refused, before any write: a job in flight on one of its cycles, and a parent edge
+    crossing its edge either way (a cycle outside it standing on one inside, or one inside cut from one outside)."""
+    owned = {
+        campaign: [ledger for ledger, c in cycles.items() if c.dir.parent.parent == campaign] for campaign in campaigns
+    }
+    inside = {ledger for held in owned.values() for ledger in held}
+    _refuse_jobs_in_flight(tree, cycles, inside, boxes)
+    for ledger, cycle in cycles.items():
+        if cycle.parent is None or (ledger in inside) == (cycle.parent in inside):
+            continue
+        if ledger in inside:
+            raise cycle.refused(f"its campaign is wiped by this landing, and it was cut from {cycle.parent}, outside")
+        raise cycle.refused(f"it stands on {cycles[cycle.parent].named}, whose campaign this landing wipes")
+    banks: dict[Path, list[dict[str, Any]]] = {}
+    pointers: list[Path] = []
+    roots: list[Path] = []
+    for campaign, why in campaigns.items():
+        held = [cycles[ledger] for ledger in owned[campaign]]
+        stamp = max((c.lines[-1]["timestamp"] for c in held if c.lines), default=None)
+        workspace = campaign.parents[1]
+        tombstones = []
+        if stamp is not None:
+            subject = Subject(campaign.name)
+            tombstones.append(TombstoneRecord.banking(subject, _banked_stops(tree, owned[campaign]), stamp))
+            for cycle in held:
+                tombstones += _inner_tombstones(tree, cycle, roots, stamp)
+        _bank_tombstones(tree, banks, workspace, tombstones)
+        rounds = sum(len({x["round"] for x in c.lines if x["record_type"] == "round_closed"}) for c in held)
+        tree.did[
+            f"campaign(s) wiped whole: {campaign.name}: {why}; {len(held)} cycle(s), {rounds} round(s) closed"
+        ] += 1
+        pointer = workspace / ".workspace" / "active_session.json"
+        if pointer.is_file() and tree.json(pointer) in [c.hop.model_dump(mode="json") for c in held]:
+            pointers.append(pointer)
+            tree.did["active pointer(s) removed with a wiped campaign"] += 1
+        roots.append(campaign)
+    for events, lines in banks.items():
+        tree.write_lines(events, lines)
+    for pointer in pointers:
+        tree.remove(pointer)
+    _remove_trees(tree, roots)
+
+
+def _drop_route(tree: StepTree, ledger: Path) -> tuple[str, Path | None, Path | None]:
+    """Where a ledger a step cannot translate drops, by its place: ``(place, cycle, alone)``. A workspace cycle's
+    ledger is its own *cycle*; an L4 inner tree's cycle's, the outer cycle its tree's owner names, with the tree as
+    what goes *alone* where that cycle or its campaign stands no more (or no owner is spelled); a draft's, the draft
+    alone. A step drops what it cannot translate and never holds a landing; any other place refuses, named."""
+    parts = ledger.relative_to(tree.home).parts
+    if parts[0] == "projects" and parts[2:3] == ("campaigns",) and parts[4:5] == ("cycles",):
+        return "a workspace cycle's ledger", ledger, None
+    if parts[0] == ".inner" and parts[3:4] == ("campaigns",) and parts[5:6] == ("cycles",):
+        alone = tree.home.joinpath(*parts[:3])
+        if (owner := inner_tree_owner(alone.parent)) is None:
+            return "an L4 inner tree's cycle's ledger", None, alone
+        hop = owner[0]
+        outer = tree.home / "projects" / parts[2] / "campaigns" / hop.campaign_id / "cycles" / hop.cycle_id
+        return "an L4 inner tree's cycle's ledger", outer / _RUNTIME / _LEDGER, alone
+    if parts[0] == "projects" and parts[2:3] == ("drafts",):
+        return "a draft's ledger", None, tree.home.joinpath(*parts[:4])
+    raise StepRefusedError(ledger, "a ledger of no place a step drops")
 
 
 # ---- r18b: a job line names no commit; no line closes admission -------------------------------------------------------
@@ -3515,27 +3616,19 @@ def _stated_levels(tree: StepTree, lines: list[dict[str, Any]], start: int) -> b
 
 
 def _dropped(tree: StepTree, cycles: dict[Path, _MintedCycle], unsettled: dict[Path, str]) -> None:
-    """Each ledger the raw lines cannot count, dropped: a cycle with every cycle on top of it, as
-    `_fork_asks_are_starts` wipes; an inner one with the outer cycle that owns its tree; a draft's directory whole."""
+    """Each ledger the raw lines cannot count, dropped where `_drop_route` routes it: a cycle with every cycle on top
+    of it, as `_fork_asks_are_starts` wipes; an inner one with the outer cycle that owns its tree, or its tree alone
+    where that cycle is not on disk; a draft's directory whole."""
     wiped: dict[Path, str] = {}
+    trees: list[Path] = []
     for ledger, why in unsettled.items():
-        if (parts := ledger.relative_to(tree.home).parts)[0] == ".inner":
-            workspace = tree.home.joinpath(*parts[:3])
-            if not (owner := inner_tree_owner(workspace.parent)):
-                raise StepRefusedError(ledger, f"{why}, in an inner tree whose name spells no owner")
-            hop = owner[0]
-            outer = tree.home / "projects" / workspace.name / "campaigns" / hop.campaign_id / "cycles" / hop.cycle_id
-            if (outer := outer / _RUNTIME / _LEDGER) not in cycles:
-                raise StepRefusedError(ledger, f"{why}, in an inner tree whose outer cycle is not on disk")
-            wiped[outer] = f"its inner cycle holds {why}"
-        elif ledger in cycles:
-            wiped[ledger] = why
-        else:
-            root = ledger.parents[1]
-            for path in tree.files(f"{root.relative_to(tree.home).as_posix()}/**"):
-                tree.remove(path)
-            rmtree_robust(root)
-            tree.did[f"draft(s) removed: {root.name}: {why}"] += 1
+        place, cycle, alone = _drop_route(tree, ledger)
+        if cycle in cycles:
+            wiped[cycle] = why if cycle == ledger else f"its inner cycle holds {why}"
+        elif alone is not None and alone.is_dir() and alone not in trees:
+            trees.append(alone)
+            tree.did[f"tree(s) dropped alone, from {place}: {alone.name}: {why}"] += 1
+    _remove_trees(tree, trees)
     if not wiped:
         return
     wiped |= {
@@ -3590,6 +3683,115 @@ def _null_levels_say_why(tree: StepTree) -> None:
             measurement["ability"] = level
             tree.write_json(export, doc)
             tree.did["export ability(ies) stated as no_carried_cell"] += 1
+
+
+# ---- r16c link 1: an unread replay meters at its bound; one filed before it named none ------------------------------
+
+
+def _unread_replays_drop_their_campaigns(tree: StepTree) -> None:
+    """Every unread `replay_metered` line on an account's book never read its bound (`ReplayMetered.bound`), so no
+    count its campaign's ceiling made of it can be known: the line goes, with what `_drop_route` routes its ledger
+    to: the campaign of its cycle, whole (`_wipe_campaigns`), where that campaign stands; else the tree it routes
+    alone; else the line alone. A priced line stands; a book holding no unread one is not read further."""
+    books = {book: tree.lines(book) for book in tree.files("projects/*/money_book.jsonl")}
+    unread = {
+        book: [
+            line for line in lines if line.get("record_type") == "replay_metered" and line["price"]["read"] == "unread"
+        ]
+        for book, lines in books.items()
+    }
+    if not any(unread.values()):
+        return
+    campaigns: dict[Path, str] = {}
+    trees: list[Path] = []
+    for book, lines in unread.items():
+        for line in lines:
+            ledger = Path(os.path.normpath(book.parent / line["ledger"]))
+            why = f"its book holds an unread replay with no bound, filed on {line['ledger']}"
+            place, cycle, alone = _drop_route(tree, ledger)
+            if cycle is not None and (campaign := cycle.parents[3]).is_dir():
+                campaigns.setdefault(campaign, why)
+            elif alone is not None and alone.is_dir():
+                if alone not in trees:
+                    trees.append(alone)
+                    tree.did[f"tree(s) dropped alone, from {place}"] += 1
+            else:
+                place = "a ledger whose campaign stands no more"
+            tree.did[f"unread replay line(s) dropped, on {place}"] += 1
+    if campaigns:
+        cycles = {
+            ledger: _MintedCycle(tree, ledger)
+            for ledger in tree.files(*(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}" for ws in _WORKSPACES))
+        }
+        _wipe_campaigns(tree, cycles, campaigns, {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")})
+    _remove_trees(tree, [root for root in trees if root.is_dir()])
+    for book, lines in books.items():
+        if unread[book]:
+            tree.write_lines(book, [line for line in lines if line not in unread[book]])
+
+
+# ---- r16c link 2: a banked reply counts its sends that closed unread -------------------------------------------------
+
+
+def _reuse_caches_cleared(tree: StepTree) -> None:
+    """A banked reply never counted its sends that closed unread (`LLMResponse.unread_sends`), and its ``None`` cost
+    cannot say whether one did or our rate prices it: every entry of both reuse caches goes (the operator's word, D6)."""
+    for cache in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR):
+        for entry in tree.files(*(f"{home}/{cache}/*.json" for home in Scope.ARCHIVE_HOME.prefixes)):
+            tree.remove(entry)
+            tree.did[f"{cache} entr(ies) cleared"] += 1
+
+
+# ---- r16c link 3: a banked cell row counts its sends that closed unread ---------------------------------------------
+
+
+def _outer_floor_dropped(tree: StepTree, data: dict[str, Any], where: str) -> bool:
+    """An L4 outer row's floor (`_outer_row_billed`'s one step holding both `rate_priced_usd` and
+    `unreported_attempts`) drops its `rate_priced_usd`: an old copy of a sum, no rate's price; whether it moved."""
+    if _INNER_REPORT not in (data.get("cell_report") or {}):
+        return False
+    moved = False
+    for step in (data.get("step_tokens") or {}).values():
+        if "rate_priced_usd" in step and "unreported_attempts" in step:
+            del step["rate_priced_usd"]
+            tree.did[f"{where} outer row floor(s) dropped"] += 1
+            moved = True
+    return moved
+
+
+def _cell_rows_count_their_unread_sends(tree: StepTree) -> None:
+    """A stored row never counted the cell's sends that closed unread (`PipelineData.unread_sends`), and no file it
+    holds can: its step facts count the backend's re-asks inside a node, never our resend of the cell. So an archive
+    row stays unknown (no key), save an L4 outer row: its cell is never admitted whole, so no send of ours could close
+    unread, and it writes `0`. A ledger's `sample_scored` row files no count (`LEDGER_PIPELINE_KEYS`). On both homes
+    an outer row's floor drops its `rate_priced_usd`. The rows left unknown are counted beside a walk that wrote, so a
+    second walk counts nothing."""
+    unknown = 0
+    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in Scope.ARCHIVE_HOME.prefixes)):
+        rows = tree.lines(cells)
+        moved = False
+        for row in rows:
+            data = row["pipeline_data"] or {}
+            if _INNER_REPORT not in (data.get("cell_report") or {}):
+                unknown += 1
+            elif "unread_sends" not in data:
+                _outer_floor_dropped(tree, data, "archive")
+                data["unread_sends"] = 0
+                tree.did["archive outer row(s) written 0"] += 1
+                moved = True
+        if moved:
+            tree.write_lines(cells, rows)
+    for ledger in _ledgers(tree, _LEDGER):
+        lines = tree.lines(ledger)
+        dropped = [
+            _outer_floor_dropped(tree, line["result"]["pipeline_data"] or {}, "ledger")
+            for line in lines
+            if line["record_type"] == "sample_scored" and line.get("result")
+        ]
+        if any(dropped):
+            tree.write_lines(ledger, lines)
+    if tree.did and unknown:
+        tree.did["archive row(s) left unknown"] += unknown
 
 
 STEPS: tuple[Step, ...] = (
@@ -3825,5 +4027,23 @@ STEPS: tuple[Step, ...] = (
         "e3e6a5ea63811154",
         "r14c: a legacy null level with scored rows on a warm stamp is a stated absence; an unsettled cycle drops",
         _null_levels_say_why,
+    ),
+    Step(
+        "e3e6a5ea63811154",
+        "ceb9298d6c14fd05",
+        "r16c link 1: an unread replay meters at its bound; one with none goes, its campaign whole",
+        _unread_replays_drop_their_campaigns,
+    ),
+    Step(
+        "ceb9298d6c14fd05",
+        "6576113c67f8de5b",
+        "r16c link 2: a banked reply counts its sends that closed unread; the reuse caches cleared",
+        _reuse_caches_cleared,
+    ),
+    Step(
+        "6576113c67f8de5b",
+        "3249cfc19458a92d",
+        "r16c link 3: a banked cell row counts its sends that closed unread; an outer row proves its 0",
+        _cell_rows_count_their_unread_sends,
     ),
 )

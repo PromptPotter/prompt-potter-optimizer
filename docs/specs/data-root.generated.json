@@ -386,6 +386,10 @@
                 "title": "Turns",
                 "type": "array"
               },
+              "unread_sends": {
+                "title": "Unread Sends",
+                "type": "integer"
+              },
               "unworked_s": {
                 "title": "Unworked S",
                 "type": "number"
@@ -832,6 +836,10 @@
                 },
                 "title": "Turns",
                 "type": "array"
+              },
+              "unread_sends": {
+                "title": "Unread Sends",
+                "type": "integer"
               },
               "unworked_s": {
                 "title": "Unworked S",
@@ -2300,25 +2308,83 @@
       ],
       "shape": {
         "$defs": {
-          "BookedPrice": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
+          "BankedSpend": {
+            "additionalProperties": false,
+            "description": "One wallet's `UserSpend`, as a tombstone banks it.",
+            "properties": {
+              "rate_priced_usd": {
+                "title": "Rate Priced Usd",
+                "type": "number"
+              },
+              "unpriced_tokens": {
+                "title": "Unpriced Tokens",
+                "type": "integer"
+              },
+              "used_tokens": {
+                "title": "Used Tokens",
+                "type": "integer"
+              },
+              "used_usd": {
+                "title": "Used Usd",
+                "type": "number"
+              }
+            },
+            "required": [
+              "used_usd",
+              "rate_priced_usd",
+              "used_tokens",
+              "unpriced_tokens"
+            ],
+            "title": "BankedSpend",
+            "type": "object"
+          },
+          "Bill": {
+            "additionalProperties": false,
+            "description": "One answered part of a call, which closes the call's hold.",
+            "properties": {
+              "hold_id": {
+                "title": "Hold Id",
+                "type": "string"
+              },
+              "key_source": {
+                "enum": [
+                  "host",
+                  "user"
+                ],
+                "title": "Key Source",
+                "type": "string"
+              },
+              "part": {
+                "title": "Part",
+                "type": "integer"
+              },
+              "price": {
                 "$ref": "#/$defs/CallPrice"
               },
-              {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/TokenUsageKind"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+              "record_type": {
+                "const": "bill",
+                "default": "bill",
+                "title": "Record Type",
+                "type": "string"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
+              },
+              "tokens": {
+                "title": "Tokens",
+                "type": "integer"
               }
+            },
+            "required": [
+              "hold_id",
+              "part",
+              "key_source",
+              "price",
+              "tokens"
             ],
-            "type": "array"
+            "title": "Bill",
+            "type": "object"
           },
           "Budget": {
             "additionalProperties": false,
@@ -2473,37 +2539,6 @@
             "title": "CallPrice",
             "type": "object"
           },
-          "Filed": {
-            "maxItems": 3,
-            "minItems": 3,
-            "prefixItems": [
-              {
-                "$ref": "#/$defs/PaidSpend"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Budget"
-                },
-                "propertyNames": {
-                  "enum": [
-                    "bill",
-                    "search_incurred"
-                  ]
-                },
-                "title": "Metered",
-                "type": "object"
-              },
-              {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Unpriced",
-                "type": "array",
-                "uniqueItems": true
-              }
-            ],
-            "type": "array"
-          },
           "Granted": {
             "additionalProperties": false,
             "description": "The coupon's face when the host grants it (`account.py::set_coupon`), drawing on the box's keys' bills from\n*since* on: the book's copy of `grant.json`, which keeps who holds what. A later one restates it.",
@@ -2650,459 +2685,108 @@
             "title": "Hold",
             "type": "object"
           },
-          "MeasurementRole": {
-            "description": "Why a scoring pass ran, stamped on every answer it files: provenance an id cannot carry.",
-            "enum": [
-              "origin",
-              "panel",
-              "adopted",
-              "proposer",
-              "overlap",
-              "verify",
-              "bench",
-              "noise_floor"
-            ],
-            "title": "MeasurementRole",
-            "type": "string"
-          },
-          "Money": {
-            "maxItems": 21,
-            "minItems": 21,
-            "prefixItems": [
-              {
-                "$ref": "#/$defs/PaidSpend"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Hold"
-                },
-                "title": "Open",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Hold"
-                },
-                "title": "Holds",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/PaidSpend"
-                },
-                "title": "Drawn",
-                "type": "object"
-              },
-              {
-                "items": {
-                  "$ref": "#/$defs/Hold"
-                },
-                "title": "Unpriced",
-                "type": "array"
-              },
-              {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Ledgers",
-                "type": "array",
-                "uniqueItems": true
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Filed"
-                },
-                "title": "Filed",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/BookedPrice"
-                },
-                "title": "Parts",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/BookedPrice"
-                },
-                "title": "Replays",
-                "type": "object"
-              },
-              {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/Granted"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              {
-                "$ref": "#/$defs/UserSpend"
-              },
-              {
-                "$ref": "#/$defs/UserSpend"
-              },
-              {
-                "$ref": "#/$defs/UserSpend"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/SpendRollup"
-                },
-                "title": "Banked",
-                "type": "object"
-              },
-              {
-                "items": {
-                  "$ref": "#/$defs/UsageLine"
-                },
-                "title": "Unbanked",
-                "type": "array"
-              },
-              {
-                "title": "Usage Lines",
-                "type": "integer"
-              },
-              {
-                "title": "Calls",
-                "type": "integer"
-              },
-              {
-                "title": "Worked S",
-                "type": "number"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/NodeCalls"
-                },
-                "title": "By Node",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Overshoot"
-                },
-                "title": "Overshot",
-                "type": "object"
-              },
-              {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/Money"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            ],
-            "type": "array"
-          },
-          "NodeCalls": {
-            "maxItems": 3,
-            "minItems": 3,
-            "prefixItems": [
-              {
-                "title": "Calls",
-                "type": "integer"
-              },
-              {
-                "title": "Usd",
-                "type": "number"
-              },
-              {
-                "title": "Tokens",
-                "type": "integer"
-              }
-            ],
-            "type": "array"
-          },
-          "Overshoot": {
+          "Refund": {
             "additionalProperties": false,
-            "description": "The calls whose bills passed what their hold held, each drawn on every hold above it.",
+            "description": "A credit, never a hold's close: what the host's key billed on the holds whose ledger lies\nunder a run a landing dropped, given back to its account (`maintenance/landing.py`).",
             "properties": {
-              "calls": {
-                "description": "Calls billed past their hold.",
-                "title": "Calls",
-                "type": "integer"
+              "record_type": {
+                "const": "refund",
+                "default": "refund",
+                "title": "Record Type",
+                "type": "string"
               },
-              "usd": {
-                "description": "What they billed past it, in USD.",
-                "title": "Usd",
-                "type": "number"
+              "refunded": {
+                "$ref": "#/$defs/BankedSpend"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
+              },
+              "unit": {
+                "title": "Unit",
+                "type": "string"
               }
             },
             "required": [
-              "calls",
-              "usd"
+              "unit",
+              "refunded"
             ],
-            "title": "Overshoot",
+            "title": "Refund",
             "type": "object"
           },
-          "PaidSpend": {
-            "maxItems": 2,
-            "prefixItems": [
-              {
-                "$ref": "#/$defs/UserSpend",
-                "default": [
-                  0.0,
-                  0,
-                  0,
-                  0.0,
-                  0.0
-                ]
-              },
-              {
-                "$ref": "#/$defs/UserSpend",
-                "default": [
-                  0.0,
-                  0,
-                  0,
-                  0.0,
-                  0.0
-                ]
-              }
-            ],
-            "type": "array"
-          },
-          "ReplayPart": {
+          "Release": {
             "additionalProperties": false,
-            "description": "A replay, whose price is the account's book's alone (`ReplayMetered.replay_id`).",
+            "description": "A hold closed with nothing more billed on it, at no cost: a send never made, or one that\nended with no bill, a run ended.",
             "properties": {
-              "kind": {
-                "$ref": "#/$defs/TokenUsageKind"
+              "hold_id": {
+                "title": "Hold Id",
+                "type": "string"
               },
               "record_type": {
-                "const": "replayed",
-                "default": "replayed",
+                "const": "release",
+                "default": "release",
+                "title": "Record Type",
+                "type": "string"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
+              }
+            },
+            "required": [
+              "hold_id"
+            ],
+            "title": "Release",
+            "type": "object"
+          },
+          "ReplayMetered": {
+            "additionalProperties": false,
+            "description": "A replay's price, filed once: no wallet paid it, and a replay-pricing ceiling is charged it\n(`METER_PRICES_REPLAYS`), on its *ledger* at its kind and on each spawned job's spawner's above\n*hold_id* at that job's kind, as a bill is. Its ledger line names it (`ReplayPart`).",
+            "properties": {
+              "bound": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Budget"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "hold_id": {
+                "title": "Hold Id",
+                "type": "string"
+              },
+              "ledger": {
+                "title": "Ledger",
+                "type": "string"
+              },
+              "price": {
+                "$ref": "#/$defs/CallPrice"
+              },
+              "record_type": {
+                "const": "replay_metered",
+                "default": "replay_metered",
                 "title": "Record Type",
                 "type": "string"
               },
               "replay_id": {
                 "title": "Replay Id",
                 "type": "string"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
               }
             },
             "required": [
               "replay_id",
-              "kind"
-            ],
-            "title": "ReplayPart",
-            "type": "object"
-          },
-          "RootFiling": {
-            "additionalProperties": false,
-            "description": "How an L4 outer files a send its inner run filed: in the outer's round, in the pass whose cell\nthe run measures, at the kind its spawned hold names on the book (`Hold.spawned`).",
-            "properties": {
-              "arm": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Arm"
-              },
-              "role": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/MeasurementRole"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "round": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Round"
-              }
-            },
-            "required": [
-              "round",
-              "role",
-              "arm"
-            ],
-            "title": "RootFiling",
-            "type": "object"
-          },
-          "SentPart": {
-            "additionalProperties": false,
-            "description": "One part of a sent call, whose bill is the account's book's alone (`Bill.part`).",
-            "properties": {
-              "hold_id": {
-                "title": "Hold Id",
-                "type": "string"
-              },
-              "kind": {
-                "$ref": "#/$defs/TokenUsageKind"
-              },
-              "part": {
-                "title": "Part",
-                "type": "integer"
-              },
-              "record_type": {
-                "const": "sent",
-                "default": "sent",
-                "title": "Record Type",
-                "type": "string"
-              }
-            },
-            "required": [
               "hold_id",
-              "part",
-              "kind"
+              "ledger",
+              "price"
             ],
-            "title": "SentPart",
-            "type": "object"
-          },
-          "SpendBucket": {
-            "additionalProperties": false,
-            "description": "A spend kind's, or one node's: ``used_usd`` is the BILL providers reported,\n``rate_priced_usd`` our rate's price of the calls none billed, ``incurred_usd`` both and cache\nhits too.",
-            "properties": {
-              "cache_read_tokens": {
-                "default": 0,
-                "title": "Cache Read Tokens",
-                "type": "integer"
-              },
-              "cache_write_tokens": {
-                "default": 0,
-                "title": "Cache Write Tokens",
-                "type": "integer"
-              },
-              "incurred_unpriced_parts": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": 0,
-                "title": "Incurred Unpriced Parts"
-              },
-              "incurred_unpriced_tokens": {
-                "default": 0,
-                "title": "Incurred Unpriced Tokens",
-                "type": "integer"
-              },
-              "incurred_usd": {
-                "default": 0.0,
-                "title": "Incurred Usd",
-                "type": "number"
-              },
-              "input_tokens": {
-                "default": 0,
-                "title": "Input Tokens",
-                "type": "integer"
-              },
-              "output_tokens": {
-                "default": 0,
-                "title": "Output Tokens",
-                "type": "integer"
-              },
-              "rate_priced_usd": {
-                "default": 0.0,
-                "title": "Rate Priced Usd",
-                "type": "number"
-              },
-              "reasoning_tokens": {
-                "default": 0,
-                "title": "Reasoning Tokens",
-                "type": "integer"
-              },
-              "unpriced_parts": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": 0,
-                "title": "Unpriced Parts"
-              },
-              "unpriced_tokens": {
-                "default": 0,
-                "title": "Unpriced Tokens",
-                "type": "integer"
-              },
-              "used_usd": {
-                "default": 0.0,
-                "title": "Used Usd",
-                "type": "number"
-              }
-            },
-            "title": "SpendBucket",
-            "type": "object"
-          },
-          "SpendRollup": {
-            "additionalProperties": false,
-            "description": "A cycle's spend: a bucket per spend kind, and the totals every consumer reads off them.",
-            "properties": {
-              "by_kind": {
-                "additionalProperties": {
-                  "$ref": "#/$defs/SpendBucket"
-                },
-                "propertyNames": {
-                  "$ref": "#/$defs/TokenUsageKind"
-                },
-                "title": "By Kind",
-                "type": "object"
-              },
-              "total_incurred_usd": {
-                "default": 0.0,
-                "title": "Total Incurred Usd",
-                "type": "number"
-              },
-              "total_rate_priced_usd": {
-                "default": 0.0,
-                "title": "Total Rate Priced Usd",
-                "type": "number"
-              },
-              "total_tokens_used": {
-                "default": 0,
-                "title": "Total Tokens Used",
-                "type": "integer"
-              },
-              "total_used_usd": {
-                "default": 0.0,
-                "title": "Total Used Usd",
-                "type": "number"
-              },
-              "unpriced_parts": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": 0,
-                "title": "Unpriced Parts"
-              },
-              "unpriced_tokens": {
-                "default": 0,
-                "title": "Unpriced Tokens",
-                "type": "integer"
-              }
-            },
-            "title": "SpendRollup",
+            "title": "ReplayMetered",
             "type": "object"
           },
           "TokenUsageKind": {
@@ -3114,228 +2798,39 @@
               "bench"
             ],
             "type": "string"
-          },
-          "TokenUsageRecord": {
-            "additionalProperties": false,
-            "description": "ONE answered send's part, or a replay; a send that reported no usage writes none.",
-            "properties": {
-              "arm": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Arm"
-              },
-              "cache_read_tokens": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Read Tokens"
-              },
-              "cache_write_tokens": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Write Tokens"
-              },
-              "duration_s": {
-                "default": 0.0,
-                "title": "Duration S",
-                "type": "number"
-              },
-              "input_tokens": {
-                "title": "Input Tokens",
-                "type": "integer"
-              },
-              "money": {
-                "discriminator": {
-                  "mapping": {
-                    "replayed": "#/$defs/ReplayPart",
-                    "sent": "#/$defs/SentPart"
-                  },
-                  "propertyName": "record_type"
-                },
-                "oneOf": [
-                  {
-                    "$ref": "#/$defs/SentPart"
-                  },
-                  {
-                    "$ref": "#/$defs/ReplayPart"
-                  }
-                ],
-                "title": "Money"
-              },
-              "node": {
-                "title": "Node",
-                "type": "string"
-              },
-              "output_tokens": {
-                "title": "Output Tokens",
-                "type": "integer"
-              },
-              "reasoning_tokens": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Reasoning Tokens"
-              },
-              "record_type": {
-                "const": "token_usage",
-                "default": "token_usage",
-                "title": "Record Type",
-                "type": "string"
-              },
-              "role": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/MeasurementRole"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null
-              },
-              "root_filing": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/RootFiling"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null
-              },
-              "round": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Round"
-              },
-              "sent_at": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Sent At"
-              },
-              "served_by": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Served By"
-              },
-              "timestamp": {
-                "title": "Timestamp",
-                "type": "string"
-              }
-            },
-            "required": [
-              "node",
-              "input_tokens",
-              "output_tokens",
-              "money",
-              "arm"
-            ],
-            "title": "TokenUsageRecord",
-            "type": "object"
-          },
-          "UsageLine": {
-            "maxItems": 3,
-            "minItems": 3,
-            "prefixItems": [
-              {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/SentPart"
-                  },
-                  {
-                    "$ref": "#/$defs/ReplayPart"
-                  }
-                ],
-                "title": "Part"
-              },
-              {
-                "$ref": "#/$defs/TokenUsageRecord"
-              },
-              {
-                "title": "Nth",
-                "type": "integer"
-              }
-            ],
-            "type": "array"
-          },
-          "UserSpend": {
-            "maxItems": 5,
-            "minItems": 3,
-            "prefixItems": [
-              {
-                "title": "Used Usd",
-                "type": "number"
-              },
-              {
-                "title": "Used Tokens",
-                "type": "integer"
-              },
-              {
-                "title": "Unpriced Tokens",
-                "type": "integer"
-              },
-              {
-                "default": 0.0,
-                "title": "Unreported Usd",
-                "type": "number"
-              },
-              {
-                "default": 0.0,
-                "title": "Rate Priced Usd",
-                "type": "number"
-              }
-            ],
-            "type": "array"
           }
         },
-        "$ref": "#/$defs/Money"
+        "discriminator": {
+          "mapping": {
+            "bill": "#/$defs/Bill",
+            "granted": "#/$defs/Granted",
+            "hold": "#/$defs/Hold",
+            "refund": "#/$defs/Refund",
+            "release": "#/$defs/Release",
+            "replay_metered": "#/$defs/ReplayMetered"
+          },
+          "propertyName": "record_type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Hold"
+          },
+          {
+            "$ref": "#/$defs/Bill"
+          },
+          {
+            "$ref": "#/$defs/Release"
+          },
+          {
+            "$ref": "#/$defs/Refund"
+          },
+          {
+            "$ref": "#/$defs/Granted"
+          },
+          {
+            "$ref": "#/$defs/ReplayMetered"
+          }
+        ]
       }
     },
     "check-in manifest": {
@@ -4678,6 +4173,11 @@
             "title": "Tool Calls",
             "type": "array"
           },
+          "unread_sends": {
+            "description": "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` ``None`` alone cannot say so.",
+            "title": "Unread Sends",
+            "type": "integer"
+          },
           "usage": {
             "anyOf": [
               {
@@ -4692,7 +4192,8 @@
         },
         "required": [
           "content",
-          "model"
+          "model",
+          "unread_sends"
         ],
         "title": "LLMResponse",
         "type": "object"
@@ -5869,6 +5370,11 @@
             "title": "Tool Calls",
             "type": "array"
           },
+          "unread_sends": {
+            "description": "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` ``None`` alone cannot say so.",
+            "title": "Unread Sends",
+            "type": "integer"
+          },
           "usage": {
             "anyOf": [
               {
@@ -5883,7 +5389,8 @@
         },
         "required": [
           "content",
-          "model"
+          "model",
+          "unread_sends"
         ],
         "title": "LLMResponse",
         "type": "object"

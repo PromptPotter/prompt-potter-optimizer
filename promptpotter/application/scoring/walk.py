@@ -12,7 +12,7 @@ from promptpotter.application.datasets.loaders import archive_entry
 from promptpotter.application.run_phase_control import Flight, run_control
 from promptpotter.application.run_stop import is_budget_stop
 from promptpotter.application.scoring.race_protocol import Trigger, WalkView
-from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens, measure_sample
+from promptpotter.application.scoring.sample_measurement import NodeFigures, emit_replayed_step_tokens, measure_sample
 from promptpotter.application.session import Session
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import degradation_reading
@@ -160,9 +160,10 @@ class WalkState:
         filing = () if self.line.filed_basis == basis else (FoldBasisRecord(basis=basis),)
         append_record(*filing, scored)
 
-    def claim_price(self, sample: Sample) -> bool:
-        """True on its campaign's first reading of the cell, which this call claims: the one a replay is metered on."""
-        return self.feed is None or claim_campaign_price(self.feed.cell_key(sample.key))
+    def claim_price(self, sample: Sample) -> None:
+        """A measured cell claims its campaign's reading of it: a later replay of it in its campaign meters nothing."""
+        if self.feed is not None:
+            claim_campaign_price(self.feed.cell_key(sample.key))
 
 
 @dataclass
@@ -406,16 +407,18 @@ class Walk:
             return None
         return self.finished.get(self.order[len(self.results)].id)
 
-    def take(self, cell: asyncio.Task[Acquired]) -> WalkOutcome | None:
-        """The only writer of the rows; raises the cell's own error in its turn, never in its race."""
+    def take(self, cell: asyncio.Task[Acquired], figures: NodeFigures | None) -> WalkOutcome | None:
+        """The only writer of the rows; raises the cell's own error in its turn, never in its race. *figures*: its
+        point's per-node figures, which an unread replay is metered at."""
         acq = cell.result()
         idx = len(self.results)
         del self.finished[acq.sample.id]
         ctx, n = self.ctx, self.budget
-        first = ctx.claim_price(acq.sample)
-        if not acq.fresh and first:
-            pipeline = acq.result.facts.pipeline
-            emit_replayed_step_tokens(pipeline.step_tokens, pipeline.step_timings)
+        if acq.fresh:
+            ctx.claim_price(acq.sample)
+        else:
+            assert ctx.feed is not None, "a replay is fed"
+            emit_replayed_step_tokens(acq.result.facts.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
 
         # Before the snapshot below, which names the cell by its answer's address.
         taken = ctx.file(acq.result)

@@ -10,7 +10,7 @@ from promptpotter.domain.records.money import (
     SentPart,
     TokenUsageRecord,
 )
-from promptpotter.domain.spend import TokenAccount, TokenUsageKind
+from promptpotter.domain.spend import Budget, TokenAccount, TokenUsageKind
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import compute_usd, listed_price
 from promptpotter.infrastructure.run_scope import run_scope
@@ -94,6 +94,37 @@ def call_price(
     return priced("unread", None) if rated is None else priced("rate_priced", *rated)
 
 
+def replay_price(
+    kind: TokenUsageKind,
+    usage: TokenAccount,
+    *,
+    unread: bool,
+    model: str | None,
+    provider: str | None,
+    served_by: str | None,
+    cost_usd: float | None,
+    recorded: float | None,
+) -> CallPrice:
+    """THE price of a replay of a banked answer, reply or row: unread where one of its sends closed unread, which no
+    price it recorded can say; else as `call_price` reads what it recorded."""
+    if unread:
+        return CallPrice(kind=filed_kind(kind), model=model, provider=provider, read="unread", usd=None)
+    return call_price(
+        kind, usage, model=model, provider=provider, served_by=served_by, cost_usd=cost_usd, recorded=recorded
+    )
+
+
+def replay_bound(send: Budget | None, unread_sends: int | None) -> Budget | None:
+    """THE bound an unread replay meters at: each of its answer's unread sends and the one that answered at *send*,
+    one send's bound; ``None`` where either is unknown, which nothing multiplies."""
+    if send is None or unread_sends is None:
+        return None
+    sends = unread_sends + 1
+    return Budget(
+        usd=None if send.usd is None else sends * send.usd, tokens=None if send.tokens is None else sends * send.tokens
+    )
+
+
 def rate_priced_usd(
     usage: TokenAccount, *, model: str | None, provider: str | None, served_by: str | None, cost_usd: float | None
 ) -> float | None:
@@ -105,15 +136,15 @@ def rate_priced_usd(
 
 
 def emit_replay_usage(
-    *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None
+    *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None, bound: Budget | None
 ) -> None:
-    """On the ledger its run bound, naming its price, which its run's book files (`ReplayMetered`); a replay
-    no book admits meters no ceiling and reads unpriced."""
+    """On the ledger its run bound, naming its price and, where that is unread, the bound it meters at, which its
+    run's book files (`ReplayMetered`); a replay no book admits meters no ceiling and reads unpriced."""
     ledger = bound_ledger("a replay")
     part = ReplayPart(replay_id=uuid.uuid4().hex, kind=price.kind)
     append_record(token_usage_record(node=node, usage=usage, duration_s=duration_s, money=part, served_by=served_by))
     if (book := run_scope().book) is not None:
-        book.file_replay(ledger.path, part, price)
+        book.file_replay(ledger.path, part, price, bound)
 
 
 def token_usage_record(
@@ -165,5 +196,13 @@ def claim_campaign_price(key: str) -> bool:
     return True
 
 
+def call_priced(reuse_key: str) -> bool:
+    return campaign_priced(_call_key(reuse_key))
+
+
 def claim_call_price(reuse_key: str) -> bool:
-    return claim_campaign_price(f"call:{reuse_key}")
+    return claim_campaign_price(_call_key(reuse_key))
+
+
+def _call_key(reuse_key: str) -> str:
+    return f"call:{reuse_key}"
