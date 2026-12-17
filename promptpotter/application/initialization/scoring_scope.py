@@ -9,7 +9,7 @@ from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.wiring import bind_cycle_session, bind_resolution
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import refuse_below_reasoning_floor
-from promptpotter.application.run_phase_control import RunControl, run_control
+from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.session import Session, inner_spawn_of
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.campaign import CampaignCycle, Compare, Optimize
@@ -78,21 +78,14 @@ class OpenedDiagnostic:
 
 
 @asynccontextmanager
-async def open_diagnostic(
-    stores: Stores, at: CampaignCycle, *, acting: str | None = None
-) -> AsyncIterator[OpenedDiagnostic]:
-    """The one opener of every verb that scores a cycle's points outside its loop; *acting*'s `cancel` stops it."""
+async def open_diagnostic(stores: Stores, at: CampaignCycle) -> AsyncIterator[OpenedDiagnostic]:
+    """The one opener of every verb that scores a cycle's points outside its loop, and of the loop's saturation
+    verify. It arms no control: the pass runs under its holder's (`paid_pass`'s `RunBoundary`, or the run's own)."""
     cycle = cycle_config(stores, at)
     async with bind_cycle_session(stores, at, campaign_dataset(stores, at.campaign)) as bound:
         session = bind_resolution(bound, cycle)
-        # Its cycle's pause stops the pass and its sends' waits; skip and look-ahead are the loop's to spend.
-        control = RunControl(
-            commands=stores.commands,
-            enclosing=(stores.campaigns.subject(at.hop),),
-            acting=() if acting is None else (acting,),
-        )
-        # Its scope spawns as `run_job`'s: a pp-self point's connector dispatches no inner run without it.
-        with scoped(pause=control), arm_diagnostic_scoring(session):
+        # Its scope lays the spawn as `run_job`'s (`session_scope`); which cycle asks is its holder's control.
+        with arm_diagnostic_scoring(session):
             yield OpenedDiagnostic(session, campaign_framing(stores, cycle.config, session.dataset))
 
 

@@ -167,7 +167,6 @@ async def verify_candidate(
     samples: int | None,
     strategy: VerifyStrategy,
     seed: int | None,
-    acting: str | None = None,
 ) -> PassGradedRecord | VerifySaturated:
     """The graded pass, or what was already measured where that is every sample."""
     hop = at.hop
@@ -175,7 +174,7 @@ async def verify_candidate(
     arm = arm_name(ArmKey(candidate_id), entry, round_num)
     label = arm.label
 
-    async with open_diagnostic(stores, at, acting=acting) as opened:
+    async with open_diagnostic(stores, at) as opened:
         session, campaign = opened.session, at.campaign
         campaign_config = session.bound_resolution.cycle.config
         schema = session.bound_resolution.chain
