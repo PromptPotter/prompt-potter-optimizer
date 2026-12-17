@@ -4998,7 +4998,7 @@
         "description": "Why a bench lift carries no price.",
         "enum": [
           "no_lift",
-          "unpriced_tokens",
+          "search_parts_unpriced",
           "zero_spend"
         ],
         "title": "CostAbsence",

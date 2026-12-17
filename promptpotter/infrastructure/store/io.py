@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import glob
+import gzip
 import hashlib
 import itertools
 import json
@@ -592,6 +593,12 @@ def _created[T](path: Path, create: Callable[[], T]) -> T:
 def _synced(f: IO[Any]) -> None:
     f.flush()
     os.fsync(f.fileno())
+
+
+def gzipped(text: str) -> bytes:
+    """A line file's text as a gzip file holds it (the archive's cold tier): level 6, no mtime, so one text is one
+    byte string whichever process writes it, and no reader reads a gzip's mtime."""
+    return gzip.compress(text.encode("utf-8"), 6, mtime=0)
 
 
 def write_bytes(path: Path, data: bytes) -> None:

@@ -430,8 +430,8 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
 
 def row_spend_is_its_own_filed_bill(leg: ServedLeg) -> Iterator[str]:
     """A cycle's row at the tree serves, as its Spend, the bill its own ledger's sends and its own L4 inner ledgers'
-    filed on the account's book: never its parents' prefix, which a fork's chain holds. One whose sends carry tokens
-    no rate priced (a bill read `unread` on a line that sent tokens) reads `≥`. A send closed as a `release` files no
+    filed on the account's book: never its parents' prefix, which a fork's chain holds. One whose sends hold a part at
+    no known price (a bill read `unread`, a token sent or not) reads `≥`. A send closed as a `release` files no
     ledger line, so the rule reads neither its cost nor a floor for it (the roadmap's bill-reconciliation item)."""
     judged, nested_billed = 0, False
     for cycle in leg.cycles:
@@ -443,11 +443,11 @@ def row_spend_is_its_own_filed_bill(leg: ServedLeg) -> Iterator[str]:
         for line in (*cycle.own, *cycle.own_nested):
             if line["record_type"] == "token_usage" and (bill := cycle.book.bill(line)) is not None:
                 filed += bill["price"]["usd"] if (read := bill["price"]["read"]) == "reported" else 0.0
-                floor |= read == "unread" and line["input_tokens"] + line["output_tokens"] > 0
+                floor |= read == "unread"
         judged += filed > 0
         nested_billed |= bool(cycle.own_nested) and filed > 0
         if served.value != bill_text(filed, floor=floor):
-            yield f"{cycle.entry.address} filed {filed}{' and tokens no rate prices' * floor}, row says {served.value}"
+            yield f"{cycle.entry.address} filed {filed}{' and parts at no known price' * floor}, row says {served.value}"
     if leg.stores.root.projects_root.parent.parent.name in (ARRIVED, CAPPED, UNPRICED) and not judged:
         yield "no cycle of this leg bills in dollars: the rule held vacuously"
     if any(cycle.own_nested for cycle in leg.cycles) and not nested_billed:

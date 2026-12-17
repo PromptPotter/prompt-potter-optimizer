@@ -4,9 +4,10 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field
 
-from promptpotter.domain.money_text import bill_text, rate_priced_text
+from promptpotter.domain.money_fold import bill_paid
+from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text
 from promptpotter.domain.records.money import Bill
-from promptpotter.domain.spend import KEY_SOURCE_LABELS, bill_is_floor, usd_sum
+from promptpotter.domain.spend import KEY_SOURCE_LABELS, ZERO_SPEND, usd_sum
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_spend import account_usage
 from promptpotter.infrastructure.store.stores import Stores
@@ -84,27 +85,22 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
     spend: list[dict[str, float]] = [{} for _ in range(_N_BUCKETS)]
     tokens: list[dict[str, int]] = [{} for _ in range(_N_BUCKETS)]
     requests: list[dict[str, int]] = [{} for _ in range(_N_BUCKETS)]
-    rate_priced = [0.0] * _N_BUCKETS
-    unpriced = [0] * _N_BUCKETS
     labels: dict[str, None] = {}
+    billed = ZERO_SPEND
     for bill in account_usage(stores.charges, since=since, until=until):
         at = datetime.fromisoformat(bill.timestamp).timestamp()
         i = min(_N_BUCKETS - 1, int((at - since) / width))
         label = _series_label(bill, group_by)
         labels[label] = None
-        spend[i].setdefault(label, 0.0)
-        if bill.price.cost_usd is not None:
-            spend[i][label] = usd_sum(spend[i][label], bill.price.cost_usd)
-        elif bill.price.rate_priced_usd is not None:
-            rate_priced[i] = usd_sum(rate_priced[i], bill.price.rate_priced_usd)
-        else:
-            unpriced[i] += bill.tokens
+        paid = bill_paid(bill).total
+        billed = billed.plus(paid)
+        spend[i][label] = usd_sum(spend[i].get(label, 0.0), paid.used_usd)
         tokens[i][label] = tokens[i].get(label, 0) + bill.tokens
         requests[i][label] = requests[i].get(label, 0) + 1
     spent = [sum(s.values()) for s in spend]
     used = [sum(t.values()) for t in tokens]
     asked = [sum(r.values()) for r in requests]
-    priced = rate_priced_text(sum(rate_priced))
+    priced = rate_priced_text(billed.rate_priced_usd)
     return ActivityResponse(
         window=window,
         buckets=[
@@ -112,7 +108,7 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
             for i in range(_N_BUCKETS)
         ],
         series_labels=list(labels),
-        bill=bill_text(sum(spent), floor=bill_is_floor(sum(unpriced))) + ("" if priced is None else f" + {priced}"),
+        bill=LifetimeSpend.of(billed).bill + ("" if priced is None else f" + {priced}"),
         total_tokens=sum(used),
         total_requests=sum(asked),
         peak_spend_usd=_peak(spent),

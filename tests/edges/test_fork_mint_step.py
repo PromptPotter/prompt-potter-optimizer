@@ -4,7 +4,7 @@
 import json
 import shutil
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import pytest
 from world import Shared, World, shared_run
@@ -13,36 +13,21 @@ from promptpotter.application.jobs.launcher.admission import campaign_share
 from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.pipeline_resolve import cycle_config
-from promptpotter.config.paths import BOX_LOG_FILE, install_datasets_root, jobs_dir
-from promptpotter.domain.arms import Proposed
+from promptpotter.config.paths import BOX_LOG_FILE, jobs_dir
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
-from promptpotter.domain.pipeline_params import PipelineParams, lay_nodes
-from promptpotter.domain.records.lineage import CutRead, CycleStart
+from promptpotter.domain.pipeline_params import lay_nodes
+from promptpotter.domain.records.lineage import CutRead
 from promptpotter.domain.records.workspace import TombstoneRecord
-from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
 
-# Walked over a home the world ran, its mints rewritten as the key the step leaves filed them.
-
 _R05 = steps_from("3a8fc9644951b8a3", "03f23c97cd1c9e0c", STEPS)
-_R05_DRAWN = {
-    "llm_only": [
-        {"key": "reasoning_effort", "open": True, "allowed": ["low"]},
-        *({"key": k, "open": False, "allowed": []} for k in ("temperature", "max_tokens")),
-    ]
-}
-
-
-class _R05Forked(NamedTuple):
-    hops: dict[str, CycleHop]
 
 
 def _r05_laid(stores: Stores, hop: CycleHop) -> dict[str, Any]:
@@ -58,53 +43,8 @@ def _rewrite_lines(path: Path, lines: list[dict[str, Any]]) -> None:
     path.write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
 
 
-def _as_r05_found_it(stores: Stores, hop: CycleHop, span: LaidSpan) -> None:
-    """*hop*'s mint as the key the step leaves filed it: the start its converters resolved (the candidate's prompts
-    under the sent ones, its documents under the clears, the values typed, the remainder on the budget), no `cut`.
-    Only for what the leaving code's own home (`_LEAVING`) cannot carry: a live job on a fork the step wipes."""
-    lines = _json_lines(ledger := stores.campaigns.ledger(hop))
-    minted = next(line for line in lines if line["record_type"] == "cycle_minted")
-    cut = minted.pop("cut")
-    if (start := span.start) is not None:
-        candidate = span.candidate
-        overrides = start.config_overrides.model_dump(mode="json", exclude_none=True) | {"scoring": None}
-        if cut is not None and cut["rounds"] is not None:
-            overrides["budget"]["rounds"] = cut["rounds"]
-        minted["start"] = {
-            "origin_prompts": {n: p.model_dump(mode="json") for n, p in span.origin_prompts.items()},
-            "origin_params": None
-            if candidate is None or isinstance(candidate, Proposed)
-            else lay_nodes(PipelineParams.model_validate(candidate.resolved_params).laid_nodes, start.cleared),
-            "pipeline_overlay": {n: c.model_dump(mode="json", exclude_unset=True) for n, c in span.typed.items()},
-            "optimizer_narrowing": {},
-            "config_overrides": overrides,
-            "origin_source": "fork_start" if minted["fork"] else "campaign_origin",
-        }
-    _rewrite_lines(ledger, lines)
-
-
-@pytest.fixture(scope="module")
-def forked(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
-    # `line` forked once at the drawn start the step wipes, its mint rewritten into the shape the step leaves.
-    # Run once for the module (~0.8 s on `line`'s, the desk's median of three: the fork walks no round past the one
-    # it keeps), ~30 ms a fact.
-    async def act(world: World) -> _R05Forked:
-        (root, _), stores = line.made, world.stores
-        key = str(stores.campaigns.standing_rounds(root, moment=None).crowns[1])
-        drawn = CycleStart.model_validate({"node_narrowing": _R05_DRAWN})
-        hops = {"root": root}
-        hops["drawn"] = (await world.fork(root, 1, candidate_id=key, start=drawn, budget=Budget(rounds=0))).hop
-        # Each span read before any mint is rewritten: a fork's is laid over its parent's.
-        spans = [(hop, stores.campaigns.read_laid_spans(hop)[-1]) for hop in hops.values()]
-        for hop, span in spans:
-            _as_r05_found_it(stores, hop, span)
-        return _R05Forked(hops)
-
-    return shared_run(tmp_path_factory, act, on=line)
-
-
 def _r05_walked(stores: Stores) -> str:
-    return "\n".join(said for _step, said in translated(StepTree(stores.root.home, install_datasets_root()), _R05))
+    return "\n".join(said for _step, said in translated(StepTree(stores.root.home), _R05))
 
 
 def _home_files(home: Path) -> dict[Path, bytes]:
@@ -127,27 +67,16 @@ def _refuses(stores: Stores, spoil: Any, names: str) -> StepRefusedError:
     return refused.value
 
 
-def test_the_step_refuses_a_job_live_on_a_fork_it_wipes(world: World, forked: Shared) -> None:
-    hops = forked.made.hops
-
-    def live(stores: Stores) -> None:
-        box = jobs_dir(stores.root.projects_root) / BOX_LOG_FILE
-        (job,) = {
-            ln["job_id"] for ln in _json_lines(box) if (ln.get("hop") or {}).get("cycle_id") == hops["drawn"].cycle_id
-        }
-        _rewrite_lines(box, [ln for ln in _json_lines(box) if not (ln["job_id"] == job and ln["event"] == "ended")])
-
-    _refuses(world.adopt(forked).stores, live, "pause or stop it, then land")
-
-
 # The leaving code's own lines: a home its sha (`afb85e8d7`, under landing key `437e5045d3700d5a`) ran offline. Off a two-round potter campaign, through its
 # `fork-cycle` door: a pick, a value set over it, a prompt edit, a value set on the pick's own fork, a rewind, then a
 # drawn and a cleared fork the step wipes; and a second campaign deleted, so the workspace ledger holds its tombstone.
 # Kept as each ledger, the box log, the command log, the manifest, the money book, that ledger and the pointer held them.
 _LEAVING = Path(__file__).parent / "step_homes" / "437e5045d3700d5a"
-# Its forks, in the order their `fork-cycle` commands were filed.
-_LEAVING_KEPT = ("pick", "valued", "prompt", "on_pick", "rewind")
-_LEAVING_WIPED = ("drawn", "cleared")
+# Its forks, in the order their `fork-cycle` commands were filed. The step keeps the rewind alone: every other's start
+# holds what only a lay proves, or its ask drew or cleared (lead, 2026-12-17, D1).
+_LEAVING_FORKS = ("pick", "valued", "prompt", "on_pick", "rewind", "drawn", "cleared")
+_LEAVING_KEPT = ("rewind",)
+_LEAVING_WIPED = tuple(name for name in _LEAVING_FORKS if name not in _LEAVING_KEPT)
 
 
 @pytest.fixture(scope="module")
@@ -157,16 +86,11 @@ def leaving(tmp_path_factory: pytest.TempPathFactory) -> Shared:
         stores = world.stores
         shutil.copytree(_LEAVING, stores.root.home, dirs_exist_ok=True)
         # Its box log as today's fold reads it; the facts walk R05 themselves.
-        list(
-            translated(
-                StepTree(stores.root.home, install_datasets_root()),
-                steps_from("03f23c97cd1c9e0c", landing_key(), STEPS),
-            )
-        )
+        list(translated(StepTree(stores.root.home), steps_from("03f23c97cd1c9e0c", landing_key(), STEPS)))
         cut = {job.command.command_id: job.hop for job in read_box(stores.jobs_dir).jobs.values() if job.command}
         log = stores.campaigns.workspace / ".workspace" / "commands.jsonl"
         filed = [line["command_id"] for line in _json_lines(log) if line.get("kind") == "fork-cycle"]
-        hops = {name: cut[command] for name, command in zip(_LEAVING_KEPT + _LEAVING_WIPED, filed, strict=True)}
+        hops = {name: cut[command] for name, command in zip(_LEAVING_FORKS, filed, strict=True)}
         assert all(hops.values()), "a fork of the fixture cut no cycle"
         pick = hops["pick"]
         assert pick is not None
@@ -174,6 +98,17 @@ def leaving(tmp_path_factory: pytest.TempPathFactory) -> Shared:
         return {"root": root} | {name: hop for name, hop in hops.items() if hop is not None}
 
     return shared_run(tmp_path_factory, act)
+
+
+def test_the_step_refuses_a_job_live_on_a_fork_it_wipes(world: World, leaving: Shared) -> None:
+    pick = leaving.made["pick"]
+
+    def live(stores: Stores) -> None:
+        box = jobs_dir(stores.root.projects_root) / BOX_LOG_FILE
+        (job,) = {ln["job_id"] for ln in _json_lines(box) if (ln.get("hop") or {}).get("cycle_id") == pick.cycle_id}
+        _rewrite_lines(box, [ln for ln in _json_lines(box) if not (ln["job_id"] == job and ln["event"] == "ended")])
+
+    _refuses(world.adopt(leaving).stores, live, "pause or stop it, then land")
 
 
 def _as_it_ran(filed: dict[str, dict[str, Any]], cycle_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -197,7 +132,6 @@ def test_forks_the_leaving_code_minted_mint_as_todays_door_mints_their_ask_and_l
     stores, hops = world.adopt(leaving).stores, leaving.made
     asked = {job.hop: job.command for job in read_box(stores.jobs_dir).jobs.values() if job.hop is not None}
     filed = {hop.cycle_id: _json_lines(stores.campaigns.ledger(hop))[0] for hop in hops.values()}
-    assert filed[hops["pick"].cycle_id]["start"]["optimizer_narrowing"], "vacuous: `on_pick`'s parent narrowed nothing"
     # What the walk leaves as it found it: the money book, each wiped fork's bills, its campaign's metered spend.
     events = CycleEventLog.workspace_path(stores.campaigns.workspace)
     banked, book = _json_lines(events), stores.charges.path.read_bytes()
@@ -219,7 +153,6 @@ def test_forks_the_leaving_code_minted_mint_as_todays_door_mints_their_ask_and_l
         assert minted.cut == CutRead(candidate=named, rows={}, rounds=rounds), f"{name}: another cut read"
         laid = cycle_config(stores, CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id))
         narrowing = {n: v.model_dump(mode="json") for n, v in laid.config.optimizer_narrowing.items()}
-        # `on_pick`'s parent narrowed: what it permits is read as of the cut (`LaidSpan._permitted`), pinned here.
         assert (narrowing, laid.start_overlay) == _as_it_ran(filed, hop.cycle_id), f"{name}: laid apart from its run"
     assert stores.charges.path.read_bytes() == book, "the wipe moved a line of the money book"
     assert {name: _bills(stores, hops[name]) for name in _LEAVING_WIPED} == bills, "the wipe moved a wiped fork's bills"
@@ -228,7 +161,7 @@ def test_forks_the_leaving_code_minted_mint_as_todays_door_mints_their_ask_and_l
     assert sorted(t.cycle_id for t in tombs) == sorted(hops[n].cycle_id for n in _LEAVING_WIPED), (
         "not one tombstone per wiped fork"
     )
-    # A rewind no command filed is translated from its line, and lays as the filed one.
+    # A rewind no command filed is translated from its line, and lays as the filed one after the walk.
     rewound = _r05_laid(stores, hops["rewind"])
     unfiled = world.adopt(leaving).stores
     _r05_unfiled(unfiled, hops["rewind"])

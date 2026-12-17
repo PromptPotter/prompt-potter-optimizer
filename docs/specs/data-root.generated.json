@@ -1120,6 +1120,7 @@
         "additionalProperties": false,
         "properties": {
           "cells": {
+            "default": [],
             "items": {
               "maxItems": 3,
               "minItems": 3,
@@ -1175,6 +1176,7 @@
             "type": "array"
           },
           "new_samples": {
+            "default": [],
             "items": {
               "maxItems": 3,
               "minItems": 3,
@@ -2310,11 +2312,23 @@
         "$defs": {
           "BankedSpend": {
             "additionalProperties": false,
-            "description": "One wallet's `UserSpend`, as a tombstone banks it.",
+            "description": "One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and\ntokens are. A refund filed before it counted them reads ``None``, not counted.",
             "properties": {
               "rate_priced_usd": {
                 "title": "Rate Priced Usd",
                 "type": "number"
+              },
+              "unpriced_parts": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unpriced Parts"
               },
               "unpriced_tokens": {
                 "title": "Unpriced Tokens",
@@ -2844,7 +2858,8 @@
             "additionalProperties": false,
             "properties": {
               "config": {
-                "$ref": "#/$defs/NodeCall"
+                "$ref": "#/$defs/NodeCall",
+                "default": {}
               },
               "description": {
                 "anyOf": [
@@ -3191,6 +3206,7 @@
             "additionalProperties": {
               "$ref": "#/$defs/OptimizerPromptTemplate"
             },
+            "default": {},
             "title": "Resolved Prompts",
             "type": "object"
           },
@@ -4145,6 +4161,7 @@
             "type": "string"
           },
           "schema_repair_errors": {
+            "default": [],
             "description": "Each attempt retried past, one entry per paid retry before the parsed response landed — empty on a clean first parse. Its length is the retry count: bad templates produce schema-noncompliant JSON and silently double-up the LLM spend; an entry says which rule the prompt fails to teach, or that the budget ran out and on what.",
             "items": {
               "$ref": "#/$defs/RepairAttempt"
@@ -4166,6 +4183,7 @@
             "title": "Served By"
           },
           "tool_calls": {
+            "default": [],
             "description": "The calls the model asked for, in its order; empty where it answered in text or was offered no tools. A tool call's ``content`` may be empty: the calls are the answer.",
             "items": {
               "$ref": "#/$defs/ToolCall"
@@ -4187,6 +4205,15 @@
                 "type": "null"
               }
             ],
+            "default": {
+              "cache_read": null,
+              "cache_write": null,
+              "input": 0,
+              "input_text": "0 tok",
+              "output": 0,
+              "output_text": "0 tok",
+              "reasoning": null
+            },
             "description": "What this call consumed. A provider's own spelling stops at the client that parses it: every client normalizes to this account, and no consumer converts. ``None``: the provider reported no count, never a 0 nor an estimate."
           }
         },
@@ -4406,6 +4433,7 @@
                 "additionalProperties": {
                   "$ref": "#/$defs/RowRate"
                 },
+                "default": {},
                 "title": "Rate",
                 "type": "object"
               }
@@ -4485,6 +4513,7 @@
             "additionalProperties": {
               "$ref": "#/$defs/CatalogueRow"
             },
+            "default": {},
             "title": "Models",
             "type": "object"
           }
@@ -4635,7 +4664,8 @@
             "description": "An authored row naming no member: it states the `type` the bench runs it as.",
             "properties": {
               "config": {
-                "$ref": "#/$defs/NodeCall"
+                "$ref": "#/$defs/NodeCall",
+                "default": {}
               },
               "description": {
                 "anyOf": [
@@ -4760,6 +4790,7 @@
                 "additionalProperties": {
                   "$ref": "#/$defs/OptimizerPromptTemplate"
                 },
+                "default": {},
                 "title": "Resolved Prompts",
                 "type": "object"
               },
@@ -4784,7 +4815,8 @@
             "description": "An authored row naming its member, whose kind is the row's: it states no `type`.",
             "properties": {
               "config": {
-                "$ref": "#/$defs/NodeCall"
+                "$ref": "#/$defs/NodeCall",
+                "default": {}
               },
               "description": {
                 "anyOf": [
@@ -4850,6 +4882,7 @@
             "properties": {
               "config": {
                 "additionalProperties": true,
+                "default": {},
                 "title": "Config",
                 "type": "object"
               },
@@ -5342,6 +5375,7 @@
             "type": "string"
           },
           "schema_repair_errors": {
+            "default": [],
             "description": "Each attempt retried past, one entry per paid retry before the parsed response landed — empty on a clean first parse. Its length is the retry count: bad templates produce schema-noncompliant JSON and silently double-up the LLM spend; an entry says which rule the prompt fails to teach, or that the budget ran out and on what.",
             "items": {
               "$ref": "#/$defs/RepairAttempt"
@@ -5363,6 +5397,7 @@
             "title": "Served By"
           },
           "tool_calls": {
+            "default": [],
             "description": "The calls the model asked for, in its order; empty where it answered in text or was offered no tools. A tool call's ``content`` may be empty: the calls are the answer.",
             "items": {
               "$ref": "#/$defs/ToolCall"
@@ -5384,6 +5419,15 @@
                 "type": "null"
               }
             ],
+            "default": {
+              "cache_read": null,
+              "cache_write": null,
+              "input": 0,
+              "input_text": "0 tok",
+              "output": 0,
+              "output_text": "0 tok",
+              "reasoning": null
+            },
             "description": "What this call consumed. A provider's own spelling stops at the client that parses it: every client normalizes to this account, and no consumer converts. ``None``: the provider reported no count, never a 0 nor an estimate."
           }
         },
@@ -8758,6 +8802,7 @@
         "description": "One elite per occupied descriptor cell.",
         "properties": {
           "elites": {
+            "default": [],
             "items": {
               "$ref": "#/$defs/LeviElite"
             },
@@ -8804,6 +8849,7 @@
         "description": "What this round's `l1_generate` call produced.",
         "properties": {
           "axis_memory_peaked": {
+            "default": [],
             "items": {
               "type": "string"
             },
@@ -8842,6 +8888,7 @@
             "additionalProperties": {
               "type": "integer"
             },
+            "default": {},
             "propertyNames": {
               "$ref": "#/$defs/ValidationReason"
             },
@@ -8968,6 +9015,7 @@
             "properties": {
               "evidence": {
                 "additionalProperties": true,
+                "default": {},
                 "title": "Evidence",
                 "type": "object"
               },
@@ -9000,6 +9048,7 @@
             "title": "For Round"
           },
           "guard_breaches": {
+            "default": [],
             "description": "What the post-parse guards caught on L2's last output; rendered to L2 next fire.",
             "items": {
               "$ref": "#/$defs/ValidatorOutcome"
@@ -9008,6 +9057,7 @@
             "type": "array"
           },
           "recombinations": {
+            "default": [],
             "description": "The children L2's last fire named for ``l1_generate`` to add in ``for_round``.",
             "items": {
               "$ref": "#/$defs/Recombination"
@@ -9103,6 +9153,7 @@
             "properties": {
               "evidence": {
                 "additionalProperties": true,
+                "default": {},
                 "title": "Evidence",
                 "type": "object"
               },
@@ -9122,6 +9173,7 @@
         "description": "What `l3_plan` alone writes; a fire landing after its round's close restates it there.",
         "properties": {
           "guard_breaches": {
+            "default": [],
             "description": "What the post-parse guards caught on L3's last output.",
             "items": {
               "$ref": "#/$defs/ValidatorOutcome"
@@ -9425,6 +9477,7 @@
               },
               "type": "object"
             },
+            "default": {},
             "title": "Scores",
             "type": "object"
           }
@@ -9436,6 +9489,7 @@
         "additionalProperties": false,
         "properties": {
           "keys": {
+            "default": [],
             "items": {
               "type": "string"
             },
@@ -9626,6 +9680,7 @@
             "additionalProperties": {
               "type": "integer"
             },
+            "default": {},
             "title": "Modules",
             "type": "object"
           }
@@ -9869,6 +9924,7 @@
             "properties": {
               "config": {
                 "additionalProperties": true,
+                "default": {},
                 "title": "Config",
                 "type": "object"
               }
@@ -9884,6 +9940,7 @@
             "additionalProperties": {
               "$ref": "#/$defs/ManifestNodeOverlay"
             },
+            "default": {},
             "title": "Nodes",
             "type": "object"
           }

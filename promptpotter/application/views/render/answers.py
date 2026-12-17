@@ -35,7 +35,7 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
 from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
 from promptpotter.domain.layer_fold import UNBOUNDED, wire_value
-from promptpotter.domain.money_text import METERED_FIGURE_WORDS, bill_text, usd_text
+from promptpotter.domain.money_text import METERED_FIGURE_WORDS, LifetimeSpend, bill_text, unpriced_parts_text, usd_text
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.shared.command_result import CommandResult
@@ -199,7 +199,7 @@ def install_spend(spend: InstallSpend) -> str:
     total = spend.total
     lines = [
         f"{len(rows)} account{'' if len(rows) == 1 else 's'}, "
-        f"{usd_text(total.used_usd)} billed + {usd_text(total.rate_priced_usd)} "
+        f"{LifetimeSpend.of(total).bill} billed + {usd_text(total.rate_priced_usd)} "
         f"{METERED_FIGURE_WORDS['rate_priced']} / {total.used_tokens:,} tokens"
         + (f" (excludes {torn} unreadable)" if torn else "")
     ]
@@ -212,14 +212,14 @@ def install_spend(spend: InstallSpend) -> str:
         flags = []
         if r.face.usd is None:
             flags.append("host, unmetered")
-        if spent.unpriced_tokens:
-            flags.append(f"{spent.unpriced_tokens:,} unpriced")
+        if spent.bill_floor:
+            flags.append(unpriced_parts_text(spent.unpriced_parts))
         if r.spent.user.used_tokens:
             flags.append(f"{usd_text(r.spent.user.sent_usd)} on its own keys")
         if r.over.usd_amount or r.over.token_amount:
             flags.append(f"⚠ {usd_text(r.over.usd_amount)}/{r.over.token_amount:,} past its coupon")
         lines.append(
-            f"{who}: {usd_text(spent.used_usd)} billed + {usd_text(spent.rate_priced_usd)} "
+            f"{who}: {LifetimeSpend.of(spent).bill} billed + {usd_text(spent.rate_priced_usd)} "
             f"{METERED_FIGURE_WORDS['rate_priced']} / {spent.used_tokens:,} tok · "
             f"{r.campaigns} campaigns / {r.cycles} cycles" + (f" · {'; '.join(flags)}" if flags else "")
         )

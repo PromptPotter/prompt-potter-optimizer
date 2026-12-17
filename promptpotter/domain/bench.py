@@ -348,14 +348,14 @@ class CostAbsence(StrEnum):
     """Why a bench lift carries no price."""
 
     NO_LIFT = "no_lift"
-    UNPRICED_TOKENS = "unpriced_tokens"
+    SEARCH_PARTS_UNPRICED = "search_parts_unpriced"
     ZERO_SPEND = "zero_spend"
 
 
 COST_ABSENCE_WORDS: Worded[CostAbsence, str] = Worded(
     {
         CostAbsence.NO_LIFT: "no lift to price",
-        CostAbsence.UNPRICED_TOKENS: "search parts unpriced",
+        CostAbsence.SEARCH_PARTS_UNPRICED: "search parts unpriced",
         CostAbsence.ZERO_SPEND: "no search spend",
     }
 )
@@ -380,7 +380,7 @@ class LiftCost(FrozenModel):
         if lift is None:
             return cls(lift_per_usd=None, absent=CostAbsence.NO_LIFT)
         if usd is None or usd <= 0.0:
-            unpriced = CostAbsence.UNPRICED_TOKENS if usd is None else CostAbsence.ZERO_SPEND
+            unpriced = CostAbsence.SEARCH_PARTS_UNPRICED if usd is None else CostAbsence.ZERO_SPEND
             return cls(lift_per_usd=None, absent=unpriced)
         return cls(lift_per_usd=lift / usd, absent=None)
 
