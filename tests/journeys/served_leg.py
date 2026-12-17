@@ -726,7 +726,7 @@ def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
                 ("moment and lens", middle, root, NESTED_LENSES[0]),
             ]
             for name, at, at_cycle, lens in moments:
-                top = await read(held.campaign_id, at, at_cycle, lens)
+                top = head if name == "head" else await read(held.campaign_id, at, at_cycle, lens)
                 for outline in [e for e in entries_under(top) if isinstance(e, InnerCampaignOutline)]:
                     compared[name] += 1
                     own = outline_of(await read(outline.address, at, at_cycle, lens))

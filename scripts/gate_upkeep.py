@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from leg_store import STORE_HOMES
 from processes import (
     GATE_LOCK,
     GREENS,
@@ -67,14 +68,16 @@ TREE_CACHE_HOMES = (MYPY_CACHE,)
 
 def prune_caches() -> None:
     """Every entry of the clone's cache and this tree's that no writer names removed, so a home whose
-    writer was deleted stays on no clone; a named entry's staged write (`replace_changed`) stands. Only
-    the gate holding the heavy lock calls it, so no sibling heavy job writes meanwhile. An entry the
-    platform refuses (Windows, while another handle holds it) is named and left."""
+    writer was deleted stays on no clone (the leg store's top level included, `leg_store.py::STORE_HOMES`);
+    a named entry's staged write (`replace_changed`) stands. Only the gate holding the heavy lock calls it, so
+    no sibling heavy job writes meanwhile. An entry the platform refuses (Windows, while another handle holds
+    it) is named and left."""
     named: dict[Path, set[str]] = {}
     named.setdefault(clone_cache().resolve(), set()).update(CLONE_CACHE_HOMES)
     named.setdefault(tree_cache().resolve(), set()).update(TREE_CACHE_HOMES)
+    named.setdefault((clone_cache() / LEG_STORE).resolve(), set()).update(STORE_HOMES)
     for cache, homes in named.items():
-        for entry in sorted(cache.iterdir()):
+        for entry in sorted(cache.iterdir() if cache.is_dir() else ()):
             if entry.name in homes or any(entry.name.startswith(f".{home}.") for home in homes):
                 continue
             try:

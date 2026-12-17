@@ -27,7 +27,7 @@ for root in sys.argv[2:]:
 
 def test_a_landing_plans_every_file_each_leg_wrote_and_drops_none(legs: Legs) -> None:
     """Every file named by a row, loading as it shapes, nothing for the landing to drop: every data
-    root a leg ran in, planned in one process of the landing's own, its import paid once."""
+    root a leg ran in, planned in one process of the landing's own, its import paid once (~12 s once)."""
     roots = [long_path(root) for root in legs.roots()]
     planned = subprocess.run([sys.executable, "-c", _PLANNED, str(REPO), *roots], capture_output=True, text=True)
     assert not planned.returncode, f"the landing's own process failed: {planned.stderr.strip()}"

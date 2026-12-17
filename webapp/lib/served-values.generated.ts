@@ -1646,6 +1646,7 @@ export const SERVED: ServedValues = {
     },
     "selected": true,
     "crown": "uncontested",
+    "fate": "origin",
     "stands": false,
     "main_line": [
      {
@@ -2306,6 +2307,7 @@ export const SERVED: ServedValues = {
       },
       "selected": true,
       "crown": "uncontested",
+      "fate": "origin",
       "stands": false,
       "main_line": [
        {
@@ -2382,7 +2384,8 @@ export const SERVED: ServedValues = {
      "detail": "0.96"
     },
     "round": 2,
-    "arm": "0000000000000013"
+    "arm": "0000000000000013",
+    "candidate": "justlogic.d234__000011::cycle_000000000012/r2/0000000000000013"
    }
   },
   HierarchyTag: {
@@ -2496,7 +2499,8 @@ export const SERVED: ServedValues = {
         "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068"
        ],
        "unreadable_inner": []
-      }
+      },
+      "standing_rate": null
      },
      "children": [
       {
@@ -2668,6 +2672,7 @@ export const SERVED: ServedValues = {
           },
           "selected": true,
           "crown": "uncontested",
+          "fate": "origin",
           "stands": true,
           "main_line": [
            {
@@ -2785,7 +2790,8 @@ export const SERVED: ServedValues = {
       "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068"
      ],
      "unreadable_inner": []
-    }
+    },
+    "standing_rate": null
    },
    "children": [
     {
@@ -2957,6 +2963,7 @@ export const SERVED: ServedValues = {
         },
         "selected": true,
         "crown": "uncontested",
+        "fate": "origin",
         "stands": true,
         "main_line": [
          {

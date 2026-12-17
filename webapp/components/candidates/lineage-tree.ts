@@ -79,7 +79,7 @@ export interface PairedRow {
   address: string;
   is_selected: boolean;
   crown: ArmElection["crown"];
-  // served: how its walk ended short (its `end` line), else its verdict tag; null on a run bar.
+  // served: `facts.fate`; null on a run bar.
   fate: string | null;
   descent: Descent;
 }
@@ -99,10 +99,7 @@ export function pairedRow(bar: CandidateBar): PairedRow {
     address: bar.node.address,
     is_selected: selected,
     crown,
-    fate:
-      bar.reading === null
-        ? null
-        : (bar.node.lines.find((l) => l.key === "end")?.label ?? tagLabel(bar.node, "verdict")),
+    fate: bar.reading === null ? null : bar.node.facts.fate,
     descent: bar.node.entry_kind === "candidate" ? bar.node.facts : null,
   };
 }

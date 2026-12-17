@@ -1323,6 +1323,9 @@ export interface CandidateFacts {
   selected: boolean;
   /** `reading.election.crown`; null once retired. */
   crown: 'elected' | 'uncontested' | null;
+  /** How it ended: its walk's short `end` label where one stands, else its
+   * verdict's. */
+  fate: string;
   /** Its cycle's newest crowned live candidate: the next parent. */
   stands: boolean;
   /** The line to it, origin first, read off crowns. */
@@ -1578,6 +1581,10 @@ export interface InnerCycleFacts {
   rounds_closed: number;
   /** The subtree read's facts, the lens's among them. */
   deep: CycleDeep;
+  /** SERVED: the run's standing rate on its origin panel, `standing.vs_origin`'s
+   * headline `rate_b`; null before round 0 or with no read pair. A bar draws
+   * null blank, never 0. */
+  standing_rate: number | null;
 }
 
 /** An open check-in listed as a campaign: no Start has minted it; its `address`
@@ -1631,6 +1638,9 @@ export interface StepFacts {
   round: number | null;
   /** The arm the record is about, by its key. */
   arm: string | null;
+  /** The candidate its round and arm name on its own cycle, by address; null where
+   * either is. */
+  candidate: string | null;
 }
 
 /** A cycle's dashboard as SERVED: the fold's facts and what only the serving seam
@@ -5464,7 +5474,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "84097ee5c7311350";
+export const SERVED_CONTRACT = "057c4566ae69920a";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

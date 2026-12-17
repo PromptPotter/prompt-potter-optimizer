@@ -8,7 +8,7 @@ import type {
   DisplayMetric,
 } from "@/lib/api/types";
 import { selectedCandidateOf, type SelectedCandidate } from "@/lib/types";
-import { pickedAddressOf, type CandidatePick } from "@/lib/address";
+import { type CandidatePick } from "@/lib/address";
 import { tagValue } from "./hierarchy";
 import { cycleAddressOf, encodeCyclePath, type CyclePath } from "@/lib/ids";
 import { metricLevel } from "./headline-stats";
@@ -119,19 +119,6 @@ export function candidatesAtPath(index: LineageIndex, path: CyclePath | null): H
 // A cycle's candidates, round by round in slot order; not the inner campaigns it holds unplaced.
 export function candidatesOf(cycle: HierarchyCycle): HierarchyCandidate[] {
   return cycle.children.flatMap((c) => (c.entry_kind === "round" ? c.children : []));
-}
-
-// By its hierarchy address on the cycle *path* names, which walked its round: a step's path is
-// the ledger that filed it, and a cycle files no round below its cut (`CycleSpawn.cut_round`).
-// One arm re-measured in two rounds is two candidates.
-export function armAt(
-  index: LineageIndex,
-  path: CyclePath | null,
-  pick: CandidatePick,
-): HierarchyCandidate | null {
-  const cycle = cycleAt(index, path);
-  const entry = cycle && index.byAddress.get(pickedAddressOf(cycle.address, pick));
-  return entry?.entry_kind === "candidate" ? entry : null;
 }
 
 export type LineStep =
