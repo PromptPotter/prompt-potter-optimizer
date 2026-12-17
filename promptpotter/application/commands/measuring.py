@@ -57,7 +57,6 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
             samples=payload.samples,
             strategy=payload.strategy,
             seed=payload.seed,
-            acting=dispatched.command_id,
         )
 
 
@@ -86,7 +85,7 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
             raise BenchTriggerError(PASS_REFUSAL_INFO[asked.refusal] + held)
         standing = stores.campaigns.standing_rounds(at.hop, moment=None).rounds
         rounds = [standing[n] for n in sorted(standing)]
-        async with open_diagnostic(stores, at, acting=acting) as opened:
+        async with open_diagnostic(stores, at) as opened:
             session = opened.session
             origin_sp = opened.points.measured(rounds[0].origin)
             clock = LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())

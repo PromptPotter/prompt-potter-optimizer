@@ -13,7 +13,6 @@ from world import World
 from promptpotter.application.commands import measuring
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.jobs.launcher.admission import PassStoppedError, paid_pass
-from promptpotter.application.run_phase_control import RunControl
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import CancelPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import CycleHop
@@ -51,12 +50,7 @@ async def _held_pass(filed: _Filed, stop: Callable[[], Awaitable[object]], actin
     ):
         await stop()
         # What the walk and every wait inside a pass do once its cancel stands.
-        walk = RunControl(
-            commands=stores.commands,
-            enclosing=(stores.campaigns.subject(filed.hop),),
-            acting=() if acting is None else (acting,),
-        )
-        if walk.pause_requested() and (pause := run_scope().pause) is not None and pause.pause_requested():
+        if (pause := run_scope().pause) is not None and pause.pause_requested():
             raise asyncio.CancelledError("aborted")
         raise AssertionError("a stop left the pass running")
 

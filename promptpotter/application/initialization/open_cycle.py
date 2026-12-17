@@ -3,7 +3,7 @@ the launch's book on its own cycle (`onto_fork`)."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.fork import stand_held_budget
@@ -15,7 +15,7 @@ from promptpotter.application.jobs.launcher.opening import open_spend_book, supe
 from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
-from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench, run_control
+from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.scoring.turns import NEXT_CELL
 from promptpotter.application.session import Session, cycle_projections
@@ -83,9 +83,8 @@ def arm_run_controls(session: Session) -> None:
     if (spawner := scope.spawner) is not None:
         book.enclosing = held(spawner.book, SpendBook)
         book.root_round, book.root_pass = spawner.root_round, spawner.root_pass
-    # Its cycle's, held by its job, under the runs enclosing it and the commands it acts for.
-    cycle, hold = session.store.campaigns.subject(session.hop), granted.job_id
-    control = replace(run_control(), commands=session.store.commands, cycle=cycle, hold=hold)
+    # Its cycle's, held by its job, armed at the one door over the runs around it and the commands it acts for.
+    control = RunBoundary(session.store, session.hop).control
     # On the loop alone (off it, a rescope dies with its thread's copy); the rate-limit wait polls the pause.
     rescope(book=book, pause=control, flight=FlightGauge())
 
