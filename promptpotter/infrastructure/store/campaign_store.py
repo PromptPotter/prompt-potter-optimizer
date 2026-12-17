@@ -175,7 +175,9 @@ class CampaignStore:
     def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
         cycle_dir, inbox = self.cycle_dir(hop), self._commands.book().controls(self.subject(hop))
         state = derive_run_state(cycle_dir, hop, inbox, self._jobs_dir, self.claimer(hop), own_job=own_job)
-        return state._replace(inner=self.inner, runs_on=self.read(hop, CYCLE_FACTS).superseded_by)
+        # Where the line runs NOW, past every rebase since, never the next hop alone.
+        live = self.live_cycle(hop)
+        return state._replace(inner=self.inner, runs_on=None if live == hop else live.cycle_id)
 
     def settle_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
         """A run boundary: what the cycle's loop was asked and never took is settled, less what stands for the hold
