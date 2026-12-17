@@ -10,18 +10,22 @@ from journeys.served_leg import (
     a_bill_is_what_its_world_answered,
     a_campaign_runs_the_config_it_froze,
     a_cost_no_bill_can_be_is_kept_unread,
+    a_cursor_of_another_landing_is_answered_a_snapshot,
     a_cut_reply_is_asked_again,
     a_drifted_fork_resume_is_refused,
     a_fork_leaves_its_parent_and_replays_its_cells,
     a_fork_origin_reads_or_rescores,
+    a_fork_press_is_the_asks_moves,
     a_refused_arm_reads_by_its_key,
     a_renamed_row_runs_its_member,
     a_replay_of_a_dropped_cell_reads_unread,
     a_replay_of_a_dropped_send_reads_unread,
     a_replayed_outer_cell_is_metered,
+    a_resume_is_the_lines_past_its_cursor,
     a_seat_refusal_the_operator_owes_stops_the_outer,
     a_send_never_bills_past_its_hold,
     a_sends_parts_are_each_its_bill,
+    a_start_press_is_priced_on_the_keys_it_mints,
     a_waiting_send_names_holds_that_were_open,
     an_outer_reads_a_renamed_rows_lever,
     an_unread_band_is_filed_unread,
@@ -37,9 +41,11 @@ from journeys.served_leg import (
     dataset_log_grades_under_its_buyers,
     fork_stands_on_its_parents_partition,
     nested_reads_as_top,
+    no_bank_row_outside_the_fence,
     no_closed_round_reentered,
     read_within_draw,
     round_bills_as_filed,
+    round_files_are_the_closes,
     row_spend_is_its_own_filed_bill,
     served_cap_is_its_books_count,
     stop_as_declared,
@@ -216,3 +222,27 @@ def test_a_replay_of_a_dropped_send_reads_unread(otherwise_than_filed: dict[str,
 
 def test_a_replay_of_a_dropped_cell_reads_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_replay_of_a_dropped_cell_reads_unread)
+
+
+def test_a_fork_press_is_the_asks_moves_and_nothing_else(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_fork_press_is_the_asks_moves)
+
+
+def test_a_start_press_is_priced_on_the_keys_it_mints(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_start_press_is_priced_on_the_keys_it_mints)
+
+
+def test_a_resume_is_the_lines_past_its_cursor(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_resume_is_the_lines_past_its_cursor)
+
+
+def test_a_cursor_of_another_landing_is_answered_a_snapshot(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_cursor_of_another_landing_is_answered_a_snapshot)
+
+
+def test_no_request_quotes_a_bank_row_outside_the_dataset_fence(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, no_bank_row_outside_the_fence)
+
+
+def test_a_cycles_round_files_stand_at_its_ledgers_closes(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, round_files_are_the_closes)

@@ -8,6 +8,12 @@ the old area sections and is superseded by the root it names, or by none.
 
 ## The gate and the suite
 
+- **The step-homes walk is its own check** (r30j link 10, 12-17; R30): `gate.py --only step-homes` · 4-core Linux
+  (cloud) · 8.6 s cold, 0.2 s kept on a second run; peak 184 MB (`wait4`'s max resident set), so `mb=230`; the fact
+  alone 3.5 s at BASE and at the tip. Its reads: the homes and 25 files (`python_tools.py::STEP_HOMES_READS`;
+  `--noconftest` fails it on the install's home). `gate.py --changed` after a one-line engine docstring edit: 99 s at
+  `e18698ae4`, 70 s at r30j's link 10 (step-homes 10.3 s beside pytest 56.4 s) · owed: the desk's reading.
+
 - **Pytest is the changed gate's wall, and doubles beside the stack** (gate-hubs draft, 12-11; R30): `gate.py --only
   pytest` · desk, 16 cores · 361 s alone, 753–1008 s inside a changed gate; each test file's import closure reaches
   88–91% of the package's 439 modules, so no sound narrowing exists on a product edit · owed: what pytest contends

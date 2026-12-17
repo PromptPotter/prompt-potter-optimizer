@@ -6,6 +6,7 @@ before it, in process (`leg_store.py::where`), and `tests/journeys/` judges it (
 
 import gzip
 import json
+import os
 import sys
 import tempfile
 from collections import Counter
@@ -183,13 +184,14 @@ def moved_against(
                 compared.append((leg, verdict, verdict, []))
                 continue
             trace, then = (home / at[leg] / TRACE for home, at in zip(homes, (mine, theirs), strict=True) if home)
-            moved = trace_moved(*(json.loads(p.read_text(encoding="utf-8")) for p in (trace, then)))
+            now, was = (json.loads(p.read_text(encoding="utf-8")) for p in (trace, then))
+            moved = trace_moved(now, was)
             files: list[str] | str = _NO_BASE
-            told: list[str] = []
+            told = requests_moved(now, was, trace.parent, then.parent)
             if (then.parent / DERIVED).is_file():
                 now, was = (json.loads((p / DERIVED).read_text(encoding="utf-8")) for p in (trace.parent, then.parent))
                 if files := derived_moved(now, was):
-                    told = moved_entries(now, was, trace.parent, then.parent)
+                    told += moved_entries(now, was, trace.parent, then.parent)
             compared.append((leg, moved, files, told))
     return compared
 
@@ -270,8 +272,7 @@ def moved_entries(now: dict[str, dict[str, str]], then: dict[str, dict[str, str]
             told += [
                 f"  {label} {name}: {only_base.total()} entries only in the base, "
                 f"{only_tip.total()} only in this tree{words}:",
-                f"    - {_first(theirs, only_base)}",
-                f"    + {_first(ours, only_tip)}",
+                *(f"    {line}" for line in span(_first(theirs, only_base), _first(ours, only_tip))),
             ]
     return told
 
@@ -296,8 +297,45 @@ def _leaves(o: Any, path: str) -> Iterator[str]:
 
 
 def _first(side: list[str], only: Counter[str]) -> str:
-    """The first entry of *side* among *only*, cut at 300 characters."""
-    return next((entry[:300] for entry in side if only[entry]), "(no entry)")
+    """The first entry of *side* among *only*."""
+    return next((entry for entry in side if only[entry]), "")
+
+
+# The span printer's bounds: the characters kept of what both sides share around the differing middle,
+# and the most it prints of each side's middle.
+_CONTEXT, _SPAN = 40, 400
+# The moved request files named under a moved trace; the rest are counted.
+_NAMED = 3
+
+
+def span(base: str, tip: str) -> list[str]:
+    """Where *base* and *tip* differ, as two lines: the head and tail they share trimmed to `_CONTEXT`
+    characters about the differing middle, which each side prints from its offset, cut at `_SPAN`."""
+    head = len(os.path.commonprefix([base, tip]))
+    tail = len(os.path.commonprefix([base[head:][::-1], tip[head:][::-1]]))
+    at = max(head - _CONTEXT, 0)
+
+    def middle(text: str) -> str:
+        cut = text[at : len(text) - max(tail - _CONTEXT, 0)]
+        return cut if len(cut) <= _SPAN else f"{cut[:_SPAN]}… ({len(cut) - _SPAN} more)"
+
+    return [f"- @{at}: {middle(base)}", f"+ @{at}: {middle(tip)}"]
+
+
+def requests_moved(now: dict[str, Any], then: dict[str, Any], mine: Path, base: Path) -> list[str]:
+    """Per request list a leg's two traces moved, each moved file's differing span, read off both sides'
+    `requests/` (*mine* this tree's leg, *base* the base's): the first `_NAMED` named, the rest counted."""
+    told: list[str] = []
+    for kind in ("requests", "inner_requests"):
+        ours, theirs = now.get(kind, {}), then.get(kind, {})
+        moved = sorted(n for n in ours.keys() | theirs.keys() if ours.get(n) != theirs.get(n))
+        for name in moved[:_NAMED]:
+            sides = [p / "requests" / name for p in (base, mine)]
+            texts = [p.read_text(encoding="utf-8") if p.is_file() else "" for p in sides]
+            told += [f"  {kind} {name}:", *(f"    {line}" for line in span(*texts))]
+        if len(moved) > _NAMED:
+            told.append(f"  {kind}: {len(moved) - _NAMED} more moved")
+    return told
 
 
 def _values(leg: Path) -> dict[str, dict[str, Any]] | None:

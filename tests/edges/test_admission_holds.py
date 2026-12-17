@@ -41,7 +41,7 @@ from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.money_admit import job_hold
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.records.money import Hold, Release
+from promptpotter.domain.records.money import Hold
 from promptpotter.domain.spend import Budget, HeldBudget, SpendCount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook
@@ -145,56 +145,8 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(
 
 @pytest.mark.usefixtures("run_bound")
 def test_the_served_spend_cap_reads_the_count_its_books_stop_reads(tmp_path: Path, offline: Router) -> None:
-    # A cap served short of its book's count halts a run on money no door showed.
-    stores = _web_account("sub-9")
-    hop = _minted(stores, offline).hop
-    ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop)))
-    with scoped(account=stores):
-        _pay(ledger, 0.2, input_tokens=1_000, output_tokens=0)
-    # A cell under its run's job billed with no price: its bound stays held.
-    job, cell, bound = uuid.uuid4().hex, uuid.uuid4().hex, Budget(usd=0.3, tokens=0)
-    for record in (
-        Hold(
-            hold_id=job,
-            on="account",
-            parent=None,
-            key_source="host",
-            bound=Budget(usd=1.0, tokens=0),
-            resource=None,
-            node=None,
-            ledger=None,
-        ),
-        Hold(
-            hold_id=cell,
-            on="account",
-            parent=job,
-            key_source="host",
-            bound=bound,
-            resource="backend",
-            node="cell",
-            ledger=stores.charges.held_on(ledger.path),
-        ),
-        _bill(cell, None),
-        Release(hold_id=job),
-    ):
-        booked(stores.charges, record)
-    book = SpendBook(
-        declared=Budget(),
-        share=Budget(usd=0.5),
-        charges=stores.charges,
-        hold_id=job,
-        headroom=Budget(),
-        metered_on=ledger.path,
-        meters=ceiling_meter(_at(stores, hop).campaign.declaration.purpose),
-        opened=0.0,
-    )
-    assert book.exhausted() is ErrorCategory.SPEND_CEILING, "vacuous — the held bound never tipped it"
-    spend = next(cap for cap in current_caps(stores, hop).caps if cap.axis == "usd")
-    counted = book.count().counted.usd_amount
-    assert counted > 0.2 and spend.used == pytest.approx(counted), (
-        "the served cap read the bills alone, short of the priceless cell its book's stop counts"
-    )
-
+    # A cap served short of its book's count halts a run on money no door showed: its unreported part is held by
+    # `journeys/served_leg.py::served_cap_is_its_books_count` on the legs that serve one.
     # A live run's bench set-aside: billed, a priceless cell and the set-aside tip the cap together.
     benched = _web_account("sub-9b")
     hop = _minted(benched, offline).hop

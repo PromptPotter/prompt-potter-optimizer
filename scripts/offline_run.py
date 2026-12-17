@@ -32,7 +32,7 @@ import traceback
 import types
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -104,8 +104,9 @@ from offline_world import (
     FakeBackend,
     Heal,
     Router,
+    _acted,
+    _asker,
     draw,
-    graded_correct,
     inner_cell,
     install_network,
     rendered,
@@ -165,7 +166,6 @@ from promptpotter.application.optimizer_manifest import (
     select_optimizer,
 )
 from promptpotter.application.optimizers import member_files
-from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.read_params import (
     PARAMS_FOR_READ,
     CampaignPipelineParams,
@@ -176,6 +176,7 @@ from promptpotter.application.read_params import (
 )
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.scoring.closed_rounds import closed_round
+from promptpotter.application.scoring.judges.simpleqa import SIMPLEQA
 from promptpotter.application.served_dashboard import ServedDashboard
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
@@ -251,13 +252,13 @@ from promptpotter.infrastructure.store.dataset_access import (
     resolve_dataset,
 )
 from promptpotter.infrastructure.store.io import await_lock, read_yaml, rmtree_robust, rung_until, write_yaml
-from promptpotter.infrastructure.store.layout import ROUND_GLOB, CycleLayout, round_number
+from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores, inner_tree
 from promptpotter.presentation.cli import main as cli_main
-from promptpotter.shared.errors import NotFoundError, PotterError
+from promptpotter.shared.errors import PotterError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.import_walk import imported_files
@@ -335,7 +336,8 @@ CAPPED_UNMEASURED = "capped-unmeasured"
 CAPPED_ROOM = "capped-room"
 # `CAPPED_ROOM`'s twin, its cells landing `CAPPED_LAG` apart: both latencies count the same.
 CAPPED_ROOM_APART = "capped-room-apart"
-# `CAPPED`'s run under one `simpleqa` judge the world answers CORRECT (`graded_correct`): a judge's send, made in its
+# `CAPPED`'s run under one `simpleqa` judge, its grader a row the world answers CORRECT (`ByCallIdentity.grading`),
+# captured as every call is: a judge's send, made in its
 # cell's task while sibling cells hold, is the one node send beside cells' holds, so a lowered cap files its wait.
 CAPPED_GRADED = "capped-graded"
 STEPPED = "stepped"
@@ -516,10 +518,6 @@ LOCKS_IN = ("capo",)
 # Each of them run straight again on a second `run_seed`: CAPO's behaviour key hashes both straight
 # draws (`straight_draws`, `draws_material`), and this is the draw whose race settles an arm `locked_in`.
 SEEDED = "seed-1"
-# Each optimizer racing on PoBB, run straight in an A/A world (`FakeBackend.even`): every arm it
-# cuts is cut falsely, and the rate is read against its ε.
-EVEN = "a-a"
-POBB_RACES = ("capo-pobb",)
 # Per optimizer, calls answered invalid on every send (by `requests/` name) and the mark its run
 # records: L1 no candidates, an L2 fire a warning, a text node's child its parse failure.
 UNHEALED: dict[str, dict[str, tuple[tuple[Heal, ...], str]]] = {
@@ -801,149 +799,177 @@ class Harness:
         return cls(llm, router.backend, router)
 
 
-async def run_one(
-    optimizer: str,
-    workspace: Path,
-    *,
-    rounds: int,
-    rows: int,
-    out: Path | None = None,
-    framing: bool = True,
-    pause_after: int | None = None,
-    pause_in_walk: int | None = None,
-    step: bool = False,
-    bench_trigger: BenchTrigger = "at_end",
-    diverge: bool = False,
-    crossover: str | None = None,
-    heal: bool = False,
-    heal_cut: bool = False,
-    unread_band: bool = False,
-    unhealed: bool = False,
-    hardness: int = 0,
-    press: bool = False,
-    arrival: bool = False,
-    charged: bool = False,
-    skip_at: int | None = None,
-    skip_resumed: bool = False,
-    origin_replicates: int | None = None,
-    pause_in_bench: bool = False,
-    refuse_in_bench: bool = False,
-    cell_usd: float = 0.0,
-    cap_in_walk: int | None = None,
-    capped_lag: int = CAPPED_LAG,
-    hold_room: bool = False,
-    unpriced: bool = False,
-    web_usd: float = 0.0,
-    edit_definition: bool = False,
-    unmeasured_cost: bool = False,
-    run_seed: int | None = None,
-    even: bool = False,
-    renamed_rows: bool = False,
-    graded: bool = False,
-) -> tuple[Path, str]:
-    """The archive is the workspace's, never *out*'s: campaigns in one process share it.
-    *pause_after* pauses at that round's boundary; *pause_in_walk* at the first cell that round
-    measures, its walk banked, so the resume replays the walk and runs no proposer; *press* presses
-    `PRESS` as the first cell is answered; *arrival* lays `ARRIVAL`; *charged* answers one in `CHARGED`
-    of the origin's rows as the pipeline's error, a miss its bar is charged; *skip_at* skips the arm
-    walking at that cell of the first walk past the origin (`skipping`), *skip_resumed* pausing on
-    the cell after and resuming; *origin_replicates* re-scores the origin's round-0 rows that many
-    times into its noise band; *pause_in_bench* pauses inside the bench pass (`pausing_in_bench`)
-    and resumes; *cell_usd* is what each cell the backend answers is billed; *cap_in_walk* lowers
-    the cap inside a walk of that round on, its cells landing `CAPPED_LAG` apart (`capping`);
-    *unpriced* has its OpenRouter sends report no cost (`UNPRICED`); *unmeasured_cost* has its cells report a
-    cost that is no measurement on each of the backend's doors (`CAPPED_UNMEASURED`); *heal_cut* scripts `CUT_HEALS`;
-    *unread_band* refuses each cell asked past the first replicate's (`REPLICATED_UNREAD`);
-    *web_usd* is a web search's cost each cell bills beside its step (`WEB_PRICED`); *edit_definition*
-    runs on a leg-owned install tier whose dataset definition, paused, is edited to more rounds (`RESUMED_EDITED`);
-    *step* steps every act pressed in
-    the run (`stepping`) and files the cells that landed inside each (`READ`'s `stepped`); *renamed_rows* runs
-    potter's config on its rows renamed (`lay_renamed_rows`), an ending with an exit code filed as its `READ`, untraced; *graded* lays one `simpleqa`
-    judge on the world's cell model, its grader answered CORRECT (`graded_correct`)."""
-    out = workspace if out is None else out
-    config = campaign_config(
-        optimizer, rounds, bench_trigger=bench_trigger, crossover=crossover, knobs=ARRIVAL if arrival else None
-    )
-    if renamed_rows:
-        config = lay_renamed_rows(config)
-    if not framing:
-        config = config.model_copy(update={"task_framing": "off"})
-    if origin_replicates is not None:
-        config = config.model_copy(update={"origin_replicates": origin_replicates})
-    if run_seed is not None:
-        config = config.model_copy(update={"run_seed": run_seed})
-    samples = synthetic_rows(rows)
-    harness = Harness.installed(
-        out, text_templates(config), samples, crossing=crossover is not None, hardness=hardness, cell_usd=cell_usd
-    )
-    # A measurement banked beside the row: the formula reads no `graded` term, so no decision reads it.
-    grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
-    judges = {"graded": JudgeSpec(name="simpleqa", stages=[grade])}
-    config = config.model_copy(update={"judges": judges}) if graded else config
-    harness.router.llm.says = graded_correct(harness.router.llm.says) if graded else harness.router.llm.says
-    harness.router.llm.openrouter_reports = not unpriced
-    if heal and heal_cut:
-        raise SystemExit("offline run: --heal and --heal-cut script the same calls")
-    if heal:
-        harness.llm.heals = HEALS
-    if heal_cut:
-        harness.llm.heals = CUT_HEALS
-    harness.backend.origin_errors = CHARGED if charged else 0
-    harness.backend.even = even
-    harness.backend.unmeasured_cost = unmeasured_cost
-    harness.backend.refuse_from_ask = REPLICATES if unread_band else None
-    harness.backend.web_usd = web_usd
-    if cap_in_walk is not None:
-        harness.backend.lag = capped_lag
-    if unhealed:
-        harness.llm.unhealed = {key: sent for key, (sent, _) in UNHEALED[optimizer].items()}
+@dataclass(frozen=True)
+class Knobs:
+    """A leg's script: each field its default and its line, a leg's flag spelled off it (`leg_flags`). Each lays
+    itself by its target: the campaign config (`config`), the world (`world`), the acts pressed during the run
+    (`acts`) and the resume's own (`resumed`); `run_one` keeps the run's order."""
 
-    if edit_definition and pause_after is None:
-        raise SystemExit("offline run: --edit-definition edits a paused run's definition, so it needs --pause-after")
-    tier = owned_install_tier(workspace) if edit_definition else None
-    root = Root.from_env() if tier is None else replace(Root.from_env(), install_datasets_root=tier)
-    stores = build_stores(default_identity(), root=root)
-    stand_in_fetch(stores, samples)
-    acts = [
-        *([pressing(stores)] if press else []),
-        *([pausing_in_walk(stores, pause_in_walk)] if pause_in_walk is not None else []),
-        *([skipping(stores, skip_at, then_pause=skip_resumed)] if skip_at is not None else []),
-        *([pausing_in_bench(stores, rounds)] if pause_in_bench else []),
-        *(
-            [capping(stores, harness.backend, workspace, cap_in_walk, hold_room=hold_room)]
-            if cap_in_walk is not None
-            else []
-        ),
-    ]
+    framing: bool = True
+    """Off: the config's `task_framing` is off (`run_controlled`'s foreign campaign); no leg's flag."""
+    pause_after: int | None = None
+    """Pauses at that round's boundary, then resumes."""
+    pause_in_walk: int | None = None
+    """Pauses at the first cell that round measures, its walk banked, so the resume replays the walk and runs no
+    proposer (`pausing_in_walk`)."""
+    step: bool = False
+    """Steps every act pressed in the run (`stepping`) and files the cells that landed inside each (`READ`'s
+    `stepped`)."""
+    bench_trigger: BenchTrigger = "at_end"
+    """When the bench grades: the run's own flag, stated by `main`."""
+    diverge: bool = False
+    """The resume runs an edited proposer and forks on its divergence, then forks twice (`forked_twice`)."""
+    crossover: str | None = None
+    """The member hosting crossover, which rewrites a second field of every variant."""
+    heal: bool = False
+    """Scripts `HEALS`."""
+    heal_cut: bool = False
+    """Scripts `CUT_HEALS`."""
+    unread_band: bool = False
+    """Refuses each cell asked past the first replicate's (`REPLICATED_UNREAD`)."""
+    unhealed: bool = False
+    """Scripts the optimizer's `UNHEALED` calls, each failing every rung."""
+    hardness: int = 0
+    """The backend's hardness: how far a fresh arm's skill falls short."""
+    press: bool = False
+    """Presses `PRESS` as the first cell is answered (`pressing`)."""
+    arrival: bool = False
+    """Lays `ARRIVAL`."""
+    charged: bool = False
+    """Answers one in `CHARGED` of the origin's rows as the pipeline's error, a miss its bar is charged."""
+    skip_at: int | None = None
+    """Skips the arm walking at that cell of the first walk past the origin (`skipping`)."""
+    skip_resumed: bool = False
+    """With *skip_at*, pauses on the cell after and resumes."""
+    origin_replicates: int | None = None
+    """Re-scores the origin's round-0 rows that many times into its noise band."""
+    pause_in_bench: bool = False
+    """Pauses inside the bench pass (`pausing_in_bench`) and resumes."""
+    refuse_in_bench: bool = False
+    """The resume's backend refuses every bench cell the paused pass did not bank."""
+    cell_usd: float = 0.0
+    """What each cell the backend answers is billed."""
+    cap_in_walk: int | None = None
+    """Lowers the cap inside a walk of that round on, its cells landing *capped_lag* apart (`capping`)."""
+    capped_lag: int = CAPPED_LAG
+    """How many ticks apart a lowered cap's cells land."""
+    hold_room: bool = False
+    """The lowered cap leaves a cell's hold of room (`capping`)."""
+    unpriced: bool = False
+    """Its OpenRouter sends report no cost (`UNPRICED`)."""
+    web_usd: float = 0.0
+    """A web search's cost each cell bills beside its step (`WEB_PRICED`)."""
+    edit_definition: bool = False
+    """Runs on a leg-owned install tier whose dataset definition, paused, is edited to more rounds
+    (`RESUMED_EDITED`)."""
+    unmeasured_cost: bool = False
+    """Its cells report a cost that is no measurement on each of the backend's doors (`CAPPED_UNMEASURED`)."""
+    run_seed: int | None = None
+    """The config's `run_seed`."""
+    renamed_rows: bool = False
+    """Runs potter's config on its rows renamed (`lay_renamed_rows`), an ending with an exit code filed as its
+    `READ`, untraced."""
+    graded: bool = False
+    """Lays one `simpleqa` judge on the world's cell model, its grader a row answered CORRECT
+    (`ByCallIdentity.grading`)."""
 
-    async def acting() -> None:
-        for act in acts:
-            await act()
+    def __post_init__(self) -> None:
+        if self.heal and self.heal_cut:
+            raise SystemExit("offline run: --heal and --heal-cut script the same calls")
+        if self.edit_definition and self.pause_after is None:
+            raise SystemExit(
+                "offline run: --edit-definition edits a paused run's definition, so it needs --pause-after"
+            )
 
-    harness.backend.before_answer = acting if acts else None
-    between: list[int] = []
-    if step:
-        harness.backend.between = stepping(stores, between)
-    session, result = await run_campaign(
-        DATASET,
-        stated(config),
-        stores=stores,
-        readout_sink=print,
-        budget=Budget(),
-        step_rounds=pause_after,
-        mode=RunMode(),
-    )
-    harness.backend.before_answer = None
-    if step:
-        if harness.backend.acting is not None:
-            await harness.backend.acting
-        file_read(out, stepped=between)
-    if pause_after is not None or pause_in_walk is not None or skip_resumed or pause_in_bench:
-        if result.end.reason != StopReason.PAUSED:
-            raise SystemExit(f"offline run: {optimizer} ended {result.end.reason}, never paused")
-        # The resume reads its rounds off the ledger and the archive: their checkouts are gone.
-        shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
-        paused = session.hop
+    @property
+    def pauses(self) -> bool:
+        """The first run pauses, and `run_one` resumes it."""
+        return (
+            self.pause_after is not None or self.pause_in_walk is not None or self.skip_resumed or self.pause_in_bench
+        )
+
+    def config(self, optimizer: str, rounds: int) -> CampaignConfig:
+        arrival = ARRIVAL if self.arrival else None
+        config = campaign_config(
+            optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=arrival
+        )
+        config = lay_renamed_rows(config) if self.renamed_rows else config
+        # A measurement banked beside the row: the formula reads no `graded` term, so no decision reads it.
+        grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
+        laid = {
+            "task_framing": None if self.framing else "off",
+            "origin_replicates": self.origin_replicates,
+            "run_seed": self.run_seed,
+            "judges": {"graded": JudgeSpec(name=SIMPLEQA.name, stages=[grade])} if self.graded else None,
+        }
+        return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
+
+    def world(self, out: Path, config: CampaignConfig, samples: list[Sample], optimizer: str) -> Harness:
+        """The harness answering the run, laid with each knob the world reads."""
+        harness = Harness.installed(
+            out,
+            text_templates(config),
+            samples,
+            crossing=self.crossover is not None,
+            hardness=self.hardness,
+            cell_usd=self.cell_usd,
+        )
+        if self.graded:
+            harness.llm.grading(SIMPLEQA)
+        harness.router.llm.openrouter_reports = not self.unpriced
+        harness.llm.heals = HEALS if self.heal else CUT_HEALS if self.heal_cut else {}
+        harness.llm.unhealed = {k: sent for k, (sent, _) in UNHEALED[optimizer].items()} if self.unhealed else {}
+        harness.backend.origin_errors = CHARGED if self.charged else 0
+        harness.backend.unmeasured_cost = self.unmeasured_cost
+        harness.backend.refuse_from_ask = REPLICATES if self.unread_band else None
+        harness.backend.web_usd = self.web_usd
+        if self.cap_in_walk is not None:
+            harness.backend.lag = self.capped_lag
+        return harness
+
+    def stores(self, workspace: Path) -> tuple[Stores, Path | None]:
+        """The run's stores, on a leg-owned install tier where the definition is edited (that tier)."""
+        tier = owned_install_tier(workspace) if self.edit_definition else None
+        root = Root.from_env() if tier is None else replace(Root.from_env(), install_datasets_root=tier)
+        return build_stores(default_identity(), root=root), tier
+
+    def acts(self, stores: Stores, harness: Harness, workspace: Path, rounds: int) -> Callable[[Path], Awaitable[None]]:
+        """The acts pressed as cells are answered, laid on *harness*'s backend; what files the steps after the run."""
+        acts = [
+            *([pressing(stores)] if self.press else []),
+            *([pausing_in_walk(stores, self.pause_in_walk)] if self.pause_in_walk is not None else []),
+            *([skipping(stores, self.skip_at, then_pause=self.skip_resumed)] if self.skip_at is not None else []),
+            *([pausing_in_bench(stores, rounds)] if self.pause_in_bench else []),
+            *(
+                [capping(stores, harness.backend, workspace, self.cap_in_walk, hold_room=self.hold_room)]
+                if self.cap_in_walk is not None
+                else []
+            ),
+        ]
+
+        async def acting() -> None:
+            for act in acts:
+                await act()
+
+        harness.backend.before_answer = acting if acts else None
+        between: list[int] = []
+        if self.step:
+            harness.backend.between = stepping(stores, between)
+
+        async def stepped(out: Path) -> None:
+            harness.backend.before_answer = None
+            if not self.step:
+                return
+            if harness.backend.acting is not None:
+                await harness.backend.acting
+            file_read(out, stepped=between)
+
+        return stepped
+
+    def resumed(
+        self, harness: Harness, config: CampaignConfig, tier: Path | None, rounds: int, rows: int
+    ) -> contextlib.AbstractContextManager[Any]:
+        """The resume's own, laid as it starts: the definition edited, the bench refused, the proposer diverged."""
         if tier is not None:
             # The operator raises the rounds in the dataset's file; the paused campaign froze its own.
             definition = tier / DATASET / DEFINITION_FILE
@@ -952,25 +978,65 @@ async def run_one(
                 rounds + 5
             )
             write_yaml(definition, held)
-        if refuse_in_bench:
+        if self.refuse_in_bench:
             # A cell the paused pass banked replays off the archive: only the rest are refused.
             said = {"detail": "Unsupported value: 'reasoning_effort' does not support 'high' here."}
-            harness.backend.faults["/matches"] = [httpx.Response(400, json=said)] * len(samples)
-        with edited_proposer(config) if diverge else contextlib.nullcontext():
-            session, result = await run_campaign(
-                paused,
-                stores=stores,
-                readout_sink=print,
-                budget=Budget(),
-                mode=RunMode(on_divergence=OnDivergence.FORK if diverge else OnDivergence.HALT),
-            )
-            if diverge:
-                forked_at_init(stores, paused, session.hop)
-                await forked_twice(stores, session.hop, rounds)
-    if renamed_rows and stop_reason_outcome(result.end.reason).exit_code:
+            harness.backend.faults["/matches"] = [httpx.Response(400, json=said)] * rows
+        return edited_proposer(config) if self.diverge else contextlib.nullcontext()
+
+    async def forked(self, stores: Stores, paused: CycleHop, hop: CycleHop, rounds: int) -> None:
+        """A diverged resume's forks: the one at its init, then twice."""
+        if self.diverge:
+            forked_at_init(stores, paused, hop)
+            await forked_twice(stores, hop, rounds)
+
+    def filed_its_end(self, out: Path, result: CycleResult) -> bool:
+        """A renamed-rows run ending with an exit code, filed as its `READ` and left untraced."""
+        if not (self.renamed_rows and stop_reason_outcome(result.end.reason).exit_code):
+            return False
         file_read(out, end=result.end.reason, detail=result.end.detail)
+        return True
+
+
+PLAIN = Knobs()
+
+
+async def run_one(
+    optimizer: str, workspace: Path, *, rounds: int, rows: int, out: Path | None = None, knobs: Knobs = PLAIN
+) -> tuple[Path, str]:
+    """The archive is the workspace's, never *out*'s: campaigns in one process share it."""
+    out = workspace if out is None else out
+    config = knobs.config(optimizer, rounds)
+    samples = synthetic_rows(rows)
+    harness = knobs.world(out, config, samples, optimizer)
+    stores, tier = knobs.stores(workspace)
+    stand_in_fetch(stores, samples)
+    stepped = knobs.acts(stores, harness, workspace, rounds)
+    session, result = await run_campaign(
+        DATASET,
+        stated(config),
+        stores=stores,
+        readout_sink=print,
+        budget=Budget(),
+        step_rounds=knobs.pause_after,
+        mode=RunMode(),
+    )
+    await stepped(out)
+    if knobs.pauses:
+        if result.end.reason != StopReason.PAUSED:
+            raise SystemExit(f"offline run: {optimizer} ended {result.end.reason}, never paused")
+        # The resume reads its rounds off the ledger and the archive: their checkouts are gone.
+        shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
+        paused = session.hop
+        with knobs.resumed(harness, config, tier, rounds, rows):
+            on_divergence = OnDivergence.FORK if knobs.diverge else OnDivergence.HALT
+            session, result = await run_campaign(
+                paused, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode(on_divergence=on_divergence)
+            )
+            await knobs.forked(stores, paused, session.hop, rounds)
+    if knobs.filed_its_end(out, result):
         return Path(stores.campaigns.cycle_dir(session.hop)), session.campaign_id
-    cycle = await banked(stores, session, result, harness, out, name=optimizer, bench_trigger=bench_trigger)
+    cycle = await banked(stores, session, result, harness, out, name=optimizer, bench_trigger=knobs.bench_trigger)
     if strayed := harness.llm.off_script():
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
     return cycle, session.campaign_id
@@ -1124,21 +1190,6 @@ def capping(
     return cap
 
 
-def outside_the_fence(capture: Path, bank: Iterable[str]) -> list[str]:
-    """The captured requests reading a bank row outside the dataset fence: a row is data, never an
-    instruction, wherever an optimizer quotes it (a row, a failure, a critique's evidence)."""
-    stems = [" ".join(query.split())[:40] for query in bank]
-    unfenced = []
-    for sent in sorted(capture.iterdir()):
-        messages = json.loads(sent.read_text(encoding="utf-8"))["request"]["messages"]
-        text = " ".join(" ".join(m["content"].split()) for m in messages if isinstance(m.get("content"), str))
-        head, *fenced = text.split(FENCE_OPEN_PREFIX)
-        outside = head + "".join(part.partition(FENCE_CLOSE)[2] for part in fenced)
-        if any(stem in outside for stem in stems):
-            unfenced.append(sent.name)
-    return unfenced
-
-
 async def banked(
     stores: Stores,
     session: Session,
@@ -1212,10 +1263,6 @@ async def banked(
     capture = harness.llm.capture
     assert capture is not None, "a harness captures every request it answers"
     captured = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()[:16] for p in sorted(capture.iterdir())}
-    if unfenced := outside_the_fence(capture, harness.backend.truth):
-        raise SystemExit(f"offline run: {name} sent a bank row outside the fence in {unfenced}")
-    for minted in sorted(cycle.parent.iterdir()):
-        _rounds_are_the_folds(minted)
     asked = harness.llm.inner
     BehaviourTrace(
         world=WORLD,
@@ -1951,35 +1998,6 @@ async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = Fa
     )
 
 
-async def pausing_inside_l4_round(stores: Stores, round_num: int) -> None:
-    """The pause an operator presses on an L4 outer once it has entered *round_num* and an inner run spawned
-    in it has scored a cell. A watcher beside the launch, not a `before_answer` act: that round's inner runs
-    replay their cells off the archive, so no backend answer would ever ask it."""
-    hop, before, size = None, None, -1
-    while True:
-        await asyncio.sleep(0)
-        if hop is None:
-            if not stores.campaigns.list_campaigns(lifecycle="all"):
-                continue
-            hop = _run_hop(stores)
-        if before is None:
-            ledger = stores.campaigns.layout(hop).ledger
-            if not ledger.is_file() or ledger.stat().st_size == size:
-                continue
-            size = ledger.stat().st_size
-            if not any(r["record_type"] == "round_entered" and r["round"] == round_num for r in _jsonl(ledger)):
-                continue
-        try:
-            runs = _inner_runs(stores)
-        except NotFoundError:
-            continue  # an inner campaign read between its directory and its record: the next turn reads it
-        if before is None:
-            before = {cell for cell, _ in runs}
-        elif any(cells_scored(cycle) for cell, cycle in runs if cell not in before):
-            await _pressed(stores, _paused(hop, "offline: inside an L4 round"))
-            return
-
-
 def cells_scored(cycle: Path) -> int:
     """The cells *cycle*'s own ledger filed scored."""
     return sum(r["record_type"] == "sample_scored" for r in _jsonl(CycleLayout(cycle).ledger))
@@ -2023,20 +2041,17 @@ async def run_l4_forked(workspace: Path, member: str, *, rows: int, pause_in_wal
     raw = config.model_dump(mode="json", exclude_unset=True)
     raw["optimization"]["budget"]["rounds"] = L4_FORKED_ROUNDS
     config = CampaignConfig.model_validate(raw)
-    watching = None if pause_in_walk is None else asyncio.create_task(pausing_inside_l4_round(stores, pause_in_walk))
+    if pause_in_walk is not None:
+        harness.router.llm.says = pausing_in_l4_round(harness.router.llm.says, stores, pause_in_walk)
     session, result = await run_campaign(
         dataset,
         stated(config),
         stores=stores,
         readout_sink=print,
         budget=Budget(),
-        step_rounds=1 if watching is None else None,
+        step_rounds=1 if pause_in_walk is None else None,
         mode=RunMode(),
     )
-    if watching is not None and watching.done():
-        watching.result()  # a watcher that died raises here, never into a log
-    elif watching is not None:
-        watching.cancel()
     if result.end.reason != StopReason.PAUSED:
         raise SystemExit(f"offline run: the L4 outer ended {result.end.reason}, never paused")
     if pause_in_walk is not None:
@@ -2181,6 +2196,29 @@ def dropped_once(
             return says(body)
         dropped.append(body)
         raise httpx.RemoteProtocolError("offline: the connection dropped before the reply")
+
+    return said
+
+
+def pausing_in_l4_round(
+    says: Callable[[dict[str, Any]], Any], stores: Stores, round_num: int
+) -> Callable[[dict[str, Any]], Any]:
+    """*says*, the pause an operator presses on an L4 outer as an inner cell of *round_num* sends its first
+    call: told by its asker (`offline_world.py::_asker`) inside the round the outer filed entered and not
+    closed. The walk runs one inner cell at a time, each inner run ended before the next starts, so no sibling
+    is in flight. The press runs whole on the outer's stores (`offline_world.py::_acted`) while its sender
+    waits on the run's loop; then the send is answered."""
+    pressed = False
+
+    def said(body: dict[str, Any]) -> Any:
+        nonlocal pressed
+        if not pressed and _asker():
+            hop = _run_hop(stores)
+            filed = {(r["record_type"], r.get("round")) for r in _jsonl(stores.campaigns.layout(hop).ledger)}
+            if ("round_entered", round_num) in filed and ("round_closed", round_num) not in filed:
+                pressed = True
+                _acted(lambda: _pressed(stores, _paused(hop, "offline: inside an L4 round")), None)
+        return says(body)
 
     return said
 
@@ -2409,7 +2447,9 @@ async def run_refused_arm(workspace: Path, *, rows: int) -> None:
 async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bool) -> None:
     subjects = []
     if foreign:
-        _, cid = await run_one("potter", workspace, rounds=rounds, rows=rows, out=workspace / "foreign", framing=False)
+        _, cid = await run_one(
+            "potter", workspace, rounds=rounds, rows=rows, out=workspace / "foreign", knobs=Knobs(framing=False)
+        )
         subjects.append(cid)
     arms = await run_arms(workspace, list(ARMS), rounds=rounds, rows=rows)
     subjects += [cid for _, cid in arms.values()]
@@ -3315,18 +3355,6 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, An
     return out
 
 
-def _rounds_are_the_folds(cycle: Path) -> None:
-    """A cycle's round files are a view of its fold: each own round the fold stands, at its close.
-    A leg seated on a copied ledger checked out none, so it holds no file."""
-    own = {n: held.at_offset for n, held in read_line(cycle, OWN_ROUNDS).rounds.items()}
-    filed = {
-        round_number(p): json.loads(p.read_text(encoding="utf-8"))["at_offset"]
-        for p in (cycle / "rounds").glob(ROUND_GLOB)
-    }
-    if filed and filed != own:
-        raise SystemExit(f"offline run: {cycle.name}'s round files {filed} are not its fold's {own}")
-
-
 def digests() -> dict[str, str]:
     check_every_treatment(root := Root.from_env())
     out = {"estimator": BehaviourKeys.held().cell_estimator}
@@ -3675,8 +3703,6 @@ def leg_table(
             )
         if name in LOCKS_IN:
             table.append(Leg(name, SEEDED, ("--run-seed=1",), SEEDED))
-        if name in POBB_RACES:
-            table.append(Leg(name, EVEN, ("--even",), "an A/A race"))
         if name in unhealable:
             table.append(Leg(name, UNHEALED_LEG, ("--unhealed",), "scripted unhealed calls"))
     if first is not None:
@@ -3878,32 +3904,23 @@ def serve_legs(ap: argparse.ArgumentParser) -> None:
         answer.flush()
 
 
-def _run_knobs() -> dict[str, inspect.Parameter]:
-    """`run_one`'s knobs, spelled once, in its signature: a leg's flags and its call read them."""
-    params = inspect.signature(run_one).parameters
-    return {k: p for k, p in params.items() if p.kind is p.KEYWORD_ONLY and k not in ("out", "framing")}
-
-
-RUN_KNOBS = tuple(_run_knobs())
-# The flags `main` states with their help: the run's own, which a leg is also handed.
-_STATED = ("rounds", "rows", "bench_trigger")
+# A leg's knobs, spelled once, in `Knobs`: but `framing`, which no leg drops, each is a flag a leg's call reads.
+RUN_KNOBS = tuple(f.name for f in fields(Knobs) if f.name != "framing")
 
 
 def leg_flags() -> list[tuple[str, dict[str, Any]]]:
-    """The hidden flags a leg's process reads: each of `run_one`'s knobs `main` states no help for,
-    typed off its annotation, then the legs that are no `run_one`."""
-    hints = get_type_hints(run_one)
+    """The hidden flags a leg's process reads: each knob but the one `main` states with its help
+    (`bench_trigger`), typed off its annotation, then the legs that are no `run_one`."""
+    hints = get_type_hints(Knobs)
     flags: list[tuple[str, dict[str, Any]]] = []
-    for knob, param in _run_knobs().items():
-        if knob in _STATED:
-            continue
-        kind = hints[knob]
+    for knob in (f for f in fields(Knobs) if f.name in RUN_KNOBS and f.name != "bench_trigger"):
+        kind = hints[knob.name]
         how: dict[str, Any] = (
             {"action": "store_true"}
             if kind is bool
             else {"type": next(t for t in (*get_args(kind), kind) if t is not type(None))}
         )
-        flags.append((f"--{knob.replace('_', '-')}", how | {"default": param.default}))
+        flags.append((f"--{knob.name.replace('_', '-')}", how | {"default": knob.default}))
     return [
         *flags,
         ("--child", {}),
@@ -3983,8 +4000,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
         elif args.dropped_replayed:
             asyncio.run(run_dropped_replayed(args.child, workspace, rows=args.rows))
         else:
-            knobs = {knob: getattr(args, knob) for knob in RUN_KNOBS}
-            print(asyncio.run(run_one(args.child, workspace, **knobs))[0])
+            knobs = Knobs(**{knob: getattr(args, knob) for knob in RUN_KNOBS})
+            print(asyncio.run(run_one(args.child, workspace, rounds=args.rounds, rows=args.rows, knobs=knobs))[0])
     file_derived(workspace)
 
 
