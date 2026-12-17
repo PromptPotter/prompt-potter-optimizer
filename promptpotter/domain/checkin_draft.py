@@ -29,6 +29,8 @@ class DatasetBasis(FrozenModel):
 
     kind: Literal["dataset"] = "dataset"
     dataset: str
+    # The origin it was opened from (`Campaign.origin_id`); `None`: a pick of the dataset, which a pick reopens.
+    opened_from_origin: str | None = None
 
 
 type DraftBasis = Annotated[UploadBasis | DatasetBasis, Field(discriminator="kind")]
@@ -128,10 +130,6 @@ class DraftFile(FrozenModel):
         """No turn ever set it up, so a revisit never re-buys one or re-proposes authored prompts."""
         return not self.resolver_ran and not self.authored_prompts()
 
-    def resolution_pending(self) -> bool:
-        """THE unasked resolver turn, every door's: a task on file, the turn owed."""
-        return self.raw_task_description is not None and self.resolver_owed()
-
     def confirmed_task(self) -> str:
         assert self.raw_task_description is not None, "a Start passed a gate holding no task"
         return self.raw_task_description
@@ -141,15 +139,15 @@ class DraftFile(FrozenModel):
         return any(t.strip() for fields in self.origin_prompts.values() for t in fields.values())
 
     def committed_prompts(self, chain: PipelineSchema) -> dict[str, dict[str, str]]:
-        """Over the *chain* the draft runs. The raw task seeds `instruction` only on a chain of ONE
-        prompt node that declares it, and only where that node holds no authored text."""
-        nodes = chain.prompt_nodes()
+        """Over the *chain* the draft runs. The raw task, where held, seeds `instruction` only on a chain
+        of ONE prompt node that declares it, and only where that node holds no authored text."""
+        nodes, task = chain.prompt_nodes(), self.raw_task_description
         committed = {}
         for node in nodes:
             fields = dict(self.origin_prompts.get(node.name, {}))
             seeds = len(nodes) == 1 and "instruction" in node.prompt_fields
-            if seeds and not any(text.strip() for text in fields.values()):
-                fields = {"instruction": self.confirmed_task()}
+            if seeds and task and not any(text.strip() for text in fields.values()):
+                fields = {"instruction": task}
             committed[node.name] = fields
         return committed
 

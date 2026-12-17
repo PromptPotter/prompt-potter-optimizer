@@ -17,7 +17,7 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, RunPhaseRecord
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
-from promptpotter.infrastructure.holders import holder_of, read_box
+from promptpotter.infrastructure.holders import holder_of, read_box, unsaid_ending
 from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.io import file_stat
 from promptpotter.infrastructure.store.layout import CycleLayout
@@ -53,12 +53,12 @@ def read_run_state(
     producer holds the cycle."""
     declared = None if last is None else last.state.run_phase
     terminal = declared is RunPhase.TERMINAL
-    # A pause is asked of a producer: with none holding the cycle, a RUNNING one is owed (SILENT).
+    # A pause is asked of a producer: with none holding the cycle, a RUNNING or GATE one is owed (SILENT).
     asked = asked if producing and (scoring or not terminal) else None
     if not producing and claimed is not None:
         return RunState(claimed, ProducerReading.of(ProducerState.CLAIMED))
     if not producing or graded is None:
-        owed = declared is RunPhase.RUNNING
+        owed = declared in (RunPhase.RUNNING, RunPhase.GATE)
         producer = ProducerReading.of(ProducerState.SILENT if owed else ProducerState.ABSENT)
     elif declared is RunPhase.GATE:
         producer = ProducerReading.of(ProducerState.HELD)
@@ -83,13 +83,7 @@ def read_run_state(
     if asked is None:
         return run
     return run._replace(
-        stop=StopReading(
-            stop_reason=None,
-            cause=PauseCause.COMMAND,
-            detail=f"pause by {asked.issued_by.display}",
-            site=None,
-            at=asked.at,
-        )
+        stop=StopReading(stop_reason=None, cause=PauseCause.COMMAND, detail=asked.said, site=None, at=asked.at)
     )
 
 
@@ -115,18 +109,20 @@ def derive_run_state(
     *own_job*: the reader's, whose claim is no other launch's."""
     holder = holder_of(jobs_dir, hop, claimer)
     producing = holder is not None and holder.producing
-    # The pause asked of the hold now on the cycle, as its loop takes it (`for_hold`): one asked of
+    # The pause asked of the hold now on the cycle, as its loop takes it (`for_holds`): one asked of
     # a run whose job has moved on or ended stands for that run alone.
     hold = holder.job.job_id if producing and holder is not None else None
     claimed = None if producing or holder is None or holder.job.job_id == own_job else holder.stage
     # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it.
-    filed = None if producing or claimer is None else read_box(jobs_dir).refusals.get(claimer)
+    box = read_box(jobs_dir)
+    job = None if claimer is None else box.jobs.get(claimer)
+    filed = None if producing or job is None else unsaid_ending(jobs_dir, job, box)
     declared = read_line(cycle_dir, DECLARED)
     return read_run_state(
         last=declared.last,
         raised_in=declared.raised_in,
         claimed=claimed,
-        asked=inbox.for_hold(hold).pause,
+        asked=inbox.for_holds({hold}).pause,
         producing=producing,
         scoring=producing and holder is not None and holder.scoring,
         graded=_graded(cycle_dir) if producing else None,

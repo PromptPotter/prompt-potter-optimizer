@@ -90,6 +90,11 @@ class ConfigOverrides(FrozenModel):
     _cycle_axes = field_validator("budget")(cycle_axes_only)
 
 
+def lens_overrides(formula: str | None) -> ConfigOverrides:
+    """The `score:F` lens as a fork's delta: *formula* as its `per_cell` criterion, or no delta without one."""
+    return ConfigOverrides(scoring={"per_cell": formula}) if formula else ConfigOverrides()
+
+
 class ForkRemainder(FrozenModel):
     """What a cycle's rounds cap has left, which an offshoot takes as its own."""
 

@@ -98,7 +98,9 @@ async def draft_from_dataset(
     ]
     draft = new_draft(
         slug=dataset_name.lower(),
-        basis=DatasetBasis(dataset=dataset_name),
+        basis=DatasetBasis(
+            dataset=dataset_name, opened_from_origin=None if origin_campaign is None else origin_campaign.origin_id
+        ),
         n_samples=len(rows),
         sample_preview=preview,
         headers=["query", "ground_truth"],
@@ -125,7 +127,9 @@ def _open_checkin_of(stores: Stores, dataset_name: str) -> DraftFile | None:
         (
             draft
             for draft in owned_drafts(stores)
-            if draft.basis == DatasetBasis(dataset=dataset_name) and draft.draft_id not in held
+            if isinstance(b := draft.basis, DatasetBasis)
+            and (b.dataset, b.opened_from_origin) == (dataset_name, None)
+            and draft.draft_id not in held
         ),
         key=lambda draft: draft.created_at,
         default=None,

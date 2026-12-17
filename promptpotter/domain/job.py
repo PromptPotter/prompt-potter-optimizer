@@ -11,6 +11,7 @@ from pydantic import ConfigDict, Field
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.cycle_paths import INNER_TREES_DIR, PROJECTS_DIR, CycleHop, WorkspaceDir
 from promptpotter.domain.phases import LaunchStage, RunPhase
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.shared.identity import Asker
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -135,8 +136,8 @@ def under_home(workspace: WorkspaceDir) -> str:
 @dataclass(frozen=False)
 class Job:
     """The fold of its lines in the box log (`records/box.py::BoxFold`), which keeps it past its release: the daily
-    launch quota counts it. It holds what the quota, a landing and the live listings read, never how its run ended:
-    that is its cycle's stop, or the refusal its release filed (`JobRegistry.release`)."""
+    launch quota counts it. It holds what the quota, a landing and the live listings read, and how its release ended
+    it (`released_at`, `refusal`, `undone`); a run's own declared stop is its cycle's."""
 
     __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
@@ -157,8 +158,10 @@ class Job:
     started_at: str | None
     # A release is its own act, never a fourth stage: `stage` stays where the launch got to.
     released_at: str | None
-    # The code its producer runs, stamped with `producer_id`: a landing waits on a live job on another.
-    code_revision: str
+    # The ending no run of it declared, as its END line filed it.
+    refusal: Refusal | None = None
+    # What its exit could not do, as its END line filed it.
+    undone: str | None = None
     # Unset = never granted a run, so its failure is a refusal.
     admitted_at: str | None = None
     # What its admission granted, as its ADMIT or its LAND filed it: the run its own process opens reads it here.

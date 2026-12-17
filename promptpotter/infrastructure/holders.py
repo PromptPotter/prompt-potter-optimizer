@@ -12,17 +12,20 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import Job, ScoringPass
 from promptpotter.domain.phases import LaunchStage, RunPhase
-from promptpotter.domain.records.box import BOX_LINE, Box, BoxFault, BoxFold, BoxLine, JobAsked, told_line
+from promptpotter.domain.records.box import Box, BoxFault, BoxFold, BoxLine, JobAsked, told_line
+from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.io import Appended
 from promptpotter.infrastructure.store.read_model import Log, line_dict, line_view
+from promptpotter.shared.errors import ConflictError
 
 
 class BoxLog(Log[BoxLine]):
     """The box's one append-only log (`config/paths.py::BOX_LOG_FILE`), kept whole: no job's history is cut."""
 
     def __init__(self, jobs_dir: Path) -> None:
-        super().__init__(jobs_dir / BOX_LOG_FILE, BOX_LINE.dump_json)
+        super().__init__(jobs_dir / BOX_LOG_FILE, lambda row: filed_json(row).encode())
 
     def append(self, *rows: BoxLine, check: Callable[[], object] = lambda: None) -> Appended:
         """Refused whole, inside the write, where the fold cannot take a row (`records/box.py::told_line`): a line on
@@ -32,7 +35,7 @@ class BoxLog(Log[BoxLine]):
             check()
             asked = set(self.box().jobs)
             for row in rows:
-                told = told_line(line_dict(BOX_LINE.dump_json(row)), asked)
+                told = told_line(line_dict(filed_json(row).encode()), asked)
                 if isinstance(told, str):
                     raise ValueError(f"the box log refuses a line its fold cannot take: {told}")
                 if isinstance(told, JobAsked):
@@ -73,6 +76,24 @@ def in_flight(jobs_dir: Path, job: Job, box: Box) -> bool:
     if job.queued and job.job_id in box.asks:
         return True
     return producer_alive(jobs_dir, job.producer_id)
+
+
+def died(job: Job) -> ConflictError:
+    """What a job's ending says where its producer died holding it: the one wording, read and filed by the sweep."""
+    if not job.admitted:
+        # Its money may have been filed before its admit line: that hold ended with its producer (`hold_released`).
+        return ConflictError("its producer died before its admission was stamped, any hold it filed ending with it")
+    ran = "ended" if job.started_at else "held the cycle"
+    return ConflictError(f"its producer died before its run {ran}")
+
+
+def unsaid_ending(jobs_dir: Path, job: Job, box: Box) -> Refusal | None:
+    """What *job* ended on unsaid by its run, as its END line filed it; one unswept, as the sweep files it."""
+    if job.refusal is not None:
+        return job.refusal
+    if job.released or in_flight(jobs_dir, job, box):
+        return None
+    return Refusal.of(died(job))
 
 
 def hold_released(jobs_dir: Path, hold: str | None) -> bool:
