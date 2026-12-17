@@ -16,7 +16,6 @@ BIND_HOST="${BIND_HOST:-127.0.0.1}"
 BIND_PORT="${BIND_PORT:-8001}"
 WEBAPP_DIR="${WEBAPP_DIR:-webapp}"
 HEALTH_PATH="${HEALTH_PATH:-/api/v1/health}"
-ALLOWED_ORIGINS="${ALLOWED_ORIGINS:-https://app.example.com}"
 # The ONE env file, the checkout's: the service and every CLI read it themselves (install-service.sh).
 ENV_FILE="$INSTALL_DIR/.env"
 # ------------------------------------------------------------------------
@@ -144,14 +143,12 @@ if [[ ! -f "$ENV_FILE" ]]; then
     else
         warn "skipped — edit $ENV_FILE manually before running the service"
     fi
-    # tighten CORS to the public hostname (from deploy.config)
-    set_env_kv "$ENV_FILE" ALLOWED_ORIGINS "$ALLOWED_ORIGINS"
 else
     say "$ENV_FILE already exists — leaving it alone"
 fi
 
-# Brand is re-applied on every run, existing env file or not: deploy.config is the
-# declaration, so editing it and re-running must actually repaint the install.
+# Brand and PUBLIC_ORIGIN are re-applied on every run, existing env file or not: deploy.config
+# is the declaration, so editing it and re-running must actually repaint the install.
 brand_write_env "$ENV_FILE"
 
 # --- 5b. shared TermNorm bearer token (both sides already implement the check) ---

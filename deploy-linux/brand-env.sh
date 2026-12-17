@@ -2,7 +2,7 @@
 # Sourced by bootstrap.sh and update.sh — the two scripts that write `.env` or
 # rebuild the webapp. Turns deploy.config's brand block into environment:
 #
-#   brand_write_env <envfile>   the engine's copy (settings.Settings reads .env)
+#   brand_write_env <envfile>   the engine's copy, the unit's public origin with it (settings.Settings reads .env)
 #   brand_export_webapp         VITE_* exported for `npm run build`
 #
 # Both surfaces read ONE declaration, so a fork cannot brand half the install.
@@ -27,13 +27,20 @@ read_env_kv() {
     grep -m1 -E "^${2}=" "$1" 2>/dev/null | cut -d= -f2-
 }
 
-# The engine's three: terminal prose, the API service title, the docs link.
+# The engine's three: terminal prose, the API service title, the docs link; and the unit's own
+# public address, PUBLIC_ORIGIN, the one host the MCP door admits. A PUBLIC_HOSTNAME that is not a
+# bare host (`settings.py::_ORIGIN`: no scheme, slash, underscore, port or space) refuses before a write.
 brand_write_env() {
     local envfile="$1" name
+    if [[ -n "${PUBLIC_HOSTNAME:-}" && ! "$PUBLIC_HOSTNAME" =~ ^[A-Za-z0-9.-]+$ ]]; then
+        echo "deploy.config: PUBLIC_HOSTNAME='$PUBLIC_HOSTNAME' is not a bare host name (like app.example.com)" >&2
+        return 1
+    fi
     for name in BRAND_SHORT_NAME BRAND_SERVICE_NAME; do
         [[ -n "${!name:-}" ]] && set_env_kv "$envfile" "$name" "${!name}"
     done
     [[ -n "${DOCS_URL:-}" ]] && set_env_kv "$envfile" BRAND_DOCS_URL "$DOCS_URL"
+    [[ -n "${PUBLIC_HOSTNAME:-}" ]] && set_env_kv "$envfile" PUBLIC_ORIGIN "https://$PUBLIC_HOSTNAME"
     return 0
 }
 

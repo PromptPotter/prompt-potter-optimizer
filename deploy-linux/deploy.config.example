@@ -69,13 +69,11 @@ BACKEND_PORT="8000"            # backend uvicorn port (health probed at /status)
 # --- public edge (Cloudflare tunnel) -----------------------------------
 # The hostname the app is served at. Cloudflare must be authoritative DNS for
 # it — for a subdomain, the whole parent zone must live at Cloudflare (Free-plan rule).
+# brand-env.sh writes `PUBLIC_ORIGIN=https://$PUBLIC_HOSTNAME` into .env: the MCP door's one host.
 PUBLIC_HOSTNAME="app.example.com"
 
 # cloudflared tunnel name (defaults to APP_NAME if left unset).
 TUNNEL_NAME="$APP_NAME"
-
-# Browser origins allowed by the API (CORS). Usually https://$PUBLIC_HOSTNAME.
-ALLOWED_ORIGINS="https://app.example.com"
 
 # OAuth callback path appended to PUBLIC_HOSTNAME for the OIDC redirect URI.
 OIDC_CALLBACK_PATH="/api/v1/auth/callback/google"

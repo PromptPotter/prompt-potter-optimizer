@@ -10,6 +10,7 @@ import httpx
 import pytest
 from factories import workspace
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from starlette.types import Receive, Scope, Send
 
 from edges.factories import on_jumping_clock
@@ -48,7 +49,7 @@ _MCP_HELLO = {
 async def test_the_mcp_door_over_http_serves_a_session_to_the_bearer_that_opened_it_alone(
     sign_up: _SignUp, token_box: _TokenBox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(settings_mod.settings, "ALLOWED_ORIGINS", "http://testserver")
+    monkeypatch.setattr(settings_mod.settings, "PUBLIC_ORIGIN", "http://testserver")
     mine = _minted(token_box.browser, "step")["secret"]
     _, theirs_session = await sign_up.sign_in("ada")
     _, host_session = await sign_up.sign_in("root")
@@ -104,7 +105,7 @@ def _door_on(monkeypatch: pytest.MonkeyPatch, identities: list[IdentityContext])
     """An `HttpDoor` and the app mounting it, its caller the `x-who`'th of *identities*."""
     from promptpotter.presentation.mcp.server import HttpDoor
 
-    monkeypatch.setattr(settings_mod.settings, "ALLOWED_ORIGINS", "http://testserver")
+    monkeypatch.setattr(settings_mod.settings, "PUBLIC_ORIGIN", "http://testserver")
     door = HttpDoor()
     callers = [Caller(workspace(identity)) for identity in identities]
 
@@ -125,6 +126,43 @@ async def _mcp_opened(http: httpx.AsyncClient, who: int) -> dict[str, str]:
     opened = await http.post("/", json=_MCP_HELLO, headers=headers)
     assert opened.status_code == 200, opened.text
     return {**headers, "mcp-session-id": opened.headers["mcp-session-id"]}
+
+
+async def test_the_mcp_door_admits_the_public_origins_host_alone_and_the_origins_cors_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A door admitting a CORS origin's host, or any page's Origin, serves a rebinding page the account's session.
+    door, mounted = _door_on(monkeypatch, _tokens(1))
+    monkeypatch.setattr(settings_mod.settings, "ALLOWED_ORIGINS", "https://other.example")
+    hello = {"Accept": "application/json, text/event-stream", "x-who": "0"}
+    asked = {
+        "a host that is only a CORS origin": ({"Host": "other.example"}, 421),
+        "the public host": ({}, 200),
+        "an Origin ALLOWED_ORIGINS names": ({"Origin": "https://other.example"}, 200),
+        "an Origin nothing names": ({"Origin": "https://stranger.example"}, 403),
+    }
+    async with door.running(), _mcp_client(mounted) as http:
+        for who, (headers, status) in asked.items():
+            answer = await http.post("/", json=_MCP_HELLO, headers={**hello, **headers})
+            assert answer.status_code == status, f"{who} answered {answer.status_code}"
+
+
+def test_the_public_origin_is_one_exact_origin_and_a_loose_one_refuses_the_settings() -> None:
+    # A loose value would admit a host nobody declared, or none at all.
+    for loose in ("https://a.example,https://b.example", "https://a.example/mcp", "https://a.example https://b"):
+        with pytest.raises(ValidationError) as refused:
+            settings_mod.Settings(PUBLIC_ORIGIN=loose, _env_file=None)
+        assert "PUBLIC_ORIGIN takes one" in str(refused.value), refused.value
+    # A client sends `Host: host` at its scheme's own port: `host:443` admitted answers 421 to everyone.
+    for scheme, port in (("https", 443), ("http", 80)):
+        for field in ("PUBLIC_ORIGIN", "ALLOWED_ORIGINS"):
+            with pytest.raises(ValidationError) as refused:
+                settings_mod.Settings.model_validate({field: f"{scheme}://app.example:{port}"})
+            assert "default port" in str(refused.value), (scheme, field)
+    said = settings_mod.Settings(
+        PUBLIC_ORIGIN="https://App.Example:8443", ALLOWED_ORIGINS="https://app.example:8443", _env_file=None
+    )
+    assert (said.public_host, said.cors_origins) == ("app.example:8443", ["https://app.example:8443"])
 
 
 async def test_the_mcp_doors_managers_leave_once_their_sessions_end(monkeypatch: pytest.MonkeyPatch) -> None:
