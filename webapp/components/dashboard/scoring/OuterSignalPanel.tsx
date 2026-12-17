@@ -8,10 +8,10 @@ import {
   ROUND_ADVANCE_INFO,
   THETA_CAVEAT_INFO,
 } from "@/lib/api/types";
-import { Badge, PlotRows, Term, type PlotRow } from "@/components/ui";
+import { Badge, EstimateText, PlotRows, Term, type PlotRow } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { paddedDomain, readPaired } from "@/lib/derivations";
-import { fmtEstimate, fmtLogits, sideTone } from "@/lib/format";
+import { fmtLogits, sideTone } from "@/lib/format";
 
 type Crown = {
   round: number;
@@ -52,17 +52,16 @@ function AdvanceBadge({ advance }: { advance: RoundAdvance }) {
 // A round's crown as one lane of the rotated plot: its lift and interval, toned by its side.
 function crownRow(d: Crown, latest: boolean): PlotRow {
   const { lift } = d;
-  const value = lift ? fmtEstimate(lift.estimate) : d.unread;
   return {
     key: String(d.round),
     className: cx(lift && sideTone(lift.side), latest && "ov-latest"),
     label: `r${d.round}`,
     title: `${d.label ?? "no leader"} — round ${d.round}`,
-    value,
+    value: lift ? <EstimateText estimate={lift.estimate} /> : d.unread,
     point: lift?.estimate.value ?? null,
     lo: lift?.estimate.ci_lo ?? null,
     hi: lift?.estimate.ci_hi ?? null,
-    said: `Round ${d.round}: ${value}, ${ROUND_ADVANCE_INFO[d.advance].label}`,
+    said: `Round ${d.round}: ${lift ? lift.estimate.text : d.unread}, ${ROUND_ADVANCE_INFO[d.advance].label}`,
   };
 }
 
@@ -108,7 +107,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
             {latest.label ?? "(none)"}{" "}
             {latest.lift ? (
               <>
-                lifts <strong>{fmtEstimate(latest.lift.estimate)}</strong> over the adopted, on its round&rsquo;s
+                lifts <strong><EstimateText estimate={latest.lift.estimate} /></strong> over the adopted, on its round&rsquo;s
                 draw.
               </>
             ) : (
@@ -127,7 +126,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
       )}
       {held?.hold_up ? (
         <p className="note-lede">
-          Round {held.round}&rsquo;s promotion holds {fmtEstimate(held.hold_up)} over the adopted
+          Round {held.round}&rsquo;s promotion holds <EstimateText estimate={held.hold_up} /> over the adopted
           pick.
         </p>
       ) : held?.hold_withheld ? (

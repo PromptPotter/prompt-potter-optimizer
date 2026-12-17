@@ -15,14 +15,15 @@ from last_green import (
     ENGINE_RUNTIME,
     FULL,
     LEG_OUTPUTS,
+    NESTED,
     OFFLINE_RUN,
     OFFLINE_RUN_READS,
     STRAIGHT,
-    WALK,
+    WALLS,
     LastGreen,
     digest,
 )
-from processes import LEG_STORE, REPO, clone_cache, exclusive, long_path, replace_changed
+from processes import LEG_STORE, REPO, clone_cache, exclusive, lock_name, long_path, replace_changed
 
 # A leg store entry's last write, naming what it holds: an entry without it is a build cut short.
 BUILT = "built.json"
@@ -30,22 +31,28 @@ BUILT = "built.json"
 STORE_KEPT = 3
 # Per kind and owner, its entries' names in the order they were last built or read, newest last.
 KEPT = "kept.json"
-# The controlled comparison's two workspaces, each reading every optimizer's sources.
-CONTROLLED = ("controlled", "controlled-bare")
-# The `promptpotter-self` members an L4 leg runs on: the browser walk's world, and the pinned race.
-L4_E2E, L4_PIN = "e2e", "pin"
+# The controlled comparison's two workspaces and a head-to-head whose arm is refused at its mint,
+# each reading every optimizer's sources.
+CONTROLLED = ("controlled", "controlled-bare", "controlled-refused")
+# The `promptpotter-self` members an L4 leg runs on: the served world's, and the pinned race.
+L4_SMOKE, L4_PIN = "smoke", "pin"
 # The run's own knobs, which key every entry it asks: `offline_run.py::parser`'s defaults.
 ROUNDS, ROWS, BENCH_TRIGGER = 4, 200, "at_end"
+# Per kind and owner, the one lock a build of any of its entries holds.
+BUILD_LOCK = "build.lock"
 # In the leg store: each filed reach fact, by the key of what decides it.
 _REACH = "reach"
 # In the leg store: the behaviour keys each build derived, by the entries it derived them from.
 _KEYS = "keys"
+# Every name the store's top level holds: each kind's directory and the facts filed beside them. The gate
+# prunes the rest (`gate_upkeep.py::prune_caches`).
+STORE_HOMES = (STRAIGHT, FULL, NESTED, CONTROLLED_KIND, _REACH, _KEYS, WALLS, lock_name(WALLS))
 
 
 @dataclass(frozen=True)
 class EntriesAsked:
     """What a run asks the store for: these optimizers (`None`, every installed one, and the
-    controlled entries beside them), straight entries alone, and the walk entry on an L4 member."""
+    controlled entries beside them), straight entries alone, and the nested entry on an L4 member."""
 
     optimizers: tuple[str, ...] | None = None
     straight: bool = False
@@ -66,8 +73,8 @@ class EntriesAsked:
         return [*picked, *kind, *knobs]
 
 
-# The walk entry and potter's straight entry it stands on, alone: what a walk reader reads.
-WALK_ASKED = EntriesAsked(optimizers=("potter",), straight=True, l4=L4_E2E)
+# The nested entry and potter's straight entry it stands on, alone: what the nested entry's readers read.
+NESTED_ASKED = EntriesAsked(optimizers=("potter",), straight=True, l4=L4_SMOKE)
 
 
 @dataclass(frozen=True)
@@ -116,7 +123,7 @@ def reached_keys(tree: LastGreen, names: Sequence[str], reach: Reach | None) -> 
 class Stored:
     """One entry of the leg store (`processes.py::LEG_STORE`, in the clone's cache): a home whose
     `<home>/<workspace>/` holds legs as one run lays them out, built by *kind* (`STRAIGHT`, `FULL`,
-    `WALK`, `CONTROLLED_KIND`) under *key*, the content its owner reaches and the knobs it ran on.
+    `NESTED`, `CONTROLLED_KIND`) under *key*, the content its owner reaches and the knobs it ran on.
     Built once, under its lock, and read by every consumer; `BUILT`, written last, says it stands."""
 
     kind: str
@@ -133,48 +140,56 @@ class Stored:
 
     @property
     def lock(self) -> Path:
-        return self.home.with_name(f"{self.home.name}.lock")
+        return self.home.parent / BUILD_LOCK
 
     def built(self) -> bool:
         return (self.home / BUILT).is_file()
 
-    def file(self, workspaces: Sequence[str], note: str) -> list[Path]:
-        """Filed as built, *note* naming what it holds; the built entries its owner no longer keeps,
-        which the builder removes."""
+    def file(self, workspaces: Sequence[str], note: str, building: Collection[Stored] = ()) -> list[Path]:
+        """Filed as built, *note* naming what it holds; every name its owner's directory holds besides the
+        entries it keeps, which the builder removes: a built entry past the keep, an entry cut short (the
+        builder holds the owner's lock, so none is building but *building*, this build's own), and a lock
+        the per-key layout left."""
         stamp = {"offline": True, "note": note, "kind": self.kind, "key": self.key, "workspaces": list(workspaces)}
         (self.home / BUILT).write_text(json.dumps(stamp, indent=1) + "\n", encoding="utf-8")
-        return self.used()
-
-    def used(self) -> list[Path]:
-        """Filed as its kind and owner's newest, as a build or a hit on it: the `STORE_KEPT` newest in
-        that order (`KEPT`) stand, and every other built entry beside them is the builder's to evict
-        (returned), so a filing another tree or a copy left evicts no entry a run of this tree just read."""
         owner = self.home.parent
-        with exclusive(owner / f"{KEPT}.lock"):
-            try:
-                order = list(json.loads((owner / KEPT).read_text(encoding="utf-8")))
-            except OSError, ValueError, TypeError:
-                order = []
-            kept = [*(name for name in order if name != self.home.name), self.home.name][-STORE_KEPT:]
-            replace_changed(owner / KEPT, json.dumps(kept) + "\n")
-        return [d for d in owner.iterdir() if (d / BUILT).is_file() and d.name not in kept]
+        with exclusive(owner / lock_name(KEPT)):
+            named = {*self._kept(owner), *(e.home.name for e in building), KEPT, lock_name(KEPT), BUILD_LOCK}
+            return [p for p in owner.iterdir() if p.name not in named]
+
+    def used(self) -> None:
+        """Filed as its kind and owner's newest, as a build or a hit on it: the `STORE_KEPT` newest in
+        that order (`KEPT`) stand, so a filing another tree or a copy left evicts no entry a run of this
+        tree just read."""
+        owner = self.home.parent
+        with exclusive(owner / lock_name(KEPT)):
+            self._kept(owner)
+
+    def _kept(self, owner: Path) -> list[str]:
+        try:
+            order = list(json.loads((owner / KEPT).read_text(encoding="utf-8")))
+        except OSError, ValueError, TypeError:
+            order = []
+        kept = [*(name for name in order if name != self.home.name), self.home.name][-STORE_KEPT:]
+        replace_changed(owner / KEPT, json.dumps(kept) + "\n")
+        return kept
 
 
 @dataclass(frozen=True)
 class Plan:
     """What a run asks the store for: per workspace its entry (*asked*), per workspace whose full
-    entry stands on a straight one that straight entry (*stands*), and the walk entry (*walk*),
+    entry stands on a straight one that straight entry (*stands*), and the nested entry (*nested*),
     potter's straight run with an L4 campaign nested in a copy of it. The default run asks every
-    optimizer's full entry, the controlled ones and the walk, so one pool builds every entry a
+    optimizer's full entry, the controlled ones and the nested one, so one pool builds every entry a
     gate's reader reads."""
 
     asked: dict[str, Stored]
     stands: dict[str, Stored]
-    walk: Stored | None
+    nested: Stored | None
 
     def entries(self) -> dict[str, Stored]:
         """Each entry a reader names, by the name `offline_run.py` prints it under (`leg <name> <home>`)."""
-        return self.asked | ({WALK: self.walk} if self.walk else {})
+        return self.asked | ({NESTED: self.nested} if self.nested else {})
 
 
 def planned(tree: LastGreen, asked: EntriesAsked, reach: Reach) -> Plan:
@@ -187,16 +202,16 @@ def planned(tree: LastGreen, asked: EntriesAsked, reach: Reach) -> Plan:
     if full_default:
         arms = reached_keys(tree, CONTROLLED, None)
         entries |= {n: Stored.of(CONTROLLED_KIND, CONTROLLED_KIND, arms[n], knobs) for n in CONTROLLED}
-    l4 = f"--l4={asked.l4 or L4_E2E}"
-    walk = Stored.of(WALK, "potter", reached["potter"], (*knobs, l4)) if full_default or asked.l4 else None
+    l4 = f"--l4={asked.l4 or L4_SMOKE}"
+    nested = Stored.of(NESTED, "potter", reached["potter"], (*knobs, l4)) if full_default or asked.l4 else None
     stands = {n: Stored.of(STRAIGHT, n, reached[n], knobs) for n, e in entries.items() if e.kind == FULL}
-    return Plan(entries, stands, walk)
+    return Plan(entries, stands, nested)
 
 
 def workspace_of(name: str, entry: Stored) -> Path:
     """Where the entry asked as *name* lays its legs out: its own workspace of the entry's home, and
-    the walk's its owner's, in whose copied straight run its L4 leg is nested."""
-    return entry.home / (entry.owner if entry.kind == WALK else name)
+    the nested entry's its owner's, in whose copied straight run its L4 leg runs."""
+    return entry.home / (entry.owner if entry.kind == NESTED else name)
 
 
 def needed(plan: Plan) -> dict[str, Stored]:
@@ -207,14 +222,14 @@ def needed(plan: Plan) -> dict[str, Stored]:
 def at_once(plan: Plan, due: Collection[Stored], widest: int) -> int:
     """The processes a build of *due*, entries *plan* needs, runs at once, *widest* at most: the
     schedule's reservation and the builder's pool both read it. A straight or controlled run is one
-    process beside the others; the walk's L4 leg starts once the straight runs ended; a full entry
+    process beside the others; the nested L4 leg starts once the straight runs ended; a full entry
     takes the whole width, its legs beside its straight run being the engine's table to count
     (`offline_run.py::leg_table`), seven or more each."""
     if any(entry.kind == FULL for entry in due):
         return widest
     first = len({entry for entry in due if entry.kind == STRAIGHT})
     beside = sum(entry.kind == CONTROLLED_KIND and entry in due for entry in plan.asked.values())
-    return min(widest, max(first + beside, beside + (plan.walk in due)))
+    return min(widest, max(first + beside, beside + (plan.nested in due)))
 
 
 def unbuilt(entries: Mapping[str, Stored]) -> list[str]:

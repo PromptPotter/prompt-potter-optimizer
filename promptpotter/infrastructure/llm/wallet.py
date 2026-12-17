@@ -44,13 +44,14 @@ def account_stores(what: str) -> Stores:
     return held(bound_account(what), Stores)
 
 
-def cells_paid_by(stores: Stores, connector: CellConnector, providers: Iterable[str | None]) -> KeySource:
+def cells_paid_by(connector: CellConnector, providers: Iterable[str | None], *, stores: Stores | None) -> KeySource:
     """THE payer of *connector*'s cells sending on *providers*, by `sending_key`'s rule: a cell that
-    is one send goes out on the box's keys; one keying its own sends pays each per `paying_key`,
-    so the account pays it only where its own key pays each provider it names, and it names one."""
+    is one send goes out on the box's keys, reading no account; one keying its own sends pays each per `paying_key`
+    on the keys of *stores* (outside a run) or the bound account, so the account pays it only where its own key
+    pays each provider it names, and it names one."""
     if not connector.holds_own_sends:
         return "host"
-    keys = stores.api_keys.load()
+    keys = (account_stores("a backend's cells") if stores is None else stores).api_keys.load()
     paid = {None if p is None else provider_send(keys, p).payer for p in providers}
     return "user" if paid == {"user"} else "host"
 

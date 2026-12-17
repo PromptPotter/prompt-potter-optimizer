@@ -10,8 +10,13 @@ from typing import IO
 
 from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.capacity import resolve_run_capacity
-from promptpotter.application.jobs.interlock import AdmissionGate, landing_of
-from promptpotter.config.settings import CODE_REVISION, settings
+from promptpotter.application.jobs.interlock import (
+    ADMISSION_CLOSED_WORDS,
+    AdmissionClosed,
+    AdmissionGate,
+    admission_closed,
+)
+from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.job import (
     LAUNCH_MOVES,
@@ -34,7 +39,6 @@ from promptpotter.domain.records.box import (
     JobLanded,
     JobQueued,
     JobStarted,
-    LandingClosed,
     LaunchLine,
     StepPassed,
     asked_job,
@@ -42,7 +46,8 @@ from promptpotter.domain.records.box import (
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
-from promptpotter.infrastructure.holders import BoxLog, held_faults, in_flight
+from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, unsaid_ending
+from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.io import rung_until
 from promptpotter.shared.clock import iso_z, utcnow_iso
@@ -62,14 +67,6 @@ _LAST_WORDS_BYTES = 2000
 def _counted_on(job: Job, day: str) -> bool:
     """What the daily quota counts: a campaign launch of *day*; a scoring pass is load, never one."""
     return job.launched_on(day) and job.person_launch
-
-
-def _died(job: Job) -> ConflictError:
-    if not job.admitted:
-        # Its money may have been filed before its admit line: that hold ended with its producer (`hold_released`).
-        return ConflictError("its producer died before its admission was stamped, any hold it filed ending with it")
-    ran = "ended" if job.started_at else "held the cycle"
-    return ConflictError(f"its producer died before its run {ran}")
 
 
 def _last_words(said: IO[bytes]) -> str:
@@ -114,9 +111,9 @@ class JobRegistry:
     def _box(self) -> Box:
         return self._log.box()
 
-    def _producer(self) -> tuple[str, str]:
+    def _producer(self) -> str:
         # Not at construction: the token takes a process-lifetime lock, and a reader is no producer.
-        return this_producer(self.jobs_dir), CODE_REVISION
+        return this_producer(self.jobs_dir)
 
     def create(
         self,
@@ -131,13 +128,11 @@ class JobRegistry:
     ) -> Job:
         """A launch ASKED: with a slot (``STARTING``) or a place in the queue."""
         with self.admission_gate():
-            if (landing := self.landing()) is not None:
-                raise UnavailableError(
-                    f"This box is landing code {landing[:12]} and admits nothing else until it "
-                    "restarts on it. Nothing was started; launch again shortly.",
-                    code="landing",
-                )
-            producer_id, code_revision = self._producer()
+            # A deploy holds only a job that starts its own process from the tree; a live run's own ask is admitted.
+            closed = self.admission_closed()
+            if closed is AdmissionClosed.OTHER_KEY or (closed is AdmissionClosed.DEPLOY and holder.slot == "machine"):
+                _title, words = ADMISSION_CLOSED_WORDS[closed]
+                raise UnavailableError(f"{words.capitalize()}. Nothing was started.", code="landing")
             asked = JobAsked(
                 job_id=secrets.token_urlsafe(12),
                 user_id=user_id,
@@ -148,8 +143,7 @@ class JobRegistry:
                 command=command,
                 stage=stage,
                 created_at=utcnow_iso(),
-                producer_id=producer_id,
-                code_revision=code_revision,
+                producer_id=self._producer(),
             )
             self._log.append(asked)
         return asked_job(asked)
@@ -249,9 +243,9 @@ class JobRegistry:
         return await rung_until(lambda: take(self._box()), self._log.path)
 
     def _claim_head(self) -> str | None:
-        # A landing holds the queue: what an older process promotes, it starts on older code.
+        # A deploy or a landing past this code holds the queue: what it promotes starts on the tree it reads.
         with self.admission_gate():
-            if not self.has_room(1) or self.landing() is not None:
+            if not self.has_room(1) or self.admission_closed() is not None:
                 return None
             asks = self._box().asks
             for job in self.queue_order():
@@ -280,8 +274,7 @@ class JobRegistry:
         match move:
             case LaunchMove.CLAIM:
                 # The claimer holds it until the process it starts adopts it.
-                producer_id, code_revision = self._producer()
-                line = JobClaimed(job_id=job_id, producer_id=producer_id, code_revision=code_revision)
+                line = JobClaimed(job_id=job_id, producer_id=self._producer())
             case LaunchMove.ADMIT:
                 line = JobAdmitted(job_id=job_id, at=utcnow_iso(), granted=granted)
             case LaunchMove.LAND:
@@ -313,21 +306,20 @@ class JobRegistry:
         with self.admission_gate():
             if (job := self.get(job_id)) is None or not self.in_flight(job):
                 return None
-            producer_id, code_revision = self._producer()
-            self._log.append(adopted := JobAdopted(job_id=job_id, producer_id=producer_id, code_revision=code_revision))
+            self._log.append(adopted := JobAdopted(job_id=job_id, producer_id=self._producer()))
             return moved(job, adopted)
 
-    def landing(self) -> str | None:
-        return landing_of(self._box())
+    def admission_closed(self) -> AdmissionClosed | None:
+        return admission_closed(self.jobs_dir)
 
-    def close_for_landing(self, target: str) -> list[Job]:
-        """Admission closes to every process not on *target*, unless a live job on other code holds it
-        open; those are returned, and nothing is closed."""
+    def holding_a_landing_to(self, key: str) -> list[Job]:
+        """The jobs a landing to *key* waits on: none where it moves no shape (*key* is this code's), else every job
+        holding spend, since a step rewrites what a live run writes. Read under the admission gate, so an ask that
+        read the deploy lock free has filed its line before this answers."""
+        if key == landing_key():
+            return []
         with self.admission_gate():
-            held = [job for job in self.list_holding_spend() if job.code_revision != target]
-            if not held:
-                self._log.append(LandingClosed(target=target))
-            return held
+            return self.list_holding_spend()
 
     def stops(self, job_id: str, ended: BaseException) -> CycleHop | None:
         """The cycle whose stop the raise *ended* declares, asked by the job's exit before its release
@@ -344,10 +336,10 @@ class JobRegistry:
         return job.started_at is None or not self.in_flight(job)
 
     def release(self, job_id: str, ended: BaseException | None = None, *, undone: str | None = None) -> None:
-        """Ends the job. A raise no cycle's stop declares (`stops`: before its START, an interrupt there a launch
-        stopped on request, `_withdrawn`; past its producer) is filed on its ended line, so no reader finds it released
-        unsaid (`run_state.py::derive_run_state`), beside what its exit could not do (*undone*). Its slot promotes the
-        queue's head."""
+        """Ends the job. A raise past its START while it holds (an interrupt a launch stopped on request,
+        `_withdrawn`, is none) is a refusal filed whole on its ended line beside its cycle's stop (`stops`); one before
+        its START or past its producer is that line's alone, so no reader finds it released unsaid
+        (`run_state.py::derive_run_state`), beside what its exit could not do (*undone*). Its slot promotes."""
         with self.admission_gate():
             self._end(job_id, ended, undone)
         self.promote()
@@ -367,18 +359,9 @@ class JobRegistry:
             said = Refusal.of(ended)
         self._log.append(JobEnded(job_id=job_id, at=utcnow_iso(), refusal=said, undone=undone))
 
-    def undone(self, job_id: str) -> str | None:
-        """What *job_id*'s exit could not do, as its ended line filed it."""
-        return self._box().undone.get(job_id)
-
-    def refusal(self, job_id: str) -> Refusal | None:
-        """What *job_id* ended on unsaid by its run, as filed; one unswept, as the sweep files it."""
-        box = self._box()
-        if (filed := box.refusals.get(job_id)) is not None:
-            return filed
-        if (job := box.jobs.get(job_id)) is None or job.released or in_flight(self.jobs_dir, job, box):
-            return None
-        return Refusal.of(_died(job))
+    def refusal(self, job: Job) -> Refusal | None:
+        """`holders.py::unsaid_ending` over this box."""
+        return unsaid_ending(self.jobs_dir, job, self._box())
 
     def launched_by(self, job_ids: Sequence[str], *, principal_id: str) -> list[Job] | None:
         """Each of *job_ids* as *principal_id* launched it; ``None`` where any is unknown or another's launch. Read
@@ -406,7 +389,7 @@ class JobRegistry:
         QUEUED line) nor claimed or adopted by another producer since."""
         box = self._box()
         job = box.jobs.get(job_id)
-        return job is not None and job_id not in box.asks and job.producer_id == self._producer()[0]
+        return job is not None and job_id not in box.asks and job.producer_id == self._producer()
 
     def list_all(self, *, user_id: str | None = None) -> list[Job]:
         """Every job the box log holds, released ones included, newest first."""
@@ -492,6 +475,6 @@ class JobRegistry:
             with self.admission_gate():
                 # JobAsked again: an adoption since the scan moved it to a live producer.
                 if not self._holds((now := self._box()).jobs.get(job.job_id) or job, now):
-                    self._end(job.job_id, _died(job))
+                    self._end(job.job_id, died(job))
         # A slot a dead producer held, or a landing reopened, is the queue's head's.
         self.promote()

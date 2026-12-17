@@ -218,13 +218,15 @@ class Release(FrozenModel):
 
 
 class BankedSpend(FrozenModel):
-    """One wallet's `UserSpend`, as a tombstone banks it."""
+    """One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and
+    tokens are. A refund filed before it counted them reads ``None``, not counted."""
 
     used_usd: float
     # What our rate table priced the calls no provider billed (`CallPrice.rate_priced_usd`).
     rate_priced_usd: float
     used_tokens: int
     unpriced_tokens: int
+    unpriced_parts: int | None = None
 
     @classmethod
     def of(cls, spent: UserSpend) -> BankedSpend:
@@ -234,6 +236,7 @@ class BankedSpend(FrozenModel):
             rate_priced_usd=spent.rate_priced_usd,
             used_tokens=spent.used_tokens,
             unpriced_tokens=spent.unpriced_tokens,
+            unpriced_parts=spent.unpriced_parts,
         )
 
     @property
@@ -274,6 +277,9 @@ class ReplayMetered(FrozenModel):
     # Relative to the account, as `Hold.ledger` is.
     ledger: str
     price: CallPrice
+    # Where *price* is unread, the most it may have cost, which a replay-pricing ceiling counts; ``None`` on a priced
+    # replay, and on an unread one whose node holds no figure (filed under no dollar replay-pricing ceiling).
+    bound: Budget | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
@@ -376,6 +382,26 @@ class TokenUsageRecord(CycleRecord):
     def spend_round(self) -> int:
         """A call carrying no round ran before any closed (init, the origin score): banks at 0."""
         return 0 if self.round is None else self.round
+
+
+class WaitedOn(FrozenModel):
+    """A hold out that fills a waiting send's room: whose it is and the most it holds."""
+
+    hold_id: str
+    node: str | None
+    holds: Budget
+
+
+class SendWaiting(CycleRecord):
+    """A send its book's settled spend has room for, held out by other sends' holds: it waits, holding no ticket,
+    slot or hold, for the account's book's next write (`spend_book.py::until_moved`). Filed once per wait: a node's
+    send or a cell's resend at its door (`spend_book.py::room`), a scoring phase's stall on its next cell."""
+
+    record_type: Literal["send_waiting"] = "send_waiting"
+    send_id: str
+    node: str
+    kind: TokenUsageKind
+    waits_on: tuple[WaitedOn, ...]
 
 
 class PricedKeyRecord(CycleRecord):

@@ -1,8 +1,8 @@
 """`dashboard.json`'s state: a part of `cycle_state.py::CycleState`, so the dashboard folds nothing
 of its own; `CycleState.dashboard` composes it with the rounds, arms and holds the state stands."""
 
-from collections.abc import Mapping
-from typing import NamedTuple, get_args
+from collections.abc import Mapping, Sequence
+from typing import get_args
 
 from pydantic import ConfigDict, Field
 
@@ -13,18 +13,25 @@ from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import (
+    ArmSends,
+    DashboardCandidate,
     DashboardSample,
+    LaunchedCell,
     LiveCandidate,
+    RoundHealth,
     ServedArm,
     ServedRound,
     VerificationMark,
+    precision_verdict,
+    sample_movements,
     sample_status,
-    served_rounds,
 )
 from promptpotter.domain.fitness_fold import FoldBasis, level_band
+from promptpotter.domain.l4.proxies import panel_precision
 from promptpotter.domain.narration import Narration, row_basis
+from promptpotter.domain.origin_panel import line_by_individual, newest_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName
-from promptpotter.domain.phase_acts import PassOpened, ProposeOpened, StepOpened
+from promptpotter.domain.phase_acts import MeasureOpened, PassOpened, ProposeOpened, RowsRan, StepOpened
 from promptpotter.domain.phases import CampaignPhase, RunPhase
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
@@ -35,17 +42,10 @@ from promptpotter.domain.records.run_phase import Ended, ErrorRecord, PhaseRecor
 from promptpotter.domain.records.run_wiring import BackendRevision, BenchOpenFold, DefaultsDrift, RunWiringRecord
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import NodeBlock
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
-from promptpotter.domain.scoring import (
-    Grade,
-    GradedCell,
-    MeasuredCell,
-    SampleStatus,
-    graded_answer,
-    ground_truth_text,
-    is_verifier_graded,
-)
+from promptpotter.domain.scoring import GradedCell, SampleStatus, graded_answer, ground_truth_text, is_verifier_graded
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.strict_model import StrictModel
@@ -58,14 +58,8 @@ def _trim(text: str, n: int) -> str:
     return t if len(t) <= n else t[: n - 1] + "…"
 
 
-class WalkedSample(NamedTuple):
-    position: int
-    facts: MeasuredCell
-    grade: Grade
-
-
-def sample_row(s: WalkedSample) -> DashboardSample:
-    facts, grade = s.facts, s.grade
+def sample_row(position: int, cell: GradedCell) -> DashboardSample:
+    facts, grade = cell.facts, cell.grade
     cost_s = facts.cost_s
     status: SampleStatus = sample_status(facts, grade)
     # A verifier-graded row's `predicted` is the `NO_RESULT` sentinel: served EMPTY, not as an answer.
@@ -73,7 +67,7 @@ def sample_row(s: WalkedSample) -> DashboardSample:
     graded_by_verifier = is_verifier_graded(ground_truth)
     account = TokenAccount.from_step_tokens(facts.pipeline.step_tokens)
     return DashboardSample(
-        position=s.position,
+        position=position,
         sample_key=facts.sample_key,
         status=status,
         fitness=grade.fitness,
@@ -94,9 +88,9 @@ def build_candidate_rows(
     narration: Narration,
     announced: list[ArmKey],
     round_num: int,
-    samples: dict[ArmKey, list[WalkedSample]],
     election: Election | None,
     open_cells: dict[ArmKey, list[int]],
+    sends: ArmSends,
 ) -> list[LiveCandidate]:
     """The narration's live round: each arm it announced at *round_num*, with the cells it walked."""
     rows: list[LiveCandidate] = []
@@ -110,16 +104,92 @@ def build_candidate_rows(
             fold=narration.fold(round_num, key),
             caught=len(narration.caught(round_num, key)),
             election=election,
-        )
+        ).launches(sends.unreplayed(round_num, key))
         rows.append(
             LiveCandidate(
                 **dict(ServedArm.of(reading, arm, None)),
                 pipeline_overlay=arm.overlay,
-                samples=[sample_row(s) for s in samples.get(key, ())],
+                samples=[sample_row(slot, cell) for slot, cell in narration.tape(round_num, key)],
                 open_cells=open_cells.get(key, []),
             )
         )
     return rows
+
+
+def _selection(close: RoundClosedRecord) -> list[int]:
+    arms = close.cells
+    longest = arms[max(arms, key=lambda k: (len(arms[k]), k))] if arms else []
+    return list(dict.fromkeys(close.positions[key] for key, _, _ in longest))
+
+
+def served_rounds(
+    closes: Sequence[RoundClosedRecord],
+    series: LevelSeries | None,
+    bench: Mapping[int, BenchReading],
+    narration: Narration,
+    rows_ran: Mapping[int, RowsRan],
+    sends: ArmSends,
+) -> list[ServedRound]:
+    """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
+    *bench* reading of its round where its point is the one benched, its leader's precision
+    on the outer cells it and the origin hold (`narration.py::Narration.outer`), and how its rows ran."""
+    ordered = sorted(closes, key=lambda r: r.round)
+    head = ordered[0].election if ordered and ordered[0].round == 0 else None
+    origin = () if head is None else narration.outer(0, head.ended_on)
+    line = line_by_individual(newest_line(r.origin_panel for r in reversed(ordered)))
+    served: list[ServedRound] = []
+    previous: Sequence[int] = ()
+    seen: set[int] = set()
+    for close in ordered:
+        selection = _selection(close)
+        movement = sample_movements(selection, previous, seen)
+        if selection:
+            previous = selection
+            seen.update(selection)
+        election, benched = close.election, bench.get(close.round)
+        ending, leading = election.ending, election.leading
+        held = election.adopted if ending.moves_line else None
+        precision = (
+            None
+            if leading is None or ending is RoundEnding.ADOPTED
+            else panel_precision(narration.outer(close.round, leading), origin)
+        )
+        readings = [
+            r.on_line(line).launches(sends.unreplayed(close.round, r.arm.key))
+            for r in close.arm_readings()
+            if r.role.is_proposal
+        ]
+        served.append(
+            ServedRound(
+                round=close.round,
+                leading=None if leading is None else arm_name(leading, close.arms[leading], close.round),
+                ending=ending,
+                advance=election.advance,
+                crown=election.crown,
+                decided_on=None if election.deciding_pair is None else election.deciding_pair.decided_text,
+                candidates=[
+                    DashboardCandidate(
+                        reading=reading
+                        if benched is None or reading.arm.key != benched.arm.key
+                        else reading.model_copy(update={"bench": benched})
+                    )
+                    for reading in readings
+                ],
+                selection=selection,
+                health=RoundHealth.of(close),
+                origin_panel=close.origin_panel,
+                panel_precision=precision,
+                optimizer_facts=close.optimizer_facts,
+                panel_precision_verdict=None if precision is None else precision_verdict(precision),
+                selection_movement=movement,
+                measured=sorted(set(selection)),
+                hold_up=None if series is None or held is None else series.hold(close.round, held.round),
+                hold_withheld=None if series is None or held is None else series.withholding(close.round, held.round),
+                remainder=None,
+                rows_ran=rows_ran.get(close.round),
+            )
+        )
+    return served
 
 
 class WaitingOn(StrictModel):
@@ -142,7 +212,7 @@ class CurrentRound(StrictModel):
     measurement_node: str = Field(description="The optimizer node every scoring pass of the run runs as.")
     inner: CycleHop | None = Field(default=None, description="The inner cycle an open L4 cell runs, or null.")
     candidates: list[LiveCandidate] = Field(default_factory=list)
-    nodes: dict[str, NodeBlock] = Field(default_factory=dict)
+    nodes: dict[str, list[NodeBlock]] = Field(default_factory=dict)
 
     def served(self, spent: SpendRollup | None) -> CurrentRound:
         """Each candidate with its own bill so far off the round's calls (`ServedRound.served`)."""
@@ -180,9 +250,10 @@ class DashboardFacts(StrictModel):
 
     defaults_drift: DefaultsDrift | None = Field(
         default=None,
-        description="Set where a leaf the bench defaults laid at the mint, or the treatment the campaign's declaration "
-        "is a delta over, moved since, under an unchanged origin: this launch runs today's values. `bench` null: "
-        "the mint filed no values, so what moved is unknown.",
+        description="Set where a leaf the bench defaults or the optimizer's manifest laid, or another part of the "
+        "treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged "
+        "origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: "
+        "the launch before filed no values, so what moved is unknown.",
     )
     backend_revision: BackendRevision | None = Field(
         default=None,
@@ -223,7 +294,8 @@ class LiveDashboard(DashboardFacts):
     round_walk_cells_ceiling: int
     # Each arm's latest verify and bench pass, in flight or ended; served on its `LineArm`.
     verification: list[VerificationMark] = Field(default_factory=list)
-    # How many lines moved what `rounds` serves (a close, a graded pass): the closed series' stamp, in no checkout.
+    # How many lines moved what `rounds` serves (a close, a graded pass, a line moving a closed arm's sends): the
+    # closed series' stamp, in no checkout.
     series_moves: int = Field(default=0, exclude=True)
 
     def orphaned(self, spare: MeasurementRole | None = None) -> list[VerificationMark]:
@@ -277,6 +349,10 @@ _Dashboarded = (
 _DASHBOARDED = get_args(_Dashboarded)
 
 
+def _launched(record: SampleStartedRecord | SampleScoredRecord) -> LaunchedCell:
+    return record.round, record.individual_id, record.role, record.position
+
+
 def _opened(kind: MeasurementRole, arm: ArmName, rows: int) -> VerificationMark:
     return VerificationMark(kind=kind, arm=arm, state="running", rows=rows, scored=0, level=None, failed_as=None)
 
@@ -293,13 +369,15 @@ class DashboardFold:
         # the bracket's fold picks (`_show`), so a bracket's exit, or the wiring closing a dead one, restores nothing.
         self._loop: tuple[CampaignPhase, str | None]
         self._in_bench: tuple[CampaignPhase, str | None] = (CampaignPhase.BENCH, None)
+        # How each round's rows ran, its last measure's: every launch keeps it, an entry (a rewind, a fork's
+        # cut) displaces the round it enters and every later one (`enter`).
+        self._rows_ran: dict[int, RowsRan] = {}
+        # Each arm's launch lines not answered replayed: no launch resets it, no entry displaces it.
+        self._sends = ArmSends()
         self.state: LiveDashboard
         self._launch()
 
     def _launch(self) -> None:
-        # The arms this launch announced, by round: a launch shows none its own records never named.
-        self._announced: set[tuple[int, ArmKey]] = set()
-        self._samples: dict[ArmKey, list[WalkedSample]] = {}
         # By (individual, position): each open cell's query, arm, and whether it went out armed.
         self._open_samples: dict[tuple[str, int], tuple[str, ArmKey | None, bool]] = {}
         # The launch declared its end: no phase it enters past that moves the loop.
@@ -343,7 +421,7 @@ class DashboardFold:
                 warned = [*self.state.recent_backend_warnings, record][-10:]
                 self.state.recent_backend_warnings = warned
             case PhaseRecord():
-                self._phase(record, was_open)
+                self._phase(record, was_open, live)
             case PassGradedRecord():
                 self._pass_graded(record)
             case RoundClosedRecord():
@@ -351,6 +429,7 @@ class DashboardFold:
             case ArmRecord():
                 self._arm(record, live)
             case SampleStartedRecord():
+                self._sends_moved(self._sends.started(_launched(record)), record, live)
                 self._open_samples[record.individual_id, record.position] = (
                     record.query_preview,
                     record.arm,
@@ -381,6 +460,7 @@ class DashboardFold:
             setattr(self.state, name, getattr(declared, name))
         self.state.verification = self.state.orphaned()
         self._loop = (self.state.phase, self.state.optimizer_step)
+        self._sends.wired()
         self._launch()
 
     def _run_phase(self, record: RunPhaseRecord) -> None:
@@ -389,11 +469,12 @@ class DashboardFold:
         self.state.declared_phase = record.state.run_phase
         self._ended = isinstance(record.state, Ended) or self._ended
 
-    def enter(self) -> None:
-        """The fold entered a round (a fork's mint enters its cut): its cells walk anew."""
-        self._samples = {}
+    def enter(self, rnd: int) -> None:
+        """The fold entered *rnd* (a fork's mint enters its cut): it and every later round have run no
+        rows until a measure opens in them again."""
+        self._rows_ran = {n: rows for n, rows in self._rows_ran.items() if n < rnd}
 
-    def _phase(self, record: PhaseRecord, was_open: bool) -> None:
+    def _phase(self, record: PhaseRecord, was_open: bool, live: int) -> None:
         s = self.state
         act = record.act
         if self._bench.value() and not was_open:
@@ -411,6 +492,8 @@ class DashboardFold:
         if isinstance(act, PassOpened):
             self._pass_rows = []
             self._mark(_opened(act.verification, act.arm, act.rows))
+        if isinstance(act, MeasureOpened):
+            self._rows_ran[live] = act.rows
         self._open_phases.pop(record.phase, None)
         if record.step == "enter" and (node := self._phase_node(record)) is not None:
             self._open_phases[record.phase] = node
@@ -437,7 +520,6 @@ class DashboardFold:
         self._mark(ended)
 
     def _arm(self, record: ArmRecord, live: int) -> None:
-        self._announced.add((record.round, record.arm))
         if record.round != live:
             return
         # A walk ending: its sample launched INTO an armed window is a discard; one left open
@@ -450,17 +532,18 @@ class DashboardFold:
         held = [m for m in self.state.verification if (m.kind, m.arm.key) != (mark.kind, mark.arm.key)]
         self.state.verification = [*held, mark]
 
+    def _sends_moved(self, moved: bool, record: SampleStartedRecord | SampleScoredRecord, live: int) -> None:
+        # A line moving a closed arm's sends (a pass's, or one off the live round) moves the closed series.
+        if moved and (record.arm is None or record.round != live):
+            self.state.series_moves += 1
+
     def _sample_scored(self, record: SampleScoredRecord, live: int, basis: FoldBasis | None) -> None:
+        self._sends_moved(self._sends.scored(_launched(record), cached=record.result.facts.cached), record, live)
         self._open_samples.pop((record.individual_id, record.position), None)
         # A beat names no cell: an inner run still open names itself again on its next beat.
         self._inner = None
-        # A pass no arm walks (a bench pass, a verify) moves the run's scalars, never the round's arms.
-        if (arm := record.arm) is not None:
-            if record.round == live:
-                # Held with its grade: without it `blocks.py::sample_row` renders an ungraded cell MISS.
-                result = record.result
-                walked = WalkedSample(record.position, result.facts, result.grade)
-                self._samples.setdefault(arm, []).append(walked)
+        # A pass no arm walks (a bench pass, a verify) moves the run's scalars; an arm's row is the narration's.
+        if record.arm is not None:
             return
         for held in self.state.verification:
             if held.state == "running" and held.kind == record.role.value and held.arm.key == record.individual_id:
@@ -469,11 +552,8 @@ class DashboardFold:
                 self._mark(held.scored_one(level_band(sheet, "fitness")))
                 return
 
-    def _live_arms(self, narration: Narration, live: int) -> list[ArmKey]:
-        return [k for k in narration.announced(live) if (live, k) in self._announced]
-
     def _label(self, key: ArmKey, narration: Narration, live: int) -> str:
-        if key not in self._live_arms(narration, live):
+        if key not in narration.announced(live):
             return ""
         return arm_name(key, narration.state(live, key), live).label
 
@@ -495,7 +575,7 @@ class DashboardFold:
         *,
         formula: str | None,
         error: ErrorRecord | None,
-        nodes: dict[str, NodeBlock],
+        nodes: dict[str, list[NodeBlock]],
         bench: Mapping[int, BenchReading],
     ) -> LiveDashboard | None:
         """A snapshot, ``None`` before the first wiring (a check-in still authoring its origin): the
@@ -527,11 +607,11 @@ class DashboardFold:
             inner=self._inner,
             candidates=build_candidate_rows(
                 narration,
-                self._live_arms(narration, live),
+                narration.announced(live),
                 live,
-                self._samples,
                 None if (close := rounds.get(live)) is None else close.election,
                 open_cells,
+                self._sends,
             ),
             nodes=nodes,
         )
@@ -540,7 +620,7 @@ class DashboardFold:
                 "round": live,
                 "composite_fitness_formula": formula,
                 "error": error,
-                "rounds": served_rounds(list(rounds.values()), series, bench, narration.outer),
+                "rounds": served_rounds(list(rounds.values()), series, bench, narration, self._rows_ran, self._sends),
                 "run_standing": line_standing(rounds),
                 "at_offset": at_offset,
                 "current_round": current,

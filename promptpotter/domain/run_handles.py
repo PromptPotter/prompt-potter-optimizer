@@ -7,8 +7,9 @@ from pathlib import Path
 from typing import Protocol
 
 from promptpotter.domain.paired_reading import MeasuredPass
+from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.money import CallPrice, ReplayPart, RootFiling
-from promptpotter.domain.spend import TokenUsageKind
+from promptpotter.domain.spend import Budget, TokenUsageKind
 from promptpotter.shared.identity import TenantId
 
 
@@ -25,7 +26,7 @@ class AccountHandle(Protocol):  # `stores.py::Stores`: the keys, coupon and rate
 class SpendHandle(Protocol):  # `spend_book.py::SpendBook`
     def root_filing(self) -> RootFiling | None: ...
 
-    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice) -> None: ...
+    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice, bound: Budget | None) -> None: ...
 
 
 class PauseHandle(Protocol):  # `run_phase_control.py::RunControl`
@@ -61,10 +62,24 @@ class LaunchClock:
 class Spawner:
     """An L4 inner cell's spawner (`tasks.py::enter_inner_cell`): its book, the kind it files the
     cell's sends as, the ROOT's round and the outer pass whose cell it is, the ledger it files them
-    on. Its seat's job holds on it (`money_admit.py::job_hold`); the cell's run's book nests in it."""
+    on, and the panel cell it measures. Its seat's job holds on it (`money_admit.py::job_hold`); the
+    cell's run's book nests in it."""
 
     book: SpendHandle
     kind: TokenUsageKind
     root_round: int | None
     root_pass: MeasuredPass | None
     ledger: Path
+    task: str
+
+    @property
+    def seated_by(self) -> SpawnedBy:
+        """The outer work-item its seat measures: what each launch of the seat files as its asker."""
+        assert self.root_round is not None, "a seat is asked inside a round"
+        host = self.root_pass
+        return SpawnedBy(
+            round=self.root_round,
+            individual_id=None if host is None else host.individual_id,
+            role=None if host is None else host.role,
+            task=self.task,
+        )

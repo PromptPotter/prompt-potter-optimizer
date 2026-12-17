@@ -1,8 +1,7 @@
-import type { ReactNode } from "react";
-import { FailureLine } from "@/components/ui";
+import { ReadState, Said } from "@/components/ui";
 import type { Evidence } from "@/lib/api/types";
 import { type ObserveConfig, promptFieldLabel } from "@/lib/derivations";
-import type { OriginChanges } from "@/lib/hooks/useOriginEvidence";
+import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
 import type { ReadResult } from "@/lib/read-cache";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 
@@ -10,12 +9,10 @@ export function SubjectDiff({
   cfg,
   changes,
   read,
-  verdict,
 }: {
   cfg: ObserveConfig;
   changes: OriginChanges;
   read: ReadResult<Evidence>;
-  verdict: ReactNode;
 }) {
   return (
     <details className="subject-diff">
@@ -24,7 +21,6 @@ export function SubjectDiff({
         <span className="subject-diff-changes">
           <Changes changes={changes} read={read} />
         </span>
-        {verdict}
       </summary>
       <NodeSurface
         node={null}
@@ -38,20 +34,24 @@ export function SubjectDiff({
 }
 
 function Changes({ changes, read }: { changes: OriginChanges; read: ReadResult<Evidence> }) {
-  if (changes === null) {
-    return read.status === "failed" ? (
-      <FailureLine failure={read.failure} lead="The origin could not be compared." />
-    ) : (
-      "comparing to origin…"
-    );
-  }
+  // Not compared yet: the read's own wait or failure, or, read, a point the tree has not placed.
+  if (changes === null) return <ReadState read={read} subject="the origin comparison">{() => "comparing to origin…"}</ReadState>;
   switch (changes.status) {
     case "unrecorded":
       return "no configuration is recorded to compare";
+    case "unread":
+      return <Said tone={changes.said.tone} label={changes.said.label} sub={changes.said.sub} detail={changes.said.detail} />;
     case "compared":
-      return changes.keys.length === 0
-        ? "identical to the origin you submitted"
-        : chips(changes.keys).map((c) => <DiffChip key={c.node ?? ""} chip={c} />);
+      return changes.keys.length === 0 ? (
+        "identical to the origin you submitted"
+      ) : (
+        <>
+          {chips(changes.keys).map((c) => (
+            <DiffChip key={c.node ?? ""} chip={c} />
+          ))}
+          <span className="l4-dim">{changes.same} keys the same</span>
+        </>
+      );
   }
 }
 

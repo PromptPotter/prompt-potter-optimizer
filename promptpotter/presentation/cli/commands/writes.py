@@ -54,7 +54,7 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
     if "budget" in model.model_fields:
         fields["budget"] = budget_from_args(args)
     if issubclass(model, CyclePayload):
-        # Named prefixes are the dispatcher's to resolve; the pointer and a sole cycle are not.
+        # Named prefixes are the dispatcher's to resolve; the latest launch and a sole cycle are not.
         hop = (
             CycleHop(campaign_id=args.campaign, cycle_id=args.cycle)
             if args.campaign and args.cycle
@@ -185,8 +185,8 @@ async def cmd_reindex(args: argparse.Namespace) -> CommandResult:
     return CommandResult(data={**counts, "applied": apply}, human=human)
 
 
-async def cmd_offer_extras(_args: argparse.Namespace) -> CommandResult:
-    extras = sorted(offer_extras())
+async def cmd_offer_extras(args: argparse.Namespace) -> CommandResult:
+    extras = sorted(offer_extras(args.stores.root))
     return CommandResult(data={"extras": extras}, human="\n".join(extras))
 
 

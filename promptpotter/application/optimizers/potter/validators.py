@@ -7,7 +7,6 @@ from difflib import SequenceMatcher
 from itertools import pairwise
 from typing import Any
 
-from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     L1_HELD_PROMPT_FIELDS,
     MARKUP,
@@ -15,7 +14,6 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import holds_run, word_tokens
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import STALL_EXPLORATION
-from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, resolve_layout_override
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.candidate_diff import IDEA_MATCH_REJECT, candidate_idea, same_idea
 from promptpotter.domain.failures import (
@@ -204,39 +202,6 @@ def l1_text_free_of_markup(prompt_edit: Mapping[Locus, str], parent: Mapping[Loc
                     axis=locus.name,
                     value=truncate(", ".join(sorted(added)), 300),
                     reason=ValidationReason.INJECTED_MARKUP,
-                )
-            )
-    return failures
-
-
-def l1_inner_layout_applies(overlay: Mapping[str, Any]) -> list[ValidationFailure]:
-    """Convicted on the PROPOSAL: the apply site sits inside the inner task, below every failure channel."""
-    failures: list[ValidationFailure] = []
-    for node_name, node_params in overlay.items():
-        spec = NODE_LAYOUTS.get(node_name)
-        if spec is None or not isinstance(node_params, dict) or "layout" not in node_params:
-            continue
-        axis, edit = f"{node_name}.layout", node_params["layout"]
-        offered = {n for n in NODE_LAYOUTS if "layout" in llm_nodes()[n].outer_levers}
-        if node_name not in offered:
-            # Convicted rather than raised: it is a proposal like any other.
-            failures.append(
-                ValidationFailure(
-                    axis=axis,
-                    value=str(edit)[:80],
-                    allowed=sorted(offered),
-                    reason=ValidationReason.LAYOUT_NODE_NOT_L4_EDITABLE,
-                )
-            )
-            continue
-        for outcome in resolve_layout_override(node_name, edit)[1]:
-            named = [str(v) for vs in outcome.evidence.values() if isinstance(vs, list) for v in vs]
-            failures.append(
-                ValidationFailure(
-                    axis=axis,
-                    value=", ".join(sorted(named)),
-                    allowed=sorted(spec.possible),
-                    reason=ValidationReason(outcome.validator_id),
                 )
             )
     return failures

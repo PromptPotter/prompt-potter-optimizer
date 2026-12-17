@@ -7,7 +7,8 @@ from typing import Annotated, Any, Literal, NamedTuple, Self, get_args
 from pydantic import ConfigDict, Field, computed_field, field_validator, model_validator
 
 from promptpotter.domain.layer_fold import Folded, Lay
-from promptpotter.domain.optimizer_template import wire_closed
+from promptpotter.domain.optimizer_template import EDITABLE_TYPES
+from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import (
     PARAM_FORBIDDEN_KEYS,
     RESERVED_NODE_NAMES,
@@ -130,11 +131,6 @@ def described_field(json_schema: object, path: str) -> dict[str, object] | None:
 SCHEMA_TOGGLE_PARAM: str = "response_format"
 ANSWER_AS_JSON: str = "json"
 ANSWER_AS_TEXT: str = "text"
-
-
-def _narrowing_stated(permitted: list[str], options: list[str], absent: list[str]) -> bool:
-    """Stated where it differs from the menu OR from the declaration; unstated, it IS the menu."""
-    return permitted != options or set(permitted) != set(absent)
 
 
 class NodeRole(enum.StrEnum):
@@ -350,32 +346,12 @@ class NodeOutputSchema(FrozenModel):
     )
     @property
     def editable_types(self) -> list[str]:
-        return list(_EDITABLE_TYPES)
+        return list(EDITABLE_TYPES)
 
     @property
     def description_keys(self) -> list[str]:
         """Its description params in schema order — the order every surface lists them in."""
         return [description_key(p) for p in description_paths(self.json_schema)]
-
-    @staticmethod
-    def authored(schema: dict[str, Any]) -> dict[str, Any]:
-        """An authored contract as the wire holds it: each field of an editable type and said
-        (required), each object closed; an open map or another type raises."""
-        return wire_closed(_every_field_said(schema))
-
-
-_EDITABLE_TYPES = ("string", "number", "boolean", "object", "array")
-
-
-def _every_field_said(schema: dict[str, Any]) -> dict[str, Any]:
-    if schema.get("type") not in _EDITABLE_TYPES:
-        raise ValueError(f"an authored field is one of {_EDITABLE_TYPES}: {schema!r:.200}")
-    if schema["type"] == "array":
-        return {**schema, "items": _every_field_said(dict(schema.get("items") or {}))}
-    if schema["type"] != "object":
-        return schema
-    props = {k: _every_field_said(dict(v)) for k, v in (schema.get("properties") or {}).items()}
-    return {**schema, "properties": props, "required": list(props)}
 
 
 class NodePromptInfo(FrozenModel):
@@ -549,22 +525,31 @@ def refuse_scorers_field(
         )
 
 
+class ParamFacts(FrozenModel):
+    """One key's facts on a node (`PipelineNode.params`); a `None` its declaration does not say."""
+
+    # JSON-schema type; without it L1 may emit stringified numbers that break the wire.
+    json_type: str | None = None
+    description: str | None = None
+    allowed: list[str] | None = None
+    # A search may write it: in `optimizer.param_keys`, and no `narrow` took it.
+    open: bool = False
+    # A `narrow` TOOK it away — a lock — as against a key the dataset never offered.
+    held: bool = False
+    # A CAMPAIGN narrowed its values: a model's ladder replaces a dataset default, never these.
+    narrowed: bool = False
+    # Its JSON Schema as the declaration states it (`optimizer.param_schemas`); `None` where it states a type alone.
+    value_schema: dict[str, Any] | None = None
+
+
 class PipelineNode(FrozenModel):
     name: str
     # `None` is "the producer declared no type" — a real state, never read as a default kind.
     kind: NodeKind | None = None
     role: NodeRole | None = None
-    param_keys: set[str] = Field(default_factory=set)
-    # The config axes ``narrow`` TOOK AWAY — a lock — as against axes the dataset never offered.
-    param_keys_held: set[str] = Field(default_factory=set)
-    # The prompt fields ``narrow`` held, which no search may write.
-    prompt_fields_held: set[str] = Field(default_factory=set)
-    # Params a CAMPAIGN narrowed: a model's ladder replaces a dataset default, never these.
-    param_values_narrowed: set[str] = Field(default_factory=set)
-    param_descriptions: dict[str, str] = Field(default_factory=dict)
-    param_allowed_values: dict[str, list[str]] = Field(default_factory=dict)
-    # JSON-schema type per param; without it L1 may emit stringified numbers that break the wire.
-    param_types: dict[str, str] = Field(default_factory=dict)
+    # Every key the node carries, one row of facts each, the ones with `allowed` values first, in
+    # their order: `_parsed` builds it, `narrow` alone rewrites it.
+    params: dict[str, ParamFacts] = Field(default_factory=dict)
     observation_name: str | None = None
     observation_mappings: list[ObservationMapping] = Field(default_factory=list)
     output_schema: NodeOutputSchema | None = None
@@ -589,6 +574,36 @@ class PipelineNode(FrozenModel):
 
     def reads(self, key: str) -> bool:
         return self.wire_keys is None or key in self.wire_keys
+
+    @property
+    def param_keys(self) -> set[str]:
+        return {k for k, f in self.params.items() if f.open}
+
+    @property
+    def param_keys_held(self) -> set[str]:
+        """The config axes a `narrow` locked."""
+        return {k for k, f in self.params.items() if f.held and k not in self.prompt_fields}
+
+    @property
+    def prompt_fields_held(self) -> set[str]:
+        """The prompt fields a `narrow` held, which no search may write."""
+        return {k for k, f in self.params.items() if f.held and k in self.prompt_fields}
+
+    @property
+    def param_values_narrowed(self) -> set[str]:
+        return {k for k, f in self.params.items() if f.narrowed}
+
+    @property
+    def param_types(self) -> dict[str, str]:
+        return {k: f.json_type for k, f in self.params.items() if f.json_type is not None}
+
+    @property
+    def param_descriptions(self) -> dict[str, str]:
+        return {k: f.description for k, f in self.params.items() if f.description is not None}
+
+    @property
+    def param_allowed_values(self) -> dict[str, list[str]]:
+        return {k: f.allowed for k, f in self.params.items() if f.allowed is not None}
 
     @property
     def output_keys(self) -> list[str]:
@@ -664,8 +679,8 @@ class PipelineNode(FrozenModel):
 
     def param_row(self, key: str) -> NodeParam:
         """*key*'s row, derived on read: `narrow` and `model_copy` carry the fields, never a kept row."""
-        json_type = self.param_types.get(key)
-        allowed = self.param_allowed_values.get(key)
+        facts = self.params.get(key) or ParamFacts()
+        json_type, allowed = facts.json_type, facts.allowed
         if description_path(key) is not None:
             kind: ParamKind = "description"
         elif key in self.prompt_fields:
@@ -684,10 +699,11 @@ class PipelineNode(FrozenModel):
             key=key,
             kind=kind,
             json_type=json_type,
-            description=self.param_descriptions.get(key, ""),
+            description=facts.description or "",
             allowed=allowed,
-            open=key in self.param_keys or key in self.open_prompt_fields,
-            held=key in self.param_keys_held | self.prompt_fields_held,
+            open=facts.open or key in self.open_prompt_fields,
+            held=facts.held,
+            value_schema=facts.value_schema,
             knob={} if prop is None else {"declared": prop["default"], **knob_row(prop, knob.get("$defs") or {})},
         )
 
@@ -702,6 +718,7 @@ class NodeParam(NamedTuple):
     allowed: list[str] | None  # `None` is no declared space, never an empty one
     open: bool  # a proposer may write it: an opened axis or an unheld prompt field
     held: bool  # `narrow` took it away
+    value_schema: dict[str, Any] | None  # its stated JSON Schema; `None`: the node states a type alone
     knob: Mapping[str, Any]  # the `NodeConfigParam` facts its member's knob declares; `{}` where none
 
 
@@ -712,6 +729,7 @@ ParamLayer = Literal[
     "default",
     "dataset",
     "campaign",
+    "outer_arm",  # an L4 seat's: the asking run's individual laid on this inner run's config, not its own search
     "free_tier",
     "start",
     "model_floor",
@@ -779,7 +797,6 @@ class NodeConfigParam(FrozenModel):
     source: ParamLayer = "unset"
     # The ticks an axis draws; `[]` on one is "nothing may be picked", never "not stated".
     permitted: list[str] = Field(default_factory=list)
-    permitted_stated: bool = False
     role: ParamRole = Field(default="", description="The call fact a surface keys this row's control on")
     pickable: Pickable = Field(description="What its reader may steer it to without the babysit act")
     axis: list[AxisValue] = Field(
@@ -966,6 +983,26 @@ class ModelCapability(FrozenModel):
     modality: str = ""
     fetched_at: str = ""
 
+    @computed_field(description="SERVED: `context_length` in tokens; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def context_length_text(self) -> str | None:
+        return None if self.context_length is None else level_text(self.context_length, "tokens")
+
+    @computed_field(description="SERVED: `max_output_tokens` in tokens; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def max_output_tokens_text(self) -> str | None:
+        return None if self.max_output_tokens is None else level_text(self.max_output_tokens, "tokens")
+
+    @computed_field(description="SERVED: `input_usd_per_mtok` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def input_usd_per_mtok_text(self) -> str | None:
+        return None if self.input_usd_per_mtok is None else level_text(self.input_usd_per_mtok, "usd")
+
+    @computed_field(description="SERVED: `output_usd_per_mtok` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def output_usd_per_mtok_text(self) -> str | None:
+        return None if self.output_usd_per_mtok is None else level_text(self.output_usd_per_mtok, "usd")
+
 
 # `provider -> model -> capability`; the key is `PipelineNode.provider`, so `""` holds the nodes naming none.
 CapabilityMenu = dict[str, dict[str, ModelCapability]]
@@ -999,7 +1036,8 @@ class ParamIntent(FrozenModel):
 
 
 def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) -> NodeSearchNarrowing:
-    """A value space is written where it DIFFERS from the menu, never "is a subset": axes may widen."""
+    """A value space is written where its ticks differ, as a set, from what *params* permit: the rows of the layer
+    it is laid over. Never "is a subset": axes may widen."""
     served = {p.key: p for p in params}
     keys: list[str] = []
     held: list[str] = []
@@ -1015,8 +1053,7 @@ def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) 
         axis = param.kind in ("enum", "model")
         if (len(intent.allowed) > 1) if axis else intent.open:
             keys.append(intent.key)
-        stated = param.permitted_stated or set(intent.allowed) != set(param.options)
-        if axis and intent.allowed and stated:
+        if axis and intent.allowed and set(intent.allowed) != set(param.permitted):
             allowed[intent.key] = intent.allowed
     return NodeSearchNarrowing(param_keys=keys, prompt_fields_held=held, param_allowed_values=allowed)
 
@@ -1224,7 +1261,6 @@ class PipelineSchema(FrozenModel):
             for key in ordered:
                 options: list[str] = []
                 permitted: list[str] = []
-                stated = False
                 # UNSET is a value the node RUNS: the fold writes nothing, so serve what it resolves to.
                 unset = (ANSWER_AS_JSON if n.output_schema else ANSWER_AS_TEXT) if key == SCHEMA_TOGGLE_PARAM else None
                 row = n.param_row(key)
@@ -1238,11 +1274,6 @@ class PipelineSchema(FrozenModel):
                     # The CATALOGUE, never the permitted set: narrowing must not shrink `options`.
                     options = list(self.available_models if model_menu is None else model_menu)
                     permitted = self.model_options(n)
-                    stated = _narrowing_stated(
-                        permitted,
-                        options,
-                        declared.model_options(declared_node) if declared and declared_node else permitted,
-                    )
                 elif row.kind == "enum":
                     # What THIS CAMPAIGN declared, never the model-resolved space: the editor emits it back.
                     permitted = list(row.allowed or ())
@@ -1250,7 +1281,6 @@ class PipelineSchema(FrozenModel):
                     # The toggle's whole space is its menu; the run refuses `json` until a schema exists.
                     menu = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
                     options = list(dict.fromkeys([*menu, *permitted]))
-                    stated = _narrowing_stated(permitted, options, absent)
                 never = never_axis(key)
                 reach = {"proposer": row.open, "optimizer": key in (own_axes or {}).get(n.name, set())}
                 movable: list[MovableAgent] = (
@@ -1269,7 +1299,6 @@ class PipelineSchema(FrozenModel):
                         },
                         key=key,
                         value=resolved.get(key, current.get(key, unset)),
-                        permitted_stated=stated,
                         never_axis=never,
                         movable_by=movable,
                         source=laid.stamps.get((n.name, key), "unset"),
@@ -1293,6 +1322,16 @@ class PipelineSchema(FrozenModel):
     def get_node(self, name: str) -> PipelineNode | None:
         return self._node_map.get(name)
 
+    @property
+    def declared_llm_nodes(self) -> list[PipelineNode]:
+        """Its declared llm nodes, in declaration order."""
+        return [n for n in self.declared_nodes if n.kind is NodeKind.LLM]
+
+    @property
+    def llm_node_names(self) -> list[str]:
+        """Its declared llm nodes' names, in declaration order."""
+        return [n.name for n in self.declared_llm_nodes]
+
     def narrow(self, narrowing: dict[str, NodeSearchNarrowing] | None) -> PipelineSchema:
         """Keys SUBSET, values REPLACE (:class:`NodeSearchNarrowing`)."""
         if not narrowing:
@@ -1305,27 +1344,24 @@ class PipelineSchema(FrozenModel):
                 if nv is None:
                     out.append(n)
                     continue
-                keys = n.param_keys if nv.param_keys is None else n.param_keys & set(nv.param_keys)
-                allowed = {**n.param_allowed_values, **{k: list(v) for k, v in nv.param_allowed_values.items()}}
-                out.append(
-                    n.model_copy(
-                        update={
-                            "param_keys": keys,
-                            # Accumulated: narrowing composes (config, frozen snapshot, fork seed).
-                            "param_keys_held": n.param_keys_held | (n.param_keys - keys),
-                            "prompt_fields_held": n.prompt_fields_held
-                            | (set(n.prompt_fields) & set(nv.prompt_fields_held)),
-                            "param_allowed_values": allowed,
-                            # A list restating the declaration closed nothing.
-                            "param_values_narrowed": n.param_values_narrowed
-                            | {
-                                k
-                                for k, v in nv.param_allowed_values.items()
-                                if set(v) != set(n.param_allowed_values.get(k, ()))
-                            },
-                        }
-                    )
-                )
+                kept = None if nv.param_keys is None else set(nv.param_keys)
+                held = set(n.prompt_fields) & set(nv.prompt_fields_held)
+                params: dict[str, ParamFacts] = {}
+                # The replaced lists first, as `params` keeps them; then every other key, in its order.
+                for key in dict.fromkeys([*n.param_allowed_values, *nv.param_allowed_values, *n.params, *held]):
+                    facts = n.params.get(key) or ParamFacts()
+                    update: dict[str, object] = {}
+                    # Accumulated: narrowing composes (config, frozen snapshot, fork seed).
+                    if facts.open and kept is not None and key not in kept:
+                        update |= {"open": False, "held": True}
+                    if key in held:
+                        update["held"] = True
+                    if (values := nv.param_allowed_values.get(key)) is not None:
+                        # A list restating the declaration closed nothing.
+                        narrowed = facts.narrowed or set(values) != set(facts.allowed or ())
+                        update |= {"allowed": list(values), "narrowed": narrowed}
+                    params[key] = facts.model_copy(update=update)
+                out.append(n.model_copy(update={"params": params}))
             return out
 
         return self.model_copy(update={"declared_nodes": _narrowed(self.declared_nodes)})

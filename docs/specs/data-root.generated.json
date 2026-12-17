@@ -1,5 +1,5 @@
 {
-  "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.\n\nEvery SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns\nunder the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops\nloading is dropped by the landing, which says so. Beside them, each shipped member's knob model\n(and a row-built one's data model), which a manifest shadow's row holds as open dicts.\n",
+  "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.\n\nEvery SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns\nunder the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops\nloading is dropped by the landing, which says so. Beside them, each shipped member's knob model\n(and a row-built one's data model), which a manifest shadow's row holds as open dicts, the\nreport each shipped connector holds its rows to, which a cell row holds as an open dict, and\nevery kind table's shapes, which a row reads by kind.\n",
   "kinds": {
     "api keys": {
       "fate": "SURVIVOR",
@@ -385,6 +385,10 @@
                 },
                 "title": "Turns",
                 "type": "array"
+              },
+              "unread_sends": {
+                "title": "Unread Sends",
+                "type": "integer"
               },
               "unworked_s": {
                 "title": "Unworked S",
@@ -833,6 +837,10 @@
                 "title": "Turns",
                 "type": "array"
               },
+              "unread_sends": {
+                "title": "Unread Sends",
+                "type": "integer"
+              },
               "unworked_s": {
                 "title": "Unworked S",
                 "type": "number"
@@ -978,10 +986,6 @@
         "additionalProperties": false,
         "description": "A configuration as its archive file holds it: nothing any dataset or answer says of it.",
         "properties": {
-          "config_key": {
-            "title": "Config Key",
-            "type": "string"
-          },
           "node_configs": {
             "items": {
               "maxItems": 2,
@@ -1008,7 +1012,6 @@
           }
         },
         "required": [
-          "config_key",
           "prompt_fields_id",
           "node_configs",
           "pipeline_params"
@@ -1029,10 +1032,6 @@
             "additionalProperties": false,
             "description": "A configuration under ONE dataset; ``name`` and ``created_at`` are its first answer's.",
             "properties": {
-              "config_key": {
-                "title": "Config Key",
-                "type": "string"
-              },
               "created_at": {
                 "default": "",
                 "title": "Created At",
@@ -1073,7 +1072,6 @@
               }
             },
             "required": [
-              "config_key",
               "prompt_fields_id",
               "node_configs",
               "pipeline_params",
@@ -1122,6 +1120,7 @@
         "additionalProperties": false,
         "properties": {
           "cells": {
+            "default": [],
             "items": {
               "maxItems": 3,
               "minItems": 3,
@@ -1177,6 +1176,7 @@
             "type": "array"
           },
           "new_samples": {
+            "default": [],
             "items": {
               "maxItems": 3,
               "minItems": 3,
@@ -1603,7 +1603,6 @@
               "set-api-key",
               "remove-api-key",
               "mint-api-token",
-              "list-api-tokens",
               "revoke-api-token"
             ],
             "title": "CommandKind",
@@ -1719,10 +1718,6 @@
             "additionalProperties": false,
             "description": "The process that runs the job holds it from here: no lifecycle move, a new producer.",
             "properties": {
-              "code_revision": {
-                "title": "Code Revision",
-                "type": "string"
-              },
               "event": {
                 "const": "adopted",
                 "default": "adopted",
@@ -1740,8 +1735,7 @@
             },
             "required": [
               "job_id",
-              "producer_id",
-              "code_revision"
+              "producer_id"
             ],
             "title": "JobAdopted",
             "type": "object"
@@ -1750,10 +1744,6 @@
             "additionalProperties": false,
             "description": "A launch asked, with a slot (``STARTING``) or a place in the queue.",
             "properties": {
-              "code_revision": {
-                "title": "Code Revision",
-                "type": "string"
-              },
               "command": {
                 "anyOf": [
                   {
@@ -1846,8 +1836,7 @@
               "command",
               "stage",
               "created_at",
-              "producer_id",
-              "code_revision"
+              "producer_id"
             ],
             "title": "JobAsked",
             "type": "object"
@@ -1856,10 +1845,6 @@
             "additionalProperties": false,
             "description": "The queue's head took its slot for the process its claimer starts, still asked (`LaunchMove.CLAIM`).",
             "properties": {
-              "code_revision": {
-                "title": "Code Revision",
-                "type": "string"
-              },
               "event": {
                 "const": "claimed",
                 "default": "claimed",
@@ -1877,15 +1862,14 @@
             },
             "required": [
               "job_id",
-              "producer_id",
-              "code_revision"
+              "producer_id"
             ],
             "title": "JobClaimed",
             "type": "object"
           },
           "JobEnded": {
             "additionalProperties": false,
-            "description": "Its release; *refusal* is the ending no run of it declared, *undone* what its exit could not do (a stop it\nfailed to declare, a fork its withdrawal kept), filed in the same line (`JobRegistry.release`).",
+            "description": "Its release; *refusal* is its job's raise, whole (a declared stop keeps its words), *undone* what its exit could\nnot do (a stop it failed to declare, a fork its withdrawal kept), filed in the same line (`JobRegistry.release`).",
             "properties": {
               "at": {
                 "title": "At",
@@ -2012,27 +1996,6 @@
               "at"
             ],
             "title": "JobStarted",
-            "type": "object"
-          },
-          "LandingClosed": {
-            "additionalProperties": false,
-            "description": "Admission closed to every process not on *target*: the code the restarted box runs.",
-            "properties": {
-              "event": {
-                "const": "landing_closed",
-                "default": "landing_closed",
-                "title": "Event",
-                "type": "string"
-              },
-              "target": {
-                "title": "Target",
-                "type": "string"
-              }
-            },
-            "required": [
-              "target"
-            ],
-            "title": "LandingClosed",
             "type": "object"
           },
           "LaunchCommand": {
@@ -2236,7 +2199,6 @@
             "claimed": "#/$defs/JobClaimed",
             "ended": "#/$defs/JobEnded",
             "landed": "#/$defs/JobLanded",
-            "landing_closed": "#/$defs/LandingClosed",
             "queued": "#/$defs/JobQueued",
             "started": "#/$defs/JobStarted",
             "step_passed": "#/$defs/StepPassed"
@@ -2267,9 +2229,6 @@
           },
           {
             "$ref": "#/$defs/JobEnded"
-          },
-          {
-            "$ref": "#/$defs/LandingClosed"
           },
           {
             "$ref": "#/$defs/StepPassed"
@@ -2351,25 +2310,95 @@
       ],
       "shape": {
         "$defs": {
-          "BookedPrice": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "$ref": "#/$defs/CallPrice"
+          "BankedSpend": {
+            "additionalProperties": false,
+            "description": "One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and\ntokens are. A refund filed before it counted them reads ``None``, not counted.",
+            "properties": {
+              "rate_priced_usd": {
+                "title": "Rate Priced Usd",
+                "type": "number"
               },
-              {
+              "unpriced_parts": {
                 "anyOf": [
                   {
-                    "$ref": "#/$defs/TokenUsageKind"
+                    "type": "integer"
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "default": null,
+                "title": "Unpriced Parts"
+              },
+              "unpriced_tokens": {
+                "title": "Unpriced Tokens",
+                "type": "integer"
+              },
+              "used_tokens": {
+                "title": "Used Tokens",
+                "type": "integer"
+              },
+              "used_usd": {
+                "title": "Used Usd",
+                "type": "number"
               }
+            },
+            "required": [
+              "used_usd",
+              "rate_priced_usd",
+              "used_tokens",
+              "unpriced_tokens"
             ],
-            "type": "array"
+            "title": "BankedSpend",
+            "type": "object"
+          },
+          "Bill": {
+            "additionalProperties": false,
+            "description": "One answered part of a call, which closes the call's hold.",
+            "properties": {
+              "hold_id": {
+                "title": "Hold Id",
+                "type": "string"
+              },
+              "key_source": {
+                "enum": [
+                  "host",
+                  "user"
+                ],
+                "title": "Key Source",
+                "type": "string"
+              },
+              "part": {
+                "title": "Part",
+                "type": "integer"
+              },
+              "price": {
+                "$ref": "#/$defs/CallPrice"
+              },
+              "record_type": {
+                "const": "bill",
+                "default": "bill",
+                "title": "Record Type",
+                "type": "string"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
+              },
+              "tokens": {
+                "title": "Tokens",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "hold_id",
+              "part",
+              "key_source",
+              "price",
+              "tokens"
+            ],
+            "title": "Bill",
+            "type": "object"
           },
           "Budget": {
             "additionalProperties": false,
@@ -2524,37 +2553,6 @@
             "title": "CallPrice",
             "type": "object"
           },
-          "Filed": {
-            "maxItems": 3,
-            "minItems": 3,
-            "prefixItems": [
-              {
-                "$ref": "#/$defs/PaidSpend"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Budget"
-                },
-                "propertyNames": {
-                  "enum": [
-                    "bill",
-                    "search_incurred"
-                  ]
-                },
-                "title": "Metered",
-                "type": "object"
-              },
-              {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Unpriced",
-                "type": "array",
-                "uniqueItems": true
-              }
-            ],
-            "type": "array"
-          },
           "Granted": {
             "additionalProperties": false,
             "description": "The coupon's face when the host grants it (`account.py::set_coupon`), drawing on the box's keys' bills from\n*since* on: the book's copy of `grant.json`, which keeps who holds what. A later one restates it.",
@@ -2701,430 +2699,108 @@
             "title": "Hold",
             "type": "object"
           },
-          "MeasurementRole": {
-            "description": "Why a scoring pass ran, stamped on every answer it files: provenance an id cannot carry.",
-            "enum": [
-              "origin",
-              "panel",
-              "adopted",
-              "proposer",
-              "overlap",
-              "verify",
-              "bench",
-              "noise_floor"
-            ],
-            "title": "MeasurementRole",
-            "type": "string"
-          },
-          "Money": {
-            "maxItems": 22,
-            "minItems": 22,
-            "prefixItems": [
-              {
-                "$ref": "#/$defs/PaidSpend"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Hold"
-                },
-                "title": "Open",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Hold"
-                },
-                "title": "Holds",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/PaidSpend"
-                },
-                "title": "Drawn",
-                "type": "object"
-              },
-              {
-                "items": {
-                  "$ref": "#/$defs/Hold"
-                },
-                "title": "Unpriced",
-                "type": "array"
-              },
-              {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Ledgers",
-                "type": "array",
-                "uniqueItems": true
-              },
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "title": "Claimers",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Filed"
-                },
-                "title": "Filed",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/BookedPrice"
-                },
-                "title": "Parts",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/BookedPrice"
-                },
-                "title": "Replays",
-                "type": "object"
-              },
-              {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/Granted"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              {
-                "$ref": "#/$defs/UserSpend"
-              },
-              {
-                "$ref": "#/$defs/UserSpend"
-              },
-              {
-                "$ref": "#/$defs/UserSpend"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/SpendRollup"
-                },
-                "title": "Banked",
-                "type": "object"
-              },
-              {
-                "items": {
-                  "$ref": "#/$defs/UsageLine"
-                },
-                "title": "Unbanked",
-                "type": "array"
-              },
-              {
-                "title": "Usage Lines",
-                "type": "integer"
-              },
-              {
-                "title": "Calls",
-                "type": "integer"
-              },
-              {
-                "title": "Worked S",
-                "type": "number"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/NodeCalls"
-                },
-                "title": "By Node",
-                "type": "object"
-              },
-              {
-                "additionalProperties": {
-                  "$ref": "#/$defs/Overshoot"
-                },
-                "title": "Overshot",
-                "type": "object"
-              },
-              {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/Money"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            ],
-            "type": "array"
-          },
-          "NodeCalls": {
-            "maxItems": 3,
-            "minItems": 3,
-            "prefixItems": [
-              {
-                "title": "Calls",
-                "type": "integer"
-              },
-              {
-                "title": "Usd",
-                "type": "number"
-              },
-              {
-                "title": "Tokens",
-                "type": "integer"
-              }
-            ],
-            "type": "array"
-          },
-          "Overshoot": {
+          "Refund": {
             "additionalProperties": false,
-            "description": "The calls whose bills passed what their hold held, each drawn on every hold above it.",
+            "description": "A credit, never a hold's close: what the host's key billed on the holds whose ledger lies\nunder a run a landing dropped, given back to its account (`maintenance/landing.py`).",
             "properties": {
-              "calls": {
-                "description": "Calls billed past their hold.",
-                "title": "Calls",
-                "type": "integer"
+              "record_type": {
+                "const": "refund",
+                "default": "refund",
+                "title": "Record Type",
+                "type": "string"
               },
-              "usd": {
-                "description": "What they billed past it, in USD.",
-                "title": "Usd",
-                "type": "number"
+              "refunded": {
+                "$ref": "#/$defs/BankedSpend"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
+              },
+              "unit": {
+                "title": "Unit",
+                "type": "string"
               }
             },
             "required": [
-              "calls",
-              "usd"
+              "unit",
+              "refunded"
             ],
-            "title": "Overshoot",
+            "title": "Refund",
             "type": "object"
           },
-          "PaidSpend": {
-            "maxItems": 2,
-            "prefixItems": [
-              {
-                "$ref": "#/$defs/UserSpend",
-                "default": [
-                  0.0,
-                  0,
-                  0,
-                  0.0,
-                  0.0
-                ]
-              },
-              {
-                "$ref": "#/$defs/UserSpend",
-                "default": [
-                  0.0,
-                  0,
-                  0,
-                  0.0,
-                  0.0
-                ]
-              }
-            ],
-            "type": "array"
-          },
-          "ReplayPart": {
+          "Release": {
             "additionalProperties": false,
-            "description": "A replay, whose price is the account's book's alone (`ReplayMetered.replay_id`).",
+            "description": "A hold closed with nothing more billed on it, at no cost: a send never made, or one that\nended with no bill, a run ended.",
             "properties": {
-              "kind": {
-                "$ref": "#/$defs/TokenUsageKind"
+              "hold_id": {
+                "title": "Hold Id",
+                "type": "string"
               },
               "record_type": {
-                "const": "replayed",
-                "default": "replayed",
+                "const": "release",
+                "default": "release",
+                "title": "Record Type",
+                "type": "string"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
+              }
+            },
+            "required": [
+              "hold_id"
+            ],
+            "title": "Release",
+            "type": "object"
+          },
+          "ReplayMetered": {
+            "additionalProperties": false,
+            "description": "A replay's price, filed once: no wallet paid it, and a replay-pricing ceiling is charged it\n(`METER_PRICES_REPLAYS`), on its *ledger* at its kind and on each spawned job's spawner's above\n*hold_id* at that job's kind, as a bill is. Its ledger line names it (`ReplayPart`).",
+            "properties": {
+              "bound": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Budget"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "hold_id": {
+                "title": "Hold Id",
+                "type": "string"
+              },
+              "ledger": {
+                "title": "Ledger",
+                "type": "string"
+              },
+              "price": {
+                "$ref": "#/$defs/CallPrice"
+              },
+              "record_type": {
+                "const": "replay_metered",
+                "default": "replay_metered",
                 "title": "Record Type",
                 "type": "string"
               },
               "replay_id": {
                 "title": "Replay Id",
                 "type": "string"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
               }
             },
             "required": [
               "replay_id",
-              "kind"
-            ],
-            "title": "ReplayPart",
-            "type": "object"
-          },
-          "RootFiling": {
-            "additionalProperties": false,
-            "description": "How an L4 outer files a send its inner run filed: in the outer's round, in the pass whose cell\nthe run measures, at the kind its spawned hold names on the book (`Hold.spawned`).",
-            "properties": {
-              "arm": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Arm"
-              },
-              "role": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/MeasurementRole"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "round": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Round"
-              }
-            },
-            "required": [
-              "round",
-              "role",
-              "arm"
-            ],
-            "title": "RootFiling",
-            "type": "object"
-          },
-          "SentPart": {
-            "additionalProperties": false,
-            "description": "One part of a sent call, whose bill is the account's book's alone (`Bill.part`).",
-            "properties": {
-              "hold_id": {
-                "title": "Hold Id",
-                "type": "string"
-              },
-              "kind": {
-                "$ref": "#/$defs/TokenUsageKind"
-              },
-              "part": {
-                "title": "Part",
-                "type": "integer"
-              },
-              "record_type": {
-                "const": "sent",
-                "default": "sent",
-                "title": "Record Type",
-                "type": "string"
-              }
-            },
-            "required": [
               "hold_id",
-              "part",
-              "kind"
+              "ledger",
+              "price"
             ],
-            "title": "SentPart",
-            "type": "object"
-          },
-          "SpendBucket": {
-            "additionalProperties": false,
-            "description": "A spend kind's, or one node's: ``used_usd`` is the BILL providers reported,\n``rate_priced_usd`` our rate's price of the calls none billed, ``incurred_usd`` both and cache\nhits too.",
-            "properties": {
-              "cache_read_tokens": {
-                "default": 0,
-                "title": "Cache Read Tokens",
-                "type": "integer"
-              },
-              "cache_write_tokens": {
-                "default": 0,
-                "title": "Cache Write Tokens",
-                "type": "integer"
-              },
-              "incurred_unpriced_tokens": {
-                "default": 0,
-                "title": "Incurred Unpriced Tokens",
-                "type": "integer"
-              },
-              "incurred_usd": {
-                "default": 0.0,
-                "title": "Incurred Usd",
-                "type": "number"
-              },
-              "input_tokens": {
-                "default": 0,
-                "title": "Input Tokens",
-                "type": "integer"
-              },
-              "output_tokens": {
-                "default": 0,
-                "title": "Output Tokens",
-                "type": "integer"
-              },
-              "rate_priced_usd": {
-                "default": 0.0,
-                "title": "Rate Priced Usd",
-                "type": "number"
-              },
-              "reasoning_tokens": {
-                "default": 0,
-                "title": "Reasoning Tokens",
-                "type": "integer"
-              },
-              "unpriced_tokens": {
-                "default": 0,
-                "title": "Unpriced Tokens",
-                "type": "integer"
-              },
-              "used_usd": {
-                "default": 0.0,
-                "title": "Used Usd",
-                "type": "number"
-              }
-            },
-            "title": "SpendBucket",
-            "type": "object"
-          },
-          "SpendRollup": {
-            "additionalProperties": false,
-            "description": "A cycle's spend: a bucket per spend kind, and the totals every consumer reads off them.",
-            "properties": {
-              "by_kind": {
-                "additionalProperties": {
-                  "$ref": "#/$defs/SpendBucket"
-                },
-                "propertyNames": {
-                  "$ref": "#/$defs/TokenUsageKind"
-                },
-                "title": "By Kind",
-                "type": "object"
-              },
-              "total_incurred_usd": {
-                "default": 0.0,
-                "title": "Total Incurred Usd",
-                "type": "number"
-              },
-              "total_rate_priced_usd": {
-                "default": 0.0,
-                "title": "Total Rate Priced Usd",
-                "type": "number"
-              },
-              "total_tokens_used": {
-                "default": 0,
-                "title": "Total Tokens Used",
-                "type": "integer"
-              },
-              "total_used_usd": {
-                "default": 0.0,
-                "title": "Total Used Usd",
-                "type": "number"
-              },
-              "unpriced_tokens": {
-                "default": 0,
-                "title": "Unpriced Tokens",
-                "type": "integer"
-              }
-            },
-            "title": "SpendRollup",
+            "title": "ReplayMetered",
             "type": "object"
           },
           "TokenUsageKind": {
@@ -3136,228 +2812,39 @@
               "bench"
             ],
             "type": "string"
-          },
-          "TokenUsageRecord": {
-            "additionalProperties": false,
-            "description": "ONE answered send's part, or a replay; a send that reported no usage writes none.",
-            "properties": {
-              "arm": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Arm"
-              },
-              "cache_read_tokens": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Read Tokens"
-              },
-              "cache_write_tokens": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Write Tokens"
-              },
-              "duration_s": {
-                "default": 0.0,
-                "title": "Duration S",
-                "type": "number"
-              },
-              "input_tokens": {
-                "title": "Input Tokens",
-                "type": "integer"
-              },
-              "money": {
-                "discriminator": {
-                  "mapping": {
-                    "replayed": "#/$defs/ReplayPart",
-                    "sent": "#/$defs/SentPart"
-                  },
-                  "propertyName": "record_type"
-                },
-                "oneOf": [
-                  {
-                    "$ref": "#/$defs/SentPart"
-                  },
-                  {
-                    "$ref": "#/$defs/ReplayPart"
-                  }
-                ],
-                "title": "Money"
-              },
-              "node": {
-                "title": "Node",
-                "type": "string"
-              },
-              "output_tokens": {
-                "title": "Output Tokens",
-                "type": "integer"
-              },
-              "reasoning_tokens": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Reasoning Tokens"
-              },
-              "record_type": {
-                "const": "token_usage",
-                "default": "token_usage",
-                "title": "Record Type",
-                "type": "string"
-              },
-              "role": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/MeasurementRole"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null
-              },
-              "root_filing": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/RootFiling"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null
-              },
-              "round": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Round"
-              },
-              "sent_at": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Sent At"
-              },
-              "served_by": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Served By"
-              },
-              "timestamp": {
-                "title": "Timestamp",
-                "type": "string"
-              }
-            },
-            "required": [
-              "node",
-              "input_tokens",
-              "output_tokens",
-              "money",
-              "arm"
-            ],
-            "title": "TokenUsageRecord",
-            "type": "object"
-          },
-          "UsageLine": {
-            "maxItems": 3,
-            "minItems": 3,
-            "prefixItems": [
-              {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/SentPart"
-                  },
-                  {
-                    "$ref": "#/$defs/ReplayPart"
-                  }
-                ],
-                "title": "Part"
-              },
-              {
-                "$ref": "#/$defs/TokenUsageRecord"
-              },
-              {
-                "title": "Nth",
-                "type": "integer"
-              }
-            ],
-            "type": "array"
-          },
-          "UserSpend": {
-            "maxItems": 5,
-            "minItems": 3,
-            "prefixItems": [
-              {
-                "title": "Used Usd",
-                "type": "number"
-              },
-              {
-                "title": "Used Tokens",
-                "type": "integer"
-              },
-              {
-                "title": "Unpriced Tokens",
-                "type": "integer"
-              },
-              {
-                "default": 0.0,
-                "title": "Unreported Usd",
-                "type": "number"
-              },
-              {
-                "default": 0.0,
-                "title": "Rate Priced Usd",
-                "type": "number"
-              }
-            ],
-            "type": "array"
           }
         },
-        "$ref": "#/$defs/Money"
+        "discriminator": {
+          "mapping": {
+            "bill": "#/$defs/Bill",
+            "granted": "#/$defs/Granted",
+            "hold": "#/$defs/Hold",
+            "refund": "#/$defs/Refund",
+            "release": "#/$defs/Release",
+            "replay_metered": "#/$defs/ReplayMetered"
+          },
+          "propertyName": "record_type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Hold"
+          },
+          {
+            "$ref": "#/$defs/Bill"
+          },
+          {
+            "$ref": "#/$defs/Release"
+          },
+          {
+            "$ref": "#/$defs/Refund"
+          },
+          {
+            "$ref": "#/$defs/Granted"
+          },
+          {
+            "$ref": "#/$defs/ReplayMetered"
+          }
+        ]
       }
     },
     "check-in manifest": {
@@ -3371,7 +2858,8 @@
             "additionalProperties": false,
             "properties": {
               "config": {
-                "$ref": "#/$defs/NodeCall"
+                "$ref": "#/$defs/NodeCall",
+                "default": {}
               },
               "description": {
                 "anyOf": [
@@ -3425,15 +2913,13 @@
               "optimizer": {
                 "anyOf": [
                   {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/$defs/NodeOptimizerBlock"
                   },
                   {
                     "type": "null"
                   }
                 ],
-                "default": null,
-                "title": "Optimizer"
+                "default": null
               },
               "type": {
                 "$ref": "#/$defs/NodeKind"
@@ -3466,6 +2952,150 @@
             ],
             "title": "NodeKind",
             "type": "string"
+          },
+          "NodeOptimizerBlock": {
+            "description": "A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as\n`pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored.",
+            "properties": {
+              "observation_mappings": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/ObservationMapping"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Observation Mappings"
+              },
+              "observation_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Observation Name"
+              },
+              "param_allowed_values": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Allowed Values"
+              },
+              "param_descriptions": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Descriptions"
+              },
+              "param_keys": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Keys"
+              },
+              "param_schemas": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Schemas"
+              },
+              "param_types": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Types"
+              }
+            },
+            "title": "NodeOptimizerBlock",
+            "type": "object"
+          },
+          "ObservationMapping": {
+            "additionalProperties": false,
+            "properties": {
+              "is_llm": {
+                "default": false,
+                "title": "Is Llm",
+                "type": "boolean"
+              },
+              "output_field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Output Field"
+              },
+              "pipeline_key": {
+                "title": "Pipeline Key",
+                "type": "string"
+              }
+            },
+            "required": [
+              "pipeline_key"
+            ],
+            "title": "ObservationMapping",
+            "type": "object"
           },
           "OptimizerPromptTemplate": {
             "additionalProperties": false,
@@ -3576,6 +3206,7 @@
             "additionalProperties": {
               "$ref": "#/$defs/OptimizerPromptTemplate"
             },
+            "default": {},
             "title": "Resolved Prompts",
             "type": "object"
           },
@@ -4491,7 +4122,7 @@
               }
             ],
             "default": null,
-            "description": "What the call's admissions BOOKED across every send it made (a resend, a repair rung): each answered send at the bill the provider reported, a send that ended with no bill at nothing. Its own field rather than a ``usage`` key because ``usage`` counts tokens and this is money. ``None`` means an answer reported no price — the honest answer, never a zero nobody measured; our rate prices it in its own field (``telemetry.py::rate_priced_usd``).",
+            "description": "What the call's admissions BOOKED across every send it made (a resend, a repair rung): each send at the bill its provider reported, one that could not have billed at nothing. Its own field rather than a ``usage`` key because ``usage`` counts tokens and this is money. ``None`` where any send's bill is unknown, never a smaller price; our rate prices it in its own field (``telemetry.py::rate_priced_usd``).",
             "title": "Cost Usd"
           },
           "finish_reason": {
@@ -4530,6 +4161,7 @@
             "type": "string"
           },
           "schema_repair_errors": {
+            "default": [],
             "description": "Each attempt retried past, one entry per paid retry before the parsed response landed — empty on a clean first parse. Its length is the retry count: bad templates produce schema-noncompliant JSON and silently double-up the LLM spend; an entry says which rule the prompt fails to teach, or that the budget ran out and on what.",
             "items": {
               "$ref": "#/$defs/RepairAttempt"
@@ -4551,12 +4183,18 @@
             "title": "Served By"
           },
           "tool_calls": {
+            "default": [],
             "description": "The calls the model asked for, in its order; empty where it answered in text or was offered no tools. A tool call's ``content`` may be empty: the calls are the answer.",
             "items": {
               "$ref": "#/$defs/ToolCall"
             },
             "title": "Tool Calls",
             "type": "array"
+          },
+          "unread_sends": {
+            "description": "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` ``None`` alone cannot say so.",
+            "title": "Unread Sends",
+            "type": "integer"
           },
           "usage": {
             "anyOf": [
@@ -4567,12 +4205,22 @@
                 "type": "null"
               }
             ],
+            "default": {
+              "cache_read": null,
+              "cache_write": null,
+              "input": 0,
+              "input_text": "0 tok",
+              "output": 0,
+              "output_text": "0 tok",
+              "reasoning": null
+            },
             "description": "What this call consumed. A provider's own spelling stops at the client that parses it: every client normalizes to this account, and no consumer converts. ``None``: the provider reported no count, never a 0 nor an estimate."
           }
         },
         "required": [
           "content",
-          "model"
+          "model",
+          "unread_sends"
         ],
         "title": "LLMResponse",
         "type": "object"
@@ -4785,6 +4433,7 @@
                 "additionalProperties": {
                   "$ref": "#/$defs/RowRate"
                 },
+                "default": {},
                 "title": "Rate",
                 "type": "object"
               }
@@ -4864,6 +4513,7 @@
             "additionalProperties": {
               "$ref": "#/$defs/CatalogueRow"
             },
+            "default": {},
             "title": "Models",
             "type": "object"
           }
@@ -5009,11 +4659,164 @@
       ],
       "shape": {
         "$defs": {
-          "ManifestNode": {
+          "AuthoredBenchRow": {
             "additionalProperties": false,
+            "description": "An authored row naming no member: it states the `type` the bench runs it as.",
             "properties": {
               "config": {
-                "$ref": "#/$defs/NodeCall"
+                "$ref": "#/$defs/NodeCall",
+                "default": {}
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Description"
+              },
+              "makes": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Makes"
+              },
+              "optimizer": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/NodeOptimizerBlock"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "type": {
+                "$ref": "#/$defs/NodeKind"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "title": "AuthoredBenchRow",
+            "type": "object"
+          },
+          "AuthoredManifest": {
+            "additionalProperties": false,
+            "description": "A whole optimizer `pipeline.yaml` as its file states it, each row authored.",
+            "properties": {
+              "available_models": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Available Models",
+                "type": "array"
+              },
+              "initial_population_walks": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "alone",
+                      "before_default"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Initial Population Walks"
+              },
+              "main": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Main",
+                "type": "array"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "nodes": {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AuthoredMemberRow"
+                    },
+                    {
+                      "$ref": "#/$defs/AuthoredBenchRow"
+                    }
+                  ]
+                },
+                "title": "Nodes",
+                "type": "object"
+              },
+              "paper": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Paper"
+              },
+              "pipelines": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "title": "Pipelines",
+                "type": "object"
+              },
+              "resolved_prompts": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/OptimizerPromptTemplate"
+                },
+                "default": {},
+                "title": "Resolved Prompts",
+                "type": "object"
+              },
+              "version": {
+                "title": "Version",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "available_models",
+              "nodes",
+              "pipelines",
+              "main"
+            ],
+            "title": "AuthoredManifest",
+            "type": "object"
+          },
+          "AuthoredMemberRow": {
+            "additionalProperties": false,
+            "description": "An authored row naming its member, whose kind is the row's: it states no `type`.",
+            "properties": {
+              "config": {
+                "$ref": "#/$defs/NodeCall",
+                "default": {}
               },
               "description": {
                 "anyOf": [
@@ -5040,16 +4843,8 @@
                 "title": "Makes"
               },
               "member": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Member"
+                "title": "Member",
+                "type": "string"
               },
               "member_data": {
                 "anyOf": [
@@ -5067,24 +4862,19 @@
               "optimizer": {
                 "anyOf": [
                   {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/$defs/NodeOptimizerBlock"
                   },
                   {
                     "type": "null"
                   }
                 ],
-                "default": null,
-                "title": "Optimizer"
-              },
-              "type": {
-                "$ref": "#/$defs/NodeKind"
+                "default": null
               }
             },
             "required": [
-              "type"
+              "member"
             ],
-            "title": "ManifestNode",
+            "title": "AuthoredMemberRow",
             "type": "object"
           },
           "ManifestSwap": {
@@ -5092,6 +4882,7 @@
             "properties": {
               "config": {
                 "additionalProperties": true,
+                "default": {},
                 "title": "Config",
                 "type": "object"
               },
@@ -5186,6 +4977,150 @@
             "title": "NodeKind",
             "type": "string"
           },
+          "NodeOptimizerBlock": {
+            "description": "A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as\n`pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored.",
+            "properties": {
+              "observation_mappings": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/ObservationMapping"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Observation Mappings"
+              },
+              "observation_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Observation Name"
+              },
+              "param_allowed_values": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Allowed Values"
+              },
+              "param_descriptions": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Descriptions"
+              },
+              "param_keys": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Keys"
+              },
+              "param_schemas": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Schemas"
+              },
+              "param_types": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Param Types"
+              }
+            },
+            "title": "NodeOptimizerBlock",
+            "type": "object"
+          },
+          "ObservationMapping": {
+            "additionalProperties": false,
+            "properties": {
+              "is_llm": {
+                "default": false,
+                "title": "Is Llm",
+                "type": "boolean"
+              },
+              "output_field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Output Field"
+              },
+              "pipeline_key": {
+                "title": "Pipeline Key",
+                "type": "string"
+              }
+            },
+            "required": [
+              "pipeline_key"
+            ],
+            "title": "ObservationMapping",
+            "type": "object"
+          },
           "OptimizerPromptTemplate": {
             "additionalProperties": false,
             "description": "A prompt the optimizer RUNS ON (`dispatch/llm_call`), never one it produces.",
@@ -5223,101 +5158,11 @@
             },
             "title": "OptimizerPromptTemplate",
             "type": "object"
-          },
-          "PipelineManifest": {
-            "additionalProperties": false,
-            "description": "A `pipeline.yaml` typed at load — an optimizer's, or the bench's check-in.",
-            "properties": {
-              "available_models": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Available Models",
-                "type": "array"
-              },
-              "initial_population_walks": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "alone",
-                      "before_default"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Initial Population Walks"
-              },
-              "main": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Main",
-                "type": "array"
-              },
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "nodes": {
-                "additionalProperties": {
-                  "$ref": "#/$defs/ManifestNode"
-                },
-                "title": "Nodes",
-                "type": "object"
-              },
-              "paper": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Paper"
-              },
-              "pipelines": {
-                "additionalProperties": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "title": "Pipelines",
-                "type": "object"
-              },
-              "resolved_prompts": {
-                "additionalProperties": {
-                  "$ref": "#/$defs/OptimizerPromptTemplate"
-                },
-                "title": "Resolved Prompts",
-                "type": "object"
-              },
-              "version": {
-                "title": "Version",
-                "type": "string"
-              }
-            },
-            "required": [
-              "name",
-              "version",
-              "available_models",
-              "nodes",
-              "pipelines",
-              "main"
-            ],
-            "title": "PipelineManifest",
-            "type": "object"
           }
         },
         "anyOf": [
           {
-            "$ref": "#/$defs/PipelineManifest"
+            "$ref": "#/$defs/AuthoredManifest"
           },
           {
             "$ref": "#/$defs/ManifestSwitch"
@@ -5491,7 +5336,7 @@
               }
             ],
             "default": null,
-            "description": "What the call's admissions BOOKED across every send it made (a resend, a repair rung): each answered send at the bill the provider reported, a send that ended with no bill at nothing. Its own field rather than a ``usage`` key because ``usage`` counts tokens and this is money. ``None`` means an answer reported no price — the honest answer, never a zero nobody measured; our rate prices it in its own field (``telemetry.py::rate_priced_usd``).",
+            "description": "What the call's admissions BOOKED across every send it made (a resend, a repair rung): each send at the bill its provider reported, one that could not have billed at nothing. Its own field rather than a ``usage`` key because ``usage`` counts tokens and this is money. ``None`` where any send's bill is unknown, never a smaller price; our rate prices it in its own field (``telemetry.py::rate_priced_usd``).",
             "title": "Cost Usd"
           },
           "finish_reason": {
@@ -5530,6 +5375,7 @@
             "type": "string"
           },
           "schema_repair_errors": {
+            "default": [],
             "description": "Each attempt retried past, one entry per paid retry before the parsed response landed — empty on a clean first parse. Its length is the retry count: bad templates produce schema-noncompliant JSON and silently double-up the LLM spend; an entry says which rule the prompt fails to teach, or that the budget ran out and on what.",
             "items": {
               "$ref": "#/$defs/RepairAttempt"
@@ -5551,12 +5397,18 @@
             "title": "Served By"
           },
           "tool_calls": {
+            "default": [],
             "description": "The calls the model asked for, in its order; empty where it answered in text or was offered no tools. A tool call's ``content`` may be empty: the calls are the answer.",
             "items": {
               "$ref": "#/$defs/ToolCall"
             },
             "title": "Tool Calls",
             "type": "array"
+          },
+          "unread_sends": {
+            "description": "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` ``None`` alone cannot say so.",
+            "title": "Unread Sends",
+            "type": "integer"
           },
           "usage": {
             "anyOf": [
@@ -5567,12 +5419,22 @@
                 "type": "null"
               }
             ],
+            "default": {
+              "cache_read": null,
+              "cache_write": null,
+              "input": 0,
+              "input_text": "0 tok",
+              "output": 0,
+              "output_text": "0 tok",
+              "reasoning": null
+            },
             "description": "What this call consumed. A provider's own spelling stops at the client that parses it: every client normalizes to this account, and no consumer converts. ``None``: the provider reported no count, never a 0 nor an estimate."
           }
         },
         "required": [
           "content",
-          "model"
+          "model",
+          "unread_sends"
         ],
         "title": "LLMResponse",
         "type": "object"
@@ -7016,6 +6878,3152 @@
           "size"
         ],
         "title": "SurvivalKnobs",
+        "type": "object"
+      }
+    }
+  },
+  "panels": {
+    "dbllmbench": {
+      "additionalProperties": true,
+      "description": "Lax on purpose: a key beyond the questions rides into the pin as the panel spelled it.",
+      "properties": {
+        "questions": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Questions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "questions"
+      ],
+      "title": "DbllmbenchPanel",
+      "type": "object"
+    },
+    "harbor": {
+      "additionalProperties": true,
+      "description": "A resolved panel. Lax on purpose: a key beyond these rides into the pin as it was spelled.",
+      "properties": {
+        "agent": {
+          "additionalProperties": true,
+          "title": "Agent",
+          "type": "object"
+        },
+        "binary_reward": {
+          "default": false,
+          "title": "Binary Reward",
+          "type": "boolean"
+        },
+        "package_cache": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Package Cache"
+        },
+        "reward_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reward Key"
+        },
+        "tasks": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Tasks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks",
+        "agent"
+      ],
+      "title": "HarborPanel",
+      "type": "object"
+    },
+    "promptpotter": {
+      "$defs": {
+        "InnerTasks": {
+          "additionalProperties": false,
+          "description": "A panel of seats, each a fresh inner campaign run as an inner hop of the arm's cell.",
+          "properties": {
+            "inner_benchmark": {
+              "minLength": 1,
+              "title": "Inner Benchmark",
+              "type": "string"
+            },
+            "inner_campaign": {
+              "additionalProperties": true,
+              "title": "Inner Campaign",
+              "type": "object"
+            },
+            "inner_nodes": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/ManifestNodeOverlay"
+                },
+                "type": "object"
+              },
+              "default": {},
+              "title": "Inner Nodes",
+              "type": "object"
+            },
+            "tasks": {
+              "items": {
+                "$ref": "#/$defs/Seat"
+              },
+              "minItems": 1,
+              "title": "Tasks",
+              "type": "array"
+            }
+          },
+          "required": [
+            "inner_benchmark",
+            "inner_campaign",
+            "tasks"
+          ],
+          "title": "InnerTasks",
+          "type": "object"
+        },
+        "ManifestNodeOverlay": {
+          "additionalProperties": false,
+          "description": "One optimizer node's delta over its manifest's ``config``.",
+          "properties": {
+            "config": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Config",
+              "type": "object"
+            }
+          },
+          "title": "ManifestNodeOverlay",
+          "type": "object"
+        },
+        "Seat": {
+          "additionalProperties": false,
+          "description": "One fresh inner campaign, declared off its panel. ``id`` labels it in its panel and keys\nnothing a row files; omitted overrides inherit the panel's benchmark and model.",
+          "properties": {
+            "held_out": {
+              "default": false,
+              "title": "Held Out",
+              "type": "boolean"
+            },
+            "id": {
+              "minLength": 1,
+              "title": "Id",
+              "type": "string"
+            },
+            "inner_dataset": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Inner Dataset"
+            },
+            "inner_model": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Inner Model"
+            },
+            "inner_provider": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Inner Provider"
+            },
+            "inner_route_order": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Inner Route Order"
+            },
+            "kind": {
+              "const": "seat",
+              "title": "Kind",
+              "type": "string"
+            },
+            "run_seed": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Run Seed",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "title": "Seat",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The panel with its cells resolved (`read`); each cell's key is laid where the bank is built\n(`spawn.py::panel_rows`).",
+      "properties": {
+        "inner_panel": {
+          "$ref": "#/$defs/InnerTasks"
+        }
+      },
+      "required": [
+        "inner_panel"
+      ],
+      "title": "ResolvedInnerPanel",
+      "type": "object"
+    }
+  },
+  "reports": {
+    "promptpotter": {
+      "$defs": {
+        "InnerFacts": {
+          "additionalProperties": false,
+          "properties": {
+            "calibration_model": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1PL",
+                    "2PL"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The model its level series' scale was fitted under; null where the series is absent or its ruler is cold",
+              "title": "Calibration Model"
+            },
+            "mean_round_delta": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The mean level less the origin's, the last level held forward to the round budget: the in-sample θ lift, a column, never a ranked term; null where `series_reason` names why",
+              "title": "Mean Round Delta"
+            },
+            "nodes_called": {
+              "description": "Sorted, each node its run's ledger banked a call of: the nodes that ran",
+              "items": {
+                "type": "string"
+              },
+              "title": "Nodes Called",
+              "type": "array"
+            },
+            "origin_level": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The origin's θ on the search split's level series; null where `series_reason` names why",
+              "title": "Origin Level"
+            },
+            "series_reason": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ThetaCaveat"
+                },
+                {
+                  "$ref": "#/$defs/SeriesGap"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the level series differences nothing; null where it does",
+              "title": "Series Reason"
+            }
+          },
+          "required": [
+            "origin_level",
+            "mean_round_delta",
+            "series_reason",
+            "calibration_model",
+            "nodes_called"
+          ],
+          "title": "InnerFacts",
+          "type": "object"
+        },
+        "SeriesGap": {
+          "description": "Why a level series differences nothing where no `ThetaCaveat` says so.",
+          "enum": [
+            "never_started",
+            "unread_round",
+            "no_l1_round"
+          ],
+          "title": "SeriesGap",
+          "type": "string"
+        },
+        "ThetaCaveat": {
+          "description": "A state in which θ is NOT ability, read off the cells a θ is read on, or would be.",
+          "enum": [
+            "no_carried_cell",
+            "prior_dominated",
+            "cold_ruler",
+            "flat_ruler",
+            "collapsed_band",
+            "prior_pinned",
+            "unmeasured_delta"
+          ],
+          "title": "ThetaCaveat",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "bench_rows": {
+          "default": null,
+          "title": "Bench Rows"
+        },
+        "final_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last round's pick on the paired-lift ladder (`run_standing.py::lift_levels`, origin 0), in fitness units; null where no round past the origin closed or a rung was never read",
+          "title": "Final Lift"
+        },
+        "floored": {
+          "enum": [
+            0,
+            1
+          ],
+          "title": "Floored",
+          "type": "integer"
+        },
+        "held_out_final_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last standing selection's held-out headline less the origin's",
+          "title": "Held Out Final Lift"
+        },
+        "held_out_lift": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Held Out Lift"
+        },
+        "held_out_lift_se": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Held Out Lift Se"
+        },
+        "held_out_origin": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The origin's headline on the held-out rows",
+          "title": "Held Out Origin"
+        },
+        "inner": {
+          "$ref": "#/$defs/InnerFacts"
+        },
+        "inner_campaign": {
+          "default": null,
+          "title": "Inner Campaign"
+        },
+        "peak_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The best round's pick on the paired-lift ladder, in fitness units; null as `final_lift`",
+          "title": "Peak Lift"
+        },
+        "round_budget": {
+          "description": "The round budget, never below the rounds it ran",
+          "title": "Round Budget",
+          "type": "integer"
+        },
+        "rounds": {
+          "description": "The rounds the inner cycle closed past its origin",
+          "title": "Rounds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "floored",
+        "rounds",
+        "round_budget",
+        "inner"
+      ],
+      "title": "InnerCellReport",
+      "type": "object"
+    }
+  },
+  "tables": {
+    "reply": {
+      "bench.checkin": {
+        "$defs": {
+          "CheckinTaskContext": {
+            "additionalProperties": false,
+            "properties": {
+              "data_characteristics": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "One sentence (<=40 words): the sample properties L1 must account for — length, modality, distribution skew, known bias.",
+                "title": "Data Characteristics"
+              },
+              "domain": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "One noun phrase — the task family, e.g. 'competition mathematics'.",
+                "title": "Domain"
+              },
+              "downstream_context": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Short framing appended around problem_description, or empty.",
+                "title": "Downstream Context"
+              },
+              "key_challenges": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "One sentence (<=40 words): the 1-2 dominant failure patterns to defend against THIS round — a single current challenge, never a growing list.",
+                "title": "Key Challenges"
+              },
+              "optimization_goals": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "One sentence (<=40 words): what we optimise for, in operator vocabulary.",
+                "title": "Optimization Goals"
+              },
+              "pipeline_purpose": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "One sentence: what this campaign produces, for an outside reader.",
+                "title": "Pipeline Purpose"
+              },
+              "upstream_context": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Short framing prepended around problem_description, or empty.",
+                "title": "Upstream Context"
+              }
+            },
+            "required": [
+              "domain",
+              "pipeline_purpose",
+              "data_characteristics",
+              "optimization_goals",
+              "key_challenges",
+              "upstream_context",
+              "downstream_context"
+            ],
+            "title": "CheckinTaskContext",
+            "type": "object"
+          },
+          "OriginFinding": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "'high' or 'low'. Only 'high' auto-confirms.",
+                "title": "Confidence"
+              },
+              "evidence": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What in the input supports this — a header name, a sample value, or a stated operator preference. Findings with no evidence are rejected.",
+                "title": "Evidence"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Checklist field id, e.g. 'task_description', 'column.query'.",
+                "title": "Field"
+              },
+              "proposed_value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The value proposed for this field.",
+                "title": "Proposed Value"
+              }
+            },
+            "required": [
+              "field",
+              "proposed_value",
+              "confidence",
+              "evidence"
+            ],
+            "title": "OriginFinding",
+            "type": "object"
+          },
+          "OriginNextAction": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "'ask' (need operator input), 'propose' (findings applied), or 'ready' (resolver believes origin complete — re-checked).",
+                "title": "Kind"
+              },
+              "questions": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/OriginQuestion"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "For kind='ask': operator-facing questions, each naming the field it resolves so the answer applies directly.",
+                "title": "Questions"
+              }
+            },
+            "required": [
+              "kind",
+              "questions"
+            ],
+            "title": "OriginNextAction",
+            "type": "object"
+          },
+          "OriginQuestion": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Checklist field id the answer resolves, e.g. 'column.query'.",
+                "title": "Field"
+              },
+              "options": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Optional closed set of acceptable answers; empty = free text.",
+                "title": "Options"
+              },
+              "prompt": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Short operator-facing question.",
+                "title": "Prompt"
+              }
+            },
+            "required": [
+              "field",
+              "prompt",
+              "options"
+            ],
+            "title": "OriginQuestion",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "answer_format": {
+            "description": "The output contract only: the exact shape of the reply. Offered only where scoring declares no form of its own.",
+            "title": "Answer Format",
+            "type": "string"
+          },
+          "assessment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One-line read of the current origin state.",
+            "title": "Assessment"
+          },
+          "findings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/OriginFinding"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Findings"
+          },
+          "instruction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OriginNextAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "persona": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona"
+          },
+          "problem_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem Description"
+          },
+          "recap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a 'ready' turn: a jargon-free paragraph restating what the campaign will do, for the operator to confirm intent.",
+            "title": "Recap"
+          },
+          "task_context": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CheckinTaskContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "task_intent": {
+            "title": "Task Intent",
+            "type": "string"
+          },
+          "thinking_style": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How to reason. Never the output shape or the scoring rule — those are answer_format's.",
+            "title": "Thinking Style"
+          }
+        },
+        "required": [
+          "persona",
+          "task_intent",
+          "answer_format",
+          "problem_description",
+          "instruction",
+          "thinking_style",
+          "task_context",
+          "assessment",
+          "findings",
+          "next_action",
+          "recap"
+        ],
+        "title": "CheckinReply",
+        "type": "object"
+      },
+      "potter.l1_critique": {
+        "$defs": {
+          "FailureCluster": {
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "description": "WHY these rows land wrong, in your own words: the step that breaks and what was said against the truth. General over the cluster, never one row's procedure.",
+                "title": "Claim",
+                "type": "string"
+              },
+              "mechanism": {
+                "description": "The ONE root cause, as a short label naming the cognitive move that fails.",
+                "title": "Mechanism",
+                "type": "string"
+              },
+              "sample_ids": {
+                "description": "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the whole reply: never twice in a list, never in two clusters. Two rows that fail for different reasons are two clusters, never one.",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2,
+                "title": "Sample Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "mechanism",
+              "claim",
+              "sample_ids"
+            ],
+            "title": "FailureCluster",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "failure_highlights": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/FailureCluster"
+                },
+                "maxItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One per DISTINCT failure cluster, ≤3, largest first.",
+            "title": "Failure Highlights"
+          },
+          "priority_fix": {
+            "description": "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
+            "title": "Priority Fix",
+            "type": "string"
+          },
+          "suggested_axes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "≤4 axis names from the same list.",
+            "title": "Suggested Axes"
+          }
+        },
+        "required": [
+          "failure_highlights",
+          "priority_fix",
+          "suggested_axes"
+        ],
+        "title": "L1CritiqueOutput",
+        "type": "object"
+      },
+      "potter.l1_generate": {
+        "$defs": {
+          "L1Edit": {
+            "additionalProperties": false,
+            "properties": {
+              "anchor": {
+                "description": "A verbatim span the field's CURRENT text holds once; empty for the whole field.",
+                "title": "Anchor",
+                "type": "string"
+              },
+              "at": {
+                "title": "At",
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "replace",
+                  "insert_after",
+                  "delete"
+                ],
+                "title": "Op",
+                "type": "string"
+              },
+              "text": {
+                "description": "The new text; empty for delete.",
+                "title": "Text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "at",
+              "op",
+              "anchor",
+              "text"
+            ],
+            "title": "L1Edit",
+            "type": "object"
+          },
+          "L1Recombination": {
+            "additionalProperties": false,
+            "properties": {
+              "changes_description": {
+                "title": "Changes Description",
+                "type": "string"
+              },
+              "donor": {
+                "description": "Another pool id, of any round: it gives the `from_donor` loci.",
+                "title": "Donor",
+                "type": "string"
+              },
+              "from_donor": {
+                "description": "The loci, as `node.field`, the donor gives: fewer than half of those the two differ on, one where they differ on two; more drops the child mechanically.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "From Donor",
+                "type": "array"
+              },
+              "main": {
+                "description": "A RECOMBINATION POOL id marked main: the line the child continues, giving every locus `from_donor` omits.",
+                "title": "Main",
+                "type": "string"
+              }
+            },
+            "required": [
+              "main",
+              "donor",
+              "from_donor",
+              "changes_description"
+            ],
+            "title": "L1Recombination",
+            "type": "object"
+          },
+          "L1Variant": {
+            "additionalProperties": false,
+            "properties": {
+              "edits": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/L1Edit"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Edits"
+              },
+              "evidence_grounding": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/VariantEvidenceGrounding"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mechanism": {
+                "description": "The failure mechanism this variant tests and the change that tests it.",
+                "title": "Mechanism",
+                "type": "string"
+              },
+              "pipeline_overlay": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {},
+                    "required": [],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Nested {node: {param: value}} — scalar backend tunables and `output_schema_descriptions.<path>` prose, each a param under ITS NODE, NEVER a top-level key beside the nodes. Scalar params (temperature, tokens, effort) are a last resort: at most one, and only where a panel or a runtime failure points there.",
+                "title": "Pipeline Overlay"
+              },
+              "shots": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {},
+                    "required": [],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL panel, in order. Replaces that node's list; null keeps it.",
+                "title": "Shots"
+              },
+              "targets_rows": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The rows this edit must hold for, by their `[#id]` marks — at least two, and all inside ONE critique cluster where the CRITIQUE panel lists clusters.",
+                "title": "Targets Rows"
+              }
+            },
+            "required": [
+              "evidence_grounding",
+              "mechanism",
+              "targets_rows",
+              "edits",
+              "pipeline_overlay",
+              "shots"
+            ],
+            "title": "L1Variant",
+            "type": "object"
+          },
+          "VariantEvidenceGrounding": {
+            "additionalProperties": false,
+            "properties": {
+              "citation": {
+                "description": "A verbatim run of words from ONE line of that entry, its id left out; `…` stands where you skip words or where the panel cut the line.",
+                "title": "Citation",
+                "type": "string"
+              },
+              "row": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The `[#id]` of the row whose entry holds the quote; null for a line naming no row.",
+                "title": "Row"
+              }
+            },
+            "required": [
+              "row",
+              "citation"
+            ],
+            "title": "VariantEvidenceGrounding",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "recombinations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/L1Recombination"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recombinations"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/$defs/L1Variant"
+            },
+            "title": "Variants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "variants",
+          "recombinations"
+        ],
+        "title": "L1GenerateOutput",
+        "type": "object"
+      },
+      "potter.l2_context": {
+        "$defs": {
+          "L1Overrides": {
+            "additionalProperties": false,
+            "properties": {
+              "n_variants": {
+                "anyOf": [
+                  {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How many variants L1 writes.",
+                "title": "N Variants"
+              },
+              "temperature": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "L1's sampling temperature.",
+                "title": "Temperature"
+              }
+            },
+            "required": [
+              "temperature",
+              "n_variants"
+            ],
+            "title": "L1Overrides",
+            "type": "object"
+          },
+          "L1Recombination": {
+            "additionalProperties": false,
+            "properties": {
+              "changes_description": {
+                "title": "Changes Description",
+                "type": "string"
+              },
+              "donor": {
+                "description": "Another pool id, of any round: it gives the `from_donor` loci.",
+                "title": "Donor",
+                "type": "string"
+              },
+              "from_donor": {
+                "description": "The loci, as `node.field`, the donor gives: fewer than half of those the two differ on, one where they differ on two; more drops the child mechanically.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "From Donor",
+                "type": "array"
+              },
+              "main": {
+                "description": "A RECOMBINATION POOL id marked main: the line the child continues, giving every locus `from_donor` omits.",
+                "title": "Main",
+                "type": "string"
+              }
+            },
+            "required": [
+              "main",
+              "donor",
+              "from_donor",
+              "changes_description"
+            ],
+            "title": "L1Recombination",
+            "type": "object"
+          },
+          "StandingForkProposal": {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "1-2 sentences: why this line is exhausted, and what the fork changes.",
+                "title": "Reason"
+              },
+              "stand_on": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stand On"
+              },
+              "unlock_schema_field_rename": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Let the fork's L1 rename a field on the inner l1_generate's output schema (it can only describe fields today). Set ONLY when the panels show the search stalling on what a field is FOR rather than on what it says — a field whose name misdescribes its content. Default false.",
+                "title": "Unlock Schema Field Rename"
+              }
+            },
+            "required": [
+              "reason",
+              "unlock_schema_field_rename",
+              "stand_on"
+            ],
+            "title": "StandingForkProposal",
+            "type": "object"
+          },
+          "TerminateProposal": {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "1-2 sentences naming the cause and what the operator must fix.",
+                "title": "Reason"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "title": "TerminateProposal",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "axis_targeted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the failure cluster's fix lands in the TARGET prompt, as `<node>.<field>` for a semantic failure or a param for a quantitative one — even where it shares a name with an l1_layout region. Name it on every fire; it is the anchor the lever is judged against, not a label for the lever.",
+            "title": "Axis Targeted"
+          },
+          "fork_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StandingForkProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "l1_layout": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "problem_description": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "enum": [
+                            "answer_distribution",
+                            "axis_memory",
+                            "block_pool",
+                            "budget_state",
+                            "confounds",
+                            "critique",
+                            "demo_pool",
+                            "detectable_move",
+                            "diagnostics",
+                            "escalation_panel",
+                            "failing_samples",
+                            "l1_failures",
+                            "measurand",
+                            "mutation_memory",
+                            "pipeline_param_catalogue",
+                            "plan",
+                            "recombination_pool",
+                            "rendered_prompt",
+                            "sample_transcripts",
+                            "task_context"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 20,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "problem_description"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where in the reader node's own prompt each evidence panel is rendered. A region is a position in that prompt, never the target-prompt field the evidence is about: the reader gets every placed panel whichever region holds it. Keyed by REGION — the properties are the only regions there are — each listing the panels to place there: a listed panel MOVES to that region, an omitted one stays where it is, and a panel is only ever in one place.",
+            "title": "L1 Layout"
+          },
+          "l1_overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/L1Overrides"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why this fire, in 1-2 sentences: the failure cluster you are attacking and the named data point behind it — a sample id, a count, a yield number. Required on every fire, including one that pulls no lever; a lever with no diagnosis behind it cannot be told from a guess.",
+            "title": "Rationale"
+          },
+          "recombinations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/L1Recombination"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recombinations"
+          },
+          "terminate_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TerminateProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "fork_proposal",
+          "terminate_proposal",
+          "axis_targeted",
+          "l1_layout",
+          "l1_overrides",
+          "rationale",
+          "recombinations"
+        ],
+        "title": "L2ContextReply",
+        "type": "object"
+      },
+      "potter.l3_plan": {
+        "$defs": {
+          "StandingForkProposal": {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "1-2 sentences: why this line is exhausted, and what the fork changes.",
+                "title": "Reason"
+              },
+              "stand_on": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stand On"
+              },
+              "unlock_schema_field_rename": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Let the fork's L1 rename a field on the inner l1_generate's output schema (it can only describe fields today). Set ONLY when the panels show the search stalling on what a field is FOR rather than on what it says — a field whose name misdescribes its content. Default false.",
+                "title": "Unlock Schema Field Rename"
+              }
+            },
+            "required": [
+              "reason",
+              "unlock_schema_field_rename",
+              "stand_on"
+            ],
+            "title": "StandingForkProposal",
+            "type": "object"
+          },
+          "TerminateProposal": {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "1-2 sentences naming the cause and what the operator must fix.",
+                "title": "Reason"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "title": "TerminateProposal",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "fork_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StandingForkProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "plan": {
+            "description": "The strategy every later prompt reads until the next replan. Say what L2 and L1 should DO with the levers they hold — L2 moves which panels L1 sees and how wide it explores; L1 rewrites the target prompt's fields. A plan written in the solver's vocabulary instructs neither, and rides every downstream call regardless.",
+            "title": "Plan",
+            "type": "string"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "terminate_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TerminateProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "fork_proposal",
+          "terminate_proposal",
+          "plan",
+          "note",
+          "rationale"
+        ],
+        "title": "L3PlanReply",
+        "type": "object"
+      }
+    },
+    "state": {
+      "block_pool": {
+        "$defs": {
+          "PoolEntry": {
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Group",
+                "type": "array"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "group",
+              "text"
+            ],
+            "title": "PoolEntry",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/$defs/PoolEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "BlockPool",
+        "type": "object"
+      },
+      "candidate_refused": {
+        "additionalProperties": false,
+        "properties": {
+          "arm": {
+            "title": "Arm",
+            "type": "string"
+          },
+          "ungraded": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ungraded",
+            "type": "array"
+          }
+        },
+        "required": [
+          "arm",
+          "ungraded"
+        ],
+        "title": "CandidateRefused",
+        "type": "object"
+      },
+      "capo_objective": {
+        "additionalProperties": false,
+        "description": "What the race and the population rank on (§4), set by the initial population, which writes it first.",
+        "properties": {
+          "length_norm": {
+            "title": "Length Norm",
+            "type": "integer"
+          },
+          "length_penalty": {
+            "title": "Length Penalty",
+            "type": "number"
+          }
+        },
+        "required": [
+          "length_penalty",
+          "length_norm"
+        ],
+        "title": "CapoObjective",
+        "type": "object"
+      },
+      "critique": {
+        "$defs": {
+          "CritiqueReadout": {
+            "additionalProperties": false,
+            "description": "A domain-local mirror, so a round file round-trips without the optimizer's schema in scope.",
+            "properties": {
+              "failure_highlights": {
+                "items": {
+                  "$ref": "#/$defs/FailureClusterReadout"
+                },
+                "title": "Failure Highlights",
+                "type": "array"
+              },
+              "priority_fix": {
+                "title": "Priority Fix",
+                "type": "string"
+              },
+              "suggested_axes": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Suggested Axes",
+                "type": "array"
+              }
+            },
+            "title": "CritiqueReadout",
+            "type": "object"
+          },
+          "FailureClusterReadout": {
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "title": "Claim",
+                "type": "string"
+              },
+              "mechanism": {
+                "title": "Mechanism",
+                "type": "string"
+              },
+              "sample_ids": {
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Sample Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "sample_ids",
+              "mechanism",
+              "claim"
+            ],
+            "title": "FailureClusterReadout",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Feedback FOR the next round's proposer, distilled after this round's scoring.",
+        "properties": {
+          "readout": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CritiqueReadout"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "Critique",
+        "type": "object"
+      },
+      "demo_pool": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "title": "DemoPool",
+        "type": "object"
+      },
+      "descriptor_calibration": {
+        "$defs": {
+          "DescriptorStats": {
+            "additionalProperties": false,
+            "description": "Welford's running count, mean and squared-deviation sum per descriptor dimension.",
+            "properties": {
+              "count": {
+                "title": "Count",
+                "type": "integer"
+              },
+              "m2": {
+                "items": {
+                  "type": "number"
+                },
+                "title": "M2",
+                "type": "array"
+              },
+              "mean": {
+                "items": {
+                  "type": "number"
+                },
+                "title": "Mean",
+                "type": "array"
+              }
+            },
+            "required": [
+              "count",
+              "mean",
+              "m2"
+            ],
+            "title": "DescriptorStats",
+            "type": "object"
+          },
+          "LeviCalibration": {
+            "additionalProperties": false,
+            "properties": {
+              "centroids": {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "title": "Centroids",
+                "type": "array"
+              },
+              "proxy": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Proxy",
+                "type": "array"
+              },
+              "stats": {
+                "$ref": "#/$defs/DescriptorStats"
+              }
+            },
+            "required": [
+              "proxy",
+              "centroids",
+              "stats"
+            ],
+            "title": "LeviCalibration",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LeviCalibration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "DescriptorCalibration",
+        "type": "object"
+      },
+      "elimination_cut": {
+        "additionalProperties": false,
+        "properties": {
+          "arm": {
+            "title": "Arm",
+            "type": "string"
+          },
+          "cells": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Cells",
+            "type": "object"
+          },
+          "epsilon": {
+            "title": "Epsilon",
+            "type": "number"
+          },
+          "leader": {
+            "title": "Leader",
+            "type": "string"
+          },
+          "p_best": {
+            "title": "P Best",
+            "type": "number"
+          },
+          "paired_breakdown": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Paired Breakdown",
+            "type": "object"
+          },
+          "parent": {
+            "title": "Parent",
+            "type": "string"
+          },
+          "queries_scored": {
+            "title": "Queries Scored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "arm",
+          "parent",
+          "queries_scored",
+          "p_best",
+          "leader",
+          "paired_breakdown",
+          "epsilon",
+          "cells"
+        ],
+        "title": "EliminationCut",
+        "type": "object"
+      },
+      "elite_archive": {
+        "$defs": {
+          "LeviElite": {
+            "additionalProperties": false,
+            "description": "Holds an id, never the individual, which is one of the population the run carries.",
+            "properties": {
+              "cell": {
+                "title": "Cell",
+                "type": "integer"
+              },
+              "individual_id": {
+                "title": "Individual Id",
+                "type": "string"
+              },
+              "round": {
+                "title": "Round",
+                "type": "integer"
+              },
+              "score": {
+                "title": "Score",
+                "type": "number"
+              }
+            },
+            "required": [
+              "cell",
+              "score",
+              "round",
+              "individual_id"
+            ],
+            "title": "LeviElite",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "One elite per occupied descriptor cell.",
+        "properties": {
+          "elites": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/LeviElite"
+            },
+            "title": "Elites",
+            "type": "array"
+          }
+        },
+        "title": "EliteArchive",
+        "type": "object"
+      },
+      "l1_readout": {
+        "$defs": {
+          "ValidationReason": {
+            "description": "Why an L1 output was refused, the code that steers L2's healing direction.",
+            "enum": [
+              "forbidden_axis",
+              "unknown_param",
+              "type_mismatch",
+              "not_in_available_models",
+              "not_in_param_allowed_values",
+              "not_accepted_by_model",
+              "reproposes_known_failing_config",
+              "hallucinated_node",
+              "dropped_mandatory_placeholder",
+              "shot_not_in_demo_pool",
+              "shot_repeated",
+              "shots_over_cap",
+              "not_in_block_pool",
+              "citation_not_in_panel",
+              "over_ceiling",
+              "injected_markup",
+              "edit_anchor_not_one_span",
+              "recombination_parent_unknown",
+              "recombination_take_out_of_range",
+              "optimizer_prompt_parse_failure",
+              "l1_provider_empty_response",
+              "no_op_variant",
+              "duplicate_variant",
+              "repeat_variant"
+            ],
+            "title": "ValidationReason",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What this round's `l1_generate` call produced.",
+        "properties": {
+          "axis_memory_peaked": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Axis Memory Peaked",
+            "type": "array"
+          },
+          "l1_exploration_budget": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "L1 Exploration Budget"
+          },
+          "l1_parse_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ValidationReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "l1_proposed": {
+            "default": 0,
+            "title": "L1 Proposed",
+            "type": "integer"
+          },
+          "l1_rejected": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "propertyNames": {
+              "$ref": "#/$defs/ValidationReason"
+            },
+            "title": "L1 Rejected",
+            "type": "object"
+          },
+          "l1_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "L1 Yield"
+          }
+        },
+        "title": "L1Readout",
+        "type": "object"
+      },
+      "l2_escalation_trigger": {
+        "$defs": {
+          "EscalationReading": {
+            "additionalProperties": false,
+            "properties": {
+              "entered_round": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Entered Round"
+              },
+              "fires": {
+                "title": "Fires",
+                "type": "integer"
+              },
+              "patience": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "title": "Patience"
+              },
+              "rule": {
+                "title": "Rule",
+                "type": "string"
+              },
+              "stall_count": {
+                "title": "Stall Count",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "patience",
+              "fires",
+              "stall_count",
+              "entered_round",
+              "rule"
+            ],
+            "title": "EscalationReading",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "reading": {
+            "$ref": "#/$defs/EscalationReading"
+          }
+        },
+        "required": [
+          "reading"
+        ],
+        "title": "L2EscalationTrigger",
+        "type": "object"
+      },
+      "l2_memory": {
+        "$defs": {
+          "Recombination": {
+            "additionalProperties": false,
+            "description": "One recombination spec as a host wrote it: the main's and the donor's pool id heads, the\nloci the donor gives, and the reply item that wrote it.",
+            "properties": {
+              "changes_description": {
+                "default": "",
+                "title": "Changes Description",
+                "type": "string"
+              },
+              "donor": {
+                "title": "Donor",
+                "type": "string"
+              },
+              "from_donor": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "From Donor",
+                "type": "array"
+              },
+              "main": {
+                "title": "Main",
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/$defs/ReplyItem"
+              }
+            },
+            "required": [
+              "main",
+              "donor",
+              "from_donor",
+              "source"
+            ],
+            "title": "Recombination",
+            "type": "object"
+          },
+          "ReplyItem": {
+            "additionalProperties": false,
+            "description": "Where in one optimizer call's reply an arm was written.",
+            "properties": {
+              "call_id": {
+                "description": "The `llm_call` line that answered.",
+                "title": "Call Id",
+                "type": "string"
+              },
+              "item": {
+                "description": "Where in that call's reply: a filed reply's dotted path (`variants.2`, `recombinations.0`); for a text reply, the index of the text its member read off it where one reply made several children, else empty: the reply whole.",
+                "title": "Item",
+                "type": "string"
+              },
+              "node": {
+                "description": "The row that call was filed under (`LLMCallContext.node`).",
+                "title": "Node",
+                "type": "string"
+              }
+            },
+            "required": [
+              "call_id",
+              "node",
+              "item"
+            ],
+            "title": "ReplyItem",
+            "type": "object"
+          },
+          "ValidatorOutcome": {
+            "description": "No severity: a SOFT report rides the same stream, so the stream alone escalates nothing.",
+            "properties": {
+              "evidence": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Evidence",
+                "type": "object"
+              },
+              "validator_id": {
+                "title": "Validator Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "validator_id"
+            ],
+            "title": "ValidatorOutcome",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What `l2_context` alone writes; a fire landing after its round's close restates it there.",
+        "properties": {
+          "for_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The round those children join; any other round's L1 adds none of them.",
+            "title": "For Round"
+          },
+          "guard_breaches": {
+            "default": [],
+            "description": "What the post-parse guards caught on L2's last output; rendered to L2 next fire.",
+            "items": {
+              "$ref": "#/$defs/ValidatorOutcome"
+            },
+            "title": "Guard Breaches",
+            "type": "array"
+          },
+          "recombinations": {
+            "default": [],
+            "description": "The children L2's last fire named for ``l1_generate`` to add in ``for_round``.",
+            "items": {
+              "$ref": "#/$defs/Recombination"
+            },
+            "title": "Recombinations",
+            "type": "array"
+          }
+        },
+        "title": "L2Memory",
+        "type": "object"
+      },
+      "l3_escalation_trigger": {
+        "$defs": {
+          "EscalationReading": {
+            "additionalProperties": false,
+            "properties": {
+              "entered_round": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Entered Round"
+              },
+              "fires": {
+                "title": "Fires",
+                "type": "integer"
+              },
+              "patience": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "title": "Patience"
+              },
+              "rule": {
+                "title": "Rule",
+                "type": "string"
+              },
+              "stall_count": {
+                "title": "Stall Count",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "patience",
+              "fires",
+              "stall_count",
+              "entered_round",
+              "rule"
+            ],
+            "title": "EscalationReading",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "heal": {
+            "title": "Heal",
+            "type": "boolean"
+          },
+          "l2_guard_breaches": {
+            "items": {
+              "type": "string"
+            },
+            "title": "L2 Guard Breaches",
+            "type": "array"
+          },
+          "reading": {
+            "$ref": "#/$defs/EscalationReading"
+          }
+        },
+        "required": [
+          "reading",
+          "heal",
+          "l2_guard_breaches"
+        ],
+        "title": "L3EscalationTrigger",
+        "type": "object"
+      },
+      "l3_memory": {
+        "$defs": {
+          "ValidatorOutcome": {
+            "description": "No severity: a SOFT report rides the same stream, so the stream alone escalates nothing.",
+            "properties": {
+              "evidence": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Evidence",
+                "type": "object"
+              },
+              "validator_id": {
+                "title": "Validator Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "validator_id"
+            ],
+            "title": "ValidatorOutcome",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What `l3_plan` alone writes; a fire landing after its round's close restates it there.",
+        "properties": {
+          "guard_breaches": {
+            "default": [],
+            "description": "What the post-parse guards caught on L3's last output.",
+            "items": {
+              "$ref": "#/$defs/ValidatorOutcome"
+            },
+            "title": "Guard Breaches",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "description": "L3's sticky note to the layers below it.",
+            "title": "Note",
+            "type": "string"
+          },
+          "plan": {
+            "default": "",
+            "description": "Strategic frame written by ``l3_plan`` and read by every layer next round; persistent until the next L3 fire. Empty until L3 fires for the first time.",
+            "title": "Plan",
+            "type": "string"
+          }
+        },
+        "title": "L3Memory",
+        "type": "object"
+      },
+      "ladder": {
+        "$defs": {
+          "LayerCounters": {
+            "additionalProperties": false,
+            "description": "``entered_round`` is the line round the layer's patience was last seeded or reset at, ``None`` until its first read: a later round stamped `StallEffect.RESETS` resets it.",
+            "properties": {
+              "entered_round": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Entered Round"
+              },
+              "fires": {
+                "default": 0,
+                "title": "Fires",
+                "type": "integer"
+              },
+              "stall_count": {
+                "default": 0,
+                "title": "Stall Count",
+                "type": "integer"
+              }
+            },
+            "title": "LayerCounters",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "``l1_stall_count`` is the PACING count a fire resets — never `rounds_without_advance`, which none does.",
+        "properties": {
+          "l1_stall_count": {
+            "default": 0,
+            "title": "L1 Stall Count",
+            "type": "integer"
+          },
+          "l2": {
+            "$ref": "#/$defs/LayerCounters",
+            "default": {
+              "entered_round": null,
+              "fires": 0,
+              "stall_count": 0
+            }
+          },
+          "l3": {
+            "$ref": "#/$defs/LayerCounters",
+            "default": {
+              "entered_round": null,
+              "fires": 0,
+              "stall_count": 0
+            }
+          }
+        },
+        "title": "Ladder",
+        "type": "object"
+      },
+      "minibatch_bars": {
+        "$defs": {
+          "MinibatchBar": {
+            "additionalProperties": false,
+            "properties": {
+              "objectives": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "title": "Objectives",
+                "type": "object"
+              },
+              "parent_id": {
+                "title": "Parent Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "parent_id",
+              "objectives"
+            ],
+            "title": "MinibatchBar",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "By arm id, the bar that arm alone is tested against, as the reference's proposals each carry their parent's minibatch scores; required, so written first.",
+        "properties": {
+          "bars": {
+            "additionalProperties": {
+              "$ref": "#/$defs/MinibatchBar"
+            },
+            "title": "Bars",
+            "type": "object"
+          }
+        },
+        "required": [
+          "bars"
+        ],
+        "title": "MinibatchBars",
+        "type": "object"
+      },
+      "minibatch_gate": {
+        "additionalProperties": false,
+        "properties": {
+          "arm": {
+            "title": "Arm",
+            "type": "string"
+          },
+          "parent_id": {
+            "title": "Parent Id",
+            "type": "string"
+          },
+          "parent_scores": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Parent Scores",
+            "type": "object"
+          },
+          "sigma": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma"
+          },
+          "sigma_prime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma Prime"
+          }
+        },
+        "required": [
+          "arm",
+          "parent_id",
+          "parent_scores",
+          "sigma",
+          "sigma_prime"
+        ],
+        "title": "MinibatchTested",
+        "type": "object"
+      },
+      "origin_gate_pass": {
+        "additionalProperties": false,
+        "description": "The operator's pass past the origin the gate stopped: round 0's, standing while it does.",
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by"
+        ],
+        "title": "OriginGatePass",
+        "type": "object"
+      },
+      "paired_t_cut": {
+        "$defs": {
+          "CapoObjective": {
+            "additionalProperties": false,
+            "description": "What the race and the population rank on (§4), set by the initial population, which writes it first.",
+            "properties": {
+              "length_norm": {
+                "title": "Length Norm",
+                "type": "integer"
+              },
+              "length_penalty": {
+                "title": "Length Penalty",
+                "type": "number"
+              }
+            },
+            "required": [
+              "length_penalty",
+              "length_norm"
+            ],
+            "title": "CapoObjective",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The rivals are named, not their rows: a replay reads every arm off the rescored round.",
+        "properties": {
+          "alpha": {
+            "title": "Alpha",
+            "type": "number"
+          },
+          "arm": {
+            "title": "Arm",
+            "type": "string"
+          },
+          "objective": {
+            "$ref": "#/$defs/CapoObjective"
+          },
+          "outscored_by": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Outscored By",
+            "type": "array"
+          },
+          "queries_scored": {
+            "title": "Queries Scored",
+            "type": "integer"
+          },
+          "raced_against": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Raced Against",
+            "type": "array"
+          },
+          "survivors": {
+            "title": "Survivors",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "objective",
+          "arm",
+          "queries_scored",
+          "alpha",
+          "survivors",
+          "raced_against",
+          "outscored_by"
+        ],
+        "title": "PairedTCut",
+        "type": "object"
+      },
+      "panel_coverage": {
+        "additionalProperties": false,
+        "properties": {
+          "holes_by_arm": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Holes By Arm",
+            "type": "object"
+          }
+        },
+        "required": [
+          "holes_by_arm"
+        ],
+        "title": "PanelCoverage",
+        "type": "object"
+      },
+      "pareto_scores": {
+        "additionalProperties": false,
+        "properties": {
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Parent Id"
+          },
+          "scores": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "default": {},
+            "title": "Scores",
+            "type": "object"
+          }
+        },
+        "title": "ParetoScores",
+        "type": "object"
+      },
+      "pareto_set": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Keys",
+            "type": "array"
+          }
+        },
+        "title": "ParetoSet",
+        "type": "object"
+      },
+      "population_kept": {
+        "additionalProperties": false,
+        "properties": {
+          "earlier": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "title": "Earlier",
+            "type": "object"
+          },
+          "survivors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Survivors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "survivors",
+          "earlier"
+        ],
+        "title": "PopulationKept",
+        "type": "object"
+      },
+      "proxy_selected": {
+        "additionalProperties": false,
+        "description": "The knobs the proxy was chosen under ride flat beside the calibration they read.",
+        "properties": {
+          "calibration_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Calibration Ids",
+            "type": "array"
+          },
+          "discovery": {
+            "description": "The discovery set: the search-split cells, first in bank order, the calibration round scores every calibration prompt on and the proxy is chosen among.",
+            "minimum": 1,
+            "title": "Discovery",
+            "type": "integer"
+          },
+          "order": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Order",
+            "type": "array"
+          },
+          "rank_weight": {
+            "description": "r: the weight on rank faithfulness — the share of calibration-prompt pairs the proxy orders as the discovery set does.",
+            "minimum": 0.0,
+            "title": "Rank Weight",
+            "type": "number"
+          },
+          "redundancy_weight": {
+            "description": "c: the penalty on redundancy — a cell's mean |Pearson r| with the cells already chosen.",
+            "minimum": 0.0,
+            "title": "Redundancy Weight",
+            "type": "number"
+          },
+          "separation_weight": {
+            "description": "s: the weight on separation — how widely the calibration prompts' scores spread on the chosen cells.",
+            "minimum": 0.0,
+            "title": "Separation Weight",
+            "type": "number"
+          },
+          "size": {
+            "description": "K_proxy: the discovery-set cells every round after calibration scores its arms on, chosen once from the calibration prompts' rows.",
+            "minimum": 1,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "discovery",
+          "size",
+          "rank_weight",
+          "separation_weight",
+          "redundancy_weight",
+          "calibration_ids",
+          "order"
+        ],
+        "title": "ProxySelected",
+        "type": "object"
+      },
+      "race_bound_stop": {
+        "$defs": {
+          "CrowningBar": {
+            "additionalProperties": false,
+            "description": "*admission* is ``1 − α``, which the point reading never reads. A subject its paired cells\ncontradict (no more wins than losses) clears under no reading.",
+            "properties": {
+              "admission": {
+                "title": "Admission",
+                "type": "number"
+              },
+              "statistic": {
+                "enum": [
+                  "paired_point",
+                  "sign_test",
+                  "e_process"
+                ],
+                "title": "Statistic",
+                "type": "string"
+              }
+            },
+            "required": [
+              "statistic",
+              "admission"
+            ],
+            "title": "CrowningBar",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The flips a stop on the crown's bound read: *arm*'s over the adopted on the cells both scored.",
+        "properties": {
+          "arm": {
+            "title": "Arm",
+            "type": "string"
+          },
+          "bar": {
+            "$ref": "#/$defs/CrowningBar"
+          },
+          "cells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "losses": {
+            "title": "Losses",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "eliminated",
+              "locked_in"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "parent": {
+            "title": "Parent",
+            "type": "string"
+          },
+          "racing": {
+            "title": "Racing",
+            "type": "integer"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "arm",
+          "parent",
+          "outcome",
+          "bar",
+          "racing",
+          "wins",
+          "losses",
+          "cells"
+        ],
+        "title": "BoundStopped",
+        "type": "object"
+      },
+      "reflection_modules": {
+        "additionalProperties": false,
+        "description": "A child takes its parent's advanced pointer (the reference's `RoundRobinReflectionComponentSelector`).",
+        "properties": {
+          "modules": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Modules",
+            "type": "object"
+          }
+        },
+        "title": "ReflectionModules",
+        "type": "object"
+      },
+      "round_winner": {
+        "$defs": {
+          "CrowningBar": {
+            "additionalProperties": false,
+            "description": "*admission* is ``1 − α``, which the point reading never reads. A subject its paired cells\ncontradict (no more wins than losses) clears under no reading.",
+            "properties": {
+              "admission": {
+                "title": "Admission",
+                "type": "number"
+              },
+              "statistic": {
+                "enum": [
+                  "paired_point",
+                  "sign_test",
+                  "e_process"
+                ],
+                "title": "Statistic",
+                "type": "string"
+              }
+            },
+            "required": [
+              "statistic",
+              "admission"
+            ],
+            "title": "CrowningBar",
+            "type": "object"
+          },
+          "CycleHop": {
+            "additionalProperties": false,
+            "description": "One ``(campaign, cycle)`` step of a cycle path; neither id names a cycle alone.",
+            "properties": {
+              "campaign_id": {
+                "title": "Campaign Id",
+                "type": "string"
+              },
+              "cycle_id": {
+                "title": "Cycle Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "campaign_id",
+              "cycle_id"
+            ],
+            "title": "CycleHop",
+            "type": "object"
+          },
+          "Measurand": {
+            "additionalProperties": false,
+            "description": "What is read off each cell, and under which scorer.",
+            "properties": {
+              "binary": {
+                "description": "DECLARED, never inferred from the values: every cell is 0 or 1, so a cell can flip.",
+                "title": "Binary",
+                "type": "boolean"
+              },
+              "key": {
+                "description": "The grade, the channel name or the expression text.",
+                "title": "Key",
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/$defs/MeasurandKind"
+              },
+              "scorer_id": {
+                "title": "Scorer Id",
+                "type": "string"
+              },
+              "unit": {
+                "$ref": "#/$defs/MeasurandUnit"
+              }
+            },
+            "required": [
+              "kind",
+              "key",
+              "scorer_id",
+              "binary",
+              "unit"
+            ],
+            "title": "Measurand",
+            "type": "object"
+          },
+          "MeasurandKind": {
+            "enum": [
+              "grade",
+              "channel",
+              "expr"
+            ],
+            "title": "MeasurandKind",
+            "type": "string"
+          },
+          "MeasurandUnit": {
+            "enum": [
+              "rate",
+              "score",
+              "theta",
+              "seconds",
+              "usd",
+              "tokens",
+              "rank",
+              "rounds"
+            ],
+            "type": "string"
+          },
+          "PooledParent": {
+            "additionalProperties": false,
+            "description": "The line's uncrowned parent as a round re-read it, and what it carried in: the cells it won and lost over\nthis adopted on the draws of the rounds it stood before, filed so the round's replay pools what its call did.",
+            "properties": {
+              "arm": {
+                "title": "Arm",
+                "type": "string"
+              },
+              "losses": {
+                "title": "Losses",
+                "type": "integer"
+              },
+              "wins": {
+                "title": "Wins",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "arm",
+              "wins",
+              "losses"
+            ],
+            "title": "PooledParent",
+            "type": "object"
+          },
+          "RoundPairs": {
+            "additionalProperties": false,
+            "description": "What every pair one read makes shares (bank ``None`` where none is checked; measurands fitness first). A pair\nis read in its members' scope: a bench pass's, else decision, else a report read's.",
+            "properties": {
+              "dataset_hash": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Dataset Hash"
+              },
+              "instrument_id": {
+                "title": "Instrument Id",
+                "type": "string"
+              },
+              "measurands": {
+                "items": {
+                  "$ref": "#/$defs/Measurand"
+                },
+                "title": "Measurands",
+                "type": "array"
+              },
+              "path": {
+                "items": {
+                  "$ref": "#/$defs/CycleHop"
+                },
+                "title": "Path",
+                "type": "array"
+              }
+            },
+            "required": [
+              "path",
+              "instrument_id",
+              "dataset_hash",
+              "measurands"
+            ],
+            "title": "RoundPairs",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "adopted": {
+            "title": "Adopted",
+            "type": "string"
+          },
+          "arms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Arms",
+            "type": "array"
+          },
+          "bar": {
+            "$ref": "#/$defs/CrowningBar"
+          },
+          "coverage_floor": {
+            "title": "Coverage Floor",
+            "type": "integer"
+          },
+          "next_parent": {
+            "enum": [
+              "crowned",
+              "not_lost",
+              "leading"
+            ],
+            "title": "Next Parent",
+            "type": "string"
+          },
+          "pairs": {
+            "$ref": "#/$defs/RoundPairs"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PooledParent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "arms",
+          "parent",
+          "coverage_floor",
+          "bar",
+          "next_parent",
+          "adopted",
+          "pairs"
+        ],
+        "title": "RoundWinner",
+        "type": "object"
+      },
+      "steer": {
+        "$defs": {
+          "ManifestNodeOverlay": {
+            "additionalProperties": false,
+            "description": "One optimizer node's delta over its manifest's ``config``.",
+            "properties": {
+              "config": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Config",
+                "type": "object"
+              }
+            },
+            "title": "ManifestNodeOverlay",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a steering member (`LlmNode.steers`) laid on other nodes' config, by node, in the shape\nthe campaign's overlay takes: the round's selection lays it last, never the cycle's config.",
+        "properties": {
+          "nodes": {
+            "additionalProperties": {
+              "$ref": "#/$defs/ManifestNodeOverlay"
+            },
+            "default": {},
+            "title": "Nodes",
+            "type": "object"
+          }
+        },
+        "title": "Steer",
+        "type": "object"
+      },
+      "threshold_gate": {
+        "additionalProperties": false,
+        "properties": {
+          "arm": {
+            "title": "Arm",
+            "type": "string"
+          },
+          "cells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "arm",
+          "stage",
+          "threshold",
+          "cells",
+          "mean"
+        ],
+        "title": "ThresholdTested",
         "type": "object"
       }
     }

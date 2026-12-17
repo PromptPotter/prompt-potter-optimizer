@@ -7,6 +7,9 @@ export interface AxisSlot {
   // The round a slot ran in; null where the rows hold no rounds (cells, samples, buckets).
   round: number | null;
   label: string;
+  // A candidate the head holds that the viewed moment does not: its place, never a value. An axis
+  // of no moment (cells, samples, buckets) has none.
+  ahead: boolean;
 }
 
 export interface AxisRound {
@@ -34,6 +37,11 @@ export function plotAxis(slots: readonly AxisSlot[]): PlotAxis {
     else rounds.push({ round, from: i, to: i });
   });
   return { slots, centers: slots.map((_, i) => (i + 0.5) / n), step: n === 0 ? 0 : 1 / n, rounds };
+}
+
+// A round as every surface spells it: no round label is served, its number is.
+export function roundLabel(round: number): string {
+  return `R${round}`;
 }
 
 // The slot a fraction of the plot falls in: a column is the hit, never its drawn mark.

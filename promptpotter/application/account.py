@@ -15,9 +15,9 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.release_notice import ReleaseNotice, held_release
 from promptpotter.config.paths import ACCOUNTS_LOCK, jobs_dir
 from promptpotter.config.settings import LOCK_TIMEOUT, TERMS_VERSION, settings
-from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, Door, NextAct, filable
+from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, RefusedKinds, filable, refused_kinds
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
-from promptpotter.domain.said import Said, Tone
+from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.visit_device import Device
@@ -61,6 +61,7 @@ from promptpotter.shared.errors import (
     UnauthorizedError,
 )
 from promptpotter.shared.identity import (
+    ACCOUNT_TOKENS_CAP,
     DELEGABLE_CAPABILITIES,
     AccessState,
     IdentityContext,
@@ -69,6 +70,7 @@ from promptpotter.shared.identity import (
     capability_names,
     default_identity,
     display_name,
+    require_capability,
 )
 from promptpotter.shared.worded import Worded
 
@@ -204,7 +206,9 @@ class MeResponse(StrictModel):
     available_providers: list[str]
     capabilities: list[str]
     filable: list[CommandKind] = Field(description="The kinds this account may file (`command_kinds.py::filable`).")
-    filable_refusal: Said = Field(description="What a control for a kind outside `filable` says.")
+    filable_refusals: list[RefusedKinds] = Field(
+        description="The kinds outside `filable`, grouped by what a control for one says."
+    )
     access_state: AccessState
     terms_version: str
     terms_accepted_version: str | None
@@ -231,7 +235,7 @@ def me(stores: Stores, user: User | None, *, configured: Iterable[str]) -> MeRes
         available_providers=sorted(set(configured) - {provider}),
         capabilities=sorted(identity.capabilities),
         filable=list(filable(identity)),
-        filable_refusal=FILABLE_REFUSAL,
+        filable_refusals=refused_kinds(identity, inner=False),
         access_state=identity.access_state,
         terms_version=TERMS_VERSION,
         terms_accepted_version=accepted,
@@ -626,7 +630,10 @@ def _holder(stores: Stores) -> str:
     return acting_principal(stores.identity).id
 
 
-def account_tokens(stores: Stores) -> AccountTokens:
+def listed_tokens(stores: Stores) -> AccountTokens:
+    """The token listing read's answer, asked of its own rung first: a delegate, a blocked account
+    and a bearer hold no `account.tokens`, so each is refused as absent."""
+    require_capability(stores.identity, ACCOUNT_TOKENS_CAP, subject="api tokens")
     held = tokens.account_tokens(_tokens_file(stores), _holder(stores))
     return AccountTokens(
         tokens=[_entry(token) for token in held],

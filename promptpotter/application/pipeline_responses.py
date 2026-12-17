@@ -36,6 +36,7 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWi
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, is_node_knob
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
+from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.layer_fold import Folded
@@ -187,11 +188,17 @@ STEER_OUTSIDE_INFO: Worded[SteerOutside, SteerOutsideInfo] = Worded(
 
 
 class ForkPreviewResponse(StrictModel):
-    """What `POST /commands/fork-cycle` would decide about this steer, asked without forking."""
+    """What `POST /commands/fork-cycle` would decide about this ask, asked without forking."""
 
     steer: SteerVerdict = Field(description="`clean` inside what each node permits; `babysat` or `refused` outside it")
     permitted: dict[str, list[str]] = Field(description="Each node's permitted models")
-    refusal: Refusal | None = Field(description="What the fork's launch is refused with, or null")
+    refusal: Refusal | None = Field(
+        description="What the fork is refused with, its steer's or its launch's money, or null"
+    )
+    press: ForkCyclePayload | None = Field(
+        description="The `fork-cycle` press of this ask, posted as served: every field as asked, its `start` cut to "
+        "what moved off what the fork starts from; null where `steer` is `refused`."
+    )
 
 
 class DatasetPipelineResponse(PipelineGraph):
@@ -335,10 +342,10 @@ def optimizer_setup(
 
 
 def optimizer_roster(root: Root) -> OptimizerRoster:
-    default = campaign_defaults()["optimization"]["optimizer"]
+    default = campaign_defaults(root)["optimization"]["optimizer"]
     entries = []
     for name in sorted(optimizer_names(root), key=lambda n: (n != default, n)):
-        selected = select_optimizer(bench_choice(name), root)
+        selected = select_optimizer(bench_choice(root, name), root)
         shipped = optimizer_directory(root, name).is_relative_to(optimizers_root())
         origin = None if shipped else f"this install's optimizers/{name}/"
         entries.append(
@@ -571,7 +578,9 @@ def _root_key(stores: Stores, campaign: Campaign) -> tuple[Any, ...]:
         stable_hash(cycle.start_overlay),
         campaign.root_cycle_id,
         stable_hash(
-            None if read is None else [read.declaration, laid_calls(read.dataset_overlay), read.laid.free_tier_overlay]
+            None
+            if read is None
+            else [read.declaration, laid_calls(read.dataset_overlay), laid_calls(read.laid.free_tier_overlay)]
         ),
     )
 
@@ -612,6 +621,7 @@ LAYER_SET_BY: Worded[ParamLayer, str | None] = Worded(
         "default": None,
         "dataset": "by the dataset",
         "campaign": "by this campaign",
+        "outer_arm": "by the outer run's arm",
         "free_tier": "by the free tier",
         "start": "by a steer",
         "model_floor": "by the model's floor",

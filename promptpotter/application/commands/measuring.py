@@ -11,10 +11,9 @@ from promptpotter.application.bench.line import (
     declare_line_bench,
     line_passes,
 )
-from promptpotter.application.commands.dispatcher import Applier, DispatchedToCycle
+from promptpotter.application.commands.dispatcher import DispatchedToCycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
 from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
-from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_STOPS, run_end
 from promptpotter.application.views.readout import ReadoutProjection
@@ -23,7 +22,7 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import CycleDir
-from promptpotter.domain.phases import stop_refused
+from promptpotter.domain.phases import StopReason, stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.spend import Budget
@@ -33,45 +32,51 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError
+from promptpotter.shared.errors import ConflictError, DiagnosticError
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
-async def verify_candidate(
-    dispatched: DispatchedToCycle[VerifyCandidatePayload],
-) -> Applier[PassGradedRecord | VerifySaturated]:
+async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]) -> PassGradedRecord | VerifySaturated:
     """Answers the graded pass, or what was already measured where that is every sample; its end
     keeps that answer, so a retry and its task's result read this pass, never a later one."""
     stores, at, payload = dispatched.dispatcher.stores, dispatched.at, dispatched.payload
-
-    async def _apply_verify() -> PassGradedRecord | VerifySaturated:
-        held_out_pass.refuse_unverifiable(stores, at)
-        # Taken HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book.
-        async with paid_pass(
+    held_out_pass.refuse_unverifiable(stores, at)
+    # Taken HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book.
+    async with paid_pass(
+        stores=stores,
+        pass_kind=MeasurementRole.VERIFY,
+        at=at,
+        declared=Budget(),
+        sends=campaign_sends(stores, at),
+        acting=dispatched.command_id,
+    ):
+        answered = await held_out_pass.verify_candidate(
             stores=stores,
-            pass_kind=MeasurementRole.VERIFY,
             at=at,
-            declared=Budget(),
-            sends=campaign_sends(stores, at),
-            acting=dispatched.command_id,
-        ):
-            return await held_out_pass.verify_candidate(
-                stores=stores,
-                at=at,
-                candidate_id=payload.candidate_id,
-                samples=payload.samples,
-                strategy=payload.strategy,
-                seed=payload.seed,
-                acting=dispatched.command_id,
-            )
+            candidate_id=payload.candidate_id,
+            samples=payload.samples,
+            strategy=payload.strategy,
+            seed=payload.seed,
+        )
+    if isinstance(answered, VerifySaturated):
+        return answered
+    # Its pass is filed however its walk ended; the verb answers a stop no pause asked, or nothing read, as refused.
+    banked, label = answered.verification, answered.verification.arm.label
+    if (stop := banked.stop) is not None and stop.cause is not StopReason.PAUSED:
+        if isinstance(stop.cause, StopReason):
+            raise stop_refused(stop.cause)
+        raise DiagnosticError(f"scoring stopped after {len(banked.cells)} cell(s): {stop.cause}")
+    if answered.reading is None:
+        raise DiagnosticError(
+            f"the fresh cells of {label!r} produced no scoreable sample — there is nothing to read beside the "
+            "recorded measurement."
+        )
+    return answered
 
-    return Applier(_apply_verify)
 
-
-async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> Applier[BenchScore]:
+async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> BenchScore:
     """Answers the line's headline, which its end keeps."""
-    stores, at = dispatched.dispatcher.stores, dispatched.at
-    return Applier(lambda: grade_line_bench(stores=stores, at=at, acting=dispatched.command_id))
+    return await grade_line_bench(stores=dispatched.dispatcher.stores, at=dispatched.at, acting=dispatched.command_id)
 
 
 class BenchTriggerError(ConflictError):
@@ -79,7 +84,7 @@ class BenchTriggerError(ConflictError):
 
 
 async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
-    """Admitted exactly where the served status says so (``BenchStatus.can_run``)."""
+    """Admitted exactly where the served status says so (``BenchScore.can_run``)."""
     async with paid_pass(
         stores=stores,
         pass_kind=MeasurementRole.BENCH,
@@ -88,13 +93,13 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
         sends=campaign_sends(stores, at),
         acting=acting,
     ):
-        status = cycle_bench(stores, at, resolved(stores, at)).status
-        if status.refusal is not None:
-            held = "" if status.held_by is None else f" Holder: {status.held_by}."
-            raise BenchTriggerError(PASS_REFUSAL_INFO[status.refusal] + held)
+        asked = cycle_bench(stores, at)
+        if asked.refusal is not None:
+            held = "" if asked.held_by is None else f" Holder: {asked.held_by}."
+            raise BenchTriggerError(PASS_REFUSAL_INFO[asked.refusal] + held)
         standing = stores.campaigns.standing_rounds(at.hop, moment=None).rounds
         rounds = [standing[n] for n in sorted(standing)]
-        async with open_diagnostic(stores, at, acting=acting) as opened:
+        async with open_diagnostic(stores, at) as opened:
             session = opened.session
             origin_sp = opened.points.measured(rounds[0].origin)
             clock = LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())
@@ -123,7 +128,7 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
                         if not run_control().paused(stop):
                             raise
                         banked = line_passes(stores, session.campaign)
-                    score = declare_line_bench(session, launch=None)
+                    score = declare_line_bench(session.store, session.at, launch=None)
                 except RUN_STOPS as stop:
                     raise stop_refused(run_end(stop).reason) from None
                 finally:

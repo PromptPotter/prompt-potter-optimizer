@@ -1,18 +1,13 @@
-"""An optimizer's packs and pools at the mint (`application/optimizer_manifest.py`): what re-keys a run and what
-refuses it."""
+"""An optimizer's packs at the mint (`application/optimizer_manifest.py`): what re-keys a run's treatment."""
 
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
-from factories import BENCH_TARGET, fact_root, pipeline_schema
+from factories import fact_root, pipeline_schema
 
-from promptpotter.application.optimizer_contract import MintFacts
-from promptpotter.application.optimizer_manifest import ManifestSelection, bench_choice, manifest_file, select_optimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection, bench_choice, select_optimizer
 from promptpotter.application.scoring.formula.matchers import admits
-from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import OptimizerChoice
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import (
@@ -23,64 +18,14 @@ from promptpotter.domain.pipeline_schema import (
     PipelineNode,
     PipelineSchema,
 )
-from promptpotter.domain.pool import EARNED_SOURCE, entry_id
 from promptpotter.domain.prompt_block import Authored, BlockPack, Presumption, PromptPart, Snippet
-from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
 
 
 def _unranked() -> PipelineSchema:
     return pipeline_schema(
         [PipelineNode(name="solve", kind=NodeKind.LLM, current_config=NodeCall(model="m"), tunes_llm=False)]
     )
-
-
-def test_a_selection_reads_the_shadow_of_the_root_it_is_handed(tmp_path: Path) -> None:
-    # Two homes in one process: an operator's edit under one is never read under the other.
-    home, other = fact_root(), Root.at(tmp_path / "other")
-    shipped = select_optimizer(bench_choice("capo"), home)
-    directory = shipped.directories[0]
-    authored = yaml.safe_load(manifest_file(other, directory).read_text("utf-8"))
-    shadow = other.home / "optimizers" / directory.name / "pipeline.yaml"
-    shadow.parent.mkdir(parents=True)
-    shadow.write_text(yaml.safe_dump({**authored, "version": "edited"}), "utf-8")
-    assert manifest_file(other, directory) == shadow, "the root's shadow is not its manifest"
-    assert select_optimizer(bench_choice("capo"), other).manifest.version == "edited"
-    assert select_optimizer(bench_choice("capo"), home).manifest.version == shipped.manifest.version, (
-        "a shadow under one root reached a selection under another"
-    )
-
-
-def test_a_pool_its_readers_could_draw_nothing_from_never_runs(built_stores: Stores) -> None:
-    # The silent outcome is a pool-less search.
-    earned_only = ManifestNodeOverlay(config={"active": [f"persona/{EARNED_SOURCE}"]})
-    closed = ManifestNodeOverlay(config={"block_access": "closed"})
-    select_optimizer(
-        OptimizerChoice(
-            arm_gate="off", call_target=BENCH_TARGET, optimizer="potter", nodes={"block_pool": earned_only}
-        ),
-        fact_root(),
-    )
-    with pytest.raises(PayloadInvalidError):
-        select_optimizer(
-            OptimizerChoice(
-                arm_gate="off",
-                call_target=BENCH_TARGET,
-                optimizer="potter",
-                nodes={"block_pool": earned_only, "l1_generate": closed},
-            ),
-            fact_root(),
-        )
-    stray_shot = ManifestNodeOverlay(config={"active": ["not-a-sample-key"]})
-    named = select_optimizer(
-        OptimizerChoice(arm_gate="off", call_target=BENCH_TARGET, optimizer="capo", nodes={"demo_pool": stray_shot}),
-        fact_root(),
-    )
-    unranked = _unranked()
-    assert named.pool_refusals(
-        mint=MintFacts([Sample(id=1, query="q", ground_truth="a")], admits(unranked, None), built_stores.block_packs)
-    ), "a demo pool naming a key its partition lacks reached a mint"
 
 
 class _Packs:
@@ -113,7 +58,10 @@ class _Packs:
         overlay = ManifestNodeOverlay(config={"packs": names, "active": active})
         return select_optimizer(
             OptimizerChoice(
-                arm_gate="off", call_target=BENCH_TARGET, optimizer="potter", nodes={"block_pool": overlay}
+                arm_gate="off",
+                call_target=bench_choice(fact_root(), "potter").call_target,
+                optimizer="potter",
+                nodes={"block_pool": overlay},
             ),
             fact_root(),
         )
@@ -128,28 +76,8 @@ def packs(built_stores: Stores) -> _Packs:
 
 
 def test_two_block_packs_seed_two_treatments(packs: _Packs) -> None:
-    packs.install("one", packs.snippet("thinking_style", "Think it through."))
-    packs.install("two", *packs.ranked)
-    assert packs.treated(["one"], ["*"]).behaviour != packs.treated(["two"], ["*"]).behaviour, (
-        "campaigns seeded from two different block packs share one treatment"
-    )
-
-
-def test_only_an_edit_to_a_snippet_active_keeps_re_keys_the_run(packs: _Packs) -> None:
-    ranked = packs.ranked
-    packs.install("two", *ranked)
-    intent_only = packs.treated(["two"], ["task_intent"]).digest
-    packs.install("two", ranked[0], packs.snippet("answer_format", "Close on the answer."))
-    assert packs.treated(["two"], ["task_intent"]).digest == intent_only, (
-        "an edit to a snippet `active` excludes split one treatment in two"
-    )
-    packs.install("two", packs.snippet("task_intent", "Pick the best match."), ranked[1])
-    assert packs.treated(["two"], ["task_intent"]).digest != intent_only, (
-        "an edit to a drawable snippet ran under the treatment of the unedited one"
-    )
-
-
-def test_only_an_edit_to_what_a_campaigns_chain_admits_re_keys_that_campaign(packs: _Packs) -> None:
+    # A row is a pack installed and drawn, then another (or the same, edited): a treatment is keyed by what the run
+    # could draw, so only an edit to a snippet `active` keeps and its chain admits re-keys it.
     ranker = PipelineNode(
         name="rank",
         kind=NodeKind.LLM,
@@ -158,33 +86,24 @@ def test_only_an_edit_to_what_a_campaigns_chain_admits_re_keys_that_campaign(pac
         current_config=NodeCall(model="m"),
         tunes_llm=False,
     )
-    admitted_by = {
-        "unranked": admits(_unranked(), "label_match"),
-        "ranked": admits(pipeline_schema([ranker]), "label_match"),
-    }
-    packs.install("two", *packs.ranked)
-    unedited = {k: packs.treated(["two"], ["*"], a).digest for k, a in admitted_by.items()}
+    unranked, ranked_chain = admits(_unranked(), "label_match"), admits(pipeline_schema([ranker]), "label_match")
+    ranked, every = packs.ranked, packs.every
     edited_intent = packs.snippet("task_intent", "Pick the best match.", Presumption.RANKING)
-    packs.install("two", edited_intent, packs.ranked[1])
-    edited = {k: packs.treated(["two"], ["*"], a).digest for k, a in admitted_by.items()}
-    assert edited["unranked"] == unedited["unranked"], (
-        "an edit to a ranking snippet a non-ranking campaign can never draw re-keyed its treatment"
-    )
-    assert edited["ranked"] != unedited["ranked"], (
-        "an edit to a ranking snippet a ranking campaign draws ran under the unedited treatment"
-    )
-
-
-def test_a_block_presuming_what_the_run_lacks_refuses_the_mint(packs: _Packs) -> None:
-    packs.install("two", *packs.ranked)
-    ranks = entry_id("task_intent", packs.ranking["task_intent"])
-    last_line = entry_id("answer_format", packs.ranking["answer_format"])
-    for path, matcher, admitted in (
-        (ranks, "label_match", False),
-        (last_line, "list_rr", False),
-        (last_line, "label_match", True),
-    ):
-        refused = packs.drawing(["two"], [path]).pool_refusals(
-            mint=MintFacts((), admits(_unranked(), matcher), packs.stores.block_packs)
-        )
-        assert (not refused) == admitted, f"{path} under {matcher}: admission missed a presumption"
+    for why, (first, drawn), (second, redrawn), active, admitted, keyed in (
+        ("campaigns seeded from two different block packs share one treatment",
+         ("one", (packs.snippet("thinking_style", "Think it through."),)), ("two", ranked), ["*"], every, True),
+        ("an edit to a snippet `active` excludes split one treatment in two",
+         ("two", ranked), ("two", (ranked[0], packs.snippet("answer_format", "Close on the answer."))),
+         ["task_intent"], every, False),
+        ("an edit to a drawable snippet ran under the treatment of the unedited one",
+         ("two", ranked), ("two", (packs.snippet("task_intent", "Pick the best match."), ranked[1])),
+         ["task_intent"], every, True),
+        ("an edit to a ranking snippet a non-ranking campaign can never draw re-keyed its treatment",
+         ("two", ranked), ("two", (edited_intent, ranked[1])), ["*"], unranked, False),
+        ("an edit to a ranking snippet a ranking campaign draws ran under the unedited treatment",
+         ("two", ranked), ("two", (edited_intent, ranked[1])), ["*"], ranked_chain, True),
+    ):  # fmt: skip
+        packs.install(first, *drawn)
+        before = packs.treated([first], active, admitted).behaviour
+        packs.install(second, *redrawn)
+        assert (packs.treated([second], active, admitted).behaviour != before) is keyed, why

@@ -1,28 +1,39 @@
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.domain.arm_reading import ArmReading, Crown, DisplayMetric
 from promptpotter.domain.bench import BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
-from promptpotter.domain.command_kinds import CommandKind, NextAct, RunAction, acts_filed
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS
+from promptpotter.domain.command_kinds import CommandKind, NextAct, RefusedKinds, RunAction, acts_filed
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, ForkCyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
-from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
+from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger, lens_overrides
 from promptpotter.domain.opt_search_point import Variation
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.paired_reading import ArmKey, ReadPair, level_text
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import RunStanding
-from promptpotter.domain.said import Said
-from promptpotter.domain.spend_rollup import MeteredSpend
+from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import ActValue
 from promptpotter.shared.worded import Worded
 
 type CycleMint = Literal["root", "fork", "inner"]
+
+
+class CycleMintInfo(NamedTuple):
+    word: str
+    glyph: str
+
+
+CYCLE_MINT_INFO: Worded[CycleMint, CycleMintInfo] = Worded(
+    {"root": CycleMintInfo("root", "●"), "fork": CycleMintInfo("fork", "⑂"), "inner": CycleMintInfo("inner run", "◇")}
+)
 type TagKind = Literal[
     "dataset",
     "optimizer",
@@ -36,6 +47,21 @@ type TagKind = Literal[
     "verdict",
 ]
 type RankMove = Literal["up", "down", "unchanged"]
+
+
+class RankMoveInfo(NamedTuple):
+    glyph: str
+    word: str
+    tone: Tone
+
+
+RANK_MOVE_INFO: Worded[RankMove, RankMoveInfo] = Worded(
+    {
+        "up": RankMoveInfo("▲", "moved up", "success"),
+        "down": RankMoveInfo("▼", "moved down", "warn"),
+        "unchanged": RankMoveInfo("·", "unchanged", "quiet"),
+    }
+)
 DeleteKind = Literal[CommandKind.DELETE_CAMPAIGN, CommandKind.DISCARD_DRAFT]
 
 
@@ -84,6 +110,13 @@ READ_ONLY = worded_refusal("read_only", "You read this run; acting on it is not 
 
 
 RUN_ACTION_WORDS: Worded[RunAction, str] = Worded({"pause": "Pause run", "resume": "Resume run", "start": "Start run"})
+#: How every surface words a cycle's last launch's refusal beside the offer it never withholds.
+REFUSED_WITH_WORDS: Worded[Literal["refused_with"], str] = Worded({"refused_with": "Last launch refused"})
+
+
+def _said(refusal: Refusal) -> dict[str, object]:
+    """What a refusal says, as served: a kept one read back off its line equals the live one it was."""
+    return refusal.model_dump(mode="json", include={"code", "message", "details"})
 
 
 class RunAdmission(FrozenModel):
@@ -94,7 +127,9 @@ class RunAdmission(FrozenModel):
     refusal: Refusal | None = Field(description="Why none is offered; null where one is.")
     payload: dict[str, dict[str, ActValue]] = Field(description="What the offered start or resume sends, as served.")
     stop_acts: tuple[NextAct, ...] = Field(description="Acts past the stop its reader files, `start-run` if admitted.")
-    refused_with: Refusal | None = Field(description="How the last claim ended before a run; null once a job claims.")
+    refused_with: Refusal | None = Field(
+        description="Last claim's end before any run, never a bar; null once claimed, or where `refusal` says the same."
+    )
 
     @staticmethod
     def launches(run: RunState) -> bool:
@@ -107,40 +142,41 @@ class RunAdmission(FrozenModel):
         """Read only through `admission.py::admitted`: a verb either input refuses is not offered."""
         info = RUN_PHASE_INFO[run.run_phase]
         pausing = info.action == "pause"
+        # The phase's verb is refused by the def its handler raises, read whole.
         declined = run.pause_refusal if pausing else run.start_refusal
-        refusal: Refusal | None = None
-        if info.action is None:
-            refusal = info.refusal
-        elif declined:
-            # The phase names a verb its producer does not admit yet; a pause, an inner run and a
-            # line moved on say their own refusal.
-            own = pausing or run.inner or run.runs_on is not None
-            refusal = worded_refusal("run_declined", declined) if own else info.refusal
+        refusal = info.refusal if info.action is None else declined
         refuses_launch = cls.launches(run) and (launch_refusal is not None or run.runs_on is not None)
+        # The refusal the offer says, as raised, before it is worded as the act it bars.
+        says = refusal
         if refuses_launch and refusal is None and launch_refusal and (action := info.action):
             # A preflight refusal names the act it bars, the dock's collapsed line being its head.
             said = f"{RUN_ACTION_WORDS[action]} is refused: {launch_refusal.message}"
-            refusal = Refusal(**{**dict(launch_refusal), "message": said})
+            refusal, says = Refusal(**{**dict(launch_refusal), "message": said}), launch_refusal
         if refusal is None:
             # The run asks its verb alone: a reader who may not file it reads the run.
             if info.action and not any(info.action in k.run_actions for k in filable):
                 refusal = READ_ONLY
         elif refusal.next_acts:
             # Its own refusal stands with the acts past it its reader files; none, it reads the run.
-            filed = acts_filed(refusal.next_acts, filable)
-            refusal = Refusal(**{**dict(refusal), "next_acts": filed}) if filed else READ_ONLY
+            if filed := acts_filed(refusal.next_acts, filable):
+                refusal = Refusal(**{**dict(refusal), "next_acts": filed})
+            else:
+                refusal, says = READ_ONLY, None
         stop = None if run.stop is None else run.stop.stop_reason
         named = () if stop is None else STOP_REASON_INFO[stop].next_acts
         acts = acts_filed(tuple(a for a in named if not refuses_launch or a.kind != "start-run"), filable)
         offers = info.action if refusal is None else None
+        ended = run.refused_with
+        if ended is not None and says is not None and _said(ended) == _said(says):
+            # The last claim's end the offer's own refusal says is said once, by the offer, at every door.
+            ended = None
         return cls(
             offers=offers,
             label=offers and RUN_ACTION_WORDS[offers],
             refusal=refusal,
             payload={} if pausing else {k: v for act in acts for k, v in act.payload.items()},
             stop_acts=acts,
-            refused_with=(ended := run.refused_with)
-            and Refusal(**{**dict(ended), "next_acts": acts_filed(ended.next_acts, filable)}),
+            refused_with=ended and Refusal(**{**dict(ended), "next_acts": acts_filed(ended.next_acts, filable)}),
         )
 
 
@@ -166,7 +202,6 @@ class HierarchyState(FrozenModel):
 
 class CampaignFacts(FrozenModel):
     label: str | None = Field(description="The operator's own name for it; null where none.")
-    short_label: str = Field(description="`label`, else its dataset and its id's suffix.")
     root: str = Field(description="The root cycle's address.")
     root_label: str = Field(description="The root cycle's served `label`.")
     live_cycle: str = Field(description="The cycle holding the line: the root or a supersede.")
@@ -178,7 +213,9 @@ class CampaignFacts(FrozenModel):
 class CampaignDeep(FrozenModel):
     deletable_stubs: int = Field(description="What `cleanup-empty-cycles` deletes now; 0 where its reader may not.")
     filable: list[CommandKind] = Field(description="The kinds this read's reader may file.")
-    filable_refusal: Said = Field(description="What a control for a kind outside `filable` says.")
+    filable_refusals: list[RefusedKinds] = Field(
+        description="The kinds outside `filable`, grouped by what a control for one says."
+    )
     candidates: int = Field(ge=0, description="Its own cycles' candidates; a nested campaign's are its own.")
 
 
@@ -212,7 +249,6 @@ class CycleEntryFacts(FrozenModel):
     standing: RunStanding | None = Field(description="Null before round 0 closes.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
     elects_on: DisplayMetric | None = Field(description="The column its newest election elected on; null before one.")
-    spend: MeteredSpend = Field(description="Its line's bill at the moment: fork prefix, then own.")
     bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
     verify: PassAdmission | None = Field(description="Whether `verify-candidate` is admitted now; null under a moment.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
@@ -221,9 +257,17 @@ class CycleEntryFacts(FrozenModel):
 class CycleDeep(FrozenModel):
     lens_criterion: str | None = Field(description="The `per_cell` formula the request's lens reads it under, or null.")
     lens_shift: LensShift | None = Field(description="How the lens reorders its candidates; null without a rank.")
-    lens_fork: LensFork | None = Field(description="Where a fork applying the lens or sample mask cuts, or null.")
+    lens_fork: LensFork | None = Field(
+        description="Where a fork applying the lens or sample mask cuts; null without either, and on a line forked "
+        "after an ancestor's parting, which parts on no round of its own (its fork is that ancestor's)."
+    )
     origin: str | None = Field(description="The round-0 arm its standing pairs against; null on a branch cut before.")
     from_candidate: str | None = Field(description="The candidate a fork hangs from, if its line ran it, or null.")
+    rests_on: list[str] | None = Field(
+        description="The closure, by address, of the candidate the run hangs from (a fork's from-candidate, an inner "
+        "run's host): an edit to any of them leaves its numbers describing a setup nothing would run. Empty on a "
+        "root no candidate produced; null where its record names a producer this read does not hold: unknown."
+    )
     unreadable_inner: list[UnreadableEntry] = Field(
         description="Inner campaigns under it whose manifest is unreadable."
     )
@@ -242,14 +286,29 @@ class LensFork(FrozenModel):
     round: int = Field(description="The first round re-elected or dimmed, else the next round.")
     parts: bool = Field(description="The re-reading parts from the record at `round`.")
     lede: Said = Field(description="What applying the lens keeps and where it continues.")
+    press: ForkCyclePayload | None = Field(
+        description="The `fork-cycle` press applying the lens's `per_cell` criterion from `round` on the full bank, "
+        "posted as served; null where no fork carries this read: the lens names no criterion (an `abort:` lens, a "
+        "bare sample mask), a sample mask chose the cut (the fork scores every sample), or the cycle is an inner "
+        "run's (`FORK_CYCLE.on_inner`)."
+    )
 
     @classmethod
-    def at(cls, round_: int, *, parts: bool) -> LensFork:
+    def at(cls, round_: int, *, parts: bool, hop: CycleHop | None, criterion: str | None) -> LensFork:
+        """The cut at *round_*, its press applying *criterion* from it on root cycle *hop* (None: none is pressed).
+        A line's own cut is round 1 or later (round 0 has no parent to part from, and a line forked after an
+        ancestor's parting is served no fork), so the press's refusal of a kept round 0 is never met."""
         kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
         way: LensForkWay = "parts" if parts else "held"
         label, value, sub = (w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way])
         lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
-        return cls(round=round_, parts=parts, lede=lede)
+        press = None
+        if hop is not None and criterion:
+            start = CycleStart(config_overrides=lens_overrides(criterion))
+            press = ForkCyclePayload(
+                campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_, start=start, keep_rounds=True
+            )
+        return cls(round=round_, parts=parts, lede=lede, press=press)
 
 
 type LensForkWay = Literal["parts", "held"]
@@ -287,11 +346,8 @@ CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
 
 
 class LensShift(FrozenModel):
-    top_changed: bool = Field(description="The lens ranks another candidate first.")
     top: Said = Field(description="The first by composite and by `lens_value`, worded.")
-    moved_up: int
-    moved_down: int
-    unchanged: int
+    moves: list[Said] = Field(description="Per rank move, keyed by it: its glyph and count, then its word.")
 
 
 def lens_top(composite: str | None, lens: str | None, *, changed: bool) -> Said:
@@ -299,6 +355,11 @@ def lens_top(composite: str | None, lens: str | None, *, changed: bool) -> Said:
     first, then = (NO_FIRST if c is None else c for c in (composite, lens))
     label = f"top fitness flips {first} → {then}" if changed else f"top fitness unchanged ({first})"
     return Said(key="lens_top", tone="attention" if changed else "quiet", label=label)
+
+
+def rank_moves(tally: Mapping[RankMove | None, int]) -> list[Said]:
+    """`LensShift.moves`, one per move: its glyph and count, then its word."""
+    return [Said(key=m, tone=i.tone, label=f"{i.glyph} {tally[m]}", value=i.word) for m, i in RANK_MOVE_INFO.items()]
 
 
 NO_FIRST = "no standing candidate"
@@ -321,11 +382,12 @@ class RoundFacts(FrozenModel):
 class GeneSource(FrozenModel):
     """A candidate one locus of a child may have come from, other than its main."""
 
-    locus: str = Field(description="The locus the child moved off its parent, as `node.key`.")
     source: str | None = Field(
         description="The address of the candidate whose value it resembles; null where the tree lists none."
     )
-    similarity: float = Field(description="0 to 1, above the child's similarity to its parent.")
+    note: str | None = Field(
+        description="SERVED: which locus resembles the source and how alike, above its parent; null where `source` is."
+    )
 
 
 class CandidateFacts(FrozenModel):
@@ -338,11 +400,17 @@ class CandidateFacts(FrozenModel):
     selected: bool = Field(description="Its round elected it and it still stands on its line.")
     crown: Crown | None = Field(description="`reading.election.crown`; null once retired.")
     stands: bool = Field(description="Its cycle's newest crowned live candidate: the next parent.")
-    cycle_latest: bool = Field(description="The newest candidate its cycle proposed.")
     main_line: list[MainLineStep] = Field(description="The line to it, origin first, read off crowns.")
     descends_from: str | None = Field(description="Its main parent, last measured before it; null at an origin.")
     donor: str | None = Field(description="Its crossover donor, last measured before it; null without one.")
-    donated_loci: list[str] = Field(description="The loci the donor gave and none later rewrote.")
+    rests_on: list[str] | None = Field(
+        description="Every candidate its numbers rest on, by address: itself, then its main parent's closure, its "
+        "donor's and its cycle's. An edit to any of them leaves its numbers describing a setup nothing would run; "
+        "null is unknown (a producer this read does not hold)."
+    )
+    donor_note: str | None = Field(
+        description="SERVED: the loci the donor gave and none later rewrote, worded; null without a donor."
+    )
     gene_sources: list[GeneSource] | None = Field(
         description="Per other moved locus, the earlier candidate closest to it, as its proposal filed; null where it filed none."
     )
@@ -350,6 +418,11 @@ class CandidateFacts(FrozenModel):
     lens_rank_move: RankMove | None = Field(description="Its rank by `lens_value` vs composite; null where either is.")
     divergence: LineageDivergence | None = Field(description="On a crowned candidate the request's lens would replace.")
     divergent: bool = Field(description="Inside the counterfactual below a divergence.")
+
+    @computed_field(description="SERVED: `lens_value` as a score; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def lens_value_text(self) -> str | None:
+        return None if self.lens_value is None else level_text(self.lens_value, "score")
 
 
 class _HierarchyNode(FrozenModel):
@@ -446,6 +519,15 @@ class InnerCycleFacts(FrozenModel):
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
     deep: CycleDeep = Field(description="The subtree read's facts, the lens's among them.")
 
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: the run's standing rate on its origin panel, `standing.vs_origin`'s headline `rate_b`; "
+        "null before round 0 or with no read pair. A bar draws null blank, never 0."
+    )
+    @property
+    def standing_rate(self) -> float | None:
+        pair = self.standing.vs_origin if self.standing else None
+        return pair.headline.rate_b if isinstance(pair, ReadPair) else None
+
 
 class InnerCycleOutline(_HierarchyNode):
     """An inner cycle as its outer's read hangs it: what the outer view draws; its own address serves it whole."""
@@ -453,8 +535,8 @@ class InnerCycleOutline(_HierarchyNode):
     entry_kind: Literal["inner_cycle"] = "inner_cycle"
     label: str = Field(description="The display name.")
     facts: InnerCycleFacts
-    children: list[Annotated[HierarchyRound | InnerCampaignOutline, Field(discriminator="entry_kind")]] = Field(
-        description="Its rounds, then any unplaced inner campaign."
+    children: list[InnerCampaignOutline] = Field(
+        description="Any inner campaign it holds unplaced; its rounds come at its own address."
     )
 
 
@@ -482,6 +564,9 @@ class StepFacts(FrozenModel):
     activity: Said = Field(description="The record's line, as the readout log writes it.")
     round: int | None = Field(description="The round the record names.")
     arm: ArmKey | None = Field(description="The arm the record is about, by its key.")
+    candidate: str | None = Field(
+        description="The candidate its round and arm name on its own cycle, by address; null where either is."
+    )
 
 
 class HierarchyStep(_HierarchyNode):

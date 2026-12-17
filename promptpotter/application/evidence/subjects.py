@@ -1,10 +1,11 @@
 from pydantic import Field
 
 from promptpotter.domain.arms import ArmStateKind
-from promptpotter.domain.cycle_paths import SUBJECT_ARITY, CycleHop, SubjectKind
+from promptpotter.domain.cycle_paths import SUBJECT_ARITY, SubjectKind
 from promptpotter.domain.paired_reading import Estimate
-from promptpotter.domain.ruler import AbilityReading
+from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.said import Said
+from promptpotter.domain.spend_rollup import BilledSpend
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
@@ -91,10 +92,7 @@ class SubjectCycle(StrictModel):
     dataset_hash: str
     dataset_name: str
     instrument_id: str
-    # No bill at all priced nothing (`None`); bills summing to 0 measured it.
-    spend_usd: float | None
     rounds_scored: int
-    spend_to_round: dict[str, float]
 
 
 class SubjectReading(StrictModel):
@@ -102,9 +100,7 @@ class SubjectReading(StrictModel):
 
     key: str
     kind: SubjectKind
-    inside: list[CycleHop]
-    campaign_id: str
-    cycle_id: str
+    address: str = Field(description="The hierarchy address of the point it resolved to: its cycle, round and arm.")
     candidate_id: str
     label: str
     cycle: SubjectCycle
@@ -130,16 +126,18 @@ class SubjectReading(StrictModel):
     )
     # `None` where the point carries no score report — never 0, which means "it earned every cell".
     cached_samples: int | None
-    # The point's own rows on the scale its cycle's last close read the series on; null off it.
-    ability: AbilityReading | None
+    # The point's own rows on the scale its cycle's last close read the series on: the absence where that scale carries
+    # none of its scored cells; null off a scale, or with no scored cell.
+    ability: AbilityReading | UnreadAbility | None
     round: int
+    spend_to_round: BilledSpend | None = Field(
+        description="Its cycle's bill through `round`: each round's bill, a round that filed none counted only where "
+        "every candidate of it sent nothing; null where any round to it is unknown."
+    )
     cell_means: list[CellMean] = Field(
         description="Each side channel's mean over the point's cells, display order; uncarried = absent, never 0."
     )
     values: dict[str, float]
-    bench_values: dict[str, float] = Field(
-        default_factory=dict, description="Values on its HELD-OUT bench cells, keyed like `values`; never pooled."
-    )
     estimate: Estimate | None
     n_cells: int | None
     unscorable_cells: list[str]

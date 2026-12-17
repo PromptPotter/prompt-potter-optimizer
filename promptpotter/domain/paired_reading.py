@@ -1,4 +1,5 @@
-"""Imports no sibling that reads a round; no ``@computed_field``: a banked, hashed reading holds facts alone."""
+"""Imports no sibling that reads a round. A banked, hashed reading holds facts; its words are computed fields,
+which no file and no digest holds (`strict_model.py::filed_dump`)."""
 
 import math
 from collections.abc import Collection
@@ -6,7 +7,7 @@ from enum import StrEnum
 from statistics import NormalDist
 from typing import Annotated, Literal, NamedTuple, NewType, Self, assert_never, get_args
 
-from pydantic import Field, model_validator
+from pydantic import Field, computed_field, model_validator
 
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.l4.inner_origin import inner_origin_of
@@ -351,8 +352,8 @@ _COMPACT_STEPS = ((1_000_000.0, "M"), (1_000.0, "k"))
 
 
 def money_places(value: float) -> int:
-    """THE money rule, `webapp/lib/format.ts::moneyPlaces`'s: three significant digits under a
-    dollar, so a cheap model's cent reads, else two places."""
+    """THE money rule: three significant digits under a dollar, so a cheap model's cent reads,
+    else two places."""
     if value == 0 or abs(value) >= 1:
         return 2
     places = 2 - math.floor(math.log10(abs(value)))
@@ -400,7 +401,7 @@ _Z95 = NormalDist().inv_cdf(0.975)
 
 
 class Estimate(FrozenModel):
-    """THE estimate off cells, a level or a lift in its unit with its 95% band: facts alone, worded by `text`."""
+    """THE estimate off cells, a level or a lift in its unit with its 95% band: facts, served with its words `point`, `band` and `text`."""
 
     value: float
     ci_lo: float | None = Field(description="The 95% interval on `value`; both bounds null with no spread.")
@@ -427,6 +428,7 @@ class Estimate(FrozenModel):
         """A level read with no spread taken."""
         return cls(value=value, ci_lo=None, ci_hi=None, n=n, se=None, unit=unit, form="level")
 
+    @computed_field(description="SERVED: the interval alone, null with no spread.")  # type: ignore[prop-decorator]
     @property
     def band(self) -> str | None:
         """The interval alone, its bounds in the unit `point` names; `None` with no spread."""
@@ -437,6 +439,7 @@ class Estimate(FrozenModel):
         fmt = UNIT_FORMATS[self.unit]
         return f"[{_signed(self.ci_lo, fmt)},{_NBSP}{_signed(self.ci_hi, fmt)}]"
 
+    @computed_field(description="SERVED: the value alone, as a person reads it in its unit.")  # type: ignore[prop-decorator]
     @property
     def point(self) -> str:
         """The value alone, as a person reads it in its unit."""
@@ -444,11 +447,23 @@ class Estimate(FrozenModel):
             return lift_text(self.value, self.unit)
         return level_text(self.value, self.unit)
 
+    @computed_field(description="SERVED: `point`, then `band` where there is one.")  # type: ignore[prop-decorator]
     @property
     def text(self) -> str:
         """`point`, then `band` where there is one."""
         band = self.band
         return self.point if band is None else f"{self.point} {band}"
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: the standard error alone, in the unit's lift word; null where none was taken."
+    )
+    @property
+    def se_text(self) -> str | None:
+        """The standard error alone, unsigned in the lift's digits and word; `None` where none was taken."""
+        if self.se is None:
+            return None
+        fmt = UNIT_FORMATS[self.unit]
+        return f"se{_NBSP}{_number(self.se, fmt, fmt.lift_digits, '')}{_NBSP}{fmt.lift_word}"
 
 
 class EstimatorSpec(FrozenModel):
@@ -490,6 +505,16 @@ class MeasuredLift(FrozenModel):
     p_floor: float = Field(description="The least p an exact sign test reaches on the differing cells.")
     flips: FlipCounts
     family: TestFamily | None
+
+    @computed_field(description="SERVED: `rate_a` in its measurand's unit.")  # type: ignore[prop-decorator]
+    @property
+    def rate_a_text(self) -> str:
+        return level_text(self.rate_a, self.measurand.unit)
+
+    @computed_field(description="SERVED: `rate_b` in its measurand's unit.")  # type: ignore[prop-decorator]
+    @property
+    def rate_b_text(self) -> str:
+        return level_text(self.rate_b, self.measurand.unit)
 
     @property
     def separated(self) -> bool:

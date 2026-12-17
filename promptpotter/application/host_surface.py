@@ -1,7 +1,7 @@
 """The surface a host assistant drives: tools, resources and prompts, one registry for every host.
 
 The tools ARE the catalogue — a `CommandKind` row a host may press (`Press.host`) and a `ReadKind`
-row that answers once — so no transport adds or drops one. A `HostSession` serves one caller: every
+row a host may call (`ReadParams.host`) that answers once — so no transport adds or drops one. A `HostSession` serves one caller: every
 `HostRequest` enters at `HostSession.answer`, admitted there once; a tool call validates its
 arguments as the row's own model off the event loop, and runs a command through the one dispatcher
 or a read through its `ReadParams.answer`. A kind its row answers as a task
@@ -186,7 +186,7 @@ def _answers_once(read: ReadKind) -> bool:
 # Each described by its model's own docstring, which the model refuses to be declared without.
 HOST_TOOLS: dict[str, HostTool] = {
     **{k.value: HostTool(k) for k in CommandKind if k.host},
-    **{r.value: HostTool(r) for r in PARAMS_FOR_READ if _answers_once(r)},
+    **{r.value: HostTool(r) for r in PARAMS_FOR_READ if PARAMS_FOR_READ[r].host and _answers_once(r)},
 }
 
 
@@ -379,8 +379,9 @@ class CancelTask(HostRequest[HostTask]):
 
 @dataclass(frozen=True, slots=True)
 class ListTools(HostRequest[list[HostTool]]):
-    """The tools its caller may call: every read, and each command its gate files
-    (`command_kinds.py::filable`), so a scoped bearer is listed no kind its scope refuses."""
+    """The tools its caller may call: every read its row lets a host call, and each command its gate
+    files (`command_kinds.py::filable`): a scoped bearer is listed no kind its scope refuses, and no
+    read a host may call refuses a reader of its account."""
 
     async def answered_by(self, session: HostSession) -> list[HostTool]:
         kinds = filable(session.caller.stores.identity)
@@ -440,8 +441,9 @@ class HostSession:
 
     async def _open(self, sent: CommandCall[CommandPayload]) -> CommandReading:
         """Its act runs on past the answer; the task answered is the command it filed, or the
-        first act's where the call was a retry. A refusal before its filing is the call's answer,
-        and a launch's before its ask too: a launch's task opens on the jobs it asked."""
+        first act's where the call was a retry. A refusal before its filing (what the kind's row and
+        its address say) is the call's answer, and a launch's handler's too: a launch's task opens
+        on the jobs it asked. Any other handler's refusal is the task's, failed, its refusal kept."""
         opened = await self._dispatcher().open(sent)
         command_id = opened.accepted.command_id
         act: Coroutine[Any, Any, object] = opened.act
@@ -488,7 +490,9 @@ class HostSession:
                 raise RefusalError(refusal)
             case CommandAckRecord(status="rejected", detail=detail):
                 raise ConflictError(f"{read.kind}: {detail}", code="command_rejected")
-            case CommandAckRecord(status="cancelled" | "voided" as ended):
+            # The book's status, never the end's: a press its run released untaken still ends `accepted` until a
+            # boundary voids it, and a filing whose filer died has no end.
+            case _ if (ended := owned.status) in ("cancelled", "voided"):
                 raise ConflictError(read.said, code="command_cancelled" if ended == "cancelled" else "command_voided")
         if tool.answers() is None:
             accepted = CommandAcceptedBody(command_id=task_id, subject=read.subject)

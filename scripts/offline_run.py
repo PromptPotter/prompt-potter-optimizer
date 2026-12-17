@@ -14,8 +14,10 @@ import contextlib
 import copy
 import dataclasses
 import functools
+import gzip
 import hashlib
 import inspect
+import itertools
 import json
 import os
 import queue
@@ -25,13 +27,13 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import types
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
-from math import isclose
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -47,21 +49,33 @@ from typing import (
     get_type_hints,
 )
 
-# Its own tree, never the venv's editable one: a child's cwd is its workspace, so a relative
-# PYTHONPATH falls through to whichever tree installed the venv.
+# Its own tree, never the venv's editable one nor its caller's, in this process and every process it
+# starts: each child copies this environment, so its absolute path heads the PYTHONPATH they import by.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, (sys.path[0], os.environ.get("PYTHONPATH"))))
 # No release check: an offline world sends nothing, and every leg's process inherits it.
 os.environ["RELEASE_CHECK"] = "false"
 
 import httpx
 import yaml
 from gate_upkeep import Walls
-from last_green import CONTROLLED_KIND, DERIVED, FULL, OFFLINE_RUN, STRAIGHT, TRACE, WALK, WALLS, LastGreen
+from last_green import (
+    CONTROLLED_KIND,
+    DERIVED,
+    DERIVED_VALUES,
+    FULL,
+    NESTED,
+    OFFLINE_RUN,
+    STRAIGHT,
+    TRACE,
+    WALLS,
+    LastGreen,
+)
 from leg_store import (
     BENCH_TRIGGER,
     CONTROLLED,
-    L4_E2E,
     L4_PIN,
+    L4_SMOKE,
     ROUNDS,
     ROWS,
     EntriesAsked,
@@ -91,12 +105,15 @@ from offline_world import (
     FakeBackend,
     Heal,
     Router,
+    _acted,
+    _asker,
     draw,
     inner_cell,
     install_network,
     rendered,
     throttled_once,
 )
+from offline_world import child as child_line
 from processes import (
     LEG_STORE,
     REPO,
@@ -106,12 +123,13 @@ from processes import (
     long_path,
     replace_changed,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from promptpotter.application import optimizers
 from promptpotter.application.caller import Caller
+from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import fork_cycle, job_act
+from promptpotter.application.commands.launching import fork_cycle, job_act, mint_head_to_head
 from promptpotter.application.commands.measuring import held_out
 from promptpotter.application.datasets.authored import (
     dataset_campaign_block,
@@ -129,6 +147,8 @@ from promptpotter.application.embedded_run import (
 from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
+from promptpotter.application.initialization.mint import ConfigDriftError
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
 from promptpotter.application.optimizer_contract import (
@@ -136,6 +156,7 @@ from promptpotter.application.optimizer_contract import (
     ESTIMATOR_CORPUS_MAX_BYTES,
     NODE_MEMBERS,
     BehaviourKeys,
+    llm_nodes,
 )
 from promptpotter.application.optimizer_manifest import (
     bench_choice,
@@ -146,10 +167,20 @@ from promptpotter.application.optimizer_manifest import (
     select_optimizer,
 )
 from promptpotter.application.optimizers import member_files
-from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
-from promptpotter.application.read_params import DatasetCellsParams
+from promptpotter.application.pipeline_resolve import cycle_config
+from promptpotter.application.read_params import (
+    PARAMS_FOR_READ,
+    CampaignPipelineParams,
+    CycleEventsParams,
+    DatasetCellsParams,
+    ForkPreviewParams,
+    ReadParams,
+)
 from promptpotter.application.runner.entry import run_job
-from promptpotter.application.served_dashboard import ServedDashboard
+from promptpotter.application.scoring.closed_rounds import closed_round
+from promptpotter.application.scoring.formula.compiler import scoring_revisions
+from promptpotter.application.scoring.judges.simpleqa import SIMPLEQA
+from promptpotter.application.served_dashboard import ServedDashboard, current_caps
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import Settings, settings
@@ -170,10 +201,16 @@ from promptpotter.domain.command_payloads import (
     HeldOutPayload,
     LookaheadPress,
     MintCampaignPayload,
+    MintHeadToHeadPayload,
+    OpenDatasetDraftPayload,
     PauseCyclePayload,
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,
+    StartCheckinPayload,
+    SubmitArmsPayload,
+    SubmittedArm,
 )
+from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
 from promptpotter.domain.cycle_state import (
@@ -186,21 +223,25 @@ from promptpotter.domain.cycle_state import (
     CycleState,
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
+from promptpotter.domain.judges import JudgeSpec, JudgeStage
+from promptpotter.domain.l4.cells import cell_key
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.phases import RunPhase, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
 from promptpotter.domain.records.decision import OriginGatePass
-from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.lineage import ArmAct, CycleStart
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.spend import Budget
+from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
@@ -208,17 +249,20 @@ from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import (
+    DEFAULTS_FILE,
+    DEFINITION_FILE,
     FAMILY_FILE,
     MATERIALIZED_PANEL_FILE,
     install_dataset,
     resolve_dataset,
 )
-from promptpotter.infrastructure.store.io import read_yaml, rmtree_robust, rung_until, write_yaml
-from promptpotter.infrastructure.store.layout import ROUND_GLOB, CycleLayout, round_number
+from promptpotter.infrastructure.store.io import await_lock, read_yaml, rmtree_robust, rung_until, write_yaml
+from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores, inner_tree
 from promptpotter.presentation.cli import main as cli_main
+from promptpotter.shared.errors import PotterError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.import_walk import imported_files
@@ -239,6 +283,9 @@ SERVED = "served.json"
 # What a leg's builder read off its live run and no stored file says (`file_read`), beside its trace:
 # a `tests/journeys/` fact judges it, so a wrong reading names its rule and never kills the leg.
 READ = "read.json"
+# What a banked cycle's ledger billed beside what its world answered, as `banked` compared them; a
+# journey judges it (`served_leg.py::a_bill_is_what_its_world_answered`), so a misbill files its leg.
+BILL = "bill.json"
 # Beside `BEHAVIOUR_KEYS_FILE`, which names it: the L4 leg's inner half the estimator key hashes.
 ESTIMATOR_CORPUS = "estimator_corpus.json"
 # Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
@@ -249,6 +296,9 @@ RESUMED = "resumed"
 DIVERGED = "diverged"
 REBASED = "rebased"
 GATED = "gated"
+# Potter's first launch, one round past its origin under `arm_gate: review`, lost at round 1's arms gate before any press
+# answers it; its cycle resumed in-process, the gate answered when it opens again.
+GATE_LOST = "gate-lost"
 # Potter with its crossover on: offspring added beside L1's by a draw and by an LLM host.
 CROSSED = "crossed"
 CROSSED_HOSTS = ("l1_generate", "l2_context")
@@ -275,12 +325,30 @@ CELL_USD = 0.002
 # the cells out bill and this many cells more, under what they hold: a stop on what a call out may
 # cost lands that many bills short.
 CAPPED = "capped"
+# The optimizers whose election read no partial round before the pass kind's `keeps` (PANEL now keeps): each gets
+# `CAPPED`'s leg too, to prove what a strict elector does with a cut.
+STRICT_ELECTORS = ("levi", "gepa")
+# A strict elector's run pressed and billed as `CAPPED`'s, its cap lowered once a round's last arm is decided.
+CAPPED_AFTER_ARMS = "capped-after-arms"
 # Potter's campaign on a metered account: its OpenRouter sends report tokens and no cost, as a key
 # no rate prices does, beside cells billed at `CELL_USD`, so its bill is a floor.
 UNPRICED = "unpriced"
+# `CAPPED`'s run, its cells reporting a cost that is no measurement: the cap still stops it, on its bound.
+CAPPED_UNMEASURED = "capped-unmeasured"
+# `CAPPED`'s run, its cap leaving `HOLD_ROOM` cells' holds of settled room past what the cells out bill, its cells
+# landing one tick apart (`--capped-lag=1`): a send the holds out refuse fits what settles, so it waits, never stops.
+CAPPED_ROOM = "capped-room"
+# `CAPPED_ROOM`'s twin, its cells landing `CAPPED_LAG` apart: both latencies count the same.
+CAPPED_ROOM_APART = "capped-room-apart"
+# `CAPPED`'s run under one `simpleqa` judge, its grader a row the world answers CORRECT (`ByCallIdentity.grading`),
+# captured as every call is: a judge's send, made in its
+# cell's task while sibling cells hold, is the one node send beside cells' holds, so a lowered cap files its wait.
+CAPPED_GRADED = "capped-graded"
 STEPPED = "stepped"
 CAPPED_CELLS = 2
 CAPPED_LAG = 40
+# Cells' holds of settled room the cap leaves past what the cells out bill: a send the holds out refuse fits what settles.
+HOLD_ROOM = 1.5
 # Potter's warm run pressed and paused inside a walk, then resumed: what the press bought ahead and
 # no turn took stays out of the campaign's own memory across the pause.
 PRESSED_RESUMED = f"{PRESSED}-{RESUMED}"
@@ -308,11 +376,40 @@ INTERRUPTED = {1: "interrupted", 2: "interrupted-twice"}
 # a re-ask, a repair, a salvaged refusal, a repair salvaged, a repair failing into a re-ask.
 L4 = "l4"
 # The L4 fixtures by `--l4` member: an outer potter campaign whose every cell runs an inner potter
-# campaign on `DATASET`, in this world. `e2e` is the browser walk's; `pin` races its inner at the
+# campaign on `DATASET`, in this world. `smoke` is the served world's (`served-values`); `pin` races its inner at the
 # family's pin (`research/datasets/promptpotter-self/pin/`).
 L4_FAMILY = "promptpotter-self"
 # The inner benchmarks its search seats measure: two, so a round draws across them.
 L4_BENCHMARKS = (DATASET, "justlogic/d234-held")
+# An L4 outer paused after round 1, its diverged resume forked at run init, paused after a round and resumed.
+L4_FORKED_RESUMED = f"{L4}-forked-resumed"
+# Its twin paused inside round 1, an inner run of it unfinished, whose cells the fork's fresh run replays.
+L4_FORKED_IN_WALK = f"{L4}-forked-in-walk"
+# That outer's rounds: the fork's first round runs before its pause, the rest after.
+L4_FORKED_ROUNDS = 3
+# An L4 outer whose panel's inner pool draws `SEAT_PACK`, an account pack the operator removes at round 1's open arms
+# gate: each seat's plan after the press refuses `optimizer_overlay`, an input the operator owes, which stops the outer.
+L4_SEAT_REFUSED = f"{L4}-seat-refused"
+SEAT_PACK = "quillfeather"
+SEAT_PACK_TEXT = {
+    "works": {},
+    "snippets": [
+        {
+            "text": "Track every negation before you answer.",
+            "suits": ["instruction"],
+            "tags": [],
+            "provenance": {
+                "kind": "authored",
+                "author": "offline run",
+                "date": "2026-01-01",
+                "experiment": L4_SEAT_REFUSED,
+                "version": 1,
+                "supersedes": None,
+                "notes": None,
+            },
+        }
+    ],
+}
 HEALED = "healed"
 HEALS: dict[str, tuple[Heal, ...]] = {
     "L1CritiqueOutput_0": (Heal.EMPTY,),
@@ -321,17 +418,110 @@ HEALS: dict[str, tuple[Heal, ...]] = {
     "L1CritiqueOutput_1": (Heal.NONCOMPLIANT, Heal.REFUSED),
     "L2ContextOutput_0": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
 }
+# Potter's straight campaign with replies cut at their ceiling or stopped on a provider error: the client
+# asks again and never repairs the prefix (`CUT_STOPS`); the third is a whole answer on an `error` stop.
+CUT_HEALS: dict[str, tuple[Heal, ...]] = {
+    "L1CritiqueOutput_0": (Heal.LENGTH,),
+    "L1GenerateOutput_0": (Heal.ERROR_CUT,),
+    "L1GenerateOutput_1": (Heal.ERROR,),
+}
 UNHEALED_LEG = "unhealed"
+# Potter's one-round campaign under `arm_gate: review`, paused after its origin: its resume, a process of its own,
+# banks the draft the operator keeps at round 1's gate and is killed before it acks the press; the next resume's
+# round takes the banked arms (`runner/round.py::operator_arms`).
+BANKED_ARMS = "banked-arms"
+# Potter's one-round campaign under `arm_gate: review`, paused after its origin: its resume opens round 1's gate and
+# the operator answers it with an arm of their own that EDITS a prompt field and a node's param, measured as written.
+AUTHORED_ARM = "authored-arm"
+AUTHORED_TEMPERATURE = 0.2
+AUTHORED_TEXT = "Quillfeather rule: close every answer with the single word zephyr."
+# Potter's straight campaign with a reply cut at its ceiling or stopped on a provider error (`CUT_HEALS`).
+HEALED_CUT = "healed-cut"
+# `REPLICATED`'s origin whose second replicate is refused: its noise floor scored cells and reads no band.
+REPLICATED_UNREAD = "replicated-unread"
+# Potter's one-round campaign whose cells each bill a web search beside their step: a send of two parts.
+WEB_PRICED = "web-priced"
+WEB_USD = 0.0005
+# The bodies the fork preview and a draft's start preview serve, asked and filed, nothing pressed.
+SERVED_PRESSES = "served-presses"
+# A finished cycle's events read asked with no cursor, then resumed on cursors of its landing and of another.
+RESUMED_TAIL = "resumed-tail"
+# The offsets below the head each resumed on, and how long an ask waits for a frame a right answer would serve.
+RESUMED_CURSORS = 10
+TAIL_WAIT_S = 5.0
+# Potter's warm run paused, its dataset's definition then edited to more rounds: the resume runs what it froze.
+RESUMED_EDITED = "resumed-edited"
+# Potter's two rounds forked off round 1's crown, its origin unmodified and edited (`run_forked_origins`).
+FORKED_ORIGINS = "forked-origins"
+# Potter's origin steered through the fork door, resumed past an edit of its dataset's `origin.yaml`: the resume
+# refuses its root's drift, then runs on the restored definition (`run_forked_drifted`).
+FORKED_DRIFTED = "forked-drifted"
+# Potter's manifest laid as `potter-rows`, every row named apart from the member it runs by `ROW_RENAMES`, and row
+# `gen` laying `ROWS_LAID_LAYOUT` (`lay_renamed_rows`): each row runs its member and renders the layout laid on it.
+RENAMED_ROWS = "renamed-rows"
+RENAMED_OPTIMIZER = "potter-rows"
+ROW_RENAMES = {
+    "l1_generate": "gen",
+    "l1_critique": "crit",
+    "l2_context": "steer",
+    "l3_plan": "plan",
+    "pobb": "cut",
+    "adaptive_queue": "draw",
+    "paired_election": "elect",
+    "escalation": "ladder",
+    "mating": "mate",
+    "locus_crossover": "cross",
+    "block_pool": "blocks_in",
+    "demo_pool": "shots_in",
+    "l1_score": "grade",
+}
+# `l1_generate`'s floor `problem_description` with `budget_state` moved first: stated whole, in the order its member
+# resolves the edit to, so the layout laid is the layout read.
+ROWS_LAID_LAYOUT = {
+    "problem_description": [
+        "budget_state",
+        "rendered_prompt",
+        "pipeline_param_catalogue",
+        "measurand",
+        "detectable_move",
+        "confounds",
+        "block_pool",
+        "demo_pool",
+        "recombination_pool",
+        "plan",
+        "answer_distribution",
+        "critique",
+        "failing_samples",
+        "mutation_memory",
+        "l1_failures",
+        "escalation_panel",
+        "sample_transcripts",
+    ]
+}
+# The L4 fixture's outer over seats running `RENAMED_OPTIMIZER` (`run_l4_renamed_rows`): at round 1's arms gate the
+# operator lays `TWICE_PLACED` on the inner row `crit`, one panel its member may place, in two of its regions.
+L4_RENAMED_ROWS = f"{L4}-renamed-rows"
+TWICE_PLACED = {"problem_description": ["task_context"], "persona": ["task_context"]}
+# A head-to-head of `UNREAD_ARMS` whose cells report a cost that is no measurement from a host no listing names: the
+# first arm asked alone, the second asked apart under a ceiling of half a cell's hold past what its replays of the
+# first's cells priced, so one replay no rate prices, counted at its bound, stops it (`run_arms`'s *unread*).
+ARMS_UNREAD = "arms-unread"
+UNREAD_ARMS = ("potter", "capo")
+# The CLI host's one round, its first optimizer send and its first cell POST each dropped before a reply was read and
+# sent again, then a second campaign replaying what the first's sends bought (`run_dropped_replayed`).
+DROPPED_REPLAYED = "dropped-replayed"
+# Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
+# a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
+# so each buys its own.
+CRITERIA = "criteria"
+CRITERION_DIALS = ({"per_sample": "1 - label_match(predicted, ground_truth)", "dials": "tokens=0.5"}, 0.1)
+CRITERION_HALVED = ({"per_sample": "label_match(predicted, ground_truth)", "per_cell": "fitness / 2"}, 0.2)
 # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
 # one of its two straight draws must settle one, so the catch-up a locked arm owes is walked by the real loop.
 LOCKS_IN = ("capo",)
-# Each of them run straight again on a second `run_seed`: its bench lift and its settled path
-# then read off two draws, never one.
+# Each of them run straight again on a second `run_seed`: CAPO's behaviour key hashes both straight
+# draws (`straight_draws`, `draws_material`), and this is the draw whose race settles an arm `locked_in`.
 SEEDED = "seed-1"
-# Each optimizer racing on PoBB, run straight in an A/A world (`FakeBackend.even`): every arm it
-# cuts is cut falsely, and the rate is read against its ε.
-EVEN = "a-a"
-POBB_RACES = ("capo-pobb",)
 # Per optimizer, calls answered invalid on every send (by `requests/` name) and the mark its run
 # records: L1 no candidates, an L2 fire a warning, a text node's child its parse failure.
 UNHEALED: dict[str, dict[str, tuple[tuple[Heal, ...], str]]] = {
@@ -458,7 +648,8 @@ def campaign_config(
         budget={"usd": 1000.0, "rounds": rounds}, origin_gate="off", optimizer=optimizer, determinism={"seed": 0}
     )
     if optimizer != templated:
-        roster = select_optimizer(bench_choice(optimizer), Root.from_env()).manifest.nodes
+        root = Root.from_env()
+        roster = select_optimizer(bench_choice(root, optimizer), root).manifest.nodes
         opt["nodes"] = {node: block for node, block in SCALED.items() if node in roster}
     knobs = ({"escalation": SCRIPTED_L2} if optimizer == "potter" else {}) | (knobs or {})
     # The draw's host and the LLM host *crossover* names at once, drawing on one measured pool; an
@@ -478,6 +669,26 @@ def campaign_config(
         held["config"] = {**(held.get("config") or {}), **config}
         nodes[node] = held
     return CampaignConfig.model_validate(raw)
+
+
+def lay_renamed_rows(config: CampaignConfig) -> CampaignConfig:
+    """Potter's manifest as it reads, laid at the data root as `RENAMED_OPTIMIZER`: every row renamed by
+    `ROW_RENAMES` in `nodes`, `pipelines` and `main`, each `member:` kept, and row `gen` laying `ROWS_LAID_LAYOUT`;
+    then *config*, potter's, answered on it, its node overlay re-keyed by the same map."""
+    root = Root.from_env()
+    authored = yaml.safe_load(manifest_file(root, optimizer_directory(root, "potter")).read_text(encoding="utf-8"))
+    authored["name"] = RENAMED_OPTIMIZER
+    authored["nodes"] = {ROW_RENAMES[row]: block for row, block in authored["nodes"].items()}
+    authored["pipelines"] = {line: [ROW_RENAMES[row] for row in rows] for line, rows in authored["pipelines"].items()}
+    authored["main"] = [f"{ROW_RENAMES[row]}.{knob}" for row, _, knob in (m.partition(".") for m in authored["main"])]
+    authored["nodes"]["gen"]["config"]["layout"] = ROWS_LAID_LAYOUT
+    laid = root.home / "optimizers" / RENAMED_OPTIMIZER / "pipeline.yaml"
+    laid.parent.mkdir(parents=True, exist_ok=True)
+    laid.write_text(yaml.safe_dump(authored, sort_keys=False, allow_unicode=True), "utf-8")
+    opt = config.optimization
+    nodes = {ROW_RENAMES[row]: block for row, block in opt.nodes.items()}
+    renamed = opt.model_copy(update={"optimizer": RENAMED_OPTIMIZER, "nodes": nodes})
+    return config.model_copy(update={"optimization": renamed})
 
 
 def stated(config: CampaignConfig) -> CampaignLayer:
@@ -592,127 +803,250 @@ class Harness:
         return cls(llm, router.backend, router)
 
 
+@dataclass(frozen=True)
+class Knobs:
+    """A leg's script: each field its default and its line, a leg's flag spelled off it (`leg_flags`). Each lays
+    itself by its target: the campaign config (`config`), the world (`world`), the acts pressed during the run
+    (`acts`) and the resume's own (`resumed`); `run_one` keeps the run's order."""
+
+    framing: bool = True
+    """Off: the config's `task_framing` is off (`run_controlled`'s foreign campaign); no leg's flag."""
+    pause_after: int | None = None
+    """Pauses at that round's boundary, then resumes."""
+    pause_in_walk: int | None = None
+    """Pauses at the first cell that round measures, its walk banked, so the resume replays the walk and runs no
+    proposer (`pausing_in_walk`)."""
+    step: bool = False
+    """Steps every act pressed in the run (`stepping`) and files the cells that landed inside each (`READ`'s
+    `stepped`)."""
+    bench_trigger: BenchTrigger = "at_end"
+    """When the bench grades: the run's own flag, stated by `main`."""
+    diverge: bool = False
+    """The resume runs an edited proposer and forks on its divergence, then forks twice (`forked_twice`)."""
+    crossover: str | None = None
+    """The member hosting crossover, which rewrites a second field of every variant."""
+    heal: bool = False
+    """Scripts `HEALS`."""
+    heal_cut: bool = False
+    """Scripts `CUT_HEALS`."""
+    unread_band: bool = False
+    """Refuses each cell asked past the first replicate's (`REPLICATED_UNREAD`)."""
+    unhealed: bool = False
+    """Scripts the optimizer's `UNHEALED` calls, each failing every rung."""
+    hardness: int = 0
+    """The backend's hardness: how far a fresh arm's skill falls short."""
+    press: bool = False
+    """Presses `PRESS` as the first cell is answered (`pressing`)."""
+    read_aside: bool = False
+    """Files the served dollar cap and the money book's line count as round 1's first cell is answered
+    (`reading_aside`, `READ`'s `aside`)."""
+    arrival: bool = False
+    """Lays `ARRIVAL`."""
+    charged: bool = False
+    """Answers one in `CHARGED` of the origin's rows as the pipeline's error, a miss its bar is charged."""
+    skip_at: int | None = None
+    """Skips the arm walking at that cell of the first walk past the origin (`skipping`)."""
+    skip_resumed: bool = False
+    """With *skip_at*, pauses on the cell after and resumes."""
+    origin_replicates: int | None = None
+    """Re-scores the origin's round-0 rows that many times into its noise band."""
+    pause_in_bench: bool = False
+    """Pauses inside the bench pass (`pausing_in_bench`) and resumes."""
+    refuse_in_bench: bool = False
+    """The resume's backend refuses every bench cell the paused pass did not bank."""
+    cell_usd: float = 0.0
+    """What each cell the backend answers is billed."""
+    cap_in_walk: int | None = None
+    """Lowers the cap inside a walk of that round on, its cells landing *capped_lag* apart (`capping`)."""
+    capped_lag: int = CAPPED_LAG
+    """How many ticks apart a lowered cap's cells land."""
+    hold_room: bool = False
+    """The lowered cap leaves a cell's hold of room (`capping`)."""
+    unpriced: bool = False
+    """Its OpenRouter sends report no cost (`UNPRICED`)."""
+    web_usd: float = 0.0
+    """A web search's cost each cell bills beside its step (`WEB_PRICED`)."""
+    edit_definition: bool = False
+    """Runs on a leg-owned install tier whose dataset definition, paused, is edited to more rounds
+    (`RESUMED_EDITED`)."""
+    unmeasured_cost: bool = False
+    """Its cells report a cost that is no measurement on each of the backend's doors (`CAPPED_UNMEASURED`)."""
+    run_seed: int | None = None
+    """The config's `run_seed`."""
+    renamed_rows: bool = False
+    """Runs potter's config on its rows renamed (`lay_renamed_rows`), an ending with an exit code filed as its
+    `READ`, untraced."""
+    graded: bool = False
+    """Lays one `simpleqa` judge on the world's cell model, its grader a row answered CORRECT
+    (`ByCallIdentity.grading`)."""
+
+    def __post_init__(self) -> None:
+        if self.heal and self.heal_cut:
+            raise SystemExit("offline run: --heal and --heal-cut script the same calls")
+        if self.edit_definition and self.pause_after is None:
+            raise SystemExit(
+                "offline run: --edit-definition edits a paused run's definition, so it needs --pause-after"
+            )
+
+    @property
+    def pauses(self) -> bool:
+        """The first run pauses, and `run_one` resumes it."""
+        return (
+            self.pause_after is not None or self.pause_in_walk is not None or self.skip_resumed or self.pause_in_bench
+        )
+
+    def config(self, optimizer: str, rounds: int) -> CampaignConfig:
+        arrival = ARRIVAL if self.arrival else None
+        config = campaign_config(
+            optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=arrival
+        )
+        config = lay_renamed_rows(config) if self.renamed_rows else config
+        # A measurement banked beside the row: the formula reads no `graded` term, so no decision reads it.
+        grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
+        laid = {
+            "task_framing": None if self.framing else "off",
+            "origin_replicates": self.origin_replicates,
+            "run_seed": self.run_seed,
+            "judges": {"graded": JudgeSpec(name=SIMPLEQA.name, stages=[grade])} if self.graded else None,
+        }
+        return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
+
+    def world(self, out: Path, config: CampaignConfig, samples: list[Sample], optimizer: str) -> Harness:
+        """The harness answering the run, laid with each knob the world reads."""
+        harness = Harness.installed(
+            out,
+            text_templates(config),
+            samples,
+            crossing=self.crossover is not None,
+            hardness=self.hardness,
+            cell_usd=self.cell_usd,
+        )
+        if self.graded:
+            harness.llm.grading(SIMPLEQA)
+        harness.router.llm.openrouter_reports = not self.unpriced
+        harness.llm.heals = HEALS if self.heal else CUT_HEALS if self.heal_cut else {}
+        harness.llm.unhealed = {k: sent for k, (sent, _) in UNHEALED[optimizer].items()} if self.unhealed else {}
+        harness.backend.origin_errors = CHARGED if self.charged else 0
+        harness.backend.unmeasured_cost = self.unmeasured_cost
+        harness.backend.refuse_from_ask = REPLICATES if self.unread_band else None
+        harness.backend.web_usd = self.web_usd
+        if self.cap_in_walk is not None:
+            harness.backend.lag = self.capped_lag
+        return harness
+
+    def stores(self, workspace: Path) -> tuple[Stores, Path | None]:
+        """The run's stores, on a leg-owned install tier where the definition is edited (that tier)."""
+        tier = owned_install_tier(workspace) if self.edit_definition else None
+        root = Root.from_env() if tier is None else replace(Root.from_env(), install_datasets_root=tier)
+        return build_stores(default_identity(), root=root), tier
+
+    def acts(self, stores: Stores, harness: Harness, workspace: Path, rounds: int) -> Callable[[Path], Awaitable[None]]:
+        """The acts pressed as cells are answered, laid on *harness*'s backend; what files the steps after the run."""
+        acts = [
+            *([pressing(stores)] if self.press else []),
+            *([reading_aside(stores, workspace)] if self.read_aside else []),
+            *([pausing_in_walk(stores, self.pause_in_walk)] if self.pause_in_walk is not None else []),
+            *([skipping(stores, self.skip_at, then_pause=self.skip_resumed)] if self.skip_at is not None else []),
+            *([pausing_in_bench(stores, rounds)] if self.pause_in_bench else []),
+            *(
+                [capping(stores, harness.backend, workspace, self.cap_in_walk, hold_room=self.hold_room)]
+                if self.cap_in_walk is not None
+                else []
+            ),
+        ]
+
+        async def acting() -> None:
+            for act in acts:
+                await act()
+
+        harness.backend.before_answer = acting if acts else None
+        between: list[int] = []
+        if self.step:
+            harness.backend.between = stepping(stores, between)
+
+        async def stepped(out: Path) -> None:
+            harness.backend.before_answer = None
+            if self.read_aside and "aside" not in (leg_read(workspace) if (workspace / READ).is_file() else {}):
+                raise SystemExit("offline run: --read-aside never read the served cap in round 1")
+            if not self.step:
+                return
+            if harness.backend.acting is not None:
+                await harness.backend.acting
+            file_read(out, stepped=between)
+
+        return stepped
+
+    def resumed(
+        self, harness: Harness, config: CampaignConfig, tier: Path | None, rounds: int, rows: int
+    ) -> contextlib.AbstractContextManager[Any]:
+        """The resume's own, laid as it starts: the definition edited, the bench refused, the proposer diverged."""
+        if tier is not None:
+            # The operator raises the rounds in the dataset's file; the paused campaign froze its own.
+            definition = tier / DATASET / DEFINITION_FILE
+            held = read_yaml(definition)
+            held.setdefault("campaign", {}).setdefault("optimization", {}).setdefault("budget", {})["rounds"] = (
+                rounds + 5
+            )
+            write_yaml(definition, held)
+        if self.refuse_in_bench:
+            # A cell the paused pass banked replays off the archive: only the rest are refused.
+            said = {"detail": "Unsupported value: 'reasoning_effort' does not support 'high' here."}
+            harness.backend.faults["/matches"] = [httpx.Response(400, json=said)] * rows
+        return edited_proposer(config) if self.diverge else contextlib.nullcontext()
+
+    async def forked(self, stores: Stores, paused: CycleHop, hop: CycleHop, rounds: int) -> None:
+        """A diverged resume's forks: the one at its init, then twice."""
+        if self.diverge:
+            forked_at_init(stores, paused, hop)
+            await forked_twice(stores, hop, rounds)
+
+    def filed_its_end(self, out: Path, result: CycleResult) -> bool:
+        """A renamed-rows run ending with an exit code, filed as its `READ` and left untraced."""
+        if not (self.renamed_rows and stop_reason_outcome(result.end.reason).exit_code):
+            return False
+        file_read(out, end=result.end.reason, detail=result.end.detail)
+        return True
+
+
+PLAIN = Knobs()
+
+
 async def run_one(
-    optimizer: str,
-    workspace: Path,
-    *,
-    rounds: int,
-    rows: int,
-    out: Path | None = None,
-    framing: bool = True,
-    pause_after: int | None = None,
-    pause_in_walk: int | None = None,
-    step: bool = False,
-    bench_trigger: BenchTrigger = "at_end",
-    diverge: bool = False,
-    crossover: str | None = None,
-    heal: bool = False,
-    unhealed: bool = False,
-    hardness: int = 0,
-    press: bool = False,
-    arrival: bool = False,
-    charged: bool = False,
-    skip_at: int | None = None,
-    skip_resumed: bool = False,
-    origin_replicates: int | None = None,
-    pause_in_bench: bool = False,
-    refuse_in_bench: bool = False,
-    cell_usd: float = 0.0,
-    cap_in_walk: int | None = None,
-    unpriced: bool = False,
-    run_seed: int | None = None,
-    even: bool = False,
+    optimizer: str, workspace: Path, *, rounds: int, rows: int, out: Path | None = None, knobs: Knobs = PLAIN
 ) -> tuple[Path, str]:
-    """The archive is the workspace's, never *out*'s: campaigns in one process share it.
-    *pause_after* pauses at that round's boundary; *pause_in_walk* at the first cell that round
-    measures, its walk banked, so the resume replays the walk and runs no proposer; *press* presses
-    `PRESS` as the first cell is answered; *arrival* lays `ARRIVAL`; *charged* answers one in `CHARGED`
-    of the origin's rows as the pipeline's error, a miss its bar is charged; *skip_at* skips the arm
-    walking at that cell of the first walk past the origin (`skipping`), *skip_resumed* pausing on
-    the cell after and resuming; *origin_replicates* re-scores the origin's round-0 rows that many
-    times into its noise band; *pause_in_bench* pauses inside the bench pass (`pausing_in_bench`)
-    and resumes; *cell_usd* is what each cell the backend answers is billed; *cap_in_walk* lowers
-    the cap inside a walk of that round on, its cells landing `CAPPED_LAG` apart (`capping`);
-    *unpriced* has its OpenRouter sends report no cost (`UNPRICED`); *step* steps every act pressed in
-    the run (`stepping`) and files the cells that landed inside each (`READ`'s `stepped`)."""
+    """The archive is the workspace's, never *out*'s: campaigns in one process share it."""
     out = workspace if out is None else out
-    config = campaign_config(
-        optimizer, rounds, bench_trigger=bench_trigger, crossover=crossover, knobs=ARRIVAL if arrival else None
-    )
-    if not framing:
-        config = config.model_copy(update={"task_framing": "off"})
-    if origin_replicates is not None:
-        config = config.model_copy(update={"origin_replicates": origin_replicates})
-    if run_seed is not None:
-        config = config.model_copy(update={"run_seed": run_seed})
+    config = knobs.config(optimizer, rounds)
     samples = synthetic_rows(rows)
-    harness = Harness.installed(
-        out, text_templates(config), samples, crossing=crossover is not None, hardness=hardness, cell_usd=cell_usd
-    )
-    harness.router.llm.openrouter_reports = not unpriced
-    if heal:
-        harness.llm.heals = HEALS
-    harness.backend.origin_errors = CHARGED if charged else 0
-    harness.backend.even = even
-    if cap_in_walk is not None:
-        harness.backend.lag = CAPPED_LAG
-    if unhealed:
-        harness.llm.unhealed = {key: sent for key, (sent, _) in UNHEALED[optimizer].items()}
-
-    stores = build_stores(default_identity(), root=Root.from_env())
+    harness = knobs.world(out, config, samples, optimizer)
+    stores, tier = knobs.stores(workspace)
     stand_in_fetch(stores, samples)
-    acts = [
-        *([pressing(stores)] if press else []),
-        *([pausing_in_walk(stores, pause_in_walk)] if pause_in_walk is not None else []),
-        *([skipping(stores, skip_at, then_pause=skip_resumed)] if skip_at is not None else []),
-        *([pausing_in_bench(stores, rounds)] if pause_in_bench else []),
-        *([capping(stores, harness.backend, workspace, cap_in_walk)] if cap_in_walk is not None else []),
-    ]
-
-    async def acting() -> None:
-        for act in acts:
-            await act()
-
-    harness.backend.before_answer = acting if acts else None
-    between: list[int] = []
-    if step:
-        harness.backend.between = stepping(stores, between)
+    stepped = knobs.acts(stores, harness, workspace, rounds)
     session, result = await run_campaign(
         DATASET,
         stated(config),
         stores=stores,
         readout_sink=print,
         budget=Budget(),
-        step_rounds=pause_after,
+        step_rounds=knobs.pause_after,
         mode=RunMode(),
     )
-    harness.backend.before_answer = None
-    if step:
-        if harness.backend.acting is not None:
-            await harness.backend.acting
-        file_read(out, stepped=between)
-    if pause_after is not None or pause_in_walk is not None or skip_resumed or pause_in_bench:
+    await stepped(out)
+    if knobs.pauses:
         if result.end.reason != StopReason.PAUSED:
             raise SystemExit(f"offline run: {optimizer} ended {result.end.reason}, never paused")
         # The resume reads its rounds off the ledger and the archive: their checkouts are gone.
         shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
         paused = session.hop
-        if refuse_in_bench:
-            # A cell the paused pass banked replays off the archive: only the rest are refused.
-            said = {"detail": "Unsupported value: 'reasoning_effort' does not support 'high' here."}
-            harness.backend.faults["/matches"] = [httpx.Response(400, json=said)] * len(samples)
-        with edited_proposer(config) if diverge else contextlib.nullcontext():
+        with knobs.resumed(harness, config, tier, rounds, rows):
+            on_divergence = OnDivergence.FORK if knobs.diverge else OnDivergence.HALT
             session, result = await run_campaign(
-                paused,
-                stores=stores,
-                readout_sink=print,
-                budget=Budget(),
-                mode=RunMode(on_divergence=OnDivergence.FORK if diverge else OnDivergence.HALT),
+                paused, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode(on_divergence=on_divergence)
             )
-            if diverge:
-                forked_at_init(stores, paused, session.hop)
-                await forked_twice(stores, session.hop, rounds)
-    cycle = await banked(stores, session, result, harness, out, name=optimizer, bench_trigger=bench_trigger)
+            await knobs.forked(stores, paused, session.hop, rounds)
+    if knobs.filed_its_end(out, result):
+        return Path(stores.campaigns.cycle_dir(session.hop)), session.campaign_id
+    cycle = await banked(stores, session, result, harness, out, name=optimizer, bench_trigger=knobs.bench_trigger)
     if strayed := harness.llm.off_script():
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
     return cycle, session.campaign_id
@@ -835,11 +1169,31 @@ def pressing(stores: Stores) -> Callable[[], Awaitable[None]]:
     return press
 
 
-def capping(stores: Stores, backend: FakeBackend, workspace: Path, round_num: int) -> Callable[[], Awaitable[None]]:
+def reading_aside(stores: Stores, workspace: Path) -> Callable[[], Awaitable[None]]:
+    """As round 1's first cell is answered, files what `served_dashboard.py::current_caps` serves of the dollar cap
+    and the money book's line count, while the bench's set-aside is held: judged by
+    `served_leg.py::served_cap_is_its_books_count`. It awaits nothing, so it never yields the loop."""
+    read = False
+
+    async def files() -> None:
+        nonlocal read
+        if read or current_round() != 1:
+            return
+        read = True
+        cap = next(c for c in current_caps(stores, _run_hop(stores)).caps if c.axis == "usd")
+        file_read(workspace, aside={"cap": cap.model_dump(mode="json"), "lines": len(_jsonl(stores.charges.path))})
+
+    return files
+
+
+def capping(
+    stores: Stores, backend: FakeBackend, workspace: Path, round_num: int, *, hold_room: bool
+) -> Callable[[], Awaitable[None]]:
     """The cap an operator lowers as a cell is answered of a round from *round_num* on whose walk
     banked, two or more of its cells out and every cell it launched sent (one launched and not yet
     held would be refused at its hold): to what the run's book counts, what the cells out bill and
-    `CAPPED_CELLS` cells more, under what the cells out hold."""
+    `CAPPED_CELLS` cells more, under what the cells out hold; where *hold_room*, `HOLD_ROOM` of the mean hold of the
+    cells out more (`CAPPED_ROOM`)."""
     asked, answered = False, Counter[int | None]()
 
     async def cap() -> None:
@@ -854,26 +1208,13 @@ def capping(stores: Stores, backend: FakeBackend, workspace: Path, round_num: in
             return
         asked = True
         # The act runs in the run's context: the book is the run's own.
-        counted = require_spend_book("a lowered cap").count().counted.usd_amount
-        usd = counted + (out + CAPPED_CELLS) * backend.cell_usd
+        count = require_spend_book("a lowered cap").count()
+        usd = count.counted.usd_amount + (out + CAPPED_CELLS) * backend.cell_usd
+        if hold_room:
+            usd += HOLD_ROOM * (count.out.usd or 0.0) / out
         await _pressed(stores, ChangeRunLimitsPayload(**_run_hop(stores).model_dump(), budget=Budget(usd=usd)))
 
     return cap
-
-
-def outside_the_fence(capture: Path, bank: Iterable[str]) -> list[str]:
-    """The captured requests reading a bank row outside the dataset fence: a row is data, never an
-    instruction, wherever an optimizer quotes it (a row, a failure, a critique's evidence)."""
-    stems = [" ".join(query.split())[:40] for query in bank]
-    unfenced = []
-    for sent in sorted(capture.iterdir()):
-        messages = json.loads(sent.read_text(encoding="utf-8"))["request"]["messages"]
-        text = " ".join(" ".join(m["content"].split()) for m in messages if isinstance(m.get("content"), str))
-        head, *fenced = text.split(FENCE_OPEN_PREFIX)
-        outside = head + "".join(part.partition(FENCE_CLOSE)[2] for part in fenced)
-        if any(stem in outside for stem in stems):
-            unfenced.append(sent.name)
-    return unfenced
 
 
 async def banked(
@@ -885,9 +1226,10 @@ async def banked(
     *,
     name: str,
     bench_trigger: BenchTrigger,
+    ends: StopReason | None = None,
 ) -> Path:
-    """Checks one campaign's run, then writes its `BehaviourTrace` to *out*."""
-    if stop_reason_outcome(result.end.reason).exit_code:
+    """Checks one campaign's run, then writes its `BehaviourTrace` to *out*, whole at any end its leg *ends* on."""
+    if stop_reason_outcome(result.end.reason).exit_code and result.end.reason is not ends:
         raise SystemExit(f"offline run: {name} ended {result.end.reason}")
     beside = sorted(
         f"{node.name}.{key}"
@@ -912,25 +1254,28 @@ async def banked(
         line.add(cycle.parent / at)
         at = _cycle_index(cycle.parent / at).parent_cycle_id
     sends = sum(usd for payer, usd in harness.router.llm.billed if payer and payer.parents[1] in line)
-    if not isclose(billed := spend.total_used_usd, priced := backend.cells * backend.cell_usd + sends, abs_tol=1e-9):
-        raise SystemExit(
-            f"offline run billed ${billed}: its backend answered ${priced - sends} of cells, its LLM ${sends} of sends"
-        )
+    # Filed as it stands now (`BILL`): the held-out pass a manual launch asks below moves the ledger again.
+    bill = {
+        "cycle": cycle.name,
+        "billed": spend.total_used_usd,
+        "cells": backend.measured_usd,
+        "sends": sends,
+        "unmeasured": backend.unmeasured_cost,
+    }
     bench, searched_cells = result.bench, backend.cells
     # An arm is minted `at_end` whatever its config says, so only an ordinary campaign waits.
     if bench_trigger == "manual" and not arm:
-        sent = spend.by_kind["bench"]
-        if sent.incurred_usd or sent.input_tokens or sent.output_tokens:
-            raise SystemExit(f"offline run: a manual launch of {name} sent bench cells")
-        if bench.status.state != "not_asked" or not bench.status.can_run:
-            raise SystemExit(f"offline run: a manual launch of {name} serves {bench}")
+        # What it held before its operator asks, judged by `served_leg.py::a_manual_bench_waits_for_its_ask`.
+        lines = len(_jsonl(cycle / ".runtime" / "cycle_events.jsonl"))
+        filed = leg_read(out) if (out / READ).is_file() else {}
+        file_read(out, **filed, manual={"bench": bench.model_dump(mode="json"), "lines": lines})
         call = CommandCall(HeldOutPayload(campaign_id=session.hop.campaign_id), door=Door.TERMINAL)
         bench = (await (await host_dispatcher(stores)).answer(held_out, call)).result
     decisions = extract(cycle, bench)
     # An L4 outer's inner campaigns, as a set keyed by each one's cell: cells measured at once land
     # in any order, and what a campaign decided is never what orders it.
     nested = _inner_runs(stores)
-    if len(inner := {cell: extract(c, None) for cell, c in nested}) != len(nested):
+    if len(inner := {cell: extract(c, None) for _, cell, c in nested}) != len(nested):
         raise SystemExit(f"offline run: {len(nested)} inner campaigns share {len(inner)} cells")
     if inner:
         decisions["inner"] = [inner[cell] for cell in sorted(inner)]
@@ -944,10 +1289,6 @@ async def banked(
     capture = harness.llm.capture
     assert capture is not None, "a harness captures every request it answers"
     captured = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()[:16] for p in sorted(capture.iterdir())}
-    if unfenced := outside_the_fence(capture, harness.backend.truth):
-        raise SystemExit(f"offline run: {name} sent a bank row outside the fence in {unfenced}")
-    for minted in sorted(cycle.parent.iterdir()):
-        _rounds_are_the_folds(minted)
     asked = harness.llm.inner
     BehaviourTrace(
         world=WORLD,
@@ -955,6 +1296,7 @@ async def banked(
         requests={n: h for n, h in captured.items() if n not in asked},
         inner_requests={n: h for n, h in captured.items() if n in asked},
     ).write(out, cycle)
+    (out / BILL).write_text(json.dumps(bill, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return cycle
 
 
@@ -963,8 +1305,12 @@ class BehaviourTrace:
     """What one optimizer's run decided, canonical (`extract`), the race standings among them, and
     the hash of each optimizer request it sent, in the world `offline_world.py::WORLD` names; an
     L4 outer's inner campaigns' requests apart from its own, as their decisions are. It names
-    no campaign and no cycle, whose ids are minted at random: two runs file one trace, and `SERVED`
-    beside it names the campaign whose derived files (`derived_files`) the judge reads off disk at
+    no campaign and no cycle. A root cycle's id addresses its origin and measured knobs
+    (`initialization/mint.py::root_cycle_id_of`), an inner campaign's its cell and edits
+    (`application/inner/spawn.py::inner_campaign_id`); a fork's hashes a clock
+    (`application/bench/fork.py::_sibling_id`), and a root campaign's is drawn at random until it
+    claims a directory no campaign and no charge holds (`infrastructure/store/campaign_store.py::
+    claim_campaign_id`). Two runs file one trace, and `SERVED` beside it names the campaign whose derived files (`derived_files`) the judge reads off disk at
     each comparison, a second verdict no fingerprint reads."""
 
     world: str
@@ -984,22 +1330,18 @@ class BehaviourTrace:
             dumped = json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False)
             (out / name).write_text(dumped + "\n", encoding="utf-8")
 
-    def derived(self, workspace: Path) -> dict[str, dict[str, str]]:
-        """Its cycles' derived files, read by the tree that ran them and filed as `DERIVED` as the
-        leg ends (`file_derived`): a home is compared as its run filed it, so a landing step that
-        moved a shape leaves an earlier home readable. *workspace* holds the trace: its leg's own,
-        or an output beside the data root of the leg that ran it (`data_root`), as a controlled
-        arm's is, so the nearest data root holds it."""
-        leg = next(w for w in (workspace, *workspace.parents) if Path(data_root(w)).is_dir())
-        served = json.loads((workspace / SERVED).read_text(encoding="utf-8"))
-        found = list(Path(data_root(leg)).glob(f"projects/*/campaigns/{served['campaign']}/cycles"))
-        if len(found) != 1:
-            raise SystemExit(f"offline run: {leg} holds {len(found)} campaigns {served['campaign']}")
-        return derived_files(found[0] / min(served["cycles"]), served["cycles"])
-
     def inner_half(self) -> list[Any]:
         """What an L4 cell's number reads: its inner campaigns alone, never the outer that asked."""
         return [self.decisions["inner"], self.inner_requests]
+
+
+def owned_install_tier(workspace: Path) -> Path:
+    """The install tier a leg may edit: *DATASET*'s family and the defaults as the wheel ships them,
+    copied into the workspace, never the checkout's."""
+    family = DATASET.split("/")[0]
+    tier = shutil.copytree(install_datasets_root() / family, workspace / "datasets" / family).parent
+    shutil.copyfile(install_datasets_root() / DEFAULTS_FILE, tier / DEFAULTS_FILE)
+    return tier
 
 
 async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
@@ -1016,8 +1358,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     router.backend.nodes = {"llm_only": RENAMING_NODE}
     install_network(router)
     # The family as the wheel ships it, its node declaring the graph's rename lever, which its wire withholds.
-    family = DATASET.split("/")[0]
-    tier = shutil.copytree(install_datasets_root() / family, workspace / "datasets" / family)
+    tier = owned_install_tier(workspace) / DATASET.split("/")[0]
     held = read_yaml(tier / FAMILY_FILE)
     lever = RENAMING_NODE["optimizer"]
     held["pipeline"]["nodes"]["llm_only"]["optimizer"] |= {
@@ -1025,7 +1366,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         "param_types": lever["param_types"],
     }
     write_yaml(tier / FAMILY_FILE, held)
-    stores = build_stores(default_identity(), root=Root.from_env(), install_datasets_root=tier.parent)
+    stores = build_stores(default_identity(), root=replace(Root.from_env(), install_datasets_root=tier.parent))
     stand_in_fetch(stores, samples)
     # The first campaign banks the rows the second's ruler is fit on; the second pauses at 1.
     banked: list[str] = []
@@ -1049,12 +1390,12 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     sent = [json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*")]
     line = Path(stores.campaigns.cycle_dir(session.hop))
     decisions = extract(line, None)
-    labels = _fork_labels(line)
+    labels = _cycle_labels(line)
     # The fork count and what each fork unlocked, by the rounds its line was cut at.
     decisions["rebase"] = {
         labels[c.name]: _jsonl(c / ".runtime" / "cycle_events.jsonl")[0]["start"]["config_overrides"]
         for c in line.parent.iterdir()
-        if c.name in labels
+        if labels[c.name] != "<cycle>"
     }
     BehaviourTrace(
         world=WORLD,
@@ -1204,6 +1545,391 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
     file_read(workspace, still_refused=read[0], answering=read[1])
 
 
+def reviewed_world(workspace: Path, rows: int) -> tuple[CampaignConfig, Harness, Stores]:
+    """A potter campaign under `arm_gate: review` and its world, laid alike in a lost launch's process and in the leg's."""
+    config = campaign_config("potter", 1, bench_trigger="at_end")
+    reviewed = config.optimization.model_copy(update={"arm_gate": "review"})
+    config = config.model_copy(update={"optimization": reviewed})
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    return config, harness, stores
+
+
+def at_gate(last: dict[str, Any]) -> bool:
+    """Whether a ledger line *last* opens the arms gate: the run's phase it declares is `gate`."""
+    return bool(last["record_type"] == "run_phase" and last["state"]["run_phase"] == "gate")
+
+
+def banked_answer(last: dict[str, Any]) -> bool:
+    """Whether a ledger line *last* banks the operator's answer: a round proposed on arms a press submitted."""
+    return bool(last["record_type"] == "round_proposed" and last["submitted"])
+
+
+def world_half(harness: Harness) -> bytes:
+    """What `banked` reads off a harness, as one process's world counted it: its sends' bills, its calls, its cells
+    and its unrouted sends, as one line of JSON."""
+    billed = [[None if payer is None else str(payer), usd] for payer, usd in harness.router.llm.billed]
+    cells, unrouted = harness.backend.cells, sorted(harness.router.unrouted)
+    return json.dumps({"billed": billed, "calls": harness.llm.calls, "cells": cells, "unrouted": unrouted}).encode()
+
+
+def counted_in(harness: Harness, half: dict[str, Any]) -> None:
+    """Another process's half of the world (`world_half`) counted into *harness*, as if one world answered both."""
+    harness.router.llm.billed += [(None if payer is None else Path(payer), usd) for payer, usd in half["billed"]]
+    for node, calls in half["calls"].items():
+        harness.llm.calls[node] = harness.llm.calls.get(node, 0) + calls
+    harness.backend.cells += half["cells"]
+    harness.router.unrouted |= set(half["unrouted"])
+
+
+# What a lost launch's process runs, inside the world its parent's `offline_world.py::child` holds.
+_LOST_LAUNCH = """
+import asyncio, sys
+import offline_run
+asyncio.run(offline_run.lost_launch(*sys.argv[1:]))
+"""
+
+
+async def lost_launch(workspace: str, rows: str, parks: str, resumes: str, tells: str) -> NoReturn:
+    """A lost launch, in a process of its own: parked for good, its world's half said on stdout, once the ledger line
+    it just appended satisfies *parks*, a function of this module; where *tells* names one, `told` is said once at the
+    first line satisfying it, and the run goes on. It resumes the campaign's paused cycle where *resumes* is set, else
+    launches it first. A readout sink is called inside the append that fed it
+    (`read_model.py::LedgerIndex.land`), before the append returns to the run."""
+    out, parks_when = Path(workspace), globals()[parks]
+    tells_when = globals()[tells] if tells else None
+    config, harness, stores = reviewed_world(out, int(rows))
+    told = False
+
+    def parking(_line: str) -> None:
+        nonlocal told
+        last = json.loads(leg_ledger_path(out).read_bytes().splitlines()[-1])
+        if tells_when is not None and not told and tells_when(last):
+            told = True
+            sys.stdout.buffer.write(b"told\n")
+            sys.stdout.buffer.flush()
+        if parks_when(last):
+            sys.stdout.buffer.write(b"parked " + world_half(harness) + b"\n")
+            sys.stdout.buffer.flush()
+            threading.Event().wait()
+
+    launched = _run_hop(stores) if resumes else DATASET
+    await run_campaign(
+        launched,
+        None if resumes else stated(config),
+        stores=stores,
+        readout_sink=parking,
+        budget=Budget(),
+        mode=RunMode(),
+    )
+    raise SystemExit("offline run: the launch ran past the line that parks it")
+
+
+async def lost_child(
+    workspace: Path,
+    parks_when: Callable[[dict[str, Any]], bool],
+    *,
+    rows: int,
+    harness: Harness,
+    stores: Stores,
+    resumes: bool = False,
+    tells: Callable[[dict[str, Any]], bool] | None = None,
+    on_told: Callable[[], Awaitable[None]] | None = None,
+) -> CycleHop:
+    """A launch of the leg's campaign run in a process of its own (`lost_launch`) and lost: a first launch, or the
+    resume of its paused cycle where *resumes* is set; parked as its ledger's last line satisfies *parks_when* (a
+    function of this module, named across the process line), killed, its token handed on by the kernel, and its sends
+    counted into *harness*, as if one world answered both. Where *tells* is given, the launch says `told` at the first
+    line satisfying it (also a function of this module) and *on_told* runs then, before the wait for the park. Returns
+    its cycle's hop. Each wait reads the launch's stdout, so a launch that dies ends it."""
+    with (workspace / "launch.log").open("w", encoding="utf-8") as log:
+        launch = await asyncio.create_subprocess_exec(
+            *child_line(
+                _LOST_LAUNCH,
+                str(workspace),
+                str(rows),
+                parks_when.__name__,
+                "1" if resumes else "",
+                tells.__name__ if tells else "",
+            ),
+            cwd=workspace,
+            env=child_env() | leg_env(data_root(workspace)),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=log,
+        )
+        assert launch.stdout is not None
+        try:
+            if tells is not None:
+                if await launch.stdout.readline() != b"told\n":
+                    raise SystemExit(f"offline run: the launch ended before it told: {log.name}")
+                assert on_told is not None, "a launch told is answered"
+                await on_told()
+            said, _, half = (await launch.stdout.readline()).partition(b" ")
+            if said != b"parked":
+                raise SystemExit(f"offline run: the launch ended before it parked: {log.name}")
+            hop = _run_hop(stores)
+            held = stores.campaigns.holder(hop)
+            assert held is not None, "the parked launch holds its cycle"
+        finally:
+            if launch.returncode is None:
+                launch.kill()
+            await launch.wait()
+    # The kernel hands a killed process's token on as it gets to it: at its exit, or later on Windows.
+    (await await_lock(producer_lock.producer_path(stores.jobs_dir, held.job.producer_id))).release()
+    if stores.campaigns.holder(hop) is not None:
+        raise SystemExit("offline run: the killed launch's hold outlived its token")
+    counted_in(harness, json.loads(half))
+    return hop
+
+
+async def run_gate_lost(workspace: Path, *, rows: int) -> None:
+    """`GATE_LOST`: potter's first launch, one round past its origin under `arm_gate: review`, killed in a process of
+    its own as its ledger opens round 1's arms gate, which no press answered; the cycle resumed here, and the operator
+    keeps the first draft as the resume's gate opens, which it does once."""
+    _, harness, stores = reviewed_world(workspace, rows)
+    hop = await lost_child(workspace, at_gate, rows=rows, harness=harness, stores=stores)
+    opened = asyncio.Event()
+    gates: set[int] = set()
+    lost_lines = len(leg_ledger(workspace))
+
+    def gate_seen(line: str) -> None:
+        # A readout line outside an append finds the last ledger line as it was: a gate counts by its line.
+        print(line)
+        ledger = leg_ledger_path(workspace).read_bytes().splitlines()
+        if len(ledger) > lost_lines and at_gate(json.loads(ledger[-1])):
+            gates.add(len(ledger))
+            opened.set()
+
+    resume = asyncio.ensure_future(
+        run_campaign(hop, stores=stores, readout_sink=gate_seen, budget=Budget(), mode=RunMode())
+    )
+    await asyncio.wait({resume, asyncio.ensure_future(opened.wait())}, return_when=asyncio.FIRST_COMPLETED)
+    if not opened.is_set():
+        await resume
+        raise SystemExit("offline run: the resume ended before it opened the arms gate")
+    await _pressed(stores, SubmitArmsPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, keep=[0]))
+    session, result = await resume
+    if len(gates) != 1:
+        raise SystemExit(f"offline run: the resume opened the arms gate {len(gates)} times")
+    ledger = leg_ledger(workspace)
+    gate_round = next(line["round"] for line in reversed(ledger[:lost_lines]) if line["record_type"] == "round_entered")
+    if below := [
+        line["round"]
+        for line in ledger[lost_lines:]
+        if line["record_type"] == "round_entered" and line["round"] < gate_round
+    ]:
+        raise SystemExit(f"offline run: the resume entered round {below[0]}, below the gate's round {gate_round}")
+    await banked(stores, session, result, harness, workspace, name=GATE_LOST, bench_trigger="at_end")
+
+
+async def run_banked_arms(workspace: Path, *, rows: int) -> None:
+    """`BANKED_ARMS`: its origin closed and paused here; resumed in a process of its own (`lost_child`) to round
+    1's arms gate, where the operator keeps the first draft once that launch says its ledger opened the gate; the
+    launch killed as its ledger banks the answer and, once the kernel hands its token on, the cycle resumed here
+    again, which opens no second gate."""
+    config, harness, stores = reviewed_world(workspace, rows)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=0, mode=RunMode()
+    )
+    if result.end.reason != StopReason.PAUSED:
+        raise SystemExit(f"offline run: the origin's launch ended {result.end.reason}, never paused")
+    origin = session.hop
+
+    async def press() -> None:
+        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, keep=[0]))
+
+    hop = await lost_child(
+        workspace, banked_answer, rows=rows, harness=harness, stores=stores, resumes=True, tells=at_gate, on_told=press
+    )
+
+    def gate_shut(line: str) -> None:
+        print(line)
+        if at_gate(json.loads(leg_ledger_path(workspace).read_bytes().splitlines()[-1])):
+            raise SystemExit("offline run: the resume opened the arms gate again, which no press answers")
+
+    session, result = await run_campaign(hop, stores=stores, readout_sink=gate_shut, budget=Budget(), mode=RunMode())
+    await banked(stores, session, result, harness, workspace, name=BANKED_ARMS, bench_trigger="at_end")
+
+
+async def answer_gate(stores: Stores, workspace: Path, origin: CycleHop, arm: SubmittedArm) -> tuple[Any, Any]:
+    """*origin*, paused after its origin, resumed to its end: at round 1's arms gate the operator files *arm*, and
+    keeps the first draft at each gate after; the resume's session and result."""
+    gates: asyncio.Queue[int] = asyncio.Queue()
+    seen: set[int] = set()
+
+    def gate_seen(line: str) -> None:
+        print(line)
+        ledger = leg_ledger_path(workspace).read_bytes().splitlines()
+        if at_gate(json.loads(ledger[-1])) and len(ledger) not in seen:
+            seen.add(len(ledger))
+            gates.put_nowait(len(ledger))
+
+    resume = asyncio.ensure_future(
+        run_campaign(origin, stores=stores, readout_sink=gate_seen, budget=Budget(), mode=RunMode())
+    )
+    answered = 0
+    while True:
+        await asyncio.wait({resume, asyncio.ensure_future(gates.get())}, return_when=asyncio.FIRST_COMPLETED)
+        if resume.done() and gates.empty():
+            break
+        answer = {"arms": [arm]} if answered == 0 else {"keep": [0]}
+        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, **answer))
+        answered += 1
+    if not answered:
+        await resume
+        raise SystemExit("offline run: the resume ended before it opened the arms gate")
+    return await resume
+
+
+async def paused_origin(dataset: str, config: CampaignConfig, stores: Stores) -> CycleHop:
+    """*config*'s campaign launched to the end of its origin, which pauses it."""
+    session, result = await run_campaign(
+        dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=0, mode=RunMode()
+    )
+    if result.end.reason != StopReason.PAUSED:
+        raise SystemExit(f"offline run: the origin's launch ended {result.end.reason}, never paused")
+    return session.hop
+
+
+async def run_authored_arm(workspace: Path, *, rows: int) -> None:
+    """`AUTHORED_ARM`: its origin closed and paused here, then one resume whose round 1 opens the arms gate, where the
+    operator files an arm of their own: `AUTHORED_TEXT` in `llm_only`'s instruction and its temperature laid over."""
+    config, harness, stores = reviewed_world(workspace, rows)
+    origin = await paused_origin(DATASET, config, stores)
+    arm = SubmittedArm(
+        prompt_fields={"llm_only": {"instruction": AUTHORED_TEXT}},
+        pipeline_overlay={"llm_only": {"temperature": AUTHORED_TEMPERATURE}},
+        changes_description="the operator's arm",
+    )
+    session, result = await answer_gate(stores, workspace, origin, arm)
+    await banked(stores, session, result, harness, workspace, name=AUTHORED_ARM, bench_trigger="at_end")
+
+
+async def run_authored_outer(dataset: str, config: CampaignConfig, stores: Stores, workspace: Path) -> tuple[Any, Any]:
+    """An L4 outer paused after its origin and resumed once to round 1's arms gate, where the operator files an arm of
+    their own that rewrites `l1_generate`'s `answer_format` with `AUTHORED_TEXT`."""
+    origin = await paused_origin(dataset, config, stores)
+    arm = SubmittedArm(
+        prompt_fields={"l1_generate": {"answer_format": AUTHORED_TEXT}}, changes_description="the operator's arm"
+    )
+    return await answer_gate(stores, workspace, origin, arm)
+
+
+async def run_criteria(workspace: Path, *, rows: int) -> None:
+    """`CRITERIA`: `CRITERION_DIALS`' campaign and `CRITERION_HALVED`'s, each its origin only, on one dataset;
+    the second files its trace in `halved/` beside the leg's."""
+    config = campaign_config("potter", 0, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    for out, (scoring, temperature) in ((workspace, CRITERION_DIALS), (workspace / "halved", CRITERION_HALVED)):
+        locked = config.model_copy(
+            update={"scoring": scoring, "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)}}
+        )
+        session, result = await run_campaign(
+            DATASET,
+            stated(locked),
+            stores=stores,
+            readout_sink=print,
+            budget=Budget(),
+            step_rounds=None,
+            mode=RunMode(),
+        )
+        await banked(stores, session, result, harness, out, name=CRITERIA, bench_trigger="at_end")
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+
+
+async def run_forked_origins(workspace: Path, *, rows: int) -> None:
+    """`FORKED_ORIGINS`: potter's two rounds, steered off round 1's crown twice, its origin unmodified then
+    edited, each fork its origin only."""
+    config = campaign_config("potter", 2, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=None, mode=RunMode()
+    )
+    hop = session.hop
+    branch = closed_round(stores, hop, 1, session.scoring.scorer, moment=None)
+    if branch is None:
+        raise SystemExit("offline run: the forked line closed no round 1")
+    key = branch.election.ended_on
+    [(node, prompt)] = list(branch.arms[key].individual.prompts.items())[:1]
+    field, text = next(iter(prompt.fields.items()))
+    edited = {node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})}
+    for start in (CycleStart(), CycleStart(origin_prompts=edited)):
+        asked = ForkCyclePayload(
+            campaign_id=hop.campaign_id,
+            cycle_id=hop.cycle_id,
+            round=1,
+            candidate_id=str(key),
+            start=start,
+            budget=Budget(rounds=0),
+        )
+        forked = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(asked, door=Door.TERMINAL, here=True))
+        (launch,) = forked.result.launches
+        await run_job(launch.job_id, stores, job_act(), readout_sink=print)
+    await banked(stores, session, result, harness, workspace, name=FORKED_ORIGINS, bench_trigger="at_end")
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+
+
+async def run_forked_drifted(workspace: Path, *, rows: int) -> None:
+    """`FORKED_DRIFTED`: potter's origin, steered through the fork door onto its own overlay, then resumed after its
+    dataset's `origin.yaml` gained a sentence: the resume refuses its root's drift (on the box log), and on the
+    restored definition runs whole."""
+    config = campaign_config("potter", 0, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    tier = owned_install_tier(workspace)
+    stores = build_stores(default_identity(), root=replace(Root.from_env(), install_datasets_root=tier))
+    stand_in_fetch(stores, samples)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    hop = session.hop
+    steer = ForkCyclePayload(
+        campaign_id=hop.campaign_id,
+        cycle_id=hop.cycle_id,
+        start=CycleStart(pipeline_overlay={"llm_only": {"temperature": 0.3}}),
+        budget=Budget(rounds=0),
+    )
+    forked = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(steer, door=Door.TERMINAL, here=True))
+    (launch,) = forked.result.launches
+    await run_job(launch.job_id, stores, job_act(), readout_sink=print)
+    steered = JobRegistry.attach(stores.jobs_dir).known(launch.job_id).hop
+    if steered is None or steered == hop:
+        raise SystemExit(f"offline run: the steered fork's job held {steered}, no fork of {hop}")
+    origin = tier / DATASET / "origin.yaml"
+    kept = origin.read_text(encoding="utf-8")
+    try:
+        held = read_yaml(origin)
+        held["llm_only"]["persona"] = f"{held['llm_only']['persona']} Anew."
+        write_yaml(origin, held)
+        refused = False
+        try:
+            await run_campaign(steered, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
+        except ConfigDriftError:
+            refused = True
+    finally:
+        origin.write_text(kept, encoding="utf-8")
+    if refused:
+        try:
+            await run_campaign(steered, stores=stores, readout_sink=print, budget=Budget(rounds=0), mode=RunMode())
+        except Exception as exc:
+            raise SystemExit(
+                f"offline run: the steered fork's resume on its restored definition raised {exc!r}"
+            ) from exc
+    await banked(stores, session, result, harness, workspace, name=FORKED_DRIFTED, bench_trigger="at_end")
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+
+
 def mixed_panel(stores: Stores, dataset: str) -> None:
     """The fixture's panel as a source recipe would materialize it into the tenant tier, two search
     seats on each of `L4_BENCHMARKS`: a round's draw spreads over them, its walk interleaves them
@@ -1222,9 +1948,11 @@ def mixed_panel(stores: Stores, dataset: str) -> None:
     write_yaml(materialized / MATERIALIZED_PANEL_FILE, panel)
 
 
-async def run_l4(workspace: Path, member: str, *, rows: int) -> None:
-    """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
-    optimizer code a change touches, and the outer trace reads what they measured."""
+def l4_world(
+    workspace: Path, member: str, *, rows: int, gated: bool, origin_only: bool
+) -> tuple[str, CampaignConfig, Harness, Stores]:
+    """*member*'s dataset, its knobs, its spend cap lifted and its draws seeded, and the world answering its outer and
+    inner runs; the outer holds its arms gate for review where *gated*, and runs its origin alone where *origin_only*."""
     dataset = f"{L4_FAMILY}/{member}"
     stores = build_stores(default_identity(), root=Root.from_env())
     samples = synthetic_rows(rows)
@@ -1233,19 +1961,44 @@ async def run_l4(workspace: Path, member: str, *, rows: int) -> None:
     raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, dataset))))
     opt = raw["optimization"]
     opt.update(budget={**opt["budget"], "usd": 1000.0}, determinism={"seed": 0})
+    if gated:
+        opt["arm_gate"] = "review"
+    if origin_only:
+        opt["budget"]["rounds"] = 0
     # A round draws all four search seats, spread by benchmark: its walk interleaves them.
     opt["nodes"]["adaptive_queue"]["config"].update(sp_budget_round=4, strata="dataset")
     config = CampaignConfig.model_validate(raw)
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    return dataset, config, harness, stores
+
+
+async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = False, replayed: bool = False) -> None:
+    """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
+    optimizer code a change touches, and the outer trace reads what they measured. Where *authored*, the outer holds
+    round 1's arms gate and the operator files an arm of their own that edits `l1_generate`'s `answer_format`. Where
+    *replayed*, its origin alone, then a second campaign on the same dataset and config replaying its outer cells."""
+    if authored and replayed:
+        raise SystemExit("offline run: --authored-outer and --replayed-outer run different outers")
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=authored, origin_only=replayed)
     throttled: list[str] = []
     harness.router.llm.says = throttled_once(harness.router.llm.says, throttled)
-    session, result = await run_campaign(
-        dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
-    )
+    if authored:
+        session, result = await run_authored_outer(dataset, config, stores, workspace)
+    else:
+        session, result = await run_campaign(
+            dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+        )
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
+    if replayed:
+        # It bills no cell, which `banked` reads as a wrong world: its end is checked alone.
+        _, again = await run_campaign(
+            dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+        )
+        if stop_reason_outcome(again.end.reason).exit_code:
+            raise SystemExit(f"offline run: the replaying L4 campaign ended {again.end.reason}")
     # Each ledger by its sender (`offline_world.py::_asker`: the outer's own, then each inner cell's).
     ledgers = {"": stores.campaigns.layout(session.hop).ledger}
-    ledgers |= {cell: cycle / ".runtime" / "cycle_events.jsonl" for cell, cycle in _inner_runs(stores)}
+    ledgers |= {cell: cycle / ".runtime" / "cycle_events.jsonl" for _, cell, cycle in _inner_runs(stores)}
     eased = ("provider_hold", "provider_eased")
     file_read(
         workspace,
@@ -1255,6 +2008,259 @@ async def run_l4(workspace: Path, member: str, *, rows: int) -> None:
             for sender, ledger in ledgers.items()
         },
     )
+
+
+def cells_scored(cycle: Path) -> int:
+    """The cells *cycle*'s own ledger filed scored."""
+    return sum(r["record_type"] == "sample_scored" for r in _jsonl(CycleLayout(cycle).ledger))
+
+
+def inside_walk(stores: Stores, hop: CycleHop, round_num: int) -> None:
+    """The builder's own check of a launch paused inside *round_num*: the round entered and not closed, an
+    inner run unfinished and one with a scored cell; it prints each inner run's last stop and scored cells."""
+    outer = _jsonl(stores.campaigns.layout(hop).ledger)
+    entered = {r["round"] for r in outer if r["record_type"] == "round_entered"}
+    closed = {r["round"] for r in outer if r["record_type"] == "round_closed"}
+    runs: dict[str, tuple[str | None, int]] = {}
+    for _, cell, cycle in _inner_runs(stores):
+        ledger = _jsonl(CycleLayout(cycle).ledger)
+        stopped = [r["state"].get("stop_reason") for r in ledger if r["record_type"] == "run_phase"]
+        runs[cell] = (stopped[-1] if stopped else None, cells_scored(cycle))
+    unfinished = [stop for stop, _ in runs.values() if stop in (None, StopReason.PAUSED)]
+    if round_num not in entered or round_num in closed or not unfinished or not any(n for _, n in runs.values()):
+        raise SystemExit(
+            f"offline run: the L4 outer paused inside round {round_num} entered {sorted(entered)}, closed"
+            f" {sorted(closed)}, its inner runs {runs}"
+        )
+    print(f"paused inside round {round_num}: entered {sorted(entered)}, closed {sorted(closed)}; inner runs {runs}")
+
+
+def inner_ledger_lines(stores: Stores, hop: CycleHop) -> dict[str, int]:
+    """*hop*'s inner tree: per campaign, the lines its cycles' ledgers hold."""
+    campaigns = inner_tree(stores, (hop,)).campaigns
+    held: Counter[str] = Counter()
+    for inner in campaigns.cycle_hops():
+        held[inner.campaign_id] += len(_jsonl(campaigns.layout(inner).ledger))
+    return dict(held)
+
+
+async def run_l4_forked(workspace: Path, member: str, *, rows: int, pause_in_walk: int | None = None) -> None:
+    """`L4_FORKED_RESUMED`: *member*'s outer paused after round 1 and resumed under an edited proposer, which forks at
+    run init; the fork pauses after its first round of its own and a second call, a new session, resumes it. Its read
+    files both cycles and the parent's inner tree as the fork found it. *pause_in_walk* (`L4_FORKED_IN_WALK`) pauses the
+    outer inside that round instead, an inner run of it left unfinished."""
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=False, origin_only=False)
+    raw = config.model_dump(mode="json", exclude_unset=True)
+    raw["optimization"]["budget"]["rounds"] = L4_FORKED_ROUNDS
+    config = CampaignConfig.model_validate(raw)
+    if pause_in_walk is not None:
+        harness.router.llm.says = pausing_in_l4_round(harness.router.llm.says, stores, pause_in_walk)
+    session, result = await run_campaign(
+        dataset,
+        stated(config),
+        stores=stores,
+        readout_sink=print,
+        budget=Budget(),
+        step_rounds=1 if pause_in_walk is None else None,
+        mode=RunMode(),
+    )
+    if result.end.reason != StopReason.PAUSED:
+        raise SystemExit(f"offline run: the L4 outer ended {result.end.reason}, never paused")
+    if pause_in_walk is not None:
+        inside_walk(stores, session.hop, pause_in_walk)
+    shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
+    paused = session.hop
+    parent_inner = inner_ledger_lines(stores, paused)
+    # The fork's prompts are the edited manifest's: resumed under the shipped one, it diverges again.
+    with edited_proposer(config):
+        session, result = await run_campaign(
+            paused,
+            stores=stores,
+            readout_sink=print,
+            budget=Budget(),
+            step_rounds=1,
+            mode=RunMode(on_divergence=OnDivergence.FORK),
+        )
+        if result.end.reason != StopReason.PAUSED:
+            raise SystemExit(f"offline run: the forking resume ended {result.end.reason}, never paused")
+        fork = session.hop
+        forked_at_init(stores, paused, fork)
+        paused_after = max(read_line(Path(stores.campaigns.cycle_dir(fork)), OWN_ROUNDS).rounds)
+        session, result = await run_campaign(fork, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
+    own = sorted(read_line(Path(stores.campaigns.cycle_dir(fork)), OWN_ROUNDS).rounds)
+    if session.hop != fork or len(own) < 2:
+        raise SystemExit(f"offline run: the fork {session.hop.cycle_id} closed {own} of its own, not two rounds")
+    print(f"the fork {fork.cycle_id} closed rounds {own}, paused after {paused_after}")
+    await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
+    file_read(
+        workspace, parent=paused.cycle_id, fork=fork.cycle_id, parent_inner=parent_inner, paused_after=paused_after
+    )
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+
+
+def renamed_inner_panel(stores: Stores, dataset: str, config: CampaignConfig) -> CampaignConfig:
+    """*dataset*'s materialized panel (`mixed_panel`) run on `RENAMED_OPTIMIZER`, laid at the data root by
+    `lay_renamed_rows`: its inner campaign names that manifest and potter's `inner_nodes` are re-keyed by `ROW_RENAMES`,
+    no other value moved; then *config*, the outer's, with its `optimizer_narrowing` re-keyed by the same map (a name
+    the map lacks, `checkin`, stays). The outer stays potter: the config `lay_renamed_rows` answers is dropped."""
+    lay_renamed_rows(config)
+    path = stores.tenant_datasets.materialized_panel_dir(dataset) / MATERIALIZED_PANEL_FILE
+    panel = read_yaml(path)
+    inner = panel.setdefault("inner_campaign", {})
+    inner.setdefault("optimization", {})["optimizer"] = RENAMED_OPTIMIZER
+    nodes = panel.get("inner_nodes", {}).get("potter", {})
+    panel["inner_nodes"] = {RENAMED_OPTIMIZER: {ROW_RENAMES[row]: block for row, block in nodes.items()}}
+    write_yaml(path, panel)
+    narrowing = {ROW_RENAMES.get(node, node): held for node, held in config.optimizer_narrowing.items()}
+    print(f"renamed inner panel: inner_nodes {sorted(panel['inner_nodes'][RENAMED_OPTIMIZER])}")
+    print(f"renamed inner panel: optimizer_narrowing {sorted(narrowing)}")
+    return config.model_copy(update={"optimizer_narrowing": narrowing})
+
+
+async def run_l4_renamed_rows(workspace: Path, *, rows: int) -> None:
+    """`L4_RENAMED_ROWS`: the `L4_SMOKE` outer, gated, over seats running potter's rows renamed
+    (`renamed_inner_panel`), paused after its origin and resumed once: at round 1's arms gate the operator files an arm
+    laying `TWICE_PLACED` on row `crit`. Each name is legal alone, so only its member's own validator refuses it."""
+    member = next(name for name, row in ROW_RENAMES.items() if row == "crit")
+    spec = llm_nodes()[member].layout_spec  # type: ignore[attr-defined]
+    regions = [region for region in TWICE_PLACED if region in spec.regions]
+    panels = {panel for placed in TWICE_PLACED.values() for panel in placed} & spec.possible
+    print(f"{member}'s layout_spec: regions {regions} of {sorted(TWICE_PLACED)}, panels {sorted(panels)}")
+    if len(regions) != len(TWICE_PLACED) or not panels:
+        raise SystemExit(f"offline run: {member}'s layout_spec does not hold both regions and the panel")
+    dataset, config, harness, stores = l4_world(workspace, L4_SMOKE, rows=rows, gated=True, origin_only=False)
+    config = renamed_inner_panel(stores, dataset, config)
+    origin = await paused_origin(dataset, config, stores)
+    arm = SubmittedArm(pipeline_overlay={"crit": {"layout": TWICE_PLACED}}, changes_description="the operator's arm")
+    session, result = await answer_gate(stores, workspace, origin, arm)
+    await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
+
+
+async def broken_at_gate(
+    stores: Stores, workspace: Path, origin: CycleHop, breaking: Callable[[], None]
+) -> tuple[Any, Any]:
+    """*origin*, paused after its origin, resumed to its end: at round 1's open arms gate, its init done, *breaking*
+    breaks what a seat reads live, then the operator keeps the first draft at that gate and each after."""
+    gates: asyncio.Queue[int] = asyncio.Queue()
+    seen: set[int] = set()
+
+    def gate_seen(line: str) -> None:
+        print(line)
+        ledger = leg_ledger_path(workspace).read_bytes().splitlines()
+        if at_gate(json.loads(ledger[-1])) and len(ledger) not in seen:
+            seen.add(len(ledger))
+            gates.put_nowait(len(ledger))
+
+    resume = asyncio.ensure_future(
+        run_campaign(origin, stores=stores, readout_sink=gate_seen, budget=Budget(), mode=RunMode())
+    )
+    answered = 0
+    while True:
+        await asyncio.wait({resume, asyncio.ensure_future(gates.get())}, return_when=asyncio.FIRST_COMPLETED)
+        if resume.done() and gates.empty():
+            break
+        if answered == 0:
+            breaking()
+        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, keep=[0]))
+        answered += 1
+    if not answered:
+        await resume
+        raise SystemExit("offline run: the resume ended before it opened the arms gate")
+    return await resume
+
+
+async def run_l4_seat_refused(workspace: Path, member: str, *, rows: int) -> None:
+    """`L4_SEAT_REFUSED`: *member*'s outer under `arm_gate: review`, its panel's inner pool drawing `SEAT_PACK` from
+    the account, paused after its origin; resumed, the pack is removed at round 1's open arms gate and the first draft
+    kept. Its `READ` names the run's end, the ending a refusal files where it stops the outer."""
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=True, origin_only=False)
+    panel = stores.tenant_datasets.materialized_panel_dir(dataset) / MATERIALIZED_PANEL_FILE
+    held = read_yaml(panel)
+    held["inner_nodes"]["potter"]["block_pool"] = {"config": {"packs": [SEAT_PACK]}}
+    write_yaml(panel, held)
+    pack = stores.block_packs.account_file(SEAT_PACK)
+    pack.parent.mkdir(parents=True)
+    pack.write_text(json.dumps(SEAT_PACK_TEXT), encoding="utf-8")
+    origin = await paused_origin(dataset, config, stores)
+    session, result = await broken_at_gate(stores, workspace, origin, lambda: shutil.rmtree(pack.parent))
+    file_read(workspace, pack=SEAT_PACK, end=result.end.reason, detail=result.end.detail)
+    await banked(
+        stores,
+        session,
+        result,
+        harness,
+        workspace,
+        name=workspace.name,
+        bench_trigger=config.bench_trigger,
+        ends=StopReason.INPUT_REFUSED,
+    )
+
+
+def dropped_once(
+    says: Callable[[dict[str, Any]], Any], dropped: list[dict[str, Any]]
+) -> Callable[[dict[str, Any]], Any]:
+    """*says*, its first send let leave and its connection dropped before any reply is read (a transport error,
+    `offline_world.py::FakeLLM`): the body is filed into *dropped*, and the client's resend is answered."""
+
+    def said(body: dict[str, Any]) -> Any:
+        if dropped:
+            return says(body)
+        dropped.append(body)
+        raise httpx.RemoteProtocolError("offline: the connection dropped before the reply")
+
+    return said
+
+
+def pausing_in_l4_round(
+    says: Callable[[dict[str, Any]], Any], stores: Stores, round_num: int
+) -> Callable[[dict[str, Any]], Any]:
+    """*says*, the pause an operator presses on an L4 outer as an inner cell of *round_num* sends its first
+    call: told by its asker (`offline_world.py::_asker`) inside the round the outer filed entered and not
+    closed. The walk runs one inner cell at a time, each inner run ended before the next starts, so no sibling
+    is in flight. The press runs whole on the outer's stores (`offline_world.py::_acted`) while its sender
+    waits on the run's loop; then the send is answered."""
+    pressed = False
+
+    def said(body: dict[str, Any]) -> Any:
+        nonlocal pressed
+        if not pressed and _asker():
+            hop = _run_hop(stores)
+            filed = {(r["record_type"], r.get("round")) for r in _jsonl(stores.campaigns.layout(hop).ledger)}
+            if ("round_entered", round_num) in filed and ("round_closed", round_num) not in filed:
+                pressed = True
+                _acted(lambda: _pressed(stores, _paused(hop, "offline: inside an L4 round")), None)
+        return says(body)
+
+    return said
+
+
+async def run_dropped_replayed(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`DROPPED_REPLAYED`: *optimizer*'s one round, its first optimizer send and its first cell POST each dropped
+    once and sent again, then a second campaign on the same dataset and config replaying what the first's sends
+    bought, the dropped ones' among them. Refuses a world whose scripted drops did not fire; files the world's
+    optimizer send count after each campaign and its drops by kind as its `READ`, which the replay rules judge
+    (`tests/journeys/served_leg.py::_dropped_replays_read_unread`)."""
+    config = campaign_config(optimizer, 1, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    dropped: list[dict[str, Any]] = []
+    harness.router.llm.says = dropped_once(harness.router.llm.says, dropped)
+    cuts = [httpx.RemoteProtocolError("offline: the connection dropped before the reply")]
+    harness.backend.faults["/matches"] = list(cuts)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    await banked(stores, session, result, harness, workspace, name=DROPPED_REPLAYED, bench_trigger="at_end")
+    if len(dropped) != 1 or harness.backend.faults["/matches"]:
+        unfired = len(harness.backend.faults["/matches"])
+        raise SystemExit(f"offline run: {len(dropped)} optimizer sends dropped, {unfired} cell drops unfired")
+    sent = len(harness.router.llm.sent)
+    await run_campaign(DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
+    drops = {"optimizer": len(dropped), "backend": len(cuts)}
+    file_read(workspace, sends={"first": sent, "replay": len(harness.router.llm.sent)}, drops=drops)
 
 
 def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
@@ -1319,13 +2325,18 @@ def interrupted(spawn_terminal: Callable[[Path, str, int], int], workspace: Path
             shutil.copytree(data_root(workspace), data_root(workspace / "new"))
 
 
-async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int) -> dict[str, tuple[Path, str]]:
-    """Every arm minted in one act on one shared declaration, as `head-to-head` mints them, each
-    laying its own optimizer and node knobs over it; then run one after another."""
+def asked_arms(
+    workspace: Path, names: list[str], *, rounds: int, rows: int, unread: bool = False
+) -> tuple[Stores, Harness, CampaignLayer, HeadToHeadRequest]:
+    """Every arm of one head-to-head asked on one shared declaration, as `head-to-head` asks them,
+    each laying its own optimizer and node knobs over it: its stores, its world, what the arms share. Where
+    *unread*, its cells report a cost that is no measurement from a host no listing names (`ARMS_UNREAD`)."""
     configs = {name: campaign_config(name, rounds, bench_trigger="at_end") for name in names}
     samples = synthetic_rows(rows)
     templates = {node: t for config in configs.values() for node, t in text_templates(config).items()}
     harness = Harness.installed(workspace / "arms", templates, samples, crossing=False)
+    if unread:
+        harness.backend.unmeasured_cost = harness.backend.unlisted_host = True
     stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
     sent = {name: c.model_dump(mode="json", exclude_unset=True) for name, c in configs.items()}
@@ -1345,9 +2356,24 @@ async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int)
     shared = sent[names[0]]
     for knob in ("optimizer", "nodes"):
         shared["optimization"].pop(knob, None)
-    ran = await run_head_to_head(
-        DATASET, CampaignLayer.model_validate(shared), request, stores=stores, readout_sink=print
-    )
+    return stores, harness, CampaignLayer.model_validate(shared), request
+
+
+async def run_arms(
+    workspace: Path, names: list[str], *, rounds: int, rows: int, unread: bool = False
+) -> dict[str, tuple[Path, str]]:
+    """Every arm minted in one act, as `head-to-head` mints them; then run one after another. Where *unread*
+    (`ARMS_UNREAD`), the first arm is asked alone, and the rest apart once it ran, under `unread_ceiling`."""
+    stores, harness, shared, request = asked_arms(workspace, names, rounds=rounds, rows=rows, unread=unread)
+    if unread:
+        first, *rest = request.arms
+        alone = request.model_copy(update={"arms": [first]})
+        ran = await run_head_to_head(DATASET, shared, alone, stores=stores, readout_sink=print)
+        capped = Budget(usd=unread_ceiling(stores))
+        apart = HeadToHeadRequest(head_to_head_id=f"{request.head_to_head_id}-apart", arms=rest, budget=capped)
+        ran += await run_head_to_head(DATASET, shared, apart, stores=stores, readout_sink=print)
+    else:
+        ran = await run_head_to_head(DATASET, shared, request, stores=stores, readout_sink=print)
     arms = {}
     for name, armed, result in ran:
         out = workspace / f"arm-{name}"
@@ -1356,10 +2382,70 @@ async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int)
     return arms
 
 
+def unread_ceiling(stores: Stores) -> float:
+    """What the cells on *stores*' book priced, and half the least hold one of them took: a ceiling a later arm's
+    replays of them, its replays no rate prices counted at that hold, pass at the first such replay."""
+    book = _jsonl(stores.charges.path)
+    cells = {
+        line["hold_id"]: line
+        for line in book
+        if line["record_type"] == "hold" and line["resource"] in ("backend", "bench")
+    }
+    priced: float = sum(
+        line["price"]["usd"]
+        for line in book
+        if line["record_type"] == "bill" and line["hold_id"] in cells and line["price"]["usd"] is not None
+    )
+    least: float = min(hold["bound"]["usd"] for hold in cells.values())
+    return priced + least / 2
+
+
+async def run_refused_arm(workspace: Path, *, rows: int) -> None:
+    """A head-to-head's origins asked in two acts, its second arm meeting a dead backend at its mint and
+    a third joining the group after it; the first act retried under its key before any arm minted."""
+    stores, harness, shared, request = asked_arms(workspace, list(ARMS), rounds=0, rows=rows)
+    dispatcher, refused, ran = await host_dispatcher(stores), list[str](), []
+    for taken in (request.arms[:2], request.arms[2:]):
+        ask = MintHeadToHeadPayload(
+            dataset_name=DATASET, head_to_head=request.model_copy(update={"arms": taken}), campaign_config=shared
+        )
+        # The first act retried under its key before any arm minted answers the jobs it asked.
+        first = taken[0] == request.arms[0]
+        acts = [
+            await dispatcher.answer(
+                mint_head_to_head,
+                CommandCall(ask, f"h2h-{'ask' if first else 'join'}", door=Door.HOST, here=True, slot="host"),
+            )
+            for _ in range(1 + first)
+        ]
+        answer = acts[0].result
+        if any(act.result.launches != answer.launches for act in acts):
+            raise SystemExit("offline run: a retried mint answered other jobs")
+        async with contextlib.AsyncExitStack() as unrun:
+            for launch in answer.launches:
+                unrun.push_async_exit(await asyncio.to_thread(Opening.of, stores, launch.job_id))
+            for arm, launch in zip(taken, answer.launches, strict=True):
+                if arm == request.arms[1]:
+                    harness.backend.faults["/pipeline"] = [httpx.ConnectError("offline: the backend is dead")] * 8
+                try:
+                    ran.append((arm.arm_key, *await run_job(launch.job_id, stores, job_act(), readout_sink=print)))
+                except BackendUnreachableError:
+                    refused.append(arm.arm_key)
+                finally:
+                    harness.backend.faults.clear()
+    for name, session, result in ran:
+        await banked(stores, session, result, harness, workspace / f"arm-{name}", name=name, bench_trigger="at_end")
+    file_read(workspace, refused_arms=refused)
+    if refused != [request.arms[1].arm_key]:
+        raise SystemExit(f"offline run: the arms refused at their mint were {refused}")
+
+
 async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bool) -> None:
     subjects = []
     if foreign:
-        _, cid = await run_one("potter", workspace, rounds=rounds, rows=rows, out=workspace / "foreign", framing=False)
+        _, cid = await run_one(
+            "potter", workspace, rounds=rounds, rows=rows, out=workspace / "foreign", knobs=Knobs(framing=False)
+        )
         subjects.append(cid)
     arms = await run_arms(workspace, list(ARMS), rounds=rounds, rows=rows)
     subjects += [cid for _, cid in arms.values()]
@@ -1496,6 +2582,196 @@ def head_to_head_read(stores: Stores, arms: list[str], lone: str, beside: HeadTo
     print("head-to-head: a rewind takes an arm out, a skipped step reads as differing")
 
 
+START_PREVIEW = "/drafts/{draft_id}/start-preview"
+
+
+async def served_answer(params_of: type[ReadParams] | None, body: dict[str, Any], stores: Stores) -> dict[str, Any]:
+    """*body* asked of the read *params_of* answers, at the door its row names (a host's, else its route's call past
+    the host check): the answer dumped, or the refusal's text; never judged."""
+    if params_of is None:
+        return {"asked": body, "refused": f"no read answers {START_PREVIEW}"}
+    try:
+        params = params_of.model_validate(body)
+        answer = await (answer_read(params, stores) if params.host else params.answered(Caller(stores)))
+    except (ValidationError, PotterError) as refused:
+        return {"asked": body, "refused": f"{type(refused).__name__}: {refused}"}
+    assert isinstance(answer, BaseModel)
+    return {"asked": body, "answer": answer.model_dump(mode="json"), "door": "host" if params.host else "route"}
+
+
+async def run_served_presses(workspace: Path, *, rows: int) -> None:
+    """`SERVED_PRESSES`: potter's one round, then the fork preview asked off round 1's crown (its own start whole, two
+    keys moved, no candidate named) and a draft of its dataset asked its start preview (one campaign, two arms, one
+    arm, arms with a look-ahead), each body and what it was served filed; nothing forked or started."""
+    config = campaign_config("potter", 1, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=None, mode=RunMode()
+    )
+    hop = session.hop
+    branch = closed_round(stores, hop, 1, session.scoring.scorer, moment=None)
+    if branch is None:
+        raise SystemExit("offline run: the served presses closed no round 1")
+    key = branch.election.ended_on
+    prompts = dict(branch.arms[key].individual.prompts)
+    [(node, prompt)] = list(prompts.items())[:1]
+    field, text = next(iter(prompt.fields.items()))
+    # What the editor is served at the crown and at the root; a null value clears in a start, so it is no value sent.
+    caller = Caller(stores)
+    at = f"candidate:{hop.campaign_id}/{hop.cycle_id}/r1/{key}"
+    crown, root = [
+        {
+            n: {r.key: r for r in rs if r.kind != "prompt" and r.value is not None}
+            for n, rs in CampaignPipelineParams(campaign_id=hop.campaign_id, at=a)
+            .answer(caller)
+            .node_config_schema.items()
+        }
+        for a in (at, "")
+    ]
+    overlay = {n: {k: r.value for k, r in rs.items()} for n, rs in crown.items() if rs}
+    whole = CycleStart(origin_prompts=prompts, pipeline_overlay=overlay)
+    numbers = [k for k, r in crown.get(node, {}).items() if r.kind == "number"]
+    if not numbers:
+        raise SystemExit(f"offline run: the served presses' crown serves {node} no number")
+    moved_key = "temperature" if "temperature" in numbers else numbers[0]
+    served = overlay[node][moved_key]
+    moved_to = AUTHORED_TEMPERATURE if moved_key == "temperature" and served != AUTHORED_TEMPERATURE else served / 2
+    edited = prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})
+    moved = CycleStart(
+        origin_prompts={**prompts, node: edited},
+        pipeline_overlay={**overlay, node: {**overlay[node], moved_key: moved_to}},
+    )
+    # The terminal's `resume --rewind 1 --steer node.key=<its own value>`: a key the crown and the root serve alike.
+    alike = sorted(
+        (
+            (n, k)
+            for n, rs in crown.items()
+            for k, r in rs.items()
+            if (twin := root.get(n, {}).get(k)) and twin.value == r.value
+        ),
+        key=lambda nk: nk != (node, moved_key),
+    )
+    unnamed = CycleStart(pipeline_overlay={n: {k: overlay[n][k]} for n, k in alike[:1]})
+    # `keep_rounds` names no candidate (the payload refuses both), so the moved ask carries the reason alone.
+    reason = {"reason": "held by h24d"}
+    forks: dict[str, dict[str, Any]] = {
+        "fork_whole": {"candidate_id": str(key), "start": whole},
+        "fork_moved": {"candidate_id": str(key), "start": moved, "budget": Budget(rounds=0), "lookahead": PRESS}
+        | reason,
+        "fork_unnamed": {"candidate_id": "", "start": unnamed, "keep_rounds": True} | reason,
+    }
+    presses: dict[str, Any] = {}
+    for name, asked in forks.items():
+        body = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=1, **asked)
+        presses[name] = await served_answer(ForkPreviewParams, body.model_dump(mode="json"), stores)
+    # A draft of the dataset, opened as the terminal opens one; its start preview asked, nothing started.
+    dispatcher = CommandDispatcher(stores)
+    opened = await dispatcher.answer(
+        campaign_acts.open_dataset_draft, CommandCall(OpenDatasetDraftPayload(dataset_name=DATASET), door=Door.TERMINAL)
+    )
+    draft_id = opened.result.draft_id
+    start_of = next((p for p in PARAMS_FOR_READ.values() if p.route == START_PREVIEW), None)
+    alone = start_of is not None and start_of.model_fields["head_to_head_id"].is_required()
+    arms = {
+        name: ArmRequest(
+            arm_key=name,
+            optimization=OptimizationOverrides.model_validate(
+                {"optimizer": name, "nodes": campaign_config(name, 1, bench_trigger="at_end").optimization.nodes}
+            ),
+        ).model_dump(mode="json", exclude_unset=True)
+        for name in ("potter", "capo")
+    }
+    duel = {"head_to_head_id": "duel"}
+    starts: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
+        "start_alone": ({"lookahead": PRESS}, {"arms": []} | (duel if alone else {})),
+        "start_arms": ({}, duel | {"arms": list(arms.values())}),
+        "start_one_arm": ({}, duel | {"arms": [arms["potter"]]}),
+        "start_arms_ahead": ({"lookahead": PRESS}, duel | {"arms": list(arms.values())}),
+    }
+    for name, (launch, added) in starts.items():
+        half = StartCheckinPayload(draft_id=draft_id, budget=Budget(usd=2.0), **launch)
+        presses[name] = await served_answer(start_of, half.model_dump(mode="json", exclude_unset=True) | added, stores)
+    await banked(stores, session, result, harness, workspace, name=SERVED_PRESSES, bench_trigger="at_end")
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+    file_read(
+        workspace,
+        presses=presses,
+        moved={"node": node, "field": field, "key": moved_key, "from": served, "to": moved_to},
+        sent_head_to_head_id=alone,
+        addressed={
+            "campaign_id": hop.campaign_id,
+            "cycle_id": hop.cycle_id,
+            "candidate_id": str(key),
+            "draft_id": draft_id,
+            "dataset": DATASET,
+        },
+    )
+
+
+async def tailed_answer(body: dict[str, Any], head: int, stores: Stores) -> dict[str, Any]:
+    """*body* asked of the events read at a host's door: its frames (the snapshot's dashboard left out) taken until a
+    snapshot, one at or past *head*, as many as its cursor leaves due, or `TAIL_WAIT_S` with none (`stalled`), so no
+    ask waits a tick for a frame a right answer never serves; or the refusal's text. Never judged."""
+    try:
+        frames = await answer_read(CycleEventsParams.model_validate(body), stores)
+    except (ValidationError, PotterError) as refused:
+        return {"asked": body, "refused": f"{type(refused).__name__}: {refused}"}
+    assert isinstance(frames, collections.abc.AsyncGenerator)
+    due, taken, stalled = head - body.get("since", head) or 1, list[dict[str, Any]](), False
+    async with contextlib.aclosing(frames):
+        try:
+            async with asyncio.timeout(TAIL_WAIT_S):
+                async for frame in frames:
+                    taken.append(frame.model_dump(mode="json", exclude={"payload"}))
+                    if frame.kind == "stream_snapshot" or frame.sequence >= head or len(taken) == due:
+                        break
+        except TimeoutError:
+            stalled = True
+    return {"asked": body, "frames": taken, "stalled": stalled}
+
+
+async def run_resumed_tail(workspace: Path, *, rows: int) -> None:
+    """`RESUMED_TAIL`: potter's one round, then its cycle's events read asked with no cursor, resumed on each of the
+    `RESUMED_CURSORS` offsets below the head under the landing its first frame names, on one with no landing and on
+    one of another landing; each body and its frames or refusal filed beside the ledger's line count. Nothing landed,
+    minted or deleted after the run."""
+    config = campaign_config("potter", 1, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=None, mode=RunMode()
+    )
+    await banked(stores, session, result, harness, workspace, name=RESUMED_TAIL, bench_trigger="at_end")
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+    # Asked after the run's every write, so the ledger the facts read raw is the one the asks met.
+    at = {"campaign_id": session.hop.campaign_id, "cycle_id": session.hop.cycle_id}
+    lines = len(leg_ledger(workspace))
+    head = lines - 1
+    opened = await tailed_answer(at, head, stores)
+    first: list[dict[str, Any]] = opened.get("frames", [])[:1]
+    landing = first[0].get("landing") if first else None
+    resumes = [
+        await tailed_answer(at | {"since": k, "landing": landing}, head, stores)
+        for k in range(max(head - RESUMED_CURSORS, 0), head)
+    ]
+    file_read(
+        workspace,
+        addressed=at,
+        ledger_lines=lines,
+        opened=opened,
+        resumes=resumes,
+        unlanded=await tailed_answer(at | {"since": head - 1}, head, stores),
+        other_landing=await tailed_answer(at | {"since": head - 3, "landing": f"other-than-{landing}"}, head, stores),
+    )
+
+
 FLOAT_DP = 6
 
 
@@ -1505,8 +2781,10 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 _EMBEDDED_HEX32 = re.compile(r"[0-9a-f]{32}")
 _EMBEDDED_HEX16 = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 _SHORT_HEX = re.compile(r"\b[0-9a-f]{6,12}\b")
-_CYCLE_ID = re.compile(r"cycle_[0-9a-f]{8,}")
-_FORK_ID = re.compile(r"cycle_[0-9a-f]{8,}_fork_[0-9a-f]{8}")
+# A cycle id (`mint.py::root_cycle_id_of`'s 12 hex, a fork's 8 after it), whole wherever a render
+# prints it; 6 to 12 hex, so a cut is seen and refused, never passed unlabelled; bounded on both
+# sides, so `cycle_final` is none. `Canon.cycle` labels it by lookup.
+_CYCLE = re.compile(r"(?<![a-z0-9_])cycle_[0-9a-f]{6,12}(?:_fork_[0-9a-f]{8})?(?![a-z0-9_])")
 # Any dataset's campaign (`layout.py::dataset_id_prefix`, then `__`): a root's 6 hex, an inner
 # one's 12 (`spawn.py::inner_campaign_id`).
 _CAMPAIGN_ID = re.compile(r"(?<![a-z0-9_.-])[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)*__[0-9a-f]{6}(?:[0-9a-f]{6})?")
@@ -1515,9 +2793,9 @@ _WIN_PATH = re.compile(r"(?:\\\\\?\\)?[A-Za-z]:[\\/][^\s'\"<>|]*")
 
 
 class Canon:
-    def __init__(self, ids: dict[str, str], forks: dict[str, str]) -> None:
+    def __init__(self, ids: dict[str, str], cycles: dict[str, str]) -> None:
         self.ids = ids
-        self.forks = forks
+        self.cycles = cycles
         # Prose names a candidate by an id prefix ("crossover 2dda4b+917e53", "parent c27b1862").
         self.short = {k[:n]: v for k, v in ids.items() for n in range(6, 13)}
         self.hashes: dict[str, str] = {}
@@ -1528,18 +2806,21 @@ class Canon:
         if _HEX32.match(v) or _UUID.match(v):
             return "<id>"
         if _HEX16.match(v):
-            # A content hash (a ruler over fitted δ, a digest) carries a platform's float noise, so
-            # the trace keeps only which hashes are one; a behaviour key then reads alike anywhere.
-            return self.hashes.setdefault(v, f"<hash {len(self.hashes)}>")
+            return self.hash(v)
         v = _EMBEDDED_HEX32.sub(lambda m: self.ids.get(m.group(0), "<id>"), v)
         # An L4 instrument id embeds the cell estimator, which hashes this very trace.
-        v = _EMBEDDED_HEX16.sub(lambda m: self.hashes.setdefault(m.group(0), f"<hash {len(self.hashes)}>"), v)
+        v = _EMBEDDED_HEX16.sub(lambda m: self.hash(m.group(0)), v)
         v = _SHORT_HEX.sub(lambda m: self.minted(m.group(0), v), v)
         v = _CAMPAIGN_ID.sub("<campaign>", v)
-        v = _FORK_ID.sub(lambda m: self.forks[m.group(0)], v)
-        v = _CYCLE_ID.sub("<cycle>", v)
+        v = _CYCLE.sub(lambda m: self.cycle(m.group(0), v), v)
         v = _SESSION_ID.sub("<session>", v)
         return _WIN_PATH.sub("<path>", v)
+
+    def hash(self, v: str) -> str:
+        """A 16-hex value by its order of first appearance: a content hash (a ruler over fitted δ, a
+        digest) carries a platform's float noise, so the trace keeps only which hashes are one; a
+        behaviour key then reads alike anywhere."""
+        return self.hashes.setdefault(v, f"<hash {len(self.hashes)}>")
 
     def minted(self, short: str, line: str) -> str:
         """A short id's label, by the run that minted it; a decimal is a count or a tag, never an
@@ -1549,6 +2830,16 @@ class Canon:
         if short.isdecimal():
             return short
         raise SystemExit(f"offline run: the canon places no minted id at {short!r} in {line!r}")
+
+    def cycle(self, token: str, line: str) -> str:
+        """A whole cycle id's label, by the campaign's cycles (`_cycle_labels`): one it holds; one it
+        does not hold is another campaign's (a head-to-head's paired origin). A cut fails the canon,
+        since no code prints one, as `minted` fails an id no run minted."""
+        if (label := self.cycles.get(token)) is not None:
+            return label
+        if len(token.partition("_fork_")[0]) == len("cycle_") + 12:
+            return "<other cycle>"
+        raise SystemExit(f"offline run: the canon places no cycle at {token!r} in {line!r}")
 
     def __call__(self, o: Any) -> Any:
         if isinstance(o, dict):
@@ -1563,6 +2854,19 @@ class Canon:
             r = round(o, FLOAT_DP)
             return 0.0 if r == 0 else r
         return self.s(str(o))
+
+
+class DerivedCanon(Canon):
+    """`Canon` over the files a cycle derives, compared only on the machine that built both sides
+    (`--against`): a 16-hex value reads by the name its table gives it (`digest_names`), else as
+    itself, never by its order, so a value newly present moves only its own entry."""
+
+    def __init__(self, ids: dict[str, str], cycles: dict[str, str], names: dict[str, str]) -> None:
+        super().__init__(ids, cycles)
+        self.names = names
+
+    def hash(self, v: str) -> str:
+        return self.names.get(v, v)
 
 
 def _proposed(ledger: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1594,22 +2898,29 @@ def _cycle_index(cycle: Path) -> CycleIndex:
     return index
 
 
-def _fork_labels(cycle: Path) -> dict[str, str]:
-    """Each fork of *cycle*'s campaign by the rounds its line was cut at: its id hashes the clock.
-    Off each written `index.json`, so a home whose ledgers this build cannot read still labels."""
+def _cycle_labels(cycle: Path) -> dict[str, str]:
+    """Each cycle of *cycle*'s campaign by its label: a root `<cycle>`, a fork by the rounds its
+    line was cut at (its id hashes the clock). `Canon.cycle` reads a whole id through it. Off
+    each written `index.json`, so a home whose ledgers this build cannot read still labels."""
     parents: dict[str, tuple[str | None, int | None]] = {}
+    offsets: dict[str, int | None] = {}
     for minted in cycle.parent.iterdir():
         index = json.loads((minted / "index.json").read_text(encoding="utf-8"))
         parents[minted.name] = (sibling_cycle_id(index["parent"]), index["cut_round"])
+        offsets[minted.name] = index["forked_at_offset"]
+    # Forks of one parent at one round (steers off its origin) apart by the parent's line each was cut at.
+    cuts = Counter(parents.values())
 
     def label(cycle_id: str) -> str:
         parent, cut = parents[cycle_id]
-        return "<cycle>" if parent is None else f"{label(parent)}/R{cut}"
+        if parent is None:
+            return "<cycle>"
+        return f"{label(parent)}/R{cut}" + (f"@{offsets[cycle_id]}" if cuts[parent, cut] > 1 else "")
 
-    labels = {c: label(c) for c, (parent, _) in parents.items() if parent is not None}
-    if len(set(labels.values())) < len(labels):
-        raise SystemExit(f"offline run: two forks of one parent cut at one round: {labels}")
-    return labels
+    forks = {c: label(c) for c, (parent, _) in parents.items() if parent is not None}
+    if len(set(forks.values())) < len(forks):
+        raise SystemExit(f"offline run: two forks of one parent cut at one round: {forks}")
+    return {c: forks.get(c, "<cycle>") for c in parents}
 
 
 @dataclass(frozen=True)
@@ -1722,8 +3033,8 @@ LEVEL: Pick = {
     "fitness": One("fitness", ESTIMATE), "composite": One("composite", ESTIMATE),
 }  # fmt: skip
 HELD_OUT: Pick = {
-    "state": "status.state", "stop": "status.stop", "scored": "status.scored",
-    "expected": "status.expected", "origin": One("origin", LEVEL),
+    "state": "state", "stop": "stop", "scored": "scored",
+    "expected": "expected", "origin": One("origin", LEVEL),
     "selected": One("selected", LEVEL), "vs_origin": One("vs_origin", PAIR),
 }  # fmt: skip
 LEDGER: dict[str, tuple[str, Pick]] = {
@@ -1742,7 +3053,7 @@ LEDGER: dict[str, tuple[str, Pick]] = {
     }),
     "run_phase": ("run_phases", {"run_phase": "state.run_phase", "stop_reason": "state.stop_reason"}),
     "llm_call": ("optimizer_calls", {
-        "round": "round", "node": "node", "candidate_idx": "candidate_idx",
+        "round": "round", "node": "node",
         "repairs": "payload.schema_repair_errors",
     }),
     "round_warning": ("round_warnings", {"round": "round", "kind": "kind", "severity": "severity", "detail": "detail"}),
@@ -1852,20 +3163,22 @@ def _ranked(d: dict[str, Any]) -> list[ScoreboardRow]:
     return Round.model_validate({k: d[k] for k in Round.model_fields if k != "sheets"}).ranked()
 
 
-def _inner_runs(stores: Stores) -> list[tuple[str, Path]]:
-    """Each inner run a cycle of *stores* owns, down the one walk (`stores.py::inner_tree`), by its
-    cell (`offline_world.py::inner_cell`)."""
-    trees = [inner_tree(stores, (outer,)) for outer in stores.campaigns.cycle_hops()]
+def _inner_runs(stores: Stores) -> list[tuple[CycleHop, str, Path]]:
+    """Each inner run a cycle of *stores* owns, down the one walk (`stores.py::inner_tree`), by the
+    outer cycle owning it and its cell (`offline_world.py::inner_cell`)."""
+    trees = [(outer, inner_tree(stores, (outer,))) for outer in stores.campaigns.cycle_hops()]
     return [
-        (inner_cell(tree, hop), tree.campaigns.cycle_dir(hop)) for tree in trees for hop in tree.campaigns.cycle_hops()
+        (outer, inner_cell(tree, hop), tree.campaigns.cycle_dir(hop))
+        for outer, tree in trees
+        for hop in tree.campaigns.cycle_hops()
     ]
 
 
-def _inner_ids(cycle: Path) -> dict[str, str]:
-    """Each inner run beside *cycle* by its cell (`_inner_runs`, the asker its calls name), and each
+def _inner_ids(stores: Stores) -> dict[str, str]:
+    """Each inner run of *stores* by its cell (`_inner_runs`, the asker its calls name), and each
     id it minted by that cell and its own label: an outer's files quote its inner runs' transcripts."""
     ids: dict[str, str] = {}
-    for cell, inner in _inner_runs(build_stores(default_identity(), root=Root(cycle.parents[5]))):
+    for _, cell, inner in _inner_runs(stores):
         ids[cell] = cell
         for arm, label in _id_map(_jsonl(inner / ".runtime" / "cycle_events.jsonl")).items():
             ids[arm] = f"{cell} {label}"
@@ -1877,7 +3190,7 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
     rounds = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((cycle / "rounds").glob("*.json"))]
     ledger = _jsonl(cycle / ".runtime" / "cycle_events.jsonl")
     ids = _id_map(ledger)
-    canon = Canon(ids, _fork_labels(cycle))
+    canon = Canon(ids, _cycle_labels(cycle))
     facts = read_line(cycle, CYCLE_FACTS)
     closes = read_line(cycle, STANDING_ROUNDS).rounds
     run = picked({
@@ -1905,8 +3218,8 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
 
 # What two runs of one tree never share in a derived file (two runs diffed raw, offline-run.md
 # § Proving parity): by its key a clock or a duration, a filed answer's address, and in the readout's prose a
-# duration, a date, a latency term, a path, a rule's width (it pads a duration) and which calls a
-# phase bracket missed (their clock spans decide it).
+# duration, a date, a path and a rule's width (it pads a duration). A cell's seconds are the world's
+# (`offline_world.py::CELL_SECONDS`), so they are compared.
 _UNSHARED_KEYS = frozenset(
     {
         "at",
@@ -1919,17 +3232,15 @@ _UNSHARED_KEYS = frozenset(
         "wall_clock",
         "worked_s",
         "duration_s",
-        "cost_s",
         "total_time",
         "step_timings",
-        "latency",
         "heard",
     }
 )
 _SAID_AT = re.compile(r"(.+)-(\d+)")
 _ANSWER = re.compile(r"\b[0-9a-f]{32}\.[0-9a-f]{12}\b")
 _PROSE_CLOCK = re.compile(
-    r"\d{4}-\d\d-\d\d[ T][\d:.]+|\d+(?:\.\d+)?\s?(?:ms|min|m|s|h)\b(?: \d+s\b)?|\blat=[\d.]+|(?<!\S)/[^\s'\"<>|]+"
+    r"\d{4}-\d\d-\d\d[ T][\d:.]+|\d+(?:\.\d+)?\s?(?:ms|min|m|s|h)\b(?: \d+s\b)?|(?<!\S)/[^\s'\"<>|]+"
 )
 _RULE = re.compile("─{2,}")
 
@@ -2025,20 +3336,113 @@ def served_reads(cycle: Path) -> dict[str, Any]:
     return out
 
 
-def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, str]]:
-    """Per cycle of *cycle*'s campaign, by its fork label, the digest of each file it derives
-    (`index.json`, `dashboard.json`, `export.json`, each `rounds/*.json`, `readout.log`) and each
-    cycle's `served.json` reads (*served*, `served_reads`) through `Canon`, each ledger offset by
-    the line it names (`_addressed`); the readout as a sorted set of `_prose` lines, as it prints
-    walks in the order they return."""
-    forks = _fork_labels(cycle)
-    ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_events.jsonl") for c in cycle.parent.iterdir()}
-    inner = _inner_ids(cycle)
-    out: dict[str, dict[str, str]] = {}
+def _snippet_ids(o: Any) -> dict[str, str]:
+    """Each block pool entry's snippet id in *o*, as itself: it is its text's content hash
+    (`prompt_block.py::snippet_id`), which no run mints and every run of one tree shares."""
+    if isinstance(o, list):
+        return {k: v for item in o for k, v in _snippet_ids(item).items()}
+    if not isinstance(o, dict):
+        return {}
+    pool = o.get("block_pool")
+    entries = pool.get("entries", []) if isinstance(pool, dict) else []
+    own = {e["id"].rpartition(".")[2]: e["id"].rpartition(".")[2] for e in entries}
+    return own | {k: v for item in o.values() for k, v in _snippet_ids(item).items()}
+
+
+def _treatment_names(filed: dict[str, Any], by: str) -> dict[str, str]:
+    """Each code digest a filed `Treatment` holds, named by its field and *by*, the record filing it."""
+    fields = {"manifest": filed["manifest"], "behaviour": filed["behaviour"], "digest": Treatment(**filed).digest}
+    fields |= {f"prompt_hashes.{node}": h for node, h in filed["prompt_hashes"].items()}
+    return {h: f"<{by} treatment.{field}>" for field, h in sorted(fields.items(), reverse=True)}
+
+
+def digest_names(
+    mint: dict[str, Any], cycle: Path, ledgers: dict[str, list[dict[str, Any]]], labels: dict[str, str]
+) -> dict[str, str]:
+    """Each code digest *cycle*'s files may hold, by the record that filed it, never a recompute off
+    today's install (a leg unlinks an edited manifest; the filed line is what records it): the
+    campaign's mint (*mint*, which every `export.json` names), then each `RunWiringRecord` on the
+    cycle's line, its parents' first, in ledger order (a cycle's rounds run the last), then the
+    cell estimator (`digests`). One value under two names reads by the first."""
+    line = [cycle.name]
+    while parent := sibling_cycle_id(
+        json.loads((cycle.parent / line[0] / "index.json").read_text(encoding="utf-8"))["parent"]
+    ):
+        line.insert(0, parent)
+    named = [_treatment_names(mint, "mint")]
+    for at in line:
+        named += [
+            _treatment_names(r["treatment"], f"{labels[at]} {address}")
+            for r, address in zip(ledgers[at], _addresses(ledgers[at]), strict=True)
+            if r.get("record_type") == "run_wiring"
+        ]
+    named.append({BehaviourKeys.held().cell_estimator: "<estimator>"})
+    return {h: name for names in reversed(named) for h, name in names.items()}
+
+
+def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
+    """An L4 outer's hashes computed over a code digest, each named by its def from filed parts
+    (`spawn.py::panel_rows`): a seat's instrument (`l4/cells.py::cell_key`) recomputed off its inner
+    campaign's root cycle, rounds, mint treatment and revisions, by its cell (`inner_cell`); the bank
+    row pinning it (`Sample.key`) by that cell; a `CellSet.id` (`CellSet.of`) by the hash of its members'
+    names, recomputed over each key set the outer files: its bank, its held-out and searched rows, each
+    round's sheets and each pair of them, and each arm's over the cycle. A seat is the root's, whichever
+    campaign ran it: one replaying another's cells runs none of its own. Empty in a root running no seat."""
+    seats: dict[str, str] = {}
+    for outer, cell, cycle in _inner_runs(stores):
+        tree = inner_tree(stores, (outer,))
+        at = tree.campaigns.campaign_cycle(CycleHop(campaign_id=cycle.parent.parent.name, cycle_id=cycle.name))
+        laid = cycle_config(tree, at).config
+        rounds = laid.optimization.budget.rounds
+        assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
+        key = cell_key(at.campaign.root_cycle_id, rounds, at.campaign.treatment.digest, scoring_revisions(laid))
+        seats.setdefault(key, f"<instrument {cell}>")
+    if not seats:
+        return {}
+    sets: list[set[str]] = []
+    for cycle in stores.campaigns.campaign_cycle_dirs(campaign):
+        ledger = _jsonl(cycle / ".runtime" / "cycle_events.jsonl")
+        for drawn in (r for r in ledger if r.get("record_type") == "bank_partition"):
+            bank = stores.tenant_datasets.bank(drawn["dataset_hash"])
+            assert bank is not None, f"{cycle.name} drew bank {drawn['dataset_hash']}, which its root no longer holds"
+            for row in bank.samples:
+                if row.source_pin and (named := seats.get(str(row.source_pin.get("instrument")))):
+                    seats[row.key] = named.replace("instrument", "seat")
+            sets += [{r.key for r in bank.samples if r.held_out == held} for held in (True, False)]
+            sets.append({r.key for r in bank.samples})
+        arms: dict[str, set[str]] = {}
+        for path in sorted((cycle / "rounds").glob("*.json")):
+            sheets = json.loads(path.read_text(encoding="utf-8")).get("sheets") or {}
+            each = [{c["sample_key"] for c in cells} for cells in (sheets.get("cells") or {}).values()]
+            sets += [*each, *(a & b for a, b in itertools.combinations(each, 2)), set().union(*each)]
+            for arm, cells in (sheets.get("cells") or {}).items():
+                arms.setdefault(arm, set()).update(c["sample_key"] for c in cells)
+        sets += [*arms.values(), *(a & b for a, b in itertools.combinations(arms.values(), 2))]
+    for members in sets:
+        if members & seats.keys():
+            name = stable_hash(sorted(seats.get(k, k) for k in members))
+            seats.setdefault(stable_hash(sorted(members)), f"<cells {name}>")
+    return seats
+
+
+def derived_files(
+    cycles: Path, inner: dict[str, str], seats: dict[str, str], served: dict[str, Any] | None
+) -> dict[str, dict[str, Any]]:
+    """Per cycle of the campaign of *cycles*, by its fork label, each file it derives
+    (`index.json`, `dashboard.json`, `export.json`, each `rounds/*.json`, `readout.log`) and, where a
+    trace served it, each cycle's `served.json` reads (*served*, `served_reads`) through `DerivedCanon`,
+    each ledger offset by the line it names (`_addressed`); the readout as a sorted set of `_prose` lines,
+    as it prints walks in the order they return; *inner* names the ids its inner runs minted
+    (`_inner_ids`), *seats* an L4 outer's hashes over a code digest (`seat_names`)."""
+    labels = _cycle_labels(min(cycles.iterdir()))
+    ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_events.jsonl") for c in cycles.iterdir()}
+    mint = json.loads((cycles.parent / "campaign.json").read_text(encoding="utf-8"))["treatment"]
+    out: dict[str, dict[str, Any]] = {}
     # The cycles its trace served: one a leg mints past its trace (a controlled arm's fork) is no part of it.
-    for minted in sorted(c for c in cycle.parent.iterdir() if c.name in served):
+    for minted in sorted(c for c in cycles.iterdir() if served is None or c.name in served):
         ledger = ledgers[minted.name]
-        canon = Canon(inner | _id_map(ledger), forks)
+        names = digest_names(mint, minted, ledgers, labels) | seats
+        canon = DerivedCanon(inner | _id_map(ledger) | _snippet_ids(ledger), labels, names)
         parent = sibling_cycle_id(ledger[0].get("parent")) if ledger else None
         own, above = _addresses(ledger), _addresses(ledgers.get(parent or "", []))
         shapes = [minted / "index.json", minted / "dashboard.json", minted / "export.json"]
@@ -2049,31 +3453,20 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, st
             for p in [*shapes, *sorted((minted / "rounds").glob("*.json"))]
             if p.is_file()
         }
-        files[SERVED] = canon(_unclocked(_shared(_addressed(served[minted.name], own, above))))
+        if served is not None:
+            files[SERVED] = canon(_unclocked(_shared(_addressed(served[minted.name], own, above))))
         if (log := minted / "readout.log").is_file():
             lines = log.read_text(encoding="utf-8").splitlines()
             files["readout.log"] = sorted(_prose(line, canon) for line in lines)
-        out[forks.get(minted.name, "<cycle>")] = {n: stable_hash(v) for n, v in files.items()}
+        out[labels[minted.name]] = files
     return out
-
-
-def _rounds_are_the_folds(cycle: Path) -> None:
-    """A cycle's round files are a view of its fold: each own round the fold stands, at its close.
-    A leg seated on a copied ledger checked out none, so it holds no file."""
-    own = {n: held.at_offset for n, held in read_line(cycle, OWN_ROUNDS).rounds.items()}
-    filed = {
-        round_number(p): json.loads(p.read_text(encoding="utf-8"))["at_offset"]
-        for p in (cycle / "rounds").glob(ROUND_GLOB)
-    }
-    if filed and filed != own:
-        raise SystemExit(f"offline run: {cycle.name}'s round files {filed} are not its fold's {own}")
 
 
 def digests() -> dict[str, str]:
     check_every_treatment(root := Root.from_env())
     out = {"estimator": BehaviourKeys.held().cell_estimator}
     for name in optimizer_names(root):
-        selected = select_optimizer(bench_choice(name), root)
+        selected = select_optimizer(bench_choice(root, name), root)
         out[f"treatment:{name}"] = selected.treatment(
             frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
         ).digest
@@ -2106,10 +3499,10 @@ def draws_material(draws: Sequence[BehaviourTrace], unvouched: Mapping[str, list
     return [*(part for trace in draws for part in (trace.decisions, trace.requests)), unvouched]
 
 
-def behaviour_keys(homes: Mapping[str, Path], walk: Path) -> KeysVerdict:
+def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
     """Regenerates `optimizer_contract.py::BEHAVIOUR_KEYS_FILE` from each built-in's straight draws
-    (`straight_draws`, `draws_material`), each one's trace in its full entry's home (*homes*), and the estimator from the L4 leg nested in the walk entry's
-    workspace (*walk*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `refused`
+    (`straight_draws`, `draws_material`), each one's trace in its full entry's home (*homes*), and the estimator from the nested entry's L4 leg, in its
+    workspace (*nested*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `refused`
     where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what a run
     read off the file vouches for the run under the key it writes, so one run proves it."""
     root = Root.from_env()
@@ -2134,9 +3527,9 @@ def behaviour_keys(homes: Mapping[str, Path], walk: Path) -> KeysVerdict:
         fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()})
     fingerprint, corpus_file = held.estimator, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
     corpus = corpus_file.read_text(encoding="utf-8")
-    if (nested := walk / L4 / TRACE).is_file():
-        inner = BehaviourTrace.read(nested.parent)
-        fingerprint = keyed("estimator", inner.inner_half(), {nested.parent: inner.inner_requests})
+    if (l4_trace := nested / L4 / TRACE).is_file():
+        inner = BehaviourTrace.read(l4_trace.parent)
+        fingerprint = keyed("estimator", inner.inner_half(), {l4_trace.parent: inner.inner_requests})
         # `stable_hash`'s own canonical form, so the key is the hash of the file a reader opens.
         corpus = json.dumps(inner.inner_half(), sort_keys=True, separators=(",", ":"))
     if len(corpus.encode()) >= ESTIMATOR_CORPUS_MAX_BYTES:
@@ -2175,7 +3568,8 @@ def unrun(name: str, home: Path) -> dict[str, list[str]]:
     by its behaviour, the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
     which would read as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
     ran = ran_lines(home / name, recursive=False)
-    roster = select_optimizer(bench_choice(name), Root.from_env()).members
+    root = Root.from_env()
+    roster = select_optimizer(bench_choice(root, name), root).members
     files = {path.relative_to(PACKAGE_ROOT).as_posix(): path for member in roster for path in member_files(member)}
     todo = list(files.values())
     while todo:
@@ -2325,14 +3719,13 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
         full = directory.resolve()
         return f"{full.relative_to(REPO).as_posix()}/" if full.is_relative_to(REPO) else None
 
-    # A toolkit kind's module is no member package: every optimizer reaches the toolkit (`shared`).
-    packages = {
-        node: owned(source.parent)
-        for node, member in NODE_MEMBERS.table.items()
-        if (source := Path(inspect.getfile(type(member)))).parent != _OPTIMIZERS
-    }
+    def package(member: object) -> str | None:
+        # A toolkit kind's module is no member package: every optimizer reaches the toolkit (`shared`).
+        source = Path(inspect.getfile(type(member))).parent
+        return None if source == _OPTIMIZERS else owned(source)
+
     root = Root.from_env()
-    owners = {d for d in packages.values() if d} | {
+    owners = {d for member in NODE_MEMBERS.table.values() if (d := package(member))} | {
         d for n in optimizer_names(root) if (d := owned(optimizer_directory(root, n)))
     }
 
@@ -2347,8 +3740,9 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
     shared = imports(Path(optimizers.__file__).parent.glob("*.py"))
     out = {}
     for name in names:
-        selected = select_optimizer(bench_choice(name), root)
-        named = [packages.get(n) for n in selected.member_nodes] + [owned(d) for d in selected.directories]
+        selected = select_optimizer(bench_choice(root, name), root)
+        # A row's member by its class, never by the row's name: a manifest names its rows freely.
+        named = [package(m) for m in selected.members] + [owned(d) for d in selected.directories]
         reached = shared | {d for d in named if d}
         todo = list(reached)
         while todo:
@@ -2409,10 +3803,13 @@ def leg_table(
             Leg(name, f"{SKIPPED}-{RESUMED}", (*skip, "--skip-resumed"), "a skip's resumed twin"),
             Leg(name, EVERY, (*warmly, "--bench-trigger=every_adoption"), "every adoption graded"),
         ]
+        if potter and name in STRICT_ELECTORS:
+            capped = (*warmly, "--press", f"--cell-usd={CELL_USD}")
+            table.append(
+                Leg(name, CAPPED, (*capped, f"--cap-in-walk={pause_after + 1}"), "a cap lowered under calls out")
+            )
         if name in LOCKS_IN:
             table.append(Leg(name, SEEDED, ("--run-seed=1",), SEEDED))
-        if name in POBB_RACES:
-            table.append(Leg(name, EVEN, ("--even",), "an A/A race"))
         if name in unhealable:
             table.append(Leg(name, UNHEALED_LEG, ("--unhealed",), "scripted unhealed calls"))
     if first is not None:
@@ -2422,6 +3819,10 @@ def leg_table(
         table.append(Leg(first, GATED, ("--gated",), "the origin gate"))
         replicas = ("--rounds=1", f"--origin-replicates={REPLICATES}")
         table.append(Leg(first, REPLICATED, replicas, "a replicated origin"))
+        unread = (*replicas, "--unread-band")
+        table.append(Leg(first, REPLICATED_UNREAD, unread, "a replicated origin whose second replicate stops"))
+        why = "a second campaign replaying a reply and a cell whose send was dropped once"
+        table.append(Leg(first, DROPPED_REPLAYED, ("--dropped-replayed",), why))
     if "potter" in due:
         table += potter_legs(potter=potter, warmly=warmly, pause_after=pause_after)
     return table
@@ -2433,14 +3834,21 @@ def paused_after(rounds: int) -> int:
 
 
 def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> list[Leg]:
-    """Potter's own legs: its pause inside a bench pass and its refusal there; and where *potter*
-    (rounds past the one they pause at), its fork at every L2, its heals, its L4, its crossover,
-    arrival order, lowered cap and metered account."""
+    """Potter's own legs: its pause inside a bench pass and its refusal there, a first launch lost at its arms gate,
+    and its arms gate answered by a producer lost before its ack; and where *potter* (rounds past the one they pause
+    at), its fork at every L2, its heals, its L4, its crossover, arrival order, lowered cap and metered account."""
     # Potter's warm line adopts past its origin, so its end pass grades a selection to pause in.
     benched = (*warmly, "--pause-in-bench")
     table = [
         Leg("potter", BENCHED, benched, "a pause inside a bench pass"),
         Leg("potter", BENCH_REFUSED, (*benched, "--refuse-in-bench"), "a refusal inside a bench pass"),
+        # One round past its origin whatever the run's rounds, as `GATED`'s.
+        Leg("potter", GATE_LOST, ("--gate-lost",), "a first launch lost at its arms gate"),
+        Leg("potter", SERVED_PRESSES, ("--served-presses",), "the fork and start bodies the server serves"),
+        Leg("potter", RESUMED_TAIL, ("--resumed-tail",), "a finished cycle's tail resumed on cursors"),
+        Leg("potter", BANKED_ARMS, ("--banked-arms",), "a producer lost between an answer's bank and its ack"),
+        Leg("potter", AUTHORED_ARM, ("--authored-arm",), "an arm the operator wrote"),
+        Leg("potter", CRITERIA, ("--criteria",), "one dataset, two criteria"),
     ]
     if not potter:
         return table
@@ -2451,7 +3859,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     # Its cells billed, so its cap binds: lowered where `--pause-in-walk` pauses, which a resume's
     # reread walk would never read.
     capped = (*warmly, "--press", f"--cell-usd={CELL_USD}", f"--cap-in-walk={pause_after + 1}")
-    paused = (l1_host, "--charged", f"--pause-after={pause_after}")
+    paused_at = f"--pause-after={pause_after}"
+    paused = (l1_host, "--charged", paused_at)
     return [
         *table,
         # Only potter's L2 proposes a fork.
@@ -2460,15 +3869,74 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", HEALED, ("--heal",), "scripted heals"),
         # The L4 fixture's outer and inner optimizer are potter's.
         Leg("potter", f"{L4}-{L4_PIN}", (f"--l4={L4_PIN}",), "an L4 campaign"),
+        Leg("potter", f"{L4}-authored", (f"--l4={L4_PIN}", "--authored-outer"), "an L4 outer's authored arm"),
+        Leg(
+            "potter",
+            f"{L4}-replayed",
+            (f"--l4={L4_PIN}", "--replayed-outer"),
+            "a second L4 campaign replaying the first's outer cells",
+        ),
         Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
         Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
         # On a warm ruler, whose block race catches an early arm up past its own walk.
         Leg("potter", f"{CROSSED}-l2", (l2_host, *warmly), "crossover hosted by L2"),
+        Leg(
+            "potter",
+            L4_FORKED_RESUMED,
+            (f"--l4-forked={L4_SMOKE}",),
+            "an L4 outer's fork, paused after a round and resumed",
+        ),
         Leg("potter", ARRIVED, arrival, "arrival order"),
         # A cell landed inside a pause is banked, so the resume replays one more than `RESUMED`'s.
         Leg("potter", STEPPED, (*warmly, walked, "--step"), "a cell landed inside a pause"),
-        Leg("potter", CAPPED, capped, "a cap lowered under calls out"),
-        Leg("potter", UNPRICED, ("--unpriced", f"--cell-usd={CELL_USD}"), "a metered account"),
+        Leg("potter", CAPPED, (*capped, "--read-aside"), "a cap lowered under calls out, its set-aside read live"),
+        Leg(
+            "potter",
+            UNPRICED,
+            ("--unpriced", f"--cell-usd={CELL_USD}", "--read-aside"),
+            "a metered account, its set-aside read live",
+        ),
+        Leg(
+            "potter", CAPPED_UNMEASURED, (*capped, "--unmeasured-cost"), "a cap lowered under cells that report no cost"
+        ),
+        Leg(
+            "potter",
+            CAPPED_ROOM,
+            (*capped, "--hold-room", "--capped-lag=1"),
+            "a cap leaving a cell's hold of room under calls out",
+        ),
+        Leg(
+            "potter",
+            CAPPED_ROOM_APART,
+            (*capped, "--hold-room", f"--capped-lag={CAPPED_LAG}"),
+            "the same cap, its cells landing apart",
+        ),
+        Leg(
+            "potter",
+            HEALED_CUT,
+            ("--heal-cut", "--bench-trigger=manual"),
+            "a cut or errored reply re-asked, launched manual, its bench graded by the held-out ask",
+        ),
+        Leg("potter", WEB_PRICED, ("--rounds=1", f"--web-usd={WEB_USD}"), "cells billing a web search"),
+        Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
+        Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
+        Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
+        Leg("potter", RENAMED_ROWS, ("--renamed-rows",), "rows named apart from their members"),
+        Leg("potter", CAPPED_GRADED, (*capped, "--graded"), "a graded run under a lowered cap"),
+        Leg(
+            "potter",
+            L4_FORKED_IN_WALK,
+            (f"--l4-forked={L4_SMOKE}", "--pause-in-walk=1"),
+            "an L4 outer paused inside a round, its fork resumed",
+        ),
+        Leg(
+            "potter",
+            L4_RENAMED_ROWS,
+            ("--l4-renamed-rows",),
+            "an L4 outer over inner rows named apart from their members",
+        ),
+        Leg("potter", L4_SEAT_REFUSED, (f"--l4-seat-refused={L4_PIN}",), "an L4 seat's input removed at the gate"),
+        Leg("potter", ARMS_UNREAD, ("--arms-unread",), "a head-to-head arm replaying cells no rate prices, capped"),
     ]
 
 
@@ -2478,22 +3946,29 @@ def _wall_name(leg: Leg) -> str:
 
 class Workers:
     """The legs' processes but a terminal's: one per pool thread at most, each importing once
-    (`serve_legs`), started as a leg finds none idle; one that died on its leg is not reused."""
+    (`serve_legs`), started as a leg finds none idle; one that died on its leg is not reused. A
+    *cold* leg, one whose ran-lines key a behaviour (`unrun`), runs in a worker that ran nothing:
+    `traced` files a line once per process, so a worker that served an earlier leg would vouch
+    for that leg's memos. An idle worker is closed before its cold successor starts."""
+
+    argv = (sys.executable, __file__, "--worker")
 
     def __init__(self) -> None:
         self.idle: queue.SimpleQueue[subprocess.Popen[str]] = queue.SimpleQueue()
         self.started: list[subprocess.Popen[str]] = []
 
-    def run(self, argv: list[str], workspace: Path, root: Path) -> int:
+    def run(self, argv: list[str], workspace: Path, root: Path, *, cold: bool) -> int:
         try:
-            worker = self.idle.get_nowait()
+            worker: subprocess.Popen[str] | None = self.idle.get_nowait()
         except queue.Empty:
+            worker = None
+        if worker is not None and cold:
+            worker.communicate()
+            self.started.remove(worker)
+            worker = None
+        if worker is None:
             worker = subprocess.Popen(
-                [sys.executable, __file__, "--worker"],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                env=child_env(),
-                encoding="utf-8",
+                self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=child_env(), encoding="utf-8"
             )
             self.started.append(worker)
         assert worker.stdin is not None and worker.stdout is not None
@@ -2546,40 +4021,46 @@ def serve_legs(ap: argparse.ArgumentParser) -> None:
         answer.flush()
 
 
-def _run_knobs() -> dict[str, inspect.Parameter]:
-    """`run_one`'s knobs, spelled once, in its signature: a leg's flags and its call read them."""
-    params = inspect.signature(run_one).parameters
-    return {k: p for k, p in params.items() if p.kind is p.KEYWORD_ONLY and k not in ("out", "framing")}
-
-
-RUN_KNOBS = tuple(_run_knobs())
-# The flags `main` states with their help: the run's own, which a leg is also handed.
-_STATED = ("rounds", "rows", "bench_trigger")
+# A leg's knobs, spelled once, in `Knobs`: but `framing`, which no leg drops, each is a flag a leg's call reads.
+RUN_KNOBS = tuple(f.name for f in fields(Knobs) if f.name != "framing")
 
 
 def leg_flags() -> list[tuple[str, dict[str, Any]]]:
-    """The hidden flags a leg's process reads: each of `run_one`'s knobs `main` states no help for,
-    typed off its annotation, then the legs that are no `run_one`."""
-    hints = get_type_hints(run_one)
+    """The hidden flags a leg's process reads: each knob but the one `main` states with its help
+    (`bench_trigger`), typed off its annotation, then the legs that are no `run_one`."""
+    hints = get_type_hints(Knobs)
     flags: list[tuple[str, dict[str, Any]]] = []
-    for knob, param in _run_knobs().items():
-        if knob in _STATED:
-            continue
-        kind = hints[knob]
+    for knob in (f for f in fields(Knobs) if f.name in RUN_KNOBS and f.name != "bench_trigger"):
+        kind = hints[knob.name]
         how: dict[str, Any] = (
             {"action": "store_true"}
             if kind is bool
             else {"type": next(t for t in (*get_args(kind), kind) if t is not type(None))}
         )
-        flags.append((f"--{knob.replace('_', '-')}", how | {"default": param.default}))
+        flags.append((f"--{knob.name.replace('_', '-')}", how | {"default": knob.default}))
     return [
         *flags,
         ("--child", {}),
+        ("--l4-forked", {"choices": (L4_SMOKE, L4_PIN)}),
         ("--rebase", {"action": "store_true"}),
         ("--gated", {"action": "store_true"}),
+        ("--gate-lost", {"action": "store_true"}),
+        ("--served-presses", {"action": "store_true"}),
+        ("--resumed-tail", {"action": "store_true"}),
+        ("--banked-arms", {"action": "store_true"}),
+        ("--authored-arm", {"action": "store_true"}),
+        ("--authored-outer", {"action": "store_true"}),
+        ("--replayed-outer", {"action": "store_true"}),
+        ("--criteria", {"action": "store_true"}),
+        ("--forked-origins", {"action": "store_true"}),
+        ("--forked-drifted", {"action": "store_true"}),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
+        ("--l4-renamed-rows", {"action": "store_true"}),
+        ("--l4-seat-refused", {"choices": (L4_PIN,)}),
+        ("--arms-unread", {"action": "store_true"}),
+        ("--dropped-replayed", {"action": "store_true"}),
     ]
 
 
@@ -2594,29 +4075,115 @@ def run_child_leg(args: argparse.Namespace) -> None:
             run_terminal(
                 args.child, workspace, args.terminal, rounds=args.rounds, rows=args.rows, interrupts=args.interrupts
             )
-            return
-        if args.child in CONTROLLED:
+            # The resume's process files both data roots: its own, and `new`'s as that verb left it.
+            if args.terminal == "new":
+                return
+            file_derived(workspace / "new")
+        elif args.child == CONTROLLED[2]:
+            asyncio.run(run_refused_arm(workspace, rows=args.rows))
+        elif args.child in CONTROLLED:
             asyncio.run(
                 run_controlled(workspace, rounds=args.rounds, rows=args.rows, foreign=args.child == CONTROLLED[0])
             )
+        elif args.l4_forked:
+            asyncio.run(run_l4_forked(workspace, args.l4_forked, rows=args.rows, pause_in_walk=args.pause_in_walk))
         elif args.rebase:
             asyncio.run(run_rebasing(workspace, rounds=args.rounds, rows=args.rows))
         elif args.gated:
             asyncio.run(run_gated(args.child, workspace, rows=args.rows))
+        elif args.gate_lost:
+            asyncio.run(run_gate_lost(workspace, rows=args.rows))
+        elif args.served_presses:
+            asyncio.run(run_served_presses(workspace, rows=args.rows))
+        elif args.resumed_tail:
+            asyncio.run(run_resumed_tail(workspace, rows=args.rows))
+        elif args.banked_arms:
+            asyncio.run(run_banked_arms(workspace, rows=args.rows))
+        elif args.authored_arm:
+            asyncio.run(run_authored_arm(workspace, rows=args.rows))
+        elif args.criteria:
+            asyncio.run(run_criteria(workspace, rows=args.rows))
+        elif args.forked_origins:
+            asyncio.run(run_forked_origins(workspace, rows=args.rows))
+        elif args.forked_drifted:
+            asyncio.run(run_forked_drifted(workspace, rows=args.rows))
         elif args.l4:
-            asyncio.run(run_l4(workspace, args.l4, rows=args.rows))
+            asyncio.run(
+                run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer, replayed=args.replayed_outer)
+            )
+        elif args.l4_renamed_rows:
+            asyncio.run(run_l4_renamed_rows(workspace, rows=args.rows))
+        elif args.l4_seat_refused:
+            asyncio.run(run_l4_seat_refused(workspace, args.l4_seat_refused, rows=args.rows))
+        elif args.arms_unread:
+            asyncio.run(run_arms(workspace, list(UNREAD_ARMS), rounds=1, rows=args.rows, unread=True))
+        elif args.dropped_replayed:
+            asyncio.run(run_dropped_replayed(args.child, workspace, rows=args.rows))
         else:
-            knobs = {knob: getattr(args, knob) for knob in RUN_KNOBS}
-            print(asyncio.run(run_one(args.child, workspace, **knobs))[0])
+            knobs = Knobs(**{knob: getattr(args, knob) for knob in RUN_KNOBS})
+            print(asyncio.run(run_one(args.child, workspace, rounds=args.rounds, rows=args.rows, knobs=knobs))[0])
     file_derived(workspace)
 
 
 def file_derived(workspace: Path) -> None:
-    """Beside each trace the leg wrote, its own and its arms', the digests of what its cycles derive."""
+    """What every campaign a leg's data root holds derives (`campaign_derived`), filed once: beside
+    each trace the leg wrote, its own and its arms', the campaign it served (`SERVED`); beside its data
+    root, each campaign no trace serves, by its mint order among them; each file's canonical value,
+    gzipped with no clock stamped so two builds file equal bytes, and its digest."""
+    filed: dict[Path, dict[str, dict[str, Any]]] = {}
+    served: set[tuple[Path, str]] = set()
     for trace in [workspace / TRACE, *workspace.glob(f"*/{TRACE}")]:
         if trace.is_file():
-            derived = BehaviourTrace.read(trace.parent).derived(trace.parent)
-            (trace.parent / DERIVED).write_text(json.dumps(derived, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            # Its own or an output beside the data root of the leg that ran it, as a controlled arm's is.
+            leg = next(w for w in trace.parents if data_root(w).is_dir())
+            read = json.loads((trace.parent / SERVED).read_text(encoding="utf-8"))
+            served.add((leg, read["campaign"]))
+            _filed(filed.setdefault(trace.parent, {}), "", campaign_derived(leg, read["campaign"], read["cycles"]))
+    if data_root(workspace).is_dir():
+        campaigns = _stores_at(workspace).campaigns
+        minted = sorted(
+            (json.loads((cycles.parent / "campaign.json").read_text(encoding="utf-8"))["created_at"], campaign)
+            for campaign in campaigns.list_campaign_ids()
+            if (workspace, campaign) not in served
+            for cycles in [min(campaigns.campaign_cycle_dirs(campaign)).parent]
+        )
+        for n, (_, campaign) in enumerate(minted):
+            _filed(filed.setdefault(workspace, {}), f"campaign {n} ", campaign_derived(workspace, campaign, None))
+    for at, values in filed.items():
+        digests = {label: {n: stable_hash(v) for n, v in files.items()} for label, files in values.items()}
+        (at / DERIVED).write_text(json.dumps(digests, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        dumped = json.dumps(values, sort_keys=True, ensure_ascii=False).encode()
+        (at / DERIVED_VALUES).write_bytes(gzip.compress(dumped, mtime=0))
+
+
+def _stores_at(leg: Path) -> Stores:
+    """The stores over *leg*'s data root, read where the leg ran."""
+    return build_stores(default_identity(), root=replace(Root.from_env(), home=data_root(leg)))
+
+
+def _filed(into: dict[str, dict[str, Any]], prefix: str, values: dict[str, dict[str, Any]]) -> None:
+    """*values* filed into a leg's, each label under *prefix*; two campaigns under one label refuse."""
+    for label, files in values.items():
+        if (named := f"{prefix}{label}") in into:
+            raise SystemExit(f"offline run: two campaigns file derived values under {named!r}")
+        into[named] = files
+
+
+def campaign_derived(leg: Path, campaign: str, served: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """What *campaign* in *leg*'s data root derives (`derived_files`; *served* what its trace served, `None`
+    where no trace did), and each inner campaign it owns by its cell (`_inner_runs`: the key the trace's
+    `decisions["inner"]` uses, never its id, which hashes the code), which names it as the world's asker."""
+    stores = _stores_at(leg)
+    out = derived_files(
+        min(stores.campaigns.campaign_cycle_dirs(campaign)).parent,
+        _inner_ids(stores),
+        seat_names(stores, campaign),
+        served,
+    )
+    inner = {cycle.parent: cell for outer, cell, cycle in _inner_runs(stores) if outer.campaign_id == campaign}
+    for cycles, cell in sorted(inner.items(), key=lambda kv: kv[1]):
+        _filed(out, f"cell {cell} ", derived_files(cycles, {cell: cell}, {}, None))
+    return out
 
 
 def parser() -> argparse.ArgumentParser:
@@ -2639,8 +4206,8 @@ def parser() -> argparse.ArgumentParser:
         "--bench-trigger",
         choices=get_args(BenchTrigger),
         default=BENCH_TRIGGER,
-        help="`manual` runs every campaign as the default config does, fails on a bench cell "
-        "sent before the pass is asked for, then asks for it",
+        help="`manual` runs every campaign as the default config does, files what it held before its bench "
+        "(`READ`'s `manual`), then asks for it",
     )
     ap.add_argument(
         "--coverage", action="store_true", help="print, per package, the function-body lines every leg's process ran"
@@ -2648,10 +4215,10 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--l4",
         nargs="?",
-        const=L4_E2E,
-        choices=(L4_E2E, L4_PIN),
-        help="under --straight: the walk entry, an L4 campaign over inner runs on this `promptpotter-self` "
-        f"member (bare: {L4_E2E}, the browser walk's world), into potter's data root after its straight run",
+        const=L4_SMOKE,
+        choices=(L4_SMOKE, L4_PIN),
+        help="under --straight: the nested entry, an L4 campaign over inner runs on this `promptpotter-self` "
+        f"member (bare: {L4_SMOKE}, the served world's), into potter's data root after its straight run",
     )
     for flag, how in leg_flags():
         ap.add_argument(flag, **how, help=argparse.SUPPRESS)
@@ -2677,7 +4244,9 @@ def main() -> int:
     check_every_treatment(root)
     if (tree := LastGreen.of_tree()) is None:
         raise SystemExit("offline run: git lists no tree, so no leg has a key to stand under")
-    names = optimizer_names(Root.from_env())
+    names = optimizer_names(home := Root.from_env())
+    if strays := sorted(set(args.optimizer or ()) - set(names)):
+        ap.error(f"--optimizer {', '.join(strays)}: no such optimizer under {home.home / 'optimizers'}")
     # The one fact a key needs from the engine, filed for every reader of this tree (`leg_store.py`).
     file_reach(tree, reach := Reach(tuple(names), unreached(names)))
     plan = planned(tree, asked_of(args), reach)
@@ -2692,10 +4261,12 @@ def main() -> int:
         return 1
     # The keys are the build's output, written by the one door that builds every default entry (the
     # gate's `offline-run`, which every engine reader runs after): no other run writes them, a
-    # changed gate's walk-alone build among them.
-    if not asked_of(args).default or plan.walk is None:
+    # changed gate's nested-alone build among them.
+    if not asked_of(args).default or plan.nested is None:
         return 0
-    verdict = behaviour_keys({name: entry.home for name, entry in plan.asked.items()}, workspace_of(WALK, plan.walk))
+    verdict = behaviour_keys(
+        {name: entry.home for name, entry in plan.asked.items()}, workspace_of(NESTED, plan.nested)
+    )
     if verdict != "refused":
         # A fixpoint: a reader whose tracked keys equal these needs no run (`leg_store.py::stands`).
         file_keys(plan)
@@ -2706,6 +4277,18 @@ def asked_of(args: argparse.Namespace) -> EntriesAsked:
     """What the run's flags ask the store for."""
     optimizers = tuple(args.optimizer) if args.optimizer else None
     return EntriesAsked(optimizers, args.straight, args.l4, args.rounds, args.rows, args.bench_trigger)
+
+
+def evict(old: Path) -> None:
+    """A name its owner's order does not keep, removed under the owner's build lock; one the platform
+    refuses (Windows, while another handle holds it) is named and left."""
+    try:
+        if old.is_dir():
+            rmtree_robust(old)
+        else:
+            old.unlink()
+    except OSError as exc:
+        print(f"offline run: left {old}, which its owner keeps no more: {exc}", flush=True)
 
 
 def build(tree: LastGreen, args: argparse.Namespace, reach: Reach, plan: Plan) -> dict[str, int]:
@@ -2723,11 +4306,12 @@ def build(tree: LastGreen, args: argparse.Namespace, reach: Reach, plan: Plan) -
     entries = sorted({every[n] for n in unbuilt(every)}, key=lambda e: e.home)
     failed = dict.fromkeys(asked, 0)
     with contextlib.ExitStack() as held:
-        locks = {entry: held.enter_context(contextlib.ExitStack()) for entry in entries}
-        for entry, lock in locks.items():
-            entry.home.parent.mkdir(parents=True, exist_ok=True)
-            lock.enter_context(exclusive(entry.lock))
+        locks = {entry.lock: held.enter_context(contextlib.ExitStack()) for entry in entries}
+        for path, lock in locks.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            lock.enter_context(exclusive(path))
         due = [entry for entry in entries if not entry.built()]
+        filed: set[Stored] = set()
         if not due:
             return failed
         for entry in due:
@@ -2744,9 +4328,11 @@ def build(tree: LastGreen, args: argparse.Namespace, reach: Reach, plan: Plan) -
             for entry in due:
                 owned = [n for n, e in among.items() if e == entry]
                 if owned and ran(owned):
-                    for old in entry.file(owned, LABEL):
-                        rmtree_robust(old)
-                    locks[entry].close()
+                    for old in entry.file(owned, LABEL, due):
+                        evict(old)
+                    filed.add(entry)
+                    if all(e in filed for e in due if e.lock == entry.lock):
+                        locks[entry.lock].close()
             return True
 
         legs = run_legs(args, due, plan, failed)
@@ -2762,13 +4348,13 @@ def build(tree: LastGreen, args: argparse.Namespace, reach: Reach, plan: Plan) -
 def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed: dict[str, int]) -> Iterator[set[str]]:
     """The legs of the entries *due*, in one pool: each straight run into its straight entry, every
     other leg into its full or controlled entry; once a straight run exited 0, its workspace is
-    copied into each entry standing on it, and the walk's L4 leg nested into potter's copy. Counts
-    each process that failed in *failed*, the walk's L4 leg under `WALK`; yields, once the straight runs ended and were copied, the
+    copied into each entry standing on it, and the nested entry's L4 leg run into potter's copy. Counts
+    each process that failed in *failed*, the nested entry's L4 leg under `NESTED`; yields, once the straight runs ended and were copied, the
     workspaces whose straight run exited 0, then runs the rest of the pool out."""
     # One workspace each: a shared archive and δ ruler let one optimizer's run move another's.
     child_args = ["--rows", str(args.rows), "--bench-trigger", args.bench_trigger]
-    asked, stands, walk = plan.asked, plan.stands, plan.walk if plan.walk in due else None
-    # Each straight entry a run stands on: a full entry's, and potter's under the walk alone.
+    asked, stands, nested = plan.asked, plan.stands, plan.nested if plan.nested in due else None
+    # Each straight entry a run stands on: a full entry's, and potter's under the nested entry alone.
     bases = stands | {n: e for n, e in asked.items() if e.kind == STRAIGHT}
     pause_after = paused_after(args.rounds)
 
@@ -2803,9 +4389,10 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
     workers = Workers()
 
     def timed(leg: Leg, argv: list[str], at: Path, root: Path) -> int:
-        """Its wall filed only where it exited 0: a failed leg's measures no build."""
+        """Its wall filed only where it exited 0: a failed leg's measures no build. A straight run's
+        lines key its optimizer (`unrun`), so it runs cold."""
         started = time.monotonic()
-        if not (rc := workers.run(argv, at, root)):
+        if not (rc := workers.run(argv, at, root, cold=not leg.dir)):
             walls.ran(_wall_name(leg), time.monotonic() - started)
         return rc
 
@@ -2859,16 +4446,16 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
         if name in held and asked[name] in due:
             shutil.copytree(base.home / name, asked[name].home / name, dirs_exist_ok=True)
     # After the straight run, never beside it: two processes would land one root at entry.
-    walked: list[tuple[Leg, Path, Future[int]]] = []
-    if walk and "potter" in held:
-        shutil.copytree(bases["potter"].home / "potter", root := walk.home / "potter", dirs_exist_ok=True)
-        nested = Leg("potter", L4, (f"--l4={args.l4 or L4_E2E}",), "the walk's L4 campaign")
-        walked.append(spawn(nested, root / L4, into=root))
-    elif walk:
-        failed[WALK] += 1  # its straight run failed, so it has nothing to nest in
+    outers: list[tuple[Leg, Path, Future[int]]] = []
+    if nested and "potter" in held:
+        shutil.copytree(bases["potter"].home / "potter", root := nested.home / "potter", dirs_exist_ok=True)
+        outer = Leg("potter", L4, (f"--l4={args.l4 or L4_SMOKE}",), "the nested entry's L4 campaign")
+        outers.append(spawn(outer, root / L4, into=root))
+    elif nested:
+        failed[NESTED] += 1  # its straight run failed, so it has nothing to nest in
     yield held
     ran(second)
-    ran(walked, WALK)
+    ran(outers, NESTED)
     for pair in stopped:
         pair.result()
     # Each worker exits, retiring what its legs held, before the homes are landed.

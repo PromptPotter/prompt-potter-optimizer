@@ -9,7 +9,12 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, dataset_experiment
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    RunnableDefinition,
+    dataset_experiment,
+    default_laid,
+)
 from promptpotter.application.datasets.loaders import build_panel, opened_bank, samples_from_dicts
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -30,13 +35,13 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.judges import JudgeSpec
-from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
+from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
@@ -141,9 +146,9 @@ async def _session(
     """THE opener of a backend client, and its one closer: every door enters it as a block."""
     await ensure_model_capabilities()
     dataset_name = dataset.name
+    if connector.owns_panel:
+        build_panel(stores, dataset)
     panel = dataset_experiment(stores, dataset, connector)
-    if panel is None and connector.owns_panel and build_panel(stores, dataset):
-        panel = dataset_experiment(stores, dataset, connector)
     experiment = None if panel is None else panel.experiment
     _verify_package_cache_scope(connector, experiment, dataset_name)
     if connector.cells_hold_the_machine:
@@ -159,8 +164,7 @@ async def _session(
     try:
         if served is None:
             served = await served_pipeline(stores, connector, endpoint=dataset.endpoint, experiment=experiment)
-        declaration = served.over(dataset.pipeline)
-        pipeline_schema = parse_pipeline_response(declaration)
+        declaration, pipeline_schema = served.declared(dataset.pipeline)
         _verify_required_observation_keys(pipeline_schema, connector, dataset_name)
         _verify_observation_names(pipeline_schema, connector, dataset_name)
         backend_revision = await _read_backend_revision(client, connector)
@@ -193,6 +197,10 @@ async def bind_cycle_session(
 def declare_run_wiring(session: Session, budget: Budget) -> None:
     """The one writer of ``RunWiringRecord``: a mint's under its declared *budget*, a launch's under its run's."""
     campaign_config, selected = session.bound_resolution.cycle.config, session.bound_resolution.optimizer
+    admits = campaign_admits(campaign_config, session.bound_resolution.chain)
+    treatment = selected.treatment(admits, session.store.block_packs)
+    default, manifest = default_laid(session.campaign.declaration.spec, session.store.root), selected.manifest_laid()
+    before = session.store.campaigns.last(session.hop, RunWiringRecord)
     session.store.campaigns.append(
         session.hop,
         RunWiringRecord(
@@ -204,14 +212,12 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
             measurement_node=selected.plan.measurement,
             budget=budget,
             optimizer_limits=list(selected.limits),
-            defaults_drift=defaults_drift(
-                session.store,
-                session.campaign,
-                running=selected.treatment(
-                    campaign_admits(campaign_config, session.bound_resolution.chain), session.store.block_packs
-                ),
-            ),
+            treatment=treatment,
+            default_laid=default,
+            manifest_laid=manifest,
+            defaults_drift=defaults_drift(before, treatment, default, manifest),
             backend_revision=session.backend_revision,
+            seated_by=None if (spawner := run_scope().spawner) is None else spawner.seated_by,
         ),
     )
 

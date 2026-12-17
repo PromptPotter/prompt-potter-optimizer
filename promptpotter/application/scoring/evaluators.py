@@ -8,7 +8,7 @@ from promptpotter.application.scoring.formula.compiler import EVAL_BUILTIN_NAMES
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.domain.cell_terms import CELL_BOUND_NAMES, CELL_TERMS, CellTerm
 from promptpotter.domain.fitness_fold import (
-    REPORTABLE_CORE_TERMS,
+    CORE_CHANNEL_TERMS,
     ROUND_EVALUATORS,
     ROW_HEALTH_TERMS,
     Evaluator,
@@ -90,8 +90,7 @@ _CORE_TERM = "a core cell term"
 def cell_name_owners() -> tuple[NameOwner, ...]:
     """EVERY name the cell namespace and its channels bind, each under the ONE owner serving its value."""
     return (
-        # A report answers these where the core reader cannot (an L4 cell's inner spend).
-        NameOwner(_CORE_TERM, REPORTABLE_CORE_TERMS),
+        NameOwner(_CORE_TERM, CORE_CHANNEL_TERMS),
         NameOwner("a row-health term", ROW_HEALTH_TERMS),
         # `ground_truth_rank` and `error` among them: the cell's grade and message serve them.
         NameOwner("a name the namespace binds off the cell", CELL_BOUND_NAMES),
@@ -132,9 +131,9 @@ _validate_registry()
 
 
 def connector_name_refusals(terms: Iterable[CellTerm], reported: Iterable[str]) -> list[str]:
-    """Each name a connector declares that another owner binds, as one sentence; a reported key may name a core cell term."""
+    """Each name a connector declares that another owner binds, as one sentence."""
     out = [f"cell term {t.name!r} is {owner}" for t in terms if (owner := bound_by(t.name))]
-    out += [f"reported key {key!r} is {owner}" for key in reported if (owner := bound_by(key, feeds=_CORE_TERM))]
+    out += [f"reported key {key!r} is {owner}" for key in reported if (owner := bound_by(key))]
     return out
 
 

@@ -34,13 +34,13 @@
 .family-cladogram-dot.kind-root{fill:var(--color-text-primary)}
 .family-cladogram-dot.kind-fork{fill:var(--color-accent)}
 .family-cladogram-lane-selected{fill:var(--color-background-tint-active);opacity:0.45}
-.lineage-channel-mark{stroke:var(--color-background-primary);stroke-width:1}
+.lineage-pin-mark{stroke:var(--color-background-primary);stroke-width:1}
 .lineage-pick-mark{fill:none;stroke:var(--color-selection);stroke-width:1.5}
 .lineage-node.unknown .lineage-stub,
 .family-cladogram-node.unknown .family-cladogram-dot{stroke-dasharray:2 2;opacity:0.6}
 .lineage-node.unknown .lineage-label{fill:var(--color-text-secondary);font-style:italic}
-.lineage-node.channel .lineage-stub{stroke-width:2.25}
-.family-cladogram-node.channel .family-cladogram-dot{stroke-width:1.5}
+.lineage-node.pinned .lineage-stub{stroke-width:2.25}
+.family-cladogram-node.pinned .family-cladogram-dot{stroke-width:1.5}
 .family-cladogram-node.selected .family-cladogram-dot{stroke:var(--color-accent);stroke-width:2}
 .family-cladogram-cyclelabel.selected{fill:var(--color-accent);font-weight:600}
 .family-cladogram-node:hover .family-cladogram-dot{r:5}

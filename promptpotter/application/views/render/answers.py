@@ -25,11 +25,18 @@ from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.application.views.render.primitives import _table, said_text
 from promptpotter.domain.cell_rows import CellsResponse
-from promptpotter.domain.command_payloads import CommandPayload, HeadToHeadRequest, MintHeadToHeadPayload
+from promptpotter.domain.command_payloads import (
+    CommandPayload,
+    HeadToHeadRequest,
+    MintHeadToHeadPayload,
+    StartCheckinPayload,
+)
 from promptpotter.domain.cycle_paths import Subject
-from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, HierarchyResponse
+from promptpotter.domain.dashboard_rows import AHEAD_LABELS
+from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
 from promptpotter.domain.layer_fold import UNBOUNDED, wire_value
-from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
+from promptpotter.domain.money_text import METERED_FIGURE_WORDS, LifetimeSpend, bill_text, unpriced_parts_text, usd_text
+from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError
@@ -50,6 +57,9 @@ def command(_params: ReadParams, read: CommandReading, _caller: Caller) -> Comma
     return CommandResult(
         data=read.model_dump(mode="json"), human="\n".join((f"{said} {read.said}", *acts_line(read.next_acts)))
     )
+
+
+_LAST_LAUNCH = REFUSED_WITH_WORDS["refused_with"]
 
 
 def _cycle_line(cycle: HierarchyCycle, *, active: bool) -> str:
@@ -77,7 +87,7 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
         for cycle in campaign.children:
             lines.append(_cycle_line(cycle, active=cycle.address == active))
             if (refused := cycle.state.admission.refused_with) is not None:
-                lines += [f"    refused: {refused.message}", *(f"    {a}" for a in acts_line(refused.next_acts))]
+                lines += [f"    {_LAST_LAUNCH}: {refused.message}", *(f"    {a}" for a in acts_line(refused.next_acts))]
             if (climb := cycle.climb) is not None:
                 lines.append(f"    {said_text(climb)}")
             lines.append("    " + " · ".join(said_text(r) for r in cycle.figures))
@@ -125,13 +135,22 @@ def dashboard(
         if dash.said is not None:
             lines.append(said_text(dash.said))
         lines.append(dash.caps.said)
+        if dash.overshot is not None and dash.overshot.said is not None:
+            lines.append(said_text(dash.overshot.said))
         lines += [f"parallel calls: {line}" for line in dash.lookahead.lines()]
         lines += dash.rounds[-1].spend_lines() if dash.rounds else []
+        if dash.rounds and (ran := dash.rounds[-1].rows_ran) is not None:
+            lines.append(f"round {dash.rounds[-1].round} rows {ROWS_RAN_LABELS[ran]}")
         lines += [] if dash.round_axis.live is None else dash.current_round.spend_lines()
+        if dash.ahead:
+            rounds = [a.arm.round for a in dash.ahead]
+            first, last = min(rounds), max(rounds)
+            spans = f"round {first}" if first == last else f"rounds {first}-{last}"
+            lines.append(f"{len(dash.ahead)} {AHEAD_LABELS['ahead']} ({spans})")
     if dash.stop is not None:
         lines.append(dash.stop.said)
     if (refused := admission.refused_with) is not None:
-        lines += [f"refused: {refused.message}", *acts_line(refused.next_acts)]
+        lines += [f"{_LAST_LAUNCH}: {refused.message}", *acts_line(refused.next_acts)]
     if admission.refusal is None:
         lines.append(f"next: {admission.offers}")
     else:
@@ -140,7 +159,7 @@ def dashboard(
 
 
 def measurement_log(_params: ReadParams, log: CellsResponse, _caller: Caller) -> CommandResult:
-    level = "ungraded" if log.mean_fitness is None else f"mean fitness {log.mean_fitness:.3f} {log.fitness_unit}"
+    level = "ungraded" if log.mean_fitness_text is None else f"mean fitness {log.mean_fitness_text}"
     lines = [
         f"{log.name} ({log.scope}, by {log.order}): {log.total_measurements} graded measurement(s), {level}; "
         f"{log.ungraded_measurements} ungraded",
@@ -180,8 +199,9 @@ def install_spend(spend: InstallSpend) -> str:
     total = spend.total
     lines = [
         f"{len(rows)} account{'' if len(rows) == 1 else 's'}, "
-        f"{usd_text(total.used_usd)} billed + {usd_text(total.rate_priced_usd)} "
-        f"{RATE_PRICED_LABEL} / {total.used_tokens:,} tokens" + (f" (excludes {torn} unreadable)" if torn else "")
+        f"{LifetimeSpend.of(total).bill} billed + {usd_text(total.rate_priced_usd)} "
+        f"{METERED_FIGURE_WORDS['rate_priced']} / {total.used_tokens:,} tokens"
+        + (f" (excludes {torn} unreadable)" if torn else "")
     ]
     for r in rows:
         who = r.email or r.user_id
@@ -192,22 +212,25 @@ def install_spend(spend: InstallSpend) -> str:
         flags = []
         if r.face.usd is None:
             flags.append("host, unmetered")
-        if spent.unpriced_tokens:
-            flags.append(f"{spent.unpriced_tokens:,} unpriced")
+        if spent.bill_floor:
+            flags.append(unpriced_parts_text(spent.unpriced_parts))
         if r.spent.user.used_tokens:
             flags.append(f"{usd_text(r.spent.user.sent_usd)} on its own keys")
         if r.over.usd_amount or r.over.token_amount:
             flags.append(f"⚠ {usd_text(r.over.usd_amount)}/{r.over.token_amount:,} past its coupon")
         lines.append(
-            f"{who}: {usd_text(spent.used_usd)} billed + {usd_text(spent.rate_priced_usd)} "
-            f"{RATE_PRICED_LABEL} / {spent.used_tokens:,} tok · "
+            f"{who}: {LifetimeSpend.of(spent).bill} billed + {usd_text(spent.rate_priced_usd)} "
+            f"{METERED_FIGURE_WORDS['rate_priced']} / {spent.used_tokens:,} tok · "
             f"{r.campaigns} campaigns / {r.cycles} cycles" + (f" · {'; '.join(flags)}" if flags else "")
         )
     return "\n".join(lines)
 
 
-def head_to_head_command(mint: MintHeadToHeadPayload) -> str:
-    """The `head-to-head` that dispatches *mint*, read back through its own grammar first."""
+def head_to_head_command(mint: MintHeadToHeadPayload | StartCheckinPayload) -> str:
+    """The `head-to-head` that dispatches *mint*, read back through its own grammar first; no terminal line starts a
+    draft's arms (`new --draft` starts one campaign)."""
+    if not isinstance(mint, MintHeadToHeadPayload):
+        raise AssertionError(f"no terminal line starts draft {mint.draft_id}'s arms")
     request = mint.head_to_head
     specs = [arm_spec(arm) for arm in request.arms]
     words = ["head-to-head", mint.dataset_name, "--head-to-head", request.head_to_head_id]
@@ -238,8 +261,8 @@ def _clock(seconds: float | None) -> str:
     return f"{seconds / 3600:.1f} h" if seconds >= 3600 else f"{seconds / 60:.0f} min"
 
 
-def _priced(usd: float | None) -> str:
-    return "unpriced" if usd is None else usd_text(usd)
+def _priced(usd: float | None, *, floor: bool) -> str:
+    return "unpriced" if usd is None else bill_text(usd, floor=floor)
 
 
 _ARM_COLUMNS = (
@@ -268,7 +291,7 @@ def head_to_head_price(_params: ReadParams, price: HeadToHeadPrice, _caller: Cal
         + (
             "unpriced: no campaign of this treatment has run; its arms leave its own calls out"
             if held is None
-            else f"{usd_text(held.usd)} and {held.seconds:.0f}s a round"
+            else f"{bill_text(held.usd, floor=held.floor)} and {held.seconds:.0f}s a round"
             + ("" if held.cells is None else f", {held.cells:.0f} cells bought")
             + f", over {held.rounds} rounds of {held.campaigns} campaign(s)"
         )
@@ -281,14 +304,14 @@ def head_to_head_price(_params: ReadParams, price: HeadToHeadPrice, _caller: Cal
             arm.optimizer,
             f"{'?' if arm.rounds is None else arm.rounds} {arm.rounds_basis}",
             f"{'?' if arm.search_cells is None else arm.search_cells} + {arm.bench_cells}",
-            _priced(arm.usd),
+            _priced(arm.usd, floor=price.priced_on_floor(arm.treatment)),
             _clock(arm.wall_clock_s),
             f"  ({_clock(arm.serial_s)})",
             ("" if arm.refused is None else f"  REFUSED: {arm.refused}")
             + (
                 ""
                 if (ended := arm.ended_refused) is None
-                else f"  ASKED BEFORE, MINTED NONE: {ended.refusal.code}: {ended.refusal.message}"
+                else f"  {ended.said.label}: {ended.refusal.code}: {ended.refusal.message}"
             ),
         )
         for arm in price.arms
@@ -300,7 +323,7 @@ def head_to_head_price(_params: ReadParams, price: HeadToHeadPrice, _caller: Cal
         *optimizers,
         "Arms (calls = search + held-out cells; a point's arms are held equal on search):",
         *_table(_ARM_COLUMNS, arms),
-        f"Total {_priced(price.usd)} · {_clock(price.wall_clock_s)} "
+        f"Total {price.usd_text or 'unpriced'} ·{_clock(price.wall_clock_s)} "
         f"({_clock(price.serial_s)} serial), every arm minted after the last.",
         "Mint them, one head-to-head per budget point:",
         f"  {mints}",

@@ -10,7 +10,6 @@ import type {
 } from "@/lib/api/types";
 import { campaignCandidates, candidatesOf, figureOf, tagLabel } from "@/lib/derivations";
 import { type CyclePath, pathOfAddress } from "@/lib/ids";
-import { fmtUnit } from "@/lib/format";
 import type { CandidateBar } from "@/lib/types";
 
 // The lineage tree, laid out two ways: PAIRED under the candidates' bars, x-aligned on the bars
@@ -30,32 +29,20 @@ interface DescentLink<N> {
 }
 
 // The served descent of a candidate (one gene source per locus); a run drawn as a bar has none.
-type Descent = Pick<
-  HierarchyCandidate["facts"],
-  "descends_from" | "donor" | "donated_loci" | "gene_sources"
-> | null;
+type Descent = Pick<HierarchyCandidate["facts"], "descends_from" | "donor" | "donor_note" | "gene_sources"> | null;
 
-function descentLinks<N extends { label: string }>(
-  descent: Descent,
-  nodeAt: (address: string) => N | undefined,
-): DescentLink<N>[] {
+// Which links draw is the tree's (a giver that is not the parent, a source the tree lists); what each says is served.
+function descentLinks<N>(descent: Descent, nodeAt: (address: string) => N | undefined): DescentLink<N>[] {
   if (descent === null) return [];
-  const { descends_from: parent, donor, donated_loci: donated, gene_sources: genes } = descent;
+  const { descends_from: parent, donor, donor_note, gene_sources: genes } = descent;
   const from = parent === null ? undefined : nodeAt(parent);
   const links: DescentLink<N>[] = from ? [{ from, variant: "chain", note: null }] : [];
   const giver = donor === null ? undefined : nodeAt(donor);
-  if (giver && giver !== from) {
-    const gave = donated.length > 0 ? donated.join(", ") : "no locus verbatim";
-    links.push({ from: giver, variant: "donor", note: `donor ${giver.label} gave ${gave}` });
-  }
+  if (giver && giver !== from) links.push({ from: giver, variant: "donor", note: donor_note });
   // Unread sources (an arm whose proposal filed none) draw no gene link, as a source the tree lists no node for.
   for (const gene of genes ?? []) {
     const source = gene.source === null ? undefined : nodeAt(gene.source);
-    if (source && source !== from && source !== giver) {
-      const alike = fmtUnit("rate", gene.similarity);
-      const note = `${gene.locus} resembles ${source.label} (${alike} alike)`;
-      links.push({ from: source, variant: "gene", note });
-    }
+    if (source && source !== from && source !== giver) links.push({ from: source, variant: "gene", note: gene.note });
   }
   return links;
 }
@@ -74,18 +61,19 @@ const FLOOR_H = NODE_ROW_Y + PAIRED_NODE_R + BOTTOM_PAD;
 // No live value here: the caller content-stabilizes it so a per-sample tick does not re-run packing.
 export interface PairedRow {
   key: string;
-  round: number;
+  // null on a run bar, which holds no round.
+  round: number | null;
   label: string;
   address: string;
   is_selected: boolean;
   crown: ArmElection["crown"];
-  // served: how its walk ended short (its `end` line), else its verdict tag; null on a run bar.
-  fate: string | null;
+  // served: its `verdict` tag's label; null on a run bar.
+  verdict: string | null;
   descent: Descent;
 }
 
-export function barRound(bar: CandidateBar): number {
-  return bar.reading?.arm.round ?? 0;
+export function barRound(bar: CandidateBar): number | null {
+  return bar.reading?.arm.round ?? null;
 }
 
 // served: `facts.selected` / `facts.crown`, a retired arm's already cleared; a run drawn as a bar wears none.
@@ -99,10 +87,7 @@ export function pairedRow(bar: CandidateBar): PairedRow {
     address: bar.node.address,
     is_selected: selected,
     crown,
-    fate:
-      bar.reading === null
-        ? null
-        : (bar.node.lines.find((l) => l.key === "end")?.label ?? tagLabel(bar.node, "verdict")),
+    verdict: bar.reading === null ? null : tagLabel(bar.node, "verdict"),
     descent: bar.node.entry_kind === "candidate" ? bar.node.facts : null,
   };
 }
@@ -232,12 +217,6 @@ export const LANE_H = 26;
 export const HEADER_H = 18;
 export const TOP_PAD = HEADER_H + 8;
 export const NODE_R = 3.5;
-
-export const KIND_GLYPH: Record<CycleMint, string> = {
-  root: "●",
-  fork: "⑂",
-  inner: "◇",
-};
 
 const candidateRound = (c: HierarchyCandidate): number => c.facts.reading.arm.round;
 // The served `superseded` tag's words: "retired by" the card of the cycle that took its place.

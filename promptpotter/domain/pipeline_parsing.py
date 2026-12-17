@@ -5,7 +5,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, fold_layers
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptTemplate
-from promptpotter.domain.pipeline_manifest import PipelineManifest
+from promptpotter.domain.pipeline_manifest import NodeOptimizerBlock, PipelineManifest
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams, resolved_key
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
@@ -22,7 +22,6 @@ from promptpotter.domain.pipeline_schema import (
     NodeOutputSchema,
     NodePromptInfo,
     NodeRole,
-    ObservationMapping,
     PipelineNode,
     PipelineSchema,
     PipelineView,
@@ -33,7 +32,7 @@ from promptpotter.domain.pipeline_schema import (
     typed_arm,
 )
 from promptpotter.domain.search_point import missing_template_vars
-from promptpotter.shared.errors import OperatorInputError
+from promptpotter.shared.errors import REFUSED_BY, InputAuthor
 
 # Typed, not inferred from a value: the call keys, the prompt fields and the output contract, which
 # must resolve on a node declaring NO schema.
@@ -79,42 +78,42 @@ def strip_lone_surrogates(obj: Any) -> Any:
     return obj
 
 
-def _refuse(message: str, **details: Any) -> NoReturn:
-    raise OperatorInputError(message, code="pipeline_config_invalid", details=details)
+def _refuse(message: str, *, author: InputAuthor, **details: Any) -> NoReturn:
+    raise REFUSED_BY[author](message, code="pipeline_config_invalid", details=details)
 
 
-def _block(value: object, where: str) -> Mapping[str, Any]:
+def _block(value: object, where: str, *, author: InputAuthor) -> Mapping[str, Any]:
     """An absent block is empty; a present one that is no mapping is refused where it stands."""
     if value is None:
         return {}
     if isinstance(value, Mapping):
         return value
-    _refuse(f"`{where}` is {type(value).__name__}, not a mapping.", at=where)
+    _refuse(f"`{where}` is {type(value).__name__}, not a mapping.", at=where, author=author)
 
 
-def _items(value: object, where: str) -> list[object]:
+def _items(value: object, where: str, *, author: InputAuthor) -> list[object]:
     if value is None:
         return []
     if isinstance(value, list):
         return value
-    _refuse(f"`{where}` is {type(value).__name__}, not a list.", at=where)
+    _refuse(f"`{where}` is {type(value).__name__}, not a list.", at=where, author=author)
 
 
-def _names(value: object, where: str) -> list[str]:
-    items = _items(value, where)
+def _names(value: object, where: str, *, author: InputAuthor) -> list[str]:
+    items = _items(value, where, author=author)
     if all(isinstance(item, str) for item in items):
         return [str(item) for item in items]
-    _refuse(f"`{where}` must list names only.", at=where)
+    _refuse(f"`{where}` must list names only.", at=where, author=author)
 
 
-def _built[M: BaseModel](model: type[M], where: str, **fields: Any) -> M:
+def _built[M: BaseModel](model: type[M], where: str, author: InputAuthor, /, **fields: Any) -> M:
     try:
         return model(**fields)
     except ValidationError as exc:
-        _refuse(f"`{where}` does not parse as {model.__name__}: {exc}", at=where)
+        _refuse(f"`{where}` does not parse as {model.__name__}: {exc}", at=where, author=author)
 
 
-def _node_kind(name: str, raw: object) -> NodeKind | None:
+def _node_kind(name: str, raw: object, *, author: InputAuthor) -> NodeKind | None:
     if raw is None or raw == "":
         return None
     if isinstance(raw, str):
@@ -127,6 +126,7 @@ def _node_kind(name: str, raw: object) -> NodeKind | None:
         f"{', '.join(sorted(k.value for k in NodeKind))}.",
         node=name,
         declared_type=str(raw),
+        author=author,
     )
 
 
@@ -211,37 +211,40 @@ def derive_pipeline_view(
     return PipelineView(nodes=view_nodes, edges=edges, cycle=cycle)
 
 
-def parse_resolved_schema(resolved: Mapping[str, Any]) -> NodeOutputSchema:
+def parse_resolved_schema(resolved: Mapping[str, Any], *, author: InputAuthor) -> NodeOutputSchema:
     """``fields`` order is the generation order; an empty ``description`` is a searchpoint, not an absence."""
-    json_schema = dict(_block(resolved.get("json_schema"), "json_schema"))
-    props = _block(json_schema.get("properties"), "json_schema.properties")
-    fields = _names(resolved.get("fields"), "fields") or list(props)
+    json_schema = dict(_block(resolved.get("json_schema"), "json_schema", author=author))
+    props = _block(json_schema.get("properties"), "json_schema.properties", author=author)
+    fields = _names(resolved.get("fields"), "fields", author=author) or list(props)
     if props and set(fields) != set(props):
         _refuse(
             f"output schema `fields` {fields} does not name exactly the schema's "
             f"properties {list(props)} — the order declaration must cover the schema",
             fields=fields,
             properties=list(props),
+            author=author,
         )
     if props and list(props) != fields:
         json_schema = {**json_schema, "properties": {f: props[f] for f in fields}}
-    return _built(NodeOutputSchema, "output_schema", fields=fields, json_schema=json_schema)
+    return _built(NodeOutputSchema, "output_schema", author, fields=fields, json_schema=json_schema)
 
 
 def _registered(
-    registry: Mapping[str, object], family: object, version: object, where: str
-) -> Mapping[str, Any] | None:
-    if not (key := resolved_key(family, version)):
-        return None
-    entry = registry.get(key)
-    return None if entry is None else _block(entry, f"{where}.{family}")
+    registry: Mapping[str, object], key: str, where: str, *, node: str, author: InputAuthor
+) -> Mapping[str, Any]:
+    """The entry *key* names in *registry*, refused where none is registered: a node naming a family nothing
+    resolves would parse as declaring none."""
+    if (entry := registry.get(key)) is None:
+        _refuse(
+            f"node {node!r} names {key!r}, which `{where}` does not register.", node=node, family=key, author=author
+        )
+    return _block(entry, f"{where}.{key}", author=author)
 
 
-def _infer_param_types(
-    declared: dict[str, str], param_keys: list[str], node_config: Mapping[str, Any]
-) -> dict[str, str]:
+def _infer_param_types(declared: dict[str, str], param_keys: list[str], node_config: NodeCall) -> dict[str, str]:
     """Covers config-only keys too: the steer panel renders them, so their widget kind must resolve."""
-    config_only = [k for k in node_config if k not in param_keys]
+    laid = node_config.laid_keys()
+    config_only = [k for k in laid if k not in param_keys]
     for param in (*param_keys, *config_only):
         if param in declared:
             continue
@@ -249,12 +252,14 @@ def _infer_param_types(
             declared[param] = WELL_KNOWN_PARAM_TYPES[param]
             continue
         # The first type admitting its value, in `JSON_TYPES`' order.
-        if param in node_config and (typed := [t for t in JSON_TYPES if json_type_admits(t, node_config[param])]):
+        if param in laid and (typed := [t for t in JSON_TYPES if json_type_admits(t, laid[param])]):
             declared[param] = typed[0]
     return declared
 
 
-def _check_member_structure(parsed: Mapping[str, PipelineNode], pipelines: Mapping[str, Sequence[str]]) -> None:
+def _check_member_structure(
+    parsed: Mapping[str, PipelineNode], pipelines: Mapping[str, Sequence[str]], *, author: InputAuthor
+) -> None:
     def kind(name: str) -> NodeKind | None:
         node = parsed.get(name)
         return node.kind if node is not None else None
@@ -269,45 +274,66 @@ def _check_member_structure(parsed: Mapping[str, PipelineNode], pipelines: Mappi
                     "decides between blocks, and only a sampler cuts the panel into blocks.",
                     pipeline=pipeline,
                     eliminator=step,
+                    author=author,
                 )
 
 
 def parse_pipeline_response(data: dict[str, Any]) -> PipelineSchema:
+    """A backend's declaration, as served: what refuses is its answer (`BackendAnswerError`)."""
+    return _declaration(data, author=InputAuthor.BACKEND)
+
+
+def parse_dataset_declaration(data: dict[str, Any]) -> PipelineSchema:
+    """A declaration with a dataset's layer laid on: once its served layer parsed alone, what refuses is the
+    operator's input."""
+    return _declaration(data, author=InputAuthor.OPERATOR)
+
+
+def _declaration(data: dict[str, Any], *, author: InputAuthor) -> PipelineSchema:
     """The declaration UNWRAPPED; one naming no ``nodes`` is refused, since every measurement is keyed on them."""
     if "nodes" not in data:
         _refuse(
             "The pipeline declaration names no `nodes`: every measurement is keyed on them.",
             declared_keys=sorted(map(str, data)),
+            author=author,
         )
     config = strip_lone_surrogates(data)
     if not isinstance(description := config.get("description"), str | None):
-        _refuse(f"`description` is {type(description).__name__}, not text.", at="description")
-    nodes = {n: _wire_node(n, node) for n, node in _block(config["nodes"], "nodes").items()}
+        _refuse(f"`description` is {type(description).__name__}, not text.", at="description", author=author)
+    nodes = {
+        n: _wire_node(n, node, author=author) for n, node in _block(config["nodes"], "nodes", author=author).items()
+    }
     return _parsed(
         nodes,
-        _block(config.get("pipelines"), "pipelines"),
-        _block(config.get("resolved_schemas"), "resolved_schemas"),
-        _block(config.get("resolved_prompts"), "resolved_prompts"),
+        _block(config.get("pipelines"), "pipelines", author=author),
+        _block(config.get("resolved_schemas"), "resolved_schemas", author=author),
+        _block(config.get("resolved_prompts"), "resolved_prompts", author=author),
         description or "",
-        _names(config.get("available_models"), "available_models"),
+        _names(config.get("available_models"), "available_models", author=author),
+        author=author,
     )
 
 
 class _Node(NamedTuple):
     kind: NodeKind | None
-    optimizer: Mapping[str, Any]
-    config: Mapping[str, Any]
+    optimizer: NodeOptimizerBlock
+    config: NodeCall
     description: str
     # The keys only a connector's declaration carries (`node_role`, `accepts`, `prompt_info`, …).
     wire: Mapping[str, Any]
 
 
-def _wire_node(name: str, declared: object) -> _Node | None:
+def _wire_node(name: str, declared: object, *, author: InputAuthor) -> _Node | None:
     if not declared:
         return None
-    node = _block(declared, at := f"nodes.{name}")
-    opt, config = (_block(node.get("optimizer"), f"{at}.optimizer"), _block(node.get("config"), f"{at}.config"))
-    return _Node(_node_kind(name, node.get("type")), opt, config, str(node.get("description") or ""), node)
+    node = _block(declared, at := f"nodes.{name}", author=author)
+    opt = _built(
+        NodeOptimizerBlock, f"{at}.optimizer", author, **_block(node.get("optimizer"), f"{at}.optimizer", author=author)
+    )
+    config = _built(NodeCall, f"{at}.config", author, **_block(node.get("config"), f"{at}.config", author=author))
+    return _Node(
+        _node_kind(name, node.get("type"), author=author), opt, config, str(node.get("description") or ""), node
+    )
 
 
 def parse_manifest(manifest: PipelineManifest, schemas: Mapping[str, object]) -> PipelineSchema:
@@ -315,11 +341,13 @@ def parse_manifest(manifest: PipelineManifest, schemas: Mapping[str, object]) ->
     fields = list(OptimizerPromptTemplate.RENDER_ORDER)
     prompts = {key: {"fields": fields} for key in manifest.resolved_prompts}
     nodes = {
-        n: _Node(node.type, node.optimizer or {}, config, node.description or "", {})
+        n: _Node(node.type, node.optimizer or NodeOptimizerBlock(), config, node.description or "", {})
         for n, node in manifest.nodes.items()
-        for config in [strip_lone_surrogates(node.config.laid_keys())]
+        for config in [NodeCall.model_validate(strip_lone_surrogates(node.config.laid_keys()))]
     }
-    return _parsed(nodes, manifest.pipelines, schemas, prompts, "", manifest.available_models)
+    return _parsed(
+        nodes, manifest.pipelines, schemas, prompts, "", manifest.available_models, author=InputAuthor.OPERATOR
+    )
 
 
 def _parsed(
@@ -329,9 +357,11 @@ def _parsed(
     resolved_prompts: Mapping[str, object],
     description: str,
     available_models: list[str],
+    *,
+    author: InputAuthor,
 ) -> PipelineSchema:
     pipelines = {DEFAULT_PIPELINE: list(nodes)} | {
-        name: _names(steps, f"pipelines.{name}") for name, steps in declared_pipelines.items()
+        name: _names(steps, f"pipelines.{name}", author=author) for name, steps in declared_pipelines.items()
     }
 
     # The chain stays `pipelines["default"]` alone, which keeps `active_steps` and `sp_hash` facts about the round.
@@ -339,8 +369,9 @@ def _parsed(
     for name, declared_node in nodes.items():
         if declared_node is None:
             continue
-        where, (kind, opt, nc, _, node) = f"nodes.{name}", declared_node
-        pk = set(named := _names(opt.get("param_keys"), f"{where}.optimizer.param_keys"))
+        where, (kind, opt, call, _, node) = f"nodes.{name}", declared_node
+        nc = call.laid_keys()
+        pk = set(named := opt.param_keys or [])
         # Refused, not filtered downstream: a key left in EITHER block becomes a row on every surface.
         if kind is NodeKind.GATEWAY and (declared := sorted(set(nc) | pk)):
             _refuse(
@@ -350,59 +381,76 @@ def _parsed(
                 node=name,
                 kind=kind.value,
                 declared_keys=declared,
+                author=author,
             )
 
-        descriptions = dict(_block(opt.get("param_descriptions"), f"{where}.optimizer.param_descriptions"))
-        allowed = dict(_block(opt.get("param_allowed_values"), f"{where}.optimizer.param_allowed_values"))
-        types = _infer_param_types(dict(_block(opt.get("param_types"), f"{where}.optimizer.param_types")), named, nc)
+        descriptions = dict(opt.param_descriptions or {})
+        allowed = dict(opt.param_allowed_values or {})
+        schemas = dict(opt.param_schemas or {})
+        stated = dict(opt.param_types or {})
+        # Refused at load: a stated schema's `type` IS the key's type, so it holds one and agrees with `param_types`.
+        if clash := sorted(
+            k for k, s in schemas.items() if s.get("type") is None or stated.get(k, s["type"]) != s["type"]
+        ):
+            _refuse(
+                f"node {name!r}: the `optimizer.param_schemas` of {clash} state no `type`, or one its "
+                "`optimizer.param_types` contradicts.",
+                node=name,
+                mistyped=clash,
+                author=author,
+            )
+        types = _infer_param_types({k: s["type"] for k, s in schemas.items()} | stated, named, call)
         step_kwargs: dict[str, Any] = {
             "name": name,
             "kind": kind,
             "role": node.get("node_role") or None,
-            "current_config": nc,
+            "current_config": call,
             "spend_bound": node.get("spend_bound"),
         }
         if "accepts" in node:
-            step_kwargs["wire_keys"] = frozenset({*nc, *pk, *_names(node["accepts"], where)})
+            step_kwargs["wire_keys"] = frozenset({*nc, *pk, *_names(node["accepts"], where, author=author)})
         if "nested_datasets" in node:
             if kind is not NodeKind.GATEWAY:
-                _refuse(f"node {name!r} names `nested_datasets`, which only a gateway runs.", node=name)
-            step_kwargs["nested_datasets"] = _names(node["nested_datasets"], f"{where}.nested_datasets")
+                _refuse(f"node {name!r} names `nested_datasets`, which only a gateway runs.", node=name, author=author)
+            step_kwargs["nested_datasets"] = _names(node["nested_datasets"], f"{where}.nested_datasets", author=author)
         if "fired_on" in node:
-            fired_on = _names(node["fired_on"], f"{where}.fired_on")
+            fired_on = _names(node["fired_on"], f"{where}.fired_on", author=author)
             if unknown := sorted(set(fired_on) - set(pipelines)):
                 _refuse(
                     f"node {name!r} is fired on {unknown}, which `pipelines` does not declare.",
                     node=name,
                     fired_on=fired_on,
+                    author=author,
                 )
             step_kwargs["fired_on"] = fired_on
 
-        obs_name = opt.get("observation_name")
-        if obs_name:
-            step_kwargs["observation_name"] = obs_name
-        mappings_at = f"{where}.optimizer.observation_mappings"
-        mappings = [
-            _built(ObservationMapping, mappings_at, **_block(m, mappings_at))
-            for m in _items(opt.get("observation_mappings"), mappings_at)
-        ]
-        if mappings:
-            step_kwargs["observation_mappings"] = mappings
+        if opt.observation_name:
+            step_kwargs["observation_name"] = opt.observation_name
+        if opt.observation_mappings:
+            step_kwargs["observation_mappings"] = opt.observation_mappings
 
-        resolved = _registered(resolved_schemas, nc.get("schema_family"), nc.get("schema_version"), "resolved_schemas")
-        if resolved is not None:
-            step_kwargs["output_schema"] = parse_resolved_schema(resolved)
-        prompt = _registered(resolved_prompts, nc.get("prompt_family"), nc.get("prompt_version"), "resolved_prompts")
+        if schema_key := resolved_key(call.schema_family, call.schema_version):
+            resolved = _registered(resolved_schemas, schema_key, "resolved_schemas", node=name, author=author)
+            step_kwargs["output_schema"] = parse_resolved_schema(resolved, author=author)
+        prompt_key = resolved_key(call.prompt_family, call.prompt_version)
+        prompt = (
+            None
+            if prompt_key is None
+            else _registered(resolved_prompts, prompt_key, "resolved_prompts", node=name, author=author)
+        )
         prompt_at = f"{where}.prompt_info"
         if prompt is not None:
             step_kwargs["prompt_info"] = _built(
                 NodePromptInfo,
                 prompt_at,
-                template_variables=_names(prompt.get("template_variables"), prompt_at),
-                fields=_names(prompt.get("fields"), prompt_at),
+                author,
+                template_variables=_names(prompt.get("template_variables"), prompt_at, author=author),
+                fields=_names(prompt.get("fields"), prompt_at, author=author),
             )
         elif "prompt_info" in node:
-            step_kwargs["prompt_info"] = _built(NodePromptInfo, prompt_at, **_block(node["prompt_info"], prompt_at))
+            step_kwargs["prompt_info"] = _built(
+                NodePromptInfo, prompt_at, author, **_block(node["prompt_info"], prompt_at, author=author)
+            )
         # A declared prompt field is open by its declaration: `param_keys` holds config axes alone.
         if (prompt_info := step_kwargs.get("prompt_info")) is not None:
             pk -= set(prompt_info.fields)
@@ -410,7 +458,7 @@ def _parsed(
 
         # Read from `config`, the declaration the connector forwards: never a display copy beside the wire copy.
         if "output_schema" not in step_kwargs and isinstance(nc.get("output_schema"), dict):
-            step_kwargs["output_schema"] = parse_resolved_schema({"json_schema": nc["output_schema"]})
+            step_kwargs["output_schema"] = parse_resolved_schema({"json_schema": nc["output_schema"]}, author=author)
             # Checked at load: an undeclared field reads "" on every sample, and the run grades NO_RESULT.
             answer_fields = nc.get(ANSWER_FIELDS_KEY)
             props = step_kwargs["output_schema"].json_schema.get("properties") or {}
@@ -425,6 +473,7 @@ def _parsed(
                     f"distinct properties of its output_schema (have: {sorted(props)})",
                     node=name,
                     answer_fields=answer_fields,
+                    author=author,
                 )
 
         # Schema-driven, never a `param_keys` opt-in; the field NAME stays locked (`SCHEMA_OWNED_FIELDS`).
@@ -465,23 +514,32 @@ def _parsed(
                 "or give it a value in `config`.",
                 node=name,
                 untyped=untyped,
+                author=author,
             )
 
         parsed[name] = _built(
             PipelineNode,
             where,
+            author,
             **step_kwargs,
-            param_keys=pk,
-            param_descriptions=descriptions,
-            param_allowed_values=allowed,
-            param_types=types,
+            params={
+                key: {
+                    "json_type": types.get(key),
+                    "description": descriptions.get(key),
+                    "allowed": allowed.get(key),
+                    "open": key in pk,
+                    "value_schema": schemas.get(key),
+                }
+                for key in dict.fromkeys([*allowed, *types, *descriptions, *sorted(pk)])
+            },
             tunes_llm=tunes_llm,
         )
 
-    _check_member_structure(parsed, pipelines)
+    _check_member_structure(parsed, pipelines, author=author)
     schema = _built(
         PipelineSchema,
         "pipeline",
+        author,
         description=description,
         declared_nodes=list(parsed.values()),
         pipelines=pipelines,
@@ -507,7 +565,8 @@ def refuse_unreached_prompts(schema: PipelineSchema, *, ships_prompts: bool, dat
         if ships_prompts
         else f"dataset {dataset!r}: no running node in {running} declares `prompt_info`, and this backend sends a node "
         "only its prompt, so every candidate scores as the same no-skill call and the round reports a tie it never "
-        "measured. Declare `prompt_info` with its `fields` on the node the prompt is meant for."
+        "measured. Declare `prompt_info` with its `fields` on the node the prompt is meant for.",
+        author=InputAuthor.OPERATOR,
     )
 
 
@@ -520,7 +579,8 @@ def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, dataset: str
             f"Dataset {dataset!r} prompt for node {node.name!r} is missing required template variables {missing} — the "
             "backend injects these by literal {{name}} substitution, so without them the query / research / output "
             f"schema never reach the model. Add the placeholders to {dataset}'s origin.yaml under `{node.name}` (node "
-            f"declares: {declared})."
+            f"declares: {declared}).",
+            author=InputAuthor.OPERATOR,
         )
 
 
@@ -531,5 +591,6 @@ def refuse_unowned_models(params: PipelineParams, schema: PipelineSchema, *, dat
             _refuse(
                 f"dataset {dataset!r}: LLM node {node.name!r} has no owned model. "
                 f"Declare it in the dataset's dataset.yaml::pipeline.nodes.{node.name}.config.model "
-                f"— the dataset owns its task model, never the backend default."
+                f"— the dataset owns its task model, never the backend default.",
+                author=InputAuthor.OPERATOR,
             )

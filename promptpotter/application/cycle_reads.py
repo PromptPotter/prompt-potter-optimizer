@@ -32,6 +32,7 @@ from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.infrastructure.landed import landing_of
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
 from promptpotter.infrastructure.store.dataset_access import definition_names, definition_version
 from promptpotter.infrastructure.store.family_ray_queries import (
@@ -184,26 +185,36 @@ async def _signed_ticks(caller: Caller, every_s: float) -> AsyncIterator[None]:
 
 
 class CycleFrame(ProjectionEnvelope):
-    """A cycle tail's frame: the leading snapshot's `payload` is the served dashboard; a record frame's is null."""
+    """A cycle tail's frame: a snapshot's `payload` is the served dashboard; a record frame's is null."""
 
     payload: ServedDashboard | WarmingDashboard | None
 
 
-def _snapshot(tail: CycleLedgerTail, cycle: ViewedCycle) -> CycleFrame:
-    """The frame names the head its tail met, and the dashboard, read after it, holds at least that head: a line
-    landing between the two is in the dashboard and is the tail's next frame too, a re-ask, never a line missed."""
-    frame = tail.snapshot_frame()
-    return CycleFrame(**dict(frame), payload=served_dashboard(cycle.stores, cycle.hop))
+def _batch(tail: CycleLedgerTail, cycle: ViewedCycle) -> list[CycleFrame]:
+    """The tail's next batch under the landing the root stands in now. A snapshot names the head its tail met, and the
+    dashboard, read after it, holds at least that head: a line landing between the two is in the dashboard and is the
+    tail's next frame too, a re-ask, never a line missed."""
+    return [
+        CycleFrame(
+            **dict(frame),
+            payload=served_dashboard(cycle.stores, cycle.hop) if frame.kind == "stream_snapshot" else None,
+        )
+        for frame in tail.read_new(landing_of(cycle.stores.jobs_dir))
+    ]
 
 
-async def cycle_event_frames(caller: Caller, cycle: ViewedCycle) -> AsyncGenerator[CycleFrame]:
-    tail = CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, filable(cycle.stores.identity))
-    yield await asyncio.to_thread(_snapshot, tail, cycle)
+async def cycle_event_frames(
+    caller: Caller, cycle: ViewedCycle, since: int | None, landing: str | None
+) -> AsyncGenerator[CycleFrame]:
+    """With no cursor, or one of another landing, a snapshot first; with one of the root's landing, the lines past it."""
+    tail = CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, filable(cycle.stores.identity), since, landing)
+    for frame in await asyncio.to_thread(_batch, tail, cycle):
+        yield frame
     async for _ in _signed_ticks(caller, _TAIL_POLL_INTERVAL_S):
         if not await asyncio.to_thread(_still_reads, caller, cycle):
             return
-        for envelope in await asyncio.to_thread(tail.read_new):
-            yield CycleFrame(**dict(envelope), payload=None)
+        for frame in await asyncio.to_thread(_batch, tail, cycle):
+            yield frame
 
 
 def _still_reads(caller: Caller, cycle: ViewedCycle) -> bool:
@@ -318,7 +329,7 @@ def _offered_definitions(stores: Stores) -> tuple[object, ...]:
     writer, so a hand edit moves no stamp, and the listing that offers one no campaign names stands on `account`."""
     if not stores.holds_account:
         return ()
-    install = stores.install_datasets_root
+    install = stores.root.install_datasets_root
     names = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
     return tuple(definition_version(stores, name) for name in sorted(names))
 

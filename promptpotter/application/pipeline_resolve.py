@@ -4,7 +4,7 @@ from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple, Self, assert_never, get_args
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from promptpotter import connectors
 from promptpotter.application.config_map import KNOBS
@@ -13,7 +13,6 @@ from promptpotter.application.datasets.authored import (
     DatasetDefinition,
     RunnableDefinition,
     dataset_experiment,
-    default_laid,
     effective_config,
     load_dataset_campaign_config,
     runnable_definition,
@@ -50,7 +49,7 @@ from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
-from promptpotter.domain.opt_search_point import OptSearchPoint, render_prompt
+from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, render_prompt
 from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
     node_rule,
@@ -58,9 +57,17 @@ from promptpotter.domain.pipeline_overlay import (
     pin_default_routes,
     steers_disallowed_model,
 )
-from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams, laid_calls, node_config_path
+from promptpotter.domain.pipeline_params import (
+    NODES_PATH,
+    NodeCall,
+    OperatorCall,
+    PipelineParams,
+    laid_calls,
+    node_config_path,
+)
 from promptpotter.domain.pipeline_parsing import (
     merge_node_blocks,
+    parse_dataset_declaration,
     parse_pipeline_response,
     parse_resolved_schema,
     refuse_unowned_models,
@@ -79,12 +86,14 @@ from promptpotter.domain.pipeline_schema import (
     running_only,
 )
 from promptpotter.domain.prompt_block import Presumption
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import (
     DefaultsDrift,
     MintLaid,
     MovedDefault,
     PipelineRead,
+    RunWiringRecord,
     ScoringLockedRecord,
 )
 from promptpotter.domain.scoring import Scorer
@@ -98,7 +107,7 @@ from promptpotter.infrastructure.store.dataset_access import declared_pipelines,
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import FileKind, FileUnreadableError, OperatorInputError, validation_reason
+from promptpotter.shared.errors import FileKind, FileUnreadableError, InputAuthor, OperatorInputError, validation_reason
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 
 # The layers a target's params fold, in `ParamLayer`'s order.
@@ -137,16 +146,16 @@ class ParamLayers:
 
     def _layer(self, source: ParamLayer, params: PipelineParams) -> Mapping[str, Any]:
         if source == "model_floor":
-            return self._floors(params)
+            return laid_calls(self._floors(params))
         if source == "output_contract":
             return output_contract(params.laid_nodes, self.schema)
         return self.laid.get(source, {})
 
-    def _floors(self, params: PipelineParams) -> dict[str, dict[str, Any]]:
+    def _floors(self, params: PipelineParams) -> dict[str, NodeCall]:
         if not params.nodes:
             return {}
         answering = schema_as_run(self.schema, params)
-        floors: dict[str, dict[str, Any]] = {}
+        floors: dict[str, NodeCall] = {}
         for name in self.schema.running:
             node = answering.get_node(name)
             cfg = params.nodes.get(name)
@@ -156,7 +165,7 @@ class ParamLayers:
                 continue
             floor = answering.effort_floor(node, model=None)
             if floor is not None:
-                floors[name] = {"reasoning_effort": floor}
+                floors[name] = NodeCall(reasoning_effort=floor)
         return floors
 
 
@@ -224,6 +233,14 @@ class ServedPipeline:
     # What the connector declares 0/1 of the experiment it was read for.
     two_valued_observations: frozenset[str]
 
+    def declared(self, local: Mapping[str, Any]) -> tuple[dict[str, Any], PipelineSchema]:
+        """*local* laid over what is served, and its parse: the served layer parsed alone first, so a
+        refusal of the fold is the operator's layer's (`None` served: the whole declaration is theirs)."""
+        if self.doc is not None:
+            parse_pipeline_response(dict(self.doc))
+        declaration = self.over(local)
+        return declaration, parse_dataset_declaration(declaration)
+
     def over(self, local: Mapping[str, Any]) -> dict[str, Any]:
         if self.doc is None:
             return dict(local)
@@ -274,7 +291,7 @@ class DraftSource:
         (`UPLOAD_DEFINITION_KEYS`) left to `local`; a reused dataset's own block."""
         if self.dataset is None:
             edit = {k: v for k, v in self.edit.items() if k not in UPLOAD_DEFINITION_KEYS}
-            return ConfigLayers.over_defaults(edit)
+            return ConfigLayers.over_defaults(self.root, edit)
         return ConfigLayers(self.dataset.campaign_layers, self.edit)
 
     @property
@@ -282,7 +299,7 @@ class DraftSource:
         """What run init lays over the served pipeline once Start lands: an upload's definition,
         the edit's definition half laid in, which its Start writes; a reused dataset's own file."""
         if self.dataset is None:
-            half = ConfigLayers.over_defaults(self.edit).config(self.root)
+            half = ConfigLayers.over_defaults(self.root, self.edit).config(self.root)
             return upload_pipeline_json(self.connector, self.chain, half.pipeline_overlay)
         return self.dataset.pipeline
 
@@ -322,7 +339,11 @@ def resolved_output_schemas(schema: PipelineSchema, params: PipelineParams) -> d
         if not answers_in_json(params.node(node), declared):
             out[node] = None
         else:
-            out[node] = parse_resolved_schema({"json_schema": js}) if isinstance(js, dict) and js else declared
+            out[node] = (
+                parse_resolved_schema({"json_schema": js}, author=InputAuthor.OPERATOR)
+                if isinstance(js, dict) and js
+                else declared
+            )
     return out
 
 
@@ -347,10 +368,14 @@ def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineS
 def laid_config(
     stores: Stores, layers: ConfigLayers, *, connector: Connector, schema: PipelineSchema | None
 ) -> tuple[CampaignConfig, MintLaid]:
-    """THE read of a run's config, the draft's and the mint's: the dataset's block, the door's edit, then a free
-    account's tier, bound to each node of *schema* (``None`` binds none), and what its mint lays of the read."""
+    """THE read of a run's config, the draft's and the mint's: the dataset's block, the door's edit, an L4 seat's arm,
+    then a free account's tier, bound to each node of *schema* (``None`` binds none), and what its mint lays of the read."""
     folded = layers.folded()
     config, selected = selected_config(folded.document, stores.root)
+    if layers.outer_arm:
+        # The fold beneath it selected, so what the arm breaks is the search's.
+        folded = fold_layers(CAMPAIGN_RULE, [Layer("outer_arm", layers.outer_arm)], under=folded)
+        config, selected = selected_config(folded.document, stores.root, author=InputAuthor.OPTIMIZER)
     # Asked of the declared nodes, before the tier's layer, which lays a model and its bounds on them.
     calls = None if schema is None else [declared_call(config, n) for n in schema.declared_nodes if n.is_llm]
     fence = free_fence(stores, connector, calls)
@@ -374,29 +399,34 @@ def laid_config(
 
 
 def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
-    """The draft's config, bound to no node: what its Start admits and sends reads no pipeline."""
+    """The draft's config, bound to no node: what its Start sends reads no pipeline."""
     return laid_config(stores, source.layers, connector=source.connector, schema=None)[0]
 
 
-def defaults_drift(stores: Stores, campaign: Campaign, *, running: Treatment) -> DefaultsDrift | None:
-    """The one answer to whether what the declaration is a delta over moved since its mint: each
-    leaf the defaults laid then against today's, and the treatment by part. It warns, never refuses."""
-    minted = stores.campaigns.read(campaign.root_hop, RESOLVED_RUN)
-    bench: list[MovedDefault] | None = []
-    if minted is not None:
-        filed, now = minted.default_laid, default_laid(campaign.declaration.spec)
-        bench = (
-            None
-            if filed is None
-            else [
-                MovedDefault(path=path, filed=filed.get(path), now=now.get(path))
-                for path in sorted({*filed, *now})
-                if filed.get(path) != now.get(path)
-            ]
-        )
-    if bench == [] and running == campaign.treatment:
+def defaults_drift(
+    before: RunWiringRecord | None, treatment: Treatment, default: dict[str, Any], manifest: dict[str, Any]
+) -> DefaultsDrift | None:
+    """The one answer to what moved since the launch before (*before*, the chain's last wiring), value by
+    value: its bench and manifest leaves, and each other part of its *treatment*. `Treatment.manifest`, a
+    hash of those leaves, is compared nowhere, so a recipe moved with no value says nothing. It warns."""
+    if before is None:
         return None
-    return DefaultsDrift(bench=bench, declared=campaign.treatment, running=running)
+    parts = [
+        p for p in Treatment.model_fields if p != "manifest" and getattr(before.treatment, p) != getattr(treatment, p)
+    ]
+    drift = DefaultsDrift(
+        bench=_moved_leaves(before.default_laid, default),
+        manifest=_moved_leaves(before.manifest_laid, manifest),
+        parts=parts,
+    )
+    return None if drift.bench == [] and drift.manifest == [] and not parts else drift
+
+
+def _moved_leaves(filed: dict[str, Any] | None, now: dict[str, Any]) -> list[MovedDefault] | None:
+    if filed is None:
+        return None
+    paths = sorted({*filed, *now})
+    return [MovedDefault(path=p, filed=filed.get(p), now=now.get(p)) for p in paths if filed.get(p) != now.get(p)]
 
 
 def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
@@ -470,10 +500,23 @@ class Resolution:
 
     def refuse_unrunnable(self, *, dataset: str, ships_prompts: bool) -> None:
         """What run init refuses before its first row read (`wiring.py::bind_resolution`), asked as well
-        where no bank is held: so a channel the connector cannot run stops init, not every cell of the origin."""
+        where no bank is held: so a channel the connector cannot run stops init, not every cell of the origin,
+        and a Start's origin stops before its mint opens a campaign."""
         refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
+        self.refuse_untaken_start()
         refuse_unowned_models(self.params, self.schema, dataset=dataset)
         self.connector.prompt_delivery(self.params)
+
+    def refuse_untaken_start(self) -> None:
+        """C0's prompts as its start states them (`CycleConfig.origin`) on each node the origin reads them on
+        (`origin.py::resolve_origin_opt_search_point`), each field taken there (`PipelineNode.taking`), as a
+        dataset's are in `rendered_origin`."""
+        if (span := self.cycle.origin) is None:
+            return
+        prompts = span.origin_prompts
+        for node in self.schema.prompt_nodes():
+            if node.name in prompts:
+                node.taking(prompts[node.name].fields, by="the start's origin", author=InputAuthor.OPERATOR)
 
     def overlaid(self, *layers: Layer[str]) -> Self:
         return self.configured_as(self.cycle.config.overlaid(*layers))
@@ -517,7 +560,7 @@ class Resolution:
         laid: dict[ParamLayer, Mapping[str, Any]] = {
             "dataset": laid_calls(self.read.dataset_overlay),
             "campaign": laid_calls(self.cycle.config.pipeline_overlay),
-            "free_tier": self.read.laid.free_tier_overlay,
+            "free_tier": laid_calls(self.read.laid.free_tier_overlay),
             "start": self.cycle.start_overlay,
             "evolved": self.evolved,
             "origin_prompt": self.rendered_origin(),
@@ -548,11 +591,11 @@ class Resolution:
         return self._laid.fold
 
     @property
-    def model_floors(self) -> dict[str, dict[str, Any]]:
+    def model_floors(self) -> dict[str, NodeCall]:
         """Per node, each key the `model_floor` layer laid and runs: all it read of a card."""
         fold = self.param_fold
         return {
-            node: laid
+            node: NodeCall.model_validate(laid)
             for node, stamps in fold.stamped().items()
             if (laid := {k: fold.document[node][k] for k, s in stamps.items() if s == "model_floor"})
         }
@@ -655,7 +698,7 @@ def declared_config(stores: Stores, campaign: Campaign) -> CycleConfig:
 
 def _declared(stores: Stores, campaign: Campaign) -> CampaignConfig:
     try:
-        return effective_config(campaign.declaration.spec)
+        return effective_config(campaign.declaration.spec, stores.root)
     except ValidationError as exc:
         raise FileUnreadableError(
             FileKind.MANIFEST,
@@ -673,7 +716,7 @@ def pipeline_read(
     for node, block in (local.get("nodes") or {}).items():
         try:
             if block and block.get("config"):
-                overlay[node] = NodeCall.model_validate(block["config"])
+                overlay[node] = TypeAdapter(OperatorCall).validate_python(block["config"])
         except ValidationError as exc:
             path = f"pipeline.nodes.{node}.config"
             reason = validation_reason(exc, shown=1)
@@ -690,8 +733,7 @@ def merge_outside_run(
     *config_layers* over *local* as a mint would lay them, graded as *bank* is (``None``: no bank
     yet, so labelled), opening no session."""
     templated = with_node_templates(local)
-    declaration = served.over(templated)
-    declared = parse_pipeline_response(declaration)
+    declaration, declared = served.declared(templated)
     config, laid = laid_config(stores, config_layers, connector=served.connector, schema=declared)
     read = pipeline_read(declaration, templated, laid=laid)
     return Resolution(
@@ -706,9 +748,17 @@ def merge_outside_run(
 
 
 def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Resolution:
+    """*draft*'s, its Start's start laid: an origin it authors over a dataset's rides it (`mint.py::open_source`),
+    so what run init refuses of that origin reads on the draft as on its mint."""
     source = draft_source(stores, draft)
     bank = draft_bank(stores, draft, source.dataset)
-    return merge_outside_run(stores, source.local, source.layers, served, bank=bank)
+    res = merge_outside_run(stores, source.local, source.layers, served, bank=bank)
+    # An upload's origin is its definition's own (`mint.py::upload_documents`).
+    if not isinstance(draft.basis, DatasetBasis) or not draft.authored_prompts():
+        return res
+    prompts = draft.committed_prompts(res.schema)
+    start = CycleStart(origin_prompts={step: NodePrompt(fields=fields) for step, fields in prompts.items()})
+    return replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start, scoring_lock=None)]))
 
 
 def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | None) -> OperatorInputError | None:

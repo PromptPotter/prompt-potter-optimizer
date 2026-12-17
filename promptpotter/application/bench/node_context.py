@@ -42,7 +42,16 @@ from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.walk import WalkOpening, filed_entry
-from promptpotter.domain.arms import ArmRole, Proposal, Proposed, arm_name, walked_short
+from promptpotter.domain.arms import (
+    ArmRole,
+    Proposal,
+    Proposed,
+    Replied,
+    ReplyItem,
+    arm_name,
+    joined_items,
+    walked_short,
+)
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import run_clamp
 from promptpotter.domain.connector import MeasuredUnit
@@ -78,7 +87,7 @@ from promptpotter.domain.records.rounds import (
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Election, Round, round_document_digest
 from promptpotter.domain.round_ending import Reelection, RoundEnding
-from promptpotter.domain.ruler import AbilityReading, DeltaRuler
+from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
@@ -111,8 +120,9 @@ def line_series(closing: Round, prior: Sequence[Round], difficulty: DifficultyVi
     return LevelSeriesRecord(round=closing.round, series=series)
 
 
-def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, submitted: bool) -> None:
-    """Banked beside what they were composed from, so a resume asks whether that round still says the same."""
+def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, command_id: str | None) -> None:
+    """Banked beside what they were composed from, so a resume asks whether that round still says the same;
+    *command_id* is the press whose answer they are, none on a proposer's."""
     cycle, rnd, session = round_.cycle, round_.round_num, round_.cycle.session
     key_of = {int(s.id): s.key for s in session.drawn.search}
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
@@ -130,7 +140,8 @@ def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, submi
                 if at == rnd
             ],
             opened_on=cycle.difficulty.stamp.reach,
-            submitted=submitted,
+            submitted=command_id is not None,
+            command_id=command_id,
         )
     )
 
@@ -165,7 +176,7 @@ async def measure_reference(
         kept = walking.rows.where(lambda cell: cell.scored and cell.key in {s.key for s in cells})
         cells = [s for s in cells if s.key not in {cell.key for cell in kept}]
     arm = measuring(
-        Proposed(role=role, position=walked_position(cycle.rounds, key), individual=individual),
+        Proposed(role=role, position=walked_position(cycle.rounds, key), individual=individual, built_from=[]),
         sp,
         filed_entry(sp, session),
         walk=ordinal,
@@ -179,7 +190,10 @@ async def measure_reference(
     walk = None
     if cells:
         opening = WalkOpening(sp, cells, individual.id, skip_at, walk=ordinal)
-        walk = (await drive_pass({key: opening}, session, kind=role)).only
+        driven = await drive_pass({key: opening}, session, kind=role)
+        if (stop := driven.stop) is not None:
+            raise stop
+        walk = driven.only
     # A partial pass is kept: `RoundPairs.read` pairs each arm on the cells both scored.
     rows = kept if walk is None else kept.filled_from(walk.sheet)
     read = ReadArm(key, conclude(arm, walk, round_num=rnd), rows)
@@ -209,6 +223,35 @@ class _BenchRead:
         self._round = round_
         self._cycle = round_.cycle
         self._member = member
+
+    def prompt_delivery(self, individual: OptSearchPoint) -> Delivery:
+        """Read off *individual*'s own params: they choose whether its body ships as a `SKILL.md`."""
+        return self._cycle.session.backend_client.connector.prompt_delivery(individual.pipeline_params)
+
+    def _body_failures(self, individual: OptSearchPoint, schema: PipelineSchema) -> list[ValidationFailure]:
+        connector = self._cycle.session.backend_client.connector
+        return skill_body_failures(
+            individual, schema, self.prompt_delivery(individual), max_lines=connector.prompt_body_max_lines
+        )
+
+    def _refused_overlay(
+        self, config: dict[str, dict[str, Any]], convicted: Sequence[ValidationFailure]
+    ) -> list[ValidationFailure]:
+        """Each key of *config* its backend refuses before a cell (`Connector.overlay_refusals`), in its words: a
+        key set off its declared shape, judged alike for every proposer and an operator's arm; an axis already
+        *convicted* is not judged twice."""
+        client = self._cycle.session.backend_client
+        held = {vf.axis for vf in convicted}
+        asked = {
+            n: kept for n, keys in config.items() if (kept := {k: v for k, v in keys.items() if f"{n}.{k}" not in held})
+        }
+        if (judge := client.connector.overlay_refusals) is None or not asked:
+            return []
+        refused = judge(self._cycle.session.store, client.workload.experiment, asked)
+        return [
+            ValidationFailure(axis=f"{node}.{key}", value=why[:300], reason=ValidationReason.TYPE_MISMATCH)
+            for (node, key), why in refused.items()
+        ]
 
 
 class BenchLineage(_BenchRead, Lineage):
@@ -329,7 +372,7 @@ class BenchRuler(_BenchRead, Ruler):
     def delta_ruler(self) -> DeltaRuler | None:
         return self._cycle.difficulty.ruler
 
-    def frontier(self, sheet: CellSheet) -> AbilityReading | None:
+    def frontier(self, sheet: CellSheet) -> AbilityReading | UnreadAbility | None:
         return self._cycle.difficulty.judging.frontier(sheet)
 
     @property
@@ -402,11 +445,6 @@ class BenchTarget(_BenchRead, Target):
     def measured_unit(self) -> MeasuredUnit:
         return self._cycle.session.backend_client.connector.measured_unit
 
-    @property
-    def prompt_delivery(self) -> Delivery:
-        session = self._cycle.session
-        return session.backend_client.connector.prompt_delivery(session.pipeline_params)
-
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         return self._cycle.session.scoring.scorer.graded(cells)
 
@@ -458,28 +496,27 @@ class BenchCalls(_BenchRead, Calls):
             config=routed(self._round.optimizer.node_config(node), session.bound_resolution.schema.default_routes),
             template=self.prompt(),
             round_num=round_num,
-            candidate_idx=idx,
             cache=session.store.optimizer_reuse,
             clamp=run_clamp(self._cycle.config.optimization.determinism, session.purpose),
             # A resume replays its reply, a repeat anywhere else samples.
             seed=self._cycle.rng(round_num, f"{node}:{idx}:request").getrandbits(31),
         )
 
-    async def ask(self, prompt: str, idx: int | None = None) -> str:
-        response = await llm_call([{"role": "user", "content": prompt}], context=self._context(idx))
-        return response.content
+    async def ask(self, prompt: str, idx: int | None = None) -> Replied[str]:
+        replied = await llm_call([{"role": "user", "content": prompt}], context=self._context(idx))
+        return Replied(replied.said.content, replied.call_id, replied.node)
 
     async def answer[M: BaseModel](
         self, reply: type[M], filled: FilledPrompt, *, response_schema: dict[str, Any] | None = None
-    ) -> M:
+    ) -> Replied[M]:
         bound, _repairs = await answer(self._context(None), reply, filled, response_schema=response_schema)
         return bound
 
-    async def ask_each(self, prompts: Mapping[int, str]) -> list[str]:
+    async def ask_each(self, prompts: Mapping[int, str]) -> list[Replied[str]]:
         landed = await asyncio.gather(
             *(self.ask(prompt, idx) for idx, prompt in prompts.items()), return_exceptions=True
         )
-        replies: list[str] = []
+        replies: list[Replied[str]] = []
         for (idx, prompt), reply in zip(prompts.items(), landed, strict=True):
             if isinstance(reply, SendRefusedError):
                 reply = await self.ask(prompt, idx)
@@ -502,13 +539,14 @@ class BenchChildren(_BenchRead, Children):
         prompt_loci: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
         evidence_grounding: EvidenceGrounding | None = None,
-        hosted_by: str | None = None,
+        built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
         schema = self._cycle.session.bound_resolution.chain
+        hosted = next((item.node for item in built_from if item.node != self._member.name), None)
         variation = (
             self._variation
-            if hosted_by is None
-            else Variation(node=node_source(self._cycle.session.optimizer.name, hosted_by), mode="llm")
+            if hosted is None
+            else Variation(node=node_source(self._cycle.session.optimizer.name, hosted), mode="llm")
         )
         asked = overlay or {}
         prompts, config, carried = carried_writes(
@@ -530,10 +568,16 @@ class BenchChildren(_BenchRead, Children):
         individual = configured(derived, schema)
         admitted = [
             *admission_failures(individual, config, schema, carried=carried),
-            *skill_body_failures(individual, schema, self._delivery(individual)),
+            *self._body_failures(individual, schema),
         ]
+        admitted += self._refused_overlay(config, [*failures, *admitted])
         bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
-        return Proposal(individual=individual, overlay=config, validation_failures=[*bounded, *failures, *admitted])
+        return Proposal(
+            individual=individual,
+            overlay=config,
+            validation_failures=[*bounded, *failures, *admitted],
+            built_from=list(built_from),
+        )
 
     def edit(
         self,
@@ -543,6 +587,7 @@ class BenchChildren(_BenchRead, Children):
         overlay: dict[str, dict[str, Any]] | None = None,
         take: Mapping[Locus, int] | None = None,
         changes_description: str | None = None,
+        built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
         schema = self._cycle.session.bound_resolution.chain
         asked = {node: dict(keyed) for node, keyed in (overlay or {}).items()}
@@ -573,13 +618,14 @@ class BenchChildren(_BenchRead, Children):
             *carried,
             *overlay_failures(config, schema, running=individual.pipeline_params),
         ]
+        failures += self._refused_overlay(config, failures)
         if individual.prompts != proposal.individual.prompts:
             # The verdicts its prompts were read for are replaced, never stacked.
-            body = skill_body_failures(proposal.individual, schema, self._delivery(proposal.individual))
+            body = self._body_failures(proposal.individual, schema)
             failures = [
                 *(f for f in failures if f.reason != ValidationReason.DROPPED_MANDATORY_PLACEHOLDER and f not in body),
                 *placeholder_failures(individual, schema),
-                *skill_body_failures(individual, schema, self._delivery(individual)),
+                *self._body_failures(individual, schema),
             ]
             if (budget := self._round.optimizer.length_budget) is not None:
                 # The verdict its mint booked is replaced, never stacked.
@@ -590,12 +636,13 @@ class BenchChildren(_BenchRead, Children):
         held = proposal.overlay
         merged = {n: {**held.get(n, {}), **config.get(n, {})} for n in (*held, *config)}
         return proposal.model_copy(
-            update={"individual": individual, "overlay": merged, "validation_failures": failures}
+            update={
+                "individual": individual,
+                "overlay": merged,
+                "validation_failures": failures,
+                "built_from": joined_items(proposal.built_from, list(built_from)),
+            }
         )
-
-    def _delivery(self, individual: OptSearchPoint) -> Delivery:
-        """Read off the child's own params: they choose whether its body ships as a `SKILL.md`."""
-        return self._cycle.session.backend_client.connector.prompt_delivery(individual.pipeline_params)
 
     def _demo_keys(self, loci: Mapping[Locus, Any], parents: Callable[[], Sequence[OptSearchPoint]]) -> frozenset[str]:
         """The shots this member may write, asked only where *loci* write one: what it draws of
@@ -692,11 +739,14 @@ class BenchContext(NodeContext):
     def knobs[T: StrictModel](self, kind: type[T]) -> T:
         return self._round.optimizer.reached_knobs(self._member, kind)
 
-    def fire(self, member: type) -> NodeContext:
+    def fire[M](self, member: type[M]) -> tuple[M, NodeContext]:
         if member not in cast("Controller", self._member).fires:
             raise KeyError(f"{self.node!r} fires {member.__name__} and does not declare it")
-        selected = self._round.optimizer
-        return BenchContext(self._round, selected.member(selected.roster_one(member)))
+        fired = self._round.optimizer.member(self.row(member))
+        return cast("M", fired), BenchContext(self._round, fired)
+
+    def row(self, member: type) -> str:
+        return self._round.optimizer.roster_one(member)
 
     def _declares(self, kind: type[StatePart], *, writes: bool) -> None:
         member = self._member

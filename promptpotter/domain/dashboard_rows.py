@@ -2,18 +2,19 @@ from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Literal, NamedTuple, get_args
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.arms import ArmState, Proposed, arm_name
-from promptpotter.domain.bench import BenchReading
+from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.failures import ValidationFailure
-from promptpotter.domain.l4.proxies import PanelPrecision, panel_precision
+from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
-from promptpotter.domain.origin_panel import LineRate, OverlapReading, line_by_individual, newest_line
+from promptpotter.domain.origin_panel import LineRate, OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
+from promptpotter.domain.pass_kinds import PASSES
+from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.records.run_phase import ErrorRecord
@@ -21,17 +22,17 @@ from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.round_ending import RoundAdvance, RoundEnding
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading
-from promptpotter.domain.ruler import LevelSeries, ThetaCaveat
+from promptpotter.domain.ruler import ThetaCaveat
 from promptpotter.domain.said import Said, Tone, pinned
-from promptpotter.domain.scoring import Grade, GradedCell, MeasuredCell, SampleStatus, is_hit
+from promptpotter.domain.scoring import Grade, MeasuredCell, SampleStatus, is_hit
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     CAP_BOOK_WORDS,
     CAP_CLAMP_WORDS,
     Budget,
     CapAxis,
-    CapClamp,
     CeilingMeter,
+    Overshoot,
     SpendCount,
 )
 from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
@@ -133,6 +134,10 @@ class ServedArm(DashboardCandidate):
     resolved_params: dict[str, Any] | None = None
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
     evidence_grounding: EvidenceGrounding | None = None
+    built_from: list[ReplyItem] | None = Field(
+        description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed"
+        " before arms named them."
+    )
 
     @classmethod
     def of(cls, reading: ArmReading, arm: ArmState, rank: int | None) -> ServedArm:
@@ -143,6 +148,7 @@ class ServedArm(DashboardCandidate):
             evidence_grounding=arm.individual.lineage.evidence_grounding,
             resolved_params=None if isinstance(arm, Proposed) else arm.resolved_params,
             validation_failures=arm.validation_failures,
+            built_from=arm.built_from,
         )
 
 
@@ -165,6 +171,16 @@ class LineArm(DashboardCandidate):
     verify: VerificationMark | None = Field(description="This arm's latest verify pass, in flight or ended.")
     bench: VerificationMark | None = Field(description="The same, of its held-out bench pass.")
     overlap: LineRate | None = Field(description="Overlap on the pinned subset, else the origin panel, or null.")
+
+
+class AheadArm(FrozenModel):
+    """A candidate the head holds that a past moment does not: where it sits on the axis, and no value."""
+
+    address: str = Field(description="The candidate's address on the cycle that ran it, as its `LineArm`'s.")
+    arm: ArmName
+
+
+AHEAD_LABELS: Worded[Literal["ahead"], str] = Worded({"ahead": "not yet measured at this moment"})
 
 
 # A series the Candidates chart draws beside a metric's own bar, each named by its legend.
@@ -233,12 +249,11 @@ class CapReading(FrozenModel):
 
     axis: CapAxis
     asked: float | None = Field(description="What the operator asked; null asked no cap.")
-    armed: float | None = Field(description="The cap that binds; null is no cap.")
+    armed: float | None = Field(description="The cap the next launch binds at; null is no cap.")
     used: float | None = Field(description="What the axis's book has used; null where it reads nothing now.")
     meter: CeilingMeter | None = Field(description="What a money axis's book counts; null on rounds and the clock.")
     count: SpendCount | None = Field(description="A money axis's book by part; null on rounds, the clock and a replay.")
     fill: float | None = Field(description="`used` over `armed`, where both stand: the one meter a surface draws.")
-    clamped_by: CapClamp | None
 
     @classmethod
     def of(
@@ -254,33 +269,36 @@ class CapReading(FrozenModel):
         if count is not None:
             used = getattr(count.counted, axis)
         fill = None if armed is None or used is None else used / armed if armed else 1.0
-        return cls(
-            axis=axis,
-            asked=asked,
-            armed=armed,
-            used=used,
-            meter=meter,
-            count=count,
-            fill=fill,
-            clamped_by=None if asked is None or asked == armed else "allowance",
-        )
+        return cls(axis=axis, asked=asked, armed=armed, used=used, meter=meter, count=count, fill=fill)
 
-    def lines(self) -> list[str]:
-        """THE terminal wording of the row, the panel's in words: the cap and its clamp, then what its book has used."""
+    @computed_field(description="The cap's rows in words: `cap` or `clamp`, `used`, `book`.")  # type: ignore[prop-decorator]
+    @property
+    def lines(self) -> list[Said]:
         info = CAP_AXIS_INFO[self.axis]
-        head = f"{info.short.lower():<7}"
         cap = "no cap" if self.armed is None else _cap_words(self.axis, self.armed)
-        if self.clamped_by is not None and self.asked is not None:
-            cap = f"armed {cap} (asked {_cap_words(self.axis, self.asked)}, {CAP_CLAMP_WORDS[self.clamped_by]})"
+        asked = self.asked
+        clamped = asked is not None and asked != self.armed
+        if asked is not None and clamped:
+            cap = f"armed {cap} (asked {_cap_words(self.axis, asked)}, {CAP_CLAMP_WORDS['allowance']})"
+        rows = [Said(key="clamp" if clamped else "cap", tone="attention" if clamped else "quiet", label=cap)]
+        if self.used is not None:
+            rows.append(Said(key="used", tone="quiet", label=f"{_cap_words(self.axis, self.used)} {info.used}"))
         book = [CAP_BOOK_WORDS[info.book]]
-        used = [] if self.used is None else [f"{_cap_words(self.axis, self.used)} {info.used}"]
         if self.meter is not None:
             label = CEILING_METER_LABELS[self.meter]
-            parts = None if self.count is None or self.axis != "usd" else count_text(self.count, label)
+            face = {"usd": Budget(usd=0.0), "tokens": Budget(tokens=0)}.get(self.axis)
+            parts = None if self.count is None or face is None else count_text(self.count, label, on=face)
             book.append(parts or label)
-        if self.clamped_by is None:
-            return [head + " · ".join([cap, *used, *book])]
-        return [head + cap, " " * len(head) + " · ".join([*used, *book])]
+        rows.append(Said(key="book", tone="quiet", label=" · ".join(book)))
+        return rows
+
+    def terminal_lines(self) -> list[str]:
+        """THE terminal wording of the row: the head, then the rows' words; a clamp takes its own line."""
+        head = f"{CAP_AXIS_INFO[self.axis].short.lower():<7}"
+        first, *rest = (row.label for row in self.lines)
+        if self.lines[0].key != "clamp":
+            return [head + " · ".join([first, *rest])]
+        return [head + first, " " * len(head) + " · ".join(rest)]
 
 
 class ArmedCaps(FrozenModel):
@@ -291,7 +309,23 @@ class ArmedCaps(FrozenModel):
 
     @classmethod
     def of(cls, caps: list[CapReading]) -> ArmedCaps:
-        return cls(caps=caps, said="\n".join(line for cap in caps for line in cap.lines()))
+        return cls(caps=caps, said="\n".join(line for cap in caps for line in cap.terminal_lines()))
+
+
+class ServedOvershoot(Overshoot):
+    """`Overshoot` as the dashboard serves it: its numbers, and their sentence beside them."""
+
+    @classmethod
+    def of(cls, o: Overshoot) -> ServedOvershoot:
+        return cls(**dict(o))
+
+    @computed_field(description="Its calls billed past their hold, in words; null where none was.")  # type: ignore[prop-decorator]
+    @property
+    def said(self) -> Said | None:
+        if self.calls == 0:
+            return None
+        noun = "call" if self.calls == 1 else "calls"
+        return Said(key="overshot", tone="quiet", label=f"{self.calls} {noun} past their hold by {usd_text(self.usd)}")
 
 
 def _cap_words(axis: CapAxis, value: float) -> str:
@@ -362,7 +396,25 @@ class RoundRemainder(FrozenModel):
         description="The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of "
         "it (a parent re-read, a displaced arm); null where `unknown` says why."
     )
-    unknown: str | None = Field(description="Why neither this nor any arm's own bill reads; null where they all do.")
+    unknown: str | None = Field(
+        description="Why neither this nor any arm's own bill reads: which arm paid a call is unknown. Null where the "
+        "split is known."
+    )
+
+
+# A closed arm served no bill where the split is known: no call names it, and a line of it may have sent.
+ARM_BILL_UNKNOWN = "unknown: no call names it, it may have paid"
+
+
+def round_spend_lines(rnd: int, remainder: RoundRemainder | None, arms: Sequence[DashboardCandidate]) -> list[str]:
+    """A closed round's remainder, then each arm's own bill, a null one unknown: the terminal's rendering."""
+    if remainder is None:
+        head = "no call filed"
+    elif remainder.spend is None:
+        return [f"round {rnd} · {remainder.unknown}"]
+    else:
+        head = f"beyond its arms {remainder.spend.reading}"
+    return [f"round {rnd} · {head}", *(arm.spend_line(ARM_BILL_UNKNOWN) for arm in arms)]
 
 
 class ServedRound(FrozenModel):
@@ -399,6 +451,7 @@ class ServedRound(FrozenModel):
         description="What it billed beyond its arms' own; null where its ledger filed no call in it, and off the "
         "dashboard."
     )
+    rows_ran: RowsRan | None = Field(description="How its last measure's rows ran; null where it recorded none.")
 
     def served(self, verify: Mapping[ArmKey, VerifyReading], spent: SpendRollup | None) -> ServedRound:
         """Each candidate with its arm's verify reading and its own calls' bill, the round with the rest of
@@ -419,14 +472,7 @@ class ServedRound(FrozenModel):
         return self.model_copy(update={"candidates": candidates, "remainder": remainder})
 
     def spend_lines(self) -> list[str]:
-        """The round's remainder, then each arm's own bill: the terminal's rendering."""
-        rest = self.remainder
-        if rest is None:
-            return [f"round {self.round} · no call filed"]
-        if rest.spend is None:
-            return [f"round {self.round} · {rest.unknown}"]
-        own = [row.spend_line("no call filed") for row in self.candidates]
-        return [f"round {self.round} · beyond its arms {rest.spend.reading}", *own]
+        return round_spend_lines(self.round, self.remainder, self.candidates)
 
 
 def sample_movements(selection: Sequence[int], previous: Sequence[int], seen: Collection[int]) -> list[SampleMovement]:
@@ -446,14 +492,13 @@ def sample_movements(selection: Sequence[int], previous: Sequence[int], seen: Co
 
 class SampleRounds(FrozenModel):
     sample_id: int
-    rounds: int = Field(description="How many of the measuring rounds measured it")
     in_every_round: bool = Field(description="Whether every measuring round measured it")
+    said: Said = Field(description="How many of the measuring rounds measured it, and what a bar reads on it.")
 
 
 class SampleCoverage(FrozenModel):
     """Every sample a closed round measured, in id order: the set a sample-set picker offers."""
 
-    measuring_rounds: int = Field(description="The closed rounds that measured any sample")
     samples: list[SampleRounds]
     first_measured: list[int] = Field(description="The same samples in the order the rounds first measured them.")
 
@@ -462,82 +507,58 @@ class SampleCoverage(FrozenModel):
         measuring = [set(r.selection) for r in rounds if r.selection]
         counts = Counter(sample_id for ids in measuring for sample_id in ids)
         return cls(
-            measuring_rounds=len(measuring),
-            samples=[
-                SampleRounds(sample_id=s, rounds=n, in_every_round=n == len(measuring))
-                for s, n in sorted(counts.items())
-            ],
+            samples=[_sample_rounds(s, n, len(measuring)) for s, n in sorted(counts.items())],
             first_measured=list(dict.fromkeys(s for r in rounds for s in r.selection)),
         )
 
 
-def _selection(close: RoundClosedRecord) -> list[int]:
-    arms = close.cells
-    longest = arms[max(arms, key=lambda k: (len(arms[k]), k))] if arms else []
-    return list(dict.fromkeys(close.positions[key] for key, _, _ in longest))
+def _sample_rounds(sample_id: int, rounds: int, of: int) -> SampleRounds:
+    every = rounds == of
+    clause = "every bar can be read on it." if every else "a bar for a round that never bought it is blank, not zero."
+    said = Said(key="sample_rounds", tone="quiet", label=f"Measured in {rounds}/{of} rounds — {clause}")
+    return SampleRounds(sample_id=sample_id, in_every_round=every, said=said)
 
 
-def served_rounds(
-    closes: Sequence[RoundClosedRecord],
-    series: LevelSeries | None,
-    bench: Mapping[int, BenchReading],
-    outer: Mapping[tuple[int, ArmKey], Sequence[GradedCell]],
-) -> list[ServedRound]:
-    """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
-    *bench* reading of its round where its point is the one benched, and its leader's precision
-    on the *outer* cells it and the origin hold (`narration.py::Narration.outer`)."""
-    ordered = sorted(closes, key=lambda r: r.round)
-    head = ordered[0].election if ordered and ordered[0].round == 0 else None
-    origin = () if head is None else outer.get((0, head.ended_on), ())
-    line = line_by_individual(newest_line(r.origin_panel for r in reversed(ordered)))
-    served: list[ServedRound] = []
-    previous: Sequence[int] = ()
-    seen: set[int] = set()
-    for close in ordered:
-        selection = _selection(close)
-        movement = sample_movements(selection, previous, seen)
-        if selection:
-            previous = selection
-            seen.update(selection)
-        election, benched = close.election, bench.get(close.round)
-        ending, leading = election.ending, election.leading
-        held = election.adopted if ending.moves_line else None
-        precision = (
-            None
-            if leading is None or ending is RoundEnding.ADOPTED
-            else panel_precision(outer.get((close.round, leading), ()), origin)
-        )
-        readings = [r.on_line(line) for r in close.arm_readings() if r.role.is_proposal]
-        served.append(
-            ServedRound(
-                round=close.round,
-                leading=None if leading is None else arm_name(leading, close.arms[leading], close.round),
-                ending=ending,
-                advance=election.advance,
-                crown=election.crown,
-                decided_on=None if election.deciding_pair is None else election.deciding_pair.decided_text,
-                candidates=[
-                    DashboardCandidate(
-                        reading=reading
-                        if benched is None or reading.arm.key != benched.arm.key
-                        else reading.model_copy(update={"bench": benched})
-                    )
-                    for reading in readings
-                ],
-                selection=selection,
-                health=RoundHealth.of(close),
-                origin_panel=close.origin_panel,
-                panel_precision=precision,
-                optimizer_facts=close.optimizer_facts,
-                panel_precision_verdict=None if precision is None else precision_verdict(precision),
-                selection_movement=movement,
-                measured=sorted(set(selection)),
-                hold_up=None if series is None or held is None else series.hold(close.round, held.round),
-                hold_withheld=None if series is None or held is None else series.withholding(close.round, held.round),
-                remainder=None,
-            )
-        )
-    return served
+_PASS_SENDS = frozenset({MeasurementRole.VERIFY, MeasurementRole.BENCH})
+
+# A cell's launch line, as its `sample_started` and `sample_scored` both name it: round, individual, role, position.
+type LaunchedCell = tuple[int, str, MeasurementRole, int]
+
+
+class ArmSends:
+    """Each arm's launch lines not answered replayed, every launch's: a line is answered replayed by the next
+    scored row of its cell reading `cached`, before its cell launches again or the next launch wires. An arm's
+    own and catch-up lines count by (round, arm), a verify or bench pass's by its individual across rounds;
+    neither a launch nor an entry resets it, since a displaced walk paid."""
+
+    def __init__(self) -> None:
+        self._unreplayed: Counter[tuple[int | None, str]] = Counter()
+        self._open: dict[LaunchedCell, tuple[int | None, str]] = {}
+
+    def started(self, cell: LaunchedCell) -> bool:
+        """Whether *cell*'s launch line is one an arm counts."""
+        rnd, individual, role, _ = cell
+        if not PASSES[role].arm and role not in _PASS_SENDS:
+            return False
+        of = (rnd if PASSES[role].arm else None, individual)
+        self._unreplayed[of] += 1
+        self._open[cell] = of
+        return True
+
+    def scored(self, cell: LaunchedCell, *, cached: bool) -> bool:
+        """Whether *cell*'s scored row answered its open line replayed."""
+        of = self._open.pop(cell, None)
+        if of is None or not cached:
+            return False
+        self._unreplayed[of] -= 1
+        return True
+
+    def wired(self) -> None:
+        """A launch wired: a line still open is never answered."""
+        self._open.clear()
+
+    def unreplayed(self, rnd: int, arm: ArmKey) -> int:
+        return self._unreplayed[rnd, arm] + self._unreplayed[None, arm]
 
 
 def run_said(error: ErrorRecord | None, run: RunState, health: RoundHealth | None, *clocked: Said) -> Said | None:

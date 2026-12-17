@@ -144,21 +144,17 @@ export function activeSeries(ctx: SeriesCtx): SeriesSpec[] {
   return CANDIDATE_SERIES.filter((s) => s.applies(ctx));
 }
 
-// served: a walk still measuring, or one stopped short of its panel, holds less than its panel.
-export const partialPanel = (v: CandidateBar): boolean =>
-  v.reading?.state === "measuring" || v.reading?.walked_short === true;
-
 // What the Plot draws of the registry under `ctx`: each applying series' column in served order, its
 // 95% band where one is served (the fitness bar's own interval, a check's), a short panel's bar hollow.
 export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
   const { views } = ctx;
-  const hollow = views.map(partialPanel);
+  const hollow = views.map((v) => v.reading?.partial_panel === true);
   return activeSeries(ctx).map((spec) => {
     const { check } = spec;
     const band = check
-      ? (v: CandidateBar) => check.of(v)?.level ?? null
+      ? (v: CandidateBar) => (v.withdrawn ? null : (check.of(v)?.level ?? null))
       : spec.key === "fitness"
-        ? (v: CandidateBar) => v.reading?.own?.fitness ?? null
+        ? (v: CandidateBar) => (v.withdrawn ? null : (v.reading?.own?.fitness ?? null))
         : null;
     const count = spec.count?.(ctx);
     return {
@@ -172,7 +168,7 @@ export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
       unit: spec.unit,
       mark: spec.mark,
       // A null level draws blank, never 0: no reading is not a reading of nothing.
-      values: views.map(spec.valueOf),
+      values: views.map((v) => (v.withdrawn ? null : spec.valueOf(v))),
       ...(band && { lo: views.map((v) => band(v)?.ci_lo ?? null), hi: views.map((v) => band(v)?.ci_hi ?? null) }),
       filled: check?.filled,
       dashed: spec.mark === "line",

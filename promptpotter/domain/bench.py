@@ -1,9 +1,9 @@
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Any, Literal, NamedTuple, Self, TypedDict, Unpack, get_args, overload
+from typing import Annotated, Literal, NamedTuple, Self, TypedDict, Unpack, get_args
 
-from pydantic import Field, model_validator
+from pydantic import Field, computed_field, model_validator
 
 from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.paired_reading import (
@@ -17,14 +17,19 @@ from promptpotter.domain.paired_reading import (
     PairedReading,
     ReadingState,
     ReadingStateKind,
+    ReadPair,
+    UnreadPair,
     UnreadState,
+    lift_text,
 )
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
 from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import CellGrade
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
+from promptpotter.shared.measurement_context import RoleScope
 from promptpotter.shared.worded import Worded
 
 
@@ -85,23 +90,26 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
         return tuple(sorted(rows, key=lambda s: rank[s.key]))
 
     if repeats := sorted(s.id for s in bank if not s.held_out and s.key in declared):
-        raise ValueError(
+        raise OperatorInputError(
             f"rows {repeats} repeat the content of a bench-only row, so one sample would sit on "
-            "both sides of the split."
+            "both sides of the split.",
+            code="pipeline_config_invalid",
         )
     keys = sorted({s.key for s in bank} - declared, key=rank.__getitem__)
     held = split.bench + split.demo
     if held >= len(keys):
-        raise ValueError(
+        raise OperatorInputError(
             f"dataset_split holds out {held} of the {len(keys)} distinct samples it ranks in a {len(bank)}-row bank "
-            f"(bench {split.bench}, demo {split.demo}), which leaves the search none to draw."
+            f"(bench {split.bench}, demo {split.demo}), which leaves the search none to draw.",
+            code="pipeline_config_invalid",
         )
     bench_keys = set(keys[: split.bench]) | declared
     demo_keys = set(keys[split.bench : held])
     if unlabelled := sorted(s.id for s in bank if s.key in demo_keys and s.ground_truth is None):
-        raise ValueError(
+        raise OperatorInputError(
             f"demo rows {unlabelled} carry no ground truth, so they cannot render as a shot: a "
-            "verifier-graded bank declares no demo pool."
+            "verifier-graded bank declares no demo pool.",
+            code="pipeline_config_invalid",
         )
     return BankPartition(
         split=split,
@@ -135,8 +143,6 @@ BenchColumn = Literal["fitness", "composite"]
 
 BENCH_HEADLINE: BenchColumn = "fitness"
 
-COLUMN_GRADE: dict[BenchColumn, CellGrade] = {"fitness": "fitness", "composite": "objective"}
-
 
 class OwnLevel(FrozenModel):
     """One individual's own level on one set of rows, in both columns; never one side of a pair."""
@@ -144,6 +150,17 @@ class OwnLevel(FrozenModel):
     fitness: Estimate | None = Field(description="Mean per-row fitness in the reading scorer's unit.")
     composite: Estimate | None = Field(description="Under the formula, which charges cost and length: never hit rate.")
     n: int = Field(description="Rows carrying a verdict, a prompt-caused miss included: both columns' population.")
+
+
+class BenchColumnRow(NamedTuple):
+    grade: CellGrade  # the grade its pairs are read in
+    of: Callable[[OwnLevel], Estimate | None]  # where its own level sits on an `OwnLevel`
+
+
+BENCH_COLUMNS = {
+    "fitness": BenchColumnRow("fitness", lambda own: own.fitness),
+    "composite": BenchColumnRow("objective", lambda own: own.composite),
+}
 
 
 class BenchReading(OwnLevel):
@@ -164,7 +181,7 @@ class BenchReading(OwnLevel):
             reelection=reelection,
             sp_hash=sp_hash,
             headline=headline,
-            level=getattr(own, headline),
+            level=BENCH_COLUMNS[headline].of(own),
             fitness=own.fitness,
             composite=own.composite,
             n=own.n,
@@ -178,7 +195,7 @@ class BenchReading(OwnLevel):
 
     @model_validator(mode="after")
     def _level_is_the_headline_column(self) -> Self:
-        if self.level != getattr(self, self.headline):
+        if self.level != BENCH_COLUMNS[self.headline].of(self):
             raise ValueError("a bench reading's level is its headline column's")
         return self
 
@@ -196,6 +213,9 @@ class PairedOutcomes(NamedTuple):
 
     origin: PassOutcome
     selected: PassOutcome
+    origin_reading: BenchReading
+    selected_reading: BenchReading
+    vs_origin: PairedReading
 
 
 class UnpairedOutcomes(NamedTuple):
@@ -204,6 +224,7 @@ class UnpairedOutcomes(NamedTuple):
 
     origin: PassOutcome
     selected: PassOutcome | None
+    readings: tuple[BenchReading | None, BenchReading | None]
 
 
 class LiveCycleRun(NamedTuple):
@@ -218,6 +239,8 @@ class LiveCycleRun(NamedTuple):
     rounds_closed: int
     # ``RunStanding.reelection``: how a layer re-elected `selection`, where one did.
     reelection: Reelection | None
+    # ``RunStanding.search_usd``: USD incurred at the last close; ``None`` until round 0 closes or unpriced (never 0).
+    search_usd: float | None
 
 
 class PassRefusal(StrEnum):
@@ -306,31 +329,8 @@ def verify_admission(*, inner: bool, refused: PassRefusal | None, run: LiveCycle
     return PassAdmission(can_run=refusal is None, refusal=refusal)
 
 
-class _BenchStanding(PassAdmission):
-    """Where a campaign's bench stands, and whether asking for its pass would be admitted."""
-
-    offered: bool = Field(description="Whether the grade control shows: admitted, or a pass waited on; never inner.")
-    subject: BenchSubject | None = Field(description="Whose pass `state` names, where one pass decides it.")
-    held_by: str | None = Field(description="The cycle holding the campaign's line, where that is another one.")
-    stop: PassStop | None
-    scored: int | None
-    expected: int | None
-    reads_before: int | None = Field(description="Individuals graded on these rows before the selection's pass.")
-
-
-class ReadBench(_BenchStanding):
-    state: Literal[ReadingState.READ]
-
-
-class UnreadBench(_BenchStanding):
-    state: UnreadState
-
-
-type BenchStatus = Annotated[ReadBench | UnreadBench, Field(discriminator="state")]
-
-
 class BenchLineFacts(TypedDict):
-    """What `bench_status` reads of a line beside its passes."""
+    """What `bench_score` reads of a line beside its passes."""
 
     trigger: BenchTrigger
     bench_size: int
@@ -344,12 +344,148 @@ class BenchLineFacts(TypedDict):
     files: bool
 
 
-@overload
-def bench_status(passes: UnpairedOutcomes | None, /, **line: Unpack[BenchLineFacts]) -> UnreadBench: ...
-@overload
-def bench_status(passes: PairedOutcomes, /, **line: Unpack[BenchLineFacts]) -> BenchStatus: ...
-def bench_status(passes: PairedOutcomes | UnpairedOutcomes | None, /, **line: Unpack[BenchLineFacts]) -> BenchStatus:
-    """*passes* is ``None`` where the line banked none; only a pair reads, and only on its live cycle."""
+class CostAbsence(StrEnum):
+    """Why a bench lift carries no price."""
+
+    NO_LIFT = "no_lift"
+    SEARCH_PARTS_UNPRICED = "search_parts_unpriced"
+    ZERO_SPEND = "zero_spend"
+
+
+COST_ABSENCE_WORDS: Worded[CostAbsence, str] = Worded(
+    {
+        CostAbsence.NO_LIFT: "no lift to price",
+        CostAbsence.SEARCH_PARTS_UNPRICED: "search parts unpriced",
+        CostAbsence.ZERO_SPEND: "no search spend",
+    }
+)
+
+
+class LiftCost(FrozenModel):
+    """The headline lift per USD its SEARCH incurred, or why there is none."""
+
+    lift_per_usd: float | None = Field(description="Priced on INCURRED search spend, never the bill nor the bench's.")
+    absent: CostAbsence | None
+
+    @model_validator(mode="after")
+    def _one_side(self) -> Self:
+        if (self.lift_per_usd is None) is (self.absent is None):
+            raise ValueError("a lift is priced, or says why it is not")
+        return self
+
+    @classmethod
+    def of(cls, lift: float | None, usd: float | None) -> LiftCost:
+        """*lift* is the headline lift, `None` where none was read; *usd* is what the search incurred, `None` where
+        a search part went at no price."""
+        if lift is None:
+            return cls(lift_per_usd=None, absent=CostAbsence.NO_LIFT)
+        if usd is None or usd <= 0.0:
+            unpriced = CostAbsence.SEARCH_PARTS_UNPRICED if usd is None else CostAbsence.ZERO_SPEND
+            return cls(lift_per_usd=None, absent=unpriced)
+        return cls(lift_per_usd=lift / usd, absent=None)
+
+
+def unread_bench(state: ReadingState) -> Said:
+    """A bench not read, or read on another cycle: its state worded."""
+    info = READING_STATE_INFO[state]
+    tone: Tone = "warn" if info.fault else "quiet"
+    return Said(key="bench", tone=tone, label="bench", value=info.label, detail=info.sentence)
+
+
+class _BenchScore(PassAdmission):
+    """The headline: the selection and the origin, scored on a bench set no optimizer node read; where the
+    campaign's bench stands, and whether asking for its pass would be admitted."""
+
+    bench_size: int
+    scorer_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
+    headline: BenchColumn = Field(description="Which column the headline reads; `vs_origin.headline` is its lift.")
+    offered: bool = Field(description="Whether the grade control shows: admitted, or a pass waited on; never inner.")
+    subject: BenchSubject | None = Field(description="Whose pass `state` names, where one pass decides it.")
+    held_by: str | None = Field(description="The cycle holding the campaign's line, where that is another one.")
+    stop: PassStop | None
+    scored: int | None
+    expected: int | None
+    reads_before: int | None = Field(description="Individuals graded on these rows before the selection's pass.")
+    vs_origin: PairedReading = Field(description="`selected` over `origin`, paired on the bench rows both scored.")
+    cost: LiftCost
+
+    @computed_field(description="SERVED: `cost.lift_per_usd` in its lift's word; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def lift_per_usd_text(self) -> str | None:
+        per, pair = self.cost.lift_per_usd, self.vs_origin
+        return None if per is None or not isinstance(pair, ReadPair) else lift_text(per, pair.headline.measurand.unit)
+
+    def lift(self, column: BenchColumn) -> MeasuredLift | None:
+        return self.vs_origin.lift(BENCH_COLUMNS[column].grade)
+
+
+class ReadBench(_BenchScore):
+    state: Literal[ReadingState.READ]
+    origin: BenchReading = Field(description="The origin's own level.")
+    selected: BenchReading = Field(description="The selection's level, the headline.")
+
+    @property
+    def said(self) -> Said:
+        """THE headline's text on every surface: both levels, each column's lift (`—` where the
+        selection is the origin: one pass read twice compares nothing), whom and on how many rows."""
+        lifts = [
+            f"{column} {lift.estimate.text}"
+            for column in get_args(BenchColumn)
+            if (lift := self.lift(column)) is not None
+        ]
+        return Said(
+            key="bench",
+            tone="quiet",
+            label=f"bench {self.headline}",
+            value=" → ".join("—" if r.level is None else r.level.point for r in (self.origin, self.selected)),
+            sub=f"lift {' · '.join(lifts) or '—'}",
+            detail=f"origin → {self.selected.graded_text}, {self.selected.n} of {self.bench_size} held-out rows",
+        )
+
+
+class UnreadBench(_BenchScore):
+    state: UnreadState
+    origin: BenchReading | None = Field(description="The origin's own level; `None` where its pass read nothing.")
+    selected: BenchReading | None = Field(description="The selection's level; `None` where its pass read nothing.")
+
+    @property
+    def said(self) -> Said:
+        return unread_bench(self.state)
+
+
+type BenchScore = Annotated[ReadBench | UnreadBench, Field(discriminator="state")]
+
+
+class _Standing(TypedDict):
+    bench_size: int
+    scorer_id: str
+    headline: BenchColumn
+    can_run: bool
+    refusal: PassRefusal | None
+    offered: bool
+    subject: BenchSubject | None
+    held_by: str | None
+    stop: PassStop | None
+    scored: int | None
+    expected: int | None
+    reads_before: int | None
+    vs_origin: PairedReading
+    cost: LiftCost
+
+
+def bench_score(
+    passes: PairedOutcomes | UnpairedOutcomes | None,
+    /,
+    *,
+    scorer_id: str,
+    usd: float | None,
+    cell_set: CellSet | None,
+    instrument_id: str | None,
+    **line: Unpack[BenchLineFacts],
+) -> BenchScore:
+    """THE constructor of a line's bench. *passes* is ``None`` where the line banked none; only a pair reads,
+    and only on its live cycle. *usd* is what the search incurred (`LiftCost.of`); *cell_set* and
+    *instrument_id* name what an unpaired line's `UnreadPair` tried."""
     run, held_by = line["run"], line["held_by"]
     subject: BenchSubject | None = None
     decided: PassOutcome | None = None
@@ -403,124 +539,35 @@ def bench_status(passes: PairedOutcomes | UnpairedOutcomes | None, /, **line: Un
     elif state is ReadingState.NO_SELECTION:
         refusal = PassRefusal.NO_SELECTION
     offered = refusal is None or (not inner and files and state.kind is ReadingStateKind.WAITING)
-    standing: dict[str, Any] = {
-        "can_run": refusal is None,
-        "refusal": refusal,
-        "offered": offered,
-        "subject": subject,
-        "held_by": held_by,
-        "stop": None if decided is None else decided.stop,
-        "scored": None if decided is None else decided.scored,
-        "expected": None if decided is None else decided.expected,
-        "reads_before": None if selected is None else selected.reads_before,
-    }
-    if state is ReadingState.READ:
-        return ReadBench(state=state, **standing)
-    return UnreadBench(state=state, **standing)
 
-
-class CostAbsence(StrEnum):
-    """Why a bench lift carries no price."""
-
-    NO_LIFT = "no_lift"
-    UNPRICED_TOKENS = "unpriced_tokens"
-    ZERO_SPEND = "zero_spend"
-
-
-COST_ABSENCE_WORDS: Worded[CostAbsence, str] = Worded(
-    {
-        CostAbsence.NO_LIFT: "no lift to price",
-        CostAbsence.UNPRICED_TOKENS: "search tokens unpriced",
-        CostAbsence.ZERO_SPEND: "no search spend",
-    }
-)
-
-
-class LiftCost(FrozenModel):
-    """The headline lift per USD its SEARCH incurred, or why there is none."""
-
-    lift_per_usd: float | None = Field(description="Priced on INCURRED search spend, never the bill nor the bench's.")
-    absent: CostAbsence | None
-
-    @model_validator(mode="after")
-    def _one_side(self) -> Self:
-        if (self.lift_per_usd is None) is (self.absent is None):
-            raise ValueError("a lift is priced, or says why it is not")
-        return self
-
-    @classmethod
-    def of(cls, vs_origin: PairedReading, usd: float | None) -> LiftCost:
-        """*usd* is what the search incurred, `None` on unpriced search tokens."""
-        if vs_origin.state is not ReadingState.READ:
-            return cls(lift_per_usd=None, absent=CostAbsence.NO_LIFT)
-        if usd is None or usd <= 0.0:
-            unpriced = CostAbsence.UNPRICED_TOKENS if usd is None else CostAbsence.ZERO_SPEND
-            return cls(lift_per_usd=None, absent=unpriced)
-        return cls(lift_per_usd=vs_origin.headline.estimate.value / usd, absent=None)
-
-
-class GradedBench(NamedTuple):
-    origin: BenchReading
-    selected: BenchReading
-
-
-def unread_bench(state: ReadingState) -> Said:
-    """A bench not read, or read on another cycle: its state worded."""
-    info = READING_STATE_INFO[state]
-    tone: Tone = "warn" if info.fault else "quiet"
-    return Said(key="bench", tone=tone, label="bench", value=info.label, detail=info.sentence)
-
-
-class BenchScore(FrozenModel):
-    """The headline: the selection and the origin, scored on a bench set no optimizer node read."""
-
-    bench_size: int
-    scorer_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
-    headline: BenchColumn = Field(description="Which column the headline reads; `vs_origin.headline` is its lift.")
-    status: BenchStatus
-    origin: BenchReading | None = Field(description="The origin's own level; `None` where its pass read nothing.")
-    selected: BenchReading | None = Field(description="The selection's level, the headline; `None` if it read nothing.")
-    vs_origin: PairedReading = Field(description="`selected` over `origin`, paired on the bench rows both scored.")
-    cost: LiftCost
-
-    @model_validator(mode="after")
-    def _read_holds_both(self) -> Self:
-        if self.status.state is ReadingState.READ and (self.origin is None or self.selected is None):
-            raise ValueError("a bench that reads holds the origin's level and the selection's")
-        return self
-
-    @property
-    def graded(self) -> GradedBench | None:
-        """The ONE test of whether a bench carries a headline: both levels, exactly where it read."""
-        if self.status.state is not ReadingState.READ:
-            return None
-        assert self.origin is not None and self.selected is not None
-        return GradedBench(self.origin, self.selected)
-
-    def lift(self, column: BenchColumn) -> MeasuredLift | None:
-        return self.vs_origin.lift(COLUMN_GRADE[column])
-
-    @property
-    def said(self) -> Said:
-        """THE headline's text on every surface: both levels, each column's lift (`—` where the
-        selection is the origin: one pass read twice compares nothing), whom and on how many rows."""
-        graded = self.graded
-        if graded is None:
-            return unread_bench(self.status.state)
-        origin, selected = graded
-        lifts = [
-            f"{column} {lift.estimate.text}"
-            for column in get_args(BenchColumn)
-            if (lift := self.lift(column)) is not None
-        ]
-        return Said(
-            key="bench",
-            tone="quiet",
-            label=f"bench {self.headline}",
-            value=" → ".join("—" if r.level is None else r.level.point for r in (origin, selected)),
-            sub=f"lift {' · '.join(lifts) or '—'}",
-            detail=f"origin → {selected.graded_text}, {selected.n} of {self.bench_size} held-out rows",
+    def standing(vs_origin: PairedReading) -> _Standing:
+        return _Standing(
+            bench_size=line["bench_size"],
+            scorer_id=scorer_id,
+            headline=BENCH_HEADLINE,
+            can_run=refusal is None,
+            refusal=refusal,
+            offered=offered,
+            subject=subject,
+            held_by=held_by,
+            stop=None if decided is None else decided.stop,
+            scored=None if decided is None else decided.scored,
+            expected=None if decided is None else decided.expected,
+            reads_before=None if selected is None else selected.reads_before,
+            vs_origin=vs_origin,
+            cost=LiftCost.of(vs_origin.headline.estimate.value if isinstance(vs_origin, ReadPair) else None, usd),
         )
+
+    if isinstance(passes, PairedOutcomes):
+        pair = standing(passes.vs_origin)
+        if state is ReadingState.READ:
+            return ReadBench(state=state, origin=passes.origin_reading, selected=passes.selected_reading, **pair)
+        return UnreadBench(state=state, origin=passes.origin_reading, selected=passes.selected_reading, **pair)
+    if state is ReadingState.READ:
+        raise ValueError("a bench reads only as a pair of passes that both read")
+    origin, chosen = (None, None) if passes is None else passes.readings
+    unpaired = UnreadPair(state=state, cell_set=cell_set, scope=RoleScope.BENCH, instrument_id=instrument_id)
+    return UnreadBench(state=state, origin=origin, selected=chosen, **standing(unpaired))
 
 
 class BenchCurve(FrozenModel):

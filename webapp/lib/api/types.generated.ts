@@ -25,7 +25,7 @@ export interface NextAct {
   field: string;
   value: string | number | boolean;
   reads: string;
-  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token' | null;
+  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token' | null;
 }
 
 export interface HealthResponse {
@@ -63,9 +63,9 @@ export interface MeResponse {
   available_providers: string[];
   capabilities: string[];
   /** The kinds this account may file (`command_kinds.py::filable`). */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
-  /** What a control for a kind outside `filable` says. */
-  filable_refusal: Said;
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
+  /** The kinds outside `filable`, grouped by what a control for one says. */
+  filable_refusals: RefusedKinds[];
   access_state: 'active' | 'blocked';
   terms_version: string;
   terms_accepted_version: string | null;
@@ -80,6 +80,12 @@ export interface MeResponse {
 export interface ConnectedAccount {
   provider: string;
   email: string | null;
+}
+
+/** Kinds outside `filable`, grouped by what a control for one says. */
+export interface RefusedKinds {
+  kinds: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
+  said: Said;
 }
 
 export interface ReleaseNotice {
@@ -105,6 +111,24 @@ export interface ServedBulletin {
 /** The caller's per-user preferences. */
 export interface UserSettings {
   demo_mode_enabled: boolean;
+}
+
+export interface AccountTokens {
+  /** Oldest first, the revoked kept beside the live. */
+  tokens: TokenEntry[];
+  /** The scopes a token of this account may carry. */
+  grantable: string[];
+}
+
+/** One of the account's API tokens, as every read after its mint serves it: never
+ * its text. */
+export interface TokenEntry {
+  id: string;
+  name: string;
+  /** The `grant-delegation` names of what it may command. */
+  scopes: string[];
+  created_at: string;
+  revoked_at: string | null;
 }
 
 /** Usage against the next launch's machine gates; the money is `/auth/coupon`'s. */
@@ -146,6 +170,8 @@ export interface LifetimeSpend {
   billed_tokens: number;
   /** What the allowance draws beyond the bill, a line each. */
   caveats: string[];
+  /** SERVED: `billed_tokens` in tokens. */
+  billed_tokens_text: string;
 }
 
 /** Who pays this account's sends on one provider. */
@@ -343,9 +369,9 @@ export interface ArmsHold {
   drafts: number;
 }
 
-/** One launched job as its lines stand: whether its run STARTed, and where it
- * ended on no stop of its cycle, the refusal its END line filed, whole
- * (`JobEnded.refusal`). */
+/** One launched job as its lines stand: whether its run STARTed, and the refusal
+ * its END line filed, whole (`JobEnded.refusal`), where it was one: a stop of
+ * its cycle files its words only. */
 export interface LaunchStanding {
   job_id: string;
   started: boolean;
@@ -580,7 +606,8 @@ export interface RunAdmission {
   payload: Record<string, Record<string, string | number | boolean>>;
   /** Acts past the stop its reader files, `start-run` if admitted. */
   stop_acts: NextAct[];
-  /** How the last claim ended before a run; null once a job claims. */
+  /** Last claim's end before any run, never a bar; null once claimed, or where
+   * `refusal` says the same. */
   refused_with: Refusal | null;
 }
 
@@ -593,8 +620,6 @@ export interface HierarchySpan {
 export interface CampaignFacts {
   /** The operator's own name for it; null where none. */
   label: string | null;
-  /** `label`, else its dataset and its id's suffix. */
-  short_label: string;
   /** The root cycle's address. */
   root: string;
   /** The root cycle's served `label`. */
@@ -627,7 +652,7 @@ export interface RunsWithParam {
   /** The config grid's own param key (`NodeConfigParam.key`) */
   key: string;
   value: unknown;
-  source: 'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
+  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
 }
 
 /** The models of one vendor that a campaign's root cycle runs. */
@@ -642,9 +667,9 @@ export interface CampaignDeep {
   /** What `cleanup-empty-cycles` deletes now; 0 where its reader may not. */
   deletable_stubs: number;
   /** The kinds this read's reader may file. */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
-  /** What a control for a kind outside `filable` says. */
-  filable_refusal: Said;
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
+  /** The kinds outside `filable`, grouped by what a control for one says. */
+  filable_refusals: RefusedKinds[];
   /** Its own cycles' candidates; a nested campaign's are its own. */
   candidates: number;
 }
@@ -696,10 +721,8 @@ export interface CycleEntryFacts {
   rounds_closed: number;
   /** The column its newest election elected on; null before one. */
   elects_on: 'fitness' | 'composite' | null;
-  /** Its line's bill at the moment: fork prefix, then own. */
-  spend: MeteredSpend;
   /** The bench, on the cycle holding the line; null elsewhere. */
-  bench: BenchScore | null;
+  bench: ReadBench | UnreadBench | null;
   /** Whether `verify-candidate` is admitted now; null under a moment. */
   verify: PassAdmission | null;
   /** The subtree read's facts; null in the listing. */
@@ -728,6 +751,10 @@ export interface RunStanding {
   changes: string;
   /** `selection` (`b`) over C0 (`a`): the newest origin-panel reading. */
   vs_origin: ReadPair | UnreadPair;
+  /** `selection`'s level on the line's paired-lift ladder, in the measurand its
+   * rung read; null where no rung of these closes read it (the origin, or a
+   * fork's pick whose rung sits in its parent's cut). */
+  lift: StandingLift | null;
   /** Rounds closed AFTER the origin — the unit a rounds cap counts. */
   rounds_closed: number;
   /** Of those, how many PROMOTED an arm: a bare point estimate, never a result. */
@@ -740,6 +767,8 @@ export interface RunStanding {
   search_usd: number | null;
   /** Worked seconds of the line's launches; null where none parsed. */
   worked_s: number | null;
+  /** SERVED: `search_usd` in dollars; null beside it. */
+  search_usd_text: string | null;
 }
 
 /** One arm of the run: its key, and where it was walked (a re-read: its latest
@@ -853,6 +882,10 @@ export interface MeasuredLift {
   p_floor: number;
   flips: FlipCounts;
   family: TestFamily | null;
+  /** SERVED: `rate_a` in its measurand's unit. */
+  rate_a_text: string;
+  /** SERVED: `rate_b` in its measurand's unit. */
+  rate_b_text: string;
 }
 
 /** What is read off each cell, and under which scorer. */
@@ -867,8 +900,8 @@ export interface Measurand {
   unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
 }
 
-/** THE estimate off cells, a level or a lift in its unit with its 95% band: facts
- * alone, worded by `text`. */
+/** THE estimate off cells, a level or a lift in its unit with its 95% band:
+ * facts, served with its words `point`, `band` and `text`. */
 export interface Estimate {
   value: number;
   /** The 95% interval on `value`; both bounds null with no spread. */
@@ -880,6 +913,15 @@ export interface Estimate {
   se: number | null;
   unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
   form: 'level' | 'lift';
+  /** SERVED: the interval alone, null with no spread. */
+  band: string | null;
+  /** SERVED: the value alone, as a person reads it in its unit. */
+  point: string;
+  /** SERVED: `point`, then `band` where there is one. */
+  text: string;
+  /** SERVED: the standard error alone, in the unit's lift word; null where none was
+   * taken. */
+  se_text: string | null;
 }
 
 /** What moving from member `a` to member `b` did cell by cell, by the sign of
@@ -914,65 +956,11 @@ export interface UnreadPair {
   ranked_by: string | null;
 }
 
-/** What a run's spend caps have counted, in the units they meter, by kind, and
- * its words. */
-export interface MeteredSpend {
-  meter: 'bill' | 'search_incurred';
-  metered_usd: number;
-  billed_usd: number;
-  rate_priced_usd: number;
-  incurred_usd: number;
-  billed_tokens: number;
-  kinds: Record<string, KindSpend>;
-  replay_share: number | null;
-  /** The bill as a person reads it: `≥` where it is a floor. */
-  bill: string;
-  /** What our rate priced, said beside the bill; null where no call was. */
-  rate_priced_line: string | null;
-  /** What share of the search a replay served free. */
-  replay_line: string;
-  /** Each kind in the meter's units: those inside the caps, then those beside. */
-  buckets_line: string;
-}
-
-/** One spend kind as every surface reads it: metered, billed, rate-priced and
- * incurred. */
-export interface KindSpend {
-  counted: boolean;
-  sent: boolean;
-  metered_usd: number;
-  billed_usd: number;
-  rate_priced_usd: number;
-  incurred_usd: number;
-  tokens: number;
-  prefix: PrefixReading;
-}
-
-/** A provider's prefix-cache discount as every surface reads it, served whole. */
-export interface PrefixReading {
-  state: 'discounted' | 'cold' | 'unreported' | 'replayed';
-  /** Null on `unreported` and `replayed`. */
-  share: number | null;
-  /** `c39%` / `c0%` / `c?`, and empty on a replay, whose line already carries 📖. */
-  badge: string;
-}
-
-/** The headline: the selection and the origin, scored on a bench set no optimizer
- * node read. */
-export interface BenchScore {
-  bench_size: number;
-  /** The grader every number here was read under; another grader re-reads. */
-  scorer_id: string;
-  /** Which column the headline reads; `vs_origin.headline` is its lift. */
-  headline: 'fitness' | 'composite';
-  status: ReadBench | UnreadBench;
-  /** The origin's own level; `None` where its pass read nothing. */
-  origin: BenchReading | null;
-  /** The selection's level, the headline; `None` if it read nothing. */
-  selected: BenchReading | null;
-  /** `selected` over `origin`, paired on the bench rows both scored. */
-  vs_origin: ReadPair | UnreadPair;
-  cost: LiftCost;
+export interface StandingLift {
+  /** The declared pick's level on the paired-lift ladder, origin 0. */
+  level: number;
+  /** The measurand the rung it sits on read. */
+  measurand: Measurand;
 }
 
 export interface ReadBench {
@@ -980,6 +968,11 @@ export interface ReadBench {
   can_run: boolean;
   /** Why not, exactly where `can_run` is false. */
   refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
+  bench_size: number;
+  /** The grader every number here was read under; another grader re-reads. */
+  scorer_id: string;
+  /** Which column the headline reads; `vs_origin.headline` is its lift. */
+  headline: 'fitness' | 'composite';
   /** Whether the grade control shows: admitted, or a pass waited on; never inner. */
   offered: boolean;
   /** Whose pass `state` names, where one pass decides it. */
@@ -991,7 +984,16 @@ export interface ReadBench {
   expected: number | null;
   /** Individuals graded on these rows before the selection's pass. */
   reads_before: number | null;
+  /** `selected` over `origin`, paired on the bench rows both scored. */
+  vs_origin: ReadPair | UnreadPair;
+  cost: LiftCost;
   state: 'read';
+  /** The origin's own level. */
+  origin: BenchReading;
+  /** The selection's level, the headline. */
+  selected: BenchReading;
+  /** SERVED: `cost.lift_per_usd` in its lift's word; null beside it. */
+  lift_per_usd_text: string | null;
 }
 
 /** Why a bench pass holds fewer rows than it was sent on. */
@@ -1002,23 +1004,11 @@ export interface PassStop {
   warning: string | null;
 }
 
-export interface UnreadBench {
-  /** Whether the pass is admitted now. Every entry point reads this one answer. */
-  can_run: boolean;
-  /** Why not, exactly where `can_run` is false. */
-  refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
-  /** Whether the grade control shows: admitted, or a pass waited on; never inner. */
-  offered: boolean;
-  /** Whose pass `state` names, where one pass decides it. */
-  subject: 'origin' | 'selected' | null;
-  /** The cycle holding the campaign's line, where that is another one. */
-  held_by: string | null;
-  stop: PassStop | null;
-  scored: number | null;
-  expected: number | null;
-  /** Individuals graded on these rows before the selection's pass. */
-  reads_before: number | null;
-  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+/** The headline lift per USD its SEARCH incurred, or why there is none. */
+export interface LiftCost {
+  /** Priced on INCURRED search spend, never the bill nor the bench's. */
+  lift_per_usd: number | null;
+  absent: 'no_lift' | 'search_parts_unpriced' | 'zero_spend' | null;
 }
 
 /** One individual's bench pass, read under a named scorer. */
@@ -1042,11 +1032,37 @@ export interface BenchReading {
   level: Estimate | null;
 }
 
-/** The headline lift per USD its SEARCH incurred, or why there is none. */
-export interface LiftCost {
-  /** Priced on INCURRED search spend, never the bill nor the bench's. */
-  lift_per_usd: number | null;
-  absent: 'no_lift' | 'unpriced_tokens' | 'zero_spend' | null;
+export interface UnreadBench {
+  /** Whether the pass is admitted now. Every entry point reads this one answer. */
+  can_run: boolean;
+  /** Why not, exactly where `can_run` is false. */
+  refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
+  bench_size: number;
+  /** The grader every number here was read under; another grader re-reads. */
+  scorer_id: string;
+  /** Which column the headline reads; `vs_origin.headline` is its lift. */
+  headline: 'fitness' | 'composite';
+  /** Whether the grade control shows: admitted, or a pass waited on; never inner. */
+  offered: boolean;
+  /** Whose pass `state` names, where one pass decides it. */
+  subject: 'origin' | 'selected' | null;
+  /** The cycle holding the campaign's line, where that is another one. */
+  held_by: string | null;
+  stop: PassStop | null;
+  scored: number | null;
+  expected: number | null;
+  /** Individuals graded on these rows before the selection's pass. */
+  reads_before: number | null;
+  /** `selected` over `origin`, paired on the bench rows both scored. */
+  vs_origin: ReadPair | UnreadPair;
+  cost: LiftCost;
+  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  /** The origin's own level; `None` where its pass read nothing. */
+  origin: BenchReading | null;
+  /** The selection's level; `None` where its pass read nothing. */
+  selected: BenchReading | null;
+  /** SERVED: `cost.lift_per_usd` in its lift's word; null beside it. */
+  lift_per_usd_text: string | null;
 }
 
 /** Whether asking for a pass on the cycle would be admitted now: a verify's
@@ -1063,24 +1079,29 @@ export interface CycleDeep {
   lens_criterion: string | null;
   /** How the lens reorders its candidates; null without a rank. */
   lens_shift: LensShift | null;
-  /** Where a fork applying the lens or sample mask cuts, or null. */
+  /** Where a fork applying the lens or sample mask cuts; null without either, and
+   * on a line forked after an ancestor's parting, which parts on no round of
+   * its own (its fork is that ancestor's). */
   lens_fork: LensFork | null;
   /** The round-0 arm its standing pairs against; null on a branch cut before. */
   origin: string | null;
   /** The candidate a fork hangs from, if its line ran it, or null. */
   from_candidate: string | null;
+  /** The closure, by address, of the candidate the run hangs from (a fork's from-
+   * candidate, an inner run's host): an edit to any of them leaves its
+   * numbers describing a setup nothing would run. Empty on a root no
+   * candidate produced; null where its record names a producer this read does
+   * not hold: unknown. */
+  rests_on: string[] | null;
   /** Inner campaigns under it whose manifest is unreadable. */
   unreadable_inner: UnreadableEntry[];
 }
 
 export interface LensShift {
-  /** The lens ranks another candidate first. */
-  top_changed: boolean;
   /** The first by composite and by `lens_value`, worded. */
   top: Said;
-  moved_up: number;
-  moved_down: number;
-  unchanged: number;
+  /** Per rank move, keyed by it: its glyph and count, then its word. */
+  moves: Said[];
 }
 
 /** The round a fork carrying the lens is cut at: where record and re-reading
@@ -1092,6 +1113,140 @@ export interface LensFork {
   parts: boolean;
   /** What applying the lens keeps and where it continues. */
   lede: Said;
+  /** The `fork-cycle` press applying the lens's `per_cell` criterion from `round`
+   * on the full bank, posted as served; null where no fork carries this read:
+   * the lens names no criterion (an `abort:` lens, a bare sample mask), a
+   * sample mask chose the cut (the fork scores every sample), or the cycle is
+   * an inner run's (`FORK_CYCLE.on_inner`). */
+  press: ForkCyclePayload | null;
+}
+
+/** The cut, and the shape of the fork's first run (``mode``) — one act, so one
+ * command. A parent a producer still holds is paused by the fork's act once
+ * the fork's run is admitted. */
+export interface ForkCyclePayload {
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
+  campaign_id: string;
+  cycle_id: string;
+  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
+   * lookahead`. */
+  lookahead: LookaheadPress | null;
+  /** Recorded with the command. */
+  reason: string;
+  /** Bounds the fork's first launch, as a start-run's; an axis left out is the
+   * fork's config's, inherited from its parent. */
+  budget: Budget;
+  mode: RunMode;
+  round: number;
+  candidate_id: string;
+  start: CycleStart;
+  /** False (the default) is `operator_steered`: a clean offshoot from the origin,
+   * re-scoring the edited searchpoint. True is `operator_rewind` — rounds
+   * 0..round-1 are lifted and the fork continues at `round` under the start's
+   * overrides, which is what an 'apply this from here' press means and what
+   * the terminal spells `resume --rewind N`. */
+  keep_rounds: boolean;
+}
+
+/** How many cells ahead each candidate sends, how many candidates send at once,
+ * and whether that stands every round. */
+export interface LookaheadPress {
+  /** Samples per candidate: 1 is one at a time; `max` holds as many as the backend
+   * admits, wherever its ceiling moves. */
+  cells: number | 'max';
+  /** Candidates at once, counted from the one deciding in walk order: 1 sends ahead
+   * for that one alone; `all` for every candidate still walking. */
+  abreast: number | 'all';
+  /** This press stands every round, until pressed off. */
+  auto: boolean;
+}
+
+/** What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back
+ * as ``None``, no bound), and an omitted or null one inherits, as a null
+ * clears on every layer. ``usd`` is the ONE axis a head-to-head holds equal
+ * across its arms: cells, tokens, rounds and seconds are what each arm's
+ * money bought, and differ by arm. */
+export interface Budget {
+  /** The campaign's USD, in its ceiling meter: one book its live cycles share. */
+  usd?: number | null | 'unbounded';
+  /** The campaign's billed tokens, shared like `usd`; the axis that still binds
+   * where a model has no rate on file. */
+  tokens?: number | null | 'unbounded';
+  /** Closed rounds after the origin, per cycle, read at each round boundary; 0
+   * measures the origin only. */
+  rounds?: number | null | 'unbounded';
+  /** Seconds ONE launch runs, its clock afresh at every launch; a remote cell still
+   * open at the edge is cut and the run stops `wall_clock`. */
+  wall_clock_s?: number | null | 'unbounded';
+}
+
+/** The SHAPE a run takes, on the wire and in the runner alike. How far it goes is
+ * its ``Budget``. */
+export interface RunMode {
+  /** Rewind in place to this round before running; unset continues the ledger. */
+  from_round: number | null;
+  /** Where the replay departs the record: `halt`, `accept` the departure and run
+   * on, or `fork` a sibling cycle there and run it. */
+  on_divergence: 'halt' | 'accept' | 'fork';
+}
+
+/** One cycle's own ask, as sent: a root's origin, a rebase's overrides, a fork's
+ * edit. Laid over its parent's laid starts and what its cut read
+ * (`CycleConfig.laid`). */
+export interface CycleStart {
+  /** Library snippets this prompt text edits, each banked into the account's pack
+   * as its next version; a text the prompts sent beside it do not carry is
+   * refused. */
+  snippet_versions: SnippetVersion[] | null;
+  /** C0's prompt loci, per prompt node; empty when the start carries no origin. */
+  origin_prompts: Record<string, NodePrompt>;
+  /** Per node, its keys laid over the forked candidate's: `null` drops the
+   * candidate's own value, so the layer below shows through. */
+  pipeline_overlay: Record<string, Record<string, unknown>>;
+  config_overrides: ConfigOverrides;
+  /** Per node, the rows as drawn; overrides the campaign's narrowing for this cycle
+   * only, and a node it does not name inherits. */
+  node_narrowing: Record<string, ParamIntent[]>;
+}
+
+export interface SnippetVersion {
+  /** The id of the snippet the text was edited from. */
+  supersedes: string;
+  /** The edited text. */
+  text: string;
+}
+
+/** One prompt node's loci: its fields by name and its shots, both written only
+ * through ``derive`` / ``edited``. */
+export interface NodePrompt {
+  /** Each field it sets, by the name its node declares; an empty field is absent. */
+  fields: Record<string, string>;
+  /** Its few-shot shots in render order, as `Sample.key`s of the campaign's demo
+   * pool — resolved to each row's query and ground truth only when the prompt
+   * renders. */
+  shots: string[];
+}
+
+/** A fork's campaign-config delta, in which an absent field inherits the parent's
+ * value. */
+export interface ConfigOverrides {
+  budget: Budget;
+  nodes: Record<string, ManifestNodeOverlay>;
+  scoring: string | Record<string, string> | null;
+}
+
+/** One optimizer node's delta over its manifest's ``config``. */
+export interface ManifestNodeOverlay {
+  config: Record<string, unknown>;
+}
+
+/** What an operator set on one config row: a free param's padlock, or an axis's
+ * ticks. */
+export interface ParamIntent {
+  key: string;
+  open: boolean;
+  allowed: string[];
 }
 
 /** A campaign whose manifest this build cannot read, listed by its directory:
@@ -1154,16 +1309,20 @@ export interface CandidateFacts {
   crown: 'elected' | 'uncontested' | null;
   /** Its cycle's newest crowned live candidate: the next parent. */
   stands: boolean;
-  /** The newest candidate its cycle proposed. */
-  cycle_latest: boolean;
   /** The line to it, origin first, read off crowns. */
   main_line: MainLineStep[];
   /** Its main parent, last measured before it; null at an origin. */
   descends_from: string | null;
   /** Its crossover donor, last measured before it; null without one. */
   donor: string | null;
-  /** The loci the donor gave and none later rewrote. */
-  donated_loci: string[];
+  /** Every candidate its numbers rest on, by address: itself, then its main
+   * parent's closure, its donor's and its cycle's. An edit to any of them
+   * leaves its numbers describing a setup nothing would run; null is unknown
+   * (a producer this read does not hold). */
+  rests_on: string[] | null;
+  /** SERVED: the loci the donor gave and none later rewrote, worded; null without a
+   * donor. */
+  donor_note: string | null;
   /** Per other moved locus, the earlier candidate closest to it, as its proposal
    * filed; null where it filed none. */
   gene_sources: GeneSource[] | null;
@@ -1175,6 +1334,8 @@ export interface CandidateFacts {
   divergence: LineageDivergence | null;
   /** Inside the counterfactual below a divergence. */
   divergent: boolean;
+  /** SERVED: `lens_value` as a score; null beside it. */
+  lens_value_text: string | null;
 }
 
 /** One variation node's act: which node ran, whether it asked a model, and the
@@ -1224,15 +1385,24 @@ export interface ArmReading {
   bench: BenchReading | null;
   /** Its last `verify` pass, on search cells its rounds never bought. */
   verify: VerifyReading | null;
+  /** Its launch lines no scored row answered replayed, in any launch: its walks' in
+   * its round, its verify and bench passes' in any. Null where unread (off
+   * the dashboard). */
+  launches_unreplayed: number | null;
   /** Its own calls' bill: every pass on it filed in its round, so far on the live
-   * round, a shared call never split in. Null where none was filed, where its
-   * round's split is unknown (`RoundRemainder.unknown`), and off the
-   * dashboard. */
+   * round, a shared call never split in. Null where its round's split is
+   * unknown (`RoundRemainder.unknown`) and off the dashboard; where no call
+   * names it, the empty bill if it took its whole walk, all of it replayed,
+   * with no verify or bench reading and every launch line answered replayed
+   * (`launches_unreplayed` 0), else null. */
   spend: BilledSpend | null;
   /** Its rate on the origin panel, per the newest overlap reading. */
   on_origin_panel: LineRate | null;
   /** SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`. */
   vs_reference_name: string | null;
+  /** SERVED: it holds less than its panel: still measuring, or its own walks drew
+   * fewer cells than asked. */
+  partial_panel: boolean;
 }
 
 /** One individual's own level on one set of rows, in both columns; never one side
@@ -1274,6 +1444,21 @@ export interface TokenAccount {
   reasoning: number | null;
   cache_read: number | null;
   cache_write: number | null;
+  /** SERVED: `input` in tokens. */
+  input_text: string;
+  /** SERVED: `output` in tokens. */
+  output_text: string;
+}
+
+/** A provider's prefix-cache discount as every surface reads it, served whole. */
+export interface PrefixReading {
+  state: 'discounted' | 'cold' | 'unreported' | 'replayed';
+  /** Null on `unreported` and `replayed`. */
+  share: number | null;
+  /** `c39%` / `c0%` / `c?`, and empty on a replay, whose line already carries 📖. */
+  badge: string;
+  /** SERVED: `share` as a rate; null beside it. */
+  share_text: string | null;
 }
 
 /** What one arm's round decided about it. Built by :meth:`of` alone. */
@@ -1341,13 +1526,12 @@ export interface MainLineStep {
 
 /** A candidate one locus of a child may have come from, other than its main. */
 export interface GeneSource {
-  /** The locus the child moved off its parent, as `node.key`. */
-  locus: string;
   /** The address of the candidate whose value it resembles; null where the tree
    * lists none. */
   source: string | null;
-  /** 0 to 1, above the child's similarity to its parent. */
-  similarity: number;
+  /** SERVED: which locus resembles the source and how alike, above its parent; null
+   * where `source` is. */
+  note: string | null;
 }
 
 export interface LineageDivergence {
@@ -1385,8 +1569,8 @@ export interface InnerCycleOutline {
   /** The display name. */
   label: string;
   facts: InnerCycleFacts;
-  /** Its rounds, then any unplaced inner campaign. */
-  children: (HierarchyRound | InnerCampaignOutline)[];
+  /** Any inner campaign it holds unplaced; its rounds come at its own address. */
+  children: InnerCampaignOutline[];
 }
 
 export interface InnerCycleFacts {
@@ -1398,6 +1582,10 @@ export interface InnerCycleFacts {
   rounds_closed: number;
   /** The subtree read's facts, the lens's among them. */
   deep: CycleDeep;
+  /** SERVED: the run's standing rate on its origin panel, `standing.vs_origin`'s
+   * headline `rate_b`; null before round 0 or with no read pair. A bar draws
+   * null blank, never 0. */
+  standing_rate: number | null;
 }
 
 /** An open check-in listed as a campaign: no Start has minted it; its `address`
@@ -1451,6 +1639,9 @@ export interface StepFacts {
   round: number | null;
   /** The arm the record is about, by its key. */
   arm: string | null;
+  /** The candidate its round and arm name on its own cycle, by address; null where
+   * either is. */
+  candidate: string | null;
 }
 
 /** A cycle's dashboard as SERVED: the fold's facts and what only the serving seam
@@ -1466,10 +1657,12 @@ export interface ServedDashboard {
   current_query_payload: string | null;
   backpressure: ServedBackpressure | null;
   measured_unit: 'sample' | 'cell';
-  /** Set where a leaf the bench defaults laid at the mint, or the treatment the
-   * campaign's declaration is a delta over, moved since, under an unchanged
-   * origin: this launch runs today's values. `bench` null: the mint filed no
-   * values, so what moved is unknown. */
+  /** Set where a leaf the bench defaults or the optimizer's manifest laid, or
+   * another part of the treatment the campaign's declaration is a delta over,
+   * moved since the launch before, under an unchanged origin: this launch
+   * runs today's values. Filed at the launch it moved alone. `bench` or
+   * `manifest` null: the launch before filed no values, so what moved is
+   * unknown. */
   defaults_drift: DefaultsDrift | null;
   /** What this launch read of the backend's revision beside the one its connector
    * expects; `None` where the connector checks none. A drift is served, never
@@ -1502,17 +1695,20 @@ export interface ServedDashboard {
   /** Each anchored dial's level, by term. */
   composite_fitness_anchors: Record<string, number> | null;
   lookahead: SampleLookahead;
-  /** The cycle's spend under the campaign's ceiling meter. */
+  /** The cycle's line's spend under the campaign's ceiling meter: its fork parents'
+   * spend up to each cut, then its own. */
   spend_metered: MeteredSpend;
   spend_by_round: SpendByRound;
   /** This cycle's spend in the campaign's meter, the CLI's stop line. */
   metered_line: string;
-  /** The rows of `caps` a money cap bounds; empty where none is. */
+  /** The money caps' rows of `caps`, laid as the terminal lays them; empty where
+   * none binds or on a replay. */
   cap_lines: string[];
   /** Every cap of `run_limits.budget` read against its own book. */
   caps: ArmedCaps;
-  /** The cycle's calls billed past their hold; null on a replay. */
-  overshot: Overshoot | null;
+  /** The cycle's calls and its inner runs' calls billed past their hold; null on a
+   * replay. */
+  overshot: ServedOvershoot | null;
   /** What an offshoot of this cycle starts under. */
   fork_remainder: ForkRemainder | null;
   /** Whether a producer is appending now: the one liveness the others follow. */
@@ -1523,6 +1719,8 @@ export interface ServedDashboard {
   successor: Said | null;
   /** The cycle's candidate line, read across its fork chain. */
   line: LineArm[];
+  /** At a moment, the head's candidates it does not yet hold; empty at the head. */
+  ahead: AheadArm[];
   /** The masthead's CANDIDATES figure over the whole line. */
   line_count: Figure;
   /** The arms of `line` carrying a replayed cell, as N of its M. */
@@ -1572,10 +1770,12 @@ export interface ServedRound {
   /** The caveat that withholds a promotion's `hold_up` (its level's or the
    * adopted's, worded by `THETA_CAVEAT_INFO`); null where the hold is read or
    * the round promoted none. */
-  hold_withheld: 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
+  hold_withheld: 'no_carried_cell' | 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
   /** What it billed beyond its arms' own; null where its ledger filed no call in
    * it, and off the dashboard. */
   remainder: RoundRemainder | null;
+  /** How its last measure's rows ran; null where it recorded none. */
+  rows_ran: 'random' | 'informative' | 'cold' | null;
 }
 
 /** One candidate as `dashboard.json` serves it, the same shape live or closed. */
@@ -1647,7 +1847,8 @@ export interface RoundRemainder {
    * on no arm of it (a parent re-read, a displaced arm); null where `unknown`
    * says why. */
   spend: BilledSpend | null;
-  /** Why neither this nor any arm's own bill reads; null where they all do. */
+  /** Why neither this nor any arm's own bill reads: which arm paid a call is
+   * unknown. Null where the split is known. */
   unknown: string | null;
 }
 
@@ -1665,6 +1866,8 @@ export interface BackendWarningRecord {
   final: boolean;
   query: string;
   detail: string;
+  /** SERVED: `wait_s` worded. */
+  wait_s_text: string;
 }
 
 /** A provider hold as served: the banked reading's clocks read at the response,
@@ -1680,30 +1883,21 @@ export interface ServedBackpressure {
   resumes_in_s: number | null;
 }
 
-/** Something the run's declaration is a delta over moved since it was declared,
- * so the launch runs today's value under the same declaration. */
+/** What the run's declaration is a delta over that moved since the launch before,
+ * so this launch runs today's value under the same declaration; filed at that
+ * launch alone. */
 export interface DefaultsDrift {
   bench: MovedDefault[] | null;
-  declared: Treatment;
-  running: Treatment;
+  manifest: MovedDefault[] | null;
+  parts: string[];
 }
 
-/** One leaf today's defaults lay other than the mint filed it; ``None`` where a
- * side lays none. */
+/** One leaf this launch lays other than the launch before filed it; ``None``
+ * where a side lays none. */
 export interface MovedDefault {
   path: string;
   filed: unknown;
   now: unknown;
-}
-
-/** Two runs are one treatment only where ``digest`` agrees; no measurement key
- * reads it. */
-export interface Treatment {
-  optimizer: string;
-  version: string;
-  prompt_hashes: Record<string, string>;
-  manifest: string;
-  behaviour: string;
 }
 
 /** What a launch read of the backend's revision, beside the one its connector was
@@ -1722,7 +1916,7 @@ export interface CurrentRound {
   /** The inner cycle an open L4 cell runs, or null. */
   inner: CycleHop | null;
   candidates: LiveCandidate[];
-  nodes: Record<string, NodeBlock>;
+  nodes: Record<string, NodeBlock[]>;
 }
 
 /** A candidate of the round in flight, with its sample tape beside its served
@@ -1738,22 +1932,14 @@ export interface LiveCandidate {
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
+  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did;
+   * null unknown, filed before arms named them. */
+  built_from: ReplyItem[] | null;
   pipeline_overlay: Record<string, Record<string, unknown>> | null;
   samples: DashboardSample[];
   /** The positions of this arm's cells out now, oldest first; empty between its
    * walks. */
   open_cells: number[];
-}
-
-/** One prompt node's loci: its fields by name and its shots, both written only
- * through ``derive`` / ``edited``. */
-export interface NodePrompt {
-  /** Each field it sets, by the name its node declares; an empty field is absent. */
-  fields: Record<string, string>;
-  /** Its few-shot shots in render order, as `Sample.key`s of the campaign's demo
-   * pool — resolved to each row's query and ground truth only when the prompt
-   * renders. */
-  shots: string[];
 }
 
 /** An L1 output that broke a parse-time invariant, scoring its candidate a
@@ -1765,7 +1951,7 @@ export interface ValidationFailure {
   value: string;
   /** The accept-set checked against; empty on a mode-based failure. */
   allowed: string[];
-  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'layout_node_not_l4_editable' | 'l1_layout_unparseable' | 'l1_layout_missing_mandatory' | 'l1_layout_unknown_placeholder' | 'l1_layout_voids_prefix' | 'l1_layout_unchanged_from_prior' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
+  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'recombination_parent_unknown' | 'recombination_take_out_of_range' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
 }
 
 /** The citation L1 declares to justify a mutation, and the panel found holding
@@ -1778,6 +1964,19 @@ export interface EvidenceGrounding {
   citation: string;
   /** The `[#id]` row whose own entry holds the citation, where L1 named one. */
   row: number | null;
+}
+
+/** Where in one optimizer call's reply an arm was written. */
+export interface ReplyItem {
+  /** The `llm_call` line that answered. */
+  call_id: string;
+  /** The row that call was filed under (`LLMCallContext.node`). */
+  node: string;
+  /** Where in that call's reply: a filed reply's dotted path (`variants.2`,
+   * `recombinations.0`); for a text reply, the index of the text its member
+   * read off it where one reply made several children, else empty: the reply
+   * whole. */
+  item: string;
 }
 
 /** One scored sample as `dashboard.json` serves it, display-trimmed and one shape
@@ -1814,6 +2013,8 @@ export interface DashboardSample {
 /** One optimizer node's call in one round: what it was asked, what it answered
  * and what that cost. */
 export interface NodeBlock {
+  /** Its `llm_call` line's: the key an arm's `built_from` names it by. */
+  call_id: string;
   input: NodeInput;
   output: NodeOutput;
   timestamp: string;
@@ -1844,11 +2045,250 @@ export interface NodeInput {
 
 /** What a node's call answered. */
 export interface NodeOutput {
-  response: unknown;
+  /** The parsed reply, read by its kind; null where none is filed. */
+  reply: FiledReply | null;
+  /** The reply as the provider sent it; null on a call that failed unsent. */
+  content: string | null;
   /** The model's own thinking, where returned; for a human reader only. */
   reasoning: string | null;
   /** Why the call failed; null on an answered call. */
   error: string | null;
+}
+
+/** A parsed reply as its line files it: its kind, what the call offered, and what
+ * it said, read as the kind's shape. A path of ``said`` not in ``offered``
+ * was never asked, so its value says nothing. */
+export type FiledReply =
+  | { kind: "bench.checkin"; offered: string[]; said: CheckinReply }
+  | { kind: "potter.l1_critique"; offered: string[]; said: L1CritiqueOutput }
+  | { kind: "potter.l1_generate"; offered: string[]; said: L1GenerateOutput }
+  | { kind: "potter.l2_context"; offered: string[]; said: L2ContextReply }
+  | { kind: "potter.l3_plan"; offered: string[]; said: L3PlanReply };
+
+/** A check-in's reply as its line files it: whatever slots `checkin_output`
+ * offered it, read whole; its call already held the starting prompt to them,
+ * and the line's ``offered`` names them. */
+export interface CheckinReply {
+  persona: string;
+  task_intent: string;
+  /** The output contract only: the exact shape of the reply. Offered only where
+   * scoring declares no form of its own. */
+  answer_format: string;
+  problem_description: string;
+  instruction: string;
+  /** How to reason. Never the output shape or the scoring rule — those are
+   * answer_format's. */
+  thinking_style: string;
+  task_context: CheckinTaskContext;
+  /** One-line read of the current origin state. */
+  assessment: string;
+  findings: OriginFinding[];
+  next_action: OriginNextAction;
+  /** On a 'ready' turn: a jargon-free paragraph restating what the campaign will
+   * do, for the operator to confirm intent. */
+  recap: string;
+}
+
+/** Every field renders VERBATIM into every optimizer prompt, frozen for the run:
+ * over budget is REFUSED at mint. */
+export interface CheckinTaskContext {
+  /** One noun phrase — the task family, e.g. 'competition mathematics'. */
+  domain: string;
+  /** One sentence: what this campaign produces, for an outside reader. */
+  pipeline_purpose: string;
+  /** One sentence (<=40 words): the sample properties L1 must account for — length,
+   * modality, distribution skew, known bias. */
+  data_characteristics: string;
+  /** One sentence (<=40 words): what we optimise for, in operator vocabulary. */
+  optimization_goals: string;
+  /** One sentence (<=40 words): the 1-2 dominant failure patterns to defend against
+   * THIS round — a single current challenge, never a growing list. */
+  key_challenges: string;
+  /** Short framing prepended around problem_description, or empty. */
+  upstream_context: string;
+  /** Short framing appended around problem_description, or empty. */
+  downstream_context: string;
+}
+
+/** An UNCITED finding is rejected by the apply loop, and only ``confidence ==
+ * "high"`` auto-confirms. */
+export interface OriginFinding {
+  /** Checklist field id, e.g. 'task_description', 'column.query'. */
+  field: string;
+  /** The value proposed for this field. */
+  proposed_value: string;
+  /** 'high' or 'low'. Only 'high' auto-confirms. */
+  confidence: string;
+  /** What in the input supports this — a header name, a sample value, or a stated
+   * operator preference. Findings with no evidence are rejected. */
+  evidence: string;
+}
+
+/** The deterministic checklist, not this field, decides completeness: a false
+ * ``ready`` is re-checked and rejected. */
+export interface OriginNextAction {
+  /** 'ask' (need operator input), 'propose' (findings applied), or 'ready'
+   * (resolver believes origin complete — re-checked). */
+  kind: string;
+  /** For kind='ask': operator-facing questions, each naming the field it resolves
+   * so the answer applies directly. */
+  questions: OriginQuestion[];
+}
+
+export interface OriginQuestion {
+  /** Checklist field id the answer resolves, e.g. 'column.query'. */
+  field: string;
+  /** Short operator-facing question. */
+  prompt: string;
+  /** Optional closed set of acceptable answers; empty = free text. */
+  options: string[];
+}
+
+export interface L1CritiqueOutput {
+  /** One per DISTINCT failure cluster, ≤3, largest first. */
+  failure_highlights: FailureCluster[];
+  /** The single strongest steer, as `<axis>: <concrete change>`. The axis leads,
+   * before the colon, named VERBATIM from the axis list this node's prompt
+   * states. One you invent is dropped downstream and takes the steer's axis
+   * menu with it, so the next round reads a fix naming no lever it can pull. */
+  priority_fix: string;
+  /** ≤4 axis names from the same list. */
+  suggested_axes: string[];
+}
+
+export interface FailureCluster {
+  /** The ONE root cause, as a short label naming the cognitive move that fails. */
+  mechanism: string;
+  /** WHY these rows land wrong, in your own words: the step that breaks and what
+   * was said against the truth. General over the cluster, never one row's
+   * procedure. */
+  claim: string;
+  /** The rows showing this mechanism, by the `[#id]` marks in the panels — at least
+   * two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the
+   * whole reply: never twice in a list, never in two clusters. Two rows that
+   * fail for different reasons are two clusters, never one. */
+  sample_ids: number[];
+}
+
+export interface L1GenerateOutput {
+  variants: L1Variant[];
+  recombinations: L1Recombination[];
+}
+
+/** Node keys stay loose so a backend-specific node name never fails the parse; a
+ * no-op variant parses beside one that edits, and
+ * `validators.py::detect_invariants` drops that arm alone. */
+export interface L1Variant {
+  evidence_grounding: VariantEvidenceGrounding | null;
+  /** The failure mechanism this variant tests and the change that tests it. */
+  mechanism: string;
+  /** The rows this edit must hold for, by their `[#id]` marks — at least two, and
+   * all inside ONE critique cluster where the CRITIQUE panel lists clusters. */
+  targets_rows: number[];
+  edits: L1Edit[];
+  /** Nested {node: {param: value}} — scalar backend tunables and
+   * `output_schema_descriptions.<path>` prose, each a param under ITS NODE,
+   * NEVER a top-level key beside the nodes. Scalar params (temperature,
+   * tokens, effort) are a last resort: at most one, and only where a panel or
+   * a runtime failure points there. */
+  pipeline_overlay: Record<string, Record<string, unknown>>;
+  /** Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL
+   * panel, in order. Replaces that node's list; null keeps it. */
+  shots: Record<string, number[]>;
+}
+
+/** `validators.py::l1_evidence_grounding` reads the quote in the row's own entry
+ * or a panel header, else in one panel line. */
+export interface VariantEvidenceGrounding {
+  /** The `[#id]` of the row whose entry holds the quote; null for a line naming no
+   * row. */
+  row: number | null;
+  /** A verbatim run of words from ONE line of that entry, its id left out; `…`
+   * stands where you skip words or where the panel cut the line. */
+  citation: string;
+}
+
+export interface L1Edit {
+  at: string;
+  op: 'replace' | 'insert_after' | 'delete';
+  /** A verbatim span the field's CURRENT text holds once; empty for the whole
+   * field. */
+  anchor: string;
+  /** The new text; empty for delete. */
+  text: string;
+}
+
+/** A recombination spec: ids and loci only, so a child carries no text of L1's
+ * own. */
+export interface L1Recombination {
+  /** A RECOMBINATION POOL id marked main: the line the child continues, giving
+   * every locus `from_donor` omits. */
+  main: string;
+  /** Another pool id, of any round: it gives the `from_donor` loci. */
+  donor: string;
+  /** The loci, as `node.field`, the donor gives: fewer than half of those the two
+   * differ on, one where they differ on two; more drops the child
+   * mechanically. */
+  from_donor: string[];
+  changes_description: string;
+}
+
+export interface L2ContextReply {
+  fork_proposal: StandingForkProposal | null;
+  terminate_proposal: TerminateProposal | null;
+  /** Where the failure cluster's fix lands in the TARGET prompt, as
+   * `<node>.<field>` for a semantic failure or a param for a quantitative one
+   * — even where it shares a name with an l1_layout region. Name it on every
+   * fire; it is the anchor the lever is judged against, not a label for the
+   * lever. */
+  axis_targeted: string;
+  l1_layout: Record<string, string[]>;
+  l1_overrides: L1Overrides;
+  /** Why this fire, in 1-2 sentences: the failure cluster you are attacking and the
+   * named data point behind it — a sample id, a count, a yield number.
+   * Required on every fire, including one that pulls no lever; a lever with
+   * no diagnosis behind it cannot be told from a guess. */
+  rationale: string;
+  recombinations: L1Recombination[];
+}
+
+/** A ``fork_proposal`` that may name the arm it stands on; only
+ * ``fork_proposal_model`` builds one, its ``stand_on`` closed on what
+ * ``PotterView.reelect_offer`` lists. */
+export interface StandingForkProposal {
+  /** 1-2 sentences: why this line is exhausted, and what the fork changes. */
+  reason: string;
+  /** Let the fork's L1 rename a field on the inner l1_generate's output schema (it
+   * can only describe fields today). Set ONLY when the panels show the search
+   * stalling on what a field is FOR rather than on what it says — a field
+   * whose name misdescribes its content. Default false. */
+  unlock_schema_field_rename: boolean;
+  stand_on: string;
+}
+
+export interface TerminateProposal {
+  /** 1-2 sentences naming the cause and what the operator must fix. */
+  reason: string;
+}
+
+export interface L1Overrides {
+  /** L1's sampling temperature. */
+  temperature: number | null;
+  /** How many variants L1 writes. */
+  n_variants: number | null;
+}
+
+export interface L3PlanReply {
+  fork_proposal: StandingForkProposal | null;
+  terminate_proposal: TerminateProposal | null;
+  /** The strategy every later prompt reads until the next replan. Say what L2 and
+   * L1 should DO with the levers they hold — L2 moves which panels L1 sees
+   * and how wide it explores; L1 rewrites the target prompt's fields. A plan
+   * written in the solver's vocabulary instructs neither, and rides every
+   * downstream call regardless. */
+  plan: string;
+  note: string;
+  rationale: string;
 }
 
 /** One attempt a call's repair ladder re-asked past: why it stopped, what it
@@ -1870,8 +2310,6 @@ export interface RepairAttempt {
 /** Every sample a closed round measured, in id order: the set a sample-set picker
  * offers. */
 export interface SampleCoverage {
-  /** The closed rounds that measured any sample */
-  measuring_rounds: number;
   samples: SampleRounds[];
   /** The same samples in the order the rounds first measured them. */
   first_measured: number[];
@@ -1879,10 +2317,10 @@ export interface SampleCoverage {
 
 export interface SampleRounds {
   sample_id: number;
-  /** How many of the measuring rounds measured it */
-  rounds: number;
   /** Whether every measuring round measured it */
   in_every_round: boolean;
+  /** How many of the measuring rounds measured it, and what a bar reads on it. */
+  said: Said;
 }
 
 /** A cycle's limits: its launch's wiring and every standing patch, folded in
@@ -1892,25 +2330,6 @@ export interface RunLimits {
   /** Whether a call holds its node's mean billed cost rather than its worst case. */
   overshoot: boolean;
   optimizer: OptimizerLimit[];
-}
-
-/** What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back
- * as ``None``, no bound), and an omitted or null one inherits, as a null
- * clears on every layer. ``usd`` is the ONE axis a head-to-head holds equal
- * across its arms: cells, tokens, rounds and seconds are what each arm's
- * money bought, and differ by arm. */
-export interface Budget {
-  /** The campaign's USD, in its ceiling meter: one book its live cycles share. */
-  usd?: number | null | 'unbounded';
-  /** The campaign's billed tokens, shared like `usd`; the axis that still binds
-   * where a model has no rate on file. */
-  tokens?: number | null | 'unbounded';
-  /** Closed rounds after the origin, per cycle, read at each round boundary; 0
-   * measures the origin only. */
-  rounds?: number | null | 'unbounded';
-  /** Seconds ONE launch runs, its clock afresh at every launch; a remote cell still
-   * open at the edge is cut and the run stops `wall_clock`. */
-  wall_clock_s?: number | null | 'unbounded';
 }
 
 /** One knob an optimizer declares as bounding its run, which a fork may
@@ -1973,6 +2392,8 @@ export interface SampleLookahead {
   scope: string | null;
   /** The look-ahead now in one line. */
   flight: string;
+  /** SERVED: `cell_reserve_usd` in dollars; null beside it. */
+  cell_reserve_usd_text: string | null;
 }
 
 /** One depth the look-ahead control offers: that many calls held in flight per
@@ -1998,6 +2419,53 @@ export interface LookaheadAbreastStep {
   label: string;
   /** What a press of it sends, a hover away. */
   hint: string;
+}
+
+/** What a run's spend caps have counted, in the units they meter, by kind, and
+ * its words. */
+export interface MeteredSpend {
+  meter: 'bill' | 'search_incurred';
+  metered_usd: number;
+  billed_usd: number;
+  rate_priced_usd: number;
+  incurred_usd: number;
+  billed_tokens: number;
+  kinds: Record<string, KindSpend>;
+  /** THE spend sentence, as `SpendRollup` words it. */
+  billed_beside_incurred: string;
+  /** What share of the search a replay served free. */
+  replay_line: string;
+  /** Each kind in the meter's units: those inside the caps, then those beside. */
+  buckets_line: string;
+  /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
+  billed_usd_text: string;
+  /** `incurred_usd` in dollars, `≥` as `billed_usd_text` reads it. */
+  incurred_usd_text: string;
+  /** SERVED: `metered_usd` in dollars. */
+  metered_usd_text: string;
+  /** SERVED: `rate_priced_usd` in dollars. */
+  rate_priced_usd_text: string;
+}
+
+/** One spend kind as every surface reads it: metered, billed, rate-priced and
+ * incurred. */
+export interface KindSpend {
+  counted: boolean;
+  sent: boolean;
+  metered_usd: number;
+  billed_usd: number;
+  rate_priced_usd: number;
+  incurred_usd: number;
+  tokens: number;
+  prefix: PrefixReading;
+  /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
+  billed_usd_text: string;
+  /** `incurred_usd` in dollars, `≥` as `billed_usd_text` reads it. */
+  incurred_usd_text: string;
+  /** SERVED: `metered_usd` in dollars. */
+  metered_usd_text: string;
+  /** SERVED: `rate_priced_usd` in dollars. */
+  rate_priced_usd_text: string;
 }
 
 /** The cycle's bill per round, keyed by kind across rounds, in round order. */
@@ -2030,7 +2498,7 @@ export interface CapReading {
   axis: 'usd' | 'tokens' | 'rounds' | 'wall_clock_s';
   /** What the operator asked; null asked no cap. */
   asked: number | null;
-  /** The cap that binds; null is no cap. */
+  /** The cap the next launch binds at; null is no cap. */
   armed: number | null;
   /** What the axis's book has used; null where it reads nothing now. */
   used: number | null;
@@ -2040,7 +2508,8 @@ export interface CapReading {
   count: SpendCount | null;
   /** `used` over `armed`, where both stand: the one meter a surface draws. */
   fill: number | null;
-  clamped_by: 'allowance' | null;
+  /** The cap's rows in words: `cap` or `clamp`, `used`, `book`. */
+  lines: Said[];
 }
 
 /** A spend book's count by part, each an amount: the ceiling's stop reads
@@ -2056,13 +2525,15 @@ export interface SpendCount {
   out: Budget;
 }
 
-/** The calls whose bills passed what their hold held, each drawn on every hold
- * above it. */
-export interface Overshoot {
+/** `Overshoot` as the dashboard serves it: its numbers, and their sentence beside
+ * them. */
+export interface ServedOvershoot {
   /** Calls billed past their hold. */
   calls: number;
   /** What they billed past it, in USD. */
   usd: number;
+  /** Its calls billed past their hold, in words; null where none was. */
+  said: Said | null;
 }
 
 /** What a cycle's rounds cap has left, which an offshoot takes as its own. */
@@ -2112,6 +2583,14 @@ export interface VerificationMark {
   failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
 }
 
+/** A candidate the head holds that a past moment does not: where it sits on the
+ * axis, and no value. */
+export interface AheadArm {
+  /** The candidate's address on the cycle that ran it, as its `LineArm`'s. */
+  address: string;
+  arm: ArmName;
+}
+
 /** The measured arm's walk: the cells it took, then those out; nothing past them
  * is promised. */
 export interface SampleWalk {
@@ -2119,6 +2598,8 @@ export interface SampleWalk {
   ids: number[];
   /** The cell in flight in `ids`, else the one after the last taken. */
   cursor: number;
+  /** Each `ids` row's place around `cursor`, as `ids`. */
+  places: ('measured' | 'just_measured' | 'now' | 'next' | 'queued')[];
   /** Changes when the walk does — a new arm is a new axis. */
   key: string;
 }
@@ -2199,9 +2680,12 @@ export interface ServedArm {
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
+  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did;
+   * null unknown, filed before arms named them. */
+  built_from: ReplyItem[] | null;
 }
 
-/** One round's audit twin: each optimizer node's call in firing order, and the
+/** One round's audit twin: each optimizer node's calls in firing order, and the
  * warnings the round raised. */
 export interface RoundAudit {
   round: number;
@@ -2209,7 +2693,8 @@ export interface RoundAudit {
   started_at: string | null;
   /** Null until the round closes. */
   finished_at: string | null;
-  nodes: Record<string, NodeBlock>;
+  /** Each node's calls in the round, in firing order. */
+  nodes: Record<string, NodeBlock[]>;
   /** Each self-heal the round continued past, as its record. */
   warnings: RoundWarningRecord[];
 }
@@ -2231,14 +2716,17 @@ export interface StampedEnvelope {
   /** The served contract (`X-Served-Contract`), compared as a fetch's answer is. */
   contract: string;
   /** Closed-set discriminator; every CycleRecord record_type, plus stream_snapshot. */
-  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_superseded' | 'decision' | 'error' | 'flight' | 'fold_basis' | 'gene_sources' | 'health' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'origin_bench_paired' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'scoring_locked' | 'spawned' | 'standing_budget' | 'token_usage' | 'tombstone' | 'untaken_bought' | 'stream_snapshot';
+  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_superseded' | 'decision' | 'error' | 'flight' | 'fold_basis' | 'gene_sources' | 'health' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'origin_bench_paired' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'scoring_locked' | 'send_waiting' | 'spawned' | 'standing_budget' | 'token_usage' | 'tombstone' | 'untaken_bought' | 'stream_snapshot';
   /** Target cycle the frame describes; redundant with the channel address but
    * stamped per-frame for fan-in demux. */
   cycle_id: string;
-  /** Ledger offset at append. Live-tail frames carry the record's offset; the
-   * leading stream_snapshot frame carries the offset captured at subscribe
-   * time. */
-  sequence: number;
+  /** The offset of the last ledger line the frame stands on: a record frame's own,
+   * a stream_snapshot's the head it read; null where the ledger holds no
+   * line. */
+  sequence: number | null;
+  /** The landing the root stood under when this frame was read: a landing may
+   * rewrite any ledger, so a `sequence` is valid within one. */
+  landing: string;
   /** The run's current state as of this frame — what it is doing and what still
    * holds. Whole on every frame, so a client renders the newest one and folds
    * nothing. */
@@ -2285,6 +2773,8 @@ export interface KeepDraftsAction {
 export interface FilesResponse {
   campaign_id: string;
   cycle_id: string;
+  /** The cycle's files, then the campaign's, each by path segment, case folded
+   * first: served in order. */
   entries: FileEntry[];
 }
 
@@ -2319,27 +2809,21 @@ export interface Evidence {
   subjects_read: number;
   /** How many of `subjects` a winner chain stands behind: every non-campaign. */
   branch_subjects: number;
-  /** Points across every subject's `winner_chain`; null where no chain was asked
-   * for. */
-  chain_points: number | null;
   comparability: Comparability;
   head_to_head: HeadToHead | null;
   metric: MetricReading;
+  /** Asked and absent from every number under the metric: nothing scored, another
+   * scorer grades them, or no cell of theirs reads under it. */
   unread_subjects: string[];
-  config_keys: ConfigKeys | null;
   factors: FactorReading[];
   grid: FactorGridReading | null;
   replicates: ArmReplicate[];
   variance: EvidenceVariance | null;
   power: EvidencePower | null;
-  order_confound: OrderConfound | null;
-  environments: EnvironmentReading[];
-  rank_agreement: RankAgreement | null;
-  /** Empty under a metric that is not a delta. */
-  lift_profiles: LiftProfile[];
   ranking_computed: boolean;
   edits: RankedEdit[];
-  spread: EditSpread;
+  /** What the readings above settle, in words, each keyed by its reading. */
+  said: Said[];
 }
 
 /** One subject: identity, per-cell values keyed by query (unreadable in
@@ -2347,9 +2831,8 @@ export interface Evidence {
 export interface SubjectReading {
   key: string;
   kind: 'campaign' | 'cycle' | 'candidate';
-  inside: CycleHop[];
-  campaign_id: string;
-  cycle_id: string;
+  /** The hierarchy address of the point it resolved to: its cycle, round and arm. */
+  address: string;
   candidate_id: string;
   label: string;
   cycle: SubjectCycle;
@@ -2369,14 +2852,16 @@ export interface SubjectReading {
   /** The walk's sized cell count, `n_cells`' denominator; null pre-cell. */
   expected_samples: number | null;
   cached_samples: number | null;
-  ability: AbilityReading | null;
+  ability: AbilityReading | UnreadAbility | null;
   round: number;
+  /** Its cycle's bill through `round`: each round's bill, a round that filed none
+   * counted only where every candidate of it sent nothing; null where any
+   * round to it is unknown. */
+  spend_to_round: BilledSpend | null;
   /** Each side channel's mean over the point's cells, display order; uncarried =
    * absent, never 0. */
   cell_means: CellMean[];
   values: Record<string, number>;
-  /** Values on its HELD-OUT bench cells, keyed like `values`; never pooled. */
-  bench_values: Record<string, number>;
   estimate: Estimate | null;
   n_cells: number | null;
   unscorable_cells: string[];
@@ -2390,9 +2875,7 @@ export interface SubjectCycle {
   dataset_hash: string;
   dataset_name: string;
   instrument_id: string;
-  spend_usd: number | null;
   rounds_scored: number;
-  spend_to_round: Record<string, number>;
 }
 
 /** The mask echoed back, so a legend says what a channel IS without re-splitting
@@ -2422,9 +2905,14 @@ export interface AbilityReading {
   ruler_span: number | null;
   round_span: number | null;
   calibration_model: '1PL' | '2PL' | null;
-  caveat: 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
+  caveat: 'no_carried_cell' | 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
   unlinked: number;
   pinned_share: number | null;
+  /** SERVED: `pinned_share` as a rate; null beside it. */
+  pinned_share_text: string | null;
+  /** SERVED: θ as a level with its 95% band and se; null where the caveat withholds
+   * θ. */
+  level: Estimate | null;
 }
 
 /** The δ scale a reading was taken on: the tenant ruler at ``version`` less
@@ -2449,6 +2937,13 @@ export interface RulerOwn {
 export interface RulerScope {
   scorer: string;
   dataset: string;
+}
+
+/** A θ not read, for its ONE reason: a warm ruler carries none of the sheet's
+ * scored cells. */
+export interface UnreadAbility {
+  caveat: 'no_carried_cell';
+  cells: number;
 }
 
 /** One side channel's mean over a point's cells, worded once for every reader. */
@@ -2476,18 +2971,16 @@ export interface Comparability {
  * them all. */
 export interface HeadToHead {
   rows: HeadToHeadRow[];
-  covers_selection: boolean;
   guard: PairGuard;
   headline: 'fitness' | 'composite';
-  /** Null where it gives none: `verdict_line` says why */
+  /** Null where it gives none: `verdict_line` says why. */
   verdict: boolean | null;
   /** Declared arms that minted no campaign, by key, each with the refusal its job
    * ended on. */
   refused_arms: RefusedArm[];
   /** Every two bench-graded treatments, oldest arm as `a`. */
   contrasts: ArmContrast[];
-  ratio_reference: string | null;
-  verdict_line: string;
+  verdict_line: Said;
   notes: string[];
 }
 
@@ -2498,34 +2991,19 @@ export interface HeadToHeadRow {
   optimizer: string;
   /** Members this arm's optimizer walks and some other arm's does not. */
   swapped_in: string[];
-  member: GuardMember;
+  purpose: Optimize | Compare;
+  bench_set: BenchSet | null;
   guard: PairGuard;
   treatment_digest: string;
   spend_metered: MeteredSpend | null;
   status: RunStatus;
   /** The column its electing round chose on; null before one. */
   elects_on: 'fitness' | 'composite' | null;
-  bench: BenchScore;
+  bench: ReadBench | UnreadBench;
   spend: SpendRollup | null;
   calls: number | null;
   worked_s: number | null;
   rounds: number;
-  incurred_usd_ratio: number | null;
-  optimizer_incurred_usd_ratio: number | null;
-  worked_ratio: number | null;
-}
-
-/** What one campaign ran that the guard compares: its row serves it whole. */
-export interface GuardMember {
-  purpose: Optimize | Compare;
-  bench_set: BenchSet | null;
-  budget: Budget;
-  stopping: StoppingRule;
-  determinism: DeterminismClamp | null;
-  bench_defaults_pin: string;
-  optimizer_models: string[];
-  human_intervened: boolean;
-  left_comparison: ('rewind' | 'fork_on_divergence' | 'no_divergence_check' | 'fork' | 'submit_arms' | 'skip' | 'set_limits')[];
 }
 
 /** Every measurement and steer on disk is admissible. */
@@ -2576,39 +3054,6 @@ export interface DatasetSplit {
   tolerance: number;
 }
 
-/** What stops a run short of its budget, so no arm outlasts another on a stall. */
-export interface StoppingRule {
-  lives: Record<string, number> | null;
-}
-
-/** What a campaign PINS on every optimizer call — how the draw is made and which
- * host makes it. Applied last, so it beats the node's file config and any
- * per-call override alike. */
-export interface DeterminismClamp {
-  /** Sampling temperature EVERY optimizer node runs at, overriding its own —
-   * including `l1_generate`'s `temperature`, the dominant run-to-run noise
-   * source. `None` (default) leaves each node the value its pipeline file
-   * declares. */
-  temperature: number | null;
-  /** The seed each optimizer call's own sampling seed is drawn off, so concurrent
-   * asks stay distinct draws; every call whose provider sends a seed sends
-   * its draw. Temperature 0 pins the distribution and not the draw, so
-   * without a seed the provider is still free to sample differently on
-   * identical input. It rides `hash_call`, so two campaigns differing only
-   * here bank separate replies rather than serving one campaign's answer
-   * under the other's name. `None` (default) draws each call's seed off the
-   * campaign id. */
-  seed: number | null;
-  /** Per model, the upstream HOSTS behind the gateway, in order, every optimizer
-   * call to that model is routed to (the gateway's own `provider_name`s —
-   * read them off `served_by` in the ledger, never from a catalogue). A route
-   * names one model's hosts, so a call to a model it does not key keeps its
-   * own. Hosts of one model disagree systematically, so an unpinned route
-   * makes a measurement whose producer nothing can name. `None` (default)
-   * lets the gateway re-rank per call. */
-  route_order: Record<string, string[]> | null;
-}
-
 /** Whether the bench headlines it is taken over are one quantity; it LABELS a
  * comparison and refuses none. */
 export interface PairGuard {
@@ -2636,6 +3081,7 @@ export interface SpendRollup {
   total_incurred_usd: number;
   total_tokens_used: number;
   unpriced_tokens: number;
+  unpriced_parts: number | null;
 }
 
 /** A spend kind's, or one node's: ``used_usd`` is the BILL providers reported,
@@ -2650,8 +3096,10 @@ export interface SpendBucket {
   cache_read_tokens: number;
   cache_write_tokens: number;
   unpriced_tokens: number;
+  unpriced_parts: number | null;
   incurred_usd: number;
   incurred_unpriced_tokens: number;
+  incurred_unpriced_parts: number | null;
 }
 
 /** A head-to-head's arm that minted no campaign, by its seat's key: the refusal
@@ -2662,6 +3110,7 @@ export interface RefusedArm {
   arm_key: string;
   command_id: string;
   refusal: Refusal;
+  said: Said;
 }
 
 /** Arm `b` over arm `a` per shared bench row (replicate means differenced), the
@@ -2677,11 +3126,8 @@ export interface ArmContrast {
   lift: MeasuredLift | null;
   /** Benjamini-Hochberg's q over `lift.family`, never gating; null if none. */
   q_value: number | null;
-  se_clustered: number | null;
-  /** The SE were every replicate pairing independent: what clustering fixes. */
-  se_naive: number | null;
-  /** (`se_clustered` / `se_naive`)²: how far a replicate-blind reading overstates
-   * the evidence. */
+  /** (clustered SE / the SE were every replicate pairing independent)²: how far a
+   * replicate-blind reading overstates the evidence. */
   design_effect: number | null;
 }
 
@@ -2736,16 +3182,18 @@ export interface PairwiseComparison {
   gained: string[];
   /** The cells `hit` counts as lost, as `Sample.key`s. */
   lost: string[];
+  /** What the pair's two configs set apart; null where config was not asked or
+   * either recorded none. */
+  config_keys: ConfigKeys | null;
 }
 
-/** Every configured key across the subjects that carry a config, in exactly one
- * band. */
+/** Every configured key across two configs, in exactly one band. */
 export interface ConfigKeys {
-  /** Every subject configures it, and not all alike */
+  /** Both configure it, and not alike */
   differs: string[];
-  /** Not every subject configures it: a different pipeline, not a disagreement */
+  /** One alone configures it: a different pipeline, not a disagreement */
   one_sided: string[];
-  /** Every subject configures it alike */
+  /** Both configure it alike */
   same: string[];
 }
 
@@ -2803,6 +3251,9 @@ export interface EvidenceVariance {
   cell_effect_sd: number;
   subject_effect_sd: number;
   residual_sd: number;
+  cell_effect_sd_text: string;
+  subject_effect_sd_text: string;
+  residual_sd_text: string;
   null_subject_scatter: number;
   subject_sd_below_noise: boolean;
   n_cells: number;
@@ -2819,52 +3270,6 @@ export interface EvidencePower {
   cells_for_largest_gap: number | null;
 }
 
-/** Run order against outcome: the ruler and caches move with the calendar, so
- * WHEN confounds the subject. */
-export interface OrderConfound {
-  level_vs_order: number | null;
-  spend_vs_order: number | null;
-  n_subjects: number;
-  order_confounded: boolean;
-}
-
-/** One cell as an ENVIRONMENT (block); a held-out cell reads the subjects' bench
- * passes. */
-export interface EnvironmentReading {
-  cell: string;
-  held_out: boolean;
-  n_subjects: number;
-  /** Best subject minus worst at this cell; null below two. */
-  spread: number | null;
-  signal_sd: number | null;
-  /** `signal_sd` over the roster's residual SD; null where no residual was read. */
-  snr: number | null;
-  /** The subject the metric's direction favours here; null where none. */
-  best_subject: string | null;
-}
-
-/** Friedman over shared cells (ties at average rank) with Kendall's W; low W at
- * high p: no shared ordering. */
-export interface RankAgreement {
-  n_cells: number;
-  n_subjects: number;
-  statistic: number;
-  df: number;
-  p_value: number;
-  kendall_w: number;
-  /** Mean rank per subject; 1 is the favoured (else lowest) value. */
-  mean_rank: Record<string, number>;
-}
-
-/** A lift's BREADTH: a subject's cells by sign, served only under a delta metric. */
-export interface LiftProfile {
-  key: string;
-  n_cells: number;
-  lifted: number;
-  flat: number;
-  dropped: number;
-}
-
 /** One searchpoint (keyed ``sp_hash``) against its own campaign's origin; never
  * pooled across campaigns. */
 export interface RankedEdit {
@@ -2876,6 +3281,8 @@ export interface RankedEdit {
   /** Over its campaign's origin under the metric; `family` is Holm across edits;
    * unread ones last. */
   reading: ReadPair | UnreadPair;
+  /** Its place among the read edits, 1 first; null where its pair was not read. */
+  rank: number | null;
 }
 
 /** Where one occurrence of an edit was measured on disk. */
@@ -2886,18 +3293,11 @@ export interface EffectProvenance {
   candidate_id: string;
 }
 
-/** The SD of the ranked edits' lifts, never an SNR (cached cells cannot
- * replicate); ``None`` under two. */
-export interface EditSpread {
-  edit_effect_sd: number | null;
-  n_edits: number;
-}
-
 /** Every arm of every budget point, priced at what the archive says a cell of
  * this bank costs. */
 export interface HeadToHeadPrice {
   /** Per budget point: dispatched, it mints its arms. */
-  heads: MintHeadToHeadPayload[];
+  heads: (MintHeadToHeadPayload | StartCheckinPayload)[];
   dataset_hash: string;
   search_rows: number;
   bench_rows: number;
@@ -2912,6 +3312,8 @@ export interface HeadToHeadPrice {
   /** Every arm minted after the last, in turn. */
   wall_clock_s: number | null;
   serial_s: number | null;
+  /** SERVED: `usd` in dollars, `≥` where an arm's is a floor; null beside it. */
+  usd_text: string | null;
 }
 
 /** Mint arms of one head-to-head on a dataset in one act and launch each — every
@@ -2974,11 +3376,6 @@ export interface OptimizationOverrides {
    * ``None`` → no such stop. Refused on an arm of a head-to-head, which stops
    * only on its record's rule. */
   halt_at_fitness: number | null;
-}
-
-/** One optimizer node's delta over its manifest's ``config``. */
-export interface ManifestNodeOverlay {
-  config: Record<string, unknown>;
 }
 
 /** One layer of a ``campaign`` declaration, by `CampaignConfig`'s own paths: a
@@ -3247,6 +3644,49 @@ export interface _LivesConfigFields {
   cap: number | null;
 }
 
+/** What a campaign PINS on every optimizer call — how the draw is made and which
+ * host makes it. Applied last, so it beats the node's file config and any
+ * per-call override alike. */
+export interface DeterminismClamp {
+  /** Sampling temperature EVERY optimizer node runs at, overriding its own —
+   * including `l1_generate`'s `temperature`, the dominant run-to-run noise
+   * source. `None` (default) leaves each node the value its pipeline file
+   * declares. */
+  temperature: number | null;
+  /** The seed each optimizer call's own sampling seed is drawn off, so concurrent
+   * asks stay distinct draws; every call whose provider sends a seed sends
+   * its draw. Temperature 0 pins the distribution and not the draw, so
+   * without a seed the provider is still free to sample differently on
+   * identical input. It rides `hash_call`, so two campaigns differing only
+   * here bank separate replies rather than serving one campaign's answer
+   * under the other's name. `None` (default) draws each call's seed off the
+   * campaign id. */
+  seed: number | null;
+  /** Per model, the upstream HOSTS behind the gateway, in order, every optimizer
+   * call to that model is routed to (the gateway's own `provider_name`s —
+   * read them off `served_by` in the ledger, never from a catalogue). A route
+   * names one model's hosts, so a call to a model it does not key keeps its
+   * own. Hosts of one model disagree systematically, so an unpinned route
+   * makes a measurement whose producer nothing can name. `None` (default)
+   * lets the gateway re-rank per call. */
+  route_order: Record<string, string[]> | null;
+}
+
+/** The draft says what the campaign IS; ``budget`` bounds what THIS launch
+ * spends, and no draft field holds it. Acked at admission, so it lands with
+ * the draft on the root cycle. */
+export interface StartCheckinPayload {
+  draft_id: string;
+  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
+   * lookahead`. */
+  lookahead: LookaheadPress | null;
+  budget: Budget;
+  /** Start the draft as these arms of one head-to-head, its origin every arm's, in
+   * place of one campaign. Its own `budget` binds each arm, so `budget` is
+   * refused beside it. */
+  head_to_head: HeadToHeadRequest | null;
+}
+
 /** What one cell of a bank cost on its models, as the archive measured it. */
 export interface CellPrice {
   /** Mean USD over the archive's newest rows of this bank and models. */
@@ -3262,6 +3702,9 @@ export interface CellPrice {
 export interface OptimizerRoundPrice {
   /** Mean optimizer USD incurred per round that called it. */
   usd: number;
+  /** A round it is over left out an optimizer part nothing priced: `usd` is a
+   * floor. */
+  floor: boolean;
   /** Mean optimizer call seconds per such round; calls sent together each count. */
   seconds: number;
   /** Mean cells bought, none replayed, per round its line closed. */
@@ -3308,8 +3751,11 @@ export interface DraftReopenResponse {
   draft: DraftCampaignWire;
   /** What the last resolver turn left, as `resolve-origin` answered. */
   resolution: OriginResolution;
-  /** Task on file, never set up: the one case a surface resolves unasked. */
-  resolution_pending: boolean;
+  /** A check-in turn is owed: none set this draft up and no prompt is authored;
+   * false, only a re-run buys one. */
+  turn_owed: boolean;
+  /** What refuses a check-in turn now; null where one may be bought. */
+  turn_refusal: Refusal | null;
   /** The Start holding it; set, a reopen offers no second Start. */
   start: HeldStart | null;
 }
@@ -3688,9 +4134,8 @@ export interface NodeConfigParam {
   never_axis: '' | 'cost_lever' | 'schema_owned';
   movable_by: ('proposer' | 'optimizer')[];
   held: boolean;
-  source: 'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
+  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
   permitted: string[];
-  permitted_stated: boolean;
   /** The call fact a surface keys this row's control on */
   role: '' | 'provider' | 'effort' | 'answer_format' | 'schema_family';
   /** What its reader may steer it to without the babysit act */
@@ -3786,6 +4231,14 @@ export interface ModelCapability {
   output_usd_per_mtok: number | null;
   modality: string;
   fetched_at: string;
+  /** SERVED: `context_length` in tokens; null beside it. */
+  context_length_text: string | null;
+  /** SERVED: `max_output_tokens` in tokens; null beside it. */
+  max_output_tokens_text: string | null;
+  /** SERVED: `input_usd_per_mtok` in dollars; null beside it. */
+  input_usd_per_mtok_text: string | null;
+  /** SERVED: `output_usd_per_mtok` in dollars; null beside it. */
+  output_usd_per_mtok_text: string | null;
 }
 
 /** The prompt an optimizer node runs under a config, before any L4 override. */
@@ -4026,13 +4479,6 @@ export interface EditDraftPatch {
   answer_terms_file: AnswerTermsFile | null;
 }
 
-export interface SnippetVersion {
-  /** The id of the snippet the text was edited from. */
-  supersedes: string;
-  /** The edited text. */
-  text: string;
-}
-
 /** A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields
  * sent move anything: its ``exclude_unset`` dump is a layer of
  * `campaign_config.py::CAMPAIGN_RULE`'s fold. */
@@ -4148,14 +4594,6 @@ export interface ConfigEdit {
   optimization: OptimizationOverrides | null;
 }
 
-/** What an operator set on one config row: a free param's padlock, or an axis's
- * ticks. */
-export interface ParamIntent {
-  key: string;
-  open: boolean;
-  allowed: string[];
-}
-
 /** One node's authored output contract: the schema whole, and the fields carrying
  * the answer where the operator named them. */
 export interface NodeOutputEdit {
@@ -4180,15 +4618,36 @@ export interface HeldStart {
   command_id: string;
 }
 
-/** What `POST /commands/fork-cycle` would decide about this steer, asked without
+/** A draft's Start as its form holds it: the `start-checkin` press it posts,
+ * priced on the arms that press mints. */
+export interface StartPreview {
+  /** Posted as served: the launch as asked, or its arms as one head-to-head on the
+   * launch's bound; null where run init refuses a config it lays (`refusal`). */
+  press: StartCheckinPayload | null;
+  /** Each launch field the press leaves out, and why. */
+  unsent: Said[];
+  /** The press's arms priced; null with no arm or no priced cell. */
+  price: HeadToHeadPrice | null;
+  /** `cell_unpriced`: no archive row prices a cell of the press's arms, so the
+   * price is unknown and the press stands. */
+  unpriced: Refusal | null;
+  /** Run init's refusal of a config the press lays: no press is served. */
+  refusal: Refusal | null;
+}
+
+/** What `POST /commands/fork-cycle` would decide about this ask, asked without
  * forking. */
 export interface ForkPreviewResponse {
   /** `clean` inside what each node permits; `babysat` or `refused` outside it */
   steer: 'clean' | 'babysat' | 'refused';
   /** Each node's permitted models */
   permitted: Record<string, string[]>;
-  /** What the fork's launch is refused with, or null */
+  /** What the fork is refused with, its steer's or its launch's money, or null */
   refusal: Refusal | null;
+  /** The `fork-cycle` press of this ask, posted as served: every field as asked,
+   * its `start` cut to what moved off what the fork starts from; null where
+   * `steer` is `refused`. */
+  press: ForkCyclePayload | null;
 }
 
 /** Off the couplings the preflight warning reads, so no surface disagrees on
@@ -4225,7 +4684,7 @@ export interface Coupling {
 /** One campaign tree on disk, every byte in exactly one leaf;
  * `file_kinds.py::LEAF_INFO` words them. */
 export interface LeafBytes {
-  /** The whole campaign dir: the sum of `leaves`. */
+  /** The campaign dir and its part of each inner tree it owns: the sum of `leaves`. */
   total: number;
   /** What the loop wrote: the leaves `LEAF_INFO` marks `loop`. */
   loop: number;
@@ -4240,8 +4699,8 @@ export interface LeafShare {
 }
 
 export interface WorkspaceStorageResponse {
-  /** What this account holds on disk — campaigns + other, + the archive home when
-   * the account owns it */
+  /** What this account holds on disk — campaigns (each with the inner trees it
+   * owns) + other, + the archive home when the account owns it */
   total_bytes: number;
   /** The archive home this account files into and replays from: its own tenant id,
    * or the install's shared archive */
@@ -4254,7 +4713,8 @@ export interface WorkspaceStorageResponse {
    * account's */
   archive_home_bytes: number;
   /** Everything else under the tenant: sessions, workspace ledger, dataset/backend
-   * stores */
+   * stores, and its part of an inner tree whose root campaign it does not
+   * list */
   other_bytes: number;
   /** Fattest-first per-campaign totals (active + archived) */
   campaigns: WorkspaceStorageEntry[];
@@ -4377,6 +4837,8 @@ export interface CellsResponse {
   measured_samples: number;
   /** `samples` whose `hit_spread` is `unmeasured`. */
   unmeasured_samples: number;
+  /** SERVED: `mean_fitness` in `fitness_unit`; null beside either. */
+  mean_fitness_text: string | null;
 }
 
 /** Whether a scope has a δ ruler, and on what model. */
@@ -4407,6 +4869,8 @@ export interface DatasetItem {
   n_measured: number;
   /** Mean graded fitness over those cells; null when none. */
   mean_fitness: number | null;
+  /** `mean_fitness` in its scorer's unit. */
+  mean_fitness_text: string | null;
   /** How often the headline's graded cells got it right, or `unmeasured`. */
   hit_spread: 'unmeasured' | 'never' | 'partly' | 'always';
 }
@@ -4440,6 +4904,8 @@ export interface CellRow {
   status: 'HIT' | 'MISS' | 'ERR' | 'UNSC';
   /** The graded per-cell score. Null on an ungraded row. */
   fitness: number | null;
+  /** `fitness` in its scorer's unit; null beside it. */
+  fitness_text: string | null;
   cached: boolean;
   /** Trimmed for display. */
   predicted: string;
@@ -4465,6 +4931,8 @@ export interface Cell {
   predicted: string;
   status: 'HIT' | 'MISS' | 'ERR' | 'UNSC';
   fitness: number | null;
+  /** `fitness` in its scorer's unit; null beside it. */
+  fitness_text: string | null;
   error: string | null;
   terminal_node: string | null;
   seconds: number | null;
@@ -4474,6 +4942,8 @@ export interface Cell {
   spans: CellSpan[];
   /** Everything else the row banked, keyed as stored; no node declares it. */
   other_outputs: Record<string, unknown>;
+  /** SERVED: `seconds` worded; null beside it. */
+  seconds_text: string | null;
 }
 
 /** One pipeline node's part in a cell — the span of the trace. */
@@ -4498,6 +4968,12 @@ export interface CellSpan {
   rate_priced_usd: number | null;
   /** Token counts from the chars/4 fallback, not the provider. */
   estimated: boolean;
+  /** SERVED: `seconds` worded; null beside it. */
+  seconds_text: string | null;
+  /** SERVED: `cost_usd` in dollars; null beside it. */
+  cost_usd_text: string | null;
+  /** SERVED: `rate_priced_usd` in dollars; null beside it. */
+  rate_priced_usd_text: string | null;
 }
 
 export interface OriginListResponse {
@@ -4527,6 +5003,8 @@ export interface OriginEntry {
   origin_fitness: number | null;
   /** ISO 8601 — earliest campaign on this origin */
   created_at: string;
+  /** SERVED: `origin_fitness` as a score; null beside it. */
+  origin_fitness_text: string | null;
 }
 
 /** A feed frame as the stream serves it. */
@@ -4675,67 +5153,6 @@ export interface MintedToken {
   secret: string;
 }
 
-/** One of the account's API tokens, as every read after its mint serves it: never
- * its text. */
-export interface TokenEntry {
-  id: string;
-  name: string;
-  /** The `grant-delegation` names of what it may command. */
-  scopes: string[];
-  created_at: string;
-  revoked_at: string | null;
-}
-
-export interface AccountTokens {
-  /** Oldest first, the revoked kept beside the live. */
-  tokens: TokenEntry[];
-  /** The scopes a token of this account may carry. */
-  grantable: string[];
-}
-
-/** Node keys stay loose so a backend-specific node name never fails the parse; a
- * no-op variant parses beside one that edits, and
- * `validators.py::detect_invariants` drops that arm alone. */
-export interface L1Variant {
-  evidence_grounding: VariantEvidenceGrounding | null;
-  /** The failure mechanism this variant tests and the change that tests it. */
-  mechanism: string;
-  /** The rows this edit must hold for, by their `[#id]` marks — at least two, and
-   * all inside ONE critique cluster where the CRITIQUE panel lists clusters. */
-  targets_rows: number[];
-  edits: L1Edit[];
-  /** Nested {node: {param: value}} — scalar backend tunables and
-   * `output_schema_descriptions.<path>` prose, each a param under ITS NODE,
-   * NEVER a top-level key beside the nodes. Scalar params (temperature,
-   * tokens, effort) are a last resort: at most one, and only where a panel or
-   * a runtime failure points there. */
-  pipeline_overlay: Record<string, Record<string, unknown>>;
-  /** Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL
-   * panel, in order. Replaces that node's list; null keeps it. */
-  shots: Record<string, number[]>;
-}
-
-/** `validators.py::l1_evidence_grounding` reads the quote in the row's own entry
- * or a panel header, else in one panel line. */
-export interface VariantEvidenceGrounding {
-  /** The `[#id]` of the row whose entry holds the quote; null for a line naming no
-   * row. */
-  row: number | null;
-  /** A verbatim run of words from ONE line of that entry, its id left out; `…`
-   * stands where you skip words or where the panel cut the line. */
-  citation: string;
-}
-
-export interface L1Edit {
-  at: string;
-  op: 'replace' | 'insert_after' | 'delete';
-  /** A verbatim span the field's CURRENT text holds once; empty for the whole
-   * field. */
-  anchor: string;
-  /** The new text; empty for delete. */
-  text: string;
-}
-
 /** Record the caller's acceptance of the Terms, server-stamped; a version other
  * than the live one is refused. */
 export interface AcceptTermsPayload {
@@ -4831,84 +5248,6 @@ export interface DismissBulletinPayload {
   bulletin_id: string;
 }
 
-/** The cut, and the shape of the fork's first run (``mode``) — one act, so one
- * command. A parent a producer still holds is paused by the applier once the
- * fork's run is admitted. */
-export interface ForkCyclePayload {
-  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
-   * is named by its full id. */
-  campaign_id: string;
-  cycle_id: string;
-  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
-   * lookahead`. */
-  lookahead: LookaheadPress | null;
-  /** Recorded with the command. */
-  reason: string;
-  /** Bounds the fork's first launch, as a start-run's; an axis left out is the
-   * fork's config's, inherited from its parent. */
-  budget: Budget;
-  mode: RunMode;
-  round: number;
-  candidate_id: string;
-  start: CycleStart;
-  /** False (the default) is `operator_steered`: a clean offshoot from the origin,
-   * re-scoring the edited searchpoint. True is `operator_rewind` — rounds
-   * 0..round-1 are lifted and the fork continues at `round` under the start's
-   * overrides, which is what an 'apply this from here' press means and what
-   * the terminal spells `resume --rewind N`. */
-  keep_rounds: boolean;
-}
-
-/** How many cells ahead each candidate sends, how many candidates send at once,
- * and whether that stands every round. */
-export interface LookaheadPress {
-  /** Samples per candidate: 1 is one at a time; `max` holds as many as the backend
-   * admits, wherever its ceiling moves. */
-  cells: number | 'max';
-  /** Candidates at once, counted from the one deciding in walk order: 1 sends ahead
-   * for that one alone; `all` for every candidate still walking. */
-  abreast: number | 'all';
-  /** This press stands every round, until pressed off. */
-  auto: boolean;
-}
-
-/** The SHAPE a run takes, on the wire and in the runner alike. How far it goes is
- * its ``Budget``. */
-export interface RunMode {
-  /** Rewind in place to this round before running; unset continues the ledger. */
-  from_round: number | null;
-  /** Where the replay departs the record: `halt`, `accept` the departure and run
-   * on, or `fork` a sibling cycle there and run it. */
-  on_divergence: 'halt' | 'accept' | 'fork';
-}
-
-/** One cycle's own ask, as sent: a root's origin, a rebase's overrides, a fork's
- * edit. Laid over its parent's laid starts and what its cut read
- * (`CycleConfig.laid`). */
-export interface CycleStart {
-  /** Library snippets this prompt text edits, each banked into the account's pack
-   * as its next version; a text the prompts sent beside it do not carry is
-   * refused. */
-  snippet_versions: SnippetVersion[] | null;
-  /** C0's prompt loci, per prompt node; empty when the start carries no origin. */
-  origin_prompts: Record<string, NodePrompt>;
-  /** Per node, its keys laid over the forked candidate's: `null` drops the
-   * candidate's own value, so the layer below shows through. */
-  pipeline_overlay: Record<string, Record<string, unknown>>;
-  config_overrides: ConfigOverrides;
-  /** Per node, the rows as drawn; overrides the campaign's narrowing for this cycle
-   * only, and a node it does not name inherits. */
-  node_narrowing: Record<string, ParamIntent[]>;
-}
-
-/** A fork's campaign-config delta, in which an absent field inherits the parent's
- * value. */
-export interface ConfigOverrides {
-  budget: Budget;
-  nodes: Record<string, ManifestNodeOverlay>;
-  scoring: string | Record<string, string> | null;
-}
-
 /** Delegate capabilities, named by a comma-separated list, from the host's
  * account to another; only its host may. */
 export interface GrantDelegationPayload {
@@ -4922,9 +5261,6 @@ export interface HeldOutPayload {
    * is named by its full id. */
   campaign_id: string;
 }
-
-/** List the caller's tokens, live and revoked, never their text. */
-export type ListApiTokensPayload = Record<string, never>;
 
 /** Mint a named bearer token of the caller's account, scoped to what it may
  * command; its text is served by this answer alone. */
@@ -5090,21 +5426,6 @@ export interface SkipSearchpointPayload {
   cycle_id: string;
 }
 
-/** The draft says what the campaign IS; ``budget`` bounds what THIS launch
- * spends, and no draft field holds it. Acked at admission, so it lands with
- * the draft on the root cycle. */
-export interface StartCheckinPayload {
-  draft_id: string;
-  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
-   * lookahead`. */
-  lookahead: LookaheadPress | null;
-  budget: Budget;
-  /** Start the draft as these arms of one head-to-head, its origin every arm's, in
-   * place of one campaign. Its own `budget` binds each arm, so `budget` is
-   * refused beside it. */
-  head_to_head: HeadToHeadRequest | null;
-}
-
 /** A run of an existing cycle: what bounds it (``budget``, ``step_rounds``) and
  * the shape it takes (``mode``). */
 export interface StartRunPayload {
@@ -5203,7 +5524,7 @@ export const TONES = ["quiet", "success", "live", "attention", "warn", "danger"]
 export type Tone = (typeof TONES)[number];
 
 // Every command kind, in its table's order (domain/command_kinds.py::CommandKind).
-export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "head-to-head", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "set-concurrent-cycles", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "rename-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "list-api-tokens", "revoke-api-token"] as const;
+export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "head-to-head", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "set-concurrent-cycles", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "rename-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "revoke-api-token"] as const;
 
 // How each kind whose `Press` claims the browser door (domain/command_kinds.py::CommandKind.browser) posts its body:
 // read off its mounted route, so the browser folds its senders from this and types no kind.
@@ -5223,7 +5544,6 @@ export const BROWSER_BODIES = {
   "fork-cycle": "json",
   "held-out": "json",
   "ingest-upload": "form",
-  "list-api-tokens": "json",
   "mint-api-token": "json",
   "open-dataset-draft": "json",
   "open-origin-draft": "json",
@@ -5271,7 +5591,6 @@ export interface CommandPayloads {
   "grant-delegation": CommandSent<GrantDelegationPayload, "user_id" | "capabilities">;
   "head-to-head": CommandSent<MintHeadToHeadPayload, "dataset_name" | "head_to_head">;
   "held-out": CommandSent<HeldOutPayload, "campaign_id">;
-  "list-api-tokens": CommandSent<ListApiTokensPayload, never>;
   "mint-api-token": CommandSent<MintApiTokenPayload, "name" | "scopes">;
   "mint-campaign": CommandSent<MintCampaignPayload, "dataset_name">;
   "open-dataset-draft": CommandSent<OpenDatasetDraftPayload, "dataset_name">;
@@ -5328,9 +5647,8 @@ export interface CommandResponses {
   "fork-cycle": LaunchAnswer;
   "grant-delegation": CommandAcceptedBody;
   "head-to-head": LaunchAnswer;
-  "held-out": BenchScore;
+  "held-out": ReadBench | UnreadBench;
   "ingest-upload": DraftCampaignWire;
-  "list-api-tokens": AccountTokens;
   "mint-api-token": MintedToken;
   "mint-campaign": LaunchAnswer;
   "open-dataset-draft": DraftCampaignWire;
@@ -5363,6 +5681,7 @@ export const READ_ROUTES = {
   "active-session": "/sessions/active",
   "activity": "/auth/activity",
   "answer": "/answers/{answer}",
+  "api-tokens": "/auth/api-tokens",
   "archive-datasets": "/workspace/archive/datasets",
   "backend-health": "/backends/{backend_id}/health",
   "backends": "/backends",
@@ -5384,6 +5703,7 @@ export const READ_ROUTES = {
   "dataset-pipeline": "/datasets/{name:path}/pipeline",
   "datasets": "/datasets",
   "draft": "/drafts/{draft_id}",
+  "draft-start-preview": "/drafts/{draft_id}/start-preview",
   "evidence": "/evidence",
   "feed": "/feed",
   "head-to-head-price": "/head-to-head/price",
@@ -5406,7 +5726,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d9fc74fb8cc4236a";
+export const SERVED_CONTRACT = "5edf84faadc2ca63";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5432,6 +5752,12 @@ export interface ReadQueries {
     series?: string | null;
     /** A comma-separated sample-id set each arm's overlap is read on */
     samples?: string | null;
+  };
+  "cycle-events": {
+    /** The `sequence` of the last frame the asker read. */
+    since?: number | null;
+    /** The `landing` that frame named; asked with `since` alone. */
+    landing?: string | null;
   };
   "cycle-export": {
     /** chat: Chat — the candidates as compact text; report: Report — that text under
@@ -5536,6 +5862,11 @@ export interface ReadQueries {
      * offered, and `measurand` is the seed's own lift where the cells carry one
      * and the cell's own fitness where a cell is a sample. */
     metric?: string;
+    /** The subject, in `subject`'s grammar, whose campaign's scorer grades the read;
+     * unset, the oldest campaign's. A subject another scorer grades is not
+     * read: it is named in `unread_subjects` and said why, never a refusal of
+     * the read. */
+    graded_by?: string;
     /** Cross two of the factors in `factors` and serve the POOLED value at each
      * coordinate — `dataset,llm_only.model`. Answers 'which combination', where
      * the factor marginals answer 'which level on average'. Every other factor
@@ -5584,6 +5915,7 @@ export interface ReadAnswers {
   "active-session": ActiveSessionResponse;
   "activity": ActivityResponse;
   "answer": Cell;
+  "api-tokens": AccountTokens;
   "archive-datasets": ArchiveDatasets;
   "backend-health": BackendHealthResponse;
   "backends": BackendResponse[];
@@ -5603,6 +5935,7 @@ export interface ReadAnswers {
   "dataset-pipeline": DatasetPipelineResponse;
   "datasets": DatasetIndexResponse;
   "draft": DraftReopenResponse;
+  "draft-start-preview": StartPreview;
   "evidence": Evidence;
   "head-to-head-price": HeadToHeadPrice;
   "hierarchy": HierarchyResponse;
@@ -5649,6 +5982,12 @@ export type SlotBound = 'throttle' | 'machine';
 // promptpotter.shared.errors::LaunchRefusalReason
 export type LaunchRefusalReason = 'used_up' | 'held' | 'over_declared' | 'no_key' | 'unpriced';
 
+// promptpotter.application.library::SnippetFacet
+export type SnippetFacet = 'source' | 'method' | 'pack' | 'tag';
+
+// promptpotter.application.served_dashboard::WalkPlace
+export type WalkPlace = 'measured' | 'just_measured' | 'now' | 'next' | 'queued';
+
 // promptpotter.shared.errors::AccountTab
 export type AccountTab = 'profile' | 'usage' | 'keys' | 'activity' | 'preferences' | 'storage' | 'about';
 
@@ -5659,7 +5998,7 @@ export type DisplayMetric = 'fitness' | 'composite';
 export type MeasurandUnit = 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
 
 // promptpotter.domain.bench::CostAbsence
-export type CostAbsence = 'no_lift' | 'unpriced_tokens' | 'zero_spend';
+export type CostAbsence = 'no_lift' | 'search_parts_unpriced' | 'zero_spend';
 
 // promptpotter.domain.bench::PassRefusal
 export type PassRefusal = 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only';
@@ -5685,8 +6024,20 @@ export type ExportTier = 'chat' | 'report' | 'notebook' | 'deploy' | 'package';
 // promptpotter.domain.hierarchy::CandidatesEmpty
 export type CandidatesEmpty = 'no_candidates' | 'no_reading' | 'no_rounds' | 'no_registry';
 
+// promptpotter.domain.hierarchy::CycleMint
+export type CycleMint = 'root' | 'fork' | 'inner';
+
 // promptpotter.domain.hierarchy::LensForkWay
 export type LensForkWay = 'parts' | 'held';
+
+// promptpotter.domain.hierarchy::RankMove
+export type RankMove = 'up' | 'down' | 'unchanged';
+
+// promptpotter.domain.money_text::MeteredFigure
+export type MeteredFigure = 'billed' | 'rate_priced' | 'incurred';
+
+// promptpotter.domain.origin_panel::PanelTrigger
+export type PanelTrigger = 'n_min';
 
 // promptpotter.domain.paired_reading::CellSetName
 export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | 'measured_by_both';
@@ -5716,7 +6067,7 @@ export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_se
 export type DeltaState = 'linked' | 'unlinked' | 'not_fitted';
 
 // promptpotter.domain.ruler::ThetaCaveat
-export type ThetaCaveat = 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta';
+export type ThetaCaveat = 'no_carried_cell' | 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta';
 
 // promptpotter.domain.run_standing::LivesWord
 export type LivesWord = 'banked' | 'spent_pip' | 'empty' | 'empty_sentence' | 'life' | 'lives';
@@ -5789,6 +6140,22 @@ export interface CandidateSeriesWords {
 export interface ExportTierInfo {
   label: string;
   pasted: boolean;
+}
+
+export interface CycleMintInfo {
+  word: string;
+  glyph: string;
+}
+
+export interface RankMoveInfo {
+  glyph: string;
+  word: string;
+  tone: Tone;
+}
+
+export interface PanelTriggerInfo {
+  label: string;
+  detail: string;
 }
 
 export interface LiftSideInfo {
@@ -5988,6 +6355,14 @@ export const LAUNCH_REFUSAL_LABELS: Record<LaunchRefusalReason, string> = {
   "unpriced": "No rate bounds the cells",
 };
 
+// Mirror of application/library.py::SNIPPET_FACET_WORDS, in display order.
+export const SNIPPET_FACET_WORDS: Record<SnippetFacet, string> = {
+  "source": "Source",
+  "method": "Method",
+  "pack": "Pack",
+  "tag": "Tags",
+};
+
 // Mirror of application/mask/record.py::SCORE_LENS_LABELS, in display order.
 export const SCORE_LENS_LABELS: Record<string, string> = {
   "score:fitness": "Fitness",
@@ -5999,10 +6374,11 @@ export const ABORT_LENS_LABELS: Record<string, string> = {
 };
 
 // Mirror of application/pipeline_responses.py::LAYER_SET_BY, in display order.
-export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset', string | null> = {
+export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset', string | null> = {
   "default": null,
   "dataset": "by the dataset",
   "campaign": "by this campaign",
+  "outer_arm": "by the outer run's arm",
   "free_tier": "by the free tier",
   "start": "by a steer",
   "model_floor": "by the model's floor",
@@ -6031,6 +6407,15 @@ export const CELL_TERM_META: Record<string, CellTerm> = {
   "degraded": { name: "degraded", direction: "low", description: "1 where a pipeline node did not finish cleanly, else 0.", dial: "unit", primary: false },
   "cached": { name: "cached", direction: "high", description: "1 where the cell was replayed from the archive, else 0.", dial: "unit", primary: true },
   "retrieval_shortfall": { name: "retrieval_shortfall", direction: "high", description: "Per-sample min(observed/target, 1.0) across nodes with max_*/num_* limits on list-valued outputs. 1.0 = target met or exceeded.", dial: null, primary: false },
+};
+
+// Mirror of application/served_dashboard.py::WALK_PLACE_LABELS, in display order.
+export const WALK_PLACE_LABELS: Record<WalkPlace, string> = {
+  "measured": "measured",
+  "just_measured": "just measured",
+  "now": "scoring now",
+  "next": "next in line",
+  "queued": "queued",
 };
 
 // Mirror of domain/account_words.py::ACCOUNT_TAB_INFO, in display order.
@@ -6076,7 +6461,7 @@ export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' |
 // Mirror of domain/bench.py::COST_ABSENCE_WORDS, in display order.
 export const COST_ABSENCE_WORDS: Record<CostAbsence, string> = {
   "no_lift": "no lift to price",
-  "unpriced_tokens": "search tokens unpriced",
+  "search_parts_unpriced": "search parts unpriced",
   "zero_spend": "no search spend",
 };
 
@@ -6145,6 +6530,11 @@ export const BACKEND_REACHABILITY_INFO: Record<'live' | 'unreachable' | 'missing
   "missing_extra": { label: "Python extra not installed", tone: "warn" },
 };
 
+// Mirror of domain/dashboard_rows.py::AHEAD_LABELS, in display order.
+export const AHEAD_LABELS: Record<'ahead', string> = {
+  "ahead": "not yet measured at this moment",
+};
+
 // Mirror of domain/dashboard_rows.py::CANDIDATE_SERIES_WORDS, in display order.
 export const CANDIDATE_SERIES_WORDS: Record<CandidateSeries, CandidateSeriesWords> = {
   "mask": { legend: "masked", hint: "Every score re-read under the criterion you built — the on-disk composite is untouched." },
@@ -6205,10 +6595,29 @@ export const CANDIDATES_EMPTY_WORDS: Record<CandidatesEmpty, string> = {
   "no_registry": "Evaluator registry loads with round 1, then candidates surface here as scoring completes — toggle these on/off to preview alternative scoring without re-running.",
 };
 
+// Mirror of domain/hierarchy.py::CYCLE_MINT_INFO, in display order.
+export const CYCLE_MINT_INFO: Record<CycleMint, CycleMintInfo> = {
+  "root": { word: "root", glyph: "●" },
+  "fork": { word: "fork", glyph: "⑂" },
+  "inner": { word: "inner run", glyph: "◇" },
+};
+
 // Mirror of domain/hierarchy.py::LENS_FORK_WORDS, in display order.
 export const LENS_FORK_WORDS: Record<LensForkWay, [string, string, string]> = {
   "parts": ["Under this criterion the record and the counterfactual", "part at round {at}", "— rounds 0 to {last} are a stretch both readings agree on. Applying it keeps those and continues from {at}. Nothing past that point is claimed: the run would have stood on a parent it never had, so there is no measurement to read."],
   "held": ["This criterion", "never parts from the record", "— every election it re-decides lands on the winner that was crowned. Applying it keeps all {kept} and changes only what happens from round {at}."],
+};
+
+// Mirror of domain/hierarchy.py::RANK_MOVE_INFO, in display order.
+export const RANK_MOVE_INFO: Record<RankMove, RankMoveInfo> = {
+  "up": { glyph: "▲", word: "moved up", tone: "success" },
+  "down": { glyph: "▼", word: "moved down", tone: "warn" },
+  "unchanged": { glyph: "·", word: "unchanged", tone: "quiet" },
+};
+
+// Mirror of domain/hierarchy.py::REFUSED_WITH_WORDS, in display order.
+export const REFUSED_WITH_WORDS: Record<'refused_with', string> = {
+  "refused_with": "Last launch refused",
 };
 
 // Mirror of domain/hierarchy.py::RUN_ACTION_WORDS, in display order.
@@ -6222,6 +6631,13 @@ export const RUN_ACTION_WORDS: Record<'pause' | 'resume' | 'start', string> = {
 export const CEILING_METER_LABELS: Record<'bill' | 'search_incurred', string> = {
   "bill": "billed + priced at our rate",
   "search_incurred": "search incurred",
+};
+
+// Mirror of domain/money_text.py::METERED_FIGURE_WORDS, in display order.
+export const METERED_FIGURE_WORDS: Record<MeteredFigure, string> = {
+  "billed": "billed",
+  "rate_priced": "priced at our rate",
+  "incurred": "incurred",
 };
 
 // Mirror of domain/narration.py::LOOKAHEAD_WORDS, in display order.
@@ -6253,6 +6669,11 @@ export const LOOKAHEAD_WORDS: Record<string, string> = {
   "axes_all": "depth {held} per candidate · every candidate sends ahead",
   "max_speed": "Max speed",
   "max_speed_hint": "Both rows at their right end: as many calls per candidate as the backend admits, every candidate at once. The backend's ceiling and the spend limits still bound the calls out.",
+};
+
+// Mirror of domain/origin_panel.py::PANEL_TRIGGER_INFO, in display order.
+export const PANEL_TRIGGER_INFO: Record<PanelTrigger, PanelTriggerInfo> = {
+  "n_min": { label: "triggered", detail: "A proposal off the best-so-far line that walked its whole draw on at least the panel's minimum cells: it is read on the origin panel as a monitor, and no election reads it." },
 };
 
 // Mirror of domain/paired_reading.py::CELL_SET_NAME_WORDS, in display order.
@@ -6303,6 +6724,13 @@ export const UNIT_FORMATS: Record<MeasurandUnit, UnitFormat> = {
   "tokens": { scale: 1.0, digits: 0, prefix: "", suffix: " tok", lift_digits: 0, lift_word: "tok", lift_name: "token", compact: true },
   "rank": { scale: 1.0, digits: 2, prefix: "", suffix: "", lift_digits: 2, lift_word: "ranks", lift_name: "rank", compact: false },
   "rounds": { scale: 1.0, digits: 1, prefix: "", suffix: "", lift_digits: 1, lift_word: "rounds", lift_name: "round", compact: false },
+};
+
+// Mirror of domain/phase_acts.py::ROWS_RAN_LABELS, in display order.
+export const ROWS_RAN_LABELS: Record<'random' | 'informative' | 'cold', string> = {
+  "random": "in the sampler's order",
+  "informative": "by expected information",
+  "cold": "in the sampler's order (informative, on a cold ruler)",
 };
 
 // Mirror of domain/phases.py::PHASE_PAUSE_WORDS, in display order.
@@ -6452,6 +6880,7 @@ export const DELTA_STATE_LABEL: Record<DeltaState, string | null> = {
 
 // Mirror of domain/ruler.py::THETA_CAVEAT_INFO, in display order.
 export const THETA_CAVEAT_INFO: Record<ThetaCaveat, ThetaCaveatInfo> = {
+  "no_carried_cell": { label: "No θ: none of its samples is rated yet", detail: "No sample it answered has a difficulty rating yet: ratings come from other candidates' answers, and none of those covers these samples. Its fitness stands; θ appears once other candidates answer them.", tone: "attention" },
   "cold_ruler": { label: "θ is plain fitness so far", detail: "Too few earlier answers to rate how hard each sample is, so θ is fitness on another scale. A lift against the parent holds; θ compared across rounds or candidates does not.", tone: "attention" },
   "flat_ruler": { label: "θ is plain fitness here", detail: "Every sample of this dataset rates as equally hard, so θ ranks candidates exactly as fitness does. No round can change that.", tone: "attention" },
   "collapsed_band": { label: "θ is plain fitness this round", detail: "This round's samples were all about equally hard, so θ ranks candidates exactly as fitness does. A round drawing harder and easier samples reads differently.", tone: "attention" },
@@ -6549,16 +6978,18 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [SUBJECT_KIND_LABELS, ["campaign", "cycle", "candidate"]],
   [SLOT_BOUND_WORDS, ["throttle", "machine"]],
   [LAUNCH_REFUSAL_LABELS, ["used_up", "held", "over_declared", "no_key", "unpriced"]],
+  [SNIPPET_FACET_WORDS, ["source", "method", "pack", "tag"]],
   [SCORE_LENS_LABELS, ["score:fitness"]],
   [ABORT_LENS_LABELS, ["abort:all_off"]],
-  [LAYER_SET_BY, ["default", "dataset", "campaign", "free_tier", "start", "model_floor", "evolved", "origin_prompt", "output_contract", "unset"]],
+  [LAYER_SET_BY, ["default", "dataset", "campaign", "outer_arm", "free_tier", "start", "model_floor", "evolved", "origin_prompt", "output_contract", "unset"]],
   [STEER_OUTSIDE_INFO, ["babysat", "refused"]],
   [CELL_TERM_META, ["fitness", "ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "retrieval_shortfall"]],
+  [WALK_PLACE_LABELS, ["measured", "just_measured", "now", "next", "queued"]],
   [ACCOUNT_TAB_INFO, ["profile", "usage", "keys", "activity", "preferences", "storage", "about"]],
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
   [DISPLAY_METRIC_INFO, ["fitness", "composite"]],
   [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in"]],
-  [COST_ABSENCE_WORDS, ["no_lift", "unpriced_tokens", "zero_spend"]],
+  [COST_ABSENCE_WORDS, ["no_lift", "search_parts_unpriced", "zero_spend"]],
   [PASS_REFUSAL_INFO, ["inner", "no_manifest", "held_elsewhere", "campaign_not_active", "definition_unread", "connector_moved", "no_holdout", "in_flight", "selecting", "origin_unscored", "graded", "no_selection", "read_only"]],
   [LIFECYCLE_STATUS_LABELS, ["active", "archived", "deleted"]],
   [HARD_SAMPLE_ORDER_LABELS, ["info_gain", "difficulty"]],
@@ -6567,6 +6998,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [VERIFY_WORDS, ["saturated"]],
   [ARCHIVE_MODE_INFO, ["compact", "restore", "purge-cold", "reclaim"]],
   [BACKEND_REACHABILITY_INFO, ["live", "unreachable", "missing_extra"]],
+  [AHEAD_LABELS, ["ahead"]],
   [CANDIDATE_SERIES_WORDS, ["mask", "overlap", "verify", "bench", "cached"]],
   [PRECISION_VERDICT_ADVICE, ["noise", "spread"]],
   [SAMPLE_MOVEMENT_LABELS, ["new", "readded", "gained", "lost", "kept"]],
@@ -6574,14 +7006,20 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [START_BLOCK_WORDS, ["verifier_graded", "empty", "missing_extra", "unreadable", "backend_unreachable", "source_unreachable"]],
   [EXPORT_TIER_INFO, ["chat", "report", "notebook", "deploy", "package"]],
   [CANDIDATES_EMPTY_WORDS, ["no_candidates", "no_reading", "no_rounds", "no_registry"]],
+  [CYCLE_MINT_INFO, ["root", "fork", "inner"]],
   [LENS_FORK_WORDS, ["parts", "held"]],
+  [RANK_MOVE_INFO, ["up", "down", "unchanged"]],
+  [REFUSED_WITH_WORDS, ["refused_with"]],
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
+  [METERED_FIGURE_WORDS, ["billed", "rate_priced", "incurred"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
+  [PANEL_TRIGGER_INFO, ["n_min"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
+  [ROWS_RAN_LABELS, ["random", "informative", "cold"]],
   [PHASE_PAUSE_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],
   [PRODUCER_STATE_INFO, ["live", "idle", "wedged", "held", "silent", "claimed", "absent"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],
@@ -6594,7 +7032,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
   [HEALTH_GRADE_INFO, ["healthy", "degraded", "critical", "unmeasured"]],
   [DELTA_STATE_LABEL, ["linked", "unlinked", "not_fitted"]],
-  [THETA_CAVEAT_INFO, ["cold_ruler", "flat_ruler", "collapsed_band", "prior_pinned", "unmeasured_delta", "prior_dominated"]],
+  [THETA_CAVEAT_INFO, ["no_carried_cell", "cold_ruler", "flat_ruler", "collapsed_band", "prior_pinned", "unmeasured_delta", "prior_dominated"]],
   [LIVES_WORDS, ["banked", "spent_pip", "empty", "empty_sentence", "life", "lives"]],
   [SAMPLE_STATUS_LABELS, ["HIT", "MISS", "ERR", "UNSC"]],
   [CAP_AXIS_INFO, ["usd", "tokens", "rounds", "wall_clock_s"]],
@@ -6609,10 +7047,10 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
 
 // domain/pipeline_schema.py::SCHEMA_DESCRIPTION_PREFIX.
 export const SCHEMA_DESCRIPTION_PREFIX = "output_schema_descriptions.";
-// The word beside a figure our rate table priced (domain/money_text.py::RATE_PRICED_LABEL).
-export const RATE_PRICED_LABEL = "priced at our rate";
 // How wide a row's slot is printed (domain/bank.py::sample_tag).
 export const SAMPLE_TAG_DIGITS = 3;
+// An arm's bill no call names, where it may have paid (domain/dashboard_rows.py::ARM_BILL_UNKNOWN).
+export const ARM_BILL_UNKNOWN = "unknown: no call names it, it may have paid";
 
 // How often an open call beats (infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S).
 export const HEARTBEAT_INTERVAL_S = 10;

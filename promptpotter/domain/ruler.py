@@ -5,10 +5,12 @@ from enum import StrEnum
 from statistics import NormalDist
 from typing import Literal, NamedTuple, TypeGuard
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
-from promptpotter.domain.paired_reading import Estimate
+from promptpotter.domain.cell_fold import is_prior_dominated
+from promptpotter.domain.paired_reading import Estimate, level_text
 from promptpotter.domain.said import Tone
+from promptpotter.domain.scoring import GradedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
@@ -94,8 +96,10 @@ BAND_COLLAPSE_LOGITS = 1.0
 
 
 class ThetaCaveat(StrEnum):
-    """A state in which θ is NOT ability, read off the cells a θ was read on."""
+    """A state in which θ is NOT ability, read off the cells a θ is read on, or would be."""
 
+    # A warm ruler carries none of the scored cells: no θ stands, so no prior stops one. Only `UnreadAbility` says it.
+    NO_CARRIED_CELL = "no_carried_cell"
     # All-miss or all-hit: θ is wherever the prior stops it, so a lift from it reads the prior.
     PRIOR_DOMINATED = "prior_dominated"
     # No δ scale: θ is logit-fitness, read on the cells an arm shares with the parent it is judged against.
@@ -130,9 +134,15 @@ class ThetaCaveatInfo(NamedTuple):
     tone: Tone
 
 
-# A footnote to a θ, never an alarm: the reading stands, read with this in mind.
+# A footnote to a θ, never an alarm: the reading stands, read with this in mind; `no_carried_cell` says why no θ stands.
 THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
     {
+        ThetaCaveat.NO_CARRIED_CELL: ThetaCaveatInfo(
+            "No θ: none of its samples is rated yet",
+            "No sample it answered has a difficulty rating yet: ratings come from other candidates' answers, and none "
+            "of those covers these samples. Its fitness stands; θ appears once other candidates answer them.",
+            "attention",
+        ),
         ThetaCaveat.COLD_RULER: ThetaCaveatInfo(
             "θ is plain fitness so far",
             "Too few earlier answers to rate how hard each sample is, so θ is fitness on another "
@@ -174,9 +184,15 @@ THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
 )
 
 
-def theta_caveat(ruler: DeltaRuler | None, cells: Collection[str], *, prior_dominated: bool) -> ThetaCaveat | None:
-    """The one deriver, over the cells a θ was read on; the order is severity."""
-    if prior_dominated:
+def theta_caveat(ruler: DeltaRuler | None, rows: Collection[GradedCell]) -> ThetaCaveat | None:
+    """The one deriver, over the rows a θ is read on; the order is severity. ``None``: θ is ability, or no row is
+    scored, so nothing is read."""
+    cells = [cell.key for cell in rows if cell.scored]
+    if not cells:
+        return None
+    if ruler is not None and not any(key in ruler.delta for key in cells):
+        return ThetaCaveat.NO_CARRIED_CELL
+    if is_prior_dominated(rows):
         return ThetaCaveat.PRIOR_DOMINATED
     if ruler is None:
         return ThetaCaveat.COLD_RULER
@@ -317,11 +333,27 @@ class AbilityReading(FrozenModel):
     round_span: float | None
     # ``None`` = the ruler is cold (flat δ) and θ is plain logit-fitness — neither model.
     calibration_model: CalibrationModel | None
-    # Stamped from `theta_caveat` at the one minting site, never re-derived; ``None`` = θ is ability.
+    # Stamped from `theta_caveat` at the one minting site, never re-derived, never `no_carried_cell` (`UnreadAbility`'s);
+    # ``None`` = θ is ability.
     caveat: ThetaCaveat | None
     # The two counts `caveat` was decided on, beside it.
     unlinked: int
     pinned_share: float | None
+
+    @computed_field(description="SERVED: `pinned_share` as a rate; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def pinned_share_text(self) -> str | None:
+        return None if self.pinned_share is None else level_text(self.pinned_share, "rate")
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: θ as a level with its 95% band and se; null where the caveat withholds θ."
+    )
+    @property
+    def level(self) -> Estimate | None:
+        """θ ± se as an estimate, so its words are `Estimate`'s; ``None`` where its caveat withholds θ as ability."""
+        if withheld(self.caveat):
+            return None
+        return Estimate.normal(self.theta, self.se, unit="theta", form="level", n=self.cells)
 
     def comparable_to(self, other: AbilityReading) -> bool:
         """Never on a cold ruler: its id names no cell set, so easy and hard cells read alike."""
@@ -340,6 +372,14 @@ class AbilityReading(FrozenModel):
         return f"{name}{self.cells} cells, {self.calibration_model}"
 
 
+class UnreadAbility(FrozenModel):
+    """A θ not read, for its ONE reason: a warm ruler carries none of the sheet's scored cells."""
+
+    caveat: Literal[ThetaCaveat.NO_CARRIED_CELL] = ThetaCaveat.NO_CARRIED_CELL
+    # The scored cells the sheet held, none of them on the scale.
+    cells: int = Field(ge=1)
+
+
 class LevelSeries(FrozenModel):
     """Every round's ended-on individual read on ONE δ scale, so any two of its levels difference."""
 
@@ -347,11 +387,12 @@ class LevelSeries(FrozenModel):
         description="The scale every level is read on: the tenant ruler at the run's clock, less "
         "the run's parent line (the origin and every pick)."
     )
-    levels: dict[int, AbilityReading | None] = Field(
+    levels: Mapping[int, AbilityReading | UnreadAbility | None] = Field(
         description="By round, round 0 the origin: the individual the round ended on "
         "(`Election.ended_on`), the next round's parent, read on all of its rows in the "
         "cycle, under its own round's caveat: one that withholds (`ThetaCaveat.withholds`) keeps "
-        "that level alone from differencing. Null where it holds no scored cell on the scale."
+        "that level alone from differencing. An `UnreadAbility` where a warm scale carries none of its scored cells; null "
+        "where it holds no scored cell."
     )
 
     @property
@@ -361,7 +402,7 @@ class LevelSeries(FrozenModel):
     def level(self, rnd: int) -> AbilityReading | None:
         """The level two rounds may difference."""
         read = self.levels[rnd]
-        return None if read is None or withheld(read.caveat) else read
+        return read if isinstance(read, AbilityReading) and not withheld(read.caveat) else None
 
     def hold(self, rnd: int, adopted: int) -> Estimate | None:
         """Round *rnd*'s arm over the adopted pick it was read against (`Election.adopted`, round *adopted*'s),

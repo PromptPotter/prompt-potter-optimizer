@@ -2,24 +2,14 @@
 node type the bench walks a manifest through (`docs/developer/node-standard.md`), the round types and
 knob types they trade. The built-in optimizers register from above (`optimizers/__init__.py`)."""
 
+import copy
 import functools
 import json
 import typing
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import (
-    TYPE_CHECKING,
-    Annotated,
-    Any,
-    ClassVar,
-    Literal,
-    NamedTuple,
-    Protocol,
-    assert_never,
-    cast,
-    runtime_checkable,
-)
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, NamedTuple, Protocol, cast, runtime_checkable
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, InstanceOf, ValidationError
 
@@ -28,7 +18,7 @@ from promptpotter.application.scoring.race_protocol import RoundRace
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, arm_end
+from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, Replied, ReplyItem, arm_end
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
 from promptpotter.domain.cell_fold import ScoreSummary
@@ -55,6 +45,7 @@ from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.plugin_registry import Registry
@@ -76,7 +67,7 @@ if TYPE_CHECKING:
     from promptpotter.domain.records import CycleRecord
     from promptpotter.domain.records.decision import DecisionInputs
     from promptpotter.domain.records.rounds import RoundClosedRecord
-    from promptpotter.domain.ruler import AbilityReading, DeltaRuler
+    from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
     from promptpotter.domain.scoring import GradedCell
     from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
     from promptpotter.domain.value_tree import Delivery
@@ -194,6 +185,9 @@ class SelectedOptimizer(Protocol):
     def member(self, name: str) -> NodeMember: ...
     def knobs(self, name: str) -> StrictModel: ...
     def knobs_of[T: StrictModel](self, name: str, kind: type[T]) -> T: ...
+    def roster_one(self, member: type) -> str:
+        """The row of the ONE roster member of class *member* (`NodeContext.row`)."""
+
     def knob_owner(self, member: NodeMember, kind: type[StrictModel]) -> str: ...
     def declared_knobs(self, name: str) -> StrictModel:
         """*name*'s knobs as its manifest declares them, before any overlay."""
@@ -281,8 +275,8 @@ class Ruler(CycleRead, Protocol):
     def delta_ruler(self) -> DeltaRuler | None:
         """The δ scale the round's election reads, its parent line's rows left out; ``None`` is cold."""
 
-    def frontier(self, sheet: CellSheet) -> AbilityReading | None:
-        """*sheet*'s θ on that scale."""
+    def frontier(self, sheet: CellSheet) -> AbilityReading | UnreadAbility | None:
+        """*sheet*'s θ on that scale, or the absence that says why none stands; ``None`` where none is scored."""
 
     @property
     def axes(self) -> AxisMemory | None: ...
@@ -330,8 +324,10 @@ class Target(CycleRead, Protocol):
 
     @property
     def measured_unit(self) -> MeasuredUnit: ...
-    @property
-    def prompt_delivery(self) -> Delivery: ...
+    def prompt_delivery(self, individual: OptSearchPoint) -> Delivery:
+        """Read off *individual*'s own params: they choose how its prompt reaches the model."""
+        ...
+
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         """*cells* as a sheet of the session's scorer, the one every row a member holds was graded by."""
 
@@ -365,13 +361,13 @@ class Calls(CycleRead, Protocol):
     def levers(self, node: str | None = None) -> dict[str, Any]:
         """*node*'s (its own, unnamed) levers as the round's selection laid them."""
 
-    async def ask(self, prompt: str, idx: int | None = None) -> str: ...
+    async def ask(self, prompt: str, idx: int | None = None) -> Replied[str]: ...
     async def answer[M: BaseModel](
         self, reply: type[M], filled: FilledPrompt, *, response_schema: dict[str, Any] | None = None
-    ) -> M:
+    ) -> Replied[M]:
         """Its own template filled with *filled*, bound to *reply* or raised as one parse failure."""
 
-    async def ask_each(self, prompts: Mapping[int, str]) -> list[str]:
+    async def ask_each(self, prompts: Mapping[int, str]) -> list[Replied[str]]:
         """Every send lands before one's refusal is raised; a refused send is re-asked alone, into the room really left."""
 
 
@@ -392,9 +388,9 @@ class Children(CycleRead, Protocol):
         prompt_loci: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
         evidence_grounding: EvidenceGrounding | None = None,
-        hosted_by: str | None = None,
+        built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
-        """*overlay* lays config over the FIRST parent's. *hosted_by* names the LLM node whose reply decided the child."""
+        """*overlay* lays config over the FIRST parent's; *built_from* names the reply items that wrote it."""
 
     def edit(
         self,
@@ -404,8 +400,10 @@ class Children(CycleRead, Protocol):
         overlay: dict[str, dict[str, Any]] | None = None,
         take: Mapping[Locus, int] | None = None,
         changes_description: str | None = None,
+        built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
-        """*overlay* lays config over the proposal's own; *take* names each locus's donor by position in its parents."""
+        """*overlay* lays config over the proposal's own; *take* names each locus's donor by position in its
+        parents; *built_from* is appended to the proposal's."""
 
 
 class Replay(CycleRead, Protocol):
@@ -439,8 +437,11 @@ class NodeContext(Protocol):
     def knobs[T: StrictModel](self, kind: type[T]) -> T:
         """Its own where they are a *kind*, else the ONE consulted member's."""
 
-    def fire(self, member: type) -> NodeContext:
-        """The context a fired member runs under, its own, declared by this controller's ``fires``."""
+    def fire[M](self, member: type[M]) -> tuple[M, NodeContext]:
+        """The roster's member of class *member*, declared by this controller's ``fires``, and the context it runs under, its own."""
+
+    def row(self, member: type) -> str:
+        """The row of the ONE roster member of class *member*, which this member declares (``consults``, ``steers``)."""
 
     def slice[S: StateSlice](self, kind: type[S]) -> S: ...
     def put(self, value: StateSlice) -> None: ...
@@ -466,7 +467,9 @@ class NodeMember(Protocol):
     """Every edge to another member is declared here, and ``optimizer_manifest.py::_open_edges`` closes them before a mint; a member subclassing it states only what it holds."""
 
     @property
-    def name(self) -> str: ...
+    def name(self) -> str:
+        """Its row's name on a built member (`built`), its library name on the registered entry (its class's)."""
+
     @property
     def kind(self) -> NodeKind: ...
 
@@ -480,10 +483,23 @@ class NodeMember(Protocol):
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType({})
     # `{row: count}` of declared surface no manifest shows, which `complexity_ledger` sums.
     priced_surface: ClassVar[Mapping[str, int]] = MappingProxyType({})
+    # What a row's `member_data` is, where the entry is made of data: `built` validates by it, the landing key hashes it.
+    made_of: ClassVar[type[StrictModel] | None] = None
+
+    def built(self, node: str, data: Mapping[str, Any] | None) -> NodeMember:
+        """This member under row *node*'s name; a row stating `member_data` for a member made of none is refused by its path."""
+        if data is not None:
+            raise OperatorInputError(
+                f"nodes.{node}.member_data: member {self.name!r} is made of no data; state none.",
+                code="optimizer_roster_open",
+            )
+        built = copy.copy(self)
+        vars(built)["name"] = node
+        return built
 
     @property
     def consults(self) -> frozenset[type]:
-        """The members whose knobs it reads (`NodeContext.knobs`), and nothing else of theirs."""
+        """The members whose knobs it reads (`NodeContext.knobs`) or whose row it addresses (`NodeContext.row`)."""
         return frozenset()
 
     def limits(self, _selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
@@ -501,17 +517,6 @@ class NodeMember(Protocol):
     def complete(self) -> None:
         """Run where every registry completes (``maintenance/landing.py::complete_registries``)."""
         return None
-
-
-@runtime_checkable
-class RowBuilt(Protocol):
-    """A library entry made of data: each row naming it runs an instance of its own, under the row's name."""
-
-    # What a row's `member_data` is: `built` validates by it, and the landing key hashes it.
-    made_of: ClassVar[type[StrictModel]]
-
-    def built(self, node: str, data: Mapping[str, Any] | None) -> NodeMember:
-        """The member row *node* runs, its `member_data` validated by `made_of`, refused by the row's path."""
 
 
 @dataclass(frozen=True)
@@ -537,7 +542,6 @@ class ReviewReading:
     """Every list holds one entry per round."""
 
     checks: list[list[CheckResult]]
-    check_ids: tuple[str, ...]
     verdict: ReviewStat | None
     stats: tuple[ReviewStat, ...]
 
@@ -557,7 +561,6 @@ class ClosingRound:
 @dataclass(frozen=True)
 class OptimizerPhase:
     phase: str
-    node: str
     activity: str
 
 
@@ -574,14 +577,19 @@ class Steer(StateSlice, kind="steer"):
 
 class LlmNode(NodeMember):
     kind: ClassVar[NodeKind] = NodeKind.LLM
-    # ``None`` where the node answers in free text; else ``build_optimizer_schemas.py`` writes its schema.
+    # ``None`` where the node answers in free text; else its row's reply schema (`optimizer_manifest.py::reply_schema`).
     response_model: ClassVar[type[BaseModel] | None] = None
     # Set where its call runs outside the manifest's ``default``.
     phase: ClassVar[OptimizerPhase | None] = None
-    # The steer's roster: the config keys it lays mid-run (`Steer`), by the node it lays them on.
-    steers: ClassVar[Mapping[str, frozenset[str]]] = {}
-    # Config keys beyond the call keys and prompt fields an overlay of this node may lay, by JSON type.
-    outer_levers: ClassVar[Mapping[str, str]] = {}
+    # The steer's roster: the config keys it lays mid-run (`Steer`), by the class of the member it lays them on,
+    # whose ONE row the roster holds (`NodeContext.row`).
+    steers: ClassVar[Mapping[type, frozenset[str]]] = {}
+
+    @property
+    def outer_levers(self) -> Mapping[str, dict[str, Any]]:
+        """Config keys beyond the call keys and prompt fields an outer may lay on this node, each by its wire schema
+        (a JSON Schema whose `type` is the key's), served on the cell's declaration (`InnerCells.pipeline`)."""
+        return {}
 
     def resolved_levers(self, _declared: Mapping[str, Any]) -> dict[str, Any]:
         """Its laid levers as they RESOLVE, the one form its render and the inner cell's identity read."""
@@ -609,6 +617,14 @@ class RoundOpening:
     replayed: bool
 
 
+class WalkedMembers(NamedTuple):
+    """The seeds and proposers that walk, and whether the operator's seat takes the arms after them."""
+
+    seeds: tuple[Proposer, ...]
+    proposers: tuple[Proposer, ...]
+    seated: bool
+
+
 @dataclass(frozen=True)
 class RoundWalk:
     """``pipeline`` makes the round's arms; ``seeds`` walk ahead of it into the population it reads; ``gate`` says what of it walks."""
@@ -623,23 +639,17 @@ class RoundWalk:
         return (*self.seeds, *self.proposers)
 
     @property
-    def walked(self) -> tuple[tuple[Proposer, ...], tuple[Proposer, ...], bool]:
-        """The seeds and proposers that walk, and whether the operator's seat takes the arms after them: under ``author``, in their place."""
-        match self.gate:
-            case "off":
-                return self.seeds, self.proposers, False
-            case "review":
-                return self.seeds, self.proposers, True
-            case "author":
-                return (), (), True
-            case unreachable:
-                assert_never(unreachable)
+    def walked(self) -> WalkedMembers:
+        """Under ``author`` the operator's seat takes the arms in their place."""
+        if self.gate == "author":
+            return WalkedMembers((), (), seated=True)
+        return WalkedMembers(self.seeds, self.proposers, seated=self.gate == "review")
 
     @property
     def steps(self) -> tuple[NodeMember, ...]:
         """``walked`` in the order ``runner/round.py::propose_population`` walks it."""
-        seeds, proposers, seated = self.walked
-        return (*seeds, *proposers, *((OPERATOR_SEAT,) if seated else ()))
+        walked = self.walked
+        return (*walked.seeds, *walked.proposers, *((OPERATOR_SEAT,) if walked.seated else ()))
 
     @property
     def seeding(self) -> bool:
@@ -725,21 +735,20 @@ class Proposals:
         return [p.individual for p in self.proposals]
 
     def arms(self, round_num: int, held: int) -> dict[ArmKey, Proposed]:
-        """An individual proposed twice is one arm, at its first slot; its position counts on from the *held* labels
-        of the round its chain displaced (`campaign_store.py::CampaignStore.labels_held`), its total their far end."""
-        arms: dict[ArmKey, Proposed] = {}
-        for idx, p in enumerate(self.proposals):
-            arms.setdefault(
-                p.key(round_num, idx),
-                Proposed(
-                    role=MeasurementRole.PANEL,
-                    position=ArmPosition(round=round_num, idx=held + idx, total=held + len(self.proposals)),
-                    individual=p.individual,
-                    overlay=p.overlay,
-                    validation_failures=p.validation_failures,
-                ),
+        """Its position counts on from the *held* labels of the round its chain displaced
+        (`campaign_store.py::CampaignStore.labels_held`), its total their far end."""
+        total = held + len(self.proposals)
+        return {
+            p.key(round_num, idx): Proposed(
+                role=MeasurementRole.PANEL,
+                position=ArmPosition(round=round_num, idx=held + idx, total=total),
+                individual=p.individual,
+                overlay=p.overlay,
+                validation_failures=p.validation_failures,
+                built_from=p.built_from,
             )
-        return arms
+            for idx, p in enumerate(self.proposals)
+        }
 
 
 @dataclass(frozen=True)
@@ -804,7 +813,7 @@ class Sampler(NodeMember, Protocol):
     @property
     def reads_unseen(self) -> bool:
         """Whether its draw reads rows the line never read first (`potter/members.py::unseen_prefix`), a promise a
-        line keeps only while its origin and every round's draw fit the search split (`inner/tasks.py::_overrun_split`)."""
+        line keeps only while its origin and every round's draw fit the search split (`inner/tasks.py::overrun_split`)."""
         return False
 
     @property
@@ -878,10 +887,6 @@ class Selector(NodeMember, Protocol):
     @property
     def elects_on(self) -> DisplayMetric:
         """The scoreboard column ``select`` elects on — the nearest the bench serves where its objective is its own."""
-
-    @property
-    def elects_partial(self) -> bool:
-        """Whether ``select`` CAN elect on panels a budget stop cut short; whether the round MAY is ``panel_gate``'s. Neither, and the cut round is unwound."""
 
     def adopted_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         """The cells the bench re-scores the adopted on: all an arm's lift against it can pair on."""

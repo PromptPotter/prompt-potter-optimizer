@@ -15,6 +15,7 @@ from promptpotter.domain.pipeline_params import node_config_path
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
 
@@ -77,10 +78,10 @@ def node_decls(selected: SelectedOptimizer) -> dict[tuple[str, ...], KnobDecl]:
     return out
 
 
-def bench_defaults_pin() -> str:
+def bench_defaults_pin(root: Root) -> str:
     """`defaults.yaml`'s hash: a bench knob's one default (`campaign_config.py` refuses a code
     default at import); the optimizer's are its ``Treatment.manifest``."""
-    return stable_hash(campaign_defaults())
+    return stable_hash(campaign_defaults(root))
 
 
 _UNMEASURED = frozenset({Estimand.SPEND, Estimand.DISPLAY})

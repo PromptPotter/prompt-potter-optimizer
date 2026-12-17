@@ -195,9 +195,9 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "shared/",
             "__init__.py",
             "config/",
-            *_modules("domain/", "strict_model", "job", "run_handles", "cycle_paths", "records/box"),
+            *_modules("domain/", "strict_model", "job", "run_handles", "cycle_paths", "records/box", "refusal"),
             *_modules("infrastructure/", "heartbeat", "holders", "producer_lock", "power", "docker_host", "outbound"),
-            *_modules("infrastructure/", "data_root"),
+            *_modules("infrastructure/", "data_root", "landed"),
             *_modules(_STORE, "io", "doc", "root", "private_root", "file_kinds", "layout"),
             f"{_APP}jobs/",
             f"{_APP}maintenance/",
@@ -209,7 +209,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_modules("domain/", "archive_row", "measurement_provenance", "record_kinds", "wire_record"),
             "domain/records/__init__.py",
             "infrastructure/ledger.py",
-            *_modules(_STORE, "measurement_archive", "archive_queries", "log", "command_log", "stores"),
+            *_modules(_STORE, "measurement_archive", "archive_queries", "command_log", "stores"),
             f"{_APP}maintenance/archive_maintenance.py",
         ),
     ),
@@ -222,7 +222,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "infrastructure/identity/",
             "infrastructure/dataset_hub.py",
             *_modules(_STORE, "account", "account_packs", "account_trail", "user_store", "tenant_dataset_store"),
-            *_modules(_STORE, "dataset_access", "draft_store", "visit_records", "session_pointer"),
+            *_modules(_STORE, "dataset_access", "draft_store", "visit_records"),
             *_modules(_APP, "account", "free_tier", "caller", "exhibit"),
         ),
     ),
@@ -284,7 +284,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
         # The catalogue of commands, reads and refusals, and every door that puts it into words.
         "Control",
         (
-            *_modules("domain/", "command_effects", "command_events", "command_kinds", "command_payloads", "refusal"),
+            *_modules("domain/", "command_effects", "command_events", "command_kinds", "command_payloads"),
             *_modules("domain/", "said", "narration", "dashboard_fold", "dashboard_rows", "projection_envelope"),
             *_modules("domain/", "read_inputs", "candidate_diff", "head_to_head_plan", "export"),
             # Views are projections.
@@ -444,4 +444,11 @@ def layering(_: Selection) -> Outcome:
     unplaced, crossings, _edges = ladder(walk)
     hits += [f"{rel}: no `_LADDER` rank places it" for rel in unplaced] + crossings
     hits += [f"{rel}: no `_PIECES` row places it" for rel in pieces(walk)[0]]
+    hits += [
+        f"{entry}: a `{name}` row names no module"
+        for name, table in (("_LADDER", _LADDER), ("_PIECES", _PIECES))
+        for _, entries in table
+        for entry in entries
+        if not any(rel.startswith(entry) for rel in walk.imports)
+    ]
     return (1, "\n".join(hits)) if hits else (0, "")

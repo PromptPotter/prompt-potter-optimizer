@@ -1,16 +1,14 @@
 import asyncio
 import contextlib
-import functools
 from collections.abc import Callable
+from pathlib import Path
 
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.release_notice import refresh_release
 from promptpotter.config.paths import PRODUCERS_DIR
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.phases import StopReason
 from promptpotter.infrastructure.docker_host import reap_dead_producers
-from promptpotter.infrastructure.llm.pricing import refresh_rates, refresh_route_answers
 from promptpotter.infrastructure.store.io import refuse_on_event_loop
 from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inner_trees
 from promptpotter.infrastructure.store.read_model import file_checkpoints
@@ -19,17 +17,8 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores, inner
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said
 from promptpotter.shared.identity import default_identity
 
-# Scheduling only: what counts as dead has no clock in it.
-SWEEP_EVERY_S = 900.0
-
-# The periodic steps, each returning its faults to `_recorded`, any process's.
+# The sweep's steps, each returning its faults to `recorded`, any process's.
 SWEEP_STEP, ORPHANS_STEP, CHECKPOINTS_STEP = "sweep", "orphans", "checkpoints"
-ROUTE_ANSWERS_STEP, RATES_STEP, RELEASE_STEP = "route-answers", "rates", "release"
-_PRICES = (
-    (RATES_STEP, lambda: [f] if (f := refresh_rates().unfetched()) else []),
-    (ROUTE_ANSWERS_STEP, refresh_route_answers),
-    (RELEASE_STEP, refresh_release),
-)
 
 
 def reclaim_orphan_inner_trees(root: Root) -> list[str]:
@@ -76,7 +65,7 @@ def _reap(stores: Stores) -> list[str]:
     return unread
 
 
-def _recorded(root: Root, step: str, run: Callable[[], list[str]]) -> None:
+def recorded(root: Root, step: str, run: Callable[[], list[str]]) -> None:
     """The one recorder of a step's pass, whoever runs it: the faults *run* returns, or the one it
     raises, which ends neither the loop nor a launch. A clean pass clears what an earlier left."""
     try:
@@ -86,18 +75,24 @@ def _recorded(root: Root, step: str, run: Callable[[], list[str]]) -> None:
     JobRegistry.attach(root.jobs_dir).record_pass(step, faults)
 
 
+def tenants(root: Root) -> list[Path]:
+    """Each account directory of *root* that holds campaigns."""
+    return [
+        tenant
+        for tenant in sorted(root.projects_root.iterdir() if root.projects_root.is_dir() else ())
+        if campaigns_root_dir_for(WorkspaceDir(tenant)).is_dir()
+    ]
+
+
 def sweep_dead_cycles(root: Root) -> None:
     """Every launch's, and the server's tick: each cycle it could not read stands in `machine-status` until a pass reads
     it. Called on an event loop it raises: that is its door's fault, never a dead producer's leftover."""
     refuse_on_event_loop("the sweep")
-    _recorded(
+    recorded(
         root,
         SWEEP_STEP,
         lambda: [
-            fault
-            for tenant in sorted(root.projects_root.iterdir() if root.projects_root.is_dir() else ())
-            if campaigns_root_dir_for(WorkspaceDir(tenant)).is_dir()
-            for fault in _reap(build_stores(default_identity(tenant.name), root=root))
+            fault for tenant in tenants(root) for fault in _reap(build_stores(default_identity(tenant.name), root=root))
         ],
     )
 
@@ -123,18 +118,5 @@ def sweep(root: Root) -> None:
         return []
 
     sweep_dead_cycles(root)
-    _recorded(root, ORPHANS_STEP, orphans)
-    _recorded(root, CHECKPOINTS_STEP, checkpoints)
-
-
-async def periodic_sweep(root: Root, *, interval_s: float = SWEEP_EVERY_S) -> None:
-    """The reclaim, then the prices: the home's rates, so an API that launches nothing prices off a
-    list at most a day old, the route answers, whose one refresher this loop is, and the release
-    check `/me` reads. At boot the prices alone, so a restart serves no day-old one; the reclaim waits
-    a tick: every read derives what a dead producer left, so no first page waits on it."""
-    steps = prices = [functools.partial(_recorded, root, name, run) for name, run in _PRICES]
-    while True:
-        for step in steps:
-            await asyncio.to_thread(step)
-        await asyncio.sleep(interval_s)
-        steps = [functools.partial(sweep, root), *prices]
+    recorded(root, ORPHANS_STEP, orphans)
+    recorded(root, CHECKPOINTS_STEP, checkpoints)

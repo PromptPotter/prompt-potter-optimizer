@@ -42,7 +42,7 @@
 .prompt-field-input.is-structured{font-family:var(--font-mono);font-size:var(--text-xs);white-space:pre;overflow-x:auto}
 /* The library is a recessed shelf, never a second prompt: darker well, accent spine, a book glyph,
    rows as tiles with a "+". Under the prompt on a phone; beside it, sticky, on a wide screen. */
-/* Side by side only where its own width holds both, never the viewport's: a Compare card is narrow on any display. */
+/* Side by side only where its own width holds both, never the viewport's: a pane is narrow on any display. */
 .prompt-lib{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-6)}
 .prompt-lib > *{flex:3 1 20rem;min-width:0}
 .prompt-lib > .snippet-library{flex:2 1 14rem}
@@ -129,6 +129,7 @@ textarea.config-input{resize:vertical;line-height:1.45;white-space:pre}
 .model-card-row dd{margin:0;min-width:0;color:var(--color-text-secondary);overflow-wrap:anywhere}
 /* Needs a BOX for its separator, which `display:contents` denies, so it re-reads the two columns through `subgrid`. */
 .config-node-row{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;justify-items:start;padding-bottom:var(--space-8);margin-bottom:2px;border-bottom:0.5px solid var(--color-border)}
+.config-row + .config-node-row{margin-top:var(--space-12)}
 @container column (max-width:640px){
   .prompt-editor-grid{grid-template-columns:minmax(0,1fr)}
   .schema-fields{grid-template-columns:[name] minmax(0,1fr) [type] 5.5rem [lock] auto [answer] auto [add] auto [remove] auto;column-gap:var(--space-4)}

@@ -62,7 +62,6 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
     proposes: ClassVar[contract.Proposing] = "opens"
     variation_mode: ClassVar[VariationMode] = "operator"
     elects_on: ClassVar[DisplayMetric] = "fitness"
-    elects_partial: ClassVar[bool] = False
 
     def drawn(self, _knobs: object, search: int, _pipeline: str) -> contract.DrawSize:
         return contract.DrawSize(cells=min(len(self.cells), search), block_size=1)
@@ -143,7 +142,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
             passes = cycle.bench_passes
             paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
             book.set_aside(passes.reserve_usd, passes.reserve_tokens, paid_by=paid_by)
-    declare_line_bench(session, launch=LaunchWord(ending=None))
+    declare_line_bench(session.store, session.at, launch=LaunchWord(ending=None))
 
 
 def origin_gate_passed(session: Session, round_num: int) -> bool:
@@ -277,7 +276,9 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
             code="pipeline_config_invalid",
         )
     scoring_set = sample_dataset(dataset, campaign_config.sp_budget_origin) if dataset else []
-    proposed = Proposed(role=MeasurementRole.ORIGIN, position=ORIGIN_POSITION, individual=resolved_origin)
+    proposed = Proposed(
+        role=MeasurementRole.ORIGIN, position=ORIGIN_POSITION, individual=resolved_origin, built_from=[]
+    )
     unmeasured = measuring(
         proposed,
         sp,

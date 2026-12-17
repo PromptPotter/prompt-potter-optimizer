@@ -82,7 +82,7 @@ def _definition_read(stores: Stores, name: str) -> tuple[str, str | None]:
             return "", str(unread)
 
     return derived(
-        ("definition_read", str(stores.identity.tenant_id), name, stores.research_datasets_root),
+        ("definition_read", str(stores.identity.tenant_id), name, stores.root.research_datasets_root),
         sig=definition_version(stores, name),
         compute=read,
     )
@@ -116,14 +116,20 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
     return None
 
 
+def cycle_launch_refusal(stores: Stores, at: CampaignCycle, requested: Budget) -> PotterError | None:
+    """THE refusal a launch of *at* asking *requested* meets at its ask, answered, never raised: its campaign's, then
+    its sends' on the account's wallet. Its handler raises it (`launching.py::_start_refused`), its offer serves it."""
+    if (refused := campaign_refusal(stores, at.campaign)) is not None:
+        return refused
+    declared = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at, requested=requested)
+    sends, tier = campaign_sends(stores, at), tier_ceiling(stores)
+    return launch_refusal(account_wallet(stores), declared, sends, tier=tier, refusing=None)
+
+
 def admitted(stores: Stores, at: CampaignCycle, run: RunState) -> RunAdmission:
     """*run*'s launch half with its reader's kinds joined (the read's own `stores.identity`) and,
-    where it offers a launch, the refusal its press meets: its campaign's, then its sends'."""
-    refused: PotterError | None = None
-    if RunAdmission.launches(run) and (refused := campaign_refusal(stores, at.campaign)) is None:
-        declared = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at)
-        sends, tier = campaign_sends(stores, at), tier_ceiling(stores)
-        refused = launch_refusal(account_wallet(stores), declared, sends, tier=tier, refusing=None)
+    where it offers a launch, the refusal its press meets (`cycle_launch_refusal`, asking no budget)."""
+    refused = cycle_launch_refusal(stores, at, NO_REQUEST) if RunAdmission.launches(run) else None
     joined = None if refused is None else Refusal.of(refused)
     return RunAdmission.of(run, launch_refusal=joined, filable=filable(stores.identity))
 
@@ -467,7 +473,7 @@ def _pass_started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
     launch's RUNNING record voids it) and a dead bench's bracket is closed on the cycle's own file."""
     stores = opening.stores
     if at is not None:
-        stores.campaigns.void_inbox(at.hop)
+        stores.campaigns.settle_inbox(at.hop)
         close_dead_bench(stores, at.hop)
     meters: CeilingMeter = "bill" if at is None else ceiling_meter(at.campaign.declaration.purpose)
     hop = None if at is None else at.hop
@@ -595,9 +601,14 @@ def declare_round_allowance(stores: Stores, hop: CycleHop, *, resumed_from_round
         campaigns.append(hop, StandingBudgetRecord(pause_at_round=pause_at_round))
 
 
-def next_launch_budget(config: CampaignConfig, *, stores: Stores, at: CampaignCycle) -> Budget:
+NO_REQUEST = Budget()
+
+
+def next_launch_budget(
+    config: CampaignConfig, *, stores: Stores, at: CampaignCycle, requested: Budget = NO_REQUEST
+) -> Budget:
     declared, _ = declare_run_budget(
-        config.optimization.budget, armed=stores.campaigns.armed_budget(at), requested=Budget()
+        config.optimization.budget, armed=stores.campaigns.armed_budget(at), requested=requested
     )
     return declared
 
@@ -609,7 +620,7 @@ def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tu
     calls = select_optimizer(config.optimization, stores.root).model_calls(config.judges)
     cells = (connector.priced_as(cfg)[1] for cfg in config.pipeline_overlay.values())
     return (
-        BackendCells(connector.name, cells_paid_by(stores, connector, cells), connector.cells_priced),
+        BackendCells(connector.name, cells_paid_by(connector, cells, stores=stores), connector.cells_priced),
         *(provider_send(keys, provider) for provider in dict.fromkeys(call.answered_by()[0] for _, call in calls)),
     )
 

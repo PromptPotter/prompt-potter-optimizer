@@ -46,7 +46,17 @@ from promptpotter.infrastructure.llm.send_pacing import (
     raise_if_request_too_large,
     window_slot,
 )
-from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, booked_sum, replied
+from promptpotter.infrastructure.llm.spend_book import (
+    Billed,
+    Booked,
+    CallLabel,
+    HeldOut,
+    SendBound,
+    admitted,
+    answered,
+    replied,
+    room,
+)
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, validation_reason
 
@@ -248,7 +258,7 @@ class _ParsedReply:
     content: str
     parsed: Any
     # What every send of the call booked, *response*'s included.
-    booked_usd: float | None
+    booked: Booked
     # What the rungs before *response* billed.
     earlier: TokenAccount | None = field(default_factory=TokenAccount)
     repair_errors: list[RepairAttempt] = field(default_factory=list)
@@ -297,12 +307,63 @@ def _llm_response(landed: _ParsedReply, provider_name: str) -> LLMResponse:
         tool_calls=[call.parsed(provider_name) for call in choice.tool_calls or ()],
         model=response.model,
         usage=_plus(response.tokens, landed.earlier),
-        cost_usd=landed.booked_usd,
+        cost_usd=landed.booked.usd,
+        unread_sends=landed.booked.unread_sends,
         served_by=response.served_by,
         finish_reason=response.finish_reason,
         parsed=landed.parsed,
         schema_repair_errors=landed.repair_errors,
     )
+
+
+def _request_params(
+    spec: ProviderSpec, provider: str, request: ChatRequest, ceiling: RateCeiling | None
+) -> dict[str, Any]:
+    seed, top_p = request.seed, request.top_p
+    request_params: dict[str, Any] = {"model": request.model, "messages": _wire_messages(request.messages)}
+    if request.temperature is not None:
+        request_params["temperature"] = request.temperature
+    if request.tools:
+        request_params["tools"] = _wire_tools(request.tools)
+    if request.max_tokens is not None:
+        request_params[spec.max_tokens_key] = request.max_tokens
+    body = gateway_body(
+        spec,
+        provider,
+        route_order=request.route_order,
+        reasoning_effort=request.reasoning_effort,
+        max_price=None if ceiling is None else ceiling.dearest(),
+        allow_fallbacks=True,
+    )
+    # Top-level only off a gateway, and omitted when unset: a provider must never see a null.
+    if body is None and request.reasoning_effort is not None:
+        request_params["reasoning_effort"] = request.reasoning_effort
+    if seed is not None:
+        request_params["seed"] = seed
+    if top_p is not None:
+        request_params["top_p"] = top_p
+    if body is not None:
+        request_params |= body
+
+    if request.response_model is not None:
+        request_params["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": request.response_model.__name__, "schema": request.wire_schema, "strict": True},
+        }
+    return request_params
+
+
+def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: RateCeiling | None) -> SendBound:
+    """The most one send of *request_params* may cost, as its door holds it."""
+    sent = {k: request_params[k] for k in ("messages", "response_format", "tools") if k in request_params}
+    return send_bound(ceiling, sent=sent, max_tokens=request_params.get(spec.max_tokens_key))
+
+
+async def request_bound(spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
+    """THE bound of one send of *request*, unsent and keyless: its body as `_chat` builds it, held as its door
+    holds it. A replay of its reply is metered at it."""
+    ceiling = await hold_ceiling(request.model, provider)
+    return _sent_bound(spec, _request_params(spec, provider, request, ceiling), ceiling)
 
 
 class OpenAICompatibleClient:
@@ -357,62 +418,70 @@ class OpenAICompatibleClient:
         *,
         model: str,
         messages: Sequence[Mapping[str, object]],
-        sent: object,
+        bound: SendBound,
         max_tokens: int | None,
-        ceiling: RateCeiling | None,
         send: Callable[[], Awaitable[tuple[object | None, _R]]],
         billed: Callable[[_R], Billed | None],
-    ) -> tuple[_R, float | None]:
+    ) -> tuple[_R, Booked]:
         """``billed`` answers ``None`` for a reply that reports no usage, which leaves the send
-        unreported; beside the reply, what every attempt booked."""
-        bound = send_bound(ceiling, sent=sent, max_tokens=max_tokens)
+        unreported; beside the reply, what every attempt booked, each read as its admission closed."""
         backpressure = self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}"))
         budget = drawn_budget()
-        booked: float | None = None
+        booked = Booked()
+        told = False
         while True:
-            # Queued for the window BEFORE it is held: one cancelled while it waits holds nothing.
-            async with (
-                backpressure.send() as ticket,
-                window_slot(self._rate_limiter, messages, max_tokens, provider_name=self._provider_name) as slot,
-            ):
-                with admitted(
-                    label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by
-                ) as admission:
-                    slot.leaves()
-                    try:
-                        headers, reply = await send()
-                    except Exception as exc:
-                        outcome = failed_send(exc)
-                        admission.close(outcome)
-                        booked = booked_sum(booked, admission.booked_usd)
-                        if outcome.failure is ErrorCategory.PROVIDER_CREDIT:
-                            raise SendRefusedError(
-                                f"{self._provider_name} refused the call for lack of credit: {outcome.detail[:300]}",
-                                category=ErrorCategory.PROVIDER_CREDIT,
-                            ) from exc
-                        if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
-                            backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
-                            continue
-                        what = f"{self._provider_name} {label.node}"
-                        cause = type(exc).__name__
-                        wait = budget.resend_wait(what, cause) if outcome.resendable else None
-                        if wait is None:
-                            # The wire's failure carries its close, a raw `ConnectionError` too;
-                            # a typed refusal, a model's missing remedy or a bug raises as itself.
-                            wire = isinstance(exc, httpx.HTTPError)
-                            if not wire and outcome.failure is not ErrorCategory.CONNECTION:
-                                raise
-                            raise FailedSendError(outcome) from exc
-                    else:
-                        backpressure.eased(ticket)
-                        apply_discovered_caps(
-                            self._rate_limiter, headers, rpm_header=self._spec.rpm_header, tpm_header=OPENAI_TPM_HEADER
-                        )
-                        spent = billed(reply)
-                        admission.close(answered(spent))
-                        if spent is not None:
-                            slot.billed(spent.usage.total)
-                        return reply, booked_sum(booked, admission.booked_usd)
+            # The spend book's room first, then the window: a send waiting on either holds nothing.
+            told = await room(label, bound, model=model, paid_by=self._key.paid_by, told=told)
+            try:
+                async with (
+                    backpressure.send() as ticket,
+                    window_slot(self._rate_limiter, messages, max_tokens, provider_name=self._provider_name) as slot,
+                ):
+                    with admitted(
+                        label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by
+                    ) as admission:
+                        slot.leaves()
+                        try:
+                            headers, reply = await send()
+                        except Exception as exc:
+                            outcome = failed_send(exc)
+                            admission.close(outcome)
+                            booked = booked.plus(admission.booked)
+                            if outcome.failure is ErrorCategory.PROVIDER_CREDIT:
+                                raise SendRefusedError(
+                                    f"{self._provider_name} refused the call for lack of credit: "
+                                    f"{outcome.detail[:300]}",
+                                    category=ErrorCategory.PROVIDER_CREDIT,
+                                ) from exc
+                            if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
+                                backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
+                                continue
+                            what = f"{self._provider_name} {label.node}"
+                            cause = type(exc).__name__
+                            wait = budget.resend_wait(what, cause) if outcome.resendable else None
+                            if wait is None:
+                                # The wire's failure carries its close, a raw `ConnectionError` too;
+                                # a typed refusal, a model's missing remedy or a bug raises as itself.
+                                wire = isinstance(exc, httpx.HTTPError)
+                                if not wire and outcome.failure is not ErrorCategory.CONNECTION:
+                                    raise
+                                raise FailedSendError(outcome) from exc
+                        else:
+                            backpressure.eased(ticket)
+                            apply_discovered_caps(
+                                self._rate_limiter,
+                                headers,
+                                rpm_header=self._spec.rpm_header,
+                                tpm_header=OPENAI_TPM_HEADER,
+                            )
+                            spent = billed(reply)
+                            admission.close(answered(spent))
+                            if spent is not None:
+                                slot.billed(spent.usage.total)
+                            return reply, booked.plus(admission.booked)
+            except HeldOut:
+                # Its ticket and slot are given back: it waits for the room again.
+                continue
             await send_pacing.held_wait(wait, f"{label.node} {self._provider_name}")
 
     async def _post(self, body: dict[str, Any]) -> httpx.Response:
@@ -430,7 +499,7 @@ class OpenAICompatibleClient:
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
         # One read per call: the price its body caps a host at is the one each send is admitted on.
         ceiling = await hold_ceiling(request.model, self._provider)
-        request_params = self._request_params(request, ceiling)
+        request_params = _request_params(self._spec, self._provider, request, ceiling)
         response, content, validation_err, parsed, booked = await self._one_attempt(
             request_params, request.response_model, label, ceiling
         )
@@ -442,40 +511,6 @@ class OpenAICompatibleClient:
         )
         return _llm_response(landed, self._provider_name)
 
-    def _request_params(self, request: ChatRequest, ceiling: RateCeiling | None) -> dict[str, Any]:
-        seed, top_p = request.seed, request.top_p
-        request_params: dict[str, Any] = {"model": request.model, "messages": _wire_messages(request.messages)}
-        if request.temperature is not None:
-            request_params["temperature"] = request.temperature
-        if request.tools:
-            request_params["tools"] = _wire_tools(request.tools)
-        if request.max_tokens is not None:
-            request_params[self._spec.max_tokens_key] = request.max_tokens
-        body = gateway_body(
-            self._spec,
-            self._provider,
-            route_order=request.route_order,
-            reasoning_effort=request.reasoning_effort,
-            max_price=None if ceiling is None else ceiling.dearest(),
-            allow_fallbacks=True,
-        )
-        # Top-level only off a gateway, and omitted when unset: a provider must never see a null.
-        if body is None and request.reasoning_effort is not None:
-            request_params["reasoning_effort"] = request.reasoning_effort
-        if seed is not None:
-            request_params["seed"] = seed
-        if top_p is not None:
-            request_params["top_p"] = top_p
-        if body is not None:
-            request_params |= body
-
-        if request.response_model is not None:
-            request_params["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {"name": request.response_model.__name__, "schema": request.wire_schema, "strict": True},
-            }
-        return request_params
-
     async def _climb_retry_ladder(
         self,
         request_params: dict[str, Any],
@@ -485,7 +520,7 @@ class OpenAICompatibleClient:
         response: ChatReply,
         content: str,
         rejected: ValidationError,
-        booked: float | None,
+        booked: Booked,
     ) -> _ParsedReply:
         validation_err: ValidationError | None
         validation_err = rejected
@@ -554,7 +589,7 @@ class OpenAICompatibleClient:
             response, content, validation_err, parsed, rung = await self._one_attempt(
                 retry_params, response_model, label, ceiling
             )
-            booked = booked_sum(booked, rung)
+            booked = booked.plus(rung)
             if validation_err is None:
                 break
             if attempt_no == len(ladder):
@@ -588,7 +623,7 @@ class OpenAICompatibleClient:
         response_model: type[BaseModel] | None,
         label: CallLabel,
         ceiling: RateCeiling | None,
-    ) -> tuple[ChatReply, str, ValidationError | None, Any, float | None]:
+    ) -> tuple[ChatReply, str, ValidationError | None, Any, Booked]:
         async def send() -> tuple[object | None, ChatReply]:
             try:
                 reply = await self._post(request_params)
@@ -607,9 +642,8 @@ class OpenAICompatibleClient:
             label,
             model=request_params["model"],
             messages=request_params["messages"],
-            sent={k: request_params[k] for k in ("messages", "response_format", "tools") if k in request_params},
+            bound=_sent_bound(self._spec, request_params, ceiling),
             max_tokens=request_params.get(self._spec.max_tokens_key),
-            ceiling=ceiling,
             send=send,
             billed=ChatReply.bill,
         )

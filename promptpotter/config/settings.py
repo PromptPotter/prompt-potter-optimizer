@@ -2,14 +2,16 @@ import codecs
 import locale
 import re
 import tomllib
+from functools import cache
 from importlib.metadata import version
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, PositiveFloat, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, PositiveFloat, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from promptpotter.config.paths import env_file_path, source_checkout_root
+from promptpotter.config.paths import env_file_path, os_user_dir, source_checkout_root
 
 # Carries `N8N_WEBHOOK_SECRET` to every n8n webhook this app calls: one Header Auth credential.
 N8N_WEBHOOK_HEADER = "X-Webhook-Secret"
@@ -60,49 +62,6 @@ def release_order(release: str) -> tuple[tuple[int, ...], tuple[int, int], tuple
     return tuple(parts), pre_key, (0, int(dev)) if dev is not None else (1, 0)
 
 
-# A checkout with no `.git` at all: it equals no landing's target, so a producer on it holds every landing.
-UNVERSIONED = "unversioned-checkout"
-
-
-def _git_head(checkout: Path) -> str:
-    """HEAD's commit off git's own files, a worktree's included: no process spawned per import."""
-    dot_git = checkout / ".git"
-    if not dot_git.exists():
-        return UNVERSIONED
-    git_dir = (
-        checkout / dot_git.read_text(encoding="utf-8").removeprefix("gitdir:").strip() if dot_git.is_file() else dot_git
-    )
-    head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
-    if not head.startswith("ref: "):
-        return head
-    ref = head.removeprefix("ref: ")
-    common = git_dir / "commondir"
-    refs = git_dir / common.read_text(encoding="utf-8").strip() if common.is_file() else git_dir
-    if (loose := refs / ref).is_file():
-        return loose.read_text(encoding="utf-8").strip()
-    packed = refs / "packed-refs"
-    lines = packed.read_text(encoding="utf-8").splitlines() if packed.is_file() else []
-    for sha, _, name in (line.partition(" ") for line in lines):
-        if name == ref:
-            return sha
-    # A ref neither file holds (a branch with no commit, a reftable clone) versions no landing.
-    raise RuntimeError(
-        f"{checkout}: HEAD names {ref}, which neither its loose refs nor packed-refs hold, so this "
-        "checkout's code has no revision a landing can compare; commit on it, or, in a reftable clone, "
-        "`git refs migrate --ref-format=files`."
-    )
-
-
-def _code_revision() -> str:
-    """A checkout's commit, else the installed release: a version is bumped per release, not per landing."""
-    checkout = source_checkout_root()
-    return f"v{APP_VERSION}" if checkout is None else _git_head(checkout)
-
-
-# Read at import: a sync of the checkout after it never relabels a process still running the old
-# code, which is what a landing compares every live producer by (`jobs/registry.py::close_for_landing`).
-CODE_REVISION: str = _code_revision()
-
 # Bumping it re-prompts every user for consent; keep in sync with the site's /terms + /privacy.
 TERMS_VERSION: str = "2026-10-11"
 
@@ -110,9 +69,18 @@ TERMS_VERSION: str = "2026-10-11"
 LOCK_TIMEOUT: float = 5.0
 
 _ORIGIN = re.compile(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?")
+# A client sends `Host: host` and `Origin: scheme://host` at its scheme's own port: an origin naming it matches neither.
+_DEFAULT_PORT = {"http": 80, "https": 443}
 
 # The install's env file, read once as this module imports; first-run setup writes it here.
 ENV_FILE = env_file_path()
+
+
+@cache
+def desk_key_file() -> Path:
+    """The per-user key file an install naming no `BOX_KEY_FILE` seals under (`sealing.py::key_path`):
+    read once, at first use, so the import never fails under a unit whose environment names no home."""
+    return os_user_dir("config") / "box.key"
 
 
 class EnvBlock(BaseSettings):
@@ -137,20 +105,33 @@ class Settings(EnvBlock):
     BRAND_SERVICE_NAME: str = "PromptPotter Optimizer"
     BRAND_DOCS_URL: str = "https://github.com/PromptPotter/prompt-potter-optimizer"
 
-    # Comma-separated exact origins: a credentialed app answers no `*`, path or pattern.
+    # The install's own public origin, ONE `scheme://host[:port]`, lowercased as a `Host` header arrives: the one
+    # host the MCP door admits and an origin CORS answers. A box's `brand-env.sh` writes it from `PUBLIC_HOSTNAME`.
+    PUBLIC_ORIGIN: str = ""
+    # Comma-separated exact OTHER origins CORS answers: a credentialed app answers no `*`, path or pattern.
     ALLOWED_ORIGINS: str = ""
 
-    @field_validator("ALLOWED_ORIGINS")
+    @field_validator("PUBLIC_ORIGIN", "ALLOWED_ORIGINS")
     @classmethod
-    def _exact_origins(cls, value: str) -> str:
-        loose = [o for o in map(str.strip, value.split(",")) if o and not _ORIGIN.fullmatch(o)]
-        if loose:
-            raise ValueError(f"ALLOWED_ORIGINS takes scheme://host[:port] origins only, not {loose}")
-        return value
+    def _exact_origins(cls, value: str, info: ValidationInfo) -> str:
+        one = info.field_name == "PUBLIC_ORIGIN"
+        origins = [o for o in map(str.strip, [value] if one else value.split(",")) if o]
+        if loose := [o for o in origins if not _ORIGIN.fullmatch(o)]:
+            said = "one scheme://host[:port] origin" if one else "scheme://host[:port] origins only"
+            raise ValueError(f"{info.field_name} takes {said}, not {loose}")
+        if defaulted := [o for o in origins if (at := urlsplit(o.lower())).port == _DEFAULT_PORT[at.scheme]]:
+            raise ValueError(f"{info.field_name} names its scheme's default port, which no client sends: {defaulted}")
+        return value.strip().lower() if one else value
 
     @property
-    def allowed_origins_list(self) -> list[str]:
-        return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
+    def public_host(self) -> str | None:
+        """As a `Host` header names it: the port included."""
+        return urlsplit(self.PUBLIC_ORIGIN).netloc or None
+
+    @property
+    def cors_origins(self) -> list[str]:
+        others = (origin.strip() for origin in self.ALLOWED_ORIGINS.split(","))
+        return [*filter(None, [self.PUBLIC_ORIGIN]), *(o for o in others if o and o != self.PUBLIC_ORIGIN)]
 
     # `SecretStr` IS the secrecy: the log redactor scrubs every such field whatever its name, and no repr shows one.
     OPENAI_API_KEY: SecretStr = SecretStr("")

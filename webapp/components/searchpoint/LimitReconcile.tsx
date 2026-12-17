@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { RunLimitOverrides } from "@/lib/api";
 import { type Budget, type OptimizerLimit, CAP_AXIS_INFO } from "@/lib/api/types";
 import { budgetAxis } from "@/lib/derivations";
-import { capInput, capText, parseCap, parseCapIn, type CapBounds } from "@/lib/run-limits";
+import { capInput, parseCap, parseCapIn, type CapBounds } from "@/lib/run-limits";
 import type { CyclePath } from "@/lib/ids";
 import { useDashboard } from "@/lib/state/poll";
 
@@ -36,6 +36,7 @@ export function LimitReconcile({
   const caps = dash?.cap_lines ?? [];
   const capped = rl != null && (budgetAxis(rl.budget, "usd") != null || budgetAxis(rl.budget, "tokens") != null);
   const parentWallClock = rl ? budgetAxis(rl.budget, "wall_clock_s") : null;
+  const wall = dash?.caps.caps.find((c) => c.axis === "wall_clock_s")?.lines[0];
 
   const set = (next: Fields) => {
     setF(next);
@@ -95,8 +96,8 @@ export function LimitReconcile({
           onChange={(e) => set({ ...f, wallClock: e.target.value })}
         />
         <small className="limit-note">
-          {parentWallClock != null
-            ? `parent cap ${capText(WALL_CLOCK, parentWallClock)} per launch; blank inherits`
+          {wall != null && parentWallClock != null
+            ? `parent cap ${wall.label} per launch; blank inherits`
             : `${WALL_CLOCK.unit} per launch; a remote cell still open at the edge is cut — blank inherits`}
         </small>
       </label>

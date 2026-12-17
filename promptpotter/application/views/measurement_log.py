@@ -37,6 +37,7 @@ from promptpotter.domain.cycle_paths import CycleHop, CyclePath
 from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, STANDING_ROUNDS
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.fitness_fold import pooled_band
+from promptpotter.domain.paired_reading import MeasurandUnit, level_text
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.round import Round
@@ -78,8 +79,9 @@ def _trim(text: object) -> str:
     return t if len(t) <= _PREDICTED_CHARS else t[: _PREDICTED_CHARS - 1] + "…"
 
 
-def _row_cell(cell: GradedCell, *, key: str, position: int) -> CellRow:
+def _row_cell(cell: GradedCell, *, key: str, position: int, unit: MeasurandUnit) -> CellRow:
     facts = cell.facts
+    fitness = cell.grade.fitness if cell.scored else None
     if facts.answer is None:
         raise KeyError(f"the cell of sample {facts.sample_key} names no archive answer")
     return CellRow(
@@ -87,7 +89,8 @@ def _row_cell(cell: GradedCell, *, key: str, position: int) -> CellRow:
         answer=facts.answer,
         candidate=key,
         status=sample_status(facts, cell.grade),
-        fitness=cell.grade.fitness if cell.scored else None,
+        fitness=fitness,
+        fitness_text=None if fitness is None else level_text(fitness, unit),
         cached=facts.cached,
         predicted=_trim(facts.predicted),
     )
@@ -102,6 +105,7 @@ def _span(
     output_keys: list[str],
 ) -> CellSpan:
     usage = pd.step_tokens.get(node)
+    counted = usage if usage is not None and not usage.reported_no_count else None
     prompt, config = split_rendered_prompt(call.laid_keys())
     return CellSpan(
         node=node,
@@ -111,16 +115,16 @@ def _span(
         config=config,
         outputs={k: recorded[k] for k in output_keys if k in recorded},
         seconds=pd.step_timings.get(node),
-        input_tokens=usage.tokens.input if usage else None,
-        output_tokens=usage.tokens.output if usage else None,
-        cache_read_tokens=usage.tokens.cache_read if usage else None,
+        input_tokens=counted.tokens.input if counted else None,
+        output_tokens=counted.tokens.output if counted else None,
+        cache_read_tokens=counted.tokens.cache_read if counted else None,
         cost_usd=usage.cost_usd if usage else None,
-        rate_priced_usd=usage.rate_priced_usd if usage else None,
+        rate_priced_usd=counted.rate_priced_usd if counted else None,
         estimated=usage.estimated if usage else False,
     )
 
 
-def _assemble(described: ArchiveEntry, filed: FiledAnswer, cell: GradedCell, sid: int) -> Cell:
+def _assemble(described: ArchiveEntry, filed: FiledAnswer, cell: GradedCell, sid: int, unit: MeasurandUnit) -> Cell:
     """Spans are READ-TIME assembly: outputs attribute through the outputs filed with the answer."""
     facts = cell.facts
     pd = facts.pipeline
@@ -144,6 +148,7 @@ def _assemble(described: ArchiveEntry, filed: FiledAnswer, cell: GradedCell, sid
         predicted=facts.predicted,
         status=sample_status(facts, cell.grade),
         fitness=cell.grade.fitness,
+        fitness_text=None if cell.grade.fitness is None else level_text(cell.grade.fitness, unit),
         error=facts.error,
         terminal_node=pd.terminal_node,
         seconds=facts.cost_s,
@@ -169,7 +174,7 @@ def open_cell(stores: Stores, answer: str) -> Cell:
     filed = stores.archive.whole(filed)
     # `Scorer.grade` reads no scale, so no connector's observation shape reaches it.
     scorer = graded_scorer(filed.grading, verifier_graded=bank.verifier_graded, two_valued_observations=frozenset())
-    return _assemble(described, filed, scorer.grade(filed.cell), position)
+    return _assemble(described, filed, scorer.grade(filed.cell), position, scorer.fitness_unit)
 
 
 def campaign_scope_cycle(stores: Stores, campaign_id: str) -> CycleHop:
@@ -279,11 +284,10 @@ def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], confi
     cells = NO_CELLS
     for rr in rounds:
         cells = cells.merged(rr.results)
-    frontier = None if judging is None else judging.frontier(cells)
     return build_hard_samples(
         build_observations(rounds),
         None if judging is None else judging.ruler,
-        frontier=None if frontier is None else (frontier.theta, frontier.se),
+        frontier=None if judging is None else judging.frontier(cells),
         slots=bank.position_of,
         cycle_id=hop.cycle_id,
     )
@@ -500,7 +504,9 @@ def _cycle_cells(
         )
         sheet = line.sheet(individual_id)
         cells.extend(
-            (_row_cell(cell, key=key, position=wanted[cell.key]), cell) for cell in sheet if cell.key in wanted
+            (_row_cell(cell, key=key, position=wanted[cell.key], unit=sheet.fitness_unit), cell)
+            for cell in sheet
+            if cell.key in wanted
         )
     return list(candidates.values()), cells, headline
 
@@ -530,7 +536,9 @@ def _dataset_cells(
             continue
         candidates.append(CellCandidate(key=key, label=f"{entry.name} {key[:8]}", created_at=entry.created_at))
         cells.extend(
-            (_row_cell(cell, key=key, position=wanted[cell.key]), cell) for cell in sheet if cell.key in wanted
+            (_row_cell(cell, key=key, position=wanted[cell.key], unit=sheet.fitness_unit), cell)
+            for cell in sheet
+            if cell.key in wanted
         )
     return candidates, cells, ungraded
 
@@ -603,6 +611,9 @@ def measurement_log(
             pick_score=on_ruler.pick_score,
             n_measured=n,
             mean_fitness=level,
+            mean_fitness_text=None
+            if level is None or page.scorer is None
+            else level_text(level, page.scorer.fitness_unit),
             hit_spread=hit_spread(headline),
         )
 

@@ -9,7 +9,7 @@ import { useViewed } from "@/lib/state/workspace";
 // The bench's one control, on the Leader it grades: a refusal is the served reason, read on its Term.
 export function BenchGradeAction() {
   const viewed = useViewed();
-  const status = useViewedCycle()?.facts.bench?.status ?? null;
+  const status = useViewedCycle()?.facts.bench ?? null;
   const scope = viewed?.address ?? null;
   const cmd = useCommand<"held-out">("held-out", scope);
   const stop = useCommand<"cancel">("cancel", scope);

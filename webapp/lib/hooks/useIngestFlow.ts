@@ -15,6 +15,7 @@ import type {
   OriginEntry,
   OriginLastResolution,
   RaisedCommand,
+  Refusal,
   Tone,
 } from "@/lib/api/types";
 import { draftRead } from "@/lib/api/reads";
@@ -90,6 +91,9 @@ export interface IngestFlow {
   failure: CommandFailure | null;
   // The held draft's read, failed: a lost one retries on the reconnect beat, a refusal rests here.
   readFailure: ReadFailure | null;
+  // What refuses a check-in turn now (Propose, Re-run), off the held draft's one read, never a phase's: a
+  // re-read moves it with no reopen.
+  turnRefusal: Refusal | null;
   // A dataset file dropped anywhere: onto a fresh check-in, never into the viewed one's draft.
   attachFile: (file: File) => void;
   pickDataset: (entry: DatasetIndexEntry) => void;
@@ -240,8 +244,16 @@ export function useIngestFlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [following, launch]);
 
-  // The server decides whether a turn is bought (`resolver_not_owed`): only a re-run forces one.
+  // The draft's read decides whether a turn is owed (`turn_owed`): only a re-run buys one it is not.
   const runCheckin = async (draft: DraftCampaignWire, rerun = false) => {
+    if (!rerun) {
+      const was = shownData(readResult(draftRead(draft.draft_id)));
+      if (!was) return setPhase({ stage: "reopening" });
+      if (!was.turn_owed) {
+        say(was.draft.recap);
+        return setPhase(review(was));
+      }
+    }
     const alive = begin();
     setPhase({ stage: "checkin", model: "the check-in model" });
     const r = await resolving.run("resolve", () =>
@@ -259,7 +271,7 @@ export function useIngestFlow({
     setPhase(review(now));
   };
 
-  // A fresh draft lands as a reopened one does: its read's `resolution_pending` decides a turn.
+  // A fresh draft lands as a reopened one does: its read's `turn_owed` decides a turn.
   const advance = (draft: DraftCampaignWire) => {
     hold(draft.draft_id);
     setInputText("");
@@ -367,15 +379,15 @@ export function useIngestFlow({
       starting.follow(res.start.command_id, draft.draft_id);
       return;
     }
-    // No task on file: asked for first, as `resolution_pending` serves; an empty Send is the ask.
+    // No task on file: asked for first; an empty Send is the ask.
     if (draft.raw_task_description === null) {
       if (told)
         say("Describe the task — what should the model do with each row? Send when ready.");
       setPhase({ stage: "awaiting-context", draft });
       return;
     }
-    // The one unasked turn: the served rule (`DraftFile.resolution_pending`), never re-bought.
-    if (res.resolution_pending) {
+    // The one unasked turn: the served rule (`DraftFile.resolver_owed`), never re-bought.
+    if (res.turn_owed) {
       if (told) say("Picking up where the setup left off.");
       void runCheckin(draft);
       return;
@@ -564,6 +576,7 @@ export function useIngestFlow({
     failure:
       opening.failure ?? resolving.failure ?? writing.failure ?? starting.failure ?? unminted,
     readFailure: draftNow.status === "failed" ? draftNow.failure : null,
+    turnRefusal: served?.turn_refusal ?? null,
     attachFile,
     pickDataset,
     openOrigin: (entry) => void openOrigin(entry),

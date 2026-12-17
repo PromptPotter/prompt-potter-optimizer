@@ -75,6 +75,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.said import GLYPH
+from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
@@ -247,13 +248,18 @@ class ReadoutProjection(Projection):
         if (
             isinstance(act, InitClosed)
             and (resolved := self._campaigns.read(self._bound.hop, RESOLVED_RUN)) is not None
-            and resolved.moved_panel is not None
+            and (resolved.standing_refusal is not None or resolved.panel_moved)
             and (standing := self._campaigns.read(self._bound.hop, STANDING_ROSTER)) is not None
         ):
-            self._write(
-                f"  {YELLOW}{GLYPH['warn']} a DIFFERENT panel than cycle {standing.cycle_id} measured: its roster "
-                f"stands, and this run's rows compare to none before · pin the backend's roster or start anew{RESET}"
+            refused, cycle = resolved.standing_refusal, standing.cycle_id
+            said = (
+                f"the panel cycle {cycle} measured no longer resolves: {refused.message} · whether this run measures "
+                "what it measured is unknown · restore what it names, or start anew"
+                if refused is not None
+                else f"a DIFFERENT panel than cycle {cycle} measured: its roster stands, and this run's rows compare "
+                "to none before · pin the backend's roster or start anew"
             )
+            self._write(f"  {YELLOW}{GLYPH['warn']} {said}{RESET}")
 
     # A round is its LAST close in the fold, so one re-closed on a warmed ruler shows the θ that
     # stands, with the δ scale's reading banked before each.
@@ -270,8 +276,10 @@ class ReadoutProjection(Projection):
 
     def _handle_run_phase(self, record: RunPhaseRecord) -> None:
         if record.spend is not None:
-            self._write(render_run_spend(record.spend))
-            self._stop_digest()
+            # The stop's ledger, folded once: its line and its digest read one rollup.
+            spent = self._campaigns.spend(self._bound.hop, LEDGER_SPEND).spend
+            self._write(render_run_spend(record.spend, spent))
+            self._stop_digest(spent)
         state = record.state
         if not isinstance(state, Paused | Ended):
             # The arms gate is its narration row, then the act that answers it.
@@ -296,11 +304,11 @@ class ReadoutProjection(Projection):
         for line in rest:
             self._write(f"    {line}")
 
-    def _stop_digest(self) -> None:
+    def _stop_digest(self, spent: SpendRollup) -> None:
         """What a stop reads off the cycle's ledger: its spend per bucket, each hold on the last
         scale, the optimizer's review and the hard samples."""
         hop, config = self._bound.hop, cycle_config(self._stores, self._bound.at).config
-        for line in render_spend_breakdown(self._campaigns.spend(hop, LEDGER_SPEND).spend):
+        for line in render_spend_breakdown(spent):
             self._write(f"{DIM}{line}{RESET}")
         # A run stopped before its origin closed has no round and may have no scorer either.
         standing = self._cycle.standing

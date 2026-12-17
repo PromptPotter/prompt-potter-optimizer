@@ -5,26 +5,23 @@ from typing import Any, NamedTuple, cast
 
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     BLOCK_ID_INSTRUCTION,
-    LAYOUT_SCHEMA_INSTRUCTION,
     LENGTH_BUDGET_TEXT,
     SCHEMA_DESCRIPTION_MAX_CHARS,
     SCHEMA_DESCRIPTIONS_INSTRUCTION,
-    SCHEMA_RENAME_INSTRUCTION,
     RecombinationOffer,
 )
-from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, layout_json_schema
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1GenerateOutput,
-    L1Variant,
     recombinations_schema,
     rows_bound,
 )
 from promptpotter.domain.opt_search_point import Locus
-from promptpotter.domain.optimizer_template import wire_closed
+from promptpotter.domain.optimizer_template import unbounded_arrays, wire_closed
 from promptpotter.domain.pipeline_schema import (
     NESTED_PARAM_TYPES,
     SCHEMA_RENAME_PARAM,
     NodeParam,
+    NodePromptInfo,
     PipelineNode,
     PipelineSchema,
 )
@@ -64,29 +61,13 @@ def _rename_variant_schema(variant: dict[str, Any], field_names: Mapping[str, st
         variant["required"] = [field_names.get(k, k) for k in required]
 
 
-_LEVERS = ("layout", SCHEMA_RENAME_PARAM)
-
-
-def _lever(node: PipelineNode, param: str, *, schema_field_rename: bool) -> dict[str, Any] | None:
-    """A lever's wire property, keyed by a CLOSED set so the optimizer edits and never invents; ``None``
-    off a node with a layout, for the rename until unlocked, and for a key that is no lever."""
-    if param not in _LEVERS or node.name not in NODE_LAYOUTS or not (param == "layout" or schema_field_rename):
-        return None
-    if param == "layout":
-        return layout_json_schema(NODE_LAYOUTS[node.name], description=LAYOUT_SCHEMA_INSTRUCTION)
-    return {
-        "type": "object",
-        "description": SCHEMA_RENAME_INSTRUCTION,
-        "properties": {f: {"type": "string"} for f in L1Variant.model_fields},
-        "additionalProperties": False,
-    }
-
-
 def offers_param(schema: PipelineSchema, node: PipelineNode, param: str, *, schema_field_rename: bool) -> bool:
-    """Whether a proposal may set *param* on *node*: an empty menu offers nothing, a lever only
-    where `_lever` grafts it; the critique's axes ask it per key, and `param_offers` of every key."""
-    if param in _LEVERS:
-        return _lever(node, param, schema_field_rename=schema_field_rename) is not None
+    """Whether a proposal may set *param* on *node*: a nested key only where its node states its schema (the
+    rename once unlocked), any other where its menu is not empty; the critique's axes ask it per key, and
+    `param_offers` of every key."""
+    row = node.param_row(param)
+    if row.json_type in NESTED_PARAM_TYPES:
+        return row.value_schema is not None and (param != SCHEMA_RENAME_PARAM or schema_field_rename)
     return schema.param_options(node, param) != []
 
 
@@ -95,7 +76,7 @@ class ParamOffer(NamedTuple):
 
     row: NodeParam
     options: list[str] | None  # its menu (`PipelineSchema.param_options`); `None` on a described key
-    prop: dict[str, Any] | None  # its wire property; `None`: a nested key no lever grafts, never on the wire
+    prop: dict[str, Any] | None  # its wire property: a nested key's is the schema its node states
     described: bool  # an output-schema description, rendered beside the schema it describes
 
 
@@ -121,7 +102,7 @@ def param_offers(schema: PipelineSchema, *, schema_field_rename: bool) -> dict[s
             else:
                 options = schema.param_options(node, key)
                 plain = {"type": "string", "enum": list(options)} if options else {"type": rows[key].json_type}
-                prop = _lever(node, key, schema_field_rename=schema_field_rename) if key in nested else plain
+                prop = rows[key].value_schema if key in nested else plain
             out[name].append(ParamOffer(rows[key], options, prop, described=key in described))
     return out
 
@@ -241,3 +222,22 @@ def build_l1_response_schema(
         _rename_variant_schema(variant_items, field_names)
 
     return wire_closed(inlined)
+
+
+# At import, as `schemas.py` checks the other wires: L1's at its smallest legal call (one prompt node, one variant,
+# the least rows, one shot, a one-locus recombination), with no array unbounded.
+_smallest = build_l1_response_schema(
+    PipelineSchema(
+        declared_nodes=[PipelineNode(name="n", tunes_llm=False, prompt_info=NodePromptInfo(fields=("f",)))],
+        pipelines={"default": ["n"]},
+    ),
+    n_variants=1,
+    recombination=RecombinationOffer(children=1, mains=("a",), ids=("b",), loci=("f",)),
+    field_names={},
+    length_budget=1,
+    marked=2,
+    k_max=1,
+)
+if _open := unbounded_arrays(_smallest):
+    raise RuntimeError(f"The L1 response schema sends arrays with no `maxItems`: {_open}")
+del _smallest, _open

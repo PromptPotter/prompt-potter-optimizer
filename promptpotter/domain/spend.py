@@ -1,14 +1,23 @@
+import math
 import operator
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import reduce
-from typing import Annotated, Literal, NamedTuple, get_args
+from typing import Annotated, Literal, NamedTuple, get_args, overload
 
-from pydantic import Field, GetJsonSchemaHandler, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import (
+    Field,
+    GetJsonSchemaHandler,
+    SerializerFunctionWrapHandler,
+    computed_field,
+    model_serializer,
+    model_validator,
+)
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
+from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, WireInt
 from promptpotter.domain.wire_record import ALWAYS, FLAT, WireRecord
 from promptpotter.shared.worded import Worded
@@ -32,6 +41,16 @@ class TokenAccount(FrozenModel):
     cache_read: int | None = None
     cache_write: int | None = None
 
+    @computed_field(description="SERVED: `input` in tokens.")  # type: ignore[prop-decorator]
+    @property
+    def input_text(self) -> str:
+        return level_text(self.input, "tokens")
+
+    @computed_field(description="SERVED: `output` in tokens.")  # type: ignore[prop-decorator]
+    @property
+    def output_text(self) -> str:
+        return level_text(self.output, "tokens")
+
     @property
     def total(self) -> int:
         return self.input + self.output
@@ -47,8 +66,10 @@ class TokenAccount(FrozenModel):
 
     @classmethod
     def from_step_tokens(cls, step_tokens: Mapping[str, StepUsage]) -> TokenAccount | None:
-        """``None`` where the row carries no entries: "reported nothing" is not "reported zero"."""
-        if not step_tokens:
+        """``None`` where the row carries no entries, or where a step reported no count (`reported_no_count`), mixed
+        with counted steps or not: "reported nothing" is not "reported zero", and a sum with an unknown part is
+        unknown, never the partial sum."""
+        if not step_tokens or any(usage.reported_no_count for usage in step_tokens.values()):
             return None
         return reduce(operator.add, (usage.tokens for usage in step_tokens.values()))
 
@@ -86,6 +107,16 @@ class StepUsage:
     reasked_stops: tuple[str, ...] = ()
     # The counts above sum every request the node sent; these left and reported no usage (a 5xx).
     unreported_attempts: int = 0
+
+    @property
+    def left_unreported(self) -> bool:
+        """An attempt of this step left and reported no usage: its bill is short."""
+        return self.unreported_attempts > 0
+
+    @property
+    def reported_no_count(self) -> bool:
+        """Every attempt left unreported: its zero counts are no count, never a measured zero."""
+        return self.left_unreported and not self.tokens.total
 
     @classmethod
     def from_wire(cls, entry: Mapping[str, object]) -> StepUsage:
@@ -127,6 +158,11 @@ class PrefixReading(FrozenModel):
     state: PrefixState
     share: float | None = Field(description="Null on `unreported` and `replayed`.")
     badge: str = Field(description="`c39%` / `c0%` / `c?`, and empty on a replay, whose line already carries 📖.")
+
+    @computed_field(description="SERVED: `share` as a rate; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def share_text(self) -> str | None:
+        return None if self.share is None else level_text(self.share, "rate")
 
 
 def prefix_reading(share: float | None, *, replayed: bool) -> PrefixReading:
@@ -275,10 +311,35 @@ class Budget(FrozenModel):
     @classmethod
     def amount(cls, usd: float | None, tokens: int | None) -> Budget:
         """An axis never learnt stays unnamed, so a read of it raises rather than reading 0."""
-        return cls(usd=None if usd is None else round(usd, 6), tokens=tokens)
+        return cls(usd=usd, tokens=tokens)
 
     def plus(self, other: Budget) -> Budget:
-        return Budget.amount(self.usd_amount + other.usd_amount, self.token_amount + other.token_amount)
+        return Budget.amount(usd_sum(self.usd_amount, other.usd_amount), self.token_amount + other.token_amount)
+
+
+@overload
+def usd_sum(*parts: float) -> float: ...
+@overload
+def usd_sum(*parts: float | None) -> float | None: ...
+def usd_sum(*parts: float | None) -> float | None:
+    """THE sum of USD parts, never rounded: a part is filed as billed, and a figure rounds only where
+    a person reads it (`money_text.py::usd_text`). An unknown part makes the sum unknown, never a smaller figure."""
+    known = [part for part in parts if part is not None]
+    return math.fsum(known) if len(known) == len(parts) else None
+
+
+def parts_sum(*counts: int | None) -> int | None:
+    """THE sum of counts of parts: one not counted makes the sum not counted, never a partial sum."""
+    return None if None in counts else sum(c for c in counts if c is not None)
+
+
+# A float sum of billed parts leaves a residue under 1e-13, and the finest billed part is about 5e-7.
+USD_RESOLUTION = 1e-9
+
+
+def usd_room(left: float) -> float:
+    """The room a compare reads: within `USD_RESOLUTION` of zero is zero, so float noise never decides."""
+    return 0.0 if abs(left) <= USD_RESOLUTION else left
 
 
 def _axis[N: (float, int)](op: Callable[[N, N], N], mine: N | None, theirs: N | None) -> N | None:
@@ -293,15 +354,18 @@ class Amount(NamedTuple):
     tokens: int | None = None
 
     def plus(self, other: Amount) -> Amount:
-        return Amount(_axis(operator.add, self.usd, other.usd), _axis(operator.add, self.tokens, other.tokens))
+        return Amount(_axis(usd_sum, self.usd, other.usd), _axis(operator.add, self.tokens, other.tokens))
 
     def less(self, other: Amount) -> Amount:
-        return Amount(_axis(operator.sub, self.usd, other.usd), _axis(operator.sub, self.tokens, other.tokens))
+        return Amount(
+            _axis(lambda mine, theirs: usd_sum(mine, -theirs), self.usd, other.usd),
+            _axis(operator.sub, self.tokens, other.tokens),
+        )
 
     @property
     def run_out(self) -> bool:
         """Nothing left on some axis it bounds."""
-        return (self.usd is not None and self.usd <= 0) or (self.tokens is not None and self.tokens <= 0)
+        return (self.usd is not None and usd_room(self.usd) <= 0) or (self.tokens is not None and self.tokens <= 0)
 
     @property
     def budget(self) -> Budget:
@@ -315,7 +379,7 @@ class Amount(NamedTuple):
         """The bound that leaves this past *spent* (an amount)."""
         room = self.budget
         return Budget(
-            usd=UNBOUNDED if room.usd is None else room.usd + spent.usd_amount,
+            usd=UNBOUNDED if room.usd is None else usd_sum(room.usd, spent.usd_amount),
             tokens=UNBOUNDED if room.tokens is None else room.tokens + spent.token_amount,
         )
 
@@ -334,9 +398,7 @@ class SpendCount(FrozenModel):
 
     @property
     def counted(self) -> Budget:
-        # Unrounded, unlike `Budget.plus`: a send's room is compared against it to the cent's edge.
-        parts = (self.billed, self.unreported, self.set_aside)
-        return Budget(usd=sum(p.usd_amount for p in parts), tokens=sum(p.token_amount for p in parts))
+        return self.billed.plus(self.unreported).plus(self.set_aside)
 
     def plus(self, other: SpendCount) -> SpendCount:
         return SpendCount(**{part: mine.plus(getattr(other, part)) for part, mine in self})
@@ -446,8 +508,9 @@ class HeldBudget(FrozenModel):
     share: Budget
 
 
-def bill_is_floor(unpriced_tokens: int) -> bool:
-    return unpriced_tokens > 0
+def bill_is_floor(unpriced: int | None) -> bool:
+    """A sum leaving out *unpriced* parts nothing priced is a floor; ``None``, not counted, is one too."""
+    return unpriced is None or unpriced > 0
 
 
 def bill_or_rate_usd(cost_usd: float | None, rate_priced_usd: float | None) -> float | None:
@@ -465,14 +528,21 @@ class UserSpend(NamedTuple):
     unpriced_tokens: int
     unreported_usd: float = 0.0
     rate_priced_usd: float = 0.0
+    # How many bills went at no price, a token counted or not; ``None``, not counted. Every wording of a floor reads
+    # `bill_floor`; the lending keeps reading `unpriced_tokens` (`money_admit.py::Coupon.drew_unpriced_tokens`).
+    unpriced_parts: int | None = 0
+
+    @property
+    def bill_floor(self) -> bool:
+        return bill_is_floor(self.unpriced_parts)
 
     @property
     def sent_usd(self) -> float:
-        return self.used_usd + self.rate_priced_usd
+        return usd_sum(self.used_usd, self.rate_priced_usd)
 
     @property
     def at_most_usd(self) -> float:
-        return self.sent_usd + self.unreported_usd
+        return usd_sum(self.sent_usd, self.unreported_usd)
 
     @property
     def sends_unreported(self) -> bool:
@@ -484,10 +554,18 @@ class UserSpend(NamedTuple):
         return Amount(self.at_most_usd, self.used_tokens)
 
     def plus(self, other: UserSpend) -> UserSpend:
-        return UserSpend(*map(operator.add, self, other, strict=True))
+        return UserSpend(
+            usd_sum(self.used_usd, other.used_usd),
+            self.used_tokens + other.used_tokens,
+            self.unpriced_tokens + other.unpriced_tokens,
+            usd_sum(self.unreported_usd, other.unreported_usd),
+            usd_sum(self.rate_priced_usd, other.rate_priced_usd),
+            parts_sum(self.unpriced_parts, other.unpriced_parts),
+        )
 
     def less(self, other: UserSpend) -> UserSpend:
-        return UserSpend(*map(operator.sub, self, other, strict=True))
+        """Each figure netted; a count not counted stays not counted, never negated."""
+        return self.plus(UserSpend._make(None if part is None else -part for part in other))
 
 
 ZERO_SPEND = UserSpend(0.0, 0, 0)
@@ -522,7 +600,7 @@ class Overshoot(FrozenModel):
 
     def past(self, before: float, after: float) -> Overshoot:
         """A call's excess moved from *before* to *after*."""
-        return Overshoot(calls=self.calls + (before == 0 < after), usd=self.usd + after - before)
+        return Overshoot(calls=self.calls + (before == 0 < after), usd=usd_sum(self.usd, after, -before))
 
 
 NO_OVERSHOOT = Overshoot(calls=0, usd=0.0)

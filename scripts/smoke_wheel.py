@@ -89,13 +89,14 @@ def main() -> int:
 
     assert cache_path().is_relative_to(home_path), f"rates cache = {cache_path()}, expected under {home_path}"
 
-    from promptpotter.application.maintenance.landing import complete_registries, landing_key
+    from promptpotter.application.maintenance.landing import complete_registries
     from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
+    from promptpotter.infrastructure.landed import landing_key
 
     complete_registries()
 
     assert landing_key(), "the wheel ships no landing key"  # absent, it raises
-    potter = select_optimizer(bench_choice("potter"), root)
+    potter = select_optimizer(bench_choice(root, "potter"), root)
     assert potter.llm_nodes, "the potter manifest declares no llm node"
     assert potter.resolved_schemas, "the potter schema registry is empty"
     assert checkin_manifest(root).config.model, "the check-in manifest's call names no model"
@@ -105,9 +106,9 @@ def main() -> int:
 
     store = build_stores(default_identity(), root=root)
     assert store.base_dir.is_relative_to(home_path), f"store rooted at {store.base_dir}"
-    assert store.install_datasets_root == bench
-    assert store.research_datasets_root is None, (
-        f"an install resolves a research tier at {store.research_datasets_root}"
+    assert store.root.install_datasets_root == bench
+    assert store.root.research_datasets_root is None, (
+        f"an install resolves a research tier at {store.root.research_datasets_root}"
     )
     from promptpotter.infrastructure.store.dataset_access import resolve_dataset
     from promptpotter.shared.errors import DatasetAccessError

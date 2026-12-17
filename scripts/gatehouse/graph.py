@@ -25,7 +25,6 @@ from gatehouse.advisories import advisories, npm_audit, pip_audit
 from gatehouse.declared_extras import extras
 from gatehouse.definitions_open import definitions_open
 from gatehouse.doc_claims import doc_claims
-from gatehouse.e2e import PLAYWRIGHT_PEAK_MB, PLAYWRIGHT_WIDTH, playwright
 from gatehouse.engine_probes import EngineHost, Hosted, handler_tables, help_imports, refusal_words, schema_builds
 from gatehouse.faults import faults
 from gatehouse.import_closure import code
@@ -36,14 +35,27 @@ from gatehouse.lockfile import lockfile
 from gatehouse.offline_legs import (
     DEFAULT_ENTRIES,
     LEGS,
-    WALK_WORLDS,
+    NESTED_ENTRIES,
     entries_asked,
     equals_main,
     offline_run,
     served_values,
 )
 from gatehouse.optimizer_plugin import optimizer_plugin
-from gatehouse.python_tools import JOURNEYS, PY_FILES, deptry, moved_tests, mypy, pytest, ruff, suite_code
+from gatehouse.python_tools import (
+    HOMES,
+    JOURNEYS,
+    PY_FILES,
+    STEP_HOMES,
+    STEP_HOMES_READS,
+    deptry,
+    moved_tests,
+    mypy,
+    pytest,
+    ruff,
+    step_homes,
+    suite_code,
+)
 from gatehouse.regenerators import optimizer_schemas, specs, ts_types, vendor_marks
 from gatehouse.selection import Selection
 from gatehouse.size_tokens import size_tokens
@@ -62,19 +74,18 @@ _ENGINE = ("!webapp/",)
 _PYTHON = ("*.py", "*.pyi", "pyproject.toml")
 _GENERATED_TYPES = "webapp/lib/api/types.generated.ts"
 _SERVED_VALUES = "webapp/lib/served-values.generated.ts"
-_ESTIMATE_WORDS = "webapp/lib/__tests__/estimate-words.generated.json"
 _SERVED_CONTRACT = "promptpotter/presentation/api/served_contract.py"
 _GENERATED_MARKS = "webapp/components/ui/vendor-marks.generated.ts"
-_WEBAPP_READS = ("webapp/", "tests/fixtures/")
+_WEBAPP_READS = ("webapp/",)
 _REGENERATORS = code("scripts/gatehouse/regenerators.py")
 _ENGINE_PROBES = (*ENGINE_RUNTIME, *code("scripts/gatehouse/engine_probes.py"))
 # The keys the legs' build writes stand for those legs' sources, which key them already: a commit
 # moving only them re-runs no reader of the legs.
 _OFFLINE_LEGS = (*OFFLINE_RUN_READS, *(f"-{p}" for p in LEG_OUTPUTS), *code("scripts/gatehouse/offline_legs.py"))
 # The store entries a reader names, each by its directory, so it runs after `offline-run`, their one
-# builder: the default entries, on the keys it left, and the walk entry.
+# builder: the default entries, on the keys it left, and the nested entry.
 _DEFAULT_LEGS = tuple(os.path.join(entries, "") for entries in DEFAULT_ENTRIES)
-_WALK_LEGS = os.path.join(WALK_WORLDS, "")
+_NESTED_LEGS = os.path.join(NESTED_ENTRIES, "")
 # What a layer below presentation can import (`layering.py::_LAYERING` bars each from
 # `presentation/`): the runtime less that layer and the two modules that open it.
 _BELOW_PRESENTATION = (
@@ -110,10 +121,9 @@ class Check:
     # only these never queues; `landing` proves a landing: `--changed` leaves the product it reads
     # to the landing, but for an edit under `changed_paths`.
     tier: Literal["commit", "edit", "landing"] = "edit"
-    # The path prefixes whose edit keeps a landing check under `--changed` (`query`): a script it
-    # reads, as each names its own module and that module's imports (`import_closure.py::code`), so a
-    # break there shows nowhere else. Its first other value is R18's `step-proof` row, which an edit
-    # to `application/maintenance/steps.py` keeps.
+    # The path prefixes whose edit keeps a landing check under `--changed` (`query`): a script or a
+    # scenario it alone runs (a script as each names its own module and that module's imports,
+    # `import_closure.py::code`), so a break there shows nowhere else.
     changed_paths: tuple[str, ...] = ("scripts/",)
     # The cores it keeps busy, its CPU-s over its wall measured alone (`time gate.py --only NAME`,
     # after `#`); the schedule starts none while the running ones keep every core busy. Kept: with no
@@ -128,7 +138,7 @@ class Check:
     writes: tuple[str, ...] = ()
     # Untracked products another check names by directory: a `{key}` path is the stamp a green
     # leaves, and the verdict is kept only while each stands. A product in the leg store
-    # (`WALK_WORLDS`) is kept by the store, by content, so its check keeps no green of its own.
+    # (`NESTED_ENTRIES`) is kept by the store, by content, so its check keeps no green of its own.
     builds: tuple[str, ...] = ()
     # Returns `None` where ownership cannot be told, and then the whole check runs.
     narrow: Callable[[Sequence[str]], tuple[str, ...] | None] | None = None
@@ -224,9 +234,10 @@ CORES = os.cpu_count() or 1
 def _leg_pool_slots(sel: Selection) -> float:
     """The cores `offline-run` keeps busy under *sel*, off the plan it would build: 0.84 of one
     (3.34 measured at four children) per process its pool runs at once (`leg_store.py::at_once`), so
-    none where every entry stands, and the widest pool's where the tree's plan is unknown."""
+    none where every entry stands, and the widest pool's where the tree's plan is unknown, as the
+    base's is under `--against`: its worktree is read only once built."""
     tree = LastGreen.of_tree()
-    if tree is None or (reach := read_reach(tree)) is None:
+    if sel.against is not None or tree is None or (reach := read_reach(tree)) is None:
         return 0.84 * OFFLINE_RUN_WIDEST
     plan = planned(tree, entries_asked(sel), reach)
     due = {entry for entry in needed(plan).values() if not entry.built()}
@@ -339,8 +350,8 @@ CHECKS: tuple[Check, ...] = (
         ts_types,
         mb=0,
         tier="commit",
-        reads=(*ENGINE_RUNTIME, *_REGENERATORS, *code("scripts/build_ts_types.py"), _GENERATED_TYPES, _ESTIMATE_WORDS),
-        writes=(_GENERATED_TYPES, _ESTIMATE_WORDS, _SERVED_CONTRACT),
+        reads=(*ENGINE_RUNTIME, *_REGENERATORS, *code("scripts/build_ts_types.py"), _GENERATED_TYPES),
+        writes=(_GENERATED_TYPES, _SERVED_CONTRACT),
     ),
     # "web", unlike its siblings: it reads `simple-icons` out of `webapp/node_modules`.
     Check(
@@ -355,6 +366,7 @@ CHECKS: tuple[Check, ...] = (
             "webapp/assets/vendor-marks/",
             _GENERATED_MARKS,
             "webapp/package-lock.json",
+            *(f"*{rel}" for rel in LastGreen.INSTALLED),  # the generator reads the icons `npm ci` installed
         ),
         writes=(_GENERATED_MARKS,),
     ),
@@ -382,13 +394,25 @@ CHECKS: tuple[Check, ...] = (
         "pytest",
         "py",
         pytest(journeys=False),
-        mb=595,  # 541 Windows (the desk) at launch-lines' landing (2026-12-10; 481 before s3c's checkpoint frames), ~10% above
-        reads=(*ENGINE_RUNTIME, "tests/", *suite_code(journeys=False), f"-{JOURNEYS}/"),
+        mb=660,  # 599 Windows (the desk) at r13e's landing (2026-12-12; 541 at launch-lines', 2026-12-10), ~10% above
+        reads=(*ENGINE_RUNTIME, "tests/", *suite_code(journeys=False), f"-{JOURNEYS}/", f"-{HOMES}", f"-{STEP_HOMES}"),
         narrow=moved_tests,
         platform_job="suite",
     ),
+    # The step-homes walk, keyed on what it reads (`python_tools.py::STEP_HOMES_READS`): an edit outside them, a
+    # doc, the webapp, another test, keeps its green. Windows CI walks it beside the suite: its long-form copy is
+    # MAX_PATH's.
+    Check(
+        "step-homes",
+        "py",
+        step_homes,
+        mb=230,  # 184 Linux (cloud, 4 cores, its max resident set off `wait4`, r30j, 12-17)
+        read_on=("linux",),
+        reads=(*ENGINE_RUNTIME, *STEP_HOMES_READS),
+        platform_job="suite",
+    ),
     # Every entry a leg reader reads into the leg store (`leg_store.py::Stored`), in one pool: every
-    # optimizer's legs and the walk entry, or the walk alone where only its readers run
+    # optimizer's legs and the nested entry, or the nested entry alone where only its readers run
     # (`offline_legs.py::offline_run`). The store builds only the entries whose sources moved, so it
     # keeps no green of its own. The one door writing
     # `behaviour_keys.json` and the estimator corpus beside it: red where either moved, or where a
@@ -402,7 +426,7 @@ CHECKS: tuple[Check, ...] = (
         tier="landing",
         slots=_leg_pool_slots,
         reads=_OFFLINE_LEGS,
-        builds=(*_DEFAULT_LEGS, _WALK_LEGS),
+        builds=(*_DEFAULT_LEGS, _NESTED_LEGS),
         platform_job="legs",
     ),
     # Each leg's facts, judged over the entries `offline-run` filed: it runs after it, so it builds
@@ -418,7 +442,7 @@ CHECKS: tuple[Check, ...] = (
         reads=(
             *_OFFLINE_LEGS,
             *_DEFAULT_LEGS,
-            _WALK_LEGS,
+            _NESTED_LEGS,
             "tests/conftest.py",
             f"{JOURNEYS}/",
             *suite_code(journeys=True),
@@ -426,7 +450,7 @@ CHECKS: tuple[Check, ...] = (
         platform_job="legs",
     ),
     # An edit check, so `--changed` regenerates what a change makes stale: each webapp check naming
-    # the served values runs after it (`_producers`). It reads the walk entry: potter's straight run
+    # the served values runs after it (`_producers`). It reads the nested entry: potter's straight run
     # and its L4 campaign, which `offline-run` builds alone where no default reader runs.
     Check(
         "served-values",
@@ -434,20 +458,22 @@ CHECKS: tuple[Check, ...] = (
         served_values,
         mb=280,  # 224 Linux (cloud, 4 cores, 12-10) reading potter's built full entry, 0.97 cpu/wall
         read_on=("linux",),
-        reads=(*_OFFLINE_LEGS, _WALK_LEGS, *code("scripts/build_ts_types.py"), _SERVED_VALUES),
+        reads=(*_OFFLINE_LEGS, _NESTED_LEGS, *code("scripts/build_ts_types.py"), _SERVED_VALUES),
         writes=(_SERVED_VALUES,),
     ),
     Check(
         "optimizer-plugin",
         "py",
         optimizer_plugin,
-        mb=275,  # 218 Windows
+        mb=348,  # 278 Windows (the desk, r10b's landing, 2026-12-16; 245-272 at the landings before it)
         tier="landing",
+        # The example plugin is the scenario it alone installs and runs.
+        changed_paths=("scripts/", f"{EXAMPLE_PLUGIN_DIR}/"),
         reads=(
             *OFFLINE_RUN_READS,
             *(f"-{p}" for p in LEG_OUTPUTS),
             f"{EXAMPLE_PLUGIN_DIR}/",
-            # The facts it runs (`test_plugin_entry.py`) and the leg readers they import.
+            # The facts it runs (`test_served_leg.py`) and the leg readers they import.
             "tests/journeys/",
             *code("scripts/gatehouse/optimizer_plugin.py"),
         ),
@@ -508,23 +534,6 @@ CHECKS: tuple[Check, ...] = (
         tier="commit",
         reads=(*_WEBAPP_READS, *web_tools.CODE, _SERVED_VALUES),
     ),
-    Check(
-        "playwright",
-        "web",
-        playwright,
-        mb=round(1.25 * PLAYWRIGHT_PEAK_MB),  # this platform's line at its width (`e2e.py`)
-        read_on=_BOTH,
-        tier="landing",
-        slots=1.1 + 0.26 * (PLAYWRIGHT_WIDTH - 1),  # 1.11 at one worker, 1.37 at two, alone on 4-core Linux
-        # Both servers' backend is the offline world's (`e2e/serve_app.py`); `walk` walks its run.
-        reads=(
-            *_WEBAPP_READS,
-            *OFFLINE_RUN_READS,
-            *code("scripts/gatehouse/e2e.py"),
-            "webapp/out/",
-            os.path.join(WALK_WORLDS, ""),
-        ),
-    ),
     Check("npm-audit", "release", npm_audit, mb=115),  # 91 Windows
     Check("pip-audit", "release", pip_audit, mb=220),  # 178 Windows on a cold run, 151 warm
     Check("advisories", "release", advisories, mb=115),  # 93 Windows
@@ -545,7 +554,7 @@ def _graph_order() -> list[Check]:
 NAMED = {c.name: c for c in CHECKS}
 _graph_order()
 # The products the landing checks read, pinned beneath the derived edges.
-assert {"vite-build", OFFLINE_RUN} <= {b.name for b in _builders(NAMED["playwright"], CHECKS)}
+assert OFFLINE_RUN in {b.name for b in _builders(NAMED["journeys"], CHECKS)}
 # The host answers its members in the graph's order, in one process: none waits on a check outside it,
 # and `schema-builds`, which rebuilds every model, answers after every member reading one.
 _HOSTED = [c for c in _graph_order() if isinstance(c.run, Hosted)]
@@ -813,7 +822,7 @@ _MEMORY_BEAT_S = 2.0
 
 
 def _with_builders(checks: list[Check]) -> list[Check]:
-    """`checks` plus every builder of a product they read, transitively, so `--only playwright`
+    """`checks` plus every builder of a product they read, transitively, so `--only journeys`
     never reads a product older than its sources."""
     pulled, todo = list(checks), list(checks)
     while todo:
@@ -845,11 +854,12 @@ def query(args: argparse.Namespace, sel: Selection) -> list[Check]:
     if sel.changed is not None and not asked:
         # A check is kept by a changed path it reads; a landing check only by one under its
         # `Check.changed_paths`. `--staged` asks only commit checks, so it keeps each that reads a
-        # staged path.
+        # staged path. The parity kind is asked by naming its revision, so a change never narrows it.
         checks = [
             c
             for c in checks
-            if any(
+            if c.kind == "parity"
+            or any(
                 reads(path, c.inputs() or ()) and (c.tier != "landing" or path.startswith(c.changed_paths))
                 for path in sel.changed
             )

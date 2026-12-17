@@ -2,7 +2,7 @@ import { useState } from "react";
 import { commands, cycleAddress } from "@/lib/api";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
-import type { RunAdmission } from "@/lib/api/types";
+import { REFUSED_WITH_WORDS, type RunAdmission } from "@/lib/api/types";
 import { phaseWalks, refusalText, stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useViewed } from "@/lib/state/workspace";
@@ -72,9 +72,13 @@ export function useRunControl(): RunControl | null {
     );
 
   // A resume's job claims its cycle at its ask, so a refusal on its END line is the cycle's last
-  // claim's, served as `refused_with` to every tab and past a reload: the note says it, once.
-  const refusedNote = refusalText(admission?.refused_with ?? null);
-  const launchFailure = launch.endedRefused && refusedNote !== null ? null : launch.failure;
+  // claim's, served to every tab and past a reload: as `refused_with`, history beside the offer it
+  // never withholds, or, where the offer's own refusal says the same, by that refusal alone.
+  const refused = admission?.refused_with ?? null;
+  const refusedNote =
+    refused === null ? null : `${REFUSED_WITH_WORDS.refused_with}: ${refusalText(refused)}`;
+  const servedEnd = refused ?? admission?.refusal ?? null;
+  const launchFailure = launch.endedRefused && servedEnd !== null ? null : launch.failure;
 
   return {
     action,

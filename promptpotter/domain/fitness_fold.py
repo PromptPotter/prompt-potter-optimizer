@@ -4,8 +4,6 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import field_serializer
-
 from promptpotter.domain.arms import ArmState
 from promptpotter.domain.cell_fold import CellFold, ScoreSummary, field_accuracy, recall_at
 from promptpotter.domain.cell_terms import CELL_TERMS
@@ -24,7 +22,7 @@ from promptpotter.domain.scoring import (
     all_verifier_graded,
     extract_item_label,
 )
-from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd
+from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.statistics import bounded_mean_interval, declared_two_valued
 
@@ -34,11 +32,12 @@ def _number(value: float | None) -> float | None:
 
 
 def _step_cost(steps: Mapping[str, StepUsage]) -> float | None:
-    """``None`` where any node carries neither figure: a partial sum reads as the whole cost."""
-    costs = [bill_or_rate_usd(usage.cost_usd, usage.rate_priced_usd) for usage in steps.values()]
-    if not costs or any(cost is None for cost in costs):
-        return None
-    return sum(cost for cost in costs if cost is not None)
+    """A step that reported no count is a part at an unknown price: the row's cost is unknown (`usd_sum`)."""
+    costs = [
+        None if usage.reported_no_count else bill_or_rate_usd(usage.cost_usd, usage.rate_priced_usd)
+        for usage in steps.values()
+    ]
+    return usd_sum(*costs) if costs else None
 
 
 def _step_tokens(steps: Mapping[str, StepUsage]) -> float | None:
@@ -48,7 +47,7 @@ def _step_tokens(steps: Mapping[str, StepUsage]) -> float | None:
 
 ChannelReader = Callable[[MeasuredCell, Grade | None], float | None]
 
-# The core's own channels: where its reader cannot answer, a connector's report does.
+# The core's own channels, each answered by its reader alone.
 _CHANNEL_READERS: dict[str, ChannelReader] = {
     "fitness": lambda _facts, grade: None if grade is None else _number(grade.fitness),
     # `cost_s`, never `total_time`: a replayed row's `total_time` is zeroed.
@@ -77,8 +76,8 @@ CELL_CHANNELS: tuple[str, ...] = tuple(
     name for name in CELL_TERMS if name in _CHANNEL_READERS or name in _BORROWED_CHANNELS
 )
 assert set(CELL_TERMS) == {*CELL_CHANNELS, *ROW_HEALTH}, "a per-cell term went untaught"
-# The core terms a report may answer; a health term is the row's own, never a report's.
-REPORTABLE_CORE_TERMS: frozenset[str] = frozenset(_CHANNEL_READERS)
+# The core terms its readers answer; a health term is the row's own. No report answers either.
+CORE_CHANNEL_TERMS: frozenset[str] = frozenset(_CHANNEL_READERS)
 ROW_HEALTH_TERMS: frozenset[str] = frozenset(ROW_HEALTH)
 
 
@@ -91,7 +90,7 @@ def cell_channels_of(facts: MeasuredCell, grade: Grade | None) -> dict[str, floa
             out[name] = value
     for name, value in facts.pipeline.cell_report.items():
         if isinstance(value, int | float) and not isinstance(value, bool):
-            out.setdefault(name, float(value))
+            out[name] = float(value)
     return out
 
 
@@ -360,11 +359,6 @@ class FoldBasis(FrozenModel):
     fitness_unit: MeasurandUnit
     terms: frozenset[str]
     chain: PipelineSchema
-
-    @field_serializer("chain")
-    def _declared(self, chain: PipelineSchema) -> object:
-        # Without what it serves (`NodeOutputSchema.contract`), which its read refuses.
-        return chain.model_dump(mode="json", exclude_computed_fields=True)
 
     @classmethod
     def of(cls, scorer: Scorer, chain: PipelineSchema) -> FoldBasis:

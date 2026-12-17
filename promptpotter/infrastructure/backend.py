@@ -4,7 +4,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -41,14 +41,16 @@ from promptpotter.infrastructure.llm.spend_book import (
     UNREAD_SEND,
     Admission,
     CallLabel,
+    HeldOut,
     ReportedSpend,
     SendBound,
     SendOutcome,
     admitted,
     replied,
     reserved,
+    room,
 )
-from promptpotter.infrastructure.llm.wallet import account_stores, cells_paid_by
+from promptpotter.infrastructure.llm.wallet import cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.io import HeldLock, await_lock, rung_until
 from promptpotter.shared.errors import (
@@ -88,9 +90,25 @@ def _reply_data(resp: httpx.Response, read: ReplyReader) -> dict[str, Any] | Non
     return read(body)
 
 
+def stopwatch() -> Callable[[], float]:
+    """A cell's seconds so far: the one read of the wall a cell's `step_timings` and `total_time` come from."""
+    started = time.monotonic()
+    return lambda: time.monotonic() - started
+
+
 def _clock(data: dict[str, Any], spent_s: float) -> None:
     data["total_time"] = spent_s
     data["step_timings"] = {data["terminal_node"]: spent_s}
+
+
+@dataclass
+class UnreadSends:
+    """A cell's sends that left and closed with their bill unread before the one that answered."""
+
+    count: int = 0
+
+    def closed(self, admission: Admission) -> None:
+        self.count += admission.booked.unread_sends
 
 
 @dataclass
@@ -101,6 +119,7 @@ class CellSends:
     budget: SendBudget
     recovered: bool = False
     down_since: float | None = None
+    unread: UnreadSends = field(default_factory=UnreadSends)
 
     def warn(self, kind: str, *, wait_s: float, resending: bool = False, **extra: Any) -> None:
         append_record(
@@ -127,6 +146,7 @@ class _Answered[S]:
     outcome: SendOutcome
     data: dict[str, Any] | None
     spent: S
+    unread_sends: int
 
 
 @dataclass(frozen=True)
@@ -258,11 +278,11 @@ class BackendClient[C: CellConnector]:
         return node.spend_bound
 
     def cells_paid_by(self, *params: PipelineParams) -> KeySource:
-        """Who pays the cells *params* send under the bound account (`wallet.py::cells_paid_by`)."""
+        """Who pays the cells *params* send (`wallet.py::cells_paid_by`), any keys read off the bound account."""
         return cells_paid_by(
-            account_stores("a backend's cells"),
             self._connector,
             (self._connector.priced_as(cfg)[1] for p in params for cfg in p.nodes.values()),
+            stores=None,
         )
 
     async def aclose(self) -> None:
@@ -314,8 +334,9 @@ class BackendClient[C: CellConnector]:
         bound: SendBound | None,
         pairs: Mapping[str, PricedPair],
         billed: CellBilling[S],
-    ) -> tuple[dict[str, Any], S]:
-        """Never resends a request the backend may still be working: a read timeout is terminal."""
+    ) -> tuple[dict[str, Any], S, int]:
+        """The answer, its bill, and how many of the cell's sends closed unread before it. Never
+        resends a request the backend may still be working: a read timeout is terminal."""
         query = sample.query
         payload = self._connector.wire_adapter(sample, pipeline_params)
         paid_by = self.cells_paid_by(pipeline_params)
@@ -331,7 +352,7 @@ class BackendClient[C: CellConnector]:
             raise FailedSendError(answer.outcome)
         if answer.data is None:
             raise ValueError(f"backend answered HTTP {answer.outcome.status} with no answer to read")
-        return answer.data, answer.spent
+        return answer.data, answer.spent, answer.unread_sends
 
     async def _in_process_until_admitted[S](
         self,
@@ -342,51 +363,62 @@ class BackendClient[C: CellConnector]:
         pairs: Mapping[str, PricedPair],
         billed: CellBilling[S],
         paid_by: KeySource,
-    ) -> tuple[dict[str, Any], S]:
+    ) -> tuple[dict[str, Any], S, int]:
         run = self._connector.in_process_run
         if run is None:
             raise RuntimeError(f"execution={self._connector.execution!r} but no in_process_run wired")
+        unread = UnreadSends()
+        # A `HeldOut` leaves as raised, its ticket and slot given back: its phase sends the row again.
         while True:
             # Backpressure before the slot: a cell held by a cooldown must hold no machine slot.
             machine = self._machine_slots.hold() if self._machine_slots is not None else contextlib.nullcontext()
             async with self.backpressure.send() as ticket, machine:
                 try:
-                    result = await self._in_process_cell(
-                        run, sample, payload, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
+                    data, spent = await self._in_process_cell(
+                        run, sample, payload, unread, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
                     )
                 except CellThrottledError as exc:
                     self.backpressure.throttled(ticket, headers=None, body=str(exc))
                     continue
                 self.backpressure.eased(ticket)
-                return result
+                return data, spent, unread.count
 
     async def _post_until_answered[S](
         self, query: str, payload: dict[str, Any], *, bound: SendBound, billed: CellBilling[S], paid_by: KeySource
     ) -> _Answered[S]:
         sends = CellSends(query, drawn_budget())
-        while True:
-            answer = await self._post_once(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
-            if isinstance(answer, _Answered):
-                return answer
+        # Its first send held out (`HeldOut`) is handed back to its phase; a resend has begun, and
+        # its resend budget and outage clock ride this call, so it waits for the room at its door.
+        answer = await self._post_once(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
+        told = False
+        while not isinstance(answer, _Answered):
             if isinstance(answer, _Unreachable):
                 await self._wait_out_outage(answer, sends)
             elif answer.wait_s:
                 await send_pacing.held_wait(answer.wait_s, "backend")
+            told = await room(CELL, bound, model=None, paid_by=paid_by, told=told)
+            try:
+                answer = await self._post_once(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
+            except HeldOut:
+                answer = _Resend(0.0)
+        return answer
 
     async def _post_once[S](
         self, payload: dict[str, Any], sends: CellSends, *, bound: SendBound, billed: CellBilling[S], paid_by: KeySource
     ) -> _Answered[S] | _Resend | _Unreachable:
-        """One send, its ticket and admission closed before it returns."""
+        """One send, its ticket and admission closed before it returns; one the door holds out
+        raises `HeldOut`, its ticket given back."""
         client = self.http
         async with self.backpressure.send() as ticket:
             with admitted(CELL, bound, model=None, provider=None, paid_by=paid_by) as admission:
-                started = time.monotonic()
+                lap = stopwatch()
                 try:
                     # The cell's envelope and the run's wall clock end the wait, as a HALTED cut.
                     resp = await client.post(f"{self.base_url}{self._connector.cell_path}", json=payload, timeout=None)
                 except httpx.TransportError as exc:
                     outcome = failed_send(exc)
                     admission.close(outcome)
+                    sends.unread.closed(admission)
                     if not outcome.sent:
                         return _Unreachable(exc, outcome)
                     error_class = exc.__class__.__name__
@@ -407,17 +439,20 @@ class BackendClient[C: CellConnector]:
                 )
                 data = _reply_data(resp, self._connector.read_reply)
                 if self._connector.round_trip_is_latency and data and resp.is_success:
-                    _clock(data, time.monotonic() - started)
+                    _clock(data, lap())
                 reported, spent = billed(data or {})
                 outcome = outcome._replace(reported=reported)
                 admission.close(outcome)
                 if outcome.failure is ErrorCategory.PROVIDER_THROTTLED:
+                    sends.unread.closed(admission)
                     self.backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
                     return _Resend(0.0)
                 if outcome.failure is None:
                     self.backpressure.eased(ticket)
-                wait = await self._resend_wait(client, resp, outcome, sends)
-                return _Answered(outcome, data, spent) if wait is None else _Resend(wait)
+                if (wait := await self._resend_wait(client, resp, outcome, sends)) is None:
+                    return _Answered(outcome, data, spent, sends.unread.count)
+                sends.unread.closed(admission)
+                return _Resend(wait)
 
     async def _resend_wait(
         self, client: httpx.AsyncClient, resp: httpx.Response, outcome: SendOutcome, sends: CellSends
@@ -450,6 +485,7 @@ class BackendClient[C: CellConnector]:
         run: InProcessRun,
         sample: Sample,
         payload: dict[str, Any],
+        unread: UnreadSends,
         *,
         bound: SendBound | None,
         pairs: Mapping[str, PricedPair],
@@ -462,7 +498,7 @@ class BackendClient[C: CellConnector]:
                 hold.enter_context(reserved(CELL, bound, paid_by=paid_by))
             elif bound is not None:
                 admission = hold.enter_context(admitted(CELL, bound, model=None, provider=None, paid_by=paid_by))
-            started = time.monotonic()
+            lap = stopwatch()
             try:
                 result = await run(self.workload, sample, payload, pairs)
             except CellUnscoreableError as exc:
@@ -470,15 +506,16 @@ class BackendClient[C: CellConnector]:
                 if admission is not None:
                     reported = UNREAD_SEND.reported
                     if exc.spent is not None:
-                        timings = dict.fromkeys(exc.spent, time.monotonic() - started)
+                        timings = dict.fromkeys(exc.spent, lap())
                         paid = {"step_tokens": dict(exc.spent), "step_timings": timings}
                         reported, _ = billed(paid)
                     admission.close(
                         SendOutcome(sent=True, may_have_billed=True, reported=reported, failure=exc.category)
                     )
+                    unread.closed(admission)
                 raise
             data: dict[str, Any] = result["data"]
-            _clock(data, time.monotonic() - started)
+            _clock(data, lap())
             reported, spent = billed(data)
             if admission is not None:
                 admission.close(SendOutcome(sent=True, may_have_billed=True, reported=reported))

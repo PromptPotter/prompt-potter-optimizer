@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   type DraftPatch,
   type NodePrompt,
@@ -10,7 +10,7 @@ import {
 } from "@/lib/api/types";
 import { nodeOfKey, type ObserveState, type SelectedNode } from "@/lib/address";
 import { useCheckinDraft, useIngest } from "@/lib/state/ingest-flow";
-import { draftPrompts, interiorNodes, type ObserveSubject } from "@/lib/derivations";
+import { armsBuiltBy, draftPrompts, interiorNodes, type ObserveSubject } from "@/lib/derivations";
 import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { useConnector } from "@/lib/hooks/useConnector";
@@ -21,7 +21,7 @@ import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
 import { useSearchpointRead, type SearchpointRead } from "@/lib/hooks/useSearchpointRead";
 import { useRound } from "@/lib/hooks/useRound";
 import { useRoundNodes } from "@/lib/hooks/useRoundNodes";
-import { fmtSecs, fmtUnit, fmtValue, PLACEHOLDER } from "@/lib/format";
+import { fmtSecs, fmtValue, PLACEHOLDER } from "@/lib/format";
 import {
   CopyButton,
   Empty,
@@ -30,13 +30,14 @@ import {
   Pane,
   ReadState,
   SegmentedControl,
+  Select,
   Term,
   ToolbarSpacer,
 } from "@/components/ui";
 import { NodeSurface } from "./NodeSurface";
 import type { EditSubject } from "./PromptFieldsEditor";
 import { MeasurementRun } from "./MeasurementRun";
-import { L1Variants, variantsOf } from "./L1Variants";
+import { L1Variants } from "./L1Variants";
 
 interface NodeAuthoring {
   overlay: Record<string, unknown>;
@@ -97,7 +98,8 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
     showsCurrent: viewingLive,
     audit,
   } = useRoundNodes();
-  const block: NodeBlock | null = isOptimizer ? (roundNodes[id] ?? null) : null;
+  // A node absent from the round's audit made no call in it.
+  const calls: NodeBlock[] = (isOptimizer ? roundNodes[id] : undefined) ?? [];
 
   // Under the viewed config, its field edits laid on: what this node runs, not the bare template.
   const origin = (isOptimizer ? optimizer?.prompts[id] : undefined) ?? null;
@@ -121,7 +123,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
         : identity;
   const copyChoices = [
     { key: "program", label: "What this node runs", data: program },
-    ...(block ? [{ key: "run", label: `What it did in round ${viewedRound}`, data: block }] : []),
+    ...(calls.length > 0 ? [{ key: "run", label: `What it did in round ${viewedRound}`, data: calls }] : []),
   ];
 
   const active = dash?.active ?? null;
@@ -184,7 +186,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
             id={id}
             kind={servedKind}
             audit={audit}
-            liveBlock={block}
+            liveCalls={calls}
             round={viewedRound}
             inFlight={isLiveNow}
           />
@@ -335,14 +337,14 @@ function RunSection({
   id,
   kind,
   audit,
-  liveBlock,
+  liveCalls,
   round,
   inFlight,
 }: {
   id: string;
   kind: PipelineViewNode["kind"] | null;
   audit: ReadResult<RoundAudit | null>;
-  liveBlock: NodeBlock | null;
+  liveCalls: NodeBlock[];
   round: number;
   inFlight: boolean;
 }) {
@@ -359,11 +361,51 @@ function RunSection({
           read={audit}
           subject={`round ${round}'s audit trail`}
           className="opt-detail-empty"
-          idle={<CallRun block={liveBlock} round={round} inFlight={inFlight} />}
+          idle={<CallPick id={id} calls={liveCalls} round={round} inFlight={inFlight} />}
         >
-          {(doc) => <CallRun block={doc.nodes[id] ?? null} round={round} inFlight={inFlight} />}
+          {/* A node absent from the round's audit made no call in it. */}
+          {(doc) => <CallPick id={id} calls={doc.nodes[id] ?? []} round={round} inFlight={inFlight} />}
         </ReadState>
       )}
+    </>
+  );
+}
+
+// A node's calls in the round, one shown, newest first; a node called once shows no picker. The pick
+// resets in the render phase when the node or the round changes.
+function CallPick({
+  id,
+  calls,
+  round,
+  inFlight,
+}: {
+  id: string;
+  calls: NodeBlock[];
+  round: number;
+  inFlight: boolean;
+}) {
+  const at = `${id}@${round}`;
+  const [pickedAt, setPickedAt] = useState(at);
+  const [picked, setPicked] = useState<string | null>(null);
+  if (pickedAt !== at) {
+    setPickedAt(at);
+    setPicked(null);
+  }
+  const newest = calls.at(-1) ?? null;
+  const block = (picked === null ? undefined : calls.find((c) => c.call_id === picked)) ?? newest;
+  return (
+    <>
+      {calls.length > 1 && block && (
+        <Select
+          aria-label="Which call of this node to show"
+          value={block.call_id}
+          options={calls
+            .map((c, i) => ({ value: c.call_id, label: `call ${i + 1} of ${calls.length}` }))
+            .reverse()}
+          onChange={setPicked}
+        />
+      )}
+      <CallRun block={block} round={round} inFlight={inFlight} />
     </>
   );
 }
@@ -378,13 +420,16 @@ function CallRun({
   inFlight: boolean;
 }) {
   const templateFields = Object.entries(block?.input.template_fields ?? {});
-  const response = block?.output.response;
+  const reply = block?.output.reply ?? null;
+  // The reply as read by its kind, else the reply as sent.
+  const response = reply ? reply.said : block?.output.content;
   const reasoning = block?.output.reasoning;
   const usage = block?.usage;
-  const variants = variantsOf(response);
+  const l1 = reply?.kind === "potter.l1_generate" ? reply : null;
   const viewed = useViewed();
   // The round's own arms: the server lists no parent it re-read.
-  const { arms } = useRound(variants ? (viewed?.path ?? null) : null, round);
+  const { arms } = useRound(block ? (viewed?.path ?? null) : null, round);
+  const built = block ? armsBuiltBy(arms, block.call_id) : [];
   const prefix = block?.prefix;
 
   const chips = [
@@ -411,8 +456,18 @@ function CallRun({
         prefix?.state === "unreported"
           ? "not reported"
           : prefix?.share != null
-            ? `${fmtUnit("rate", prefix.share)} of prompt`
+            ? `${prefix.share_text} of prompt`
             : "",
+    },
+    {
+      label: "arms built this round",
+      value: !block
+        ? ""
+        : built === null
+          ? "not filed for this round"
+          : built.length === 0
+            ? "none"
+            : [...new Set(built.map((b) => b.arm.reading.arm.label))].join(" "),
     },
     { label: "template", value: block?.input.template_name ?? "" },
     { label: "ts", value: block?.timestamp ?? "" },
@@ -435,7 +490,9 @@ function CallRun({
         <Empty className="opt-detail-empty">This node has not fired in any cached round yet.</Empty>
       ) : (
         <>
-          {variants && variants.length > 0 && <L1Variants variants={variants} arms={arms} />}
+          {l1 && l1.said.variants.length > 0 && (
+            <L1Variants said={l1.said} offered={l1.offered} arms={arms} callId={block.call_id} />
+          )}
 
           <div className="opt-detail-cols">
             <section className="opt-detail-col opt-detail-col-fields" aria-label="Template fields">
@@ -463,7 +520,7 @@ function CallRun({
               </div>
             </section>
 
-            {!variants && (
+            {!l1 && (
               <section className="opt-detail-col opt-detail-col-response" aria-label="Response">
                 <div className="opt-detail-col-head">
                   <span>Response</span>

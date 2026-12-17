@@ -25,7 +25,9 @@ from promptpotter.domain.phases import (
     StopReason,
 )
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.infrastructure.store.command_log import VoidCause
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 
@@ -69,8 +71,8 @@ class ArmsHold(FrozenModel):
 
 
 class LaunchStanding(FrozenModel):
-    """One launched job as its lines stand: whether its run STARTed, and where it ended on no stop of its cycle, the
-    refusal its END line filed, whole (`JobEnded.refusal`)."""
+    """One launched job as its lines stand: whether its run STARTed, and the refusal its END line filed, whole
+    (`JobEnded.refusal`), where it was one: a stop of its cycle files its words only."""
 
     job_id: str
     started: bool
@@ -95,9 +97,9 @@ class _JobRead(NamedTuple):
 
 def _on_cycle(stores: Stores, jobs: JobRegistry, job: Job) -> _JobRead:
     """One job's task status, its words and the acts past them, with its cycle's hold while its run waits on an answer.
-    No longer in flight, its end filed or not, it reads as its cycle's stop since its launch, else as the ending its
-    release filed (`JobRegistry.refusal`, what ended it unsaid by its run, its producer's death included), else as
-    returned; what its exit could not do (`JobRegistry.undone`) is said beside each, and alone fails it."""
+    No longer in flight, it reads as its cycle's stop since its launch, the refusal its END line filed, else as the
+    ending its release filed (`Job.refusal`, what ended it unsaid by its run, its producer's death included), else as
+    returned; what its exit could not do (`Job.undone`) is said beside each, and alone fails it."""
     state = None if (hop := job.hop) is None else stores.campaigns.run_state(hop)
     if jobs.in_flight(job):
         if hop is None or state is None or state.run_phase is not RunPhase.GATE:
@@ -107,13 +109,13 @@ def _on_cycle(stores: Stores, jobs: JobRegistry, job: Job) -> _JobRead:
             "input_required", held, _HOLDING_ACTS, ArmsHold(hop=hop, held_at=state.held_at, drafts=state.drafts)
         )
     stop = None if state is None else state.stop
-    undone = jobs.undone(job.job_id)
+    undone = job.undone
     left = "" if undone is None else f" ({undone})"
     if stop is not None and stop.stop_reason is not None and stop.at >= job.created_at:
         status, said, acts = _ended(job.what, stop.stop_reason, stop)
         # The refusal its run closed its cycle on, as its END line filed it: the stop's words keep no code.
-        return _JobRead(status, said + left, acts, refusal=jobs.refusal(job.job_id))
-    if (refusal := jobs.refusal(job.job_id)) is not None:
+        return _JobRead(status, said + left, acts, refusal=jobs.refusal(job))
+    if (refusal := jobs.refusal(job)) is not None:
         # Never STARTed and stopped on request (withdrawn from the queue, interrupted in its opening): a cancel.
         stopped = job.started_at is None and refusal.code == "command_cancelled"
         return _JobRead(*_refused(job.what, refusal, stopped=stopped, left=left), refusal.next_acts, refusal=refusal)
@@ -152,6 +154,8 @@ class OwnedCommand(FrozenModel):
     end: CommandAckRecord | None
     # `CommandBook.status`: a filing with no end reads ``cancelled`` once its filer is gone.
     status: CommandStatus
+    # Why it reads `voided` before an ack says so (`CommandBook.void_cause`); null otherwise.
+    void_cause: VoidCause | None
 
 
 def owned_command(stores: Stores, command_id: str) -> OwnedCommand:
@@ -162,7 +166,7 @@ def owned_command(stores: Stores, command_id: str) -> OwnedCommand:
     filed, status = book.filing(command_id), book.status(command_id)
     if filed is None or status is None:
         raise NotFoundError(f"no command {command_id!r}")
-    return OwnedCommand(filed=filed, end=book.end(command_id), status=status)
+    return OwnedCommand(filed=filed, end=book.end(command_id), status=status, void_cause=book.void_cause(command_id))
 
 
 def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job] | None:
@@ -184,6 +188,8 @@ class RefusedArm(FrozenModel):
     arm_key: str
     command_id: str
     refusal: Refusal
+    # Its head line; each surface words `refusal` beneath it with its own verbs.
+    said: Said
 
 
 def refused_arms(stores: Stores, head_to_head_ids: Collection[str]) -> list[RefusedArm]:
@@ -198,9 +204,13 @@ def refused_arms(stores: Stores, head_to_head_ids: Collection[str]) -> list[Refu
         for launch in end.effect.launches if end is not None and isinstance(end.effect, LaunchedEffect) else ():
             if launch.arm is None or (job := jobs.get(launch.job_id)) is None:
                 continue
-            refusal = jobs.refusal(job.job_id) if job.hop is None else None
+            refusal = jobs.refusal(job) if job.hop is None else None
             asked[h2h_id, launch.arm] = refusal and RefusedArm(
-                head_to_head_id=h2h_id, arm_key=launch.arm, command_id=filed.command_id, refusal=refusal
+                head_to_head_id=h2h_id,
+                arm_key=launch.arm,
+                command_id=filed.command_id,
+                refusal=refusal,
+                said=Said(key="refused_arm", tone="warn", label=f"Arm {launch.arm} minted no campaign"),
             )
     minted = {(h2h_id, key) for h2h_id in head_to_head_ids for key in standing_arms(stores, h2h_id)}
     return [arm for seat, arm in asked.items() if isinstance(arm, RefusedArm) and seat not in minted]
@@ -235,8 +245,13 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
         status, said = "working", f"{filed.kind}: running"
     else:
         match end.status:
-            case "accepted" if owned.status == "voided":
-                status, said = "cancelled", f"{filed.kind}: its run released the cycle untaken"
+            case "accepted" if owned.void_cause is not None:
+                status = "cancelled"
+                match owned.void_cause:
+                    case "hold_released":
+                        said = f"{filed.kind}: its run released the cycle untaken"
+                    case "later_press":
+                        said = f"{filed.kind}: a later look-ahead press ended it"
             case "accepted":
                 status, said = "working", f"{filed.kind}: accepted, standing for its loop"
             case "applied":

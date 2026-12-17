@@ -12,6 +12,7 @@ from promptpotter.application.datasets.authored import (
     RunnableDefinition,
     campaign_framing,
     declare_run,
+    default_laid,
     draft_definition,
     effective_config,
 )
@@ -71,14 +72,14 @@ from promptpotter.domain.command_events import CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import ArmRequest, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
-from promptpotter.domain.cycle_state import RESOLVED_RUN
+from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
-from promptpotter.domain.pipeline_params import PipelineParams, moved_leaves
+from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
+from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
@@ -93,7 +94,7 @@ if TYPE_CHECKING:
 
 
 def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
-    """Declarations differing only in spend or display are one run, and pool their origin scores."""
+    """The root cycle's id: its origin and measured knobs. It names the cycle's directory; nothing is filed under it."""
     return f"cycle_{stable_hash([origin_hash, measured_address(declaration)], length=12)}"
 
 
@@ -183,9 +184,10 @@ def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose 
     assert session.dataset is not None, "a declaration names the dataset the session opened"
     return declare_run(
         campaign_config,
+        root=session.store.root,
         dataset_hash=session.bank.dataset_hash,
         connector=session.dataset.connector,
-        bench_defaults_pin=bench_defaults_pin(),
+        bench_defaults_pin=bench_defaults_pin(session.store.root),
     )
 
 
@@ -200,7 +202,7 @@ def resolve_cycle_plan(
     spec = run_spec(session, config, purpose)
     # The one span the mint writes, so the cycle is what it reads back as.
     start = CycleStart(origin_prompts=origin_override) if origin_override else None
-    cycle = CycleConfig.laid(effective_config(spec), [LaidSpan(start=start, scoring_lock=None)])
+    cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start, scoring_lock=None)])
     return _planned(session, spec, purpose, dataset, cycle)
 
 
@@ -287,20 +289,29 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
     if session.hop != campaign.root_hop:
         # A fork's start is its cycle's declared delta: the root's own content is what is checked.
         checked = resumed(session.bound(campaign.root_cycle))
+    # What a launch resolved is the run's it resumes, against that run's cycle as now planned; the origin and the cells
+    # it shares are the campaign's.
     campaigns = session.store.campaigns
-    recorded = campaigns.read(campaign.root_hop, RESOLVED_RUN)
-    wired = campaigns.last(campaign.root_hop, RunWiringRecord)
+    recorded = campaigns.read(session.hop, RESOLVED_RUN)
+    launch = campaigns.read(session.hop, LAUNCH_WIRING)
+    wired = None if launch is None else launch.wiring
+    ran = plan
+    if launch is not None and launch.cycle_id != session.cycle_id:
+        ran = resumed(session.bound(CampaignCycle(campaign, launch.cycle_id)))
     drawn = drawn_partition(campaigns, campaign.root_hop)
     drift = ConfigDriftError(
         campaign,
         current_hash=checked.origin_hash,
-        drift=defaults_drift(session.store, campaign, running=checked.treatment),
+        drift=defaults_drift(
+            wired,
+            ran.treatment,
+            default_laid(declared.spec, session.store.root),
+            ran.session.bound_resolution.optimizer.manifest_laid(),
+        ),
         floors_moved=[]
         if recorded is None
-        else moved_leaves(recorded.model_floors, checked.session.bound_resolution.model_floors),
-        revision_moved=_revision_moved(
-            None if wired is None else wired.backend_revision, checked.session.backend_revision
-        ),
+        else moved_leaves(laid_calls(recorded.model_floors), laid_calls(ran.session.bound_resolution.model_floors)),
+        revision_moved=_revision_moved(None if wired is None else wired.backend_revision, ran.session.backend_revision),
         identity_moved=moved_leaves(drawn.cell_identity, checked.session.cell_identity),
     )
     if campaign.root_content_hash == checked.origin_hash and not drift.moved:
@@ -642,12 +653,8 @@ async def open_source(
     documents = upload_documents(stores, draft, pipeline)
     # Off the loop: the slug's claim reads every tier.
     definition = await asyncio.to_thread(draft_definition, stores, draft, documents)
-    # An origin authored over an existing slug writes no dataset: only the override carries it.
-    # `committed_prompts` rather than the raw map, or the label enumeration is lost.
-    override = None
-    if isinstance(draft.basis, DatasetBasis) and draft.authored_prompts():
-        prompts = draft.committed_prompts(pipeline.chain)
-        override = {step: NodePrompt(fields=fields) for step, fields in prompts.items()}
+    # An origin authored over an existing slug writes no dataset: only the start its draft lays carries it.
+    override = None if (start := pipeline.cycle.own_start) is None else start.origin_prompts
     async with init_services(definition, stores=stores, served=served) as session:
         layers = draft_source(stores, draft).layers
         yield OpenedSource(session, layers, override, draft, documents)

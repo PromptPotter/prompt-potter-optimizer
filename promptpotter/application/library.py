@@ -13,6 +13,14 @@ from promptpotter.infrastructure.store.account_packs import bank_into_account_pa
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError, OperatorInputError
 from promptpotter.shared.identity import acting_principal
+from promptpotter.shared.worded import Worded
+
+# What a library surface filters its snippets by, beside the part they suit.
+type SnippetFacet = Literal["source", "method", "pack", "tag"]
+
+SNIPPET_FACET_WORDS: Worded[SnippetFacet, str] = Worded(
+    {"source": "Source", "method": "Method", "pack": "Pack", "tag": "Tags"}
+)
 
 
 class LibrarySource(StrictModel):

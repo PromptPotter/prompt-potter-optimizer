@@ -4,13 +4,13 @@ import {
   type CellStatus,
   type DatasetItem,
   type HardSamplesScope,
-  type MeasurandUnit,
+  DELTA_STATE_LABEL,
   HARD_SAMPLE_ORDER_LABELS,
   HEATMAP_SCOPE_LABELS,
   SAMPLE_STATUS_LABELS,
 } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
-import { fmtLogits, fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { fmtLogits, PLACEHOLDER } from "@/lib/format";
 import { fitnessStyle } from "@/lib/derivations";
 import { useCells, useCellsSubject, type CellsPreset } from "@/lib/hooks/useCells";
 import { shownData } from "@/lib/hooks/useRead";
@@ -78,7 +78,7 @@ const NO_CELLS: CellRow[] = [];
 
 const cellId = (c: CellRow) => `${c.candidate}\u001f${c.position}`;
 
-function SampleHeader({ it, n, unit }: { it: DatasetItem; n: number; unit: MeasurandUnit }) {
+function SampleHeader({ it, n }: { it: DatasetItem; n: number }) {
   return (
     <span className="ms-group-line">
       <span className="ms-rank">#{it.hard_sample_rank}</span>
@@ -89,7 +89,7 @@ function SampleHeader({ it, n, unit }: { it: DatasetItem; n: number; unit: Measu
       <span className="ms-dim">
         {it.n_measured}/{n} graded
       </span>
-      <Fitness value={it.mean_fitness} unit={unit} />
+      <Fitness value={it.mean_fitness} text={it.mean_fitness_text} />
       <span className="ms-dim" title="Difficulty δ on the ruler (higher = harder)">
         {it.delta == null ? it.delta_label : `δ ${fmtLogits(it.delta)}`}
       </span>
@@ -157,7 +157,7 @@ export function MeasurementsPane({
       const rows = under((c) => String(c.position));
       return samples.map((it) => {
         const own = rows.get(String(it.position)) ?? [];
-        return { key: `sample:${it.position}`, header: <SampleHeader it={it} n={own.length} unit={unit} />, rows: own };
+        return { key: `sample:${it.position}`, header: <SampleHeader it={it} n={own.length} />, rows: own };
       });
     }
     if (by !== "candidate") return null;
@@ -195,10 +195,11 @@ export function MeasurementsPane({
     // A campaign whose records could not be read: its cells are among the ungraded.
     ...Object.entries(body?.unreadable_campaigns ?? {}).map(([id, why]) => `${id} unreadable (${why})`),
     body && body.scale_thresholds.length > 1 ? `no ruler: thresholds ${body.scale_thresholds.join(" vs ")}` : null,
-    body?.fitness_unit && body.mean_fitness != null
-      ? `${fmtUnit(body.fitness_unit, body.mean_fitness)} mean fitness`
+    body ? (body.ruler.state === "fitted" ? `δ ruler ${body.ruler.calibration_model}` : DELTA_STATE_LABEL.not_fitted) : null,
+    body?.mean_fitness_text != null
+      ? `${body.mean_fitness_text} mean fitness`
       : null,
-    `${body?.measured_samples ?? 0} measured · ${body?.unmeasured_samples ?? 0} unmeasured`,
+    body ? `${body.measured_samples} measured · ${body.unmeasured_samples} unmeasured` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -214,7 +215,7 @@ export function MeasurementsPane({
       },
     },
     onClose: () => openView("samples", null),
-    children: <OpenedCell answer={cell} unit={unit} />,
+    children: <OpenedCell answer={cell} />,
   };
 
   // The choices this mount offers: a preset's own are fixed, so they are not among them.
@@ -291,7 +292,7 @@ export function MeasurementsPane({
   const matrixCell = (position: string, candidate: string): MatrixCell | null => {
     const c = cellAt.get(`${candidate}\u001f${position}`);
     if (c === undefined || unit === null) return null;
-    const grade = c.fitness == null ? null : fmtUnit(unit, c.fitness);
+    const grade = c.fitness_text;
     return {
       label: [candidateOf.get(candidate)?.label, `s${position}`, SAMPLE_STATUS_LABELS[c.status], grade].filter(Boolean).join(" · "),
       mark: grade ?? (c.status === "ERR" ? "x" : "?"),
@@ -317,7 +318,7 @@ export function MeasurementsPane({
                 <>
                   <span className="ms-rank">#{it.hard_sample_rank}</span>
                   <span className="ms-sid">s{it.position}</span>
-                  {unit && <Fitness value={it.mean_fitness} unit={unit} />}
+                  {unit && <Fitness value={it.mean_fitness} text={it.mean_fitness_text} />}
                 </>
               ),
             }))}

@@ -15,16 +15,16 @@ from typing import Any, NamedTuple
 import httpx
 from factories import LAUNCHED_DATASET, defaulted_config, ledger_records, pipeline_schema, samples, workspace
 from offline_world import Router, Said, completion
-from pydantic import BaseModel, SecretStr
+from pydantic import SecretStr
 from rules.spend_values import _CELLS, _OPENED
 from world import Shared, World, mint_now
 
 from edges import identity_world
-from edges.factories import backend_client, booked, claimed, launched_bank, seat_definitions, sent_call, spend_book
+from edges.factories import backend_client, booked, claimed, launched_bank, sent_call, spend_book
 from promptpotter.application import free_tier
 from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.commands.cycle_acts import change_run_limits
-from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, DispatchedToCycle
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, DispatchedToCycle
 from promptpotter.application.commands.launching import cut_read
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.initialization import mint
@@ -32,25 +32,15 @@ from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing
-from promptpotter.application.session import InnerSpawnContext, Launch, Session
+from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.termnorm import TermNormSession
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import (
-    ArmRequest,
-    ChangeRunLimitsPayload,
-    ForkCyclePayload,
-    HeadToHeadRequest,
-    MintHeadToHeadPayload,
-)
-from promptpotter.domain.connector import InProcessWorkload
+from promptpotter.domain.command_payloads import ChangeRunLimitsPayload, ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.dashboard_rows import ArmedCaps
-from promptpotter.domain.draft_edit import OptimizationOverrides
-from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove, PaidCall
-from promptpotter.domain.l4.cells import InnerCells, PinnedCell
+from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import BackendCells, ProviderSend, Send, job_hold, launch_admitted, wallet_on
 from promptpotter.domain.phases import StopReason
@@ -60,7 +50,7 @@ from promptpotter.domain.records.money import Bill, CallPrice, Hold, PriceRead, 
 from promptpotter.domain.spend import MONEY_AXES, Amount, Budget, HeldBudget, KeySource, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
-from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest
+from promptpotter.infrastructure.llm.base import ChatRequest
 from promptpotter.infrastructure.llm.pricing import Rate
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import (
@@ -149,13 +139,7 @@ def _change_run_limits(
     )
     at = _at(dispatcher.stores, hop)
     dispatched = DispatchedToCycle(dispatcher, CommandCall(payload, command_id="limits", door=Door.HOST), at)
-
-    async def apply() -> Applier[ArmedCaps]:
-        applier = await change_run_limits(dispatched)
-        await applier.run()
-        return applier
-
-    asyncio.run(apply())
+    change_run_limits(dispatched)
     return dispatcher.stores.campaigns.armed_budget(at)
 
 
@@ -194,9 +178,6 @@ def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]
     return [root, *(cut_operator_fork(world.stores, asked, read) for _ in range(forks))]
 
 
-_MESSAGES: list[ChatMessage] = [{"role": "user", "content": "q"}]
-
-
 def _priced(rate: Rate | None) -> tuple[float | None, ...] | None:
     if rate is None:
         return None
@@ -210,31 +191,6 @@ def _priced(rate: Rate | None) -> tuple[float | None, ...] | None:
 
 def _billed(*parts: Billed) -> SendOutcome:
     return SendOutcome(sent=True, may_have_billed=True, reported=ReportedSpend(parts))
-
-
-class _Plan(BaseModel):
-    plan: str
-    decision: str = ""
-
-
-def _inner_seat(stores: Stores, seats: InnerCells, *, opens: bool = True) -> tuple[InProcessWorkload, Sample]:
-    """An outer cycle's one seat on the workload its spawn lays, and the cell that asks it; one
-    that never *opens* its session reads no seat definition."""
-    stores.campaigns.mint_cycle(owner := CycleHop(campaign_id="ppself__aaaaaa", cycle_id="cycle_deadbeef0000"))
-    spawning = InnerSpawnContext(
-        stores=stores,
-        inside=(owner,),
-        enclosing=(),
-        acting=(),
-        cells=seats,
-        definitions=seat_definitions(stores, seats) if opens else {},
-        purpose=Optimize(),
-        ruler=0,
-    )
-    (seat,) = seats.cells
-    pin = PinnedCell(cell=seat, instrument="i").pin()
-    workload = InProcessWorkload(experiment=None, experiment_dir=None, program=None, spawn=spawning)
-    return workload, Sample(id=0, query=seat.id, ground_truth=None, source_pin=pin)
 
 
 def _sent_on(stores: Stores, ledger: CycleEventLog, cost_usd: float | None, **fields: Any) -> None:
@@ -326,22 +282,6 @@ def _token_bills(ledger: CycleEventLog, charges: ChargeBook | None = None) -> li
 
 def _charges() -> ChargeBook:
     return account_stores("the test").charges
-
-
-def _live_job(stores: Stores) -> str:
-    """A job in flight in this process, for a hold filed by hand under its id: a hold no live
-    job names holds nothing (`ChargeBook.money`)."""
-    return (
-        JobRegistry.attach(stores.jobs_dir)
-        .create(
-            user_id=str(stores.identity.user_id),
-            principal_id=str(stores.identity.user_id),
-            workspace=stores.campaigns.workspace,
-            hop=None,
-            holder=PaidCall("turn"),
-        )
-        .job_id
-    )
 
 
 _BENCH = CallLabel("b", "bench")
@@ -504,39 +444,6 @@ def _web_account(sub: str) -> Stores:
             user_id=UserId(sub), tenant_id=TenantId(sub), claims={}, capabilities=frozenset({"campaign.create"})
         )
     )
-
-
-class _Duel(NamedTuple):
-    stores: Stores
-    definition: Path
-    pipeline: dict[str, Any]
-    detached: list[CycleHop]
-    # The stop each next arm's process files, in launch order; past them, its round cap.
-    ends: list[StopReason]
-
-
-_DUEL_CAMPAIGN: dict[str, Any] = {"optimization": {"degradation_threshold": 0.4}}
-
-
-def _campaigns(stores: Stores) -> list[str]:
-    return sorted(c.campaign_id for c in stores.campaigns.list_campaigns(lifecycle="all"))
-
-
-def _asked(h2h: str, arms: dict[str, str], budget: Budget) -> MintHeadToHeadPayload:
-    return MintHeadToHeadPayload(
-        dataset_name="duel",
-        head_to_head=HeadToHeadRequest(
-            head_to_head_id=h2h,
-            arms=[
-                ArmRequest(arm_key=key, optimization=OptimizationOverrides(optimizer=opt)) for key, opt in arms.items()
-            ],
-            budget=budget,
-        ),
-    )
-
-
-def _dispatched(stores: Stores, asked: MintHeadToHeadPayload) -> None:
-    asyncio.run(CommandDispatcher(stores).dispatch(CommandCall(asked, door=Door.HOST)))
 
 
 # 3. Spend outlives what spent it

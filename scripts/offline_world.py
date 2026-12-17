@@ -41,11 +41,14 @@ from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.judges import Judge
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, reply_slot
+from promptpotter.infrastructure import backend as engine_backend
+from promptpotter.infrastructure import heartbeat
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.pricing import BUNDLED_PATH, UPSTREAM_URL, RatesFile, compute_usd
@@ -63,8 +66,8 @@ if TYPE_CHECKING:
     from promptpotter.domain.bank import Sample
     from promptpotter.infrastructure.store.stores import Stores
 
-# What the world answers, by version: an edit to an edge's answer that moves a straight run's or the L4
-# walk's decisions or requests bumps it, so a trace names its world. Its one reader in the engine is
+# What the world answers, by version: an edit to an edge's answer that moves a straight run's or the nested
+# L4 leg's decisions or requests bumps it, so a trace names its world. Its one reader in the engine is
 # `optimizer_contract.py::BehaviourKeys.cell_estimator` (the estimator hashed with it), so a bump voids every
 # banked L4 cell; the held fingerprints hash no world, and a bump only drops them for recomputing
 # (`offline_run.py::behaviour_keys`).
@@ -110,10 +113,17 @@ OPENROUTER_RATE = (1e-7, 4e-7)
 
 
 def completion(
-    content: str, *, model: str, id: str = "offline", usage: dict[str, Any] | None = USAGE, usd: float | None = None
+    content: str,
+    *,
+    model: str,
+    id: str = "offline",
+    usage: dict[str, Any] | None = USAGE,
+    usd: float | None = None,
+    finish_reason: str = "stop",
 ) -> dict[str, Any]:
     """A `chat.completion` as an OpenAI-compatible provider sends it; *usage* None reports none,
-    *usd* is the cost the gateway bills it, the world's door for a price a fact states."""
+    *usd* is the cost the gateway bills it, the world's door for a price a fact states,
+    *finish_reason* the stop the provider names."""
     if usd is not None:
         usage = (usage or USAGE) | {"cost": usd}
     return {
@@ -122,7 +132,7 @@ def completion(
         "created": 0,
         "model": model,
         "provider": "OfflineHost",
-        "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": finish_reason}],
         **({"usage": usage} if usage is not None else {}),
     }
 
@@ -130,6 +140,11 @@ def completion(
 type Said = str | dict[str, Any] | httpx.Response
 # The one provider wire the world answers: a text is sent back as a completion.
 LLM_WIRE = "/chat/completions"
+
+
+# A cut reply's usage: a part of a call that differs in tokens and dollars from the re-ask that heals it.
+CUT_USAGE: dict[str, Any] = USAGE | {"prompt_tokens": 500, "completion_tokens": 100, "total_tokens": 600}
+CUT_USD = 0.0001
 
 
 class Heal(enum.StrEnum):
@@ -140,10 +155,14 @@ class Heal(enum.StrEnum):
     NONCOMPLIANT = "noncompliant"
     EMPTY = "empty"
     REFUSED = "refused"
+    # A reply stopped at its ceiling (`length`) or on a provider `error`: a prefix, or the whole answer.
+    LENGTH = "length"
+    ERROR_CUT = "error_cut"
+    ERROR = "error"
 
 
 def invalid(heal: Heal, valid: str, *, model: str) -> dict[str, Any] | httpx.Response:
-    """*valid* is the answer the call heals to; only a refusal carries it."""
+    """*valid* is the answer the call heals to; a refusal carries it, a cut reply its prefix."""
     match heal:
         case Heal.NONCOMPLIANT:
             return completion(json.dumps({"offline": "an answer its schema rejects"}), model=model)
@@ -156,6 +175,12 @@ def invalid(heal: Heal, valid: str, *, model: str) -> dict[str, Any] | httpx.Res
                 "failed_generation": valid,
             }
             return httpx.Response(400, json={"error": error})
+        case Heal.LENGTH:
+            return completion(valid[:-1], model=model, usage=CUT_USAGE, usd=CUT_USD, finish_reason="length")
+        case Heal.ERROR_CUT:
+            return completion(valid[:-1], model=model, usage=CUT_USAGE, usd=CUT_USD, finish_reason="error")
+        case Heal.ERROR:
+            return completion(valid, model=model, usage=CUT_USAGE, usd=CUT_USD, finish_reason="error")
 
 
 class FakeLLM:
@@ -200,15 +225,18 @@ class FakeLLM:
             return said
         if isinstance(said, str):
             said = completion(said, model=body["model"])
-        if (
-            said.get("usage") is USAGE
-            and (usd := _priced(request, said["model"], body, hosts, reports=self.openrouter_reports)) is not None
-        ):
+        usage = said.get("usage")
+        if usage is USAGE:
+            usd = _priced(request, said["model"], body, hosts, reports=self.openrouter_reports)
+        else:
+            # A cost the reply states (`completion(usd=)`) is billed as it says.
+            usd = (usage or {}).get("cost")
+        if usd is not None:
             book = run_scope().book
             # The ledger the bill lands on: its book's root's, which a nested run spends under.
             payer = book.root().metered_on if isinstance(book, SpendBook) else None
             self.billed.append((payer, usd))
-            said = said | {"usage": USAGE | {"cost": usd}}
+            said = said | {"usage": (usage or {}) | {"cost": usd}}
         return _json(200, said, request)
 
 
@@ -496,6 +524,8 @@ class ByCallIdentity:
         self.rebasing = rebasing
         self.crossing = crossing
         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
+        # A judge's grader laid as a row (`grading`), and the verdict it answers.
+        self.graders: dict[str, str] = {}
         # A structured call's node, by the reply model its member declares: its wire names that model alone,
         # and an L4 cell's inner campaign sends under a manifest this run's templates do not hold.
         self.layers = {m.response_model.__name__: n for n, m in llm_nodes().items() if m.response_model}
@@ -517,6 +547,14 @@ class ByCallIdentity:
             raise KeyError(f"offline run: no llm node's template opens {prompt[:80]!r}")
         return max(opened, key=lambda node: len(self.prefixes[node]))
 
+    def grading(self, judge: Judge) -> None:
+        """*judge*'s grader laid as a row: its call told by its rubric's head, as a node's by its template's
+        (`simpleqa.py::_rater`'s `rubric.format`), and named by what it grades (question, gold and answer: a
+        row an arm and its sibling both answer is graded twice), since a judge sends no seed and its turn
+        counts arrivals. Answered the rubric's letter for CORRECT (`simpleqa.py::_LETTER_TO_LABEL`)."""
+        self.prefixes[judge.name] = judge.rubric.split("{question}")[0]
+        self.graders[judge.name] = "A"
+
     def __call__(self, body: dict[str, Any]) -> Said:
         # A retry re-sends the call's own turns, then the failed answer and the ask to mend it.
         asked = itertools.takewhile(lambda m: m["role"] != "assistant", body["messages"])
@@ -527,6 +565,9 @@ class ByCallIdentity:
         asker = _asker()
         if (asker, node) in self.healing:
             call, turn = self.healing.pop((asker, node))
+        elif node in self.graders:
+            graded = hashlib.sha256(prompt[len(self.prefixes[node]) :].encode()).hexdigest()[:12]
+            call, turn = ".".join(p for p in (asker, graded) if p), 0
         else:
             # Concurrent text sends of one node land in any order; their seeds tell them apart. A
             # structured node sends one at a time per asker, so its turn is the asker's count of it.
@@ -540,7 +581,7 @@ class ByCallIdentity:
             layer = self.layers.get(node)
             content = json.dumps(self._shape(layer, call, turn, obj, filler, schema["schema"], prompt))
         else:
-            content = self._text(node, call, prompt)
+            content = self.graders.get(node) or self._text(node, call, prompt)
         key = f"{node}_{call}"
         attempt = self.sends[key]
         self.sends[key] += 1
@@ -717,7 +758,7 @@ def optimizer(world: Router) -> None:
     templates: dict[str, Asked] = {}
     root = Root.from_env()
     for name in optimizer_names(root):
-        templates |= rendered(select_optimizer(bench_choice(name), root))
+        templates |= rendered(select_optimizer(bench_choice(root, name), root))
     world.answering(None, templates)
 
 
@@ -750,6 +791,11 @@ class Hang:
 
 
 type Fault = httpx.Response | httpx.RequestError | Hang
+
+
+CELL_SECONDS = 1.0
+# A host no OpenRouter listing names (`FakeBackend.unlisted_host`).
+UNLISTED_HOST = "UnlistedHost"
 
 
 class FakeBackend:
@@ -805,25 +851,31 @@ class FakeBackend:
         self.out: list[object] = []
         # How far apart, in loop turns, cells out at once land: each its own draw of 0 to 3 times this.
         self.lag = 1
+        # Each cell reports, by its draw of six, a cost that is no measurement on one of five doors (the sixth as
+        # any cell): a step's negative cost, its negative rate price alone, a zero-token step's negative cost, a
+        # web search's negative cost or its NaN.
+        self.unmeasured_cost = False
+        # Whether a cell reporting a cost that is no measurement names a host OpenRouter's listing does not: no
+        # rate prices its bill, while its hold, priced at the dearest listed host, stays in dollars.
+        self.unlisted_host = False
+        # What the cells answered reported as a measured cost: all of them at `cell_usd` but those reporting none.
+        self.measured_usd = 0.0
+        # A cell asked this many times already is refused as a client error (None: none is).
+        self.refuse_from_ask: int | None = None
+        self.asks: Counter[tuple[str, str]] = Counter()
+        # A web search's cost each cell bills beside its step, a second part of its send (0.0: none).
+        self.web_usd = 0.0
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
         self.answers: Callable[[str, str], bool] | None = None
-        # Whether every arm answers at the origin's skill, each cell its own draw: an A/A world,
-        # where any arm a race cuts is cut falsely.
-        self.even = False
-        # Whether half the cells asked in text drop the reply form their scorer asks, burying their label in
-        # prose a fallback reads past: a format failure, its misses parted from its hits by the form.
-        self.formless = False
         # The graph `/pipeline` serves, one pipeline walking every node in order.
         self.nodes: dict[str, dict[str, Any]] = {"llm_only": LLM_ONLY_NODE}
 
-    def _said(self, label: str, node: str, sent: dict[str, Any], *, buried: bool) -> str:
+    def _said(self, label: str, node: str, sent: dict[str, Any]) -> str:
         """A label as TermNorm hands it back: a call asked in one JSON slot gets the slot's value bare,
-        one asked in text the form `label_match` asks, bolded unless *buried* or the pipeline's ERROR."""
+        one asked in text the form `label_match` asks, bolded unless it is the pipeline's ERROR."""
         served = parse_pipeline_response(self.declared()).get_node(node)
         if reply_slot(NodeCall.model_validate(sent), None if served is None else served.output_schema) is not None:
             return label
-        if buried:
-            return f"{label}, I think.\nThat is all."
         return label if label == "ERROR" else f"**{label}**"
 
     def declared(self, *_: Any) -> dict[str, Any]:
@@ -859,6 +911,10 @@ class FakeBackend:
                 self.sent.append((prompt, payload["query"], current_round()))
                 if self.down:
                     return _json(500, {"detail": "offline: the backend is down"}, request)
+                if self.refuse_from_ask is not None:
+                    self.asks[key := (prompt, payload["query"])] += 1
+                    if self.asks[key] > self.refuse_from_ask:
+                        return _json(400, {"detail": "offline: the backend refused this cell"}, request)
                 answer = self.matches(payload)
                 hook = self.before_answer
                 # A cell's own lag, in loop turns keyed on what it asks: calls out at once return
@@ -902,7 +958,7 @@ class FakeBackend:
         prompt = self.prompt(payload)
         marks = MARKER.findall(prompt)
         tag = marks[-1] if marks else None
-        k = self.SKILL[None] if self.even else self.SKILL.get(tag, 1 + draw("skill", tag) % 9)
+        k = self.SKILL.get(tag, 1 + draw("skill", tag) % 9)
         k += self.hardness * (draw("hard", query) % 3 - 1)
         labels: tuple[str, ...] = LABELS
         if (gt := self.truth.get(query)) is None:
@@ -921,29 +977,31 @@ class FakeBackend:
         else:
             wrong = [lab for lab in labels if lab != gt] or [gt]
             label = wrong[draw("wrong", prompt, query) % len(wrong)]
-        buried = self.formless and draw("form", prompt, query) % 2 == 0
+        row = draw("cost", prompt, query) % 6 if self.unmeasured_cost else 5
+        self.measured_usd += (0.0 if row in (0, 1, 2) else self.cell_usd) + (0.0 if row in (3, 4) else self.web_usd)
+        step: dict[str, Any] = {
+            "input": 0 if row == 2 else 400 + len(prompt) // 4,
+            "output": 0 if row == 2 else 200 + draw("out", prompt) % 400,
+            **({"rate_priced_usd": -0.5} if row == 1 else {"cost_usd": -0.5 if row in (0, 2) else self.cell_usd}),
+            "model": str(node_cfg["model"]),
+            "served_by": UNLISTED_HOST if self.unlisted_host and row != 5 else "OfflineHost",
+            "finish_reason": "stop",
+            "reasoning": 0,
+            "cache_write": 0,
+        }
+        web = {3: {"web_cost": {"usd": -0.5}}, 4: {"web_cost": {"usd": float("nan")}}}.get(
+            row, {"web_cost": {"usd": self.web_usd}} if self.web_usd else {}
+        )
         return {
             "status": "success",
             "message": "ok",
             "data": {
-                "final_ranking": [
-                    {"candidate": self._said(label, terminal, node_cfg, buried=buried), "relevance_score": 1.0}
-                ],
+                "final_ranking": [{"candidate": self._said(label, terminal, node_cfg), "relevance_score": 1.0}],
                 "reasoning_trace": f"offline trace for k={k}",
+                **web,
                 "diagnostics": {"step_statuses": {terminal: "success"}, "warnings": []},
-                "step_timings": {terminal: 1.0},
-                "step_tokens": {
-                    terminal: {
-                        "input": 400 + len(prompt) // 4,
-                        "output": 200 + draw("out", prompt) % 400,
-                        "cost_usd": self.cell_usd,
-                        "model": str(node_cfg["model"]),
-                        "served_by": "OfflineHost",
-                        "finish_reason": "stop",
-                        "reasoning": 0,
-                        "cache_write": 0,
-                    }
-                },
+                "step_timings": {terminal: CELL_SECONDS},
+                "step_tokens": {terminal: step},
                 "total_time": 1.0,
                 "terminal_node": terminal,
             },
@@ -1085,15 +1143,12 @@ class Router:
         # Upstream's rows, `provider/model` -> its per-token costs, as `refresh_rates` fetches them:
         # the bundled floor, unless a journey says what upstream lists.
         self.rates: dict[str, dict[str, Any]] = json.loads(_bundled_listing())
-        # Upstream unreachable, as a dead host fails `urlopen`; every try at it counted alike.
-        self.upstream_dead = False
+        # Every try at upstream's price list, counted.
         self.rate_fetches = 0
         # `host/path` of a token endpoint -> the (status, body) it answers every code with.
         self.token_endpoints: dict[str, tuple[int, dict[str, Any]]] = {}
         # An OpenRouter model -> the hosts its gateway lists; one unnamed lists `openrouter_endpoints`.
         self.hosts: dict[str, dict[str, Any]] = {}
-        # OpenRouter unreachable, as a dead host fails `urlopen` on its endpoints list.
-        self.openrouter_dead = False
         self.unrouted: set[str] = set()
 
     @classmethod
@@ -1219,8 +1274,8 @@ def refuse_network(refused: set[str]) -> Callable[[], None]:
 
 
 def install_network(router: Router) -> Callable[[], None]:
-    """Answers every client in this process from *router*, and sleeps no backend resend's wait;
-    the callable returned restores them."""
+    """Answers every client in this process from *router*, sleeps no backend resend's wait, and ticks
+    no heartbeat; the callable returned restores them."""
 
     def sent(request: httpx.Request, body: bytes) -> httpx.Response | Awaitable[httpx.Response]:
         try:
@@ -1255,14 +1310,10 @@ def install_network(router: Router) -> Callable[[], None]:
     def urlopen(url: Any, *_: Any, **__: Any) -> Any:
         target = url if isinstance(url, str) else url.full_url
         if "openrouter.ai/api/v1/models/" in target and target.endswith("/endpoints"):
-            if router.openrouter_dead:
-                raise urllib.error.URLError("offline: OpenRouter's host list is unreachable")
             model = target.partition("/models/")[2].removesuffix("/endpoints")
             return _Body(json.dumps(router.hosts.get(model) or openrouter_endpoints(model)).encode())
         if target == UPSTREAM_URL:
             router.rate_fetches += 1
-            if router.upstream_dead:
-                raise urllib.error.URLError("offline: upstream's price list is unreachable")
             return _Body(json.dumps(router.rates).encode())
         router.unrouted.add(f"urlopen {target}")
         raise urllib.error.URLError("offline run")
@@ -1270,19 +1321,29 @@ def install_network(router: Router) -> Callable[[], None]:
     async def unslept(total_sec: float, label: str) -> None:  # noqa: ARG001 -- held_wait's signature
         await asyncio.sleep(0)
 
+    async def parked(seconds: float) -> float:  # noqa: ARG001 -- sleep_measuring_suspend's signature
+        await asyncio.Event().wait()
+        raise AssertionError("a parked wait returned")
+
     # `send_pacing.py::held_wait`, the one binding every sender reads, the backend's and an LLM's.
     wire = vars(send_pacing)
-    real = (wire["held_wait"], termnorm.env_block.ENDPOINTS)
+    beats = vars(heartbeat)
+    cells = vars(engine_backend)
+    real = (wire["held_wait"], termnorm.env_block.ENDPOINTS, beats["sleep_measuring_suspend"], cells["stopwatch"])
     # The operator's TermNorm is this world's backend, its one endpoint.
     termnorm.env_block.ENDPOINTS = {"offline": FakeBackend.URL}
     # Every client above is answered before it resolves a name; one that is not fails there.
     doors = _swap_sends(handle_async_request, handle_request, urlopen, _refuse_resolve)
     # A refusal answered in-process costs no wall clock: the resend's wait is decided, not slept.
     wire["held_wait"] = unslept
+    # A world cell has no wall duration: a beat would file how long this machine took.
+    beats["sleep_measuring_suspend"] = parked
+    # A world cell's seconds are what the world serves, read off no clock: no load, no interleaving moves one.
+    cells["stopwatch"] = lambda: lambda: CELL_SECONDS
 
     def restore() -> None:
         doors()
-        wire["held_wait"], termnorm.env_block.ENDPOINTS = real
+        wire["held_wait"], termnorm.env_block.ENDPOINTS, beats["sleep_measuring_suspend"], cells["stopwatch"] = real
 
     return restore
 
@@ -1315,7 +1376,7 @@ def held(world: Router) -> None:
 
 
 def served() -> Router:
-    """The world a served app runs in (`webapp/e2e/serve_app.py`): its optimizer answers every
+    """The world a served app runs in (`served_reads`): its optimizer answers every
     installed optimizer's call, its backend the terms each run's session posts."""
     landing.entry_root()
     world = Router.idle()
@@ -1336,6 +1397,7 @@ def served_reads(root: Path) -> dict[str, list[Any]]:
     from fastapi.testclient import TestClient
 
     from promptpotter.application.read_params import PARAMS_FOR_READ
+    from promptpotter.config.paths import long_form
     from promptpotter.main import app
 
     routes = {kind.value: model.route for kind, model in PARAMS_FOR_READ.items()}
@@ -1343,7 +1405,8 @@ def served_reads(root: Path) -> dict[str, list[Any]]:
     served()
     settings.PROMPTPOTTER_AUTH = "off"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
-        os.environ["PROMPTPOTTER_HOME"] = str(shutil.copytree(root, Path(scratch) / "data"))
+        # The copy is a syscall on run data: long-path, as the store's own (a fold's checkpoint nests past MAX_PATH).
+        os.environ["PROMPTPOTTER_HOME"] = str(shutil.copytree(root, long_form(Path(scratch) / "data")))
         with TestClient(app) as client:
 
             def read(kind: str, **query: Any) -> Any:

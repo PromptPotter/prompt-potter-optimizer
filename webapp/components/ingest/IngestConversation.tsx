@@ -6,7 +6,7 @@ import {
   BACKEND_REACHABILITY_INFO,
   LAUNCH_REFUSAL_LABELS,
 } from "@/lib/api/types";
-import { backendHealthRead, datasetIndexRead, originsRead } from "@/lib/api/reads";
+import { backendHealthRead, datasetIndexRead, originsRead, startPreviewRead } from "@/lib/api/reads";
 import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
 import { stepAnswer, type FieldSchema } from "@/lib/derivations";
@@ -35,7 +35,7 @@ import { OptimizerSetupSection } from "./OptimizerSetupSection";
 import { PipelineDependencies } from "./PipelineDependencies";
 import { OriginCheckinPanel } from "./OriginCheckinPanel";
 import { DatasetPickList } from "./DatasetPickList";
-import { HeadToHeadSection, startOptions, type HeadToHeadDraft } from "./HeadToHeadArms";
+import { HeadToHeadSection, startAsk, type HeadToHeadDraft } from "./HeadToHeadArms";
 
 function CheckinLoadingWindow({ model }: { model: string }) {
   const [secs, setSecs] = useState(0);
@@ -130,7 +130,7 @@ function SetupBlocks({ flow }: { flow: IngestFlow }) {
             cases the model must respect — a few sentences is plenty.
           </p>
           {!flow.inputText.trim() && flow.phase.stage === "awaiting-context" ? (
-            <ProposeFromRows refusal={flow.phase.draft.launch_refusal} onPropose={flow.submitContext} />
+            <ProposeFromRows refusal={flow.turnRefusal} onPropose={flow.submitContext} />
           ) : null}
         </div>
       ) : null}
@@ -138,15 +138,25 @@ function SetupBlocks({ flow }: { flow: IngestFlow }) {
   );
 }
 
-// A paid turn reads its refusal off the draft, as Start does: refused, it is disabled beside why.
+// A paid turn reads its own refusal off the draft's read, as Start reads its: refused, it is disabled beside why.
 export function ProposeFromRows({ refusal, onPropose }: { refusal: Refusal | null; onPropose: () => void }) {
   return (
     <>
       <Button onClick={onPropose} disabled={refusal !== null}>
         Propose it from the rows
       </Button>
-      {refusal ? <Said tone="warn" label={refusal.message} /> : null}
-      {refusal ? <RefusalDoors refusal={refusal} /> : null}
+      <RefusedBeside refusal={refusal} />
+    </>
+  );
+}
+
+// A paid turn's refusal beside the button it disables: its sentence, then its doors.
+function RefusedBeside({ refusal }: { refusal: Refusal | null }) {
+  if (refusal === null) return null;
+  return (
+    <>
+      <Said tone="warn" label={refusal.message} />
+      <RefusalDoors refusal={refusal} />
     </>
   );
 }
@@ -227,9 +237,13 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
     useRead(served ? backendHealthRead(served.pipeline.connector) : null),
   );
   const [h2h, setH2h] = useState<HeadToHeadDraft>({ id: "", arms: [] });
+  // What Start posts: the press served for the form as it stands, none until that answer lands.
+  const previewed = useRead(served ? startPreviewRead(served.draft_id, startAsk(launch, h2h)) : null);
+  const press = readyData(previewed)?.press ?? null;
   useSeededOnce(served?.draft_id ?? null, () => {
     if (!served) return;
-    setH2h({ id: `${served.slug}-h2h`, arms: [] });
+    // A slug may hold "/" or ".": the id is an ArmName, `[A-Za-z0-9_-]+`.
+    setH2h({ id: `${served.slug.replace(/[^A-Za-z0-9_-]/g, "-")}-h2h`, arms: [] });
     // Per step: a step's key is no patch path, so its fields commit from their own root.
     const stepSchemas = Object.values((served.setup_schema as FieldSchema).properties ?? {});
     setLaunch(
@@ -267,9 +281,10 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         <p role="status">
           The check-in came back degraded — {degradedCause}. Re-run it, or adjust the setup
           below by hand before starting.{" "}
-          <button type="button" disabled={flow.busy} onClick={flow.rerunCheckin}>
+          <button type="button" disabled={flow.busy || flow.turnRefusal !== null} onClick={flow.rerunCheckin}>
             {flow.busy ? "Re-running…" : "Re-run check-in"}
           </button>
+          <RefusedBeside refusal={flow.turnRefusal} />
         </p>
       ) : null}
 
@@ -336,7 +351,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
             onChange={setH2h}
             base={pipeline.optimizer}
             setup={pipeline.optimizer_setup}
-            dataset={draft.slug}
+            draftId={draft.draft_id}
             launch={launch}
           />
         )}
@@ -375,9 +390,11 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         ref={startRef}
         type="button"
         className="chat-cta-btn"
-        disabled={blocked || flow.busy}
+        disabled={blocked || flow.busy || press === null}
         aria-describedby={blocked ? blockersId : undefined}
-        onClick={() => flow.startFromReady(startOptions(launch, h2h))}
+        onClick={() => {
+          if (press !== null) flow.startFromReady(press);
+        }}
       >
         {flow.busy
           ? "Starting…"

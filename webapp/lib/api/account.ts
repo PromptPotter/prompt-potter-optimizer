@@ -2,7 +2,6 @@ import { API, send, toApiError } from "./client";
 import { commands } from "./commands";
 import type {
   AccountKey,
-  AccountTokens,
   MintedToken,
   RemovedKey,
   UserSettings,
@@ -22,9 +21,6 @@ export function deleteApiKey(provider: string): Promise<RemovedKey> {
 // The token's text rides this answer alone; the listing names it by id, name and scopes.
 export function mintApiToken(name: string, scopes: string[]): Promise<MintedToken> {
   return commands["mint-api-token"]({ name, scopes });
-}
-export function listApiTokens(): Promise<AccountTokens> {
-  return commands["list-api-tokens"]({});
 }
 export async function revokeApiToken(tokenId: string): Promise<void> {
   await commands["revoke-api-token"]({ token_id: tokenId });

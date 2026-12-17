@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.money_admit import Coupon
-from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpend, UserSpend
+from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpend, UserSpend, usd_sum
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.llm.wallet import coupon_terms
 from promptpotter.infrastructure.store.account_spend import account_bill
@@ -88,7 +88,7 @@ def _account_row(user: User, campaigns: CampaignStore) -> AccountUsage:
         spent=spent,
         face=face,
         over=Budget.amount(
-            0.0 if face.usd is None else max(0.0, host.sent_usd - face.usd),
+            0.0 if face.usd is None else max(0.0, usd_sum(host.sent_usd, -face.usd)),
             0 if face.tokens is None else max(0, host.used_tokens - face.tokens),
         ),
         campaigns=len(campaigns.iter_campaign_dirs()),

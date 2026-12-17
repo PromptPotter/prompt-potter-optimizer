@@ -8,7 +8,6 @@ from typing import Annotated, Any
 from pydantic import Field, PrivateAttr, model_validator
 
 from promptpotter.application.datasets.authored import RunnableDefinition, dataset_campaign_block, runnable_definition
-from promptpotter.application.datasets.loaders import opened_bank
 from promptpotter.application.optimizer_contract import BehaviourKeys
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
@@ -17,8 +16,7 @@ from promptpotter.application.optimizer_manifest import (
     select_optimizer,
 )
 from promptpotter.application.session import InnerSpawnContext
-from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import partition_bank
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
@@ -131,8 +129,7 @@ class InnerTasks(FrozenModel):
                 )
             laid = self._laid(CampaignConfig.model_validate(dataset_campaign_block(dataset)), stores.root)
             selected = select_optimizer(laid.optimization, stores.root)
-            refused = _unreadable_geometry(laid) or _overrun_split(laid, selected, opened_bank(stores, dataset))
-            if refused is not None:
+            if (refused := _unreadable_geometry(laid)) is not None:
                 raise OperatorInputError(
                     f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
                 )
@@ -203,10 +200,28 @@ class ResolvedInnerPanel(FrozenModel):
         return read
 
     def resolved(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
-        """Resolved once per read; a pinned panel (`Connector.pinned`) resolves on its first ask."""
+        """Resolved once per read; a standing roster read back (`Connector.pinned`, at a relaunch's
+        compare) resolves on its first ask."""
         if self._resolved is None:
             self._resolved = self.inner_panel.resolve_cells(stores)
         return self._resolved
+
+    def measured_values(self, stores: Stores) -> dict[str, Any]:
+        """What this panel measures, each value resolved: each seat whole with the dataset it measures,
+        and per seat dataset its laid campaign less its nodes, its optimizer's prompt hashes and what
+        its treatment hashes (`ManifestSelection.manifest_values`). Two panels that differ only in a
+        key stated at the value every seat resolves to answer alike, so neither is a moved panel."""
+        cells, _ = self.resolved(stores)
+        datasets: dict[str, Any] = {}
+        for name, cell in cells.by_dataset.items():
+            selected = select_optimizer(cell.campaign.optimization, stores.root)
+            datasets[name] = [
+                cell.campaign.model_dump(mode="json", exclude={"optimization": {"nodes"}}),
+                selected.prompt_hashes(),
+                selected.manifest_values(),
+            ]
+        seats = [[seat.model_dump(mode="json"), cells.dataset(seat)] for seat in cells.cells]
+        return {"seats": seats, "datasets": datasets}
 
     def samples(self, keys: Mapping[str, str]) -> list[dict[str, Any]]:
         """*keys* by seat id (`cell_key`). ``held_out`` stays out of the pin: the seat is where the
@@ -234,18 +249,13 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     return None
 
 
-def _overrun_split(laid: CampaignConfig, selected: ManifestSelection, bank: Bank) -> str | None:
-    """A seat whose origin and rounds draw past its search split re-reads rows its line was selected on,
-    which a draw reading unseen rows first promises it never does. *bank* is the one the seat opens on
-    (`loaders.py::opened_bank`): a bank not cut yet is cut here, as the seat's own init would."""
+def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int) -> str | None:
+    """A seat whose origin and rounds draw past its *search*-row split re-reads rows its line was selected
+    on, which a draw reading unseen rows first promises it never does. Asked of the seat's plan, off the
+    cut it made (`spawn.py::panel_rows`): what the cells are reads no row."""
     rounds = laid.optimization.budget.rounds
     if not selected.sampler.reads_unseen or rounds is None:
         return None
-    # The split's size is its seed's for any seed: a seed orders the rows, never counts them.
-    try:
-        search = len(partition_bank(bank.samples, laid.dataset_split, seed=laid.run_seed).search)
-    except ValueError as uncut:
-        return f"opens on a bank its split cannot cut: {uncut}"
     cells = selected.round_cells_asked(search)
     if (draws := laid.sp_budget_origin + rounds * cells) <= search:
         return None
@@ -256,7 +266,7 @@ def _overrun_split(laid: CampaignConfig, selected: ManifestSelection, bank: Bank
 
 
 def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
-    llm = [node.name for node in inner.schema.declared_nodes if node.kind is NodeKind.LLM]
+    llm = inner.schema.llm_node_names
     return CellOptimizer(
         name=inner.name,
         declared=tuple(inner.schema.declared_nodes),
@@ -270,9 +280,8 @@ def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
 
 
 def _lever(inner: ManifestSelection, node: PipelineNode, scoring: object) -> dict[str, Any]:
-    """What an arm's edit to *node* lands on, beside what makes two cells' measurands one: the
-    measurement node's scoring and the controller's ladder (`InnerCells.owners` refuses a split)."""
-    declared = inner.manifest.nodes[node.name].model_dump(mode="json", exclude_unset=True, exclude={"config"})
+    """*node*'s row as resolved, less its prose, beside what makes two cells' measurands one (`InnerCells.owners`)."""
+    declared = inner.manifest.nodes[node.name].model_dump(mode="json", exclude={"config", *inner.ROW_PROSE})
     lever = {**declared, "config": inner.call_settings(node.name)}
     if node.name == inner.plan.measurement:
         lever["scoring"] = scoring
@@ -314,10 +323,10 @@ def seat_layer(cell: Seat, solver: Sequence[PipelineNode]) -> Layer[str]:
 
 
 def enter_inner_cell(
-    ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str, host: MeasuredPass | None
+    ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str, host: MeasuredPass | None, task: str
 ) -> tuple[ArmOf, Spawner]:
     """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks; *host* is the
-    outer pass whose cell it is, which only the outer task knows."""
+    outer pass whose cell it is, which only the outer task knows, and *task* the panel cell it measures."""
     # INSIDE the cell's own task, or the cleared bucket leaks to the spawner.
     spawner = Spawner(
         require_spend_book("an inner cell"),
@@ -325,6 +334,7 @@ def enter_inner_cell(
         run_scope().round,
         host,
         billing_ledger("an inner cell").path,
+        task,
     )
     rescope(filed_as=None)
     return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler), spawner

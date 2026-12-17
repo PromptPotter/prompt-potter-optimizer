@@ -1,0 +1,812 @@
+{
+  "@context": {
+    "prov": "http://www.w3.org/ns/prov#",
+    "id": "@id",
+    "wasDerivedFrom": {
+      "@id": "prov:wasDerivedFrom",
+      "@type": "@id"
+    },
+    "wasGeneratedBy": {
+      "@id": "prov:wasGeneratedBy"
+    }
+  },
+  "artifact_version": 10,
+  "tool_version": "0.9.1",
+  "campaign_id": "justlogic.d234__5a894f",
+  "cycle_id": "cycle_ec08814be67d",
+  "dataset_name": "justlogic/d234",
+  "dataset_hash": "15199a5358ea3c8913ad0593fbddbe29",
+  "treatment": {
+    "optimizer": "potter",
+    "version": "v1.0",
+    "prompt_hashes": {
+      "l1_generate": "121171738f20a59a",
+      "l1_critique": "ada00ce63e95be21",
+      "l2_context": "8d168e20d4d04771",
+      "l3_plan": "d2ddafc9bf47e0fa"
+    },
+    "manifest": "844951d8058f8727",
+    "behaviour": "d938b8e526eb839e"
+  },
+  "stop_reason": "rounds_budget",
+  "finished_at": "2026-12-17T06:02:14.449069Z",
+  "prompts": {
+    "llm_only": {
+      "persona": "You evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.",
+      "task_intent": "Decide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.",
+      "problem_description": "The premises and the claim are handed to the model directly as input text. There is no retrieval, enrichment, or upstream node to tune.\n\nA grader extracts the final label from the model's response and scores it by exact match against the gold label.",
+      "instruction": "Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.",
+      "thinking_style": "Deliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on.",
+      "answer_format": "Put the final answer alone in the 'answer' field.\nChoose exactly one of these labels: FALSE | TRUE | Uncertain"
+    }
+  },
+  "tuned_params": {
+    "llm_only": {
+      "provider": "openrouter",
+      "model": "openai/gpt-oss-20b:nitro",
+      "temperature": 0.0,
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "reasoning": {
+            "type": "string",
+            "description": "At most five short steps, one line each."
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "TRUE",
+              "FALSE",
+              "Uncertain"
+            ],
+            "description": "The label."
+          }
+        },
+        "required": [
+          "reasoning",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "answer_fields": [
+        "answer"
+      ],
+      "reasoning_effort": "low",
+      "route_order": [
+        "Groq"
+      ]
+    }
+  },
+  "measurement": {
+    "round": 1,
+    "formula": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))",
+    "own": {
+      "fitness": {
+        "value": 0.95,
+        "ci_lo": 0.7512672372279722,
+        "ci_hi": 0.9987349105020501,
+        "n": 20,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      },
+      "composite": {
+        "value": 0.9326714399363565,
+        "ci_lo": 0.7232964811351288,
+        "ci_hi": 0.9865610013399729,
+        "n": 20,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "n": 20
+    },
+    "vs_reference": {
+      "scope": "decision",
+      "spec": {
+        "alpha": 0.05
+      },
+      "state": "read",
+      "a": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__5a894f",
+              "cycle_id": "cycle_ec08814be67d"
+            }
+          ],
+          "individual_id": "8d64e9434366d178",
+          "arm": {
+            "key": "8d64e9434366d178",
+            "round": 0,
+            "label": "C0"
+          },
+          "pass_role": "adopted"
+        },
+        "n": 20,
+        "bought": 20
+      },
+      "b": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__5a894f",
+              "cycle_id": "cycle_ec08814be67d"
+            }
+          ],
+          "individual_id": "be1f268a83ea71fc",
+          "arm": {
+            "key": "be1f268a83ea71fc",
+            "round": 1,
+            "label": "C1.1"
+          },
+          "pass_role": "panel"
+        },
+        "n": 20,
+        "bought": 20
+      },
+      "cell_set": {
+        "name": "reference_cells",
+        "basis": "declared",
+        "id": "cdbb30fa661313c6",
+        "dataset_hash": "15199a5358ea3c8913ad0593fbddbe29",
+        "size": 20
+      },
+      "instrument_id": "15199a5358ea3c8913ad0593fbddbe29",
+      "coverage": {
+        "state": "complete",
+        "shared": 20,
+        "scored": 20,
+        "excluded_unscored": 0,
+        "excluded_faulted": 0
+      },
+      "headline": {
+        "measurand": {
+          "kind": "grade",
+          "key": "fitness",
+          "scorer_id": "auto_cfba5044",
+          "binary": true,
+          "unit": "rate"
+        },
+        "rate_a": 0.3,
+        "rate_b": 0.95,
+        "estimate": {
+          "value": 0.65,
+          "ci_lo": 0.4209722431203127,
+          "ci_hi": 0.8790277568796874,
+          "n": 20,
+          "se": 0.1094243309804831,
+          "unit": "rate",
+          "form": "lift"
+        },
+        "side": "above",
+        "p_value": 0.00024414062500000005,
+        "p_floor": 0.000244140625,
+        "flips": {
+          "gained": 13,
+          "lost": 0,
+          "unchanged": 7
+        },
+        "family": null
+      },
+      "beside": [
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "objective",
+            "scorer_id": "auto_cfba5044",
+            "binary": false,
+            "unit": "score"
+          },
+          "rate_a": 0.4314328042328043,
+          "rate_b": 0.9326714399363565,
+          "estimate": {
+            "value": 0.5012386357035521,
+            "ci_lo": 0.3217767978878142,
+            "ci_hi": 0.68070047351929,
+            "n": 20,
+            "se": 0.08574284535228203,
+            "unit": "score",
+            "form": "lift"
+          },
+          "side": "above",
+          "p_value": 0.00001247394827315425,
+          "p_floor": 1.9073486328125e-6,
+          "flips": {
+            "gained": 14,
+            "lost": 6,
+            "unchanged": 0
+          },
+          "family": null
+        },
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "hit",
+            "scorer_id": "auto_cfba5044",
+            "binary": true,
+            "unit": "rate"
+          },
+          "rate_a": 0.3,
+          "rate_b": 0.95,
+          "estimate": {
+            "value": 0.65,
+            "ci_lo": 0.4209722431203127,
+            "ci_hi": 0.8790277568796874,
+            "n": 20,
+            "se": 0.1094243309804831,
+            "unit": "rate",
+            "form": "lift"
+          },
+          "side": "above",
+          "p_value": 0.00024414062500000005,
+          "p_floor": 0.000244140625,
+          "flips": {
+            "gained": 13,
+            "lost": 0,
+            "unchanged": 7
+          },
+          "family": null
+        }
+      ]
+    },
+    "vs_origin": {
+      "scope": "report",
+      "spec": {
+        "alpha": 0.05
+      },
+      "state": "pass_stopped",
+      "a": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__5a894f",
+              "cycle_id": "cycle_ec08814be67d"
+            }
+          ],
+          "individual_id": "8d64e9434366d178",
+          "arm": {
+            "key": "8d64e9434366d178",
+            "round": 0,
+            "label": "C0"
+          },
+          "pass_role": null
+        },
+        "n": 14,
+        "bought": 0
+      },
+      "b": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__5a894f",
+              "cycle_id": "cycle_ec08814be67d"
+            }
+          ],
+          "individual_id": "be1f268a83ea71fc",
+          "arm": {
+            "key": "be1f268a83ea71fc",
+            "round": 1,
+            "label": "C1.1"
+          },
+          "pass_role": null
+        },
+        "n": 0,
+        "bought": 0
+      },
+      "cell_set": {
+        "name": "origin_panel",
+        "basis": "declared",
+        "id": "1f879f6e31a49107",
+        "dataset_hash": "15199a5358ea3c8913ad0593fbddbe29",
+        "size": 14
+      },
+      "instrument_id": "15199a5358ea3c8913ad0593fbddbe29",
+      "ranked_by": null
+    },
+    "ability": {
+      "theta": 1.6665489654362287,
+      "se": 0.4657598147819051,
+      "ruler": {
+        "id": "b6225a255f28ce66",
+        "version": 2,
+        "own": {
+          "campaign": "justlogic.d234__5a894f",
+          "since": 0
+        },
+        "scope": {
+          "scorer": "auto_cfba5044",
+          "dataset": "justlogic/d234"
+        },
+        "excluded": [
+          "4a75f48091ae98fa367206fe60fadd05",
+          "8b44c24606a22a629848ae4bf66ae15a"
+        ]
+      },
+      "cells": 20,
+      "ruler_span": 0.6487734298380633,
+      "round_span": 0.6487734298380633,
+      "calibration_model": "1PL",
+      "caveat": "flat_ruler",
+      "unlinked": 0,
+      "pinned_share": 0.85
+    }
+  },
+  "bench": {
+    "can_run": false,
+    "refusal": "graded",
+    "bench_size": 10,
+    "scorer_id": "auto_cfba5044",
+    "headline": "fitness",
+    "offered": false,
+    "subject": null,
+    "held_by": null,
+    "stop": null,
+    "scored": 10,
+    "expected": 10,
+    "reads_before": 1,
+    "vs_origin": {
+      "scope": "bench",
+      "spec": {
+        "alpha": 0.05
+      },
+      "state": "read",
+      "a": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__5a894f",
+              "cycle_id": "cycle_ec08814be67d"
+            }
+          ],
+          "individual_id": "8d64e9434366d178",
+          "arm": null,
+          "pass_role": "bench"
+        },
+        "n": 10,
+        "bought": 10
+      },
+      "b": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__5a894f",
+              "cycle_id": "cycle_ec08814be67d"
+            }
+          ],
+          "individual_id": "be1f268a83ea71fc",
+          "arm": null,
+          "pass_role": "bench"
+        },
+        "n": 10,
+        "bought": 10
+      },
+      "cell_set": {
+        "name": "bench_split",
+        "basis": "declared",
+        "id": "f941f454b774f889",
+        "dataset_hash": "15199a5358ea3c8913ad0593fbddbe29",
+        "size": 10
+      },
+      "instrument_id": "15199a5358ea3c8913ad0593fbddbe29",
+      "coverage": {
+        "state": "complete",
+        "shared": 10,
+        "scored": 10,
+        "excluded_unscored": 0,
+        "excluded_faulted": 0
+      },
+      "headline": {
+        "measurand": {
+          "kind": "grade",
+          "key": "fitness",
+          "scorer_id": "auto_cfba5044",
+          "binary": true,
+          "unit": "rate"
+        },
+        "rate_a": 0.4,
+        "rate_b": 1.0,
+        "estimate": {
+          "value": 0.6,
+          "ci_lo": 0.23059128221082026,
+          "ci_hi": 0.9694087177891797,
+          "n": 10,
+          "se": 0.16329931618554522,
+          "unit": "rate",
+          "form": "lift"
+        },
+        "side": "above",
+        "p_value": 0.03125000000000002,
+        "p_floor": 0.03125,
+        "flips": {
+          "gained": 6,
+          "lost": 0,
+          "unchanged": 4
+        },
+        "family": null
+      },
+      "beside": [
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "objective",
+            "scorer_id": "auto_cfba5044",
+            "binary": false,
+            "unit": "score"
+          },
+          "rate_a": 0.5114328042328042,
+          "rate_b": 0.96763723150358,
+          "estimate": {
+            "value": 0.4562044272707757,
+            "ci_lo": 0.1629345736918526,
+            "ci_hi": 0.7494742808496988,
+            "n": 10,
+            "se": 0.12964167936774088,
+            "unit": "score",
+            "form": "lift"
+          },
+          "side": "above",
+          "p_value": 0.006526050877805348,
+          "p_floor": 0.001953125,
+          "flips": {
+            "gained": 6,
+            "lost": 4,
+            "unchanged": 0
+          },
+          "family": null
+        },
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "hit",
+            "scorer_id": "auto_cfba5044",
+            "binary": true,
+            "unit": "rate"
+          },
+          "rate_a": 0.4,
+          "rate_b": 1.0,
+          "estimate": {
+            "value": 0.6,
+            "ci_lo": 0.23059128221082026,
+            "ci_hi": 0.9694087177891797,
+            "n": 10,
+            "se": 0.16329931618554522,
+            "unit": "rate",
+            "form": "lift"
+          },
+          "side": "above",
+          "p_value": 0.03125000000000002,
+          "p_floor": 0.03125,
+          "flips": {
+            "gained": 6,
+            "lost": 0,
+            "unchanged": 4
+          },
+          "family": null
+        }
+      ]
+    },
+    "cost": {
+      "lift_per_usd": null,
+      "absent": "unpriced_tokens"
+    },
+    "state": "read",
+    "origin": {
+      "fitness": {
+        "value": 0.4,
+        "ci_lo": 0.12155225811982728,
+        "ci_hi": 0.7376219233930549,
+        "n": 10,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      },
+      "composite": {
+        "value": 0.5114328042328042,
+        "ci_lo": 0.2167055419177913,
+        "ci_hi": 0.798419860919837,
+        "n": 10,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "n": 10,
+      "arm": {
+        "key": "8d64e9434366d178",
+        "round": 0,
+        "label": "C0"
+      },
+      "reelection": null,
+      "sp_hash": "8b44c24606a22a62",
+      "headline": "fitness",
+      "level": {
+        "value": 0.4,
+        "ci_lo": 0.12155225811982728,
+        "ci_hi": 0.7376219233930549,
+        "n": 10,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      }
+    },
+    "selected": {
+      "fitness": {
+        "value": 1.0,
+        "ci_lo": 0.6915028921812391,
+        "ci_hi": 1.0,
+        "n": 10,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      },
+      "composite": {
+        "value": 0.96763723150358,
+        "ci_lo": 0.6205015924549203,
+        "ci_hi": 0.9981744002704436,
+        "n": 10,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "n": 10,
+      "arm": {
+        "key": "be1f268a83ea71fc",
+        "round": 1,
+        "label": "C1.1"
+      },
+      "reelection": null,
+      "sp_hash": "4a75f48091ae98fa",
+      "headline": "fitness",
+      "level": {
+        "value": 1.0,
+        "ci_lo": 0.6915028921812391,
+        "ci_hi": 1.0,
+        "n": 10,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      }
+    }
+  },
+  "spend": {
+    "by_kind": {
+      "optimizer": {
+        "used_usd": 0.00035999999999999997,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 2000,
+        "output_tokens": 400,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.00035999999999999997,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "backend": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 51374,
+        "output_tokens": 31495,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 34500,
+        "unpriced_parts": 75,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 34500,
+        "incurred_unpriced_parts": 75
+      },
+      "judge": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "diagnostic": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "bench": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 11967,
+        "output_tokens": 6906,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 10065,
+        "unpriced_parts": 20,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 10065,
+        "incurred_unpriced_parts": 20
+      }
+    },
+    "total_used_usd": 0.00035999999999999997,
+    "total_rate_priced_usd": 0.0,
+    "total_incurred_usd": 0.00035999999999999997,
+    "total_tokens_used": 104142,
+    "unpriced_tokens": 44565,
+    "unpriced_parts": 95
+  },
+  "lineage": [
+    {
+      "id": "be1f268a83ea71fc",
+      "label": "C1.1",
+      "wasDerivedFrom": [
+        "8d64e9434366d178"
+      ],
+      "wasGeneratedBy": {
+        "round": 1,
+        "members": [
+          "potter:l1_generate"
+        ]
+      },
+      "changes": {
+        "llm_only.persona": "You evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.",
+        "llm_only.task_intent": "Decide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.",
+        "llm_only.instruction": "Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.",
+        "llm_only.thinking_style": "Deliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on.",
+        "llm_only.provider": "openrouter",
+        "llm_only.model": "openai/gpt-oss-20b:nitro",
+        "llm_only.temperature": 0.0,
+        "llm_only.output_schema": {
+          "type": "object",
+          "properties": {
+            "reasoning": {
+              "type": "string",
+              "description": "At most five short steps, one line each."
+            },
+            "answer": {
+              "type": "string",
+              "enum": [
+                "TRUE",
+                "FALSE",
+                "Uncertain"
+              ],
+              "description": "The label."
+            }
+          },
+          "required": [
+            "reasoning",
+            "answer"
+          ],
+          "additionalProperties": false
+        },
+        "llm_only.answer_fields": [
+          "answer"
+        ],
+        "llm_only.reasoning_effort": "low",
+        "llm_only.route_order": [
+          "Groq"
+        ]
+      },
+      "changes_description": "Rewrite the instruction (generation 0, variant 0)."
+    },
+    {
+      "id": "037f0be5aa304c78",
+      "label": "C1.2",
+      "wasDerivedFrom": [
+        "8d64e9434366d178"
+      ],
+      "wasGeneratedBy": {
+        "round": 1,
+        "members": [
+          "potter:l1_generate"
+        ]
+      },
+      "changes": {
+        "llm_only.persona": "You evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.",
+        "llm_only.task_intent": "Decide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.",
+        "llm_only.instruction": "Variant g0v1llm_only: contrapositive scope verify entail universal stated modus facts evidence split literals table commit map decide negation implication rewrite.",
+        "llm_only.thinking_style": "Deliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on.",
+        "llm_only.provider": "openrouter",
+        "llm_only.model": "openai/gpt-oss-20b:nitro",
+        "llm_only.temperature": 0.0,
+        "llm_only.output_schema": {
+          "type": "object",
+          "properties": {
+            "reasoning": {
+              "type": "string",
+              "description": "At most five short steps, one line each."
+            },
+            "answer": {
+              "type": "string",
+              "enum": [
+                "TRUE",
+                "FALSE",
+                "Uncertain"
+              ],
+              "description": "The label."
+            }
+          },
+          "required": [
+            "reasoning",
+            "answer"
+          ],
+          "additionalProperties": false
+        },
+        "llm_only.answer_fields": [
+          "answer"
+        ],
+        "llm_only.reasoning_effort": "low",
+        "llm_only.route_order": [
+          "Groq"
+        ]
+      },
+      "changes_description": "Rewrite the instruction (generation 0, variant 1)."
+    },
+    {
+      "id": "2ed4dc289a7397a8",
+      "label": "C1.3",
+      "wasDerivedFrom": [
+        "8d64e9434366d178"
+      ],
+      "wasGeneratedBy": {
+        "round": 1,
+        "members": [
+          "potter:l1_generate"
+        ]
+      },
+      "changes": {
+        "llm_only.persona": "You evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.",
+        "llm_only.task_intent": "Decide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.",
+        "llm_only.instruction": "Variant g0v2llm_only: literals verify entail check conditional stated trace atoms split confirm exhaust answer resolve negation lemma compare each track.",
+        "llm_only.thinking_style": "Deliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on.",
+        "llm_only.provider": "openrouter",
+        "llm_only.model": "openai/gpt-oss-20b:nitro",
+        "llm_only.temperature": 0.0,
+        "llm_only.output_schema": {
+          "type": "object",
+          "properties": {
+            "reasoning": {
+              "type": "string",
+              "description": "At most five short steps, one line each."
+            },
+            "answer": {
+              "type": "string",
+              "enum": [
+                "TRUE",
+                "FALSE",
+                "Uncertain"
+              ],
+              "description": "The label."
+            }
+          },
+          "required": [
+            "reasoning",
+            "answer"
+          ],
+          "additionalProperties": false
+        },
+        "llm_only.answer_fields": [
+          "answer"
+        ],
+        "llm_only.reasoning_effort": "low",
+        "llm_only.route_order": [
+          "Groq"
+        ]
+      },
+      "changes_description": "Rewrite the instruction (generation 0, variant 2)."
+    }
+  ]
+}

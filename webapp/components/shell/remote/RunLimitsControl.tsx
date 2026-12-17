@@ -3,18 +3,13 @@ import { commands, cycleAddress } from "@/lib/api";
 import {
   type Budget,
   type CapReading,
-  type Overshoot,
-  type SpendCount,
+  type ServedOvershoot,
   CAP_AXIS_INFO,
-  CAP_BOOK_WORDS,
-  CAP_CLAMP_WORDS,
-  CEILING_METER_LABELS,
   type CapAxis,
 } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
-import { fmtUsd } from "@/lib/format";
-import { capInput, capWords, parseCapIn, type Cap } from "@/lib/run-limits";
+import { capInput, parseCapIn, type Cap } from "@/lib/run-limits";
 import { useViewed } from "@/lib/state/workspace";
 import { Button, Dialog, FailureLine, Switch } from "@/components/ui";
 
@@ -39,39 +34,10 @@ function capsKey(caps: CapReading[]): string {
   return caps.map((cap) => cap.armed).join("|");
 }
 
-// What the cap's own book has used, against the cap where one stands.
-function usedText({ axis, armed, used }: CapReading): string | null {
-  if (used == null) return null;
-  const word = CAP_AXIS_INFO[axis].used;
-  return armed == null
-    ? `${capWords(axis, used)} ${word}`
-    : `${capWords(axis, used)} of ${capWords(axis, armed)} ${word}`;
-}
-
-// The cap's book by part (`SpendCount`): an unreported send's price is unknown, counted at its hold.
-export function countText(axis: CapAxis, count: SpendCount): string {
-  const part = (b: Budget, said: string) => {
-    const v = b[axis];
-    return typeof v === "number" && v > 0 ? `${capWords(axis, v)} ${said}` : null;
-  };
-  return [
-    part(count.billed, "billed"),
-    part(count.set_aside, "set aside for the bench"),
-    part(count.unreported, "unreported: price unknown, counted at its hold"),
-  ]
-    .filter((p) => p !== null)
-    .join(" · ");
-}
-
-function bookText({ axis, meter }: CapReading): string {
-  const book = CAP_BOOK_WORDS[CAP_AXIS_INFO[axis].book];
-  return meter ? `${book} · ${CEILING_METER_LABELS[meter]}` : book;
-}
-
 interface Props {
   caps: CapReading[];
   overshoot: boolean;
-  overshot: Overshoot | null;
+  overshot: ServedOvershoot | null;
 }
 
 export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
@@ -142,7 +108,8 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
     <div className="run-limits-control">
       {caps.map((cap) => {
         const info = CAP_AXIS_INFO[cap.axis];
-        const used = usedText(cap);
+        const row = (key: string) => cap.lines.find((l) => l.key === key)?.label;
+        const clamp = row("clamp");
         const label = info.short;
         return (
           <div key={cap.axis} className="run-limits-row">
@@ -165,7 +132,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
               <span className="run-limits-unit">{info.unit}</span>
             </span>
             <span className="run-limits-used">
-              {used}
+              {row("used")}
               {cap.fill != null ? (
                 <>
                   <meter min={0} max={1} value={Math.min(cap.fill, 1)} aria-label={`${label} used`} />
@@ -173,8 +140,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
                 </>
               ) : null}
             </span>
-            <small className="run-limits-book">{bookText(cap)}</small>
-            {cap.count ? <small className="run-limits-book">{countText(cap.axis, cap.count)}</small> : null}
+            <small className="run-limits-book">{row("book")}</small>
             {cap.armed != null && files ? (
               <Button
                 className="run-limits-lift"
@@ -190,11 +156,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
                 Uncap
               </Button>
             ) : null}
-            {cap.clamped_by != null && cap.asked != null && cap.armed != null ? (
-              <small className="run-limits-clamp">
-                {`asked ${capWords(cap.axis, cap.asked)} → armed ${capWords(cap.axis, cap.armed)}: ${CAP_CLAMP_WORDS[cap.clamped_by]}`}
-              </small>
-            ) : null}
+            {clamp != null ? <small className="run-limits-clamp">{clamp}</small> : null}
           </div>
         );
       })}
@@ -205,7 +167,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
             checked={overshoot}
             label="Hold each call at its node's mean bill"
             locked={disabled || pending}
-            lockedNote={files ? "saving" : filer.refusal?.label}
+            lockedNote={files ? "saving" : filer.refusal("set-limits")?.label}
             onChange={() =>
               void send(
                 { overshoot: !overshoot },
@@ -215,11 +177,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
               )
             }
           />
-          {overshot && overshot.calls > 0 ? (
-            <span className="run-limits-used">
-              {` · ${overshot.calls} ${overshot.calls === 1 ? "call" : "calls"} past their hold by ${fmtUsd(overshot.usd)}`}
-            </span>
-          ) : null}
+          {overshot?.said ? <span className="run-limits-used">{` · ${overshot.said.label}`}</span> : null}
         </span>
       </div>
       {files ? (

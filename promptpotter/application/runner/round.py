@@ -34,7 +34,7 @@ from promptpotter.application.runner.measure import measure_overlap, measure_pop
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
 from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, is_leader_eligible
+from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, is_leader_eligible, joined_items
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.command_payloads import SubmittedArm
@@ -108,17 +108,18 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     answered = standing.submitted.get(ctx.round_num)
     if answered is not None and rounds and answered.consumed == round_document_digest(rounds[-1]):
         return list(answered.proposals)
-    append_record(RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
+    append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
 
     def _take() -> list[Proposal] | None:
-        standing = run_control().standing_submission()
+        standing = run_control().standing_submission(gate.timestamp)
         if standing is None:
             return None
         command_id, asked = standing
         arms = [*(drafts[idx] for idx in asked.keep), *(author_arm(ctx, ctx.cycle.parent, arm) for arm in asked.arms)]
-        # Recorded and banked BEFORE the ack: a producer lost between them re-reads the answer.
+        # Recorded and banked BEFORE the ack: a producer lost between them re-reads the answer, and the run
+        # boundary files the press the bank names applied.
         session.act(ArmAct.SUBMIT_ARMS)
-        bank_proposals(ctx, arms, submitted=True)
+        bank_proposals(ctx, arms, command_id=command_id)
         run_control().take_submission(command_id)
         return arms
 
@@ -126,6 +127,7 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     if arms is None:
         raise StopLoop(StopReason.PAUSED)
     append_record(RunPhaseRecord(state=Running()))
+    run_control().void_submissions()
     return arms
 
 
@@ -334,9 +336,11 @@ def _one_arm_each(ctx: RoundContext, proposals: list[Proposal]) -> list[Proposal
             continue
         lineage = arm.individual.lineage
         edges = list(dict.fromkeys([*lineage.parent_ids, *proposal.individual.lineage.parent_ids]))
+        individual = arm.individual
         if edges != lineage.parent_ids:
-            individual = arm.individual.model_copy(update={"lineage": lineage.model_copy(update={"parent_ids": edges})})
-            seen[key] = arm.model_copy(update={"individual": individual})
+            individual = individual.model_copy(update={"lineage": lineage.model_copy(update={"parent_ids": edges})})
+        built_from = joined_items(arm.built_from, proposal.built_from)
+        seen[key] = arm.model_copy(update={"individual": individual, "built_from": built_from})
     return list(seen.values())
 
 
@@ -346,7 +350,7 @@ def bank_walk(ctx: RoundContext, proposals: list[Proposal]) -> None:
     if not proposals:
         return
     flush_pending_decisions(ctx.cycle)
-    bank_proposals(ctx, proposals, submitted=False)
+    bank_proposals(ctx, proposals, command_id=None)
 
 
 async def _walked(ctx: RoundContext, walk: RoundWalk) -> Proposals:
@@ -355,14 +359,14 @@ async def _walked(ctx: RoundContext, walk: RoundWalk) -> Proposals:
         cycle.seat_walk(ctx.round_num, banked.walked)
         await reread_walk(ctx, banked.reads)
         return Proposals(list(banked.proposals))
-    seeds, proposers, _ = walk.walked
+    walked = walk.walked
     invalid: list[Proposal] = []
-    if seeds:
-        seeded = await _walk(ctx, seeds)
+    if walked.seeds:
+        seeded = await _walk(ctx, walked.seeds)
         cycle.population = [p.individual for p in seeded.proposals if not p.invalid]
         # An invalid seed is an arm of its round, as every invalid child is: its fault is served.
         invalid = [p for p in seeded.proposals if p.invalid]
-    population = await _walk(ctx, proposers)
+    population = await _walk(ctx, walked.proposers)
     population = replace(population, proposals=[*population.proposals, *invalid])
     bank_walk(ctx, population.proposals)
     return population
@@ -371,8 +375,7 @@ async def _walked(ctx: RoundContext, walk: RoundWalk) -> Proposals:
 async def propose_population(ctx: RoundContext, walk: RoundWalk) -> Proposals:
     population = await _walked(ctx, walk)
     arms = _one_arm_each(ctx, population.proposals)
-    seated = walk.walked[2]
-    if seated:
+    if walk.walked.seated:
         arms = _one_arm_each(ctx, await operator_arms(ctx, arms))
     return replace(population, proposals=arms)
 

@@ -1,11 +1,12 @@
 import { memo, useCallback, useMemo, useRef } from "react";
-import { fmtUnit } from "@/lib/format";
+import { fmtPlotted } from "@/lib/format";
 import { useWidth } from "@/lib/hooks/useWidth";
 import { cx } from "@/lib/cx";
 import { pressable } from "@/components/ui";
 import { pathLeaf, pathOfAddress } from "@/lib/ids";
-import { figureOf } from "@/lib/derivations";
+import { figureOf, roundLabel, tagLabel } from "@/lib/derivations";
 import {
+  CYCLE_MINT_INFO,
   type CycleMint,
   type CycleSpawn,
   type HierarchyCampaign,
@@ -14,7 +15,6 @@ import {
 } from "@/lib/api/types";
 import {
   HEADER_H,
-  KIND_GLYPH,
   LANE_H,
   NODE_R,
   TOP_PAD,
@@ -26,7 +26,7 @@ import {
   type RoundNodePos,
 } from "./lineage-tree";
 
-export interface CladogramChannel extends CladogramAnchor {
+export interface CladogramPin extends CladogramAnchor {
   // A `var()` reference (`theme.ts::seriesVar`), never a resolved value.
   ink: string;
 }
@@ -35,7 +35,7 @@ export interface CladogramCtx {
   viewedKey: string | null;
   isPicked: (n: RoundNodePos) => boolean;
   onPickCandidate: (n: RoundNodePos) => void;
-  channels: readonly CladogramChannel[];
+  pins: readonly CladogramPin[];
   clip: CladogramAnchor | null;
   invalidated?: ReadonlySet<string>;
 }
@@ -43,7 +43,7 @@ export interface CladogramCtx {
 function SpawnGlyph({ kind, spawn }: { kind: CycleMint; spawn: CycleSpawn | null }) {
   return (
     <>
-      {KIND_GLYPH[kind]}
+      {CYCLE_MINT_INFO[kind].glyph}
       {spawn === null ? "" : spawn.said.label}
     </>
   );
@@ -75,6 +75,7 @@ const CandidateNode = memo(function CandidateNode({
   d: Density;
 }) {
   const retiredBy = n.retiredBy;
+  const verdict = tagLabel(n.node, "verdict");
   // served: its count caption, where its walk took less than asked or was caught up.
   const count = n.node.facts.reading.samples.count;
   return (
@@ -87,18 +88,18 @@ const CandidateNode = memo(function CandidateNode({
         alt && "mask-alt",
         divergence && "mask-divergence",
         invalidated && "unknown",
-        ink && "channel",
+        ink && "pinned",
       )}
       {...pressable(() => onPick(n))}
       aria-pressed={selected}
-      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${DISPLAY_METRIC_INFO[metric].label} ${fmtUnit(DISPLAY_METRIC_INFO[metric].unit,level)}`}${n.crown === "elected" ? ", round winner" : ""}${ink ? ", a channel of the comparison" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
+      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${DISPLAY_METRIC_INFO[metric].label} ${fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
       style={{ cursor: "pointer" }}
     >
       <title>
         {n.label} ·{" "}
         {invalidated
           ? "unknown"
-          : fmtUnit(DISPLAY_METRIC_INFO[metric].unit,level)}
+          : fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}
         {count && !invalidated ? ` (${count.label}: ${count.value})` : ""}
         {n.node.facts.variations
           .map((v) => `\n${v.node} (${v.mode}): ${v.loci.join(", ") || "nothing"}`)
@@ -106,17 +107,11 @@ const CandidateNode = memo(function CandidateNode({
         {invalidated
           ? "\na setting was changed here or above — nothing ran at that value, so this point's numbers describe a searchpoint it no longer is"
           : ""}
-        {n.crown === "elected"
-          ? "\nround winner"
-          : n.crown === "uncontested"
-            ? "\nthe round's only arm — it advances without an election"
-            : n.isWinner
-              ? "\nselected — its round has not closed yet"
-              : ""}
+        {verdict === null ? "" : `\n${verdict}`}
         {retiredBy
           ? `\n${retiredBy} — the run branched there and continued; kept as the record of what ran`
           : ""}
-        {ink ? "\na channel of the comparison — its colour here is the one its bar carries" : ""}
+        {ink ? "\na pin Leader reads — its colour here is its ink there" : ""}
       </title>
       <line
         x1={n.x - d.candStub}
@@ -126,7 +121,7 @@ const CandidateNode = memo(function CandidateNode({
         className={cx("lineage-stub", n.isWinner && "winner")}
         style={ink ? { stroke: ink } : undefined}
       />
-      {/* A shape, not a colour: a channel's ink is an inline style no class rule can beat. */}
+      {/* A shape, not a colour: a pin's ink is an inline style no class rule can beat. */}
       {selected && (
         <circle cx={n.x} cy={n.y} r={NODE_R + 2.5} className="lineage-pick-mark" />
       )}
@@ -135,7 +130,7 @@ const CandidateNode = memo(function CandidateNode({
           cx={n.x}
           cy={n.y}
           r={NODE_R + 0.5}
-          className="lineage-channel-mark"
+          className="lineage-pin-mark"
           style={{ fill: ink }}
         />
       )}
@@ -146,7 +141,7 @@ const CandidateNode = memo(function CandidateNode({
           className={cx("lineage-label", n.isWinner && "winner", selected && "selected")}
           style={ink ? { fill: ink } : undefined}
         >
-          {n.label} {invalidated ? "?" : fmtUnit(DISPLAY_METRIC_INFO[metric].unit,level)}
+          {n.label} {invalidated ? "?" : fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}
         </text>
       )}
       <rect
@@ -177,7 +172,7 @@ export function Forest({
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const boxW = useWidth(boxRef);
-  const { viewedKey, isPicked, onPickCandidate, channels, clip } = ctx;
+  const { viewedKey, isPicked, onPickCandidate, pins, clip } = ctx;
   const valOf = (n: RoundNodePos): number | null =>
     valueByKey.get(n.candKey) ?? null;
   const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes, segs } = useMemo(
@@ -186,13 +181,13 @@ export function Forest({
   );
   const extents = useMemo(
     () =>
-      channels
+      pins
         .flatMap((c) => {
           const keys = extentKeys(tree, c);
           return keys === null ? [] : [{ ink: c.ink, keys }];
         })
         .sort((a, b) => a.keys.size - b.keys.size),
-    [channels, tree],
+    [pins, tree],
   );
   const inkOf = useCallback(
     (n: RoundNodePos): string | null =>
@@ -295,11 +290,11 @@ export function Forest({
               >
                 <title>
                   {pathLeaf(pathOfAddress(cycle.address)).cycleId}
-                  {`\n${cycle.facts.mint}`}
+                  {`\n${CYCLE_MINT_INFO[cycle.facts.mint].word}`}
                   {cycle.facts.task ? ` · ${cycle.facts.task}` : ""}
                   {spawn?.said.value ? ` · ${spawn.said.value}` : ""}
                   {spawn?.said.detail ? `\n${spawn.said.detail}` : ""}
-                  {` · ${figureOf(cycle, "state")?.value}`}
+                  {` · ${cycle.state.status.label}`}
                   {selection ? ` · ${selection.label}: ${selection.value}` : ""}
                   {isEmpty
                     ? "\nNo post-divergence rounds — use Clean up in the header to prune"
@@ -327,10 +322,10 @@ export function Forest({
                     cycleSelected && "selected",
                     isDivergent && "mask-divergent",
                     isDivergence && "mask-divergence",
-                    ink && "channel",
+                    ink && "pinned",
                   )}
                   {...pressable(() => onLaneActivate(n.cycleKey))}
-                  aria-label={`Expand ${cycName}${ink ? ", holding a channel of the comparison" : ""}`}
+                  aria-label={`Expand ${cycName}${ink ? ", holding a pin Leader reads" : ""}`}
                   style={{ cursor: "pointer" }}
                 >
                   <circle
@@ -355,15 +350,15 @@ export function Forest({
                       className="family-cladogram-roundlabel"
                       textAnchor="middle"
                     >
-                      R{n.round} {fmtUnit(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
+                      {roundLabel(n.round)} {fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
                     </text>
                   )}
                   <title>
-                    {nodeCycleId} · R{n.round} · {fmtUnit(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
+                    {nodeCycleId} · {roundLabel(n.round)} · {fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
                     {n.label ? `\n${n.label}` : ""}
                     {isDivergence ? "\ndivergence under the scoring lens" : ""}
                     {isDivergent ? "\ncounterfactual under the scoring lens" : ""}
-                    {ink ? "\na channel of the comparison — expand the lane to reach it" : ""}
+                    {ink ? "\na pin Leader reads — expand the lane to reach it" : ""}
                   </title>
                 </g>
               );

@@ -17,7 +17,6 @@ from promptpotter.application.optimizer_contract import (
 )
 from promptpotter.application.optimizers.descriptors import note_fact, stat_fact
 from promptpotter.application.optimizers.potter.behavior_checks import (
-    CHECK_REGISTRY,
     ValidatorContext,
     run_all_checks,
     run_all_l2_checks,
@@ -30,7 +29,9 @@ from promptpotter.application.optimizers.potter.dispatch.injections.registry imp
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
     build_l1_response_schema,
     effective_l1_field_names,
+    param_offers,
 )
+from promptpotter.application.optimizers.potter.dispatch.layout import NodeLayoutSpec
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     CLUSTER_ROWS_MIN,
     L1Edit,
@@ -43,7 +44,6 @@ from promptpotter.application.optimizers.potter.validators import (
     detect_invariants,
     l1_config_not_in_runtime_failures,
     l1_evidence_grounding,
-    l1_inner_layout_applies,
     l1_prompt_fields_open,
     l1_prose_within_ceiling,
     l1_shots_in_demo_pool,
@@ -94,7 +94,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     pipeline_schema = view.pipeline_schema
     filled = DispatchHub.fill(calls.prompt(), view)
     budget = view.exploration_budget
-    citable = citable_fields(view.layout("l1_generate"), exploration_budget=budget, rendered=filled.rendered)
+    citable = citable_fields(view.layout, exploration_budget=budget, rendered=filled.rendered)
     schema_field_rename = knobs.schema_field_rename
     field_names = effective_l1_field_names(calls.levers())
     # Under `closed` the wire takes an active entry's id where a pooled field's text would go.
@@ -133,11 +133,9 @@ async def l1_generate(view: PotterView) -> L1Generation:
         reason = PARSE_FAILURE_TOOLING if parse_err.is_empty else PARSE_FAILURE_MALFORMED
         return L1Generation([], reason, budget)
 
-    variants_list = generated.variants
-
     children = ctx.read(Children)
     population: list[Proposal] = []
-    for v in variants_list[:n_variants]:
+    for i, v in enumerate(generated.said.variants[:n_variants]):
         # Unfiltered: `bench/children.py::carried_writes` fails the child on an undeclared node or field.
         texts, failures = applied_edits(v.edits, opt_sp, pooled=pooled)
         prompt_loci: dict[Locus, Any] = dict(texts)
@@ -162,14 +160,18 @@ async def l1_generate(view: PotterView) -> L1Generation:
                 prompt_loci=prompt_loci,
                 changes_description=v.mechanism,
                 evidence_grounding=grounding,
+                built_from=[generated.item(f"variants.{i}")],
             )
         )
     lineage = ctx.read(Lineage)
     if view.recombines("l1_generate"):
-        own = [Recombination.model_validate(spec.model_dump()) for spec in generated.recombinations[: view.recombine]]
-        population.extend(_recombined(children, own, lineage, pipeline_schema, host=None))
+        own = [
+            Recombination.model_validate({**spec.model_dump(), "source": generated.item(f"recombinations.{i}")})
+            for i, spec in enumerate(generated.said.recombinations[: view.recombine])
+        ]
+        population.extend(_recombined(children, own, lineage, pipeline_schema, opt_sp))
     # What L2's last fire named for this round, L1 the node that adds it.
-    population.extend(_recombined(children, hosted, lineage, pipeline_schema, host="l2_context"))
+    population.extend(_recombined(children, hosted, lineage, pipeline_schema, opt_sp))
 
     return L1Generation(population, None, budget)
 
@@ -215,39 +217,43 @@ def applied_edits(
 
 
 def _recombined(
-    children: Children, specs: Sequence[Recombination], lineage: Lineage, schema: PipelineSchema, *, host: str | None
+    children: Children, specs: Sequence[Recombination], lineage: Lineage, schema: PipelineSchema, parent: OptSearchPoint
 ) -> list[Proposal]:
     """Each spec a child of its main, a population member, and its donor, any other measured
     individual, both by id head, the donor giving the loci it names: from one to `most_donated` of
-    those the two differ on. A spec failing any of these is dropped."""
+    those the two differ on. A spec failing any of these is a refused child of its main (else the
+    round's *parent*) saying which."""
     by_id = {individual.id[:RECOMBINATION_ID_CHARS]: individual for individual in lineage.measured}
     mains = {individual.id for individual in lineage.population}
     out: list[Proposal] = []
-    dropped: list[str] = []
     for spec in specs:
+        described, built_from = spec.changes_description, [spec.source]
         main, donor = by_id.get(spec.main), by_id.get(spec.donor)
         if main is None or donor is None or main.id not in mains:
-            dropped.append(spec.changes_description)
-            continue
-        cross = Cross(main, donor)
-        loci = crossable(cross, schema)
-        take = {locus: 1 for locus in loci if locus.name in spec.from_donor}
-        if not 0 < len(take) <= most_donated(len(loci)):
-            dropped.append(spec.changes_description)
-            continue
-        out.append(children.child(cross, take=take, changes_description=spec.changes_description, hosted_by=host))
+            refused = ValidationReason.RECOMBINATION_PARENT_UNKNOWN
+        else:
+            loci = crossable(cross := Cross(main, donor), schema)
+            take = {locus: 1 for locus in loci if locus.name in spec.from_donor}
+            if 0 < len(take) <= most_donated(len(loci)):
+                out.append(children.child(cross, take=take, changes_description=described, built_from=built_from))
+                continue
+            refused = ValidationReason.RECOMBINATION_TAKE_OUT_OF_RANGE
+        value = f"{spec.main}+{spec.donor}: {', '.join(spec.from_donor)}"
+        failure = ValidationFailure(axis="recombinations", value=value, reason=refused)
+        on = main if main is not None and main.id in mains else parent
+        out.append(children.child([on], failures=[failure], changes_description=described, built_from=built_from))
     return out
 
 
-async def distil_critique(ctx: NodeContext) -> Critique:
+async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: NodeLayoutSpec) -> Critique:
     """Of the round *ctx* stands on, whether the round adapts or a later walk re-runs it; the readout a dict so persistence does not drag Pydantic into the domain serialization path."""
-    view = PotterView(ctx, ctx.slice(Ladder))
+    view = PotterView(ctx, ctx.slice(Ladder), generate_row, layout_spec)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
     # A cluster an edit could fix whole and still not separate from its parent is noise to target.
     least = max(CLUSTER_ROWS_MIN, detectable_rows(view) or 0)
     result = await calls.answer(critique_response_model(frozenset(clustered_sample_ids(view)), least), filled)
-    return Critique(readout=cast(CritiqueReadout, result.model_dump()))
+    return Critique(readout=cast(CritiqueReadout, result.said.model_dump()))
 
 
 def parse_population(
@@ -256,8 +262,15 @@ def parse_population(
     schema: PipelineSchema,
     *,
     runtime_failures: Sequence[RuntimeFailure],
+    schema_field_rename: bool,
 ) -> list[Proposal]:
-    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged on the wire (``l1.py``), where demo ids still exist."""
+    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged on the wire (``l1.py``), where demo ids still exist.
+    A key the wire did not offer (`param_offers`, under the run's *schema_field_rename*) is convicted here: the
+    wire is L1's offer, so its parse admits nothing beyond it."""
+    offered = {
+        node: [o.row.key for o in offers]
+        for node, offers in param_offers(schema, schema_field_rename=schema_field_rename).items()
+    }
     parsed: list[Proposal] = []
     for cp in proposals:
         pipeline_overlay = cp.overlay
@@ -269,13 +282,26 @@ def parse_population(
             *l1_prompt_fields_open(prompt_edit, pipeline_schema=schema),
             *l1_text_free_of_markup(prompt_edit, parent.loci()),
         ]
+        convicted = {vf.axis for vf in cp.validation_failures if vf.reason is ValidationReason.UNKNOWN_PARAM}
         if pipeline_overlay:
             # The DELTA, unlike the placeholder check below: these convict what was PROPOSED.
             failures += [
                 *l1_config_not_in_runtime_failures(
                     pipeline_overlay, runtime_failures=runtime_failures, pipeline_params=merged_pp
                 ),
-                *l1_inner_layout_applies(pipeline_overlay),
+                *(
+                    ValidationFailure(
+                        axis=f"{node}.{key}",
+                        value=str(value)[:80],
+                        allowed=offered.get(node, []),
+                        reason=ValidationReason.UNKNOWN_PARAM,
+                    )
+                    for node, params in pipeline_overlay.items()
+                    if schema.get_node(node) is not None and isinstance(params, Mapping)
+                    for key, value in params.items()
+                    # A key the bench already found undeclared (`Children.child`) is not convicted twice.
+                    if key not in offered.get(node, ()) and f"{node}.{key}" not in convicted
+                ),
                 *l1_prose_within_ceiling(pipeline_overlay, schema=schema),
             ]
         # A replayed proposal already carries them: the bench banks the walk's arms validated.
@@ -303,12 +329,18 @@ def l1_readout(ctx: NodeContext, generation: L1Generation) -> L1Readout:
     )
 
 
-async def propose_l1_population(ctx: NodeContext) -> Proposals:
-    view = PotterView(ctx, ctx.slice(Ladder))
+async def propose_l1_population(ctx: NodeContext, layout_spec: NodeLayoutSpec) -> Proposals:
+    view = PotterView(ctx, ctx.slice(Ladder), ctx.node, layout_spec)
     lineage, target = view.lineage, view.target
     generation = await l1_generate(view)
     checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
-    parsed = parse_population(checked, lineage.parent, view.pipeline_schema, runtime_failures=target.runtime_failures())
+    parsed = parse_population(
+        checked,
+        lineage.parent,
+        view.pipeline_schema,
+        runtime_failures=target.runtime_failures(),
+        schema_field_rename=ctx.knobs(L1GenerateKnobs).schema_field_rename,
+    )
     generation = replace(generation, proposals=parsed)
     ctx.emit(l1_readout(ctx, generation))
     return Proposals(proposals=generation.proposals)
@@ -317,16 +349,17 @@ async def propose_l1_population(ctx: NodeContext) -> Proposals:
 RoundOneVerdict = Literal["healthy", "degraded", "broken", "unknown"]
 
 
-def review_reading(rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str]) -> ReviewReading:
+def review_reading(
+    rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str], l1_row: str, l2_row: str | None
+) -> ReviewReading:
     """``None`` on a rate is NOT MEASURED, never 0.0 or 1.0: a rate over zero checks is no clean bill."""
-    l1_checks, l2_checks = _behavior_per_round(rounds, audits, context_object)
+    l1_checks, l2_checks = _behavior_per_round(rounds, audits, context_object, l1_row, l2_row)
     yields = [y for r in rounds if (y := r.closed_state.output(L1Readout).l1_yield) is not None]
     top_lifts = _top_lifts(rounds)
     stagnation = max((rounds_without_advance(rounds[: i + 1]) for i in range(len(rounds))), default=0)
     verdict = _compute_round_1_verdict(rounds, round_1_behavior=l1_checks[0] if l1_checks else [])
     return ReviewReading(
         checks=l1_checks,
-        check_ids=tuple(CHECK_REGISTRY),
         verdict=ReviewStat("round-1 conformance", verdict),
         stats=(
             ReviewStat("yield_rate", sum(yields) / len(yields) if yields else None, ".2f"),
@@ -359,7 +392,7 @@ def critique_facts(round_result: Round) -> list[OptimizerFact]:
 
 
 def _behavior_per_round(
-    rounds: list[Round], audits: list[RoundAudit | None], context_object: list[str]
+    rounds: list[Round], audits: list[RoundAudit | None], context_object: list[str], l1_row: str, l2_row: str | None
 ) -> tuple[list[list[CheckResult]], list[list[CheckResult]]]:
     l1_out: list[list[CheckResult]] = []
     l2_out: list[list[CheckResult]] = []
@@ -374,6 +407,8 @@ def _behavior_per_round(
             l2_out.append([])
             continue
         ctx = ValidatorContext(
+            l1_row=l1_row,
+            l2_row=l2_row,
             clusters=clusters,
             prior_rounds=list(prior_audits),
             context_object=context_object,

@@ -5,9 +5,10 @@ sheet, a cycle's result), the fact's own home (`workspace`, `fact_root`). A buil
 import shutil
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from statistics import fmean
-from typing import Any, NoReturn, cast
+from typing import Any, cast
 
 from offline_world import FakeBackend
 from pydantic import Field
@@ -19,7 +20,7 @@ from promptpotter.application.optimizers.potter.records import L1Readout, L2Memo
 from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.scoring.formula.compiler import compile_scorer
 from promptpotter.application.scoring.paired import grade_measurands, mean_lift
-from promptpotter.config.paths import enter_home, install_datasets_root, optimizers_root
+from promptpotter.config.paths import enter_home, install_datasets_root
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import termnorm_wire_adapter
@@ -39,36 +40,20 @@ from promptpotter.domain.arms import (
     degradation_reading,
 )
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import (
-    BENCH_HEADLINE,
-    BenchCurve,
-    BenchScore,
-    LiftCost,
-    LiveCycleRun,
-    OwnLevel,
-    bench_status,
-)
+from promptpotter.domain.bench import BenchCurve, LiveCycleRun, OwnLevel, bench_score
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.l4.cells import InnerCell, InnerCells, Seat
-from promptpotter.domain.opt_search_point import IndividualLineage, NodePrompt, OptSearchPoint, Variation, VariationMode
+from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, OptimizerState
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, Estimate, ReadingState, RoundArm, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, PipelineParams
-from promptpotter.domain.pipeline_schema import (
-    NodeKind,
-    NodePromptInfo,
-    NodeRole,
-    ObservationMapping,
-    PipelineNode,
-    PipelineSchema,
-    config_key,
-)
+from promptpotter.domain.pipeline_schema import NodePromptInfo, PipelineNode, PipelineSchema
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.money import Bill, CallPrice, PriceRead, ReplayPart, TokenUsageRecord
@@ -79,9 +64,10 @@ from promptpotter.domain.ruler import AbilityReading, LevelSeries, RulerScope, R
 from promptpotter.domain.run_standing import LiftLevels, RoundClocks
 from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell, Scorer, WalkedCell
 from promptpotter.domain.spend import TokenUsageKind
-from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup
+from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE
 from promptpotter.infrastructure.store.file_kinds import ledger_line
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.root import Root
@@ -90,7 +76,6 @@ from promptpotter.shared.identity import IdentityContext, default_identity
 from promptpotter.shared.measurement_context import MeasurementRole
 
 # The call target a campaign editing no optimizer runs on, for a choice laying an overlay.
-BENCH_TARGET = bench_choice("potter").call_target
 
 
 def ledger_records(ledger: CycleEventLog | Path) -> list[CycleRecord]:
@@ -107,23 +92,6 @@ _TRUTH = ["TRUE", "FALSE", "TRUE", "FALSE"]
 def prompted(node: str = "solve", **fields: str) -> OptSearchPoint:
     """An individual setting *fields* on one prompt node and nothing else."""
     return OptSearchPoint(prompts={node: NodePrompt(fields=fields)})
-
-
-def refused_by(writer: VariationMode) -> NoReturn:
-    """Raises the refusal of an individual *writer* wrote, setting a field its node takes from no one,
-    as its render refuses it (`OptSearchPoint.fields_of`)."""
-    node = PipelineNode(
-        name="rank",
-        kind=NodeKind.LLM,
-        role=NodeRole.RANKER,
-        observation_mappings=[ObservationMapping(pipeline_key="ranking")],
-        current_config=NodeCall(model="m"),
-        tunes_llm=False,
-    )
-    wrote = Variation(node="operator" if writer == "operator" else "potter:l1_generate", mode=writer)
-    point = prompted("rank", stray="text").model_copy(update={"lineage": IndividualLineage(variations=[wrote])})
-    point.fields_of(node)
-    raise AssertionError(f"guard: {writer}'s individual rendered")
 
 
 def pipeline_schema(nodes: Sequence[PipelineNode], **fields: Any) -> PipelineSchema:
@@ -203,6 +171,7 @@ def arm_state(
         "position": position,
         "individual": prompted(instruction=name),
         "validation_failures": failures,
+        "built_from": [],
         "sp_hash": name if filed is None else filed.prompt_fields_id,
         "config_key": name if filed is None else filed.config_key,
         "resolved_params": {},
@@ -268,17 +237,6 @@ def fake_connector(name: str = "fake", **declared: Any) -> Connector:
     )
 
 
-def folder_of_rewrites(root: Root, changes: str = "{was}, reworded") -> Path:
-    """`<home>/optimizers/mine/`, rows and no code: capo's, its two rewrites renamed `merge` and `reword`, each a
-    `rewrite` row made of its own data (*changes* `reword`'s) and its own template."""
-    shipped = (optimizers_root() / "capo" / "pipeline.yaml").read_text(encoding="utf-8")
-    renamed = shipped.replace("capo_crossover", "merge").replace("capo_mutate", "reword")
-    authored = renamed.replace("'{was}, rephrased'", repr(changes)).replace("Please rephrase the prompt", "Reword it")
-    (folder := root.home / "optimizers" / "mine").mkdir(parents=True, exist_ok=True)
-    (folder / "pipeline.yaml").write_text(authored, encoding="utf-8")
-    return folder
-
-
 def fact_root() -> Root:
     """This fact's data root, the suite's one door to it: the home `conftest.py::own_home` set,
     entered as a process's entry enters its own (`landing.py::entry_root`)."""
@@ -289,12 +247,11 @@ def fact_root() -> Root:
 def workspace(identity: IdentityContext | None = None) -> Stores:
     """The workspace at this fact's data root (`fact_root`); its install tier beside it, as a wheel's
     sits outside the data root."""
-    root = fact_root()
-    return build_stores(
-        default_identity() if identity is None else identity,
-        root=root,
-        install_datasets_root=root.home.parent / "datasets",
-    )
+    root = replace(fact_root(), install_datasets_root=fact_root().home.parent / "datasets")
+    if not (defaults := root.install_datasets_root / DEFAULTS_FILE).exists():
+        defaults.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(install_datasets_root() / DEFAULTS_FILE, defaults)
+    return build_stores(default_identity() if identity is None else identity, root=root)
 
 
 def scorer_of(
@@ -314,7 +271,6 @@ def filed_under(
     configs: NodeChain = LLM_ONLY, dataset_hash: str = "ds", *, prompt_fields_id: str = "pf"
 ) -> ArchiveEntry:
     return ArchiveEntry(
-        config_key=config_key(configs),
         prompt_fields_id=prompt_fields_id,
         node_configs=configs,
         pipeline_params=PipelineParams(),
@@ -397,14 +353,14 @@ def installed_family(stores: Stores) -> Path:
     """`LAUNCHED_DATASET`'s family at the install tier *stores* read, as a wheel ships it, once a
     data root: every world and every door on it reads that one copy."""
     family = LAUNCHED_DATASET.split("/")[0]
-    if not (installed := stores.install_datasets_root / family).is_dir():
+    if not (installed := stores.root.install_datasets_root / family).is_dir():
         shutil.copytree(install_datasets_root() / family, installed)
     return installed
 
 
 def defaulted_config(layer: Mapping[str, Any] | None = None) -> CampaignConfig:
     """A config as every door builds one: *layer* laid over `defaults.yaml`."""
-    return CampaignConfig.model_validate(ConfigLayers.over_defaults(dict(layer or {})).folded().document)
+    return CampaignConfig.model_validate(ConfigLayers.over_defaults(fact_root(), dict(layer or {})).folded().document)
 
 
 def inner_cells(*optimizers: str, dataset: str | None = None, campaign: CampaignConfig | None = None) -> InnerCells:
@@ -414,7 +370,9 @@ def inner_cells(*optimizers: str, dataset: str | None = None, campaign: Campaign
     on = {name: dataset or f"{name}ds" for name in optimizers}
     laid = campaign or defaulted_config({})
     by_dataset = {
-        on[name]: InnerCell(laid, cell_optimizer(select_optimizer(bench_choice(name), fact_root()), laid.scoring))
+        on[name]: InnerCell(
+            laid, cell_optimizer(select_optimizer(bench_choice(fact_root(), name), fact_root()), laid.scoring)
+        )
         for name in optimizers
     }
     cells = tuple(Seat(kind="seat", id=name, inner_dataset=on[name]) for name in optimizers)
@@ -422,7 +380,7 @@ def inner_cells(*optimizers: str, dataset: str | None = None, campaign: Campaign
 
 
 def pobb_knobs(**bend: Any) -> PoBBKnobs:
-    shipped = cast("PoBBKnobs", select_optimizer(bench_choice("potter"), fact_root()).knobs("pobb"))
+    shipped = cast("PoBBKnobs", select_optimizer(bench_choice(fact_root(), "potter"), fact_root()).knobs("pobb"))
     return shipped.model_copy(update=bend)
 
 
@@ -644,7 +602,6 @@ def cycle_result(
     *,
     cost: float = 0.03,
     stop_reason: StopReason = StopReason.ROUNDS_BUDGET,
-    unpriced_tokens: int = 0,
     billed: float | None = None,
     bench_origin: float | None = 0.5,
     bench_levels: list[float | None] | None = None,
@@ -664,34 +621,21 @@ def cycle_result(
     if bench_levels is None:
         bench_levels = [bench_origin if bench_origin is not None else 0.5] * len(levels)
     curve = bench_curve(bench_origin, bench_levels)
-    unheld = UnreadPair(state=ReadingState.NOT_HELD)
-    bench = BenchScore(
-        bench_size=0,
+    bench = bench_score(
+        None,
         scorer_id="",
-        headline=BENCH_HEADLINE,
-        status=bench_status(
-            None,
-            trigger="at_end",
-            bench_size=0,
-            on_live_cycle=True,
-            inner=False,
-            refused=None,
-            held_by=None,
-            run=LiveCycleRun(
-                selecting=False,
-                passing=False,
-                pass_open=False,
-                ending=stop_reason,
-                selection=None,
-                rounds_closed=0,
-                reelection=None,
-            ),
-            files=True,
-        ),
-        origin=None,
-        selected=None,
-        vs_origin=unheld,
-        cost=LiftCost.of(unheld, None),
+        usd=None,
+        cell_set=None,
+        instrument_id=None,
+        trigger="at_end",
+        bench_size=0,
+        on_live_cycle=True,
+        inner=False,
+        refused=None,
+        held_by=None,
+        # selecting, passing, pass_open, ending, selection, rounds_closed, reelection, search_usd
+        run=LiveCycleRun(False, False, False, stop_reason, None, 0, None, None),
+        files=True,
     )
     return CycleResult(
         end=RunEnd(stop_reason),
@@ -718,9 +662,5 @@ def cycle_result(
         bench=bench,
         level_series=level_series(origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat),
         lift_levels=None if picks is None else LiftLevels({}, picks),
-        spend=SpendRollup(
-            total_used_usd=cost if billed is None else billed,
-            total_incurred_usd=cost,
-            by_kind={"optimizer": SpendBucket(incurred_unpriced_tokens=unpriced_tokens)},
-        ),
+        spend=SpendRollup(total_used_usd=cost if billed is None else billed, total_incurred_usd=cost),
     )

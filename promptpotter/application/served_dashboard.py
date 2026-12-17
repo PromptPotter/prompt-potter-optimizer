@@ -2,7 +2,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal, NamedTuple
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.application.bench.fork import next_launch_limits, rounds_remainder
 from promptpotter.application.hierarchy_subtree import line_retired
@@ -20,10 +20,19 @@ from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, Look
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import DASHBOARD, LEDGER_SPEND, VERIFY_LEDGER, LedgerSpend, VerifyLedger
 from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
-from promptpotter.domain.dashboard_rows import ArmedCaps, CapReading, LineArm, RunLimits, SampleCoverage, run_said
+from promptpotter.domain.dashboard_rows import (
+    AheadArm,
+    ArmedCaps,
+    CapReading,
+    LineArm,
+    RunLimits,
+    SampleCoverage,
+    ServedOvershoot,
+    run_said,
+)
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
-from promptpotter.domain.money_text import metered_line, usd_text
+from promptpotter.domain.money_text import bill_text, metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
 from promptpotter.domain.origin_panel import OverlapReading, newest_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName
@@ -61,6 +70,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
+from promptpotter.shared.worded import Worded
 
 
 class WarmingDashboard(StrictModel):
@@ -74,12 +84,36 @@ class WarmingDashboard(StrictModel):
     stop: StopReading | None
 
 
+#: A row's place in the walk, around its cursor.
+type WalkPlace = Literal["measured", "just_measured", "now", "next", "queued"]
+
+WALK_PLACE_LABELS: Worded[WalkPlace, str] = Worded(
+    {
+        "measured": "measured",
+        "just_measured": "just measured",
+        "now": "scoring now",
+        "next": "next in line",
+        "queued": "queued",
+    }
+)
+
+
 class SampleWalk(StrictModel):
     """The measured arm's walk: the cells it took, then those out; nothing past them is promised."""
 
     ids: list[int] = Field(description="The arm's rows it took, in the order it took them, then those out now.")
     cursor: int = Field(description="The cell in flight in `ids`, else the one after the last taken.")
+    places: list[WalkPlace] = Field(description="Each `ids` row's place around `cursor`, as `ids`.")
     key: str = Field(description="Changes when the walk does — a new arm is a new axis.")
+
+
+def walk_place(at: int, cursor: int) -> WalkPlace:
+    """The place of the walk's *at*-th row, its cell in flight at *cursor*."""
+    if at == cursor:
+        return "now"
+    if at < cursor:
+        return "just_measured" if at == cursor - 1 else "measured"
+    return "next" if at == cursor + 1 else "queued"
 
 
 LookaheadShut = Literal["one_at_a_time", "settled", "followed"]
@@ -128,6 +162,11 @@ class SampleLookahead(StrictModel):
     scope: str | None = Field(description="What the depth in force holds and until when; null where auto is shut.")
     flight: str = Field(description="The look-ahead now in one line.")
 
+    @computed_field(description="SERVED: `cell_reserve_usd` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def cell_reserve_usd_text(self) -> str | None:
+        return None if self.cell_reserve_usd is None else usd_text(self.cell_reserve_usd)
+
     def lines(self) -> list[str]:
         """The panel's rows as text, for a door that prints them: one wording, `LOOKAHEAD_WORDS`."""
         return [self.flight] if self.shallow is None else [self.flight, self.shallow]
@@ -160,9 +199,10 @@ class SpendByRound(StrictModel):
             readings=[
                 f"round {key} · "
                 + " · ".join(
-                    f"{label.lower()} {usd_text(billed[kind][at])}" for kind, label in SPEND_KIND_LABELS.items()
+                    f"{label.lower()} {bill_text(billed[kind][at], floor=spent.by_kind[kind].bill_floor)}"
+                    for kind, label in SPEND_KIND_LABELS.items()
                 )
-                for at, (key, _) in enumerate(ordered)
+                for at, (key, spent) in enumerate(ordered)
             ],
         )
 
@@ -198,10 +238,16 @@ def _walk(state: LiveDashboard, hop: CycleHop, *, live: bool) -> SampleWalk | No
     if not live or state.round_closed() or not walking:
         return None
     row = walking[-1]
-    taken = [s.position for s in row.samples]
-    ids = taken + [c for c in row.open_cells if c not in taken]
     key = f"{hop.cycle_id}:{current.round}:{row.reading.arm.key}"
-    return SampleWalk(ids=ids, cursor=ids.index(row.open_cells[0]), key=key)
+    return sample_walk([s.position for s in row.samples], row.open_cells, key)
+
+
+def sample_walk(taken: list[int], out: list[int], key: str) -> SampleWalk:
+    """The walk over the cells *taken*, then those *out* it has not taken, its cursor on the first out:
+    one place per row."""
+    ids = taken + [c for c in out if c not in taken]
+    cursor = ids.index(out[0])
+    return SampleWalk(ids=ids, cursor=cursor, places=[walk_place(at, cursor) for at in range(len(ids))], key=key)
 
 
 class ServedDashboard(DashboardFacts):
@@ -225,17 +271,26 @@ class ServedDashboard(DashboardFacts):
     composite_fitness_weights: dict[str, float] | None = Field(description="An anchored formula's `{term: weight}`.")
     composite_fitness_anchors: dict[str, float] | None = Field(description="Each anchored dial's level, by term.")
     lookahead: SampleLookahead
-    spend_metered: MeteredSpend = Field(description="The cycle's spend under the campaign's ceiling meter.")
+    spend_metered: MeteredSpend = Field(
+        description="The cycle's line's spend under the campaign's ceiling meter: its fork parents' spend up to each cut, then its own."
+    )
     spend_by_round: SpendByRound
     metered_line: str = Field(description="This cycle's spend in the campaign's meter, the CLI's stop line.")
-    cap_lines: list[str] = Field(description="The rows of `caps` a money cap bounds; empty where none is.")
+    cap_lines: list[str] = Field(
+        description="The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds or on a replay."
+    )
     caps: ArmedCaps = Field(description="Every cap of `run_limits.budget` read against its own book.")
-    overshot: Overshoot | None = Field(description="The cycle's calls billed past their hold; null on a replay.")
+    overshot: ServedOvershoot | None = Field(
+        description="The cycle's calls and its inner runs' calls billed past their hold; null on a replay."
+    )
     fork_remainder: ForkRemainder | None = Field(description="What an offshoot of this cycle starts under.")
     live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
     successor: Said | None = Field(description="The fork a supersede moved this line to; null where it is its own.")
     line: list[LineArm] = Field(description="The cycle's candidate line, read across its fork chain.")
+    ahead: list[AheadArm] = Field(
+        description="At a moment, the head's candidates it does not yet hold; empty at the head."
+    )
     line_count: Figure = Field(description="The masthead's CANDIDATES figure over the whole line.")
     line_replayed: Figure = Field(description="The arms of `line` carrying a replayed cell, as N of its M.")
     series_version: str = Field(description="The closed series' version, never the rates read on it.")
@@ -286,6 +341,26 @@ def _addresser(stores: Stores, hop: CycleHop) -> Callable[[int, ArmKey], str]:
         ._replace(round=r, candidate_id=arm)
         .address
     )
+
+
+def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[AheadArm]:
+    """The head's arms the moment *state* holds none of, in the head's order: its closed rounds, then its round in
+    flight. Off the fold, never the served line, which a held series empties; a tail the head retired is no arm."""
+    head = stores.campaigns.read(hop, DASHBOARD)
+    assert head is not None, "a moment folds off a head"
+    owners = _addresser(stores, hop)
+
+    def arms(fold: LiveDashboard, live: bool) -> list[ArmName]:
+        closed = [c.reading.arm for r in fold.rounds for c in r.candidates]
+        return closed + ([c.reading.arm for c in fold.current_round.candidates] if live else [])
+
+    held = {owners(arm.round, arm.key) for arm in arms(state, live=True)}
+    skipped = held | line_retired(stores, hop, None)
+    return [
+        AheadArm(address=address, arm=arm)
+        for arm in arms(head, live=head.unfiled() is not None)
+        if (address := owners(arm.round, arm.key)) not in skipped
+    ]
 
 
 def _subset_readings(stores: Stores, hop: CycleHop, samples: frozenset[int]) -> Mapping[str, MaskReading | None]:
@@ -424,7 +499,7 @@ def _lookahead(
         if held.followed
         else None
     )
-    pressable = ceiling > 1 and run.lookahead_refusal == "" and not held.followed
+    pressable = ceiling > 1 and run.lookahead_refusal is None and not held.followed
     why: LookaheadShallow | None = (
         auto_refusal
         or ("no_run" if not pressable else None)
@@ -507,6 +582,7 @@ def _serve(
     held_series: str | None,
     samples: frozenset[int] | None,
     spend: LedgerSpend,
+    ahead: list[AheadArm],
 ) -> ServedDashboard:
     """*standing* is ``None`` for a replay: the moment it folded, and nothing armed since;
     *held_series* is the closed series' version its asker holds, which is not re-sent; *samples*
@@ -527,9 +603,10 @@ def _serve(
             banked["backpressure"] = ServedBackpressure.at(held, standing.at)
     verify = None if standing is None else standing.verify
     # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the
-    # fold's count of closes and graded passes, the marks a closed arm carries (an orphaned pass among them), how many
-    # passes the verify line graded (a replay reads none), each closed round's bill, which a late bill on the account's
-    # book and an inner run's ledger move, the retired set, and the pinned set's ids.
+    # fold's count of closes, graded passes and lines moving a closed arm's sends, the marks a closed arm carries (an
+    # orphaned pass among them), how many passes the verify line graded (a replay reads none), each closed round's
+    # bill, which a late bill on the account's book and an inner run's ledger move, the retired set, and the pinned
+    # set's ids.
     bills = [(r.round, spend.by_round.get(r.round)) for r in state.rounds]
     stamp = stable_hash(
         [
@@ -635,10 +712,10 @@ def _serve(
             line
             for cap in standing.caps.caps
             if cap.count is not None and cap.armed is not None
-            for line in cap.lines()
+            for line in cap.terminal_lines()
         ],
         caps=_caps(run_limits, meter, asked=Budget(), used={}, count=None) if standing is None else standing.caps,
-        overshot=None if standing is None else standing.overshot,
+        overshot=None if standing is None else ServedOvershoot.of(standing.overshot),
         fork_remainder=None if standing is None else standing.fork_remainder,
         live=live,
         active=state.active if live else None,
@@ -646,6 +723,7 @@ def _serve(
         series_version=stamp,
         series_held=elided,
         line=[*closed_line, *in_flight_line],
+        ahead=ahead,
         line_count=Figure(key="candidates", tone="quiet", label="Candidates", value=str(scored)),
         line_replayed=Figure(
             key="replayed",
@@ -682,7 +760,7 @@ def served_dashboard(
     # The read's own join, never the checkout's: the campaign's refusal moves no ledger.
     admission = admitted(stores, seat, run)
     skips = CommandKind.SKIP_SEARCHPOINT in filable(stores.identity)
-    skip_refusal = run.skip_refusal or ("" if skips else READ_ONLY.message)
+    skip_refusal = run.skip_refusal.message if run.skip_refusal else ("" if skips else READ_ONLY.message)
 
     moment = None if at is None else Moment(CycleLayout(cycle_path).ledger, at)
     state = stores.campaigns.read(hop, DASHBOARD, moment=moment)
@@ -714,6 +792,7 @@ def served_dashboard(
             held_series=series,
             samples=samples or None,
             spend=spend,
+            ahead=_ahead(stores, hop, state),
         )
     config = cycle_config(stores, seat).config
     limits = next_launch_limits(stores, seat, config, run, folded)
@@ -746,4 +825,5 @@ def served_dashboard(
         held_series=series,
         samples=samples or None,
         spend=spend,
+        ahead=[],
     )

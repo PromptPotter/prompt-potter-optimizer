@@ -1,10 +1,9 @@
 import { API, InvalidInputError, failureKind, jgetIfNoneMatch, jpost, send, toApiError } from "./client";
 import { operatorMessage } from "./errors";
 import { reportIncident } from "../diagnostics";
-import { parsePick } from "../address";
+import { parsePick, type Pin } from "../address";
 import {
   cycleAddressOf,
-  decodeCyclePath,
   encodeCyclePath,
   encodeDescend,
   pathLeaf,
@@ -14,8 +13,6 @@ import {
 } from "../ids";
 import { heldRead, readThrough, type ReadDescriptor, type ReadResult } from "../read-cache";
 import {
-  type Budget,
-  type ManifestNodeOverlay,
   type NestedPipelineRef,
   type NodeConfigParam,
   type NodeReach,
@@ -30,11 +27,15 @@ import {
   type ActivityWindow,
   type ActivityGroupBy,
   type HierarchySteps,
+  type RunEntry,
   type ServedDashboard,
   type SubjectReading,
   type WarmingDashboard,
+  CYCLE_PATH_HOP_SEP,
+  CYCLE_PATH_UNIT_SEP,
   READ_ROUTES,
   VALIDATED_READS,
+  type CommandPayloads,
   type ReadAnswers,
   type ReadKind,
 } from "./types";
@@ -130,6 +131,17 @@ export function quotaRead(): ReadDescriptor<ReadAnswers["quota-status"]> {
 // ledger's spend moves it.
 export function couponRead(): ReadDescriptor<ReadAnswers["coupon"]> {
   return { ...read("coupon", readUrl("coupon", {})), auth: true, subject: STORES };
+}
+
+// The account's tokens and the scopes a new one may carry; a mint's and a revoke's ack name the account.
+export function apiTokensRead(): ReadDescriptor<ReadAnswers["api-tokens"] | null> {
+  return {
+    ...read<"api-tokens", ReadAnswers["api-tokens"] | null>("api-tokens", readUrl("api-tokens", {})),
+    // A 404 is an honest empty, answered null: its reader holds no `account.tokens`.
+    expects: "gone",
+    auth: true,
+    subject: ACCOUNT,
+  };
 }
 
 // Its own draft, and Start's refusal tracks the wallet, which every ledger moves.
@@ -482,41 +494,36 @@ export function configMapRead(campaignId: string): ReadDescriptor<ReadAnswers["c
   return { ...read("config-map", readUrl("config-map", { campaign_id: campaignId })), subject: ACCOUNT };
 }
 
-// A read despite the POST: its subject is an overlay that exists nowhere on disk yet.
-export function forkPreviewRead(
-  path: CyclePath,
-  pipelineOverlay: Record<string, unknown>,
-): ReadDescriptor<ReadAnswers["cycle-fork-preview"]> {
+export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "campaign_id" | "cycle_id">;
+
+// A read despite the POST: its subject is a fork asked as the editor holds it, which exists nowhere on disk yet.
+export function forkPreviewRead(path: CyclePath, ask: ForkAsk): ReadDescriptor<ReadAnswers["cycle-fork-preview"]> {
   const url = cyclePathUrl("cycle-fork-preview", path, {});
   return {
-    id: `fork-preview${SEP}${url}${SEP}${JSON.stringify(pipelineOverlay)}`,
+    id: `fork-preview${SEP}${url}${SEP}${JSON.stringify(ask)}`,
     load: async (signal) => ({
       kind: "ok",
-      data: await jpost<ReadAnswers["cycle-fork-preview"]>(url, { pipeline_overlay: pipelineOverlay }, signal),
+      data: await jpost<ReadAnswers["cycle-fork-preview"]>(url, ask, signal),
       validator: null,
     }),
   };
 }
 
-// `domain/head_to_head_plan.py::HeadToHeadPlan`, the body a request-only schema the contract types
-// no answer by: each arm's `{optimizer, nodes}`, each budget point one head-to-head's budget.
-export interface HeadToHeadPlan {
-  head_to_head_id: string;
-  dataset_name: string;
-  arms: Record<string, { optimizer: string; nodes?: Record<string, ManifestNodeOverlay> }>;
-  replicates: number;
-  budgets: Record<string, Budget>;
-}
+// `read_params.py::StartPreviewParams`'s body: the launch's own fields, and the arms it starts in place of one campaign.
+export type StartAsk = Omit<CommandPayloads["start-checkin"], "draft_id" | "head_to_head"> & {
+  arms: NonNullable<CommandPayloads["start-checkin"]["head_to_head"]>["arms"];
+  head_to_head_id?: string;
+};
 
-// A read despite the POST: it prices what the archive and the catalogue say, minting nothing; a
-// draft edit is a new plan, so no store moves it.
-export function headToHeadPriceRead(plan: HeadToHeadPlan): ReadDescriptor<ReadAnswers["head-to-head-price"]> {
-  const url = readUrl("head-to-head-price", {});
+// A read despite the POST: the press a draft's Start posts and its price, nothing started; the draft moves it.
+export function startPreviewRead(draftId: string, ask: StartAsk): ReadDescriptor<ReadAnswers["draft-start-preview"]> {
+  const url = readUrl("draft-start-preview", { draft_id: draftId });
   return {
-    id: `head-to-head-price${SEP}${JSON.stringify(plan)}`,
+    id: `draft-start-preview${SEP}${url}${SEP}${JSON.stringify(ask)}`,
+    subject: ACCOUNT,
     load: async (signal) => ({
       kind: "ok",
-      data: await jpost<ReadAnswers["head-to-head-price"]>(url, { plan }, signal),
+      data: await jpost<ReadAnswers["draft-start-preview"]>(url, ask, signal),
       validator: null,
     }),
   };
@@ -532,70 +539,28 @@ export function subjectKey(
   return inside.length > 0 ? `${address};in=${encodeCyclePath(inside)}` : address;
 }
 
-export function readingPath(reading: SubjectReading): CyclePath {
-  return [
-    ...reading.inside.map((h) => ({ campaignId: h.campaign_id, cycleId: h.cycle_id })),
-    { campaignId: reading.campaign_id, cycleId: reading.cycle_id },
-  ];
-}
-
-// A candidate's evidence subject, from its hierarchy address (`<cycle path>/r{round}/{arm}`),
-// whose round it keeps: one arm re-measured in two rounds is two subjects.
-export function candidateSubject(address: string): string {
-  const cycle = cycleAddressOf(address);
-  const pick = parsePick(address.slice(cycle.length + 1));
-  if (!pick) throw new Error(`not a candidate address: ${address}`);
+// A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its address's kind
+// off the hierarchy grammar (a candidate keeps its round: one arm re-measured twice is two
+// subjects), then its mask, `;lens=` before `;samples=`. A line's pin (a campaign's address)
+// reads the line's leader, the cycle *lines* (the listing) says it runs on; null until it names
+// one, never the campaign's origin, which is what a `campaign:` subject reads.
+export function pinSubject({ address, lens, samples }: Pin, lines: ReadonlyMap<string, RunEntry>): string | null {
+  const own = address.split(CYCLE_PATH_HOP_SEP).at(-1) ?? "";
+  const line = own.includes(CYCLE_PATH_UNIT_SEP) ? null : lines.get(address);
+  const at = line === null ? address : line?.entry_kind === "campaign" ? line.facts.live_cycle : null;
+  if (at === null) return null;
+  const cycle = cycleAddressOf(at);
   const path = pathOfAddress(cycle);
-  const leaf = pathLeaf(path);
-  return subjectKey(
-    "candidate",
-    [leaf.campaignId, leaf.cycleId, `r${pick.round}`, pick.arm],
-    path.slice(0, -1),
-  );
-}
-
-// The top-level campaign a subject sits under: its `;in=` chain's first hop, else its own.
-export function subjectRoot(subject: string): string {
-  const [address = "", ...segments] = subject.split(";");
-  const chain = segments.find((s) => s.startsWith("in="));
-  const own = address.slice(address.indexOf(":") + 1).split("/")[0];
-  const root = chain ? decodeCyclePath(chain.slice("in=".length))?.[0]?.campaignId : own;
-  if (!root) throw new Error(`undecodable subject ${subject}`);
-  return root;
+  const { campaignId, cycleId } = pathLeaf(path);
+  const pick = parsePick(at.slice(cycle.length + 1));
+  const ids = pick ? [campaignId, cycleId, `r${pick.round}`, pick.arm] : [campaignId, cycleId];
+  const key = subjectKey(pick ? "candidate" : "cycle", ids, path.slice(0, -1));
+  const mask = [lens ? `${LENS}=${lens}` : "", samples?.length ? `samples=${[...samples].sort((a, b) => a - b).join(",")}` : ""];
+  return [key, ...mask.filter(Boolean)].join(";");
 }
 
 // The lens's one name on the wire: a subject's `;lens=` segment and a tree read's `?lens=`.
 const LENS = "lens";
-
-// `;` separates because it cannot appear in a safe-AST formula; the server splits on it.
-export function withMask(
-  address: string,
-  mask: { lens?: string | null; samples?: string | null },
-): string {
-  const segments = [
-    mask.lens ? `${LENS}=${mask.lens}` : "",
-    mask.samples ? `samples=${mask.samples}` : "",
-  ].filter(Boolean);
-  return [address, ...segments].join(";");
-}
-
-export function maskedSubject(
-  subject: SubjectReading,
-  mask: { lens?: string | null; samples?: string | null },
-): string {
-  return withMask(
-    subjectKey(
-      subject.kind,
-      [
-        subject.campaign_id,
-        ...(subject.kind === "campaign" ? [] : [subject.cycle_id]),
-        ...(subject.kind === "candidate" ? [`r${subject.round}`, subject.candidate_id] : []),
-      ],
-      readingPath(subject).slice(0, -1),
-    ),
-    mask,
-  );
-}
 
 // Subjects are sorted into the id, so one selection is one read whatever order it was picked in.
 // Built whole on each ask, so only a live measured cycle (`live`) is moved by the feed.
@@ -607,11 +572,14 @@ export function evidenceRead(
     config?: boolean;
     metric?: string;
     grid?: string;
+    // The subject whose scorer grades the read; another scorer's subject reads unread.
+    gradedBy?: string;
   },
   live: boolean,
 ): ReadDescriptor<ReadAnswers["evidence"]> {
   const named = [...subjects].sort().map((s) => `subject=${enc(s)}`);
   const qs = new URLSearchParams(named.join("&"));
+  if (opts.gradedBy) qs.set("graded_by", opts.gradedBy);
   if (opts.ranking) qs.set("ranking", "true");
   if (opts.winnerChain) qs.set("winner_chain", "true");
   if (opts.config) qs.set("config", "true");

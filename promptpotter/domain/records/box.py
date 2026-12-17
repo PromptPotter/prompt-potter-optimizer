@@ -1,5 +1,5 @@
 """The box's log (`holders.py::BoxLog`, `jobs/box.jsonl`): every launch's moves, its queued ask and how it ended,
-the landing, and each periodic step's last pass, one line each and in order. A `Job` is the fold of its lines."""
+and each periodic step's last pass, one line each and in order. A `Job` is the fold of its lines."""
 
 from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass, replace
@@ -7,8 +7,8 @@ from typing import Annotated, ClassVar, Literal, assert_never
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import HomeWorkspace, Job, JobHolder, LaunchCommand
+from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
+from promptpotter.domain.job import CampaignLaunch, HomeWorkspace, Job, JobHolder, LaunchCommand
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
@@ -30,7 +30,6 @@ class JobAsked(FrozenModel):
     stage: LaunchStage
     created_at: str
     producer_id: str
-    code_revision: str
 
 
 class JobQueued(FrozenModel):
@@ -47,7 +46,6 @@ class JobClaimed(FrozenModel):
     event: Literal["claimed"] = "claimed"
     job_id: str
     producer_id: str
-    code_revision: str
 
 
 class JobAdopted(FrozenModel):
@@ -56,7 +54,6 @@ class JobAdopted(FrozenModel):
     event: Literal["adopted"] = "adopted"
     job_id: str
     producer_id: str
-    code_revision: str
 
 
 class JobAdmitted(FrozenModel):
@@ -85,21 +82,14 @@ class JobStarted(FrozenModel):
 
 
 class JobEnded(FrozenModel):
-    """Its release; *refusal* is the ending no run of it declared, *undone* what its exit could not do (a stop it
-    failed to declare, a fork its withdrawal kept), filed in the same line (`JobRegistry.release`)."""
+    """Its release; *refusal* is its job's raise, whole (a declared stop keeps its words), *undone* what its exit could
+    not do (a stop it failed to declare, a fork its withdrawal kept), filed in the same line (`JobRegistry.release`)."""
 
     event: Literal["ended"] = "ended"
     job_id: str
     at: str
     refusal: Refusal | None
     undone: str | None = None
-
-
-class LandingClosed(FrozenModel):
-    """Admission closed to every process not on *target*: the code the restarted box runs."""
-
-    event: Literal["landing_closed"] = "landing_closed"
-    target: str
 
 
 class StepPassed(FrozenModel):
@@ -112,16 +102,7 @@ class StepPassed(FrozenModel):
 
 LaunchLine = JobClaimed | JobAdmitted | JobLanded | JobStarted | JobEnded
 BoxLine = Annotated[
-    JobAsked
-    | JobQueued
-    | JobClaimed
-    | JobAdopted
-    | JobAdmitted
-    | JobLanded
-    | JobStarted
-    | JobEnded
-    | LandingClosed
-    | StepPassed,
+    JobAsked | JobQueued | JobClaimed | JobAdopted | JobAdmitted | JobLanded | JobStarted | JobEnded | StepPassed,
     Field(discriminator="event"),
 ]
 BOX_LINE: TypeAdapter[BoxLine] = TypeAdapter(BoxLine)
@@ -134,7 +115,7 @@ def told_line(line: Mapping[str, object], asked: Container[str]) -> BoxLine | st
         told = BOX_LINE.validate_python(line)
     except ValidationError as exc:
         return validation_reason(exc, shown=1)
-    if isinstance(told, JobAsked | LandingClosed | StepPassed) or told.job_id in asked:
+    if isinstance(told, JobAsked | StepPassed) or told.job_id in asked:
         return told
     return f"{told.event} names no asked job"
 
@@ -150,15 +131,15 @@ def moved(job: Job, line: LaunchLine | JobAdopted) -> Job:
     match line:
         case JobClaimed() | JobAdopted():
             stage = RunPhase.STARTING if isinstance(line, JobClaimed) else job.stage
-            return replace(job, stage=stage, producer_id=line.producer_id, code_revision=line.code_revision)
+            return replace(job, stage=stage, producer_id=line.producer_id)
         case JobAdmitted(at=at, granted=granted):
             return replace(job, admitted_at=at, granted=granted)
         case JobLanded(hop=hop, granted=granted):
             return replace(job, hop=hop, granted=granted or job.granted)
         case JobStarted(at=at):
             return replace(job, stage=RunPhase.RUNNING, started_at=at)
-        case JobEnded(at=at):
-            return replace(job, released_at=at)
+        case JobEnded(at=at, refusal=refusal, undone=undone):
+            return replace(job, released_at=at, refusal=refusal, undone=undone)
         case _:
             assert_never(line)
 
@@ -187,15 +168,24 @@ class Box:
     jobs: Mapping[str, Job]
     # Each queued job whose ask is filed, while it waits.
     asks: frozenset[str]
-    refusals: Mapping[str, Refusal]
-    # What each ended job's exit could not do (`JobEnded.undone`).
-    undone: Mapping[str, str]
     faults: tuple[BoxFault, ...]
-    landing: str | None
     unswept: Mapping[str, tuple[str, ...]]
 
     def faulted(self, job_id: str) -> bool:
         return any(fault.job_id == job_id for fault in self.faults)
+
+    def latest_launch(self, workspace: WorkspaceDir) -> CycleHop | None:
+        """The cycle the newest started campaign launch in *workspace* last landed on (a mint, a resume, a fork, a seat
+        and a rebase onto its fork alike), log order breaking a tie; ``None`` where none started there."""
+        started = [
+            (job.started_at, at, job.hop)
+            for at, job in enumerate(self.jobs.values())
+            if isinstance(job.holder, CampaignLaunch)
+            and job.started_at is not None
+            and job.hop is not None
+            and job.runs_in(workspace)
+        ]
+        return max(started, key=lambda held: held[:2], default=(None, 0, None))[2]
 
     def held_faults(self, alive: Callable[[str], bool]) -> list[BoxFault]:
         """The unreadable lines that hold: each whose job is not read ended since, while the producer it names is
@@ -217,18 +207,13 @@ class BoxFold:
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
         self._asks: set[str] = set()
-        self._refusals: dict[str, Refusal] = {}
-        self._undone: dict[str, str] = {}
         self._faults: list[BoxFault] = []
-        self._landing: str | None = None
         self._unswept: dict[str, tuple[str, ...]] = {}
 
     def feed(self, line: dict[str, object]) -> None:
         told = told_line(line, self._jobs)
         if isinstance(told, str):
             self._faults.append(self._fault(line, told))
-        elif isinstance(told, LandingClosed):
-            self._landing = told.target
         elif isinstance(told, StepPassed):
             self._unswept[told.step] = told.faults
         elif isinstance(told, JobAsked):
@@ -236,7 +221,7 @@ class BoxFold:
         elif isinstance(told, JobQueued):
             self._asks.add(told.job_id)
         else:
-            self._take(moved(self._jobs[told.job_id], told), told)
+            self._take(moved(self._jobs[told.job_id], told))
 
     def _fault(self, line: dict[str, object], why: str) -> BoxFault:
         named, producer = line.get("job_id"), line.get("producer_id")
@@ -245,22 +230,15 @@ class BoxFold:
             producer = "" if job_id is None or (job := self._jobs.get(job_id)) is None else job.producer_id
         return BoxFault(self.at_offset, job_id, producer, why)
 
-    def _take(self, job: Job, line: LaunchLine | JobAdopted) -> None:
+    def _take(self, job: Job) -> None:
         self._jobs[job.job_id] = job
         if not job.queued:
             self._asks.discard(job.job_id)
-        if isinstance(line, JobEnded) and line.refusal is not None:
-            self._refusals[job.job_id] = line.refusal
-        if isinstance(line, JobEnded) and line.undone is not None:
-            self._undone[job.job_id] = line.undone
 
     def value(self) -> Box:
         return Box(
             jobs=dict(self._jobs),
             asks=frozenset(self._asks),
-            refusals=dict(self._refusals),
-            undone=dict(self._undone),
             faults=tuple(self._faults),
-            landing=self._landing,
             unswept={step: faults for step, faults in self._unswept.items() if faults},
         )

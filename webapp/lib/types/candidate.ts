@@ -11,6 +11,8 @@ interface BarBase {
   key: string;
   idx: number;
   label: string;
+  // An open Steer & fork draft withdrew it: the number rests on a setup nothing would run (`useWithdrawn`).
+  withdrawn: boolean;
 }
 
 // One bar of the candidates chart. `node` is the served tree row and the ONE reference to it;
@@ -28,7 +30,7 @@ export interface ArmBar extends BarBase {
   bench: VerificationMark | null;
 }
 
-// An inner run drawn as a bar: no arm, so no reading — its level is its outline's served `facts.standing`.
+// An inner run drawn as a bar: no arm, so no reading — its level is its outline's served `facts.standing_rate`.
 interface CycleBar extends BarBase {
   node: InnerCycleOutline;
   reading: null;

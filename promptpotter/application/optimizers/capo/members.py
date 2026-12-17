@@ -90,7 +90,7 @@ def cross_shots(parents: Sequence[Sequence[str]], *, rng: random.Random) -> list
 
 
 class FewShot(optimizer_contract.Proposer):
-    name: ClassVar[str] = "few_shot"
+    name: str = "few_shot"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     prompt_arity: ClassVar[PromptArity] = "one"
     proposes: ClassVar[Proposing] = "edits"
@@ -135,7 +135,7 @@ class BlocksKnobs(StrictModel):
 class Blocks(optimizer_contract.Sampler):
     """The same cells in the same blocks every round, resume and fork: never shuffled."""
 
-    name: ClassVar[str] = "blocks"
+    name: str = "blocks"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = BlocksKnobs
     size_knob: ClassVar[str | None] = None
@@ -205,27 +205,32 @@ class CapoInit(Rewrite):
         knobs, target, calls = ctx.knobs(CapoInitKnobs), ctx.read(Target), ctx.read(Calls)
         node = target.prompt_node
         raw = await calls.ask(calls.prompt().compile_prompt(task_description=task_description(ctx, node)))
-        listed = self.texts(raw)
+        listed = self.texts(raw.said)
         instructions = listed or []
         pool = [s.key for s in ctx.drawn(DemoPool)]
         shots = Locus(node.name, SHOTS_KEY)
         rng = ctx.read(Replay).rng()
-        drawn = rng.sample(instructions, min(knobs.size, len(instructions)))
+        picked = rng.sample(range(len(instructions)), min(knobs.size, len(instructions)))
         children = ctx.read(Children)
         origin = ctx.read(Lineage).origin
         # Out of form, the reply is one child refused, as every rewrite's is.
         initial = optimizer_contract.Proposals(
-            ([] if listed is not None else [children.child([origin], failures=[self.refused(ctx, raw)])])
+            (
+                []
+                if listed is not None
+                else [children.child([origin], failures=[self.refused(ctx, raw.said)], built_from=[raw.item()])]
+            )
             + [
                 children.child(
                     [origin],
                     prompt_loci={
-                        **rewritten(ctx, node, text),
+                        **rewritten(ctx, node, instructions[index]),
                         shots: rng.sample(pool, min(rng.randint(0, knobs.k_max), len(pool))),
                     },
                     changes_description=f"initial instruction {n + 1}",
+                    built_from=[raw.item(str(index))],
                 )
-                for n, text in enumerate(drawn)
+                for n, index in enumerate(picked)
             ]
         )
         # The longest initial prompt that stands; where none stands, the origin each was drawn from.
@@ -240,7 +245,7 @@ class CapoInit(Rewrite):
 
 
 class ShotCrossover(optimizer_contract.Proposer):
-    name: ClassVar[str] = "shot_crossover"
+    name: str = "shot_crossover"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     prompt_arity: ClassVar[PromptArity] = "one"
     proposes: ClassVar[Proposing] = "edits"
@@ -263,7 +268,7 @@ class ShotCrossover(optimizer_contract.Proposer):
 class PopulationRejoin(optimizer_contract.Proposer):
     """Members go AHEAD of the offspring: they walk first, so every offspring is raced against them."""
 
-    name: ClassVar[str] = "population_rejoin"
+    name: str = "population_rejoin"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     proposes: ClassVar[Proposing] = "adds"
     variation_mode: ClassVar[VariationMode] = "deterministic"
@@ -275,7 +280,7 @@ class PopulationRejoin(optimizer_contract.Proposer):
 
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         return optimizer_contract.Proposals(
-            [*(Proposal(individual=m) for m in ctx.read(Lineage).population), *proposals.proposals]
+            [*(Proposal(individual=m, built_from=[]) for m in ctx.read(Lineage).population), *proposals.proposals]
         )
 
 
@@ -283,10 +288,9 @@ class PopulationSelector(optimizer_contract.RankingSelector):
     """Ranks the race's survivors as the reference ranks them (`PopulationKept.rank`); `survival`
     keeps the top μ."""
 
-    name: ClassVar[str] = "population"
+    name: str = "population"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    elects_partial: ClassVar[bool] = True
     elects_on: ClassVar[DisplayMetric] = "fitness"
 
     def adopted_cells(self, ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
@@ -318,7 +322,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
 MEMBERS = (
     FewShot(),
     Blocks(),
-    Race("paired_t", PairedTTest),
+    Race(PairedTTest),
     CapoInit(),
     ShotCrossover(),
     PopulationRejoin(),

@@ -1,5 +1,4 @@
-from asyncio import CancelledError
-from collections.abc import AsyncIterator, Awaitable, Iterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, assert_never
@@ -9,24 +8,19 @@ from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.wiring import bind_cycle_session, bind_resolution
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import refuse_below_reasoning_floor
-from promptpotter.application.run_phase_control import RunControl, run_control
 from promptpotter.application.session import Session, inner_spawn_of
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.campaign import CampaignCycle, Compare, Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.run_scope import RunScope, held, run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, MemoryScope, OpenAt
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import DiagnosticError
 
 if TYPE_CHECKING:
-    from promptpotter.application.scoring.search_point_scorer import DrivenPass
-    from promptpotter.domain.paired_reading import ArmKey
+    pass
 
 
 def run_memory(session: Session) -> MemoryScope:
@@ -78,40 +72,15 @@ class OpenedDiagnostic:
 
 
 @asynccontextmanager
-async def open_diagnostic(
-    stores: Stores, at: CampaignCycle, *, acting: str | None = None
-) -> AsyncIterator[OpenedDiagnostic]:
-    """The one opener of every verb that scores a cycle's points outside its loop; *acting*'s `cancel` stops it."""
+async def open_diagnostic(stores: Stores, at: CampaignCycle) -> AsyncIterator[OpenedDiagnostic]:
+    """The one opener of every verb that scores a cycle's points outside its loop, and of the loop's saturation
+    verify. It arms no control: the pass runs under its holder's (`paid_pass`'s `RunBoundary`, or the run's own)."""
     cycle = cycle_config(stores, at)
     async with bind_cycle_session(stores, at, campaign_dataset(stores, at.campaign)) as bound:
         session = bind_resolution(bound, cycle)
-        # Its cycle's pause stops the pass and its sends' waits; skip and look-ahead are the loop's to spend.
-        control = RunControl(
-            commands=stores.commands,
-            enclosing=(stores.campaigns.subject(at.hop),),
-            acting=() if acting is None else (acting,),
-        )
-        # Its scope spawns as `run_job`'s: a pp-self point's connector dispatches no inner run without it.
-        with scoped(pause=control), arm_diagnostic_scoring(session):
+        # Its scope lays the spawn as `run_job`'s (`session_scope`); which cycle asks is its holder's control.
+        with arm_diagnostic_scoring(session):
             yield OpenedDiagnostic(session, campaign_framing(stores, cycle.config, session.dataset))
-
-
-async def diagnostic_pass(scoring: Awaitable[DrivenPass[ArmKey]]) -> DrivenPass[ArmKey]:
-    """Nothing above a diagnostic verb catches the round loop's ``StopLoop``; a pause it asked
-    comes back with the cells its one walk took."""
-    try:
-        driven = await scoring
-    except StopLoop as stop:
-        raise stop_refused(stop.reason, unmeasured=stop.unmeasured) from None
-    if (halt := driven.halt) is not None:
-        if isinstance(halt, StopLoop):
-            raise stop_refused(halt.reason, unmeasured=halt.unmeasured) from None
-        if not isinstance(halt, KeyboardInterrupt | CancelledError) or not (run_control().paused(halt)):
-            raise halt
-        return driven
-    if (stopped := driven.only.stopped) is not None:
-        raise DiagnosticError(f"scoring stopped after {len(driven.only.sheet)} cell(s): {stopped}")
-    return driven
 
 
 @contextmanager

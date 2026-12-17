@@ -6,6 +6,8 @@ from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
 
+from pydantic import BaseModel
+
 from promptpotter.application.config_map import refused_couplings
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
@@ -24,7 +26,6 @@ from promptpotter.application.optimizer_contract import (
     NodeMember,
     Proposer,
     RoundWalk,
-    RowBuilt,
     Sampler,
     Selector,
     Steer,
@@ -45,6 +46,8 @@ from promptpotter.domain.pipeline_manifest import (
     AUTHORED_MANIFEST,
     CHECKIN_MANIFEST,
     CHECKIN_NODE,
+    AuthoredBenchRow,
+    AuthoredMemberRow,
     CheckinPipelineManifest,
     ManifestNode,
     ManifestSwitch,
@@ -74,15 +77,16 @@ from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
 from promptpotter.infrastructure.llm.model_catalogue import model_row
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
-from promptpotter.infrastructure.store.io import read_json, read_yaml
+from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.read_model import Signature, file_sig
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.errors import (
+    REFUSED_BY,
     FileKind,
     FileUnreadableError,
+    InputAuthor,
     NotFoundError,
     OperatorInputError,
-    OptimizerOutputError,
     PayloadInvalidError,
     ServerFaultError,
     unknown_slots_said,
@@ -94,19 +98,24 @@ from promptpotter.shared.measurement_context import MeasurementRole
 
 @functools.lru_cache(maxsize=16)
 def _read_manifest(path: Path, _sig: Signature | None) -> PipelineManifest | ManifestSwitch:
+    """The manifest file at *path*, a whole one resolved row by row (`_resolved_row`), a switch as stated."""
     # Keyed on path AND its validator: an operator's edit or tenant shadow lands without a restart.
     if not path.is_file():
         raise FileNotFoundError(f"no optimizer manifest at {path}")
-    return AUTHORED_MANIFEST.validate_python(read_yaml(path))
+    authored = AUTHORED_MANIFEST.validate_python(read_yaml(path))
+    if isinstance(authored, ManifestSwitch):
+        return authored
+    stated = {field: getattr(authored, field) for field in authored.model_fields_set}
+    nodes = {node: _resolved_row(row) for node, row in authored.nodes.items()}
+    return PipelineManifest.model_validate({**stated, "nodes": nodes})
 
 
-def authored_manifest(path: Path) -> PipelineManifest | ManifestSwitch:
-    return _read_manifest(path, file_sig(path))
-
-
-@functools.lru_cache(maxsize=8)
-def _read_schemas(path: Path) -> dict[str, Any]:
-    return cast("dict[str, Any]", read_json(path))
+def _resolved_row(row: AuthoredMemberRow | AuthoredBenchRow) -> ManifestNode:
+    """The one door from an authored row to a resolved one: a member row's kind is its member's."""
+    stated = {field: getattr(row, field) for field in row.model_fields_set}
+    if isinstance(row, AuthoredMemberRow):
+        stated["type"] = NODE_MEMBERS.get(row.member).kind
+    return ManifestNode.model_validate(stated)
 
 
 Holds = Literal["exactly one", "at most one", "at least one", "any number of"]
@@ -183,33 +192,37 @@ def _walk_refused(name: str, why: str) -> PayloadInvalidError:
 
 
 def row_members(name: str, rows: Mapping[str, ManifestNode]) -> dict[str, NodeMember]:
-    """Each of optimizer *name*'s *rows* by the member it instantiates: the library's entry its `member` names, built
-    of its `member_data` (`RowBuilt`). A row naming none is the bench's to run, which no llm row here is."""
+    """Each of optimizer *name*'s *rows* by the member it runs: the library's entry its `member` names, built under
+    the row's name of its `member_data` (`NodeMember.built`). A row naming none is the bench's to run, which no llm row here is."""
     members: dict[str, NodeMember] = {}
     for node, row in rows.items():
         if row.member is None:
             if row.type is NodeKind.LLM:
                 raise _walk_refused(name, f"llm node {node!r} names no `member`: the bench runs no llm row of its own.")
             continue
-        entry = NODE_MEMBERS.get(row.member)
-        if entry.kind is not row.type:
-            raise _walk_refused(
-                name, f"node {node!r} is typed {row.type}, and its member {row.member!r} is {entry.kind}."
-            )
-        if isinstance(entry, RowBuilt):
-            entry = entry.built(node, row.member_data)
-        elif node != entry.name or row.member_data is not None:
-            raise _walk_refused(
-                name,
-                f"node {node!r} names member {entry.name!r}, one instance under its own name and made of no "
-                f"`member_data`: name the row {entry.name!r} and state none.",
-            )
-        members[node] = entry
+        members[node] = NODE_MEMBERS.get(row.member).built(node, row.member_data)
     return members
+
+
+def _leaves(at: str, held: object) -> dict[str, Any]:
+    if not isinstance(held, dict) or not held:
+        return {at: held}
+    return {path: v for key, value in held.items() for path, v in _leaves(f"{at}.{key}" if at else key, value).items()}
 
 
 def _llm_members(members: Mapping[str, NodeMember]) -> dict[str, LlmNode]:
     return {node: member for node, member in members.items() if isinstance(member, LlmNode)}
+
+
+def reply_schema(node: str, model: type[BaseModel]) -> dict[str, Any]:
+    """*node*'s `resolved_schemas` entry for the reply *model* its member declares (the check-in's too)."""
+    schema = model.model_json_schema()
+    return {
+        # DECLARATION order, never sorted: field order is generation order (`NodeOutputSchema`).
+        "fields": list(schema.get("properties", {})),
+        # The wire ships `strict: True` (`openai_compat.py`), so the manifest says so too.
+        "json_schema": {"name": node, "strict": True, "schema": schema},
+    }
 
 
 def _round_plan(
@@ -317,7 +330,7 @@ class ManifestSelection:
     # Validated once, at selection: each llm node's config, and each member's knobs.
     node_configs: Mapping[str, NodeCall]
     node_knobs: Mapping[str, StrictModel]
-    # Each llm node's outer levers as laid (an L4 cell's, `spawn.py::arm_layer`), refused at selection where unusable.
+    # Each llm node's outer levers as laid (an L4 cell's, `spawn.py::arm_edit`), refused at selection where unusable.
     node_levers: Mapping[str, Mapping[str, Any]]
     # Each llm node's keys its manifest config leaves to `optimization.call_target`.
     called: Mapping[str, tuple[str, ...]]
@@ -325,6 +338,7 @@ class ManifestSelection:
     directories: tuple[Path, ...]
     # The install it was selected under, whose manifests and templates it reads.
     root: Root
+    ROW_PROSE = frozenset({"description", "makes"})  # A row's prose: no `treatment` nor L4 lever reads it.
 
     def _carried(self) -> frozenset[type[StatePart]]:
         return frozenset(kind for member in self.members for kind in member.reads | member.writes)
@@ -413,7 +427,7 @@ class ManifestSelection:
         return knobs
 
     def roster_one(self, member: type) -> str:
-        """The load held every consulted edge to one roster member."""
+        """The load held every class a member addresses (`_edges_of`) to one roster member."""
         (name,) = (n for n in self.member_nodes if isinstance(self.member(n), member))
         return name
 
@@ -532,7 +546,7 @@ class ManifestSelection:
     def steered_axes(self) -> dict[str, set[str]]:
         return _steered_axes(self.node_members, self.llm_nodes)
 
-    def outer_levers(self, node: str) -> dict[str, str]:
+    def outer_levers(self, node: str) -> dict[str, dict[str, Any]]:
         member = self.node_members.get(node)
         return dict(member.outer_levers) if isinstance(member, LlmNode) else {}
 
@@ -548,7 +562,7 @@ class ManifestSelection:
             schema_key = resolved_key(config.schema_family, config.schema_version)
             hashes[node] = stable_hash(
                 [
-                    None if prompt is None else prompt.model_dump(exclude_unset=True),
+                    None if prompt is None else prompt.prompt_fields(),
                     self.levers(node),
                     self.resolved_schemas.get(schema_key) if schema_key else None,
                     # Laid as `bench/llm_call.py::_merged_config` sends it.
@@ -583,28 +597,32 @@ class ManifestSelection:
     def model(self, node: str | None = None) -> str:
         return self.node_config(node or self.proposer).answered_by()[1]
 
+    def manifest_values(self) -> list[dict[str, Any]]:
+        """What `Treatment.manifest` hashes, each value once: the roster, each row's kind, member, member data
+        and walks, less prose, `main` and `version` (`Treatment`'s own); by node, each walked member's resolved
+        knobs, or a memberless row's laid keys (no code default, so they are its values). A row's `config` is
+        not hashed: its call settings, levers and prompt are `prompt_hashes`'s, so a stated default is unsaid."""
+        rows = self.manifest.laid_over(self.overlay).nodes
+        drop = dict.fromkeys(("resolved_prompts", "version", "paper", "main"), True)
+        return [
+            self.manifest.model_dump(mode="json", exclude=drop | {"nodes": {"__all__": {*self.ROW_PROSE, "config"}}}),
+            {n: self.knobs(n).model_dump(mode="json") for n in self.member_nodes}
+            | {n: keys for n, row in rows.items() if n not in self.node_members and (keys := row.config.laid_keys())},
+        ]
+
+    def manifest_laid(self) -> dict[str, Any]:
+        """`manifest_values` by dotted path, its knobs under `knobs.`, a list one leaf: what a launch files of
+        its optimizer, which the next launch's drift compares leaf by leaf (`pipeline_resolve.py::defaults_drift`)."""
+        rows, knobs = self.manifest_values()
+        return _leaves("", rows) | _leaves("knobs", knobs)
+
     def treatment(self, admits: frozenset[Presumption], shelf: PackShelf) -> Treatment:
         """Under the bound L4 edit too: two inner cells under two arms are two treatments; *admits* is the run's admission (`matchers.py::admits`), *shelf* its account's packs."""
         return Treatment(
             optimizer=self.name,
             version=self.manifest.version,
             prompt_hashes=self.prompt_hashes(),
-            # Less its prose, its `main` listing and `version`, which `Treatment` holds on its own.
-            manifest=stable_hash(
-                [
-                    self.manifest.laid_over(self.overlay).model_dump(
-                        mode="json",
-                        exclude={
-                            "resolved_prompts": True,
-                            "version": True,
-                            "paper": True,
-                            "main": True,
-                            "nodes": {"__all__": {"description", "makes"}},
-                        },
-                    ),
-                    {n: self.knobs(n).model_dump(mode="json") for n in self.member_nodes},
-                ]
-            ),
+            manifest=stable_hash(self.manifest_values()),
             # What an initializer seeds its pool from is prompt MATERIAL stored as data, which no file hash reads.
             behaviour=stable_hash(
                 [
@@ -616,12 +634,14 @@ class ManifestSelection:
 
 
 def _steered_axes(members: Mapping[str, NodeMember], nodes: Iterable[str]) -> dict[str, set[str]]:
-    """The steer's roster (`LlmNode.steers`) of each llm node in *nodes*, by the node it lays on."""
+    """The steer's roster (`LlmNode.steers`) of each llm node in *nodes*, by the row of the member it lays on
+    (`_open_edges` refuses a roster holding none or two of a steered class)."""
     stated = _llm_members(members)
     out: dict[str, set[str]] = {}
     for node in nodes:
         for target, keys in (stated[node].steers if node in stated else {}).items():
-            out.setdefault(target, set()).update(keys)
+            for row in (n for n, m in members.items() if isinstance(m, target)):
+                out.setdefault(row, set()).update(keys)
     return out
 
 
@@ -630,8 +650,7 @@ def _resolved_levers(member: NodeMember | None, declared: Mapping[str, Any]) -> 
 
 
 def running_prompt(node: str, config: NodeCall, manifest: PipelineManifest) -> OptimizerPromptTemplate:
-    """The one text *node* runs, which its prompt hash reads: the template under the config's
-    field edits (an L4 cell's laid last), set only where authored or edited."""
+    """The one text *node* runs, its prompt hash's read: the template under its config's field edits (an L4 cell's last)."""
     key = prompt_key(config)
     if key is None or key not in manifest.resolved_prompts:
         raise KeyError(
@@ -780,16 +799,8 @@ def manifest_file(root: Root, shipped: Path) -> Path:
 
 def _located(root: Root, name: str) -> tuple[Path, PipelineManifest | ManifestSwitch]:
     directory = optimizer_directory(root, name)
-    return directory, authored_manifest(manifest_file(root, directory))
-
-
-def _schemas(directory: Path) -> dict[str, Any]:
-    """A shipped folder's own registry; an install's folder binds only a reply model one ships for,
-    any other refused at selection by the node naming it (`pipeline_parsing.py::parse_manifest`)."""
-    if directory.is_relative_to(PACKAGE_ROOT):
-        return _read_schemas(directory / "resolved_schemas.json")
-    shipped = (d / "resolved_schemas.json" for d in optimizers_root().iterdir())
-    return {key: schema for path in shipped if path.is_file() for key, schema in _read_schemas(path).items()}
+    path = manifest_file(root, directory)
+    return directory, _read_manifest(path, file_sig(path))
 
 
 def _directories(root: Root, name: str) -> tuple[Path, ...]:
@@ -806,23 +817,23 @@ def _stamps(root: Root, name: str) -> tuple[tuple[Path, Signature | None], ...]:
     return tuple((path, file_sig(path)) for path in paths)
 
 
-def _whole(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
-    shipped, authored = _located(root, name)
+def _whole(root: Root, name: str) -> PipelineManifest:
+    _, authored = _located(root, name)
     if isinstance(authored, ManifestSwitch):
         raise _walk_refused(name, "a switch extends and swaps from whole manifests, never a switch.")
-    return authored, _schemas(shipped)
+    return authored
 
 
-def _resolved(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
-    """*name*'s manifest and output schemas; a switch's swapped node brings its prompt and schema."""
+def _resolved(root: Root, name: str) -> PipelineManifest:
+    """*name*'s manifest; a switch's swapped node brings its prompt, and its member its reply schema."""
     _, authored = _located(root, name)
     if not isinstance(authored, ManifestSwitch):
         return _whole(root, name)
-    base, base_schemas = _whole(root, authored.extends)
-    schemas, prompts = dict(base_schemas), dict(base.resolved_prompts)
+    base = _whole(root, authored.extends)
+    prompts = dict(base.resolved_prompts)
     swapped: dict[str, tuple[str, ManifestNode]] = {}
     for old, swap in authored.swap.items():
-        source, source_schemas = _whole(root, swap.of)
+        source = _whole(root, swap.of)
         node = source.nodes.get(swap.node)
         if old not in base.nodes or node is None or swap.node in base.nodes:
             raise _walk_refused(
@@ -835,8 +846,6 @@ def _resolved(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
         cfg = node.config
         if key := prompt_key(cfg):
             prompts[key] = source.resolved_prompts[key]
-        if key := resolved_key(cfg.schema_family, cfg.schema_version):
-            schemas[key] = source_schemas[key]
         swapped[old] = (swap.node, node)
     nodes = dict(swapped.get(n, (n, node)) for n, node in base.nodes.items())
     pipelines = {
@@ -853,11 +862,7 @@ def _resolved(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
             "resolved_prompts": prompts,
         }
     ).laid_over({swap.node: swap.config for swap in authored.swap.values()})
-    return manifest, schemas
-
-
-def _llm(schema: PipelineSchema) -> list[PipelineNode]:
-    return [n for n in schema.declared_nodes if n.kind is NodeKind.LLM]
+    return manifest
 
 
 def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
@@ -866,7 +871,7 @@ def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
     any other model the floor is unknown, so the field stays omitted and the provider's rung runs."""
     measured = [
         n
-        for n in _llm(schema)
+        for n in schema.declared_llm_nodes
         if "reasoning_effort" not in n.current_config.laid_keys()
         and (row := model_row(str(n.current_config.model))) is not None
         and row.profile is not None
@@ -887,7 +892,7 @@ def _select(
     gate: ArmGateMode,
     floors: tuple[tuple[str, str], ...] = (),
 ) -> ManifestSelection:
-    declared, schemas = _resolved(root, name)
+    declared = _resolved(root, name)
     manifest = declared.laid_over({}, target.model_dump())
     overlay: dict[str, dict[str, Any]] = json.loads(overlay_json)
     if unknown := sorted(set(overlay) - set(manifest.nodes)):
@@ -898,14 +903,21 @@ def _select(
     if CHECKIN_NODE in manifest.nodes:
         raise ValueError(f"optimizer {name!r} declares {CHECKIN_NODE!r}, which the bench's check-in owns.")
     overlaid = manifest.laid_over(overlay)
+    members = row_members(name, manifest.nodes)
+    # A row's reply schema is its member's model; a family no member models is refused by its row (`_registered`).
+    schemas = {
+        key: reply_schema(n, model)
+        for n, member in _llm_members(members).items()
+        if (model := member.response_model) is not None
+        and (key := resolved_key(overlaid.nodes[n].config.schema_family, overlaid.nodes[n].config.schema_version))
+    }
     parsed = parse_manifest(overlaid, schemas)
     if floors:
         laid = {node: {"reasoning_effort": floor} for node, floor in floors}
         parsed = parse_manifest(overlaid.laid_over(laid), schemas)
-    members = row_members(name, manifest.nodes)
     schema = _carrying_knobs(parsed, manifest, members)
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
-    llm = _llm(schema)
+    llm = schema.declared_llm_nodes
     stated, steered = _llm_members(members), _steered_axes(members, (n.name for n in llm))
     levers = {
         n.name: {*stated[n.name].outer_levers, *_steer_levers(members, n.name, steered.get(n.name, set()))}
@@ -980,8 +992,9 @@ def _fires(member: NodeMember) -> frozenset[type[NodeMember]]:
 
 
 def _edges_of(member: NodeMember) -> frozenset[type]:
-    """The members it reaches: those it consults, and a controller's those it fires."""
-    return member.consults | _fires(member)
+    """The members it reaches: those it consults or steers, and a controller's those it fires."""
+    steers = member.steers.keys() if isinstance(member, LlmNode) else ()
+    return member.consults | _fires(member) | frozenset(steers)
 
 
 def _reach(schema: PipelineSchema, members: Mapping[str, NodeMember]) -> dict[str, set[str]]:
@@ -1034,9 +1047,9 @@ def _open_edges(selected: ManifestSelection) -> list[str]:
             open_.append(f"{kind.kind!r} is written by {writers or 'no member'} (read by {readers})")
     for node, member in members.items():
         for edge in _edges_of(member):
-            held = sorted(n for n, m in members.items() if isinstance(m, edge))
+            held = sorted(n for n, m in selected.node_members.items() if isinstance(m, edge))
             if len(held) != 1:
-                open_.append(f"{node!r} reaches {edge.__name__}, which the roster holds as {held}")
+                open_.append(f"{node!r} addresses {edge.__name__} by class, which the roster holds as {held}")
     if open_:
         return open_
     # One closure: a part that holds no value until written is written earlier in the walk than
@@ -1063,23 +1076,28 @@ def _open_edges(selected: ManifestSelection) -> list[str]:
     return open_
 
 
-def bench_choice(optimizer: str) -> OptimizerChoice:
+def bench_choice(root: Root, optimizer: str) -> OptimizerChoice:
     """*optimizer* as a campaign editing none of it selects it, on `defaults.yaml`'s call target
     and gate."""
-    defaults = campaign_defaults()["optimization"]
+    defaults = campaign_defaults(root)["optimization"]
     return OptimizerChoice.model_validate(
         {"optimizer": optimizer, "call_target": defaults["call_target"], "arm_gate": defaults["arm_gate"]}
     )
 
 
-def select_optimizer(choice: OptimizerChoice, root: Root) -> ManifestSelection:
+def select_optimizer(
+    choice: OptimizerChoice, root: Root, *, author: InputAuthor = InputAuthor.OPERATOR
+) -> ManifestSelection:
     """The ONE selection, off *root*'s manifests: the roster must close as ``arm_gate`` walks it,
-    under ``author`` the seat the whole proposer side (`_openers_read`). It reads no budget."""
+    under ``author`` the seat the whole proposer side (`_openers_read`). It reads no budget. A refusal
+    is *author*'s, who laid the overlay's last layer, and states the member's words."""
     try:
         return _chosen(choice, root)
     except ValueError as exc:
-        raise OperatorInputError(
-            f"optimization.nodes refused by optimizer {choice.optimizer!r}: {exc}", code="optimizer_overlay"
+        raise REFUSED_BY[author](
+            f"optimization.nodes refused by optimizer {choice.optimizer!r}: {exc}",
+            code="optimizer_overlay",
+            details={"refused": str(exc)},
         ) from exc
 
 
@@ -1098,16 +1116,12 @@ def _chosen(choice: OptimizerChoice, root: Root) -> ManifestSelection:
 
 def steered_selection(base: ManifestSelection, choice: OptimizerChoice, steer: Steer) -> ManifestSelection:
     """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's. Its
-    writer judged the steer where it wrote it, so a refusal here is the optimizer's."""
+    writer judged the steer where it wrote it."""
     stated = _llm_members(base.node_members)
     bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
     laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
-    steered = choice.model_copy(update={"nodes": nodes})
-    try:
-        return _chosen(steered, base.root)
-    except ValueError as exc:
-        raise OptimizerOutputError(f"{choice.optimizer!r} refused its steer: {exc}") from exc
+    return _chosen(choice.model_copy(update={"nodes": nodes}), base.root)
 
 
 def _files_hash(roots: Iterable[Path]) -> str:

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
   type CapabilityMenu,
   type DraftPatch,
@@ -9,7 +9,7 @@ import {
 } from "@/lib/api/types";
 import { CommitInput, HoverCard, ReadState, Switch, Term, ValueList } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { PLACEHOLDER } from "@/lib/format";
 import {
   configRows,
   flatConfigKey,
@@ -89,9 +89,16 @@ export function NodeConfigEditor(props: {
       {body}
     </ReadState>
   );
-  if (!rows.some(drawn)) {
+  const shown = rows.filter(drawn);
+  if (shown.length === 0) {
     return stands(() => <EmptyConfig schema={declared} node={node} />);
   }
+  // Unscoped, the rows are every node's, laid node by node (`configRows`). Where they span several nodes,
+  // each node's first drawn row is headed by its id, as the prompt editor names its node, and a control
+  // is named by `flatConfigKey`, so no two nodes' knobs read as one.
+  const spans = node === undefined && new Set(shown.map((r) => r.node)).size > 1;
+  const leads = new Set(spans ? shown.filter((r, j) => shown[j - 1]?.node !== r.node) : []);
+  const named = (r: ConfigRow) => (spans ? flatConfigKey(r.node, r.key) : r.key);
 
   const persist = (next: ConfigRow[], marks: ReadonlySet<string>) => {
     onApply?.(nodeOverlayPatch(nodeId, next));
@@ -153,16 +160,24 @@ export function NodeConfigEditor(props: {
     <div className={cx("config-editor", compact && "is-compact")}>
       {rows.map((r, i) => {
         if (!drawn(r)) return null;
+        const head = leads.has(r) ? (
+          <div className="config-row config-node-row">
+            <code className="opt-detail-id">{r.node}</code>
+          </div>
+        ) : null;
         if (r.kind !== "model" && r.kind !== "enum") {
           return (
-            <ConfigRowView
-              key={`${r.node}.${r.key}`}
-              row={r}
-              ignoredBy={caps?.unsupported_params?.includes(r.key) ? pickedModel : undefined}
-              readOnly={readOnly || r.pickable === "none"}
-              onToggleLock={lockable(r) ? () => update(i, { locked: !r.locked }) : undefined}
-              onValue={canSetValue ? (v) => update(i, { text: v }) : undefined}
-            />
+            <Fragment key={`${r.node}.${r.key}`}>
+              {head}
+              <ConfigRowView
+                row={r}
+                name={named(r)}
+                ignoredBy={caps?.unsupported_params?.includes(r.key) ? pickedModel : undefined}
+                readOnly={readOnly || r.pickable === "none"}
+                onToggleLock={lockable(r) ? () => update(i, { locked: !r.locked }) : undefined}
+                onValue={canSetValue ? (v) => update(i, { text: v }) : undefined}
+              />
+            </Fragment>
           );
         }
         // Served (`AxisValue`), the node's text first; a value this editor added is the campaign's own.
@@ -171,33 +186,36 @@ export function NodeConfigEditor(props: {
         const values = [...(r.text ? [r.text] : []), ...served.map((a) => a.value), ...added];
         const inert = r.axis.filter((a) => a.inert).map((a) => a.value);
         const userAdded = [...r.axis.filter((a) => a.user_added).map((a) => a.value), ...added];
-        // Only what the editor may OFFER; the verdict is `POST /campaigns/{id}/cycles/{id}/fork-preview`'s.
+        // Only what the editor may OFFER; the verdict and the press are `POST …/cycles/{id}/fork-preview`'s.
         const pickable = { any: values, permitted: r.permitted, none: [r.text] }[r.pickable];
         const barred = values.filter((v) => !pickable.includes(v));
         return (
-          <div key={`${r.node}.${r.key}`} className="config-row">
-            <span className="config-label">
-              {r.description ? <Term content={r.description}>{r.key}</Term> : r.key}
-              <EvolvedMark row={r} />
-            </span>
-            {/* A div: `ValueList` opens a `Popover`, which is flow content. */}
-            <div className="config-value">
-              <ValueList
-                name={r.key}
-                values={values}
-                checked={narrowChannel ? r.allowed : undefined}
-                inert={[...inert, ...barred]}
-                userAdded={userAdded}
-                note={axisNote(r, caps, pickedModel)}
-                readOnly={readOnly}
-                addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}
-                onPick={canSetValue ? (v) => update(i, { text: v }) : undefined}
-                onToggle={narrowChannel ? (v) => toggle(i, v) : undefined}
-                onAdd={narrowChannel ? (v) => add(i, v) : undefined}
-              />
-              {r.kind === "model" && caps ? <ModelCard caps={caps} /> : null}
+          <Fragment key={`${r.node}.${r.key}`}>
+            {head}
+            <div className="config-row">
+              <span className="config-label">
+                {r.description ? <Term content={r.description}>{r.key}</Term> : r.key}
+                <EvolvedMark row={r} />
+              </span>
+              {/* A div: `ValueList` opens a `Popover`, which is flow content. */}
+              <div className="config-value">
+                <ValueList
+                  name={named(r)}
+                  values={values}
+                  checked={narrowChannel ? r.allowed : undefined}
+                  inert={[...inert, ...barred]}
+                  userAdded={userAdded}
+                  note={axisNote(r, caps, pickedModel)}
+                  readOnly={readOnly}
+                  addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}
+                  onPick={canSetValue ? (v) => update(i, { text: v }) : undefined}
+                  onToggle={narrowChannel ? (v) => toggle(i, v) : undefined}
+                  onAdd={narrowChannel ? (v) => add(i, v) : undefined}
+                />
+                {r.kind === "model" && caps ? <ModelCard caps={caps} /> : null}
+              </div>
             </div>
-          </div>
+          </Fragment>
         );
       })}
 
@@ -272,15 +290,13 @@ function axisNote(
 }
 
 function ModelCard({ caps }: { caps: ModelCapability }) {
-  const tok = (v: number | null) => (v === null ? null : `${v.toLocaleString()} tok`);
-  const usd = (v: number | null) => (v === null ? "?" : fmtUnit("usd", v));
   const price =
-    caps.input_usd_per_mtok === null && caps.output_usd_per_mtok === null
+    caps.input_usd_per_mtok_text === null && caps.output_usd_per_mtok_text === null
       ? null
-      : `${usd(caps.input_usd_per_mtok)} in / ${usd(caps.output_usd_per_mtok)} out per Mtok${caps.provider ? ` on ${caps.provider}` : ""}`;
+      : `${caps.input_usd_per_mtok_text ?? "?"} in / ${caps.output_usd_per_mtok_text ?? "?"} out per Mtok${caps.provider ? ` on ${caps.provider}` : ""}`;
   const facts: [string, string | null][] = [
-    ["context", tok(caps.context_length)],
-    ["max out", tok(caps.max_output_tokens)],
+    ["context", caps.context_length_text],
+    ["max out", caps.max_output_tokens_text],
     ["price", price],
     ["modality", caps.modality || null],
     // Null efforts: the catalogue never said, so the picker offers none rather than guessing.
@@ -315,12 +331,14 @@ function EvolvedMark({ row }: { row: ConfigRow }) {
 
 function ConfigRowView({
   row,
+  name,
   readOnly,
   ignoredBy,
   onToggleLock,
   onValue,
 }: {
   row: ConfigRow;
+  name: string;
   readOnly: boolean;
   ignoredBy: string | undefined;
   onToggleLock: (() => void) | undefined;
@@ -362,7 +380,7 @@ function ConfigRowView({
         ) : (
           <KnobValue
             type={row}
-            name={row.key}
+            name={name}
             text={row.text}
             blank="inherit"
             disabled={readOnly}

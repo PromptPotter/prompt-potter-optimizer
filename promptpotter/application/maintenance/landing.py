@@ -4,7 +4,6 @@ written: the old code would run on what it wrote."""
 
 import contextlib
 import dataclasses
-import functools
 import math
 import sys
 from collections import Counter
@@ -12,12 +11,13 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from pydantic import ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
 from promptpotter import connectors
 from promptpotter.application import health
 from promptpotter.application.bench.export import ExportProjection
 from promptpotter.application.datasets.authored import read_dataset_definition, runnable_definition
+from promptpotter.application.datasets.loaders import CORE_PANEL_RECIPES
 from promptpotter.application.datasets.prompts import proven_origin
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
@@ -47,36 +47,40 @@ from promptpotter.application.scoring.evaluators import connector_name_refusals
 from promptpotter.application.scoring.judges import registry as judge_registry
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
-from promptpotter.config.paths import enter_home, jobs_dir
+from promptpotter.config.paths import LANDED_SCHEMA_FILE, enter_home, jobs_dir
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.config.settings import APP_VERSION, RELEASE_PATTERN, release_order
+from promptpotter.config.settings import APP_VERSION, release_order
+from promptpotter.domain.archive_row import ArchiveConfig
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import WorkspaceDir
+from promptpotter.domain.dataset_source import PANEL_RECIPES
 from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.box import BOX_LINE
+from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.records.money import BankedSpend
-from promptpotter.domain.spend import ZERO_SPEND
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.spend import ZERO_SPEND, usd_sum
+from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.infrastructure import producer_lock, projections
 from promptpotter.infrastructure.data_root import (
     CHARGES,
     CHECKIN_SHADOW,
     DATASET_ORIGIN,
     KINDS,
-    LANDED_SCHEMA_FILE,
     LANDING_PROOF_DIR,
     LIVE_LOCKS,
     LOAD_ERRORS,
     OPTIMIZER_SHADOW,
     Found,
+    archive_glob,
     classify,
     drop_unloadable_rows,
     run_owner,
     unloadable_rows,
     unloadable_why,
 )
+from promptpotter.infrastructure.landed import landed_as_stamped, landed_stamp, landing_key
 from promptpotter.infrastructure.store.account_spend import billed_under
 from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
 from promptpotter.infrastructure.store.dataset_access import (
@@ -91,7 +95,6 @@ from promptpotter.infrastructure.store.io import (
     complete_durable,
     iter_files,
     link_tree,
-    read_json,
     read_text_optional,
     rmtree_robust,
     take_lock,
@@ -100,6 +103,7 @@ from promptpotter.infrastructure.store.io import (
     write_text,
 )
 from promptpotter.infrastructure.store.layout import CampaignLayout, in_inner_tree
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.private_root import hold_private
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.root import Root
@@ -109,17 +113,6 @@ from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import PotterError, UnavailableError
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.named_rows import walked
-
-# The key a data root lands under (`LandedStamp`): derived from the shapes it stores and each
-# shipped member's models a manifest shadow holds (`scripts/build_specs.py::landing_key_table`), so
-# a code move that keeps every shape keeps the key, and shipped beside this module, so no entry hashes a schema.
-SHIPPED_KEY = Path(__file__).with_name("landing_key.json")
-
-
-@functools.cache
-def landing_key() -> str:
-    """This code's key, as its build shipped it."""
-    return str(read_json(SHIPPED_KEY)["key"])
 
 
 def shipped_members() -> tuple[tuple[str, object], ...]:
@@ -132,8 +125,12 @@ def complete_registries() -> None:
     """Every registry whose members import back up the stack, completed as this module imports:
     every entry imports it to land, so no process reads a ledger or a member before. The recursion's
     connector and the library's `rewrite` are the application's own built-ins, registered here; the roster gains the readers no
-    run imports, every projection and the health probes' standing; each shipped framing is in budget."""
+    run imports, every projection and the health probes' standing."""
     connectors.CONNECTORS.complete((spawn.__name__, spawn.CONNECTOR))
+    PANEL_RECIPES.complete(
+        ("core", CORE_PANEL_RECIPES),
+        *((f"connector {n!r}", c.panel_recipes) for n, c in connectors.CONNECTORS.table.items()),
+    )
     for name, connector in connectors.CONNECTORS.table.items():
         if shadowed := connector_name_refusals(connector.cell_terms, connector.reported_keys):
             where = f"connector {name!r} [{connectors.CONNECTORS.origins[name]}]"
@@ -143,6 +140,7 @@ def complete_registries() -> None:
     for member in NODE_MEMBERS.table.values():
         member.complete()
     STATE_KINDS.complete()
+    REPLY_KINDS.complete()
     project_every_cycle(
         ReadoutProjection.on_cycle,
         lambda s: CycleIndexProjection(s.store.campaigns, s.hop),
@@ -156,13 +154,12 @@ def complete_registries() -> None:
     for connector in connectors.CONNECTORS.table.values():
         if connector.completion_check is not None:
             connector.completion_check()
-    check_shipped_framings()
 
 
 def check_treatment(name: str, root: Root) -> None:
     """An optimizer as every launch reads it, an install shadow included; its source digest raises
     on a prompt-shaping helper nothing hashes."""
-    select_optimizer(bench_choice(name), root).treatment(
+    select_optimizer(bench_choice(root, name), root).treatment(
         frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
     )
 
@@ -209,10 +206,7 @@ class Refunded(NamedTuple):
     @property
     def said(self) -> str:
         spent = self.refunded
-        return (
-            f"refund {self.book.account_dir.name} ${spent.used_usd + spent.rate_priced_usd:.4f}"
-            f" ({spent.used_tokens:,} tokens) for {self.unit}"
-        )
+        return f"refund {self.book.account_dir.name} ${spent.spend.sent_usd:.4f} ({spent.used_tokens:,} tokens) for {self.unit}"
 
 
 class LandingRefusal(NamedTuple):
@@ -352,7 +346,7 @@ def _refunded_by_account(refunds: Sequence[Refunded]) -> dict[str, float]:
     for one in refunds:
         spent = one.refunded
         name = one.book.account_dir.name
-        by[name] = by.get(name, 0.0) + spent.used_usd + spent.rate_priced_usd
+        by[name] = usd_sum(by.get(name, 0.0), spent.spend.sent_usd)
     return by
 
 
@@ -381,15 +375,15 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
                 rows.append(RowDrops(path, found, whys))
             why_at[path] = None
         elif found is not None and found.kind.fate is not Fate.RUN:
-            why_at[path] = unloadable_why(path, found) or _shadow_why(root, path, found)
+            why_at[path] = unloadable_why(path, found) or _shadow_why(root, path, found) or _keyed_why(path, found)
     # A survivor that does not load refuses the landing whole; a reset is planned over survivors that load.
     survivor_refuses = any(
         why is not None and (found := found_at[path]) is not None and found.kind.fate is Fate.SURVIVOR
         for path, why in why_at.items()
     )
     swept = plan_reset(projects_root, tenant_id=None) if reset and not survivor_refuses else None
-    # A file no row names refuses whether or not the reset would drop it.
-    gone = set() if swept is None else {drop.path for drop in swept.drops if drop.kind is not None}
+    # A file no row names outside a campaign or a draft refuses whether or not the reset would drop it.
+    gone = set() if swept is None else {drop.path for drop in swept.drops if drop.runs}
     unproven: list[Unloadable] = []
     for path, found in found_at.items():
         if path in gone or found is None:
@@ -459,24 +453,8 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
 
 def _newer(projects_root: Path) -> str | None:
     """The version that landed the root, where this code's is older: its landing would drop what the newer code wrote."""
-    landed = _landed_as_stamped(projects_root)
+    landed = landed_as_stamped(jobs_dir(projects_root))
     return landed.version if landed is not None and release_order(landed.version) > release_order(APP_VERSION) else None
-
-
-class _LandedAs(FrozenModel):
-    """Lax on purpose (``extra="ignore"``): the version and the key alone, read off the raw stamp, never
-    `LandedStamp`, whose shape an older or a newer release may have moved."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-    version: str = Field(pattern=RELEASE_PATTERN)
-    key: str | None = None
-
-
-def _landed_as_stamped(projects_root: Path) -> _LandedAs | None:
-    try:
-        return _LandedAs.model_validate_json(read_text_optional(_stamp(projects_root)))
-    except ValidationError:
-        return None
 
 
 def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
@@ -494,6 +472,18 @@ def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
     return None
 
 
+def _keyed_why(path: Path, found: Found) -> str | None:
+    """An archive config filed under a key today's `config_key` does not derive from its chain: no read finds it there
+    (a step drops a stored key against its file's alone, `steps.py::_keyed_as_derived`)."""
+    if found.lock or found.kind.glob != archive_glob(ArchiveFile.CONFIG):
+        return None
+    filed, derived = (
+        ArchiveFile.CONFIG.key_of(path.name),
+        ArchiveConfig.model_validate_json(path.read_bytes()).config_key,
+    )
+    return None if filed == derived else f"filed under {filed!r}, yet its chain derives {derived!r}"
+
+
 def _start_why(root: Root, path: Path) -> tuple[str | None, bool]:
     """An account dataset's origin as Start reads it: on the graph its dataset last resolved on
     (`pipeline_resolve.py::refuse_origin_as_resolved`), else off its definition alone, beside its scorer
@@ -504,7 +494,7 @@ def _start_why(root: Root, path: Path) -> tuple[str | None, bool]:
     workspace, name = root.home.joinpath(*parts[:depth]), "/".join(parts[depth + 1 : -1])
     stores = build_stores(default_identity(tenant_id=workspace.name), root=root, projects_root=workspace.parent)
     try:
-        resolved = tenant_dataset(path.parent.name, path.parent)
+        resolved = tenant_dataset(path.parent.name, path.parent, root.install_datasets_root)
         if (definition := read_dataset_definition(resolved)) is None:
             return None, True
         return None, refuse_origin_as_resolved(stores, runnable_definition(resolved), name) or proven_origin(definition)
@@ -588,7 +578,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             refund.book.refund(refund.unit, refund.refunded)
     applied = landing._replace(rows=tuple(rows), torn=tuple(torn), kept=tuple(kept), refunds=refunds)
     stamp = LandedStamp(key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said)
-    write_text(_stamp(projects_root), stamp.model_dump_json())
+    write_text(landed_stamp(jobs_dir(projects_root)), filed_json(stamp))
     return applied
 
 
@@ -598,13 +588,9 @@ def _minting(jobs: Sequence[Job], unit: Path, data_root: Path) -> str | None:
     return holder_in_reach(jobs, data_root, (unit,), _locks(data_root, unit))
 
 
-def _stamp(projects_root: Path) -> Path:
-    return jobs_dir(projects_root) / LANDED_SCHEMA_FILE
-
-
 def last_landing(projects_root: Path) -> LandedStamp | None:
     """``None`` where the root never landed, or under a stamp this build cannot read, which lands it again."""
-    raw = read_text_optional(_stamp(projects_root))
+    raw = read_text_optional(landed_stamp(jobs_dir(projects_root)))
     try:
         return LandedStamp.model_validate_json(raw) if raw.strip() else None
     except ValidationError:
@@ -616,7 +602,7 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
     """The one hold a landing is planned and applied under, at every door that lands: held for the
     whole landing, so an entry finding one in flight says so where its human reads (first-run
     setup's stderr) and waits for it, never a write lock's traceback."""
-    gate = _stamp(projects_root).with_name(write_lock_name(LANDED_SCHEMA_FILE))
+    gate = landed_stamp(jobs_dir(projects_root)).with_name(write_lock_name(LANDED_SCHEMA_FILE))
     if (lock := take_lock(gate, wait_s=0)) is None:
         print(f"waiting on the data root landing in flight over {projects_root.parent} …", file=sys.stderr, flush=True)
         # Unbounded: the kernel drops an OS lock with its holder, so only a live landing holds it.
@@ -628,10 +614,10 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
         lock.release()
 
 
-def _pending(root: Root) -> tuple[Step, ...]:
+def pending_steps(root: Root) -> tuple[Step, ...]:
     """The steps from the key the root last landed under to this code's (`steps.py::STEPS`): none where it never
     landed, or newer code did. A key no step leaves refuses (`StepRefusedError`)."""
-    landed = _landed_as_stamped(root.projects_root)
+    landed = landed_as_stamped(jobs_dir(root.projects_root))
     if landed is None or landed.key is None or _newer(root.projects_root) is not None:
         return ()
     return steps_from(landed.key, landing_key(), STEPS)
@@ -657,7 +643,15 @@ def _held(holder: str, paths: tuple[Path, ...] = ()) -> Landing:
     return _UNPLANNED._replace(steps_refused=refusal)
 
 
-def walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
+def walked_and_read(root: Root, walk: Sequence[Step], *, reset: bool, dropped: ResetPlan | None = None) -> Landing:
+    """*walk* walked over the root and, unrefused, the plan read on what it leaves, with the run data *dropped* before
+    it counted: the pair `land` runs on its proof's clone and again on the root, an empty walk included."""
+    if (walked := _walk_steps(root, walk)).refused is not None:
+        return walked
+    return _reset_counts(plan_landing(root, reset=reset), dropped)._replace(migrated=walked.migrated)
+
+
+def _walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
     """*walk* over the root, unproven, each step stamping it with the key it enters, so a walk cut short resumes past
     it; the last stamps none, so the root lands again at its next entry until the proof's writes stamp this code's key.
     Refused, having written nothing more, where a step cannot translate a file: a step rewrites a file whole."""
@@ -667,18 +661,18 @@ def walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
             said.append(line)
             key = None if step is walk[-1] else step.enters
             stamp = LandedStamp(key=key, version=APP_VERSION, at=utcnow_iso(), said=tuple(said))
-            write_text(_stamp(root.projects_root), stamp.model_dump_json())
+            write_text(landed_stamp(jobs_dir(root.projects_root)), filed_json(stamp))
     except StepRefusedError as refused:
         return _steps_refused(said, refused)
     return _UNPLANNED._replace(migrated=tuple(said))
 
 
 def _run_data(root: Root) -> ResetPlan:
-    """A reset of the whole root cut to the files a row files as run data: what goes before its steps walk, so a step
-    reads survivors only. A file no row names stays for the plan to judge after them (`plan_landing`): a survivor a
-    pending step would move may sit at a path today's rows do not name."""
+    """A reset of the whole root cut to its run data (`reset.py::Drop.runs`): what goes before its steps walk, so a
+    step reads survivors only, a campaign's file an older release named included. A file no row names elsewhere stays
+    for the plan to judge after them (`plan_landing`)."""
     swept = plan_reset(root.projects_root, tenant_id=None)
-    return dataclasses.replace(swept, drops=tuple(drop for drop in swept.drops if drop.kind is not None))
+    return dataclasses.replace(swept, drops=tuple(drop for drop in swept.drops if drop.runs))
 
 
 def _reset_counts(landing: Landing, dropped: ResetPlan | None) -> Landing:
@@ -741,15 +735,15 @@ def _proven_on_clone(root: Root, walk: Sequence[Step], *, reset: bool) -> Landin
     path, where the proof did not."""
     clone = root.home / LANDING_PROOF_DIR
     try:
-        proof = _on_root(_proof(root.home, clone, walk, reset=reset), root.home, clone)
+        proof = _on_root(_proof(root, clone, walk, reset=reset), root.home, clone)
     finally:
         standing = _standing(clone)
     return proof if standing is None or proof.refused is not None else proof._replace(steps_refused=standing)
 
 
-def _proof(home: Path, clone: Path, walk: Sequence[Step], *, reset: bool) -> Landing:
+def _proof(root: Root, clone: Path, walk: Sequence[Step], *, reset: bool) -> Landing:
     try:
-        link_tree(home, clone)
+        link_tree(root.home, clone)
     except OSError as failed:
         # Another mount under the root, a filesystem without hard links, a file this user may not link.
         refusal = LandingRefusal(
@@ -758,14 +752,12 @@ def _proof(home: Path, clone: Path, walk: Sequence[Step], *, reset: bool) -> Lan
             "keep the root on one filesystem its user may hard-link in, then land again",
         )
         return _UNPLANNED._replace(steps_refused=refusal, on_clone=True)
-    cloned = Root.at(clone)
+    cloned = dataclasses.replace(root, home=clone)
     # A reset's refusal is its plan's, asked again over what the steps leave.
     dropped = _run_data(cloned) if reset else None
     for drop in () if dropped is None else dropped.drops:
         unlink_robust(drop.path)
-    if (walked := walk_steps(cloned, walk)).refused is None:
-        walked = _reset_counts(plan_landing(cloned, reset=reset), dropped)._replace(migrated=walked.migrated)
-    return walked._replace(on_clone=True)
+    return walked_and_read(cloned, walk, reset=reset, dropped=dropped)._replace(on_clone=True)
 
 
 def land(root: Root, *, reset: bool, writes: bool) -> Landing:
@@ -780,10 +772,9 @@ def land(root: Root, *, reset: bool, writes: bool) -> Landing:
     if (standing := _standing(root.home / LANDING_PROOF_DIR)) is not None:
         return _UNPLANNED._replace(steps_refused=standing)
     try:
-        walk = _pending(root)
+        walk = pending_steps(root)
     except StepRefusedError as refused:
         return _steps_refused((), refused)
-    walked = _UNPLANNED
     dropped: ResetPlan | None = None
     if walk:
         jobs = jobs_dir(root.projects_root)
@@ -796,9 +787,7 @@ def land(root: Root, *, reset: bool, writes: bool) -> Landing:
             return proof
         if reset:
             apply_reset(dropped := _run_data(root))
-        if (walked := walk_steps(root, walk)).refused is not None:
-            return walked
-    landing = _reset_counts(plan_landing(root, reset=reset), dropped)._replace(migrated=walked.migrated)
+    landing = walked_and_read(root, walk, reset=reset, dropped=dropped)
     return apply_landing(root, landing) if writes and landing.refused is None else landing
 
 
@@ -809,7 +798,7 @@ def reset_refusal(root: Root) -> str | None:
     if (newer := _newer(root.projects_root)) is not None:
         return f"v{newer} landed it, and this code is v{APP_VERSION}: reset it under the release that landed it"
     try:
-        pending = _pending(root)
+        pending = pending_steps(root)
     except StepRefusedError as refused:
         return f"a step cannot translate it: {refused.why}"
     if pending:
@@ -825,30 +814,52 @@ def _landed(root: Root) -> bool:
 def entry_root() -> Root:
     """A process door's home, read off its environment once and handed down from here: held private
     before anything reads it, and entered (`paths.py::enter_home`) for the install-level files. A
-    verb that never lands (`land-data` among them) enters here."""
+    verb that never lands (`land-data` among them) enters here. Each shipped framing is in budget."""
     hold_private((root := Root.from_env()).home)
     enter_home(root.home)
+    check_shipped_framings(root)
     return root
 
 
-def land_at_entry(*, every_treatment: bool) -> Root:
+def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     """Every process's first step, before it reads the data root (its registries completed as this
     module imported; *every_treatment* reads each one, for a process serving any campaign): the
     root lands under this code's record schema, once per schema. What it wrote and dropped is
     said here as one tally to the operator, for every entry alike; the stamp keeps its lines. A landing that refuses raises, having written nothing."""
-    root = entry_root()
     if every_treatment:
         check_every_treatment(root)
     if _landed(root):
-        return root
+        return
     with holding_landing(root.projects_root):
         if _landed(root):
-            return root
+            return
         landing = land(root, reset=False, writes=True)
         if (refused := landing.refused) is not None:
             raise _refusal(root.home, refused)
     tell_landed(root, landing.tally)
-    return root
+
+
+def read_entry(root: Root) -> None:
+    """A reader's first step, beside `land_at_entry` (same *root*): a root this code has not landed is
+    refused, never landed by a read. It lands nothing, sweeps nothing and writes nothing."""
+    if _landed(root):
+        return
+    stamp = last_landing(root.projects_root)
+    if stamp is None:
+        held = "has never been landed"
+    else:
+        held = f"was landed at record key {stamp.key} (v{stamp.version}), and this code (v{APP_VERSION}) reads {landing_key()}"
+    newer = _newer(root.projects_root)
+    remedy = (
+        f"v{newer} landed it: `land-data` refuses it too, so run the release that landed it"
+        if newer is not None
+        else "run `promptpotter land-data` (its `--dry-run` first) or start the server, which lands it"
+    )
+    raise UnavailableError(
+        f"refusing to read the data root {root.home}: it {held}; {remedy}.",
+        code="data_root_unlanded",
+        next_acts=(NextAct(field="dry_run", value="every path it refuses, listed"),),
+    )
 
 
 complete_registries()

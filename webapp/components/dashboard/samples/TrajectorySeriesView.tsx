@@ -4,6 +4,7 @@ import { setViewKeys, useKeys } from "@/lib/state/workspace";
 import {
   orderAtStep,
   plotAxis,
+  roundLabel,
   sameSampleSet,
   seedFromOrder,
   type SelectMode,
@@ -35,7 +36,7 @@ export function SeriesView({
   maxHeight?: number;
 }) {
   const { columns } = sorted;
-  const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), round: null, label: String(sid) }))), [columns]);
+  const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), round: null, label: String(sid), ahead: false }))), [columns]);
   const ids: PlotLane = {
     key: "id",
     label: "id",
@@ -50,7 +51,7 @@ export function SeriesView({
     const total = r.selection.length;
     return {
       key: String(r.round),
-      label: `R${r.round}`,
+      label: roundLabel(r.round),
       current: null,
       said: () => "",
       cell: (c) => {
@@ -108,7 +109,7 @@ function StepOrderCard({ step }: { step: Step }) {
   return (
     <>
       <div className="st-hover-head">
-        R{step.round} · order at sample {fmtSampleTag(step.sampleId)} (step {step.position}/
+        {roundLabel(step.round)} · order at sample {fmtSampleTag(step.sampleId)} (step {step.position}/
         {step.selection.length})
       </div>
       <div className="st-hover-chips">

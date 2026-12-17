@@ -14,7 +14,7 @@ import httpx
 from promptpotter.application import health, notices
 from promptpotter.application.account import blocked_emails, grants, registered_or_default_identity
 from promptpotter.application.jobs.install_spend import read_install_spend
-from promptpotter.application.maintenance.landing import land_at_entry
+from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.application.views.render.answers import install_spend
 from promptpotter.config.logging import setup_logging
@@ -234,7 +234,8 @@ def run_bot(root: Root, token: str, chat_id: str, passphrase: str | None) -> Non
 
 def main() -> int:
     setup_logging()
-    root = land_at_entry(every_treatment=False)
+    root = entry_root()
+    land_at_entry(root, every_treatment=False)
     token = settings.ADMIN_BOT_TELEGRAM_TOKEN.get_secret_value().strip()
     chat_id = settings.ADMIN_BOT_CHAT_ID.strip()
     passphrase = settings.ADMIN_BOT_PASSPHRASE.get_secret_value().strip() or None

@@ -12,7 +12,8 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     trusted,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
-from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
+from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
+from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
 from promptpotter.application.optimizers.potter.records import L2Memory, L3Memory
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
@@ -21,7 +22,7 @@ from promptpotter.domain.pipeline_schema import ParamKind
 from promptpotter.domain.validators import ValidatorOutcome
 
 # Closed vocabularies, safe in an UNFENCED panel; any other LLM-authored value reports its size.
-_PLAIN_EVIDENCE_VALUES = NODE_LAYOUTS["l1_generate"].possible | frozenset(OptimizerPromptTemplate.RENDER_ORDER)
+_PLAIN_EVIDENCE_VALUES = L1_GENERATE_LAYOUT.possible | frozenset(OptimizerPromptTemplate.RENDER_ORDER)
 # A key of these kinds is a lever L1 turns by picking a value; a free-text key is a prompt edit.
 _PLAIN_PARAM_KINDS: frozenset[ParamKind] = frozenset({"model", "enum", "number", "bool"})
 
@@ -63,12 +64,13 @@ def _validation_block(b: PotterView) -> str:
 
 
 def _writable(b: PotterView) -> dict[str, set[str]]:
+    """Per running node, the plain keys the wire offers this run (`param_offers`), as the catalogue names them."""
     schema = b.pipeline_schema
-    by_name = {n.name: n for n in schema.running_nodes}
+    running = {n.name for n in schema.running_nodes}
     return {
-        node: {k for k in keys if by_name[node].param_row(k).kind in _PLAIN_PARAM_KINDS}
-        for node, keys in schema.node_param_keys().items()
-        if node in by_name
+        node: {o.row.key for o in offers if o.row.kind in _PLAIN_PARAM_KINDS}
+        for node, offers in param_offers(schema, schema_field_rename=b.generate.schema_field_rename).items()
+        if node in running
     }
 
 

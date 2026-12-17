@@ -5,7 +5,7 @@ from collections.abc import Collection, Mapping, Sequence
 from promptpotter.application.intelligence.adaptive_queue_mechanism import pick_value
 from promptpotter.application.intelligence.rasch import Observation
 from promptpotter.domain.cell_rows import HardSampleCell, HardSampleOrder, HardSamples, SampleDifficulty
-from promptpotter.domain.ruler import DeltaRuler, RulerStanding
+from promptpotter.domain.ruler import AbilityReading, DeltaRuler, RulerStanding, UnreadAbility, withheld
 from promptpotter.shared.clock import utcnow_iso
 
 
@@ -13,11 +13,13 @@ def build_hard_samples(
     observations: Sequence[Observation],
     ruler: DeltaRuler | None,
     *,
-    frontier: tuple[float, float] | None,
+    frontier: AbilityReading | UnreadAbility | None,
     slots: Mapping[str, int],
     cycle_id: str | None,
 ) -> HardSamples:
-    """*slots* places each ``Sample.key`` at its row in the dataset served: a cell no row holds is not drawn."""
+    """*slots* places each ``Sample.key`` at its row in the dataset served: a cell no row holds is not drawn. A pick
+    score reads *frontier*'s θ only where it is ability."""
+    theta = frontier if isinstance(frontier, AbilityReading) and not withheld(frontier.caveat) else None
     standing = RulerStanding.of(ruler)
     carried = (
         {key: (d, ruler.delta_se[key]) for key, d in ruler.delta.items() if key in slots} if ruler is not None else {}
@@ -29,8 +31,8 @@ def build_hard_samples(
         if ruler is None or key not in carried:
             return SampleDifficulty.on(standing, None, pick_score=pick)
         delta, se = carried[key]
-        if frontier is not None:
-            mu, mu_se = frontier
+        if theta is not None:
+            mu, mu_se = theta.theta, theta.se
             var = ruler.sigma_theta * ruler.sigma_theta
             pick = pick_value(mu, var, mu, mu_se * mu_se, delta, se)
         return SampleDifficulty.on(standing, (delta, se), pick_score=pick)
@@ -44,6 +46,7 @@ def build_hard_samples(
         cycle_id=cycle_id,
         generated_at=utcnow_iso(),
         ruler=standing,
+        frontier=frontier,
         candidate_order=candidate_order,
         positions={key: slots[key] for key in held},
         ranked_keys=sorted(measured, key=rank),

@@ -1,8 +1,6 @@
-"""A stranger reaches only the routes mounted public, a body past the largest is refused before any
-gate spools it, and the data root reaches no other user (`promptpotter/main.py`)."""
+"""A stranger reaches only the routes mounted public, a served page runs no injected script or style,
+and the data root reaches no other user (`promptpotter/main.py`, `presentation/api/middleware/headers.py`)."""
 
-import asyncio
-import json
 import os
 import re
 import sys
@@ -10,12 +8,11 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from starlette.types import Message
 
-from promptpotter.application.maintenance.landing import land_at_entry
+from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.config import settings as settings_mod
 from promptpotter.infrastructure.store.private_root import DataRootExposedError, hold_private
-from promptpotter.main import API_ROUTERS, MAX_REQUEST_BYTES, app
+from promptpotter.main import API_ROUTERS, app
 
 
 @pytest.mark.usefixtures("served_home")
@@ -49,14 +46,20 @@ def test_a_stranger_reaches_only_the_routes_mounted_public_by_method(monkeypatch
         assert answer.status_code == 401, f"{method} {path} answered a stranger"
 
 
-def test_a_body_past_the_largest_any_route_takes_is_refused_before_any_gate_spools_it() -> None:
-    # By its declared length, and by its bytes where it declares none.
-    for declared in (True, False):
-        status, error, read = asyncio.run(_oversized_upload(declared))
-        assert (status, error) == (413, "too_large"), "an oversized body reached a route's parse"
-        assert read == (0 if declared else MAX_REQUEST_BYTES // _CHUNK + 1), (
-            "an oversized body was read past the first chunk that overran the bound"
-        )
+def test_a_served_page_blocks_inline_script_and_style(served_api: TestClient) -> None:
+    # The one fence against a script or style a rendered row smuggles into a page: the policy served
+    # beside every page, read as a browser reads it (an element's or attribute's directive, else the
+    # family's, else `default-src`).
+    for page in ("/", "/campaigns/c1/cycles/c0"):
+        served = served_api.get(page).headers.get("content-security-policy")
+        assert served, f"{page} was served with no content policy"
+        directives = {name: sources for name, *sources in (d.split() for d in served.split(";") if d.strip())}
+        for family in ("script-src", "style-src"):
+            for directive in (f"{family}-elem", f"{family}-attr", family):
+                sources = directives.get(directive) or directives.get(family) or directives.get("default-src")
+                assert sources, f"{page}: {directive} falls back to no policy, so any source runs"
+                allowed = {"'unsafe-inline'", "'unsafe-hashes'", "'unsafe-eval'", "*", "data:"} & set(sources)
+                assert not allowed, f"{page}: {directive} lets an inline or foreign {family[:-4]} run: {allowed}"
 
 
 def test_the_data_root_reaches_no_other_user_whoever_launches_under_whatever_umask(
@@ -74,7 +77,7 @@ def test_the_data_root_reaches_no_other_user_whoever_launches_under_whatever_uma
         try:
             for root in roots:
                 monkeypatch.setenv("PROMPTPOTTER_HOME", str(root))
-                land_at_entry(every_treatment=False)
+                land_at_entry(entry_root(), every_treatment=False)
         finally:
             os.umask(umask)
         for root in roots:
@@ -93,46 +96,3 @@ def test_the_data_root_reaches_no_other_user_whoever_launches_under_whatever_uma
             denied.setattr(os, "chmod", not_owner)
             hold_private(opened)
         assert refused.value.details == {"path": str(opened)}
-
-
-_CHUNK = 1024 * 1024
-
-
-async def _oversized_upload(declared: bool) -> tuple[int, str, int]:
-    """An upload past `MAX_REQUEST_BYTES` through the app's raw ASGI door: a file part whose bytes
-    are one shared buffer sent over and over, so nothing body-sized is ever held."""
-    chunk = b"x" * _CHUNK
-    head = b'--b\r\nContent-Disposition: form-data; name="file"; filename="f"\r\n\r\n'
-    read = 0
-
-    async def receive() -> Message:
-        nonlocal read
-        read += 1
-        return {"type": "http.request", "body": head if read == 1 else chunk, "more_body": True}
-
-    sent: list[Message] = []
-
-    async def send(message: Message) -> None:
-        sent.append(message)
-
-    headers = [(b"content-type", b"multipart/form-data; boundary=b")]
-    if declared:
-        headers.append((b"content-length", str(MAX_REQUEST_BYTES + 1).encode()))
-    path = "/api/v1/commands/ingest-upload"
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": "1.1",
-        "method": "POST",
-        "scheme": "http",
-        "path": path,
-        "raw_path": path.encode(),
-        "query_string": b"",
-        "root_path": "",
-        "headers": headers,
-        "client": ("127.0.0.1", 50000),
-        "server": ("testserver", 80),
-    }
-    await app(scope, receive, send)
-    start, body = sent[0], b"".join(m.get("body", b"") for m in sent[1:])
-    return start["status"], json.loads(body)["code"], read

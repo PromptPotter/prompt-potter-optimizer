@@ -45,16 +45,13 @@ class ValidationReason(enum.StrEnum):
     INJECTED_MARKUP = "injected_markup"
     # An edit's anchor names no one span of its field's text: absent, or held twice.
     EDIT_ANCHOR_NOT_ONE_SPAN = "edit_anchor_not_one_span"
+    # A recombination spec's main or donor names no measured individual, or its main no population member.
+    RECOMBINATION_PARENT_UNKNOWN = "recombination_parent_unknown"
+    # A recombination spec's donor gives none of the loci the two differ on, or more than `most_donated`.
+    RECOMBINATION_TAKE_OUT_OF_RANGE = "recombination_take_out_of_range"
     # The generator's own reply.
     OPTIMIZER_PROMPT_PARSE_FAILURE = "optimizer_prompt_parse_failure"
     L1_PROVIDER_EMPTY_RESPONSE = "l1_provider_empty_response"
-    # An L4 layout edit: on a node no layout is offered for, or one `resolve_layout_override` refuses.
-    LAYOUT_NODE_NOT_L4_EDITABLE = "layout_node_not_l4_editable"
-    L1_LAYOUT_UNPARSEABLE = "l1_layout_unparseable"
-    L1_LAYOUT_MISSING_MANDATORY = "l1_layout_missing_mandatory"
-    L1_LAYOUT_UNKNOWN_PLACEHOLDER = "l1_layout_unknown_placeholder"
-    L1_LAYOUT_VOIDS_PREFIX = "l1_layout_voids_prefix"
-    L1_LAYOUT_UNCHANGED_FROM_PRIOR = "l1_layout_unchanged_from_prior"
     # Invariant-detect: a collapse, counted by `collapse_counts`.
     NO_OP_VARIANT = "no_op_variant"
     DUPLICATE_VARIANT = "duplicate_variant"

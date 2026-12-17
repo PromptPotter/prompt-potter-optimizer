@@ -1,23 +1,54 @@
 """Every leg is held to its records (`served_leg.py::INVARIANTS`): what each data root a leg ran in
 serves at the tree, the dashboard and the head-to-head, against its ledger lines and archive rows.
-One fact per invariant, over every leg the store filed (`conftest.py::otherwise_than_filed`)."""
+One fact per invariant, over every leg the store filed (`conftest.py::otherwise_than_filed`), or the
+straight entries a check hands it (`--entry NAME=HOME`, `gatehouse/optimizer_plugin.py`)."""
 
 from collections.abc import Callable, Iterator
 
 from journeys.served_leg import (
     ServedLeg,
+    a_bill_is_what_its_world_answered,
+    a_campaign_runs_the_config_it_froze,
+    a_cost_no_bill_can_be_is_kept_unread,
+    a_cursor_of_another_landing_is_answered_a_snapshot,
+    a_cut_reply_is_asked_again,
+    a_drifted_fork_resume_is_refused,
+    a_fork_leaves_its_parent_and_replays_its_cells,
+    a_fork_origin_reads_or_rescores,
+    a_fork_press_is_the_asks_moves,
+    a_manual_bench_waits_for_its_ask,
+    a_refused_arm_reads_by_its_key,
+    a_renamed_row_runs_its_member,
+    a_replay_of_a_dropped_cell_reads_unread,
+    a_replay_of_a_dropped_send_reads_unread,
+    a_replayed_outer_cell_is_metered,
+    a_resume_is_the_lines_past_its_cursor,
+    a_seat_refusal_the_operator_owes_stops_the_outer,
+    a_send_never_bills_past_its_hold,
+    a_sends_parts_are_each_its_bill,
+    a_start_press_is_priced_on_the_keys_it_mints,
+    a_waiting_send_names_holds_that_were_open,
+    an_outer_reads_a_renamed_rows_lever,
+    an_unread_band_is_filed_unread,
+    an_unread_replay_meters_at_its_bound,
     arm_bills_as_filed,
+    authored_arm_applied,
+    authored_arm_measured_inner,
+    banked_answer_applied,
     bench_counts_as_filed,
-    bought_within_ceiling,
     candidates_its_own,
     cells_as_filed,
     closed_as_lined,
-    counted_as_drawn,
+    dataset_log_grades_under_its_buyers,
+    fork_stands_on_its_parents_partition,
     nested_reads_as_top,
-    ranked_crown,
+    no_bank_row_outside_the_fence,
+    no_closed_round_reentered,
     read_within_draw,
     round_bills_as_filed,
-    sends_name_their_arm,
+    round_files_are_the_closes,
+    row_spend_is_its_own_filed_bill,
+    served_cap_is_its_books_count,
     stop_as_declared,
     walked_once,
 )
@@ -40,12 +71,6 @@ def test_a_campaign_serves_as_candidates_only_what_its_own_cycles_hold(
     _held(otherwise_than_filed, candidates_its_own)
 
 
-def test_an_arm_is_served_its_own_and_caught_up_cells_as_its_lines_drew_them(
-    otherwise_than_filed: dict[str, list[str]],
-) -> None:
-    _held(otherwise_than_filed, counted_as_drawn)
-
-
 def test_every_cell_a_close_holds_is_a_scored_line_of_its_arm(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, closed_as_lined)
 
@@ -64,8 +89,8 @@ def test_a_rounds_bill_is_what_its_own_sends_filed_as_billed(otherwise_than_file
     _held(otherwise_than_filed, round_bills_as_filed)
 
 
-def test_every_send_inside_a_pass_names_the_arm_it_measured(otherwise_than_filed: dict[str, list[str]]) -> None:
-    _held(otherwise_than_filed, sends_name_their_arm)
+def test_a_cycle_rows_spend_is_what_its_own_ledgers_sends_filed(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, row_spend_is_its_own_filed_bill)
 
 
 def test_an_arms_bill_is_its_own_sends_and_with_the_remainder_sums_to_its_rounds(
@@ -82,15 +107,149 @@ def test_a_cycle_is_served_stopped_as_its_ledger_last_declared(otherwise_than_fi
     _held(otherwise_than_filed, stop_as_declared)
 
 
+def test_a_resume_enters_no_round_its_ledger_closed(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, no_closed_round_reentered)
+
+
+def test_a_fork_stands_on_its_parents_partition(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, fork_stands_on_its_parents_partition)
+
+
+def test_a_served_spend_cap_is_its_books_count(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, served_cap_is_its_books_count)
+
+
+def test_a_dataset_log_grades_under_the_criterion_of_the_campaign_that_bought_it(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, dataset_log_grades_under_its_buyers)
+
+
+def test_a_round_closed_on_a_banked_answer_reads_its_press_applied(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, banked_answer_applied)
+
+
+def test_an_arm_the_operator_wrote_is_measured_as_written(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, authored_arm_applied)
+
+
+def test_an_l4_outers_authored_arm_is_measured_in_its_inner_runs(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, authored_arm_measured_inner)
+
+
 def test_a_head_to_head_counts_the_bench_rows_its_archive_files_a_verdict_of(
     otherwise_than_filed: dict[str, list[str]],
 ) -> None:
     _held(otherwise_than_filed, bench_counts_as_filed)
 
 
-def test_a_round_buys_no_more_cells_than_its_wirings_ceiling(otherwise_than_filed: dict[str, list[str]]) -> None:
-    _held(otherwise_than_filed, bought_within_ceiling)
+def test_a_reply_stopped_short_is_asked_again_never_repaired(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_cut_reply_is_asked_again)
 
 
-def test_a_ranking_selectors_crown_files_the_rule_it_ranked_by(otherwise_than_filed: dict[str, list[str]]) -> None:
-    _held(otherwise_than_filed, ranked_crown)
+def test_a_noise_floor_files_its_unread_band_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, an_unread_band_is_filed_unread)
+
+
+def test_a_sends_parts_are_each_its_own_bill(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_sends_parts_are_each_its_bill)
+
+
+def test_a_resumed_campaign_runs_the_config_it_froze(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_campaign_runs_the_config_it_froze)
+
+
+def test_a_fork_origin_reads_or_rescores_by_whether_its_start_edited_it(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, a_fork_origin_reads_or_rescores)
+
+
+def test_a_refused_arm_is_read_by_its_key_at_every_reader(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_refused_arm_reads_by_its_key)
+
+
+def test_a_cost_that_is_no_measurement_keeps_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_cost_no_bill_can_be_is_kept_unread)
+
+
+def test_no_send_bills_past_its_hold(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_send_never_bills_past_its_hold)
+
+
+def test_a_steered_forks_resume_refuses_its_roots_drift(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_drifted_fork_resume_is_refused)
+
+
+def test_a_bill_is_what_its_world_answered(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_bill_is_what_its_world_answered)
+
+
+def test_a_renamed_row_runs_its_member_on_its_own_levers(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_renamed_row_runs_its_member)
+
+
+def test_a_waiting_send_names_holds_that_were_open(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_waiting_send_names_holds_that_were_open)
+
+
+def test_an_l4_fork_leaves_its_parents_inner_tree_and_replays_what_it_scored(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, a_fork_leaves_its_parent_and_replays_its_cells)
+
+
+def test_a_replayed_outer_cell_is_metered_at_its_inner_bill(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_replayed_outer_cell_is_metered)
+
+
+def test_an_l4_outer_is_offered_and_judged_on_a_renamed_inner_rows_lever(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, an_outer_reads_a_renamed_rows_lever)
+
+
+def test_an_input_the_operator_owes_an_l4_seat_stops_the_outer(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_seat_refusal_the_operator_owes_stops_the_outer)
+
+
+def test_an_unread_replay_meters_at_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, an_unread_replay_meters_at_its_bound)
+
+
+def test_a_replay_of_a_dropped_send_reads_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_replay_of_a_dropped_send_reads_unread)
+
+
+def test_a_replay_of_a_dropped_cell_reads_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_replay_of_a_dropped_cell_reads_unread)
+
+
+def test_a_manual_launch_sends_no_bench_cell_before_its_operator_asks(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, a_manual_bench_waits_for_its_ask)
+
+
+def test_a_fork_press_is_the_asks_moves_and_nothing_else(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_fork_press_is_the_asks_moves)
+
+
+def test_a_start_press_is_priced_on_the_keys_it_mints(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_start_press_is_priced_on_the_keys_it_mints)
+
+
+def test_a_resume_is_the_lines_past_its_cursor(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_resume_is_the_lines_past_its_cursor)
+
+
+def test_a_cursor_of_another_landing_is_answered_a_snapshot(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_cursor_of_another_landing_is_answered_a_snapshot)
+
+
+def test_no_request_quotes_a_bank_row_outside_the_dataset_fence(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, no_bank_row_outside_the_fence)
+
+
+def test_a_cycles_round_files_stand_at_its_ledgers_closes(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, round_files_are_the_closes)

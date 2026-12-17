@@ -34,11 +34,10 @@ async def _logged(opening: Opening) -> AsyncIterator[Session]:
         yield session
 
 
-async def work(job_id: str) -> StopOutcome | None:
+async def work(job_id: str, root: Root) -> StopOutcome | None:
     """The job's run, taken over by this process; ``None`` where it was released first. A raise before its run's exit
     holds the job (its word to its spawner refused, its asker's account refusing it) releases it with that raise,
     which files the refusal; from there the run's exit does (`run_job`)."""
-    root = Root.from_env()
     job_registry = JobRegistry.attach(root.jobs_dir)
     if (job := await asyncio.to_thread(job_registry.adopt, job_id)) is None:
         return None
@@ -63,9 +62,10 @@ async def work(job_id: str) -> StopOutcome | None:
 
 
 if __name__ == "__main__":
-    from promptpotter.application.maintenance.landing import land_at_entry
+    from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 
     setup_logging()
-    land_at_entry(every_treatment=False)
-    if (_outcome := asyncio.run(work(sys.argv[1]))) is not None and (_code := _outcome.exit_code):
+    _root = entry_root()
+    land_at_entry(_root, every_treatment=False)
+    if (_outcome := asyncio.run(work(sys.argv[1], _root))) is not None and (_code := _outcome.exit_code):
         sys.exit(_code)

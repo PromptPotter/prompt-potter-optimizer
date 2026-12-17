@@ -2,11 +2,11 @@ from collections.abc import Collection, Mapping
 from functools import cached_property
 from typing import Any, Literal, Self
 
-from pydantic import Field, TypeAdapter, ValidationError, model_validator
+from pydantic import ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptEdits, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, node_config_path, resolved_key
-from promptpotter.domain.pipeline_schema import MEMBER_KINDS, NodeKind
+from promptpotter.domain.pipeline_schema import MEMBER_KINDS, NodeKind, ObservationMapping
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import OperatorInputError
 
@@ -43,18 +43,40 @@ def checked_call(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]
     return NodeCall.model_validate({k: v for k, v in laid.items() if k in CALL_CONFIG_KEYS | prompt})
 
 
-class ManifestNode(FrozenModel):
-    type: NodeKind
-    # The library member the row instantiates (`optimizer_contract.py::ENTRY_POINT_GROUP`); none, the bench runs the row itself.
-    member: str | None = None
-    # What a data-built member is made of, typed by that member (`optimizer_contract.py::RowBuilt.made_of`).
-    member_data: dict[str, Any] | None = None
+class NodeOptimizerBlock(FrozenModel):
+    """A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as
+    `pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    param_keys: list[str] | None = None
+    param_types: dict[str, str] | None = None
+    param_descriptions: dict[str, str] | None = None
+    param_allowed_values: dict[str, list[str]] | None = None
+    # An object- or array-valued key's JSON Schema, its `type` the key's: the shape a proposer is offered.
+    param_schemas: dict[str, dict[str, Any]] | None = None
+    observation_name: str | None = None
+    observation_mappings: list[ObservationMapping] | None = None
+
+
+class _RowFields(FrozenModel):
+    """What an authored row and the row it resolves to both hold."""
+
     description: str | None = None
     # What a proposer's arms are, in plain words, as a setup surface names them; prose, so no treatment reads it.
     makes: str | None = None
-    # The backend-shaped menu of the node's searchable params (`pipeline_parsing.py`).
-    optimizer: dict[str, Any] | None = None
+    optimizer: NodeOptimizerBlock | None = None
     config: NodeCall = Field(default_factory=NodeCall)
+
+
+# A RESOLVED row, as every reader holds it: its kind stated by the bench's row, its member's on a member's
+# (`optimizer_manifest.py::_read_manifest`).
+class ManifestNode(_RowFields):
+    type: NodeKind
+    # The library member the row instantiates (`optimizer_contract.py::ENTRY_POINT_GROUP`); none, the bench runs the row itself.
+    member: str | None = None
+    # What a data-built member is made of, typed by that member (`optimizer_contract.py::NodeMember.made_of`).
+    member_data: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _member_as_typed(self) -> Self:
@@ -68,20 +90,52 @@ class ManifestNode(FrozenModel):
         return self
 
 
-class PipelineManifest(FrozenModel):
-    """A `pipeline.yaml` typed at load — an optimizer's, or the bench's check-in."""
+class AuthoredMemberRow(_RowFields):
+    """An authored row naming its member, whose kind is the row's: it states no `type`."""
+
+    member: str
+    member_data: dict[str, Any] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _kind_is_its_member(cls, data: Any) -> Any:
+        if isinstance(data, Mapping) and "type" in data:
+            raise ValueError("names its member, whose kind is its type: state `member` alone")
+        return data
+
+
+class AuthoredBenchRow(_RowFields):
+    """An authored row naming no member: it states the `type` the bench runs it as."""
+
+    type: NodeKind
+
+
+# One validates, never both: each forbids the other's key (`extra="forbid"`).
+AuthoredRow = AuthoredMemberRow | AuthoredBenchRow
+
+
+class _Manifest[Row](FrozenModel):
+    """What an authored manifest and the manifest it resolves to both hold, each its own rows."""
 
     name: str
     version: str
     paper: str | None = None
     available_models: list[str]
-    nodes: dict[str, ManifestNode]
+    nodes: dict[str, Row]
     pipelines: dict[str, list[str]]
     # `node.knob` refs a setup surface leads with, in order; presentation, so no treatment reads it.
     main: list[str]
     # Whether `initial_population` is a round of its own or heads round 1 (`RoundPlan.walk`).
     initial_population_walks: Literal["alone", "before_default"] | None = None
     resolved_prompts: dict[str, OptimizerPromptTemplate] = Field(default_factory=dict)
+
+
+class AuthoredManifest(_Manifest[AuthoredRow]):
+    """A whole optimizer `pipeline.yaml` as its file states it, each row authored."""
+
+
+class PipelineManifest(_Manifest[ManifestNode]):
+    """A `pipeline.yaml` typed at load — an optimizer's, or the bench's check-in."""
 
     def laid_over(
         self, overlay: Mapping[str, Mapping[str, Any]], target: Mapping[str, str] | None = None
@@ -119,7 +173,7 @@ class ManifestSwitch(FrozenModel):
     main: list[str]
 
 
-AUTHORED_MANIFEST: TypeAdapter[PipelineManifest | ManifestSwitch] = TypeAdapter(PipelineManifest | ManifestSwitch)
+AUTHORED_MANIFEST: TypeAdapter[AuthoredManifest | ManifestSwitch] = TypeAdapter(AuthoredManifest | ManifestSwitch)
 CHECKIN_NODE = "checkin"
 
 

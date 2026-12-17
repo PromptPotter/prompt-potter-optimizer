@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { FAMILY_IDS, type FamilyId, type View } from "@/lib/address";
 import type { FigureKey } from "@/lib/derivations";
-import { Pane, type Reading } from "@/components/ui";
+import type { Reading } from "@/components/ui";
 import { NodePane } from "@/components/node-surface/NodePane";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { OptimizerPane } from "@/components/pipeline/OptimizerPane";
 import { LeaderPane } from "@/components/searchpoint/LeaderPane";
-import { AccountView, CandidatesPane, ChatPane, ComparePane, FilesPane, SpendPane } from "./lazy-panes";
+import { AccountView, CandidatesPane, ChatPane, FilesPane, SpendPane } from "./lazy-panes";
 
 // The label is the view's command word (WCAG 2.5.3) and its pane's title; `glances` key the figures the
 // masthead draws as its door. A null body is chrome's; an `authed` door is authed chrome (I4).
@@ -40,16 +40,6 @@ export const FAMILIES: Record<FamilyId, Family> = {
   optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
   node: { label: "Node", reading: "document", glances: [], body: (key) => <NodePane nodeKey={key} /> },
   files: { label: "Files", reading: "rows", glances: [], body: () => <FilesPane /> },
-  compare: {
-    label: "Compare",
-    reading: "rows",
-    glances: [],
-    body: () => (
-      <Pane>
-        <ComparePane />
-      </Pane>
-    ),
-  },
   account: { label: "Account", reading: "document", glances: [], body: (key) => <AccountView tab={key} />, authed: true },
   campaigns: { label: "Campaigns", reading: "rows", glances: [], body: null },
 };

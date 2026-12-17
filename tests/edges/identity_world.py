@@ -16,6 +16,7 @@ from promptpotter.application.datasets.authored import ConfigLayers, runnable_de
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import Opening
+from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import Campaign, Optimize, RunDeclaration
@@ -42,14 +43,7 @@ async def inner_seat(
     (cell_seat,) = seats.cells
     stores.campaigns.mint_cycle(owner := CycleHop(campaign_id="outer", cycle_id="cycle-0"))
     spawning = InnerSpawnContext(
-        stores=stores,
-        inside=(owner,),
-        enclosing=(),
-        acting=(),
-        cells=seats,
-        definitions=seat_definitions(stores, seats),
-        purpose=Optimize(),
-        ruler=0,
+        stores=stores, cells=seats, definitions=seat_definitions(stores, seats), purpose=Optimize(), ruler=0
     )
     pin = PinnedCell(cell=cell_seat, instrument="i").pin()
     asked = Sample(id=0, query=cell_seat.id, ground_truth=None, source_pin=pin)
@@ -58,15 +52,16 @@ async def inner_seat(
     with scoped(account=stores):
         # The outer run's book, on the account its spawn's runs are admitted on.
         outer = spend_book(1000.0)
-        with scoped(book=outer), scoped(round=0):
+        # The outer run asks, its control for its own cycle (`run_phase_control.py::RunControl`); the seat's run arms
+        # around no outer here.
+        asking = RunControl(commands=stores.commands, cycle=stores.campaigns.subject(owner))
+        with scoped(book=outer, pause=asking), scoped(round=0):
             cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
             async with (
                 spawn._open_seat(
                     cell,
                     inner_tree(stores, (owner,)),
-                    Spawner(outer, "backend", 0, None, stores.campaigns.ledger(owner)),
-                    [],
-                    spawn._spawn_provenance(cell, 0, cell_seat.id),
+                    Spawner(outer, "backend", 0, None, stores.campaigns.ledger(owner), cell_seat.id),
                 ) as (job_id, act),
                 Opening.of(inner_tree(stores, (owner,)), job_id) as opening,
                 act(opening) as seated,
@@ -89,7 +84,7 @@ class _DeclaredLaunch(NamedTuple):
     declared: RunDeclaration
 
 
-_DECL = {
+_DECL: dict[str, Any] = {
     "pipeline": {"connector": "termnorm", "nodes": {"llm_only": {"config": {"model": "openai/gpt-oss-20b:nitro"}}}},
     "campaign": {"optimization": {"degradation_threshold": 0.4}},
 }
@@ -106,7 +101,7 @@ def _opened(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> 
             if rows is not None:
                 stores.tenant_datasets.put_bank(bank := Bank.of(rows))
                 session = replace(session, bank=bank)
-            return laid_session(session, ConfigLayers.of(dataset, None))
+            return laid_session(session, ConfigLayers.of(stores.root, dataset, None))
 
     return asyncio.run(opening())
 

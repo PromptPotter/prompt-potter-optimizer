@@ -5,12 +5,10 @@ import type {
   HierarchyCycle,
   HierarchyEntry,
   InnerCycleOutline,
-  SubjectReading,
   DisplayMetric,
 } from "@/lib/api/types";
-import { readingPath } from "@/lib/api/reads";
 import { selectedCandidateOf, type SelectedCandidate } from "@/lib/types";
-import { pickedAddressOf, type CandidatePick } from "@/lib/address";
+import { type CandidatePick } from "@/lib/address";
 import { tagValue } from "./hierarchy";
 import { cycleAddressOf, encodeCyclePath, type CyclePath } from "@/lib/ids";
 import { metricLevel } from "./headline-stats";
@@ -113,22 +111,6 @@ export function candidateAt(index: LineageIndex, address: string | null): Hierar
   return entry?.entry_kind === "candidate" ? entry : null;
 }
 
-// The address of the candidate a reading resolved to: its cycle, its round, its arm.
-export function readingAddress(reading: SubjectReading): string {
-  const cycle = encodeCyclePath(readingPath(reading));
-  return pickedAddressOf(cycle, { round: reading.round, arm: reading.candidate_id });
-}
-
-// A channel's arms on its reading's cycle: its own, the one standing, and the newest; `seed` is
-// what its pick reads until picked.
-export function channelArms(index: LineageIndex, reading: SubjectReading | null, headline: boolean) {
-  const candidates = candidatesAtPath(index, reading && readingPath(reading));
-  const own = reading ? candidateAt(index, readingAddress(reading)) : null;
-  const winner = candidates.find((c) => c.facts.stands) ?? own;
-  const latest = candidates.find((c) => c.facts.cycle_latest) ?? null;
-  return { own, winner, latest, seed: headline ? winner : own };
-}
-
 export function candidatesAtPath(index: LineageIndex, path: CyclePath | null): HierarchyCandidate[] {
   const cycle = cycleAt(index, path);
   return cycle ? candidatesOf(cycle) : [];
@@ -137,44 +119,6 @@ export function candidatesAtPath(index: LineageIndex, path: CyclePath | null): H
 // A cycle's candidates, round by round in slot order; not the inner campaigns it holds unplaced.
 export function candidatesOf(cycle: HierarchyCycle): HierarchyCandidate[] {
   return cycle.children.flatMap((c) => (c.entry_kind === "round" ? c.children : []));
-}
-
-// By its hierarchy address on the cycle of *path*'s line that walked its round: a round below a
-// fork's cut is its parent line's (`CycleSpawn.cut_round`), so an arm a fork inherited resolves
-// where it ran. One arm re-measured in two rounds is two candidates.
-export function armAt(
-  index: LineageIndex,
-  path: CyclePath | null,
-  pick: CandidatePick,
-): HierarchyCandidate | null {
-  let cycle = cycleAt(index, path);
-  while (cycle?.facts.spawn && pick.round < cycle.facts.spawn.cut_round) {
-    const parent = index.byAddress.get(cycle.facts.spawn.parent);
-    cycle = parent?.entry_kind === "cycle" ? parent : null;
-  }
-  const entry = cycle && index.byAddress.get(pickedAddressOf(cycle.address, pick));
-  return entry?.entry_kind === "candidate" ? entry : null;
-}
-
-// Every candidate *edited* holds and each descending from one along the served descent
-// (`descends_from`, `donor`), by address at any depth: an edit withdraws every measurement under it.
-export function withdrawnUnder(
-  index: LineageIndex,
-  edited: (c: HierarchyCandidate) => boolean,
-): ReadonlySet<string> {
-  const settled = new Map<string, boolean>();
-  const walk = (address: string | null): boolean => {
-    const c = candidateAt(index, address);
-    if (c === null) return false;
-    const held = settled.get(c.address);
-    if (held !== undefined) return held;
-    // Settled false first, so a cycle in the served edges terminates instead of hanging the tab.
-    settled.set(c.address, false);
-    const out = edited(c) || walk(c.facts.descends_from) || walk(c.facts.donor);
-    settled.set(c.address, out);
-    return out;
-  };
-  return new Set([...index.byAddress.keys()].filter(walk));
 }
 
 export type LineStep =

@@ -7,7 +7,7 @@ import selectors
 import shutil
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable, Coroutine, Iterable, Sequence
+from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -16,11 +16,11 @@ from types import EllipsisType, MappingProxyType
 from typing import Any
 
 import pytest
-from factories import LAUNCHED_DATASET, fake_connector, installed_family, pipeline_schema, priced, prompted, scorer_of
+from factories import LAUNCHED_DATASET, fake_connector, installed_family, priced
 from offline_run import stand_in_fetch, text_templates
 from offline_world import Asked, Router
 
-from promptpotter.application.bench.cycle import Cycle, RoundContext
+from promptpotter.application.bench.cycle import RoundContext
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import job_act, mint_campaign
 from promptpotter.application.datasets.authored import RunnableDefinition, dataset_campaign_block, runnable_definition
@@ -31,7 +31,7 @@ from promptpotter.application.initialization.open_cycle import close_init, enter
 from promptpotter.application.jobs.launcher.admission import spawned_of
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.runner.entry import JobAct, launch_scope, open_line, run_job
+from promptpotter.application.runner.entry import JobAct, launch_scope, open_line
 from promptpotter.application.runner.loop import enter_round
 from promptpotter.application.runner.round import round_context, run_init
 from promptpotter.application.scoring.formula.matchers import MATCHERS
@@ -39,32 +39,21 @@ from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import install_datasets_root, research_datasets_root
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
-from promptpotter.domain.arms import ArmPosition, ArmRole, Proposed
 from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.campaign import Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import MintCampaignPayload
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleDir, CycleHop, WorkspaceDir
-from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
 from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.money_admit import job_hold
-from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.optimizer_state import StateSlice
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, SentPart, TokenUsageRecord
-from promptpotter.domain.records.passes import Draw, FoldBasisRecord, SampleScoredRecord
-from promptpotter.domain.records.rounds import ArmRecord
-from promptpotter.domain.records.run_wiring import RunWiringRecord
-from promptpotter.domain.round import Round
 from promptpotter.domain.run_handles import LaunchClock, Spawner
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.scoring import GradedCell, MeasuredCell, WalkedCell
+from promptpotter.domain.scoring import MeasuredCell
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget, KeySource, TokenUsageKind
-from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook
@@ -76,7 +65,6 @@ from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_work
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.measurement_context import MeasurementRole
 
 
 class _SpentWaits(selectors.DefaultSelector):
@@ -164,7 +152,9 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
         account.charges.file(job_hold(job, reserve, None))
     else:
         assert spawner.ledger is not None, "a spawner's run bills its ledger"
-        spawned = spawned_of(account, Spawner(spawner, kind, None, None, spawner.ledger.path), spawner.charges.money())
+        spawned = spawned_of(
+            account, Spawner(spawner, kind, None, None, spawner.ledger.path, "spawned"), spawner.charges.money()
+        )
         account.charges.file(job_hold(job, Budget(), spawned))
     registry.move(job, LaunchMove.ADMIT)
     return job
@@ -285,10 +275,10 @@ _SEAT_NODES: dict[str, dict[str, Any]] = {
 
 
 def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
-    """`L4_PANEL` installed in *stores*: `promptpotter-self/e2e`'s outer over one potter and one
+    """`L4_PANEL` installed in *stores*: `promptpotter-self/smoke`'s outer over one potter and one
     CAPO seat, each on a copy of `LAUNCHED_DATASET`'s family selecting its optimizer, the offline
     *world* answering both optimizers' calls (`offline_world.py::ByCallIdentity`)."""
-    root = stores.install_datasets_root
+    root = stores.root.install_datasets_root
     family, leaf = LAUNCHED_DATASET.split("/")
     seats = {name: f"{family}-{name}/{leaf}" for name in _SEAT_NODES}
     templates: dict[str, Asked] = {}
@@ -306,13 +296,13 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
     (outer / "mixed").mkdir(parents=True, exist_ok=True)
     shutil.copy(research / "task.md", outer / "task.md")
     # The panel's `inner_nodes` lay potter's over the potter seat alone: no copy narrows it.
-    for layer in (FAMILY_FILE, f"e2e/{DEFINITION_FILE}"):
+    for layer in (FAMILY_FILE, f"smoke/{DEFINITION_FILE}"):
         held = read_yaml(research / layer)
         if layer != FAMILY_FILE:
             held["panel"]["tasks"] = [
                 {"kind": "seat", "id": name, "inner_dataset": dataset} for name, dataset in seats.items()
             ]
-        write_yaml(outer / layer.replace("e2e/", "mixed/"), held)
+        write_yaml(outer / layer.replace("smoke/", "mixed/"), held)
     world.answering(scratch, templates)
 
 
@@ -365,14 +355,6 @@ async def opened_round(
         yield ctx
 
 
-async def run_here(dispatcher: CommandDispatcher, call: CommandCall[Any]) -> tuple[Session, CycleResult]:
-    """A lone launch dispatched and its job run in this process, as a door that runs its job here does."""
-    answer = (await dispatcher.dispatch(replace(call, here=True))).answer
-    assert isinstance(answer, LaunchAnswer), f"{call.kind} answers no launch"
-    (launch,) = answer.launches
-    return await run_job(launch.job_id, dispatcher.stores, job_act())
-
-
 def held_on(session: Session) -> JobAct:
     """A job's act that holds it on *session*, bound by the fact: for a run on a session no command's act opens."""
 
@@ -402,73 +384,10 @@ async def launched(running: Session, *, round_num: int) -> AsyncIterator[RoundCo
         entered.release()
 
 
-def set_cycle(
-    cycle: Cycle,
-    *,
-    line: Sequence[Round] | None = None,
-    population: Sequence[OptSearchPoint] | None = None,
-    slices: Iterable[StateSlice] = (),
-) -> None:
-    if line is not None:
-        cycle.restate_rounds(list(line))
-    if population is not None:
-        cycle.population = list(population)
-    for held in slices:
-        cycle.slices.put(held)
-
-
-def run_wiring(measurement_node: str = "l1_score") -> RunWiringRecord:
-    """A launch's wiring on one cell at a time, declaring no limit: what a dashboard folds first."""
-    return RunWiringRecord(
-        round_walk_cells_ceiling=1,
-        display_metric="fitness",
-        elects_on="fitness",
-        max_cells_in_flight=1,
-        measured_unit="sample",
-        measurement_node=measurement_node,
-        budget=Budget(),
-        optimizer_limits=[],
-        defaults_drift=None,
-        backend_revision=None,
-    )
-
-
 def laid_ledger(cycle_dir: Path) -> CycleEventLog:
     """A scratch ledger in a directory laid as a mint lays one: `open` never creates the cycle."""
     cycle_dir.mkdir(parents=True, exist_ok=True)
     return CycleEventLog.open(CycleDir(cycle_dir))
-
-
-def arm_walk(
-    ledger: CycleEventLog,
-    cells: Iterable[tuple[int, WalkedCell]],
-    *,
-    rnd: int = 0,
-    individual: str = "c0",
-    role: ArmRole = MeasurementRole.ORIGIN,
-    walk: int = 0,
-    draw: Draw = "own",
-) -> list[SampleScoredRecord]:
-    """*individual* announced as an arm of round *rnd*, then each filed cell scored at its slot on
-    its *walk*, drawn as *draw*, under the default scorer's basis."""
-    announced = Proposed(role=role, position=ArmPosition(round=rnd, idx=0, total=1), individual=prompted())
-    ledger.append(ArmRecord(round=rnd, arm=ArmKey(individual), state=announced))
-    ledger.append(FoldBasisRecord(basis=FoldBasis.of(scorer_of(), pipeline_schema([]))))
-    rows = [
-        SampleScoredRecord(
-            round=rnd,
-            individual_id=individual,
-            role=role,
-            walk=walk,
-            draw=draw,
-            position=slot,
-            result=GradedCell.from_wire({"sample_key": key, "answer": answer}),
-        )
-        for slot, (key, answer, _) in cells
-    ]
-    for row in rows:
-        ledger.append(row)
-    return rows
 
 
 def minted_inner_tree(stores: Stores, owner_campaign_id: str, owner_cycle_id: str) -> Stores:

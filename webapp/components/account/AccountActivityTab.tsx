@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Empty, Plot, ReadState, Select, type PlotLane, type SelectOption } from "@/components/ui";
 import { plotAxis } from "@/lib/derivations";
-import { fmtCompact, fmtUnit } from "@/lib/format";
+import { fmtCompact, fmtPlotted } from "@/lib/format";
 import { seriesVar } from "@/lib/theme";
 import { useRead } from "@/lib/hooks/useRead";
 import { activityRead } from "@/lib/api";
@@ -67,7 +67,7 @@ export function AccountActivityTab() {
 function ActivityCharts({ data }: { data: ActivityResponse }) {
   const labels = data.series_labels;
   const axis = useMemo(
-    () => plotAxis(data.buckets.map((_, i) => ({ key: String(i), round: null, label: String(i + 1) }))),
+    () => plotAxis(data.buckets.map((_, i) => ({ key: String(i), round: null, label: String(i + 1), ahead: false }))),
     [data.buckets],
   );
   const lane = (
@@ -82,7 +82,7 @@ function ActivityCharts({ data }: { data: ActivityResponse }) {
       if (!bucket) return "";
       const parts = labels.flatMap((label) => {
         const v = accessor(bucket)[label];
-        return v === undefined || v <= 0 ? [] : [`${label} ${unit === "requests" ? v.toLocaleString() : fmtUnit(unit, v)}`];
+        return v === undefined || v <= 0 ? [] : [`${label} ${unit === "requests" ? v.toLocaleString() : fmtPlotted(unit, v)}`];
       });
       return `${title}, bucket ${i + 1} of ${data.buckets.length} · ${parts.length > 0 ? parts.join(" · ") : "none"}`;
     };

@@ -4,8 +4,8 @@ import {
   VERIFY_STRATEGY_LABELS,
 } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { fmtEstimate, fmtSigned, PLACEHOLDER, unitCount } from "@/lib/format";
-import { Term } from "@/components/ui";
+import { PLACEHOLDER, unitCount } from "@/lib/format";
+import { EstimateText, Term } from "@/components/ui";
 import { PairedLift } from "@/components/searchpoint/PairedLift";
 
 export function VerifyReading({ reading, unit }: { reading: Reading; unit: MeasuredUnit }) {
@@ -25,9 +25,11 @@ export function VerifyReading({ reading, unit }: { reading: Reading; unit: Measu
             </Term>
           </dt>
           <dd>
-            {fmtEstimate(recorded.fitness) ?? PLACEHOLDER} →{" "}
-            <strong>{fmtEstimate(fresh.fitness) ?? PLACEHOLDER}</strong>{" "}
-            ({fmtSigned(reading.fitness_difference?.value, 2)})
+            <EstimateText estimate={recorded.fitness} /> →{" "}
+            <strong>
+              <EstimateText estimate={fresh.fitness} />
+            </strong>{" "}
+            ({reading.fitness_difference?.point ?? PLACEHOLDER})
           </dd>
         </div>
         <div>
@@ -37,9 +39,11 @@ export function VerifyReading({ reading, unit }: { reading: Reading; unit: Measu
             </Term>
           </dt>
           <dd>
-            {fmtEstimate(recorded.composite) ?? PLACEHOLDER} →{" "}
-            <strong>{fmtEstimate(fresh.composite) ?? PLACEHOLDER}</strong> (
-            {fmtSigned(reading.composite_difference?.value, 2)})
+            <EstimateText estimate={recorded.composite} /> →{" "}
+            <strong>
+              <EstimateText estimate={fresh.composite} />
+            </strong>{" "}
+            ({reading.composite_difference?.point ?? PLACEHOLDER})
           </dd>
         </div>
         <div>
@@ -52,7 +56,10 @@ export function VerifyReading({ reading, unit }: { reading: Reading; unit: Measu
             <PairedLift reading={reading.vs_origin} unread="sentence">
               {({ estimate }, shared) => (
                 <>
-                  <strong>{fmtEstimate(estimate)}</strong> on {shared} shared
+                  <strong>
+                    <EstimateText estimate={estimate} />
+                  </strong>{" "}
+                  on {shared} shared
                 </>
               )}
 

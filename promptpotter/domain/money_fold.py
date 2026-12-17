@@ -35,6 +35,8 @@ from promptpotter.domain.spend import (
     UserSpend,
     draws_coupon,
     spend_slot,
+    usd_room,
+    usd_sum,
 )
 from promptpotter.domain.spend_rollup import SpendRollup, metered
 
@@ -42,7 +44,7 @@ from promptpotter.domain.spend_rollup import SpendRollup, metered
 def bill_paid(bill: Bill) -> PaidSpend:
     price, tokens = bill.price, bill.tokens
     if price.usd is None:
-        return PaidSpend.of(bill.key_source, UserSpend(0.0, tokens, tokens))
+        return PaidSpend.of(bill.key_source, UserSpend(0.0, tokens, tokens, unpriced_parts=1))
     usd, rate_priced = price.cost_usd or 0.0, price.rate_priced_usd or 0.0
     return PaidSpend.of(bill.key_source, UserSpend(usd, tokens, 0, rate_priced_usd=rate_priced))
 
@@ -107,7 +109,7 @@ class NodeCalls(NamedTuple):
         return self.usd / self.calls, -(-self.tokens // self.calls)
 
     def plus(self, cost: UserSpend, *, first: bool) -> NodeCalls:
-        return NodeCalls(self.calls + first, self.usd + cost.at_most_usd, self.tokens + cost.used_tokens)
+        return NodeCalls(self.calls + first, usd_sum(self.usd, cost.at_most_usd), self.tokens + cost.used_tokens)
 
 
 NO_CALLS = NodeCalls(0, 0.0, 0)
@@ -130,9 +132,6 @@ class Money(NamedTuple):
     unpriced: tuple[Hold, ...]
     # Every ledger a hold's sends landed on (`Hold.ledger`).
     ledgers: frozenset[str]
-    # By a cycle's ledger, the job whose claim of it was filed last: its holder while in flight
-    # (`holders.py::holder_of`), held or not.
-    claimers: dict[str, str]
     # On the book, by `Hold.ledger`: each bill on its call's own, and on each spawned job's
     # spawner's above it at that job's kind (`Hold.spawned`). No delete reaches it.
     filed: dict[str, Filed]
@@ -155,7 +154,7 @@ class Money(NamedTuple):
     worked_s: float
     # By (open job hold, node): what a call of the node holds at with `overshoot` on.
     by_node: dict[tuple[str, str], NodeCalls]
-    # By the ledger a call's sends land on (`Hold.ledger`).
+    # By each ledger a call's bill is filed on: its own and each spawner's above it (`MoneyFold._filings`).
     overshot: dict[str, Overshoot]
     # A nested run's ledger's sends as its root files them (`TokenUsageRecord.filed_by_root`).
     enclosed: Money | None
@@ -259,6 +258,24 @@ class Money(NamedTuple):
         return Budget.amount(*reduce(Amount.plus, roots, NOTHING))
 
 
+class Claimants:
+    """By a claim's subject (`Hold.ledger`: a cycle's ledger or a group's file), the job whose claim of it the book
+    filed last: its holder while in flight (`holders.py::holder_of`), held or not. Its own fold, off the book's holds
+    alone, so a run state's one claim resumes kilobytes, never the book's money."""
+
+    records: ClassVar[RecordClasses] = (Hold,)
+
+    def __init__(self) -> None:
+        self._by: dict[str, str] = {}
+
+    def feed(self, hold: Hold) -> None:
+        if hold.job is not None and hold.ledger is not None:
+            self._by[hold.ledger] = hold.job
+
+    def value(self) -> dict[str, str]:
+        return dict(self._by)
+
+
 class MoneyFold:
     """THE fold of money: a hold opens under its parent, each bill closes a call's and draws on every hold above it, a
     release closes one and draws nothing, a replay is priced and charges nothing. It keeps aggregates and the holds
@@ -285,7 +302,6 @@ class MoneyFold:
         # Replaced, never mutated, so a view shares them: they grow past what one send changes.
         self._unpriced: tuple[Hold, ...] = ()
         self._ledgers: frozenset[str] = frozenset()
-        self._claimers: dict[str, str] = {}
         self._filed: dict[str, Filed] = {}
         self._parts: dict[tuple[str, int], BookedPrice] = {}
         self._replays: dict[str, BookedPrice] = {}
@@ -340,7 +356,6 @@ class MoneyFold:
         self._open[hold.hold_id] = hold
         if hold.job is not None and hold.ledger is not None:
             self._claims.setdefault(hold.job, set()).add(hold.hold_id)
-            self._claimers[hold.ledger] = hold.job
         if hold.ledger is not None and hold.ledger not in self._ledgers:
             self._ledgers = self._ledgers | {hold.ledger}
 
@@ -400,7 +415,7 @@ class MoneyFold:
                 continue
             was = self._filed.get(ledger, NOTHING_FILED)
             metered_now = {
-                meter: counted.plus(metered(kind, price, 0, meter, billed=False))
+                meter: counted.plus(metered(kind, price, 0, meter, billed=False, bound=replayed.bound))
                 for meter, counted in was.metered.items()
             }
             self._filed[ledger] = was._replace(metered=metered_now)
@@ -434,16 +449,18 @@ class MoneyFold:
             above = self._holds[above].parent
 
     def _cost_of(self, call: Hold, part: UserSpend) -> None:
-        """*part* of what *call* drew, by node under its job, and on its ledger past its hold."""
+        """*part* of what *call* drew, by node under its job, and past its hold on each ledger its bill is filed on."""
         before = self._cost.get(call.hold_id)
         first = before is None
         cost = part if before is None else before.plus(part)
         self._cost[call.hold_id] = cost
-        if (held := call.bound.usd) is not None and call.ledger is not None:
-            was = 0.0 if before is None else max(0.0, before.at_most_usd - held)
-            if (past := max(0.0, cost.at_most_usd - held)) > was:
-                overshot = self._overshot.get(call.ledger, NO_OVERSHOOT)
-                self._overshot = {**self._overshot, call.ledger: overshot.past(was, past)}
+        if (held := call.bound.usd) is not None:
+            was = 0.0 if before is None else max(0.0, usd_room(usd_sum(before.at_most_usd, -held)))
+            past = max(0.0, usd_room(usd_sum(cost.at_most_usd, -held)))
+            if past > was:
+                for ledger, _ in self._filings(call.ledger, call.resource, call.parent):
+                    if ledger is not None:
+                        self._overshot[ledger] = self._overshot.get(ledger, NO_OVERSHOOT).past(was, past)
         job = call.parent
         # A cell between a call and its job names a node; a job's hold names none.
         while job in self._holds and self._holds[job].node is not None:
@@ -464,7 +481,7 @@ class MoneyFold:
             self._filed[ledger] = Filed(
                 was.spent.plus(paid),
                 {
-                    meter: counted.plus(metered(kind, bill.price, bill.tokens, meter, billed=True))
+                    meter: counted.plus(metered(kind, bill.price, bill.tokens, meter, billed=True, bound=None))
                     for meter, counted in was.metered.items()
                 },
                 was.unpriced | {call.hold_id} if unpriced else was.unpriced,
@@ -501,7 +518,6 @@ class MoneyFold:
                 dict(self._drawn),
                 self._unpriced,
                 self._ledgers,
-                dict(self._claimers),
                 dict(self._filed),
                 self._parts,
                 self._replays,
@@ -515,7 +531,7 @@ class MoneyFold:
                 self._calls,
                 self._worked_s,
                 dict(self._by_node),
-                self._overshot,
+                dict(self._overshot),
                 None if self._enclosed is None else self._enclosed.value(),
             )
         return self._view

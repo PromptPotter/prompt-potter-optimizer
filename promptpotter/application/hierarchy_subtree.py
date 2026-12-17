@@ -4,7 +4,7 @@ A fork IS a cycle, hung off the candidate it was cut from; status is derived aft
 """
 
 import math
-from collections.abc import Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
 from functools import cached_property
@@ -22,15 +22,15 @@ from promptpotter.application.hierarchy_listing import (
     candidate_lines,
     caveat_row,
     cycle_shape,
+    seat_asker,
     superseded_tag,
 )
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
 from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
-from promptpotter.domain.arms import donated_loci
+from promptpotter.domain.arms import GeneMatch, donated_loci
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, filable
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
+from promptpotter.domain.command_kinds import CommandKind, filable, refused_kinds
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.cycle_state import CycleState
@@ -57,7 +57,7 @@ from promptpotter.domain.hierarchy import (
     map_entries,
 )
 from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
-from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.paired_reading import ArmKey, RoundArm, level_text
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
@@ -145,10 +145,13 @@ def measured_before[T](rounds: Iterable[int], walked: Iterable[Walked[T]]) -> di
 
 
 def inner_host[C](spawned: SpawnedBy | None, ran: Mapping[tuple[int, ArmKey], C] | None) -> C | None:
-    """The candidate an inner run hangs on: the arm its spawn record names, looked up on its asking
-    cycle's *ran* (None where that cycle is not listed), never searched for."""
+    """The candidate an inner run hangs on: the arm its latest seat's asker names, looked up on the *ran* of the cycle whose
+    inner tree holds it (None where that cycle is not listed), never searched for."""
     arm = None if spawned is None else spawned.arm
     return None if ran is None or arm is None else ran.get((arm.round, arm.arm))
+
+
+_UNKNOWN: Literal["unknown"] = "unknown"
 
 
 @dataclass
@@ -179,6 +182,11 @@ class _Read:
         o = self.owner.candidates.get(arm.round)
         return None if o is None else o.cycle.at_round(arm.round, arm.arm)
 
+    def held(self, arm: RoundArm) -> CycleArm | None:
+        """The arm a record names by round and arm on this line, as the read that ran its round holds it."""
+        o = self.owner.candidates.get(arm.round)
+        return None if o is None else o.arms.get((arm.round, arm.arm))
+
     def crown(self, round_: int) -> str | None:
         election = self.owner.elections[round_].elections[round_]
         selected = None if election is None else election.selected
@@ -199,9 +207,11 @@ class _Candidate:
     inner: list[InnerCampaignOutline] = field(default_factory=list)
     descends_from: _Candidate | None = None
     donor: _Candidate | None = None
-    donated_loci: list[str] = field(default_factory=list)
+    donor_note: str | None = None
     # Read off its round's proposal line, matched nowhere here; `None` where that line filed none (unread).
     gene_sources: list[GeneSource] | None = None
+    # Every candidate its numbers rest on (`CandidateFacts.rests_on`), set by `_descents`.
+    rests_on: list[str] | None = None
 
     @property
     def round(self) -> int:
@@ -211,9 +221,19 @@ class _Candidate:
     def individual(self) -> OptSearchPoint:
         return self.arm.state.individual
 
+    @property
+    def label(self) -> str:
+        return _label(self.arm)
 
-def _descents(everyone: list[_Candidate]) -> None:
-    """Every candidate's descent, over what its read measured before its round: one fold per read."""
+
+def _label(arm: CycleArm) -> str:
+    """A candidate's label, read off its arm's reading: its node's and every note's that names it."""
+    return arm.reading.arm.label
+
+
+def _descents(cycles: list[_ListedCycle], everyone: list[_Candidate]) -> None:
+    """Every candidate's descent, over what its read measured before its round: one fold per read; then what
+    each candidate and cycle rests on."""
     by_read: dict[int, list[_Candidate]] = {}
     for c in everyone:
         by_read.setdefault(id(c.read_in), []).append(c)
@@ -226,6 +246,47 @@ def _descents(everyone: list[_Candidate]) -> None:
         earlier = measured_before((c.round for c in group), walked)
         for c in group:
             _descent(c, earlier[c.round])
+    _rest_on(cycles, everyone)
+
+
+def _rest_on(cycles: list[_ListedCycle], everyone: list[_Candidate]) -> None:
+    """What each candidate and cycle of one scope rests on, by one memoized fold over its up-edges (descent, donor,
+    cycle, hang). A node met while it is in progress is unknown, and unknown propagates: nothing raises."""
+    here = {id(c) for c in everyone}
+    done: dict[int, list[str] | None] = {}
+    open_: set[int] = set()
+
+    def memo(node: object, build: Callable[[], list[str] | None]) -> list[str] | None:
+        key = id(node)
+        if key in done:
+            return done[key]
+        if key in open_:
+            return None
+        open_.add(key)
+        done[key] = out = build()
+        open_.discard(key)
+        return out
+
+    def union(*parts: list[str] | None) -> list[str] | None:
+        return None if any(p is None for p in parts) else list(dict.fromkeys(a for p in parts if p for a in p))
+
+    def of_candidate(c: _Candidate | None) -> list[str] | None:
+        if c is None:
+            return []
+        if id(c) not in here:
+            return c.rests_on
+        return memo(
+            c,
+            lambda: union([c.address], of_candidate(c.descends_from), of_candidate(c.donor), of_cycle(c.read_in.cycle)),
+        )
+
+    def of_cycle(cycle: _ListedCycle) -> list[str] | None:
+        return memo(cycle, lambda: None if cycle.hangs_from == _UNKNOWN else of_candidate(cycle.hangs_from))
+
+    for c in everyone:
+        c.rests_on = of_candidate(c)
+    for cycle in cycles:
+        cycle.rests_on = of_cycle(cycle)
 
 
 def _descent(c: _Candidate, earlier: dict[str, _Candidate]) -> None:
@@ -239,11 +300,19 @@ def _descent(c: _Candidate, earlier: dict[str, _Candidate]) -> None:
         return
     c.donor = earlier.get(parent_ids[1]) if len(parent_ids) > 1 else None
     if c.donor is not None:
-        c.donated_loci = donated_loci(c.individual, candidate_delta(c.individual, parent.individual))
+        gave = donated_loci(c.individual, candidate_delta(c.individual, parent.individual))
+        c.donor_note = f"donor {c.donor.label} gave {', '.join(gave) if gave else 'no locus verbatim'}"
     if (filed := c.arm.gene_sources) is not None:
-        c.gene_sources = [
-            GeneSource(locus=m.locus, source=c.read_in.address(m.source), similarity=m.similarity) for m in filed
-        ]
+        c.gene_sources = [_gene_source(c.read_in, m) for m in filed]
+
+
+def _gene_source(line: _Read, match: GeneMatch) -> GeneSource:
+    """A gene source names its candidate by the line's address and words it by that candidate's label."""
+    source, held = line.address(match.source), line.held(match.source)
+    if source is None or held is None:
+        return GeneSource(source=source, note=None)
+    alike = level_text(match.similarity, "rate")
+    return GeneSource(source=source, note=f"{match.locus} resembles {_label(held)} ({alike} alike)")
 
 
 @dataclass
@@ -262,8 +331,11 @@ class _ListedCycle:
     unplaced: list[InnerCampaignOutline] = field(default_factory=list)
     # Inner campaigns of its tree whose manifest is unreadable: no outline is built for one.
     unreadable: list[UnreadableEntry] = field(default_factory=list)
-    # The candidate it hangs from: a fork's from-candidate, an inner root cycle's host.
-    hangs_from: _Candidate | None = None
+    # The candidate it hangs from: a fork's from-candidate, an inner root cycle's host; `None` on a root no
+    # candidate produced, `_UNKNOWN` where its record names a producer this read does not hold.
+    hangs_from: _Candidate | Literal["unknown"] | None = None
+    # Every candidate its numbers rest on (`CycleDeep.rests_on`), set by `_descents`.
+    rests_on: list[str] | None = None
 
     @cached_property
     def subject(self) -> Subject:
@@ -301,21 +373,19 @@ def _main_line(c: _Candidate) -> list[MainLineStep]:
     owned = line.owner.candidates
     first = min(owned.keys() | {c.round})
     base = owned[first].cycle if first in owned else line.cycle
-    hung = None if base.index.cut_round else base.hangs_from
+    hung = None if base.index.cut_round or base.hangs_from == _UNKNOWN else base.hangs_from
     crowns = {r: line.crown(r) for r, o in line.owner.elections.items() if o.elections[r] is not None}
     through = () if hung is None else line_through(_main_line(hung), hung.address)
     return main_line(c.round, c.address, crowns, through)
 
 
-def unplaced_reason(spawned: SpawnedBy | None, *, asker_listed: bool) -> str:
+def unplaced_reason(spawned: SpawnedBy | None) -> str:
     """Why no candidate holds a run, in the words of the pass its record names."""
     asked = (
-        "it carries no spawn record"
+        "no launch of it names a seat"
         if spawned is None
         else "it was spawned by an origin pass, which measures no candidate"
         if spawned.role is None
-        else "the cycle its record names is not among this campaign's cycles"
-        if not asker_listed
         else f"the {spawned.role.value} arm its record names is not on that cycle as read"
         if PASSES[spawned.role].arm
         else f"the pass that spawned it ({spawned.role.value}) is not one of a round's arms"
@@ -382,24 +452,37 @@ def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | No
 
 
 class _Hang(NamedTuple):
-    """Where an inner campaign hangs: on the candidate its spawn record names, else under its asking cycle or the
-    cycle whose inner tree holds it, saying why."""
+    """Where an inner campaign hangs: on the candidate its latest seat's asker names, else under the cycle whose inner tree
+    holds it, saying why."""
 
     held: CycleReads
     spawned: SpawnedBy | None
-    asker: _ListedCycle | None
     host: _Candidate | None
     cycle: _ListedCycle
 
+    @classmethod
+    def of(cls, tree: Stores, listed: Campaign, cycle: _ListedCycle, moment: Moment | None) -> _Hang | None:
+        """Where *listed*, in *cycle*'s inner tree, hangs: looked up, never searched for; None where its root is unread."""
+        held = campaign_cycle_reads(tree, listed, moment=moment)
+        if all(hop != listed.root_hop for hop, _, _ in held.cycles):
+            return None
+        # Its latest seat's asker, as the listing's moment reads it.
+        spawned = seat_asker(tree, listed.root_hop, moment)
+        return cls(held, spawned, inner_host(spawned, cycle.ran), cycle)
+
     @property
     def parent(self) -> str:
-        return (self.host or self.asker or self.cycle).address
+        return (self.host or self.cycle).address
+
+    def lists(self, nested: InnerCampaignOutline) -> None:
+        """*nested* placed where it hangs: on its host candidate, else among its cycle's unplaced."""
+        (self.cycle.unplaced if self.host is None else self.host.inner).append(nested)
 
     @property
     def caveat(self) -> Said | None:
         if self.host is not None:
             return None
-        return caveat_row("unplaced", unplaced_reason(self.spawned, asker_listed=self.asker is not None))
+        return caveat_row("unplaced", unplaced_reason(self.spawned))
 
     def hung(self, nested: HierarchyCampaign) -> HierarchyCampaign:
         caveat = self.caveat
@@ -423,69 +506,54 @@ class _Build:
         held = campaign_cycle_reads(stores, campaign, moment=self.moment)
         inside: CyclePath = ()
         hung: _Hang | None = None
+        depth = MAX_CYCLE_DEPTH  # inner trees the descent may still open: `_inners`' one reading
         below = (*(hop.campaign_id for hop in subject.inside), subject.campaign_id)[1:]
         for hop, name in zip(subject.inside, below, strict=True):
-            cycles, _ = self._placed(stores, inside, held, None if hung is None else hung.host)
+            cycles, found = self._placed(stores, inside, held, hung)
+            _descents(cycles, list(found.values()))
             cycle = next((c for c in cycles if c.hop == hop), None)
-            tree = None if cycle is None or len(inside) >= MAX_CYCLE_DEPTH else inner_tree(stores, (hop,))
+            tree = inner_tree(stores, (hop,)) if cycle is not None and depth > 0 else None
             nested = None if tree is None else tree.campaigns.load_campaign(name)
-            hung = None if cycle is None or tree is None or nested is None else self._hang(tree, nested, cycle, cycles)
+            hung = _Hang.of(tree, nested, cycle, self.moment) if cycle and tree and nested else None
             if tree is None or nested is None or hung is None:
                 raise NotFoundError(f"No hierarchy entry at {address!r}")
-            stores, inside, campaign, held = tree, (*inside, hop), nested, hung.held
-        depth = MAX_CYCLE_DEPTH - len(inside)
-        built = self.campaign(stores, inside, campaign, held, depth=depth, host=None if hung is None else hung.host)
+            stores, inside, campaign, held, depth = tree, (*inside, hop), nested, hung.held, depth - 1
+        built = self.campaign(stores, inside, campaign, held, depth=depth, hang=hung)
         return built if hung is None else hung.hung(built)
 
     def _placed(
-        self, stores: Stores, inside: CyclePath, held: CycleReads, host: _Candidate | None
+        self, stores: Stores, inside: CyclePath, held: CycleReads, hang: _Hang | None
     ) -> tuple[list[_ListedCycle], dict[str, _Candidate]]:
         cycles = _listed(held, inside)
         found = _place_lines(stores, cycles, self.moment)
         for cycle in cycles:
             edge, then = cycle.index.from_candidate, cycle.head.below
             if edge is None:
-                cycle.hangs_from = host
+                cycle.hangs_from = None if hang is None else hang.host or _UNKNOWN
             elif then is not None and (address := then.address(edge)) is not None:
                 cycle.hangs_from = found[address]
+            else:
+                cycle.hangs_from = _UNKNOWN
         return cycles, found
 
-    def _hang(self, tree: Stores, listed: Campaign, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> _Hang | None:
-        """Where *listed*, in *cycle*'s inner tree, hangs: looked up, never searched for; None where its root is unread."""
-        held = campaign_cycle_reads(tree, listed, moment=self.moment)
-        index = next((i for hop, i, _ in held.cycles if hop == listed.root_hop), None)
-        if index is None:
-            return None
-        spawned = index.spawned_by
-        by_cycle = {s.hop.cycle_id: s for s in siblings}
-        asker = None if spawned is None else by_cycle.get(spawned.cycle_id or "")
-        return _Hang(held, spawned, asker, inner_host(spawned, None if asker is None else asker.ran), cycle)
-
     def campaign(
-        self,
-        stores: Stores,
-        inside: CyclePath,
-        campaign: Campaign,
-        held: CycleReads,
-        *,
-        depth: int,
-        host: _Candidate | None,
+        self, stores: Stores, inside: CyclePath, campaign: Campaign, held: CycleReads, *, depth: int, hang: _Hang | None
     ) -> HierarchyCampaign:
         entry = campaign_entry(stores, inside, campaign, held, depth=1)
         self.entries |= {listed.address: listed for listed in entry.children}
         self.mints |= {listed.address: listed.facts.mint for listed in entry.children}
-        cycles, found = self._placed(stores, inside, held, host)
-        _descents(list(found.values()))
+        cycles, found = self._placed(stores, inside, held, hang)
+        _descents(cycles, list(found.values()))
         self._inners(stores, inside, cycles, depth=depth)
-        # Inside an inner tree the dispatcher refuses each cycle kind whose payload declares an `inner_refusal`.
-        refused = {k for k, m in PAYLOAD_MODELS.items() if inside and issubclass(m, CyclePayload) and m.inner_refusal}
-        kinds = [k for k in filable(stores.identity) if k not in refused]
+        # Inside an inner tree an inner run refuses each kind whose row says so (`Row.on_inner`).
+        refusals = refused_kinds(stores.identity, inner=bool(inside))
+        kinds = [k for k in filable(stores.identity) if not any(k in group.kinds for group in refusals)]
         cleans = CommandKind.CLEANUP_EMPTY_CYCLES in kinds
         children = [self._cycle(cycle, cycles) for cycle in cycles]
         deep = CampaignDeep(
             deletable_stubs=len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
             filable=kinds,
-            filable_refusal=FILABLE_REFUSAL,
+            filable_refusals=refusals,
             candidates=len(found),
         )
         # A listed row's acts stay on the listing: an inner campaign is deleted with its outer.
@@ -498,21 +566,16 @@ class _Build:
             walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
             cycle.unreadable = [u.entry() for u in walk.unreadable]
             for listed in walk.readable:
-                if (hang := self._hang(tree, listed, cycle, cycles)) is None:
-                    continue
-                nested = self._outline(tree, (*inside, cycle.hop), listed, hang, depth=depth - 1)
-                if hang.host is not None:
-                    hang.host.inner.append(nested)
-                else:
-                    (hang.asker or cycle).unplaced.append(nested)
+                if (hang := _Hang.of(tree, listed, cycle, self.moment)) is not None:
+                    hang.lists(self._outline(tree, (*inside, cycle.hop), listed, hang, depth=depth - 1))
 
     def _outline(
         self, stores: Stores, inside: CyclePath, campaign: Campaign, hang: _Hang, *, depth: int
     ) -> InnerCampaignOutline:
         """No campaign entry is built: each field is the index's or its lines', and the rest its own address serves."""
-        cycles, found = self._placed(stores, inside, hang.held, hang.host)
-        _descents(list(found.values()))
-        shapes = {c.address: cycle_shape(stores, inside, campaign, c.hop, c.index) for c in cycles}
+        cycles, found = self._placed(stores, inside, hang.held, hang)
+        _descents(cycles, list(found.values()))
+        shapes = {c.address: cycle_shape(stores, inside, campaign, c.hop, c.index, self.moment) for c in cycles}
         self.mints |= {address: shape.mint for address, shape in shapes.items()}
         self._inners(stores, inside, cycles, depth=depth)
         return InnerCampaignOutline(
@@ -522,10 +585,10 @@ class _Build:
             status=campaign_status(stores, campaign, moment=hang.held.moment),
             span=campaign_span(campaign, hang.held),
             caveat=hang.caveat,
-            children=[self._outline_cycle(c, cycles, shapes[c.address]) for c in cycles],
+            children=[self._outline_cycle(c, shapes[c.address]) for c in cycles],
         )
 
-    def _outline_cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle], shape: CycleShape) -> InnerCycleOutline:
+    def _outline_cycle(self, cycle: _ListedCycle, shape: CycleShape) -> InnerCycleOutline:
         return InnerCycleOutline(
             address=cycle.address,
             parent=Subject(cycle.hop.campaign_id, inside=cycle.subject.inside).address,
@@ -536,7 +599,7 @@ class _Build:
                 rounds_closed=cycle.index.rounds_closed,
                 deep=self._deep(cycle),
             ),
-            children=[*self._rounds(cycle, siblings), *cycle.unplaced],
+            children=list(cycle.unplaced),
         )
 
     def _deep(self, cycle: _ListedCycle) -> CycleDeep:
@@ -546,7 +609,8 @@ class _Build:
             lens_shift=None,
             lens_fork=None,
             origin=head.crown(0) if 0 in head.owner.candidates else None,
-            from_candidate=None if cycle.index.fork is None or hung is None else hung.address,
+            from_candidate=hung.address if cycle.index.fork is not None and isinstance(hung, _Candidate) else None,
+            rests_on=cycle.rests_on,
             unreadable_inner=cycle.unreadable,
         )
 
@@ -559,7 +623,6 @@ class _Build:
         head = cycle.head
         crowned = [c for c in cycle.candidates if c.status == "live" and c.arm.reading.election.selected]
         stands = crowned[-1].address if crowned else None
-        latest = next((c.address for c in reversed(cycle.candidates) if c.read_in is head), None)
         rounds: list[HierarchyRound] = []
         # A round re-run in place short of where a fork's cut stood still lists what ran there; one
         # it only re-elected lists on its parent.
@@ -568,7 +631,7 @@ class _Build:
             election = head.elections.get(round_)
             elects_on = None if election is None else election.elects_on
             members = [
-                self._candidate(cycle, c, stands=stands, latest=latest, stood_on=any(s.head.holds(c) for s in siblings))
+                self._candidate(cycle, c, stands=stands, stood_on=any(s.head.holds(c) for s in siblings))
                 for c in cycle.candidates
                 if c.round == round_
             ]
@@ -583,7 +646,7 @@ class _Build:
         return rounds
 
     def _candidate(
-        self, cycle: _ListedCycle, c: _Candidate, *, stands: str | None, latest: str | None, stood_on: bool
+        self, cycle: _ListedCycle, c: _Candidate, *, stands: str | None, stood_on: bool
     ) -> HierarchyCandidate:
         retired = c.status != "live"
         reading = c.arm.reading
@@ -602,11 +665,11 @@ class _Build:
             selected=not retired and reading.election.selected,
             crown=None if retired else reading.election.crown,
             stands=c.address == stands,
-            cycle_latest=c.address == latest,
             main_line=_main_line(c),
             descends_from=None if c.descends_from is None else c.descends_from.address,
             donor=None if c.donor is None else c.donor.address,
-            donated_loci=c.donated_loci,
+            rests_on=c.rests_on,
+            donor_note=c.donor_note,
             gene_sources=c.gene_sources,
             lens_value=None,
             lens_rank_move=None,
@@ -616,7 +679,7 @@ class _Build:
         return HierarchyCandidate(
             address=c.address,
             parent=cycle.at_round(c.round),
-            label=reading.arm.label,
+            label=c.label,
             tags=tags,
             figures=candidate_figures(reading),
             lines=candidate_lines(standing, reading.end),
@@ -736,7 +799,7 @@ def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:
     address = Subject.of(path).address
     if campaign is not None:
         held = campaign_cycle_reads(leaf, campaign, moment=None)
-        built = _Build(None).campaign(leaf, inside, campaign, held, depth=0, host=None)
+        built = _Build(None).campaign(leaf, inside, campaign, held, depth=0, hang=None)
         for cycle in built.children:
             if cycle.address == address:
                 return cycle

@@ -32,7 +32,7 @@ from promptpotter.application.optimizer_contract import (
     Steer,
 )
 from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
-from promptpotter.application.optimizers.potter.dispatch.bundle import injection_registry
+from promptpotter.application.optimizers.potter.dispatch.bundle import SCHEMA_RENAME_INSTRUCTION, injection_registry
 from promptpotter.application.optimizers.potter.dispatch.facade import (
     VIEW_READS,
     VIEW_SEES,
@@ -41,10 +41,14 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     l1_overrides,
     line_reads,
 )
-from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode, injection_table
+from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode
 from promptpotter.application.optimizers.potter.dispatch.layout import (
-    NODE_LAYOUTS,
+    L1_CRITIQUE_LAYOUT,
+    L1_GENERATE_LAYOUT,
+    L2_CONTEXT_LAYOUT,
+    L3_PLAN_LAYOUT,
     LayoutValidationResult,
+    NodeLayoutSpec,
     steered_layout,
 )
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
@@ -105,6 +109,7 @@ from promptpotter.application.optimizers.potter.records import (
 from promptpotter.application.optimizers.potter.validators import l3_plan_breaches
 from promptpotter.application.optimizers.race import PBestTest, Race
 from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.domain.arms import Replied
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.failures import OptimizerPromptParseError, ValidationReason
@@ -158,7 +163,7 @@ def unseen_prefix(ordered: Sequence[Sample], read: Mapping[str, int], budget: in
 class AdaptiveQueue(optimizer_contract.Sampler):
     """ONE order every arm walks: shared prefixes keep paired stats comparable."""
 
-    name: ClassVar[str] = "adaptive_queue"
+    name: str = "adaptive_queue"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = AdaptiveQueueKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Replay})
@@ -195,7 +200,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
 
 
 class L1Generate(LayoutNode, optimizer_contract.Proposer):
-    name: ClassVar[str] = "l1_generate"
+    name: str = "l1_generate"
     prompt_arity: ClassVar[PromptArity] = "each"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
     variation_mode: ClassVar[VariationMode] = "llm"
@@ -211,13 +216,24 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         }
     )
     response_model: ClassVar[type[BaseModel] | None] = L1GenerateOutput
-    # L2 steers this node's panels, so the outer's only lever here is its output schema's names.
-    outer_levers: ClassVar[Mapping[str, str]] = {SCHEMA_RENAME_PARAM: "object"}
+    layout_spec: ClassVar[NodeLayoutSpec] = L1_GENERATE_LAYOUT
     priced_surface: ClassVar[Mapping[str, int]] = {"injections": len(injection_registry())}
 
     @property
     def consults(self) -> frozenset[type]:
         return frozenset({AdaptiveQueue, Escalation, PairedElection})
+
+    @property
+    def outer_levers(self) -> Mapping[str, dict[str, Any]]:
+        """L2 steers this node's panels, so the outer's only lever here is its output schema's names, a closed map."""
+        return {
+            SCHEMA_RENAME_PARAM: {
+                "type": "object",
+                "description": SCHEMA_RENAME_INSTRUCTION,
+                "properties": {f: {"type": "string"} for f in L1Variant.model_fields},
+                "additionalProperties": False,
+            }
+        }
 
     def resolved_levers(self, declared: Mapping[str, Any]) -> dict[str, Any]:
         """Its steered layout, and its rename with each wire name stripped (empty renames none)."""
@@ -236,15 +252,18 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         if not isinstance(rename, Mapping):
             return [f"{SCHEMA_RENAME_PARAM} is no field-to-name map"]
         fields = set(L1Variant.model_fields)
-        taken = [*rename.values(), *(fields - set(rename))]
+        holders: dict[str, list[str]] = {field: [field] for field in sorted(fields - set(rename))}
         refused: list[str] = []
         for field, wire in rename.items():
             if field not in fields:
                 refused.append(f"{SCHEMA_RENAME_PARAM} renames {field!r}, no L1 variant field")
             elif not isinstance(wire, str) or not wire.isidentifier() or wire == field:
                 refused.append(f"{SCHEMA_RENAME_PARAM} renames {field!r} to {wire!r}, no new identifier")
-            elif taken.count(wire) > 1:
-                refused.append(f"{SCHEMA_RENAME_PARAM} names {wire!r} for two fields")
+            else:
+                holders.setdefault(wire, []).append(field)
+        for wire, held in holders.items():
+            if len(held) > 1:
+                refused.append(f"{SCHEMA_RENAME_PARAM} names {wire!r} for {', '.join(map(repr, held))}")
         return [*super().lever_refusals(declared), *refused]
 
     def bounded_steer(self, knobs: StrictModel, steer: Mapping[str, Any]) -> dict[str, Any]:
@@ -258,8 +277,9 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
     def arms(self, selected: SelectedOptimizer) -> int:
         knobs = selected.knobs_of(self.name, L1GenerateKnobs)
         # An unfired host writes no child.
-        ladder = selected.knobs_of(Escalation.name, EscalationKnobs).escalation_ladder
-        hosted = knobs.recombination_host == self.name or ladder.fires_l2
+        ladder = selected.knobs_of(selected.roster_one(Escalation), EscalationKnobs).escalation_ladder
+        # The knob names the hosting member by its library name.
+        hosted = knobs.recombination_host == L1Generate.name or ladder.fires_l2
         return knobs.n_variants + (knobs.recombine if hosted else 0)
 
     def opening(self, ctx: NodeContext, bench: optimizer_contract.RoundOpening) -> optimizer_contract.RoundOpening:
@@ -278,25 +298,25 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
             replayed=bench.replayed,
         )
 
-    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
-        return [*yield_facts(closing.round), *review_facts(closing)]
-
-    def complete(self) -> None:
-        injection_table()
+    def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        # A roster with no L2 reads no L2 block.
+        l2_row = next((n for n in selected.member_nodes if isinstance(selected.member(n), L2Context)), None)
+        return [*yield_facts(closing.round), *review_facts(closing, selected.roster_one(L1Generate), l2_row)]
 
     async def propose(self, ctx: NodeContext, _proposals: Proposals) -> Proposals:
-        return await propose_l1_population(ctx)
+        return await propose_l1_population(ctx, self.layout_spec)
 
 
-def review_facts(closing: ClosingRound) -> list[OptimizerFact]:
-    """The review of the line's searched rounds through this close (`l1.py::review_reading`): this round's behaviour
-    checks, round 1's conformance verdict, and the line's stats as they stand here. The round carries the stats
-    because each folds the line through it, so the last standing close is the cycle's reading at any stop or cut."""
+def review_facts(closing: ClosingRound, l1_row: str, l2_row: str | None) -> list[OptimizerFact]:
+    """The review of the line's searched rounds through this close (`l1.py::review_reading`), each audit block read
+    at its member's row: this round's behaviour checks, round 1's conformance verdict, and the line's stats as they
+    stand here. The round carries the stats because each folds the line through it, so the last standing close is
+    the cycle's reading at any stop or cut."""
     searched = [(rr, audit) for rr, audit in zip(closing.line, closing.audits, strict=True) if rr.round > 0]
     if not searched:
         return []
     rounds, audits = [rr for rr, _ in searched], [audit for _, audit in searched]
-    review = review_reading(rounds, audits, context_object=framing_asks(closing.framing))
+    review = review_reading(rounds, audits, context_object=framing_asks(closing.framing), l1_row=l1_row, l2_row=l2_row)
     facts = [check_fact(check) for check in review.checks[-1]]
     if closing.round.round == 1 and review.verdict is not None:
         facts.append(review_stat_fact("round_1_conformance", review.verdict))
@@ -326,11 +346,10 @@ def review_stat_fact(key: str, stat: ReviewStat) -> OptimizerFact:
 
 
 class PairedElection(optimizer_contract.Selector):
-    name: ClassVar[str] = "paired_election"
+    name: str = "paired_election"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = ElectionKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    elects_partial: ClassVar[bool] = True
     # Every crown reads the paired fitness verdicts.
     elects_on: ClassVar[DisplayMetric] = "fitness"
 
@@ -351,12 +370,13 @@ class PairedElection(optimizer_contract.Selector):
 class L1Critique(LayoutNode, optimizer_contract.Adapter):
     """The round's critique of the round before; a malformed response is re-run (`round.py::open_round`)."""
 
-    name: ClassVar[str] = "l1_critique"
+    name: str = "l1_critique"
     knobs: ClassVar[type[StrictModel]] = TranscriptKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Critique})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls}
     response_model: ClassVar[type[BaseModel] | None] = L1CritiqueOutput
+    layout_spec: ClassVar[NodeLayoutSpec] = L1_CRITIQUE_LAYOUT
 
     @property
     def consults(self) -> frozenset[type]:
@@ -366,23 +386,20 @@ class L1Critique(LayoutNode, optimizer_contract.Adapter):
         return critique_facts(closing.round)
 
     async def adapt(self, ctx: NodeContext) -> None:
-        ctx.emit(await distil_critique(ctx))
+        ctx.emit(await distil_critique(ctx, ctx.row(L1Generate), self.layout_spec))
 
 
 class L2Context(LayoutNode):
-    name: ClassVar[str] = "l2_context"
+    name: str = "l2_context"
     layer_id: ClassVar[Literal["L2", "L3"]] = "L2"
     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L2Memory, Steer})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L2ContextOutput
-    phase: ClassVar[OptimizerPhase] = OptimizerPhase(
-        phase=PotterPhase.REFINE_STRATEGY, node="l2_context", activity="refining strategy"
-    )
+    layout_spec: ClassVar[NodeLayoutSpec] = L2_CONTEXT_LAYOUT
+    phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.REFINE_STRATEGY, activity="refining strategy")
     # `l1_generate`'s empty manifest `param_keys` say L1 does not search its own config; L2 does.
-    steers: ClassVar[Mapping[str, frozenset[str]]] = {
-        L1Generate.name: frozenset({"temperature", "n_variants", "layout"})
-    }
+    steers: ClassVar[Mapping[type, frozenset[str]]] = {L1Generate: frozenset({"temperature", "n_variants", "layout"})}
 
     @property
     def consults(self) -> frozenset[type]:
@@ -391,14 +408,15 @@ class L2Context(LayoutNode):
     def reply_model(self, view: PotterView) -> type[L2ContextOutput]:
         return build_l2_response_model(
             view.silent_l1_panels,
-            view.recombination_offer(self.name),
+            view.recombination_offer(L2Context.name),
             terminating=view.terminate_offer is not None,
             forking=view.rebase_offered,
             stand_on=tuple(view.reelect_offer),
         )
 
-    def parse(self, ctx: NodeContext, raw: L2ContextOutput) -> TransitionResult:
-        steer, accepted, layout_result = l2_steer(raw, ctx.read(Calls).levers(L1Generate.name))
+    def parse(self, ctx: NodeContext, replied: Replied[L2ContextOutput]) -> TransitionResult:
+        raw = replied.said
+        steer, accepted, layout_result = l2_steer(raw, ctx.read(Calls).levers(ctx.row(L1Generate)))
         named = raw.recombinations if isinstance(raw, L2RecombiningOutput) else []
         return TransitionResult(
             rationale=raw.rationale,
@@ -410,8 +428,8 @@ class L2Context(LayoutNode):
             fork_proposal=proposed_fork(raw),
             terminate_proposal=proposed_terminate(raw),
             recombinations=[
-                Recombination.model_validate(spec.model_dump())
-                for spec in named[: ctx.knobs(L1GenerateKnobs).recombine]
+                Recombination.model_validate({**spec.model_dump(), "source": replied.item(f"recombinations.{i}")})
+                for i, spec in enumerate(named[: ctx.knobs(L1GenerateKnobs).recombine])
             ],
             # The round the view renders for, as the next round's L1 reads it.
             for_round=ctx.read(Lineage).rounds[-1].round + 1,
@@ -419,7 +437,7 @@ class L2Context(LayoutNode):
 
     def land(self, ctx: NodeContext, result: TransitionResult) -> None:
         if result.steer:
-            ctx.put(ctx.slice(Steer).onto("l1_generate", result.steer))
+            ctx.put(ctx.slice(Steer).onto(ctx.row(L1Generate), result.steer))
         ctx.put(
             ctx.slice(L2Memory).model_copy(
                 update={
@@ -434,7 +452,7 @@ class L2Context(LayoutNode):
         return l2_fired(ladder, fire.ask.l2)
 
     def enter_act(self, ctx: NodeContext, fire: Fire) -> StepOpened:
-        steered = l1_overrides(ctx.slice(Steer))
+        steered = l1_overrides(ctx.slice(Steer), ctx.row(L1Generate))
         stalled = rounds_without_advance(ctx.read(Lineage).rounds)
         return StepOpened(
             node=self.name,
@@ -451,7 +469,7 @@ class L2Context(LayoutNode):
     def exit_act(self, ctx: NodeContext, result: TransitionResult) -> StepClosed:
         return StepClosed(
             facts={
-                "param changes": CountFact(value=len(l1_overrides(ctx.slice(Steer)))),
+                "param changes": CountFact(value=len(l1_overrides(ctx.slice(Steer), ctx.row(L1Generate)))),
                 # An edit's whole layout, as the panels it places.
                 "l1_layout panels": None
                 if result.l1_layout is None
@@ -471,25 +489,24 @@ def l2_steer(
     steer: dict[str, Any] = {
         key: value
         for key, value in raw.l1_overrides.model_dump(exclude_none=True).items()
-        if key in L2Context.steers[L1Generate.name]
+        if key in L2Context.steers[L1Generate]
     }
-    layout, result = steered_layout(L1Generate.name, raw.l1_layout, levers)
+    layout, result = steered_layout(L1Generate.layout_spec, raw.l1_layout, levers)
     if layout is not None:
         # Whole, never the edit: a move lands relative to where each panel then sat.
-        steer["layout"] = NODE_LAYOUTS[L1Generate.name].edit(layout)
+        steer["layout"] = L1Generate.layout_spec.edit(layout)
     return steer, layout, result
 
 
 class L3Plan(LayoutNode):
-    name: ClassVar[str] = "l3_plan"
+    name: str = "l3_plan"
     layer_id: ClassVar[Literal["L2", "L3"]] = "L3"
     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L3Memory})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L3PlanOutput
-    phase: ClassVar[OptimizerPhase] = OptimizerPhase(
-        phase=PotterPhase.MODIFY_PLAN, node="l3_plan", activity="replanning"
-    )
+    layout_spec: ClassVar[NodeLayoutSpec] = L3_PLAN_LAYOUT
+    phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.MODIFY_PLAN, activity="replanning")
 
     @property
     def consults(self) -> frozenset[type]:
@@ -502,7 +519,8 @@ class L3Plan(LayoutNode):
             stand_on=tuple(view.reelect_offer),
         )
 
-    def parse(self, ctx: NodeContext, raw: L3PlanOutput) -> TransitionResult:
+    def parse(self, ctx: NodeContext, replied: Replied[L3PlanOutput]) -> TransitionResult:
+        raw = replied.said
         failures = l3_plan_breaches(raw.plan, prior_plan=ctx.slice(L3Memory).plan)
         return TransitionResult(
             rationale=raw.rationale,
@@ -544,7 +562,8 @@ async def _run_transition[L: (L2Context, L3Plan)](
     why none may; ``None`` when the output never parsed."""
     ctx.read(Progress).phase(layer.phase.phase, "enter", layer.enter_act(ctx, fire))
     # The prompt reports the verdict that asked for it, which lands only if this fire does.
-    view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask))
+    generate = ctx.row(L1Generate)
+    view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask), generate, layer.layout_spec)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
     try:
@@ -569,7 +588,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
 
     layer.land(ctx, result)
     proposal = result.fork_proposal
-    fork = rebase_request(ctx, layer.layer_id, proposal, view.reelect_offer) if proposal is not None else None
+    fork = None if proposal is None else rebase_request(ctx, layer.layer_id, proposal, view.reelect_offer, generate)
     closed = layer.exit_act(ctx, result)
     if isinstance(fork, Declined):
         assert proposal is not None
@@ -580,10 +599,11 @@ async def _run_transition[L: (L2Context, L3Plan)](
     return result, fork
 
 
-async def _fire_layer[L: (L2Context, L3Plan)](ctx: NodeContext, layer: L, fire: Fire) -> TransitionResult | None:
+async def _fire_layer[L: (L2Context, L3Plan)](ctx: NodeContext, fired: type[L], fire: Fire) -> TransitionResult | None:
     """The ladder is the controller's: it banks the fire once the layer landed, before the
     layer-control channel, where terminate outranks rebase."""
-    landed = await _run_transition(layer, ctx.fire(type(layer)), fire)
+    layer, layer_ctx = ctx.fire(fired)
+    landed = await _run_transition(layer, layer_ctx, fire)
     if landed is None:
         return None
     result, fork = landed
@@ -599,7 +619,7 @@ async def _fire_layer[L: (L2Context, L3Plan)](ctx: NodeContext, layer: L, fire: 
 
 
 class Escalation(optimizer_contract.Controller):
-    name: ClassVar[str] = "escalation"
+    name: str = "escalation"
     kind: ClassVar[NodeKind] = NodeKind.CONTROLLER
     knobs: ClassVar[type[StrictModel]] = EscalationKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({L1Readout, Ladder})
@@ -660,7 +680,7 @@ class Escalation(optimizer_contract.Controller):
 
         breaches: list[str] = []
         if ask.next_action == NextAction.FIRE_L2:
-            result = await _fire_layer(ctx, L2, Fire(cause, ask))
+            result = await _fire_layer(ctx, L2Context, Fire(cause, ask))
             refused = result is not None and result.l1_layout_refused
             heal = decide_heal(opt.escalation_ladder, l1_layout_refused=refused)
             if heal.next_action is not NextAction.FIRE_L3:
@@ -677,12 +697,18 @@ class Escalation(optimizer_contract.Controller):
         fires = fire.ask.next_action == NextAction.FIRE_L3
         replay.decide(L3EscalationTrigger(reading=reading, heal=fire.heal, l2_guard_breaches=breaches), fires)
         if fires:
-            await _fire_layer(ctx, L3, fire)
+            await _fire_layer(ctx, L3Plan, fire)
         elif stop := ask.stop_reason:
             raise StopLoop(stop)
 
 
-L2 = L2Context()
-L3 = L3Plan()
-
-MEMBERS = (AdaptiveQueue(), L1Generate(), Race("pobb", PBestTest), PairedElection(), L1Critique(), Escalation(), L2, L3)
+MEMBERS = (
+    AdaptiveQueue(),
+    L1Generate(),
+    Race(PBestTest),
+    PairedElection(),
+    L1Critique(),
+    Escalation(),
+    L2Context(),
+    L3Plan(),
+)

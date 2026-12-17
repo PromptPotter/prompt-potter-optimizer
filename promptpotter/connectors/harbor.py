@@ -35,14 +35,14 @@ from pydantic import BaseModel, ConfigDict
 
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.settings import non_utf8_encoding
-from promptpotter.connectors.protocol import Connector, cell_envelope_of, container_send
+from promptpotter.connectors.protocol import Connector, PanelRecipe, cell_envelope_of, container_send
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.connector import InProcessWorkload, PricedPair
-from promptpotter.domain.dataset_source import BANK_SEED, Source, held_cut, row_value, stratified
+from promptpotter.domain.dataset_source import BANK_SEED, Recipe, Source, held_cut, row_value, stratified
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import LLMSpendBound
-from promptpotter.domain.spend import StepUsage, TokenAccount
+from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.backend import CellSends
 from promptpotter.infrastructure.dataset_hub import source_rows
@@ -58,7 +58,7 @@ from promptpotter.infrastructure.docker_host import (
     machine_step,
     producer_scratch,
 )
-from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest
+from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, send_bound
 from promptpotter.infrastructure.llm.capabilities import context_window, sent_llm_bound
 from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
@@ -71,6 +71,7 @@ from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes, yam
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     BackendAnswerError,
+    CellHaltedError,
     CellInfrastructureError,
     CellUnscoreableError,
     ConflictError,
@@ -117,8 +118,11 @@ INSTRUMENT_KEY = "harbor_instrument"
 _SEND_KEYS = ("temperature", "top_p", "reasoning_effort", "max_tokens")
 # What terminus-2 itself reads.
 _TERMINUS_KEYS = ("max_turns", "parser_name", "enable_summarize", "store_all_messages")
+# The most input one send may carry: the hold is sized on it, terminus-2 reads it off
+# `get_model_context_limit`, never its kwargs, and `_AgentModel` halts a send past it.
+_CONTEXT_LIMIT_KEY = "context_limit"
 # Owned by `nodes.agent.config`, so a panel's `agent.kwargs` may set none of them.
-AGENT_KWARG_KEYS = frozenset((*_SEND_KEYS, *_TERMINUS_KEYS))
+AGENT_KWARG_KEYS = frozenset((*_SEND_KEYS, *_TERMINUS_KEYS, _CONTEXT_LIMIT_KEY))
 # What terminus-2 hands its own sender, which `_AgentModel` replaces: set, each would reach no wire.
 _DISCARDED_SENDER_KEYS = frozenset(
     {
@@ -439,9 +443,11 @@ def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, experiment: Ha
         raise OperatorInputError(f"{where} declares no `max_turns`, so its sends have no bound")
     summarized = _TERMINUS_SUMMARY_CALLS if backend.get("enable_summarize", True) else 0
     # Our client holds each send at the dearest host: its gateway route falls back, capped.
+    limit = backend.get(_CONTEXT_LIMIT_KEY)
     return sent_llm_bound(
         where, pair, cfg.max_tokens,
         attempts=int(turns) * (1 + summarized),
+        context_limit=None if limit is None else int(limit),
     )  # fmt: skip
 
 
@@ -547,15 +553,19 @@ async def _reuse_task_image(
     environment._env_vars.prebuilt_image_name = image
 
 
+# The spec's `SKILL.md` limit.
+SKILL_FILE_MAX_LINES = 500
+# What `_write_skill` writes above the body; terminus-2 SILENTLY skips a skill whose frontmatter lacks
+# `name`/`description` or is not LF.
+_SKILL_HEAD = ("---", f"name: {_SKILL_NAME}", f"description: {_SKILL_DESCRIPTION}", "---", "")
+
+
 def _write_skill(root: Path, prompt: str) -> Path:
     # The agent finds `<skills_dir>/<name>/SKILL.md` with a depth-2 `find`: keep the directory.
     skill_dir = root / _SKILL_NAME
     skill_dir.mkdir(parents=True, exist_ok=True)
-    body = prompt.strip()
-    # terminus-2 SILENTLY skips a skill whose frontmatter lacks `name`/`description` or is not LF.
-    (skill_dir / SKILL_FILENAME).write_text(
-        f"---\nname: {_SKILL_NAME}\ndescription: {_SKILL_DESCRIPTION}\n---\n\n{body}\n", encoding="utf-8", newline="\n"
-    )
+    text = "\n".join((*_SKILL_HEAD, prompt.strip())) + "\n"
+    (skill_dir / SKILL_FILENAME).write_text(text, encoding="utf-8", newline="\n")
     return root
 
 
@@ -877,19 +887,16 @@ def _step_tokens(usage: TokenAccount | None, cost_usd: float | None, episode: _E
 
 
 def _sum_spend(parts: list[dict[str, StepUsage]]) -> dict[str, dict[str, object]]:
-    # One unpriced attempt makes the sum unpriced, never a smaller price.
     entries = [p[AGENT_NODE] for p in parts if AGENT_NODE in p]
     if not entries:
         return {}
-    reported = [e.cost_usd for e in entries if e.cost_usd is not None]
-    priced = [e.rate_priced_usd for e in entries if e.rate_priced_usd is not None]
-    all_reported = len(reported) == len(entries)
+    cost = usd_sum(*(e.cost_usd for e in entries))
     total = StepUsage(
         sum((e.tokens for e in entries), TokenAccount()),
-        cost_usd=sum(reported) if all_reported else None,
-        rate_priced_usd=(
-            sum(reported) + sum(priced) if not all_reported and len(reported) + len(priced) == len(entries) else None
-        ),
+        cost_usd=cost,
+        rate_priced_usd=None
+        if cost is not None
+        else usd_sum(*(bill_or_rate_usd(e.cost_usd, e.rate_priced_usd) for e in entries)),
         model=entries[-1].model,
         provider=entries[-1].provider,
     )
@@ -923,8 +930,9 @@ class _Episode:
     agent_kwargs: dict[str, Any]
     # The agent node's config: what `_AgentModel` sends on.
     call: NodeCall
-    # The model's input window off its card, which terminus-2 summarizes against.
-    window: int | None
+    # The input limit the episode runs under, which terminus-2 summarizes against and `_AgentModel`
+    # halts past: the `context_limit` the node declares, else the model's window off its card.
+    context_limit: int | None
     declared: _AgentDeclares | None
     environment: str
     cached: bool
@@ -971,7 +979,9 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
         agent_name=agent_name,
         agent_kwargs=agent_kwargs,
         call=call,
-        window=context_window(call.model, call.provider),
+        context_limit=int(limit)
+        if (limit := backend.get(_CONTEXT_LIMIT_KEY)) is not None
+        else context_window(call.model, call.provider),
         declared=declared,
         environment=agent_cfg["environment"],
         cached=panel.package_cache in PACKAGE_CACHE_SCOPES,
@@ -1034,22 +1044,24 @@ class _AgentModel:
     """terminus-2's model (``agent._llm``): each of its sends goes out on the wallet door's client
     (`keyed_client`), admitted, paced and billed there, on the account's own key first."""
 
-    def __init__(self, call: NodeCall, window: int | None) -> None:
+    def __init__(self, episode: _Episode) -> None:
+        call, limit = episode.call, episode.context_limit
         model, provider = call.model, call.provider
-        if not model or not provider or window is None:
+        if not model or not provider or limit is None:
             raise RuntimeError(
                 f"harbor connector: a trial reached its agent naming model {model!r} on provider "
-                f"{provider!r} with window {window!r}, which `_sent_spend_bound` refuses before a "
+                f"{provider!r} with context limit {limit!r}, which `_sent_spend_bound` refuses before a "
                 "cell is bought."
             )
         self._client = keyed_client(provider)
-        self._call, self._model, self._provider, self._window = call, model, provider, window
+        self._episode, self._call, self._model, self._provider = episode, call, model, provider
+        self._context_limit = limit
         self.usage: TokenAccount | None = TokenAccount()
         self._answered = 0
         self._cost: float | None = 0.0
-        # A refusal, or a fault its send budget closed, is raised again on every later call:
+        # A refusal, a halt, or a fault its send budget closed, is raised again on every later call:
         # terminus-2 retries a failed query (`_query_llm`) past the one budget, unsent.
-        self._ended: SendRefusedError | FailedSendError | None = None
+        self._ended: SendRefusedError | FailedSendError | CellHaltedError | None = None
 
     async def call(
         self,
@@ -1074,6 +1086,16 @@ class _AgentModel:
             top_p=call.top_p,
             route_order=call.route_order,
         )
+        # Counted as the client's hold counts it (`send_bound`), so the halt and the hold read one number.
+        sized = send_bound(None, sent={"messages": request.messages}, max_tokens=call.max_tokens).input_tokens
+        if sized > self._context_limit:
+            self._ended = CellHaltedError(
+                f"harbor task {self._episode.query!r} was stopped: its agent asked to send about {sized} "
+                f"input tokens, past the `{_CONTEXT_LIMIT_KEY}: {self._context_limit}` its spend bound was "
+                f"sized on (nodes.{AGENT_NODE}.config); nothing was sent.",
+                spent=_sum_spend([_step_tokens(self.spent, self.cost_usd, self._episode)]),
+            )
+            raise self._ended
         try:
             reply = await self._client.chat(request, label=_AGENT_SEND)
         except ContextOverflowError as exc:
@@ -1081,7 +1103,7 @@ class _AgentModel:
             raise ContextLengthExceededError(str(exc)) from exc
         except (SendRefusedError, FailedSendError) as exc:
             self._ended = exc
-            if isinstance(exc, FailedSendError) and exc.outcome.may_have_billed:
+            if isinstance(exc, FailedSendError) and exc.outcome.closed_unread:
                 self._cost = None
             raise
         except Exception as exc:
@@ -1091,8 +1113,7 @@ class _AgentModel:
             raise
         self._answered += 1
         self.usage = None if self.usage is None or reply.usage is None else self.usage + reply.usage
-        if self._cost is not None:
-            self._cost = None if reply.cost_usd is None else self._cost + reply.cost_usd
+        self._cost = usd_sum(self._cost, reply.cost_usd)
         if reply.finish_reason == "length":
             raise OutputLengthExceededError(
                 f"{self._model} stopped at its max_tokens", truncated_response=reply.content
@@ -1111,7 +1132,7 @@ class _AgentModel:
         )
 
     def get_model_context_limit(self) -> int:
-        return self._window
+        return self._context_limit
 
     def get_model_output_limit(self) -> int | None:
         return self._call.max_tokens
@@ -1122,12 +1143,13 @@ class _AgentModel:
 
     @property
     def cost_usd(self) -> float | None:
-        """``None`` once any send that may have billed reported no cost: never a smaller price."""
         return self._cost if self._answered else None
 
     def failure(self, result: TrialResult) -> tuple[str, ErrorCategory] | None:
-        """What ended the episode that was never the prompt's doing; our own refusal raises."""
-        if isinstance(ended := self._ended, SendRefusedError):
+        """What ended the episode that was never the prompt's doing; our own refusal or halt raises."""
+        if isinstance(ended := self._ended, CellHaltedError):
+            raise ended
+        if isinstance(ended, SendRefusedError):
             if ended.category not in NOT_THE_PROMPT:
                 raise ended
             return str(ended)[:300], ended.category
@@ -1171,7 +1193,7 @@ async def _attempt(episode: _Episode) -> _Ran:
 
     prompt, in_system_prompt = episode.prompt, episode.in_system_prompt
     seamed = episode.declared is not None and episode.declared.model_seam
-    model = _AgentModel(episode.call, episode.window) if seamed else None
+    model = _AgentModel(episode) if seamed else None
     if episode.cached:
         with machine_step():
             await ensure_package_cache()
@@ -1394,7 +1416,7 @@ def _panel_yaml(src: Source, tasks: list[dict[str, str]], dropped: list[int]) ->
     return "\n".join(header) + "\n" + yaml_text(panel)
 
 
-def _harbor_tasks(src: Source, out_dir: Path) -> int:
+def _harbor_tasks(src: Source, out_dir: Path) -> None:
     """A source's rows as a panel of task directories, each laid from the `template` layers and
     formatted over `{row}` (the row's JSON), the `values` the source names, and each template field
     `fields` maps to a dotted row path (`_field_text`), run by the `agent` in the `environment` the
@@ -1405,13 +1427,14 @@ def _harbor_tasks(src: Source, out_dir: Path) -> int:
     template = _template(list(src["template"]))
     paths: dict[str, str] = dict(src["fields"])
     tasks_root = out_dir / "tasks"
+    # Read before the panel standing is deleted: a hub that fails leaves it be.
+    rows = source_rows(src)
+    if "stratum" in src.params:
+        rows = stratified(rows, src, held=held_cut(src), seed=BANK_SEED)
     # Rebuilt whole rather than merged into: a stale directory is a task Harbor still runs.
     rmtree_robust(tasks_root)
     tasks: list[dict[str, str]] = []
     dropped: list[int] = []
-    rows = source_rows(src)
-    if "stratum" in src.params:
-        rows = stratified(rows, src, held=held_cut(src), seed=BANK_SEED)
     for i, row in enumerate(rows):
         docs = cast(list[dict[str, Any]], row_value(row, paths["documents"]) or []) if "documents" in paths else []
         if "documents" in paths and not docs:
@@ -1435,7 +1458,6 @@ def _harbor_tasks(src: Source, out_dir: Path) -> int:
         }
         tasks.append(task | ({"answer": fields["answer"]} if "answer" in paths else {}))
     _write(out_dir / MATERIALIZED_PANEL_FILE, _panel_yaml(src, tasks, dropped))
-    return len(tasks)
 
 
 CONNECTOR = Connector(
@@ -1456,12 +1478,19 @@ CONNECTOR = Connector(
     identity_config=_identity_config,
     resolve_experiment=_resolve_experiment,
     pin_roster=pin_roster,
-    panel_recipes={"harbor_tasks": _harbor_tasks},
+    panel_recipes={
+        "harbor_tasks": PanelRecipe(
+            _harbor_tasks,
+            lambda src: _template(list(src["template"])),
+            Recipe(("agent", "environment", "template", "fields", "task_prefix"), fetches=True),
+        )
+    },
     measured_unit="cell",
     two_valued_observations=lambda panel: frozenset(
         {REWARD_KEY} if isinstance(panel, HarborPanel) and panel.binary_reward else ()
     ),
     prompt_delivery=_prompt_delivery,
+    prompt_body_max_lines=SKILL_FILE_MAX_LINES - len(_SKILL_HEAD),
     # Each cell holds a container: the ceiling is the MACHINE's, shared by every run on it.
     max_cells_in_flight=5,
     cell_attempts=_CELL_ATTEMPTS,

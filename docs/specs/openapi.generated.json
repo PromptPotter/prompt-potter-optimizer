@@ -35,6 +35,18 @@
             "title": "Cells",
             "type": "integer"
           },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Estimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: θ as a level with its 95% band and se; null where the caveat withholds θ.",
+            "readOnly": true
+          },
           "pinned_share": {
             "anyOf": [
               {
@@ -45,6 +57,19 @@
               }
             ],
             "title": "Pinned Share"
+          },
+          "pinned_share_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `pinned_share` as a rate; null beside it.",
+            "readOnly": true,
+            "title": "Pinned Share Text"
           },
           "round_span": {
             "anyOf": [
@@ -94,7 +119,9 @@
           "calibration_model",
           "caveat",
           "unlinked",
-          "pinned_share"
+          "pinned_share",
+          "pinned_share_text",
+          "level"
         ],
         "title": "AbilityReading",
         "type": "object"
@@ -474,6 +501,26 @@
         "title": "ActivityState",
         "type": "object"
       },
+      "AheadArm": {
+        "additionalProperties": false,
+        "description": "A candidate the head holds that a past moment does not: where it sits on the axis, and no value.",
+        "properties": {
+          "address": {
+            "description": "The candidate's address on the cycle that ran it, as its `LineArm`'s.",
+            "title": "Address",
+            "type": "string"
+          },
+          "arm": {
+            "$ref": "#/components/schemas/ArmName"
+          }
+        },
+        "required": [
+          "address",
+          "arm"
+        ],
+        "title": "AheadArm",
+        "type": "object"
+      },
       "AnswerTermsFile": {
         "additionalProperties": false,
         "description": "Uploaded answer terms, under every upload's one bound.",
@@ -656,20 +703,6 @@
         "title": "Arm",
         "type": "object"
       },
-      "ArmAct": {
-        "description": "An act on an arm, admitted like on any campaign; on a head-to-head's arm it is the arm's\nexit, from which its line reads uncontrolled (decisions.md § 0009).",
-        "enum": [
-          "rewind",
-          "fork_on_divergence",
-          "no_divergence_check",
-          "fork",
-          "submit_arms",
-          "skip",
-          "set_limits"
-        ],
-        "title": "ArmAct",
-        "type": "string"
-      },
       "ArmContrast": {
         "additionalProperties": false,
         "description": "Arm `b` over arm `a` per shared bench row (replicate means differenced), the row the cluster.",
@@ -689,7 +722,7 @@
                 "type": "null"
               }
             ],
-            "description": "(`se_clustered` / `se_naive`)²: how far a replicate-blind reading overstates the evidence.",
+            "description": "(clustered SE / the SE were every replicate pairing independent)²: how far a replicate-blind reading overstates the evidence.",
             "title": "Design Effect"
           },
           "differences": {
@@ -725,29 +758,6 @@
             ],
             "description": "Benjamini-Hochberg's q over `lift.family`, never gating; null if none.",
             "title": "Q Value"
-          },
-          "se_clustered": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Se Clustered"
-          },
-          "se_naive": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The SE were every replicate pairing independent: what clustering fixes.",
-            "title": "Se Naive"
           }
         },
         "required": [
@@ -757,8 +767,6 @@
           "differences",
           "lift",
           "q_value",
-          "se_clustered",
-          "se_naive",
           "design_effect"
         ],
         "title": "ArmContrast",
@@ -1027,6 +1035,18 @@
             "title": "Fitness Terms",
             "type": "object"
           },
+          "launches_unreplayed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its launch lines no scored row answered replayed, in any launch: its walks' in its round, its verify and bench passes' in any. Null where unread (off the dashboard).",
+            "title": "Launches Unreplayed"
+          },
           "on_origin_panel": {
             "anyOf": [
               {
@@ -1048,6 +1068,12 @@
               }
             ],
             "description": "Its own level on its round's cells; null before a grade, or `invalid`."
+          },
+          "partial_panel": {
+            "description": "SERVED: it holds less than its panel: still measuring, or its own walks drew fewer cells than asked.",
+            "readOnly": true,
+            "title": "Partial Panel",
+            "type": "boolean"
           },
           "prefix": {
             "anyOf": [
@@ -1100,7 +1126,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null where none was filed, where its round's split is unknown (`RoundRemainder.unknown`), and off the dashboard."
+            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null where its round's split is unknown (`RoundRemainder.unknown`) and off the dashboard; where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
           },
           "state": {
             "description": "Where the arm's walk stands: proposed, being measured, or ended.",
@@ -1183,9 +1209,11 @@
           "election",
           "bench",
           "verify",
+          "launches_unreplayed",
           "spend",
           "on_origin_panel",
-          "vs_reference_name"
+          "vs_reference_name",
+          "partial_panel"
         ],
         "title": "ArmReading",
         "type": "object"
@@ -1643,15 +1671,27 @@
           "wait_s": {
             "title": "Wait S",
             "type": "number"
+          },
+          "wait_s_text": {
+            "description": "SERVED: `wait_s` worded.",
+            "readOnly": true,
+            "title": "Wait S Text",
+            "type": "string"
           }
         },
         "required": [
           "kind",
           "attempt",
           "max_attempts",
-          "wait_s"
+          "wait_s",
+          "wait_s_text"
         ],
         "title": "BackendWarningRecord",
+        "type": "object"
+      },
+      "BaseModel": {
+        "properties": {},
+        "title": "BaseModel",
         "type": "object"
       },
       "BenchPass": {
@@ -1821,72 +1861,38 @@
         "type": "object"
       },
       "BenchScore": {
-        "additionalProperties": false,
-        "description": "The headline: the selection and the origin, scored on a bench set no optimizer node read.",
-        "properties": {
-          "bench_size": {
-            "title": "Bench Size",
-            "type": "integer"
+        "discriminator": {
+          "mapping": {
+            "cell_set_differs": "#/components/schemas/UnreadBench",
+            "dataset_differs": "#/components/schemas/UnreadBench",
+            "held_elsewhere": "#/components/schemas/UnreadBench",
+            "instrument_differs": "#/components/schemas/UnreadBench",
+            "measurand_differs": "#/components/schemas/UnreadBench",
+            "member_unscoreable": "#/components/schemas/UnreadBench",
+            "no_holdout": "#/components/schemas/UnreadBench",
+            "no_selection": "#/components/schemas/UnreadBench",
+            "not_asked": "#/components/schemas/UnreadBench",
+            "not_held": "#/components/schemas/UnreadBench",
+            "pass_stopped": "#/components/schemas/UnreadBench",
+            "past_tolerance": "#/components/schemas/UnreadBench",
+            "pending": "#/components/schemas/UnreadBench",
+            "ranked": "#/components/schemas/UnreadBench",
+            "read": "#/components/schemas/ReadBench",
+            "run_failed": "#/components/schemas/UnreadBench",
+            "same_individual": "#/components/schemas/UnreadBench",
+            "scope_differs": "#/components/schemas/UnreadBench",
+            "under_two_cells": "#/components/schemas/UnreadBench"
           },
-          "cost": {
-            "$ref": "#/components/schemas/LiftCost"
-          },
-          "headline": {
-            "description": "Which column the headline reads; `vs_origin.headline` is its lift.",
-            "enum": [
-              "fitness",
-              "composite"
-            ],
-            "title": "Headline",
-            "type": "string"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The origin's own level; `None` where its pass read nothing."
-          },
-          "scorer_id": {
-            "description": "The grader every number here was read under; another grader re-reads.",
-            "title": "Scorer Id",
-            "type": "string"
-          },
-          "selected": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The selection's level, the headline; `None` if it read nothing."
-          },
-          "status": {
-            "$ref": "#/components/schemas/BenchStatus"
-          },
-          "vs_origin": {
-            "$ref": "#/components/schemas/PairedReading",
-            "description": "`selected` over `origin`, paired on the bench rows both scored."
-          }
+          "propertyName": "state"
         },
-        "required": [
-          "bench_size",
-          "scorer_id",
-          "headline",
-          "status",
-          "origin",
-          "selected",
-          "vs_origin",
-          "cost"
-        ],
-        "title": "BenchScore",
-        "type": "object"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ReadBench"
+          },
+          {
+            "$ref": "#/components/schemas/UnreadBench"
+          }
+        ]
       },
       "BenchSet": {
         "additionalProperties": false,
@@ -1940,40 +1946,6 @@
         ],
         "title": "BenchSet",
         "type": "object"
-      },
-      "BenchStatus": {
-        "discriminator": {
-          "mapping": {
-            "cell_set_differs": "#/components/schemas/UnreadBench",
-            "dataset_differs": "#/components/schemas/UnreadBench",
-            "held_elsewhere": "#/components/schemas/UnreadBench",
-            "instrument_differs": "#/components/schemas/UnreadBench",
-            "measurand_differs": "#/components/schemas/UnreadBench",
-            "member_unscoreable": "#/components/schemas/UnreadBench",
-            "no_holdout": "#/components/schemas/UnreadBench",
-            "no_selection": "#/components/schemas/UnreadBench",
-            "not_asked": "#/components/schemas/UnreadBench",
-            "not_held": "#/components/schemas/UnreadBench",
-            "pass_stopped": "#/components/schemas/UnreadBench",
-            "past_tolerance": "#/components/schemas/UnreadBench",
-            "pending": "#/components/schemas/UnreadBench",
-            "ranked": "#/components/schemas/UnreadBench",
-            "read": "#/components/schemas/ReadBench",
-            "run_failed": "#/components/schemas/UnreadBench",
-            "same_individual": "#/components/schemas/UnreadBench",
-            "scope_differs": "#/components/schemas/UnreadBench",
-            "under_two_cells": "#/components/schemas/UnreadBench"
-          },
-          "propertyName": "state"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/ReadBench"
-          },
-          {
-            "$ref": "#/components/schemas/UnreadBench"
-          }
-        ]
       },
       "BilledSpend": {
         "additionalProperties": false,
@@ -2300,15 +2272,19 @@
             "title": "Filable",
             "type": "array"
           },
-          "filable_refusal": {
-            "$ref": "#/components/schemas/Said",
-            "description": "What a control for a kind outside `filable` says."
+          "filable_refusals": {
+            "description": "The kinds outside `filable`, grouped by what a control for one says.",
+            "items": {
+              "$ref": "#/components/schemas/RefusedKinds"
+            },
+            "title": "Filable Refusals",
+            "type": "array"
           }
         },
         "required": [
           "deletable_stubs",
           "filable",
-          "filable_refusal",
+          "filable_refusals",
           "candidates"
         ],
         "title": "CampaignDeep",
@@ -2368,16 +2344,10 @@
               }
             ],
             "description": "What the root cycle runs with; null where unresolved."
-          },
-          "short_label": {
-            "description": "`label`, else its dataset and its id's suffix.",
-            "title": "Short Label",
-            "type": "string"
           }
         },
         "required": [
           "label",
-          "short_label",
           "root",
           "root_label",
           "live_cycle",
@@ -2929,11 +2899,6 @@
             "description": "`reading.election.crown`; null once retired.",
             "title": "Crown"
           },
-          "cycle_latest": {
-            "description": "The newest candidate its cycle proposed.",
-            "title": "Cycle Latest",
-            "type": "boolean"
-          },
           "descends_from": {
             "anyOf": [
               {
@@ -2962,14 +2927,6 @@
             "title": "Divergent",
             "type": "boolean"
           },
-          "donated_loci": {
-            "description": "The loci the donor gave and none later rewrote.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Donated Loci",
-            "type": "array"
-          },
           "donor": {
             "anyOf": [
               {
@@ -2981,6 +2938,18 @@
             ],
             "description": "Its crossover donor, last measured before it; null without one.",
             "title": "Donor"
+          },
+          "donor_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: the loci the donor gave and none later rewrote, worded; null without a donor.",
+            "title": "Donor Note"
           },
           "gene_sources": {
             "anyOf": [
@@ -3025,6 +2994,19 @@
             "description": "Its composite under the `score:` lens; null without one or verdict.",
             "title": "Lens Value"
           },
+          "lens_value_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `lens_value` as a score; null beside it.",
+            "readOnly": true,
+            "title": "Lens Value Text"
+          },
           "main_line": {
             "description": "The line to it, origin first, read off crowns.",
             "items": {
@@ -3036,6 +3018,21 @@
           "reading": {
             "$ref": "#/components/schemas/ArmReading",
             "description": "Its reading; a retired one's election as recorded."
+          },
+          "rests_on": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every candidate its numbers rest on, by address: itself, then its main parent's closure, its donor's and its cycle's. An edit to any of them leaves its numbers describing a setup nothing would run; null is unknown (a producer this read does not hold).",
+            "title": "Rests On"
           },
           "selected": {
             "description": "Its round elected it and it still stands on its line.",
@@ -3067,16 +3064,17 @@
           "selected",
           "crown",
           "stands",
-          "cycle_latest",
           "main_line",
           "descends_from",
           "donor",
-          "donated_loci",
+          "rests_on",
+          "donor_note",
           "gene_sources",
           "lens_value",
           "lens_rank_move",
           "divergence",
-          "divergent"
+          "divergent",
+          "lens_value_text"
         ],
         "title": "CandidateFacts",
         "type": "object"
@@ -3115,7 +3113,7 @@
                 "type": "null"
               }
             ],
-            "description": "The cap that binds; null is no cap.",
+            "description": "The cap the next launch binds at; null is no cap.",
             "title": "Armed"
           },
           "asked": {
@@ -3132,18 +3130,6 @@
           },
           "axis": {
             "$ref": "#/components/schemas/CapAxis"
-          },
-          "clamped_by": {
-            "anyOf": [
-              {
-                "const": "allowance",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Clamped By"
           },
           "count": {
             "anyOf": [
@@ -3167,6 +3153,15 @@
             ],
             "description": "`used` over `armed`, where both stand: the one meter a surface draws.",
             "title": "Fill"
+          },
+          "lines": {
+            "description": "The cap's rows in words: `cap` or `clamp`, `used`, `book`.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "readOnly": true,
+            "title": "Lines",
+            "type": "array"
           },
           "meter": {
             "anyOf": [
@@ -3205,7 +3200,7 @@
           "meter",
           "count",
           "fill",
-          "clamped_by"
+          "lines"
         ],
         "title": "CapReading",
         "type": "object"
@@ -3261,6 +3256,18 @@
               }
             ],
             "title": "Fitness"
+          },
+          "fitness_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`fitness` in its scorer's unit; null beside it.",
+            "title": "Fitness Text"
           },
           "ground_truth": {
             "anyOf": [
@@ -3327,6 +3334,19 @@
             ],
             "title": "Seconds"
           },
+          "seconds_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `seconds` worded; null beside it.",
+            "readOnly": true,
+            "title": "Seconds Text"
+          },
           "spans": {
             "description": "One per pipeline node, in chain order.",
             "items": {
@@ -3365,7 +3385,8 @@
           "ground_truth",
           "ground_truth_text",
           "predicted",
-          "status"
+          "status",
+          "seconds_text"
         ],
         "title": "Cell",
         "type": "object"
@@ -3550,6 +3571,18 @@
             "description": "The graded per-cell score. Null on an ungraded row.",
             "title": "Fitness"
           },
+          "fitness_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`fitness` in its scorer's unit; null beside it.",
+            "title": "Fitness Text"
+          },
           "position": {
             "title": "Position",
             "type": "integer"
@@ -3674,6 +3707,19 @@
             "description": "What the node's provider reported it billed; null where none.",
             "title": "Cost Usd"
           },
+          "cost_usd_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `cost_usd` in dollars; null beside it.",
+            "readOnly": true,
+            "title": "Cost Usd Text"
+          },
           "estimated": {
             "default": false,
             "description": "Token counts from the chars/4 fallback, not the provider.",
@@ -3758,6 +3804,19 @@
             "description": "Our rate table's price of an unbilled node's tokens; never spent.",
             "title": "Rate Priced Usd"
           },
+          "rate_priced_usd_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `rate_priced_usd` in dollars; null beside it.",
+            "readOnly": true,
+            "title": "Rate Priced Usd Text"
+          },
           "seconds": {
             "anyOf": [
               {
@@ -3768,10 +3827,26 @@
               }
             ],
             "title": "Seconds"
+          },
+          "seconds_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `seconds` worded; null beside it.",
+            "readOnly": true,
+            "title": "Seconds Text"
           }
         },
         "required": [
-          "node"
+          "node",
+          "seconds_text",
+          "cost_usd_text",
+          "rate_priced_usd_text"
         ],
         "title": "CellSpan",
         "type": "object"
@@ -3869,6 +3944,19 @@
             ],
             "description": "Mean graded fitness across those cells; null when none.",
             "title": "Mean Fitness"
+          },
+          "mean_fitness_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `mean_fitness` in `fitness_unit`; null beside either.",
+            "readOnly": true,
+            "title": "Mean Fitness Text"
           },
           "measured_samples": {
             "description": "`samples` the headline holds a graded cell of.",
@@ -3968,7 +4056,8 @@
           "partly_hit",
           "always_hit",
           "measured_samples",
-          "unmeasured_samples"
+          "unmeasured_samples",
+          "mean_fitness_text"
         ],
         "title": "CellsResponse",
         "type": "object"
@@ -4076,6 +4165,55 @@
         "title": "CheckinQuestion",
         "type": "object"
       },
+      "CheckinTaskContext": {
+        "additionalProperties": false,
+        "properties": {
+          "data_characteristics": {
+            "default": "",
+            "description": "One sentence (<=40 words): the sample properties L1 must account for — length, modality, distribution skew, known bias.",
+            "title": "Data Characteristics",
+            "type": "string"
+          },
+          "domain": {
+            "default": "",
+            "description": "One noun phrase — the task family, e.g. 'competition mathematics'.",
+            "title": "Domain",
+            "type": "string"
+          },
+          "downstream_context": {
+            "default": "",
+            "description": "Short framing appended around problem_description, or empty.",
+            "title": "Downstream Context",
+            "type": "string"
+          },
+          "key_challenges": {
+            "default": "",
+            "description": "One sentence (<=40 words): the 1-2 dominant failure patterns to defend against THIS round — a single current challenge, never a growing list.",
+            "title": "Key Challenges",
+            "type": "string"
+          },
+          "optimization_goals": {
+            "default": "",
+            "description": "One sentence (<=40 words): what we optimise for, in operator vocabulary.",
+            "title": "Optimization Goals",
+            "type": "string"
+          },
+          "pipeline_purpose": {
+            "default": "",
+            "description": "One sentence: what this campaign produces, for an outside reader.",
+            "title": "Pipeline Purpose",
+            "type": "string"
+          },
+          "upstream_context": {
+            "default": "",
+            "description": "Short framing prepended around problem_description, or empty.",
+            "title": "Upstream Context",
+            "type": "string"
+          }
+        },
+        "title": "CheckinTaskContext",
+        "type": "object"
+      },
       "CleanupEmptyCyclesPayload": {
         "additionalProperties": false,
         "description": "Remove the stub cycles a mint left behind when it never reached round 0.",
@@ -4181,7 +4319,6 @@
           "set-api-key",
           "remove-api-key",
           "mint-api-token",
-          "list-api-tokens",
           "revoke-api-token"
         ],
         "title": "CommandKind",
@@ -4637,10 +4774,10 @@
       },
       "ConfigKeys": {
         "additionalProperties": false,
-        "description": "Every configured key across the subjects that carry a config, in exactly one band.",
+        "description": "Every configured key across two configs, in exactly one band.",
         "properties": {
           "differs": {
-            "description": "Every subject configures it, and not all alike",
+            "description": "Both configure it, and not alike",
             "items": {
               "type": "string"
             },
@@ -4648,7 +4785,7 @@
             "type": "array"
           },
           "one_sided": {
-            "description": "Not every subject configures it: a different pipeline, not a disagreement",
+            "description": "One alone configures it: a different pipeline, not a disagreement",
             "items": {
               "type": "string"
             },
@@ -4656,7 +4793,7 @@
             "type": "array"
           },
           "same": {
-            "description": "Every subject configures it alike",
+            "description": "Both configure it alike",
             "items": {
               "type": "string"
             },
@@ -4861,7 +4998,7 @@
         "description": "Why a bench lift carries no price.",
         "enum": [
           "no_lift",
-          "unpriced_tokens",
+          "search_parts_unpriced",
           "zero_spend"
         ],
         "title": "CostAbsence",
@@ -5040,7 +5177,10 @@
           },
           "nodes": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/NodeBlock"
+              "items": {
+                "$ref": "#/components/schemas/NodeBlock"
+              },
+              "type": "array"
             },
             "title": "Nodes",
             "type": "object"
@@ -5093,7 +5233,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where a fork applying the lens or sample mask cuts, or null."
+            "description": "Where a fork applying the lens or sample mask cuts; null without either, and on a line forked after an ancestor's parting, which parts on no round of its own (its fork is that ancestor's)."
           },
           "lens_shift": {
             "anyOf": [
@@ -5118,6 +5258,21 @@
             "description": "The round-0 arm its standing pairs against; null on a branch cut before.",
             "title": "Origin"
           },
+          "rests_on": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The closure, by address, of the candidate the run hangs from (a fork's from-candidate, an inner run's host): an edit to any of them leaves its numbers describing a setup nothing would run. Empty on a root no candidate produced; null where its record names a producer this read does not hold: unknown.",
+            "title": "Rests On"
+          },
           "unreadable_inner": {
             "description": "Inner campaigns under it whose manifest is unreadable.",
             "items": {
@@ -5133,6 +5288,7 @@
           "lens_fork",
           "origin",
           "from_candidate",
+          "rests_on",
           "unreadable_inner"
         ],
         "title": "CycleDeep",
@@ -5199,10 +5355,6 @@
             ],
             "description": "Null on a root, and on a cut from another tree."
           },
-          "spend": {
-            "$ref": "#/components/schemas/MeteredSpend",
-            "description": "Its line's bill at the moment: fork prefix, then own."
-          },
           "standing": {
             "anyOf": [
               {
@@ -5246,7 +5398,6 @@
           "standing",
           "rounds_closed",
           "elects_on",
-          "spend",
           "bench",
           "verify",
           "deep"
@@ -5687,6 +5838,18 @@
             "description": "Mean graded fitness over those cells; null when none.",
             "title": "Mean Fitness"
           },
+          "mean_fitness_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`mean_fitness` in its scorer's unit.",
+            "title": "Mean Fitness Text"
+          },
           "n_measured": {
             "default": 0,
             "description": "Graded cells of this sample in scope: the denominator of `mean_fitness`.",
@@ -5824,7 +5987,7 @@
       },
       "DefaultsDrift": {
         "additionalProperties": false,
-        "description": "Something the run's declaration is a delta over moved since it was declared, so the launch\nruns today's value under the same declaration.",
+        "description": "What the run's declaration is a delta over that moved since the launch before, so this launch\nruns today's value under the same declaration; filed at that launch alone.",
         "properties": {
           "bench": {
             "anyOf": [
@@ -5840,17 +6003,32 @@
             ],
             "title": "Bench"
           },
-          "declared": {
-            "$ref": "#/components/schemas/Treatment"
+          "manifest": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MovedDefault"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifest"
           },
-          "running": {
-            "$ref": "#/components/schemas/Treatment"
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
           }
         },
         "required": [
           "bench",
-          "declared",
-          "running"
+          "manifest",
+          "parts"
         ],
         "title": "DefaultsDrift",
         "type": "object"
@@ -6356,11 +6534,6 @@
             "$ref": "#/components/schemas/OriginResolution",
             "description": "What the last resolver turn left, as `resolve-origin` answered."
           },
-          "resolution_pending": {
-            "description": "Task on file, never set up: the one case a surface resolves unasked.",
-            "title": "Resolution Pending",
-            "type": "boolean"
-          },
           "start": {
             "anyOf": [
               {
@@ -6371,12 +6544,29 @@
               }
             ],
             "description": "The Start holding it; set, a reopen offers no second Start."
+          },
+          "turn_owed": {
+            "description": "A check-in turn is owed: none set this draft up and no prompt is authored; false, only a re-run buys one.",
+            "title": "Turn Owed",
+            "type": "boolean"
+          },
+          "turn_refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What refuses a check-in turn now; null where one may be bought."
           }
         },
         "required": [
           "draft",
           "resolution",
-          "resolution_pending",
+          "turn_owed",
+          "turn_refusal",
           "start"
         ],
         "title": "DraftReopenResponse",
@@ -6602,30 +6792,6 @@
         "title": "EditDraftPatch",
         "type": "object"
       },
-      "EditSpread": {
-        "additionalProperties": false,
-        "description": "The SD of the ranked edits' lifts, never an SNR (cached cells cannot replicate); ``None`` under two.",
-        "properties": {
-          "edit_effect_sd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Edit Effect Sd"
-          },
-          "n_edits": {
-            "default": 0,
-            "title": "N Edits",
-            "type": "integer"
-          }
-        },
-        "title": "EditSpread",
-        "type": "object"
-      },
       "EffectProvenance": {
         "additionalProperties": false,
         "description": "Where one occurrence of an edit was measured on disk.",
@@ -6759,82 +6925,6 @@
         "title": "Election",
         "type": "object"
       },
-      "EnvironmentReading": {
-        "additionalProperties": false,
-        "description": "One cell as an ENVIRONMENT (block); a held-out cell reads the subjects' bench passes.",
-        "properties": {
-          "best_subject": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The subject the metric's direction favours here; null where none.",
-            "title": "Best Subject"
-          },
-          "cell": {
-            "title": "Cell",
-            "type": "string"
-          },
-          "held_out": {
-            "title": "Held Out",
-            "type": "boolean"
-          },
-          "n_subjects": {
-            "title": "N Subjects",
-            "type": "integer"
-          },
-          "signal_sd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Signal Sd"
-          },
-          "snr": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`signal_sd` over the roster's residual SD; null where no residual was read.",
-            "title": "Snr"
-          },
-          "spread": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Best subject minus worst at this cell; null below two.",
-            "title": "Spread"
-          }
-        },
-        "required": [
-          "cell",
-          "held_out",
-          "n_subjects",
-          "spread",
-          "signal_sd",
-          "snr",
-          "best_subject"
-        ],
-        "title": "EnvironmentReading",
-        "type": "object"
-      },
       "ErrorEnvelope": {
         "additionalProperties": false,
         "description": "What every refusal and failure answers, whatever raised it: a refusal's `Refusal`, named by its log line.",
@@ -6897,8 +6987,21 @@
       },
       "Estimate": {
         "additionalProperties": false,
-        "description": "THE estimate off cells, a level or a lift in its unit with its 95% band: facts alone, worded by `text`.",
+        "description": "THE estimate off cells, a level or a lift in its unit with its 95% band: facts, served with its words `point`, `band` and `text`.",
         "properties": {
+          "band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: the interval alone, null with no spread.",
+            "readOnly": true,
+            "title": "Band"
+          },
           "ci_hi": {
             "anyOf": [
               {
@@ -6942,6 +7045,12 @@
             "description": "The cells it was read on; null where none was counted.",
             "title": "N"
           },
+          "point": {
+            "description": "SERVED: the value alone, as a person reads it in its unit.",
+            "readOnly": true,
+            "title": "Point",
+            "type": "string"
+          },
           "se": {
             "anyOf": [
               {
@@ -6953,6 +7062,25 @@
             ],
             "description": "Its standard error; null where none was taken.",
             "title": "Se"
+          },
+          "se_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: the standard error alone, in the unit's lift word; null where none was taken.",
+            "readOnly": true,
+            "title": "Se Text"
+          },
+          "text": {
+            "description": "SERVED: `point`, then `band` where there is one.",
+            "readOnly": true,
+            "title": "Text",
+            "type": "string"
           },
           "unit": {
             "$ref": "#/components/schemas/MeasurandUnit"
@@ -6969,7 +7097,11 @@
           "n",
           "se",
           "unit",
-          "form"
+          "form",
+          "band",
+          "point",
+          "text",
+          "se_text"
         ],
         "title": "Estimate",
         "type": "object"
@@ -6998,43 +7130,14 @@
             "title": "Branch Subjects",
             "type": "integer"
           },
-          "chain_points": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Points across every subject's `winner_chain`; null where no chain was asked for.",
-            "title": "Chain Points"
-          },
           "comparability": {
             "$ref": "#/components/schemas/Comparability"
-          },
-          "config_keys": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConfigKeys"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "edits": {
             "items": {
               "$ref": "#/components/schemas/RankedEdit"
             },
             "title": "Edits",
-            "type": "array"
-          },
-          "environments": {
-            "items": {
-              "$ref": "#/components/schemas/EnvironmentReading"
-            },
-            "title": "Environments",
             "type": "array"
           },
           "factors": {
@@ -7064,41 +7167,13 @@
               }
             ]
           },
-          "lift_profiles": {
-            "description": "Empty under a metric that is not a delta.",
-            "items": {
-              "$ref": "#/components/schemas/LiftProfile"
-            },
-            "title": "Lift Profiles",
-            "type": "array"
-          },
           "metric": {
             "$ref": "#/components/schemas/MetricReading"
-          },
-          "order_confound": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OrderConfound"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "power": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/EvidencePower"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "rank_agreement": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RankAgreement"
               },
               {
                 "type": "null"
@@ -7117,12 +7192,17 @@
             "title": "Replicates",
             "type": "array"
           },
+          "said": {
+            "description": "What the readings above settle, in words, each keyed by its reading.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Said",
+            "type": "array"
+          },
           "scorer_id": {
             "title": "Scorer Id",
             "type": "string"
-          },
-          "spread": {
-            "$ref": "#/components/schemas/EditSpread"
           },
           "subjects": {
             "items": {
@@ -7137,6 +7217,7 @@
             "type": "integer"
           },
           "unread_subjects": {
+            "description": "Asked and absent from every number under the metric: nothing scored, another scorer grades them, or no cell of theirs reads under it.",
             "items": {
               "type": "string"
             },
@@ -7159,9 +7240,9 @@
           "subjects",
           "subjects_read",
           "branch_subjects",
-          "chain_points",
           "comparability",
-          "metric"
+          "metric",
+          "unread_subjects"
         ],
         "title": "Evidence",
         "type": "object"
@@ -7250,6 +7331,10 @@
             "title": "Cell Effect Sd",
             "type": "number"
           },
+          "cell_effect_sd_text": {
+            "title": "Cell Effect Sd Text",
+            "type": "string"
+          },
           "n_cells": {
             "title": "N Cells",
             "type": "integer"
@@ -7266,9 +7351,17 @@
             "title": "Residual Sd",
             "type": "number"
           },
+          "residual_sd_text": {
+            "title": "Residual Sd Text",
+            "type": "string"
+          },
           "subject_effect_sd": {
             "title": "Subject Effect Sd",
             "type": "number"
+          },
+          "subject_effect_sd_text": {
+            "title": "Subject Effect Sd Text",
+            "type": "string"
           },
           "subject_sd_below_noise": {
             "title": "Subject Sd Below Noise",
@@ -7279,6 +7372,9 @@
           "cell_effect_sd",
           "subject_effect_sd",
           "residual_sd",
+          "cell_effect_sd_text",
+          "subject_effect_sd_text",
+          "residual_sd_text",
           "null_subject_scatter",
           "subject_sd_below_noise",
           "n_cells",
@@ -7479,6 +7575,37 @@
           "note"
         ],
         "title": "FactorReading",
+        "type": "object"
+      },
+      "FailureCluster": {
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "description": "WHY these rows land wrong, in your own words: the step that breaks and what was said against the truth. General over the cluster, never one row's procedure.",
+            "title": "Claim",
+            "type": "string"
+          },
+          "mechanism": {
+            "description": "The ONE root cause, as a short label naming the cognitive move that fails.",
+            "title": "Mechanism",
+            "type": "string"
+          },
+          "sample_ids": {
+            "description": "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the whole reply: never twice in a list, never in two clusters. Two rows that fail for different reasons are two clusters, never one.",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "title": "Sample Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mechanism",
+          "claim",
+          "sample_ids"
+        ],
+        "title": "FailureCluster",
         "type": "object"
       },
       "FeedVersion": {
@@ -7727,6 +7854,367 @@
         "title": "FileEntry",
         "type": "object"
       },
+      "FiledReply": {
+        "discriminator": {
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "bench.checkin"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "answer_format": {
+                    "description": "The output contract only: the exact shape of the reply. Offered only where scoring declares no form of its own.",
+                    "title": "Answer Format",
+                    "type": "string"
+                  },
+                  "assessment": {
+                    "default": "",
+                    "description": "One-line read of the current origin state.",
+                    "title": "Assessment",
+                    "type": "string"
+                  },
+                  "findings": {
+                    "items": {
+                      "$ref": "#/components/schemas/OriginFinding"
+                    },
+                    "title": "Findings",
+                    "type": "array"
+                  },
+                  "instruction": {
+                    "default": "",
+                    "title": "Instruction",
+                    "type": "string"
+                  },
+                  "next_action": {
+                    "$ref": "#/components/schemas/OriginNextAction"
+                  },
+                  "persona": {
+                    "default": "",
+                    "title": "Persona",
+                    "type": "string"
+                  },
+                  "problem_description": {
+                    "default": "",
+                    "title": "Problem Description",
+                    "type": "string"
+                  },
+                  "recap": {
+                    "default": "",
+                    "description": "On a 'ready' turn: a jargon-free paragraph restating what the campaign will do, for the operator to confirm intent.",
+                    "title": "Recap",
+                    "type": "string"
+                  },
+                  "task_context": {
+                    "$ref": "#/components/schemas/CheckinTaskContext"
+                  },
+                  "task_intent": {
+                    "title": "Task Intent",
+                    "type": "string"
+                  },
+                  "thinking_style": {
+                    "default": "",
+                    "description": "How to reason. Never the output shape or the scoring rule — those are answer_format's.",
+                    "title": "Thinking Style",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "task_intent",
+                  "answer_format"
+                ],
+                "title": "CheckinReply",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "potter.l1_critique"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "failure_highlights": {
+                    "description": "One per DISTINCT failure cluster, ≤3, largest first.",
+                    "items": {
+                      "$ref": "#/components/schemas/FailureCluster"
+                    },
+                    "maxItems": 3,
+                    "title": "Failure Highlights",
+                    "type": "array"
+                  },
+                  "priority_fix": {
+                    "description": "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
+                    "title": "Priority Fix",
+                    "type": "string"
+                  },
+                  "suggested_axes": {
+                    "description": "≤4 axis names from the same list.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 4,
+                    "title": "Suggested Axes",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "priority_fix"
+                ],
+                "title": "L1CritiqueOutput",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "potter.l1_generate"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "recombinations": {
+                    "items": {
+                      "$ref": "#/components/schemas/L1Recombination"
+                    },
+                    "title": "Recombinations",
+                    "type": "array"
+                  },
+                  "variants": {
+                    "items": {
+                      "$ref": "#/components/schemas/L1Variant"
+                    },
+                    "title": "Variants",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "variants"
+                ],
+                "title": "L1GenerateOutput",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "potter.l2_context"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "axis_targeted": {
+                    "default": "",
+                    "description": "Where the failure cluster's fix lands in the TARGET prompt, as `<node>.<field>` for a semantic failure or a param for a quantitative one — even where it shares a name with an l1_layout region. Name it on every fire; it is the anchor the lever is judged against, not a label for the lever.",
+                    "title": "Axis Targeted",
+                    "type": "string"
+                  },
+                  "fork_proposal": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/StandingForkProposal"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "l1_layout": {
+                    "additionalProperties": false,
+                    "description": "Where in the reader node's own prompt each evidence panel is rendered. A region is a position in that prompt, never the target-prompt field the evidence is about: the reader gets every placed panel whichever region holds it. Keyed by REGION — the properties are the only regions there are — each listing the panels to place there: a listed panel MOVES to that region, an omitted one stays where it is, and a panel is only ever in one place.",
+                    "properties": {
+                      "problem_description": {
+                        "items": {
+                          "enum": [
+                            "answer_distribution",
+                            "axis_memory",
+                            "block_pool",
+                            "budget_state",
+                            "confounds",
+                            "critique",
+                            "demo_pool",
+                            "detectable_move",
+                            "diagnostics",
+                            "escalation_panel",
+                            "failing_samples",
+                            "l1_failures",
+                            "measurand",
+                            "mutation_memory",
+                            "pipeline_param_catalogue",
+                            "plan",
+                            "recombination_pool",
+                            "rendered_prompt",
+                            "sample_transcripts",
+                            "task_context"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 20,
+                        "type": "array"
+                      }
+                    },
+                    "title": "L1 Layout",
+                    "type": "object"
+                  },
+                  "l1_overrides": {
+                    "$ref": "#/components/schemas/L1Overrides"
+                  },
+                  "rationale": {
+                    "default": "",
+                    "description": "Why this fire, in 1-2 sentences: the failure cluster you are attacking and the named data point behind it — a sample id, a count, a yield number. Required on every fire, including one that pulls no lever; a lever with no diagnosis behind it cannot be told from a guess.",
+                    "title": "Rationale",
+                    "type": "string"
+                  },
+                  "recombinations": {
+                    "items": {
+                      "$ref": "#/components/schemas/L1Recombination"
+                    },
+                    "title": "Recombinations",
+                    "type": "array"
+                  },
+                  "terminate_proposal": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TerminateProposal"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "title": "L2ContextReply",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "potter.l3_plan"
+              },
+              "offered": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "said": {
+                "additionalProperties": false,
+                "properties": {
+                  "fork_proposal": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/StandingForkProposal"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "note": {
+                    "default": "",
+                    "title": "Note",
+                    "type": "string"
+                  },
+                  "plan": {
+                    "description": "The strategy every later prompt reads until the next replan. Say what L2 and L1 should DO with the levers they hold — L2 moves which panels L1 sees and how wide it explores; L1 rewrites the target prompt's fields. A plan written in the solver's vocabulary instructs neither, and rides every downstream call regardless.",
+                    "title": "Plan",
+                    "type": "string"
+                  },
+                  "rationale": {
+                    "default": "",
+                    "title": "Rationale",
+                    "type": "string"
+                  },
+                  "terminate_proposal": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TerminateProposal"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "plan"
+                ],
+                "title": "L3PlanReply",
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "offered",
+              "said"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "FilesResponse": {
         "additionalProperties": false,
         "properties": {
@@ -7739,6 +8227,7 @@
             "type": "string"
           },
           "entries": {
+            "description": "The cycle's files, then the campaign's, each by path segment, case folded first: served in order.",
             "items": {
               "$ref": "#/components/schemas/FileEntry"
             },
@@ -7781,9 +8270,9 @@
         "title": "FlipCounts",
         "type": "object"
       },
-      "ForkCyclePayload": {
+      "ForkCyclePayload-Input": {
         "additionalProperties": false,
-        "description": "The cut, and the shape of the fork's first run (``mode``) — one act, so one command.\nA parent a producer still holds is paused by the applier once the fork's run is admitted.",
+        "description": "The cut, and the shape of the fork's first run (``mode``) — one act, so one command.\nA parent a producer still holds is paused by the fork's act once the fork's run is admitted.",
         "properties": {
           "budget": {
             "$ref": "#/components/schemas/Budget",
@@ -7877,9 +8366,102 @@
         "title": "ForkCyclePayload",
         "type": "object"
       },
+      "ForkCyclePayload-Output": {
+        "additionalProperties": false,
+        "description": "The cut, and the shape of the fork's first run (``mode``) — one act, so one command.\nA parent a producer still holds is paused by the fork's act once the fork's run is admitted.",
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "description": "Bounds the fork's first launch, as a start-run's; an axis left out is the fork's config's, inherited from its parent."
+          },
+          "campaign_id": {
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "candidate_id": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "cycle_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Cycle Id",
+            "type": "string"
+          },
+          "keep_rounds": {
+            "default": false,
+            "description": "False (the default) is `operator_steered`: a clean offshoot from the origin, re-scoring the edited searchpoint. True is `operator_rewind` — rounds 0..round-1 are lifted and the fork continues at `round` under the start's overrides, which is what an 'apply this from here' press means and what the terminal spells `resume --rewind N`.",
+            "title": "Keep Rounds",
+            "type": "boolean"
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RunMode",
+            "default": {
+              "on_divergence": "halt"
+            }
+          },
+          "reason": {
+            "default": "",
+            "description": "Recorded with the command.",
+            "maxLength": 512,
+            "title": "Reason",
+            "type": "string"
+          },
+          "round": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Round",
+            "type": "integer"
+          },
+          "start": {
+            "$ref": "#/components/schemas/CycleStart",
+            "default": {
+              "config_overrides": {
+                "budget": {},
+                "nodes": {}
+              },
+              "node_narrowing": {},
+              "origin_prompts": {},
+              "pipeline_overlay": {}
+            }
+          }
+        },
+        "required": [
+          "campaign_id",
+          "cycle_id"
+        ],
+        "title": "ForkCyclePayload",
+        "type": "object"
+      },
       "ForkPreviewBody": {
         "additionalProperties": false,
         "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "description": "Bounds the fork's first launch, as a start-run's; an axis left out is the fork's config's, inherited from its parent."
+          },
+          "candidate_id": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Candidate Id",
+            "type": "string"
+          },
           "descend": {
             "anyOf": [
               {
@@ -7893,25 +8475,61 @@
             "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           },
-          "pipeline_overlay": {
-            "additionalProperties": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "description": "The `nodes.*.config` overlay the fork would carry, as its `CycleStart` sends it",
-            "title": "Pipeline Overlay",
-            "type": "object"
+          "keep_rounds": {
+            "default": false,
+            "description": "False (the default) is `operator_steered`: a clean offshoot from the origin, re-scoring the edited searchpoint. True is `operator_rewind` — rounds 0..round-1 are lifted and the fork continues at `round` under the start's overrides, which is what an 'apply this from here' press means and what the terminal spells `resume --rewind N`.",
+            "title": "Keep Rounds",
+            "type": "boolean"
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RunMode",
+            "default": {
+              "on_divergence": "halt"
+            }
+          },
+          "reason": {
+            "default": "",
+            "description": "Recorded with the command.",
+            "maxLength": 512,
+            "title": "Reason",
+            "type": "string"
+          },
+          "round": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Round",
+            "type": "integer"
+          },
+          "start": {
+            "$ref": "#/components/schemas/CycleStart",
+            "default": {
+              "config_overrides": {
+                "budget": {},
+                "nodes": {}
+              },
+              "node_narrowing": {},
+              "origin_prompts": {},
+              "pipeline_overlay": {}
+            }
           }
         },
-        "required": [
-          "pipeline_overlay"
-        ],
         "title": "ForkPreviewBody",
         "type": "object"
       },
       "ForkPreviewResponse": {
         "additionalProperties": false,
-        "description": "What `POST /commands/fork-cycle` would decide about this steer, asked without forking.",
+        "description": "What `POST /commands/fork-cycle` would decide about this ask, asked without forking.",
         "properties": {
           "permitted": {
             "additionalProperties": {
@@ -7924,6 +8542,17 @@
             "title": "Permitted",
             "type": "object"
           },
+          "press": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForkCyclePayload-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `fork-cycle` press of this ask, posted as served: every field as asked, its `start` cut to what moved off what the fork starts from; null where `steer` is `refused`."
+          },
           "refusal": {
             "anyOf": [
               {
@@ -7933,7 +8562,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the fork's launch is refused with, or null"
+            "description": "What the fork is refused with, its steer's or its launch's money, or null"
           },
           "steer": {
             "description": "`clean` inside what each node permits; `babysat` or `refused` outside it",
@@ -7949,7 +8578,8 @@
         "required": [
           "steer",
           "permitted",
-          "refusal"
+          "refusal",
+          "press"
         ],
         "title": "ForkPreviewResponse",
         "type": "object"
@@ -8000,15 +8630,17 @@
         "additionalProperties": false,
         "description": "A candidate one locus of a child may have come from, other than its main.",
         "properties": {
-          "locus": {
-            "description": "The locus the child moved off its parent, as `node.key`.",
-            "title": "Locus",
-            "type": "string"
-          },
-          "similarity": {
-            "description": "0 to 1, above the child's similarity to its parent.",
-            "title": "Similarity",
-            "type": "number"
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: which locus resembles the source and how alike, above its parent; null where `source` is.",
+            "title": "Note"
           },
           "source": {
             "anyOf": [
@@ -8024,9 +8656,8 @@
           }
         },
         "required": [
-          "locus",
           "source",
-          "similarity"
+          "note"
         ],
         "title": "GeneSource",
         "type": "object"
@@ -8074,91 +8705,6 @@
         "title": "GuardDifference",
         "type": "string"
       },
-      "GuardMember": {
-        "additionalProperties": false,
-        "description": "What one campaign ran that the guard compares: its row serves it whole.",
-        "properties": {
-          "bench_defaults_pin": {
-            "title": "Bench Defaults Pin",
-            "type": "string"
-          },
-          "bench_set": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchSet"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "budget": {
-            "$ref": "#/components/schemas/Budget"
-          },
-          "determinism": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeterminismClamp"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "human_intervened": {
-            "title": "Human Intervened",
-            "type": "boolean"
-          },
-          "left_comparison": {
-            "items": {
-              "$ref": "#/components/schemas/ArmAct"
-            },
-            "title": "Left Comparison",
-            "type": "array"
-          },
-          "optimizer_models": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Optimizer Models",
-            "type": "array"
-          },
-          "purpose": {
-            "discriminator": {
-              "mapping": {
-                "compare": "#/components/schemas/Compare",
-                "optimize": "#/components/schemas/Optimize"
-              },
-              "propertyName": "kind"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Optimize"
-              },
-              {
-                "$ref": "#/components/schemas/Compare"
-              }
-            ],
-            "title": "Purpose"
-          },
-          "stopping": {
-            "$ref": "#/components/schemas/StoppingRule"
-          }
-        },
-        "required": [
-          "purpose",
-          "bench_set",
-          "budget",
-          "stopping",
-          "determinism",
-          "bench_defaults_pin",
-          "optimizer_models",
-          "human_intervened",
-          "left_comparison"
-        ],
-        "title": "GuardMember",
-        "type": "object"
-      },
       "GuardState": {
         "description": "Whether the bench headlines a guard is taken over are one quantity.",
         "enum": [
@@ -8181,10 +8727,6 @@
             "title": "Contrasts",
             "type": "array"
           },
-          "covers_selection": {
-            "title": "Covers Selection",
-            "type": "boolean"
-          },
           "guard": {
             "$ref": "#/components/schemas/PairGuard"
           },
@@ -8202,17 +8744,6 @@
             },
             "title": "Notes",
             "type": "array"
-          },
-          "ratio_reference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ratio Reference"
           },
           "refused_arms": {
             "description": "Declared arms that minted no campaign, by key, each with the refusal its job ended on.",
@@ -8238,23 +8769,20 @@
                 "type": "null"
               }
             ],
-            "description": "Null where it gives none: `verdict_line` says why",
+            "description": "Null where it gives none: `verdict_line` says why.",
             "title": "Verdict"
           },
           "verdict_line": {
-            "title": "Verdict Line",
-            "type": "string"
+            "$ref": "#/components/schemas/Said"
           }
         },
         "required": [
           "rows",
-          "covers_selection",
           "guard",
           "headline",
           "verdict",
           "refused_arms",
           "contrasts",
-          "ratio_reference",
           "verdict_line",
           "notes"
         ],
@@ -8357,7 +8885,14 @@
           "heads": {
             "description": "Per budget point: dispatched, it mints its arms.",
             "items": {
-              "$ref": "#/components/schemas/MintHeadToHeadPayload-Output"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MintHeadToHeadPayload-Output"
+                },
+                {
+                  "$ref": "#/components/schemas/StartCheckinPayload-Output"
+                }
+              ]
             },
             "title": "Heads",
             "type": "array"
@@ -8404,6 +8939,19 @@
             "description": "Null where any arm's is.",
             "title": "Usd"
           },
+          "usd_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `usd` in dollars, `≥` where an arm's is a floor; null beside it.",
+            "readOnly": true,
+            "title": "Usd Text"
+          },
           "wall_clock_s": {
             "anyOf": [
               {
@@ -8428,7 +8976,8 @@
           "arms",
           "usd",
           "wall_clock_s",
-          "serial_s"
+          "serial_s",
+          "usd_text"
         ],
         "title": "HeadToHeadPrice",
         "type": "object"
@@ -8520,6 +9069,16 @@
           "bench": {
             "$ref": "#/components/schemas/BenchScore"
           },
+          "bench_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchSet"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "calls": {
             "anyOf": [
               {
@@ -8549,34 +9108,27 @@
           "guard": {
             "$ref": "#/components/schemas/PairGuard"
           },
-          "incurred_usd_ratio": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Incurred Usd Ratio"
-          },
-          "member": {
-            "$ref": "#/components/schemas/GuardMember"
-          },
           "optimizer": {
             "title": "Optimizer",
             "type": "string"
           },
-          "optimizer_incurred_usd_ratio": {
-            "anyOf": [
+          "purpose": {
+            "discriminator": {
+              "mapping": {
+                "compare": "#/components/schemas/Compare",
+                "optimize": "#/components/schemas/Optimize"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
               {
-                "type": "number"
+                "$ref": "#/components/schemas/Optimize"
               },
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Compare"
               }
             ],
-            "title": "Optimizer Incurred Usd Ratio"
+            "title": "Purpose"
           },
           "rounds": {
             "title": "Rounds",
@@ -8621,17 +9173,6 @@
             "title": "Treatment Digest",
             "type": "string"
           },
-          "worked_ratio": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Worked Ratio"
-          },
           "worked_s": {
             "anyOf": [
               {
@@ -8649,7 +9190,8 @@
           "campaign_id",
           "optimizer",
           "swapped_in",
-          "member",
+          "purpose",
+          "bench_set",
           "guard",
           "treatment_digest",
           "spend_metered",
@@ -8659,10 +9201,7 @@
           "spend",
           "calls",
           "worked_s",
-          "rounds",
-          "incurred_usd_ratio",
-          "optimizer_incurred_usd_ratio",
-          "worked_ratio"
+          "rounds"
         ],
         "title": "HeadToHeadRow",
         "type": "object"
@@ -9460,13 +9999,27 @@
               }
             ],
             "description": "Null before round 0 closes."
+          },
+          "standing_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: the run's standing rate on its origin panel, `standing.vs_origin`'s headline `rate_b`; null before round 0 or with no read pair. A bar draws null blank, never 0.",
+            "readOnly": true,
+            "title": "Standing Rate"
           }
         },
         "required": [
           "standing",
           "spawn",
           "rounds_closed",
-          "deep"
+          "deep",
+          "standing_rate"
         ],
         "title": "InnerCycleFacts",
         "type": "object"
@@ -9481,23 +10034,9 @@
             "type": "string"
           },
           "children": {
-            "description": "Its rounds, then any unplaced inner campaign.",
+            "description": "Any inner campaign it holds unplaced; its rounds come at its own address.",
             "items": {
-              "discriminator": {
-                "mapping": {
-                  "inner_campaign": "#/components/schemas/InnerCampaignOutline",
-                  "round": "#/components/schemas/HierarchyRound"
-                },
-                "propertyName": "entry_kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/HierarchyRound"
-                },
-                {
-                  "$ref": "#/components/schemas/InnerCampaignOutline"
-                }
-              ]
+              "$ref": "#/components/schemas/InnerCampaignOutline"
             },
             "title": "Children",
             "type": "array"
@@ -9678,6 +10217,11 @@
             "title": "Billed Usd",
             "type": "number"
           },
+          "billed_usd_text": {
+            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
+            "title": "Billed Usd Text",
+            "type": "string"
+          },
           "counted": {
             "title": "Counted",
             "type": "boolean"
@@ -9686,9 +10230,20 @@
             "title": "Incurred Usd",
             "type": "number"
           },
+          "incurred_usd_text": {
+            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
+            "title": "Incurred Usd Text",
+            "type": "string"
+          },
           "metered_usd": {
             "title": "Metered Usd",
             "type": "number"
+          },
+          "metered_usd_text": {
+            "description": "SERVED: `metered_usd` in dollars.",
+            "readOnly": true,
+            "title": "Metered Usd Text",
+            "type": "string"
           },
           "prefix": {
             "$ref": "#/components/schemas/PrefixReading"
@@ -9696,6 +10251,12 @@
           "rate_priced_usd": {
             "title": "Rate Priced Usd",
             "type": "number"
+          },
+          "rate_priced_usd_text": {
+            "description": "SERVED: `rate_priced_usd` in dollars.",
+            "readOnly": true,
+            "title": "Rate Priced Usd Text",
+            "type": "string"
           },
           "sent": {
             "title": "Sent",
@@ -9714,7 +10275,11 @@
           "rate_priced_usd",
           "incurred_usd",
           "tokens",
-          "prefix"
+          "prefix",
+          "billed_usd_text",
+          "incurred_usd_text",
+          "metered_usd_text",
+          "rate_priced_usd_text"
         ],
         "title": "KindSpend",
         "type": "object"
@@ -9731,6 +10296,165 @@
           }
         ],
         "type": "array"
+      },
+      "L1Edit": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "description": "A verbatim span the field's CURRENT text holds once; empty for the whole field.",
+            "title": "Anchor",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "replace",
+              "insert_after",
+              "delete"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "text": {
+            "description": "The new text; empty for delete.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "op",
+          "anchor",
+          "text"
+        ],
+        "title": "L1Edit",
+        "type": "object"
+      },
+      "L1Overrides": {
+        "additionalProperties": false,
+        "properties": {
+          "n_variants": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many variants L1 writes.",
+            "title": "N Variants"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "L1's sampling temperature.",
+            "title": "Temperature"
+          }
+        },
+        "title": "L1Overrides",
+        "type": "object"
+      },
+      "L1Recombination": {
+        "additionalProperties": false,
+        "properties": {
+          "changes_description": {
+            "title": "Changes Description",
+            "type": "string"
+          },
+          "donor": {
+            "description": "Another pool id, of any round: it gives the `from_donor` loci.",
+            "title": "Donor",
+            "type": "string"
+          },
+          "from_donor": {
+            "description": "The loci, as `node.field`, the donor gives: fewer than half of those the two differ on, one where they differ on two; more drops the child mechanically.",
+            "items": {
+              "type": "string"
+            },
+            "title": "From Donor",
+            "type": "array"
+          },
+          "main": {
+            "description": "A RECOMBINATION POOL id marked main: the line the child continues, giving every locus `from_donor` omits.",
+            "title": "Main",
+            "type": "string"
+          }
+        },
+        "required": [
+          "main",
+          "donor",
+          "from_donor",
+          "changes_description"
+        ],
+        "title": "L1Recombination",
+        "type": "object"
+      },
+      "L1Variant": {
+        "additionalProperties": false,
+        "properties": {
+          "edits": {
+            "items": {
+              "$ref": "#/components/schemas/L1Edit"
+            },
+            "title": "Edits",
+            "type": "array"
+          },
+          "evidence_grounding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VariantEvidenceGrounding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mechanism": {
+            "description": "The failure mechanism this variant tests and the change that tests it.",
+            "title": "Mechanism",
+            "type": "string"
+          },
+          "pipeline_overlay": {
+            "additionalProperties": false,
+            "description": "Nested {node: {param: value}} — scalar backend tunables and `output_schema_descriptions.<path>` prose, each a param under ITS NODE, NEVER a top-level key beside the nodes. Scalar params (temperature, tokens, effort) are a last resort: at most one, and only where a panel or a runtime failure points there.",
+            "properties": {},
+            "title": "Pipeline Overlay",
+            "type": "object"
+          },
+          "shots": {
+            "additionalProperties": false,
+            "description": "Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL panel, in order. Replaces that node's list; null keeps it.",
+            "properties": {},
+            "title": "Shots",
+            "type": "object"
+          },
+          "targets_rows": {
+            "description": "The rows this edit must hold for, by their `[#id]` marks — at least two, and all inside ONE critique cluster where the CRITIQUE panel lists clusters.",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "title": "Targets Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mechanism"
+        ],
+        "title": "L1Variant",
+        "type": "object"
       },
       "LaunchAnswer": {
         "additionalProperties": false,
@@ -9757,7 +10481,7 @@
       },
       "LaunchStanding": {
         "additionalProperties": false,
-        "description": "One launched job as its lines stand: whether its run STARTed, and where it ended on no stop of its cycle, the\nrefusal its END line filed, whole (`JobEnded.refusal`).",
+        "description": "One launched job as its lines stand: whether its run STARTed, and the refusal its END line filed, whole\n(`JobEnded.refusal`), where it was one: a stop of its cycle files its words only.",
         "properties": {
           "job_id": {
             "title": "Job Id",
@@ -9859,7 +10583,7 @@
             "type": "integer"
           },
           "total": {
-            "description": "The whole campaign dir: the sum of `leaves`.",
+            "description": "The campaign dir and its part of each inner tree it owns: the sum of `leaves`.",
             "title": "Total",
             "type": "integer"
           }
@@ -9904,6 +10628,17 @@
             "title": "Parts",
             "type": "boolean"
           },
+          "press": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForkCyclePayload-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `fork-cycle` press applying the lens's `per_cell` criterion from `round` on the full bank, posted as served; null where no fork carries this read: the lens names no criterion (an `abort:` lens, a bare sample mask), a sample mask chose the cut (the fork scores every sample), or the cycle is an inner run's (`FORK_CYCLE.on_inner`)."
+          },
           "round": {
             "description": "The first round re-elected or dimmed, else the next round.",
             "title": "Round",
@@ -9913,7 +10648,8 @@
         "required": [
           "round",
           "parts",
-          "lede"
+          "lede",
+          "press"
         ],
         "title": "LensFork",
         "type": "object"
@@ -9921,34 +10657,22 @@
       "LensShift": {
         "additionalProperties": false,
         "properties": {
-          "moved_down": {
-            "title": "Moved Down",
-            "type": "integer"
-          },
-          "moved_up": {
-            "title": "Moved Up",
-            "type": "integer"
+          "moves": {
+            "description": "Per rank move, keyed by it: its glyph and count, then its word.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Moves",
+            "type": "array"
           },
           "top": {
             "$ref": "#/components/schemas/Said",
             "description": "The first by composite and by `lens_value`, worded."
-          },
-          "top_changed": {
-            "description": "The lens ranks another candidate first.",
-            "title": "Top Changed",
-            "type": "boolean"
-          },
-          "unchanged": {
-            "title": "Unchanged",
-            "type": "integer"
           }
         },
         "required": [
-          "top_changed",
           "top",
-          "moved_up",
-          "moved_down",
-          "unchanged"
+          "moves"
         ],
         "title": "LensShift",
         "type": "object"
@@ -10206,6 +10930,12 @@
             "title": "Billed Tokens",
             "type": "integer"
           },
+          "billed_tokens_text": {
+            "description": "SERVED: `billed_tokens` in tokens.",
+            "readOnly": true,
+            "title": "Billed Tokens Text",
+            "type": "string"
+          },
           "caveats": {
             "description": "What the allowance draws beyond the bill, a line each.",
             "items": {
@@ -10218,7 +10948,8 @@
         "required": [
           "bill",
           "billed_tokens",
-          "caveats"
+          "caveats",
+          "billed_tokens_text"
         ],
         "title": "LifetimeSpend",
         "type": "object"
@@ -10255,41 +10986,6 @@
           "absent"
         ],
         "title": "LiftCost",
-        "type": "object"
-      },
-      "LiftProfile": {
-        "additionalProperties": false,
-        "description": "A lift's BREADTH: a subject's cells by sign, served only under a delta metric.",
-        "properties": {
-          "dropped": {
-            "title": "Dropped",
-            "type": "integer"
-          },
-          "flat": {
-            "title": "Flat",
-            "type": "integer"
-          },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "lifted": {
-            "title": "Lifted",
-            "type": "integer"
-          },
-          "n_cells": {
-            "title": "N Cells",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "key",
-          "n_cells",
-          "lifted",
-          "flat",
-          "dropped"
-        ],
-        "title": "LiftProfile",
         "type": "object"
       },
       "LineArm": {
@@ -10407,13 +11103,6 @@
         "title": "LineageDivergence",
         "type": "object"
       },
-      "ListApiTokensPayload": {
-        "additionalProperties": false,
-        "description": "List the caller's tokens, live and revoked, never their text.",
-        "properties": {},
-        "title": "ListApiTokensPayload",
-        "type": "object"
-      },
       "ListingLifecycle": {
         "enum": [
           "unstarted",
@@ -10428,6 +11117,21 @@
         "additionalProperties": false,
         "description": "A candidate of the round in flight, with its sample tape beside its served arm.",
         "properties": {
+          "built_from": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReplyItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed before arms named them.",
+            "title": "Built From"
+          },
           "evidence_grounding": {
             "anyOf": [
               {
@@ -10520,7 +11224,8 @@
         },
         "required": [
           "reading",
-          "rank"
+          "rank",
+          "built_from"
         ],
         "title": "LiveCandidate",
         "type": "object"
@@ -11058,9 +11763,13 @@
             "title": "Filable",
             "type": "array"
           },
-          "filable_refusal": {
-            "$ref": "#/components/schemas/Said",
-            "description": "What a control for a kind outside `filable` says."
+          "filable_refusals": {
+            "description": "The kinds outside `filable`, grouped by what a control for one says.",
+            "items": {
+              "$ref": "#/components/schemas/RefusedKinds"
+            },
+            "title": "Filable Refusals",
+            "type": "array"
           },
           "name": {
             "anyOf": [
@@ -11129,7 +11838,7 @@
           "available_providers",
           "capabilities",
           "filable",
-          "filable_refusal",
+          "filable_refusals",
           "access_state",
           "terms_version",
           "terms_accepted_version",
@@ -11234,9 +11943,21 @@
             "title": "Rate A",
             "type": "number"
           },
+          "rate_a_text": {
+            "description": "SERVED: `rate_a` in its measurand's unit.",
+            "readOnly": true,
+            "title": "Rate A Text",
+            "type": "string"
+          },
           "rate_b": {
             "title": "Rate B",
             "type": "number"
+          },
+          "rate_b_text": {
+            "description": "SERVED: `rate_b` in its measurand's unit.",
+            "readOnly": true,
+            "title": "Rate B Text",
+            "type": "string"
           },
           "side": {
             "enum": [
@@ -11257,7 +11978,9 @@
           "p_value",
           "p_floor",
           "flips",
-          "family"
+          "family",
+          "rate_a_text",
+          "rate_b_text"
         ],
         "title": "MeasuredLift",
         "type": "object"
@@ -11331,9 +12054,9 @@
         "additionalProperties": false,
         "description": "What a run's spend caps have counted, in the units they meter, by kind, and its words.",
         "properties": {
-          "bill": {
-            "description": "The bill as a person reads it: `≥` where it is a floor.",
-            "title": "Bill",
+          "billed_beside_incurred": {
+            "description": "THE spend sentence, as `SpendRollup` words it.",
+            "title": "Billed Beside Incurred",
             "type": "string"
           },
           "billed_tokens": {
@@ -11344,6 +12067,11 @@
             "title": "Billed Usd",
             "type": "number"
           },
+          "billed_usd_text": {
+            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
+            "title": "Billed Usd Text",
+            "type": "string"
+          },
           "buckets_line": {
             "description": "Each kind in the meter's units: those inside the caps, then those beside.",
             "title": "Buckets Line",
@@ -11352,6 +12080,11 @@
           "incurred_usd": {
             "title": "Incurred Usd",
             "type": "number"
+          },
+          "incurred_usd_text": {
+            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
+            "title": "Incurred Usd Text",
+            "type": "string"
           },
           "kinds": {
             "additionalProperties": {
@@ -11375,37 +12108,26 @@
             "title": "Metered Usd",
             "type": "number"
           },
-          "rate_priced_line": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What our rate priced, said beside the bill; null where no call was.",
-            "title": "Rate Priced Line"
+          "metered_usd_text": {
+            "description": "SERVED: `metered_usd` in dollars.",
+            "readOnly": true,
+            "title": "Metered Usd Text",
+            "type": "string"
           },
           "rate_priced_usd": {
             "title": "Rate Priced Usd",
             "type": "number"
           },
+          "rate_priced_usd_text": {
+            "description": "SERVED: `rate_priced_usd` in dollars.",
+            "readOnly": true,
+            "title": "Rate Priced Usd Text",
+            "type": "string"
+          },
           "replay_line": {
             "description": "What share of the search a replay served free.",
             "title": "Replay Line",
             "type": "string"
-          },
-          "replay_share": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Replay Share"
           }
         },
         "required": [
@@ -11416,11 +12138,13 @@
           "incurred_usd",
           "billed_tokens",
           "kinds",
-          "replay_share",
-          "bill",
-          "rate_priced_line",
+          "billed_beside_incurred",
           "replay_line",
-          "buckets_line"
+          "buckets_line",
+          "billed_usd_text",
+          "incurred_usd_text",
+          "metered_usd_text",
+          "rate_priced_usd_text"
         ],
         "title": "MeteredSpend",
         "type": "object"
@@ -11757,6 +12481,19 @@
             ],
             "title": "Context Length"
           },
+          "context_length_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `context_length` in tokens; null beside it.",
+            "readOnly": true,
+            "title": "Context Length Text"
+          },
           "display_name": {
             "default": "",
             "title": "Display Name",
@@ -11792,6 +12529,19 @@
             ],
             "title": "Input Usd Per Mtok"
           },
+          "input_usd_per_mtok_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `input_usd_per_mtok` in dollars; null beside it.",
+            "readOnly": true,
+            "title": "Input Usd Per Mtok Text"
+          },
           "max_output_tokens": {
             "anyOf": [
               {
@@ -11802,6 +12552,19 @@
               }
             ],
             "title": "Max Output Tokens"
+          },
+          "max_output_tokens_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `max_output_tokens` in tokens; null beside it.",
+            "readOnly": true,
+            "title": "Max Output Tokens Text"
           },
           "modality": {
             "default": "",
@@ -11822,6 +12585,19 @@
               }
             ],
             "title": "Output Usd Per Mtok"
+          },
+          "output_usd_per_mtok_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `output_usd_per_mtok` in dollars; null beside it.",
+            "readOnly": true,
+            "title": "Output Usd Per Mtok Text"
           },
           "provider": {
             "title": "Provider",
@@ -11876,7 +12652,11 @@
           "provider",
           "reasoning_efforts",
           "reasoning_note",
-          "source"
+          "source",
+          "context_length_text",
+          "max_output_tokens_text",
+          "input_usd_per_mtok_text",
+          "output_usd_per_mtok_text"
         ],
         "title": "ModelCapability",
         "type": "object"
@@ -11890,7 +12670,7 @@
       },
       "MovedDefault": {
         "additionalProperties": false,
-        "description": "One leaf today's defaults lay other than the mint filed it; ``None`` where a side lays none.",
+        "description": "One leaf this launch lays other than the launch before filed it; ``None`` where a side lays none.",
         "properties": {
           "filed": {
             "title": "Filed"
@@ -12020,6 +12800,11 @@
             "title": "Asked Model",
             "type": "string"
           },
+          "call_id": {
+            "description": "Its `llm_call` line's: the key an arm's `built_from` names it by.",
+            "title": "Call Id",
+            "type": "string"
+          },
           "config": {
             "additionalProperties": true,
             "description": "The config the call asked for: its model's routing suffix kept.",
@@ -12113,6 +12898,7 @@
           }
         },
         "required": [
+          "call_id",
           "input",
           "output",
           "timestamp",
@@ -12274,11 +13060,6 @@
             "title": "Permitted",
             "type": "array"
           },
-          "permitted_stated": {
-            "default": false,
-            "title": "Permitted Stated",
-            "type": "boolean"
-          },
           "pickable": {
             "description": "What its reader may steer it to without the babysit act",
             "enum": [
@@ -12308,6 +13089,7 @@
               "default",
               "dataset",
               "campaign",
+              "outer_arm",
               "free_tier",
               "start",
               "model_floor",
@@ -12374,6 +13156,18 @@
         "additionalProperties": false,
         "description": "What a node's call answered.",
         "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reply as the provider sent it; null on a call that failed unsent.",
+            "title": "Content"
+          },
           "error": {
             "anyOf": [
               {
@@ -12398,12 +13192,21 @@
             "description": "The model's own thinking, where returned; for a human reader only.",
             "title": "Reasoning"
           },
-          "response": {
-            "title": "Response"
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FiledReply"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parsed reply, read by its kind; null where none is filed."
           }
         },
         "required": [
-          "response",
+          "reply",
+          "content",
           "reasoning",
           "error"
         ],
@@ -13403,6 +14206,11 @@
             "description": "Mean cells bought, none replayed, per round its line closed.",
             "title": "Cells"
           },
+          "floor": {
+            "description": "A round it is over left out an optimizer part nothing priced: `usd` is a floor.",
+            "title": "Floor",
+            "type": "boolean"
+          },
           "rounds": {
             "description": "Rounds the means are over.",
             "title": "Rounds",
@@ -13421,6 +14229,7 @@
         },
         "required": [
           "usd",
+          "floor",
           "seconds",
           "cells",
           "rounds",
@@ -13560,50 +14369,6 @@
         "title": "OptimizerSetup",
         "type": "object"
       },
-      "OrderConfound": {
-        "additionalProperties": false,
-        "description": "Run order against outcome: the ruler and caches move with the calendar, so WHEN confounds the subject.",
-        "properties": {
-          "level_vs_order": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Level Vs Order"
-          },
-          "n_subjects": {
-            "title": "N Subjects",
-            "type": "integer"
-          },
-          "order_confounded": {
-            "title": "Order Confounded",
-            "type": "boolean"
-          },
-          "spend_vs_order": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spend Vs Order"
-          }
-        },
-        "required": [
-          "level_vs_order",
-          "spend_vs_order",
-          "n_subjects",
-          "order_confounded"
-        ],
-        "title": "OrderConfound",
-        "type": "object"
-      },
       "OriginEntry": {
         "additionalProperties": false,
         "description": "A MINTED origin, its id the mint's hash; a dataset no campaign ran is a `DatasetIndexEntry`.",
@@ -13653,6 +14418,19 @@
             "description": "The origin's C0 score, as its round 0 closed",
             "title": "Origin Fitness"
           },
+          "origin_fitness_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `origin_fitness` as a score; null beside it.",
+            "readOnly": true,
+            "title": "Origin Fitness Text"
+          },
           "origin_id": {
             "description": "Origin content identity — its campaigns' root_content_hash",
             "title": "Origin Id",
@@ -13663,9 +14441,41 @@
           "origin_id",
           "dataset_name",
           "n_campaigns",
-          "created_at"
+          "created_at",
+          "origin_fitness_text"
         ],
         "title": "OriginEntry",
+        "type": "object"
+      },
+      "OriginFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "default": "low",
+            "description": "'high' or 'low'. Only 'high' auto-confirms.",
+            "title": "Confidence",
+            "type": "string"
+          },
+          "evidence": {
+            "default": "",
+            "description": "What in the input supports this — a header name, a sample value, or a stated operator preference. Findings with no evidence are rejected.",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "field": {
+            "default": "",
+            "description": "Checklist field id, e.g. 'task_description', 'column.query'.",
+            "title": "Field",
+            "type": "string"
+          },
+          "proposed_value": {
+            "default": "",
+            "description": "The value proposed for this field.",
+            "title": "Proposed Value",
+            "type": "string"
+          }
+        },
+        "title": "OriginFinding",
         "type": "object"
       },
       "OriginLastResolution": {
@@ -13728,6 +14538,54 @@
           "unreadable"
         ],
         "title": "OriginListResponse",
+        "type": "object"
+      },
+      "OriginNextAction": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "propose",
+            "description": "'ask' (need operator input), 'propose' (findings applied), or 'ready' (resolver believes origin complete — re-checked).",
+            "title": "Kind",
+            "type": "string"
+          },
+          "questions": {
+            "description": "For kind='ask': operator-facing questions, each naming the field it resolves so the answer applies directly.",
+            "items": {
+              "$ref": "#/components/schemas/OriginQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          }
+        },
+        "title": "OriginNextAction",
+        "type": "object"
+      },
+      "OriginQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "default": "",
+            "description": "Checklist field id the answer resolves, e.g. 'column.query'.",
+            "title": "Field",
+            "type": "string"
+          },
+          "options": {
+            "description": "Optional closed set of acceptable answers; empty = free text.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "prompt": {
+            "default": "",
+            "description": "Short operator-facing question.",
+            "title": "Prompt",
+            "type": "string"
+          }
+        },
+        "title": "OriginQuestion",
         "type": "object"
       },
       "OriginReadiness": {
@@ -13843,28 +14701,6 @@
           "triggered"
         ],
         "title": "OverlapReading",
-        "type": "object"
-      },
-      "Overshoot": {
-        "additionalProperties": false,
-        "description": "The calls whose bills passed what their hold held, each drawn on every hold above it.",
-        "properties": {
-          "calls": {
-            "description": "Calls billed past their hold.",
-            "title": "Calls",
-            "type": "integer"
-          },
-          "usd": {
-            "description": "What they billed past it, in USD.",
-            "title": "Usd",
-            "type": "number"
-          }
-        },
-        "required": [
-          "calls",
-          "usd"
-        ],
-        "title": "Overshoot",
         "type": "object"
       },
       "OwnLevel": {
@@ -14078,6 +14914,17 @@
         "additionalProperties": false,
         "description": "One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant; a thin one says so in `state`.",
         "properties": {
+          "config_keys": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfigKeys"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the pair's two configs set apart; null where config was not asked or either recorded none."
+          },
           "gained": {
             "description": "`Sample.key`s `subject_a` missed and `subject_b` hit.",
             "items": {
@@ -14117,7 +14964,8 @@
           "reading",
           "hit",
           "gained",
-          "lost"
+          "lost",
+          "config_keys"
         ],
         "title": "PairwiseComparison",
         "type": "object"
@@ -14808,6 +15656,19 @@
             "description": "Null on `unreported` and `replayed`.",
             "title": "Share"
           },
+          "share_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `share` as a rate; null beside it.",
+            "readOnly": true,
+            "title": "Share Text"
+          },
           "state": {
             "enum": [
               "discounted",
@@ -14822,7 +15683,8 @@
         "required": [
           "state",
           "share",
-          "badge"
+          "badge",
+          "share_text"
         ],
         "title": "PrefixReading",
         "type": "object"
@@ -15087,55 +15949,6 @@
         "title": "RaisedCommand",
         "type": "object"
       },
-      "RankAgreement": {
-        "additionalProperties": false,
-        "description": "Friedman over shared cells (ties at average rank) with Kendall's W; low W at high p: no shared ordering.",
-        "properties": {
-          "df": {
-            "title": "Df",
-            "type": "integer"
-          },
-          "kendall_w": {
-            "title": "Kendall W",
-            "type": "number"
-          },
-          "mean_rank": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "description": "Mean rank per subject; 1 is the favoured (else lowest) value.",
-            "title": "Mean Rank",
-            "type": "object"
-          },
-          "n_cells": {
-            "title": "N Cells",
-            "type": "integer"
-          },
-          "n_subjects": {
-            "title": "N Subjects",
-            "type": "integer"
-          },
-          "p_value": {
-            "title": "P Value",
-            "type": "number"
-          },
-          "statistic": {
-            "title": "Statistic",
-            "type": "number"
-          }
-        },
-        "required": [
-          "n_cells",
-          "n_subjects",
-          "statistic",
-          "df",
-          "p_value",
-          "kendall_w",
-          "mean_rank"
-        ],
-        "title": "RankAgreement",
-        "type": "object"
-      },
       "RankMove": {
         "enum": [
           "up",
@@ -15167,6 +15980,18 @@
             "title": "Provenance",
             "type": "array"
           },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its place among the read edits, 1 first; null where its pair was not read.",
+            "title": "Rank"
+          },
           "reading": {
             "$ref": "#/components/schemas/PairedReading",
             "description": "Over its campaign's origin under the metric; `family` is Holm across edits; unread ones last."
@@ -15182,7 +16007,8 @@
           "campaign_label",
           "label",
           "provenance",
-          "reading"
+          "reading",
+          "rank"
         ],
         "title": "RankedEdit",
         "type": "object"
@@ -15190,10 +16016,17 @@
       "ReadBench": {
         "additionalProperties": false,
         "properties": {
+          "bench_size": {
+            "title": "Bench Size",
+            "type": "integer"
+          },
           "can_run": {
             "description": "Whether the pass is admitted now. Every entry point reads this one answer.",
             "title": "Can Run",
             "type": "boolean"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/LiftCost"
           },
           "expected": {
             "anyOf": [
@@ -15205,6 +16038,15 @@
               }
             ],
             "title": "Expected"
+          },
+          "headline": {
+            "description": "Which column the headline reads; `vs_origin.headline` is its lift.",
+            "enum": [
+              "fitness",
+              "composite"
+            ],
+            "title": "Headline",
+            "type": "string"
           },
           "held_by": {
             "anyOf": [
@@ -15218,10 +16060,27 @@
             "description": "The cycle holding the campaign's line, where that is another one.",
             "title": "Held By"
           },
+          "lift_per_usd_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `cost.lift_per_usd` in its lift's word; null beside it.",
+            "readOnly": true,
+            "title": "Lift Per Usd Text"
+          },
           "offered": {
             "description": "Whether the grade control shows: admitted, or a pass waited on; never inner.",
             "title": "Offered",
             "type": "boolean"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/BenchReading",
+            "description": "The origin's own level."
           },
           "reads_before": {
             "anyOf": [
@@ -15257,6 +16116,15 @@
             ],
             "title": "Scored"
           },
+          "scorer_id": {
+            "description": "The grader every number here was read under; another grader re-reads.",
+            "title": "Scorer Id",
+            "type": "string"
+          },
+          "selected": {
+            "$ref": "#/components/schemas/BenchReading",
+            "description": "The selection's level, the headline."
+          },
           "state": {
             "const": "read",
             "title": "State",
@@ -15287,11 +16155,18 @@
             ],
             "description": "Whose pass `state` names, where one pass decides it.",
             "title": "Subject"
+          },
+          "vs_origin": {
+            "$ref": "#/components/schemas/PairedReading",
+            "description": "`selected` over `origin`, paired on the bench rows both scored."
           }
         },
         "required": [
           "can_run",
           "refusal",
+          "bench_size",
+          "scorer_id",
+          "headline",
           "offered",
           "subject",
           "held_by",
@@ -15299,7 +16174,12 @@
           "scored",
           "expected",
           "reads_before",
-          "state"
+          "vs_origin",
+          "cost",
+          "state",
+          "origin",
+          "selected",
+          "lift_per_usd_text"
         ],
         "title": "ReadBench",
         "type": "object"
@@ -15479,15 +16359,41 @@
           },
           "refusal": {
             "$ref": "#/components/schemas/Refusal"
+          },
+          "said": {
+            "$ref": "#/components/schemas/Said"
           }
         },
         "required": [
           "head_to_head_id",
           "arm_key",
           "command_id",
-          "refusal"
+          "refusal",
+          "said"
         ],
         "title": "RefusedArm",
+        "type": "object"
+      },
+      "RefusedKinds": {
+        "additionalProperties": false,
+        "description": "Kinds outside `filable`, grouped by what a control for one says.",
+        "properties": {
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/CommandKind"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "said": {
+            "$ref": "#/components/schemas/Said"
+          }
+        },
+        "required": [
+          "kinds",
+          "said"
+        ],
+        "title": "RefusedKinds",
         "type": "object"
       },
       "ReleaseNotice": {
@@ -15606,6 +16512,34 @@
           "broke"
         ],
         "title": "RepairAttempt",
+        "type": "object"
+      },
+      "ReplyItem": {
+        "additionalProperties": false,
+        "description": "Where in one optimizer call's reply an arm was written.",
+        "properties": {
+          "call_id": {
+            "description": "The `llm_call` line that answered.",
+            "title": "Call Id",
+            "type": "string"
+          },
+          "item": {
+            "description": "Where in that call's reply: a filed reply's dotted path (`variants.2`, `recombinations.0`); for a text reply, the index of the text its member read off it where one reply made several children, else empty: the reply whole.",
+            "title": "Item",
+            "type": "string"
+          },
+          "node": {
+            "description": "The row that call was filed under (`LLMCallContext.node`).",
+            "title": "Node",
+            "type": "string"
+          }
+        },
+        "required": [
+          "call_id",
+          "node",
+          "item"
+        ],
+        "title": "ReplyItem",
         "type": "object"
       },
       "ResolveOriginPayload": {
@@ -15758,7 +16692,7 @@
       },
       "RoundAudit": {
         "additionalProperties": false,
-        "description": "One round's audit twin: each optimizer node's call in firing order, and the warnings the round raised.",
+        "description": "One round's audit twin: each optimizer node's calls in firing order, and the warnings the round raised.",
         "properties": {
           "finished_at": {
             "anyOf": [
@@ -15774,8 +16708,12 @@
           },
           "nodes": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/NodeBlock"
+              "items": {
+                "$ref": "#/components/schemas/NodeBlock"
+              },
+              "type": "array"
             },
+            "description": "Each node's calls in the round, in firing order.",
             "title": "Nodes",
             "type": "object"
           },
@@ -15966,7 +16904,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why neither this nor any arm's own bill reads; null where they all do.",
+            "description": "Why neither this nor any arm's own bill reads: which arm paid a call is unknown. Null where the split is known.",
             "title": "Unknown"
           }
         },
@@ -16276,7 +17214,7 @@
                 "type": "null"
               }
             ],
-            "description": "How the last claim ended before a run; null once a job claims."
+            "description": "Last claim's end before any run, never a bar; null once claimed, or where `refusal` says the same."
           },
           "stop_acts": {
             "description": "Acts past the stop its reader files, `start-run` if admitted.",
@@ -16388,6 +17326,17 @@
             "title": "Improved",
             "type": "integer"
           },
+          "lift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StandingLift"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`selection`'s level on the line's paired-lift ladder, in the measurand its rung read; null where no rung of these closes read it (the origin, or a fork's pick whose rung sits in its parent's cut)."
+          },
           "reelection": {
             "anyOf": [
               {
@@ -16419,6 +17368,19 @@
             ],
             "description": "USD the SEARCH had incurred at this close; null on unpriced tokens.",
             "title": "Search Usd"
+          },
+          "search_usd_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `search_usd` in dollars; null beside it.",
+            "readOnly": true,
+            "title": "Search Usd Text"
           },
           "selection": {
             "anyOf": [
@@ -16454,12 +17416,14 @@
           "reelection",
           "changes",
           "vs_origin",
+          "lift",
           "rounds_closed",
           "improved",
           "advanced",
           "candidates_tested",
           "search_usd",
-          "worked_s"
+          "worked_s",
+          "search_usd_text"
         ],
         "title": "RunStanding",
         "type": "object"
@@ -16523,6 +17487,7 @@
               "default",
               "dataset",
               "campaign",
+              "outer_arm",
               "free_tier",
               "start",
               "model_floor",
@@ -16618,11 +17583,6 @@
             "title": "First Measured",
             "type": "array"
           },
-          "measuring_rounds": {
-            "description": "The closed rounds that measured any sample",
-            "title": "Measuring Rounds",
-            "type": "integer"
-          },
           "samples": {
             "items": {
               "$ref": "#/components/schemas/SampleRounds"
@@ -16632,7 +17592,6 @@
           }
         },
         "required": [
-          "measuring_rounds",
           "samples",
           "first_measured"
         ],
@@ -16710,6 +17669,19 @@
             ],
             "description": "What each call out holds of the ceiling; null if unbound.",
             "title": "Cell Reserve Usd"
+          },
+          "cell_reserve_usd_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `cell_reserve_usd` in dollars; null beside it.",
+            "readOnly": true,
+            "title": "Cell Reserve Usd Text"
           },
           "depths": {
             "description": "Each depth the control draws, 1 to `ceiling`, then `max`.",
@@ -16796,7 +17768,8 @@
           "abreasts",
           "shallow",
           "scope",
-          "flight"
+          "flight",
+          "cell_reserve_usd_text"
         ],
         "title": "SampleLookahead",
         "type": "object"
@@ -16809,10 +17782,9 @@
             "title": "In Every Round",
             "type": "boolean"
           },
-          "rounds": {
-            "description": "How many of the measuring rounds measured it",
-            "title": "Rounds",
-            "type": "integer"
+          "said": {
+            "$ref": "#/components/schemas/Said",
+            "description": "How many of the measuring rounds measured it, and what a bar reads on it."
           },
           "sample_id": {
             "title": "Sample Id",
@@ -16821,8 +17793,8 @@
         },
         "required": [
           "sample_id",
-          "rounds",
-          "in_every_round"
+          "in_every_round",
+          "said"
         ],
         "title": "SampleRounds",
         "type": "object"
@@ -16848,11 +17820,20 @@
             "description": "Changes when the walk does — a new arm is a new axis.",
             "title": "Key",
             "type": "string"
+          },
+          "places": {
+            "description": "Each `ids` row's place around `cursor`, as `ids`.",
+            "items": {
+              "$ref": "#/components/schemas/WalkPlace"
+            },
+            "title": "Places",
+            "type": "array"
           }
         },
         "required": [
           "ids",
           "cursor",
+          "places",
           "key"
         ],
         "title": "SampleWalk",
@@ -17103,6 +18084,21 @@
         "additionalProperties": false,
         "description": "One arm as every round read serves it: its reading, its searchpoint and why it was refused.",
         "properties": {
+          "built_from": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReplyItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed before arms named them.",
+            "title": "Built From"
+          },
           "evidence_grounding": {
             "anyOf": [
               {
@@ -17165,7 +18161,8 @@
         },
         "required": [
           "reading",
-          "rank"
+          "rank",
+          "built_from"
         ],
         "title": "ServedArm",
         "type": "object"
@@ -17323,6 +18320,14 @@
             "$ref": "#/components/schemas/RunAdmission",
             "description": "The verb the run control offers now, or why it offers none."
           },
+          "ahead": {
+            "description": "At a moment, the head's candidates it does not yet hold; empty at the head.",
+            "items": {
+              "$ref": "#/components/schemas/AheadArm"
+            },
+            "title": "Ahead",
+            "type": "array"
+          },
           "at_offset": {
             "default": -1,
             "title": "At Offset",
@@ -17366,7 +18371,7 @@
             "type": "string"
           },
           "cap_lines": {
-            "description": "The rows of `caps` a money cap bounds; empty where none is.",
+            "description": "The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds or on a replay.",
             "items": {
               "type": "string"
             },
@@ -17445,7 +18450,7 @@
                 "type": "null"
               }
             ],
-            "description": "Set where a leaf the bench defaults laid at the mint, or the treatment the campaign's declaration is a delta over, moved since, under an unchanged origin: this launch runs today's values. `bench` null: the mint filed no values, so what moved is unknown."
+            "description": "Set where a leaf the bench defaults or the optimizer's manifest laid, or another part of the treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: the launch before filed no values, so what moved is unknown."
           },
           "display_metric": {
             "$ref": "#/components/schemas/DisplayMetric"
@@ -17534,13 +18539,13 @@
           "overshot": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Overshoot"
+                "$ref": "#/components/schemas/ServedOvershoot"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The cycle's calls billed past their hold; null on a replay."
+            "description": "The cycle's calls and its inner runs' calls billed past their hold; null on a replay."
           },
           "pausing_note": {
             "description": "What a pause asked now waits on, as one sentence.",
@@ -17619,7 +18624,7 @@
           },
           "spend_metered": {
             "$ref": "#/components/schemas/MeteredSpend",
-            "description": "The cycle's spend under the campaign's ceiling meter."
+            "description": "The cycle's line's spend under the campaign's ceiling meter: its fork parents' spend up to each cut, then its own."
           },
           "stop": {
             "anyOf": [
@@ -17686,6 +18691,7 @@
           "active",
           "successor",
           "line",
+          "ahead",
           "line_count",
           "line_replayed",
           "series_version",
@@ -17697,6 +18703,41 @@
           "said"
         ],
         "title": "ServedDashboard",
+        "type": "object"
+      },
+      "ServedOvershoot": {
+        "additionalProperties": false,
+        "description": "`Overshoot` as the dashboard serves it: its numbers, and their sentence beside them.",
+        "properties": {
+          "calls": {
+            "description": "Calls billed past their hold.",
+            "title": "Calls",
+            "type": "integer"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Said"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its calls billed past their hold, in words; null where none was.",
+            "readOnly": true
+          },
+          "usd": {
+            "description": "What they billed past it, in USD.",
+            "title": "Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "calls",
+          "usd",
+          "said"
+        ],
+        "title": "ServedOvershoot",
         "type": "object"
       },
       "ServedRound": {
@@ -17849,6 +18890,23 @@
             "title": "Round",
             "type": "integer"
           },
+          "rows_ran": {
+            "anyOf": [
+              {
+                "enum": [
+                  "random",
+                  "informative",
+                  "cold"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How its last measure's rows ran; null where it recorded none.",
+            "title": "Rows Ran"
+          },
           "selection": {
             "items": {
               "type": "integer"
@@ -17885,7 +18943,8 @@
           "measured",
           "hold_up",
           "hold_withheld",
-          "remainder"
+          "remainder",
+          "rows_ran"
         ],
         "title": "ServedRound",
         "type": "object"
@@ -18150,6 +19209,18 @@
             "title": "Cache Write Tokens",
             "type": "integer"
           },
+          "incurred_unpriced_parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Incurred Unpriced Parts"
+          },
           "incurred_unpriced_tokens": {
             "default": 0,
             "title": "Incurred Unpriced Tokens",
@@ -18179,6 +19250,18 @@
             "default": 0,
             "title": "Reasoning Tokens",
             "type": "integer"
+          },
+          "unpriced_parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Unpriced Parts"
           },
           "unpriced_tokens": {
             "default": 0,
@@ -18307,6 +19390,18 @@
             "title": "Total Used Usd",
             "type": "number"
           },
+          "unpriced_parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Unpriced Parts"
+          },
           "unpriced_tokens": {
             "default": 0,
             "title": "Unpriced Tokens",
@@ -18385,6 +19480,7 @@
               "sample_scored",
               "sample_started",
               "scoring_locked",
+              "send_waiting",
               "spawned",
               "standing_budget",
               "token_usage",
@@ -18393,6 +19489,11 @@
               "stream_snapshot"
             ],
             "title": "Kind",
+            "type": "string"
+          },
+          "landing": {
+            "description": "The landing the root stood under when this frame was read: a landing may rewrite any ledger, so a `sequence` is valid within one.",
+            "title": "Landing",
             "type": "string"
           },
           "payload": {
@@ -18410,10 +19511,17 @@
             "title": "Payload"
           },
           "sequence": {
-            "description": "Ledger offset at append. Live-tail frames carry the record's offset; the leading stream_snapshot frame carries the offset captured at subscribe time.",
-            "minimum": 0.0,
-            "title": "Sequence",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The offset of the last ledger line the frame stands on: a record frame's own, a stream_snapshot's the head it read; null where the ledger holds no line.",
+            "title": "Sequence"
           }
         },
         "required": [
@@ -18421,6 +19529,7 @@
           "kind",
           "cycle_id",
           "sequence",
+          "landing",
           "activity",
           "payload"
         ],
@@ -18453,6 +19562,50 @@
         "title": "StampedFeedFrame",
         "type": "object"
       },
+      "StandingForkProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "",
+            "description": "1-2 sentences: why this line is exhausted, and what the fork changes.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "stand_on": {
+            "default": "",
+            "title": "Stand On",
+            "type": "string"
+          },
+          "unlock_schema_field_rename": {
+            "default": false,
+            "description": "Let the fork's L1 rename a field on the inner l1_generate's output schema (it can only describe fields today). Set ONLY when the panels show the search stalling on what a field is FOR rather than on what it says — a field whose name misdescribes its content. Default false.",
+            "title": "Unlock Schema Field Rename",
+            "type": "boolean"
+          }
+        },
+        "title": "StandingForkProposal",
+        "type": "object"
+      },
+      "StandingLift": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "description": "The declared pick's level on the paired-lift ladder, origin 0.",
+            "title": "Level",
+            "type": "number"
+          },
+          "measurand": {
+            "$ref": "#/components/schemas/Measurand",
+            "description": "The measurand the rung it sits on read."
+          }
+        },
+        "required": [
+          "level",
+          "measurand"
+        ],
+        "title": "StandingLift",
+        "type": "object"
+      },
       "StartBlock": {
         "description": "Why a check-in cannot open a dataset here, as `START_BLOCK_WORDS` words it.",
         "enum": [
@@ -18466,7 +19619,7 @@
         "title": "StartBlock",
         "type": "string"
       },
-      "StartCheckinPayload": {
+      "StartCheckinPayload-Input": {
         "additionalProperties": false,
         "description": "The draft says what the campaign IS; ``budget`` bounds what THIS launch spends, and no\ndraft field holds it. Acked at admission, so it lands with the draft on the root cycle.",
         "properties": {
@@ -18508,6 +19661,174 @@
           "draft_id"
         ],
         "title": "StartCheckinPayload",
+        "type": "object"
+      },
+      "StartCheckinPayload-Output": {
+        "additionalProperties": false,
+        "description": "The draft says what the campaign IS; ``budget`` bounds what THIS launch spends, and no\ndraft field holds it. Acked at admission, so it lands with the draft on the root cycle.",
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "default": {}
+          },
+          "draft_id": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "head_to_head": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeadToHeadRequest-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start the draft as these arms of one head-to-head, its origin every arm's, in place of one campaign. Its own `budget` binds each arm, so `budget` is refused beside it."
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "title": "StartCheckinPayload",
+        "type": "object"
+      },
+      "StartPreview": {
+        "additionalProperties": false,
+        "description": "A draft's Start as its form holds it: the `start-checkin` press it posts, priced on the arms that press mints.",
+        "properties": {
+          "press": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartCheckinPayload-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Posted as served: the launch as asked, or its arms as one head-to-head on the launch's bound; null where run init refuses a config it lays (`refusal`)."
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeadToHeadPrice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The press's arms priced; null with no arm or no priced cell."
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Run init's refusal of a config the press lays: no press is served."
+          },
+          "unpriced": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`cell_unpriced`: no archive row prices a cell of the press's arms, so the price is unknown and the press stands."
+          },
+          "unsent": {
+            "description": "Each launch field the press leaves out, and why.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Unsent",
+            "type": "array"
+          }
+        },
+        "required": [
+          "press",
+          "unsent",
+          "price",
+          "unpriced",
+          "refusal"
+        ],
+        "title": "StartPreview",
+        "type": "object"
+      },
+      "StartPreviewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "arms": {
+            "description": "Empty: one campaign. Each arm runs the launch's bound.",
+            "items": {
+              "$ref": "#/components/schemas/ArmRequest-Input"
+            },
+            "maxItems": 16,
+            "title": "Arms",
+            "type": "array"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "default": {}
+          },
+          "head_to_head": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeadToHeadRequest-Input"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start the draft as these arms of one head-to-head, its origin every arm's, in place of one campaign. Its own `budget` binds each arm, so `budget` is refused beside it."
+          },
+          "head_to_head_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The head-to-head the arms join; with an arm.",
+            "title": "Head To Head Id"
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          }
+        },
+        "title": "StartPreviewBody",
         "type": "object"
       },
       "StartRunPayload": {
@@ -18601,6 +19922,18 @@
             "description": "The arm the record is about, by its key.",
             "title": "Arm"
           },
+          "candidate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The candidate its round and arm name on its own cycle, by address; null where either is.",
+            "title": "Candidate"
+          },
           "gap_before_s": {
             "description": "Seconds since the family's last step or beat.",
             "minimum": 0.0,
@@ -18637,7 +19970,8 @@
           "gap_before_s",
           "activity",
           "round",
-          "arm"
+          "arm",
+          "candidate"
         ],
         "title": "StepFacts",
         "type": "object"
@@ -18744,31 +20078,6 @@
         "title": "StopReason",
         "type": "string"
       },
-      "StoppingRule": {
-        "additionalProperties": false,
-        "description": "What stops a run short of its budget, so no arm outlasts another on a stall.",
-        "properties": {
-          "lives": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lives"
-          }
-        },
-        "required": [
-          "lives"
-        ],
-        "title": "StoppingRule",
-        "type": "object"
-      },
       "SubjectCycle": {
         "additionalProperties": false,
         "description": "The cycle a subject's point was read in, shared by every subject of that cycle.",
@@ -18792,24 +20101,6 @@
           "rounds_scored": {
             "title": "Rounds Scored",
             "type": "integer"
-          },
-          "spend_to_round": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Spend To Round",
-            "type": "object"
-          },
-          "spend_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spend Usd"
           }
         },
         "required": [
@@ -18817,9 +20108,7 @@
           "dataset_hash",
           "dataset_name",
           "instrument_id",
-          "spend_usd",
-          "rounds_scored",
-          "spend_to_round"
+          "rounds_scored"
         ],
         "title": "SubjectCycle",
         "type": "object"
@@ -18871,21 +20160,22 @@
                 "$ref": "#/components/schemas/AbilityReading"
               },
               {
+                "$ref": "#/components/schemas/UnreadAbility"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Ability"
+          },
+          "address": {
+            "description": "The hierarchy address of the point it resolved to: its cycle, round and arm.",
+            "title": "Address",
+            "type": "string"
           },
           "authorship": {
             "title": "Authorship",
             "type": "string"
-          },
-          "bench_values": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "description": "Values on its HELD-OUT bench cells, keyed like `values`; never pooled.",
-            "title": "Bench Values",
-            "type": "object"
           },
           "cached_samples": {
             "anyOf": [
@@ -18897,10 +20187,6 @@
               }
             ],
             "title": "Cached Samples"
-          },
-          "campaign_id": {
-            "title": "Campaign Id",
-            "type": "string"
           },
           "candidate_id": {
             "title": "Candidate Id",
@@ -18950,10 +20236,6 @@
           "cycle": {
             "$ref": "#/components/schemas/SubjectCycle"
           },
-          "cycle_id": {
-            "title": "Cycle Id",
-            "type": "string"
-          },
           "estimate": {
             "anyOf": [
               {
@@ -18979,13 +20261,6 @@
           "human_intervened": {
             "title": "Human Intervened",
             "type": "boolean"
-          },
-          "inside": {
-            "items": {
-              "$ref": "#/components/schemas/CycleHop"
-            },
-            "title": "Inside",
-            "type": "array"
           },
           "key": {
             "title": "Key",
@@ -19053,6 +20328,17 @@
               }
             ]
           },
+          "spend_to_round": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilledSpend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its cycle's bill through `round`: each round's bill, a round that filed none counted only where every candidate of it sent nothing; null where any round to it is unknown."
+          },
           "status": {
             "description": "The arm's lineage state; `proposed`/`measuring` = every figure here is a prefix so far.",
             "enum": [
@@ -19096,9 +20382,7 @@
         "required": [
           "key",
           "kind",
-          "inside",
-          "campaign_id",
-          "cycle_id",
+          "address",
           "candidate_id",
           "label",
           "cycle",
@@ -19117,6 +20401,7 @@
           "cached_samples",
           "ability",
           "round",
+          "spend_to_round",
           "cell_means",
           "values",
           "estimate",
@@ -19256,6 +20541,19 @@
         ],
         "type": "string"
       },
+      "TerminateProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "",
+            "description": "1-2 sentences naming the cause and what the operator must fix.",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "TerminateProposal",
+        "type": "object"
+      },
       "TermsConsent": {
         "additionalProperties": false,
         "description": "The consent state after an accept, in the fields ``/me`` reports it.",
@@ -19315,8 +20613,9 @@
         "type": "object"
       },
       "ThetaCaveat": {
-        "description": "A state in which θ is NOT ability, read off the cells a θ was read on.",
+        "description": "A state in which θ is NOT ability, read off the cells a θ is read on, or would be.",
         "enum": [
+          "no_carried_cell",
           "prior_dominated",
           "cold_ruler",
           "flat_ruler",
@@ -19358,10 +20657,22 @@
             "title": "Input",
             "type": "integer"
           },
+          "input_text": {
+            "description": "SERVED: `input` in tokens.",
+            "readOnly": true,
+            "title": "Input Text",
+            "type": "string"
+          },
           "output": {
             "default": 0,
             "title": "Output",
             "type": "integer"
+          },
+          "output_text": {
+            "description": "SERVED: `output` in tokens.",
+            "readOnly": true,
+            "title": "Output Text",
+            "type": "string"
           },
           "reasoning": {
             "anyOf": [
@@ -19375,6 +20686,10 @@
             "title": "Reasoning"
           }
         },
+        "required": [
+          "input_text",
+          "output_text"
+        ],
         "title": "TokenAccount",
         "type": "object"
       },
@@ -19444,44 +20759,6 @@
           "danger"
         ],
         "type": "string"
-      },
-      "Treatment": {
-        "additionalProperties": false,
-        "description": "Two runs are one treatment only where ``digest`` agrees; no measurement key reads it.",
-        "properties": {
-          "behaviour": {
-            "title": "Behaviour",
-            "type": "string"
-          },
-          "manifest": {
-            "title": "Manifest",
-            "type": "string"
-          },
-          "optimizer": {
-            "title": "Optimizer",
-            "type": "string"
-          },
-          "prompt_hashes": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Prompt Hashes",
-            "type": "object"
-          },
-          "version": {
-            "title": "Version",
-            "type": "string"
-          }
-        },
-        "required": [
-          "optimizer",
-          "version",
-          "prompt_hashes",
-          "manifest",
-          "behaviour"
-        ],
-        "title": "Treatment",
-        "type": "object"
       },
       "TriggeredReading": {
         "additionalProperties": false,
@@ -19565,13 +20842,42 @@
         "title": "UnownedInnerTree",
         "type": "object"
       },
+      "UnreadAbility": {
+        "additionalProperties": false,
+        "description": "A θ not read, for its ONE reason: a warm ruler carries none of the sheet's scored cells.",
+        "properties": {
+          "caveat": {
+            "const": "no_carried_cell",
+            "default": "no_carried_cell",
+            "title": "Caveat",
+            "type": "string"
+          },
+          "cells": {
+            "minimum": 1.0,
+            "title": "Cells",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cells"
+        ],
+        "title": "UnreadAbility",
+        "type": "object"
+      },
       "UnreadBench": {
         "additionalProperties": false,
         "properties": {
+          "bench_size": {
+            "title": "Bench Size",
+            "type": "integer"
+          },
           "can_run": {
             "description": "Whether the pass is admitted now. Every entry point reads this one answer.",
             "title": "Can Run",
             "type": "boolean"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/LiftCost"
           },
           "expected": {
             "anyOf": [
@@ -19583,6 +20889,15 @@
               }
             ],
             "title": "Expected"
+          },
+          "headline": {
+            "description": "Which column the headline reads; `vs_origin.headline` is its lift.",
+            "enum": [
+              "fitness",
+              "composite"
+            ],
+            "title": "Headline",
+            "type": "string"
           },
           "held_by": {
             "anyOf": [
@@ -19596,10 +20911,34 @@
             "description": "The cycle holding the campaign's line, where that is another one.",
             "title": "Held By"
           },
+          "lift_per_usd_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: `cost.lift_per_usd` in its lift's word; null beside it.",
+            "readOnly": true,
+            "title": "Lift Per Usd Text"
+          },
           "offered": {
             "description": "Whether the grade control shows: admitted, or a pass waited on; never inner.",
             "title": "Offered",
             "type": "boolean"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchReading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The origin's own level; `None` where its pass read nothing."
           },
           "reads_before": {
             "anyOf": [
@@ -19634,6 +20973,22 @@
               }
             ],
             "title": "Scored"
+          },
+          "scorer_id": {
+            "description": "The grader every number here was read under; another grader re-reads.",
+            "title": "Scorer Id",
+            "type": "string"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchReading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The selection's level; `None` where its pass read nothing."
           },
           "state": {
             "enum": [
@@ -19684,11 +21039,18 @@
             ],
             "description": "Whose pass `state` names, where one pass decides it.",
             "title": "Subject"
+          },
+          "vs_origin": {
+            "$ref": "#/components/schemas/PairedReading",
+            "description": "`selected` over `origin`, paired on the bench rows both scored."
           }
         },
         "required": [
           "can_run",
           "refusal",
+          "bench_size",
+          "scorer_id",
+          "headline",
           "offered",
           "subject",
           "held_by",
@@ -19696,7 +21058,12 @@
           "scored",
           "expected",
           "reads_before",
-          "state"
+          "vs_origin",
+          "cost",
+          "state",
+          "origin",
+          "selected",
+          "lift_per_usd_text"
         ],
         "title": "UnreadBench",
         "type": "object"
@@ -19974,20 +21341,43 @@
           "over_ceiling",
           "injected_markup",
           "edit_anchor_not_one_span",
+          "recombination_parent_unknown",
+          "recombination_take_out_of_range",
           "optimizer_prompt_parse_failure",
           "l1_provider_empty_response",
-          "layout_node_not_l4_editable",
-          "l1_layout_unparseable",
-          "l1_layout_missing_mandatory",
-          "l1_layout_unknown_placeholder",
-          "l1_layout_voids_prefix",
-          "l1_layout_unchanged_from_prior",
           "no_op_variant",
           "duplicate_variant",
           "repeat_variant"
         ],
         "title": "ValidationReason",
         "type": "string"
+      },
+      "VariantEvidenceGrounding": {
+        "additionalProperties": false,
+        "properties": {
+          "citation": {
+            "description": "A verbatim run of words from ONE line of that entry, its id left out; `…` stands where you skip words or where the panel cut the line.",
+            "title": "Citation",
+            "type": "string"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `[#id]` of the row whose entry holds the quote; null for a line naming no row.",
+            "title": "Row"
+          }
+        },
+        "required": [
+          "citation"
+        ],
+        "title": "VariantEvidenceGrounding",
+        "type": "object"
       },
       "Variation": {
         "additionalProperties": false,
@@ -20444,6 +21834,16 @@
         "title": "WalkEnd",
         "type": "string"
       },
+      "WalkPlace": {
+        "enum": [
+          "measured",
+          "just_measured",
+          "now",
+          "next",
+          "queued"
+        ],
+        "type": "string"
+      },
       "WarmingDashboard": {
         "additionalProperties": false,
         "description": "A cycle with no dashboard state (replayed inside its check-in), served 200 so a surface renders \"initialising\".",
@@ -20610,12 +22010,12 @@
             "type": "array"
           },
           "other_bytes": {
-            "description": "Everything else under the tenant: sessions, workspace ledger, dataset/backend stores",
+            "description": "Everything else under the tenant: sessions, workspace ledger, dataset/backend stores, and its part of an inner tree whose root campaign it does not list",
             "title": "Other Bytes",
             "type": "integer"
           },
           "total_bytes": {
-            "description": "What this account holds on disk — campaigns + other, + the archive home when the account owns it",
+            "description": "What this account holds on disk — campaigns (each with the inner trees it owns) + other, + the archive home when the account owns it",
             "title": "Total Bytes",
             "type": "integer"
           },
@@ -20908,6 +22308,38 @@
           }
         },
         "summary": "Activity",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/auth/api-tokens": {
+      "get": {
+        "description": "The account's API tokens, oldest first, the revoked beside the live, each by its id, name,\nscopes and dates, never its text; and the scopes a new one may carry. Its owner's alone\n(`account.tokens`), read in its browser: no host calls it.",
+        "operationId": "api_tokens_api_v1_auth_api_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountTokens"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Api-Tokens",
         "tags": [
           "Reads"
         ]
@@ -21451,7 +22883,7 @@
     },
     "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe": {
       "get": {
-        "description": "Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the offset the\ntail picks up at), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s. It ends at the\nfirst tick its caller's session or token no longer stands.",
+        "description": "Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it\nread), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s; every frame names\nits ``landing``. Resumed on a frame's ``since`` and ``landing``, it answers only the lines\npast it; on a cursor of another landing, a snapshot first. It ends at the first tick its\ncaller's session or token no longer stands.",
         "operationId": "cycle_events_api_v1_campaigns__campaign_id__cycles__cycle_id__events_subscribe_get",
         "parameters": [
           {
@@ -21493,6 +22925,41 @@
               ],
               "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
               "title": "Descend"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `sequence` of the last frame the asker read.",
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "landing",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `landing` that frame named; asked with `since` alone.",
+              "title": "Landing"
             }
           }
         ],
@@ -21775,7 +23242,7 @@
     },
     "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/fork-preview": {
       "post": {
-        "description": "Whether this steer takes the babysit path: the gate's own verdict on a fork cut at this\ncycle, asked without forking.\n\nA read despite the POST: nothing is written, and no capability is needed to ask.",
+        "description": "The `fork-cycle` press of this ask, with what the fork would meet: its steer's verdict on the\nbabysit path and its launch's refusal, asked without forking. The ask is the press's own field\nset, its `start` as the editor holds it, whole.\n\nA read despite the POST: nothing is written, and no capability is needed to ask.",
         "operationId": "cycle_fork_preview_api_v1_campaigns__campaign_id__cycles__cycle_id__fork_preview_post",
         "parameters": [
           {
@@ -23127,7 +24594,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ForkCyclePayload"
+                "$ref": "#/components/schemas/ForkCyclePayload-Input"
               }
             }
           },
@@ -23357,7 +24824,39 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BenchScore"
+                  "discriminator": {
+                    "mapping": {
+                      "cell_set_differs": "#/components/schemas/UnreadBench",
+                      "dataset_differs": "#/components/schemas/UnreadBench",
+                      "held_elsewhere": "#/components/schemas/UnreadBench",
+                      "instrument_differs": "#/components/schemas/UnreadBench",
+                      "measurand_differs": "#/components/schemas/UnreadBench",
+                      "member_unscoreable": "#/components/schemas/UnreadBench",
+                      "no_holdout": "#/components/schemas/UnreadBench",
+                      "no_selection": "#/components/schemas/UnreadBench",
+                      "not_asked": "#/components/schemas/UnreadBench",
+                      "not_held": "#/components/schemas/UnreadBench",
+                      "pass_stopped": "#/components/schemas/UnreadBench",
+                      "past_tolerance": "#/components/schemas/UnreadBench",
+                      "pending": "#/components/schemas/UnreadBench",
+                      "ranked": "#/components/schemas/UnreadBench",
+                      "read": "#/components/schemas/ReadBench",
+                      "run_failed": "#/components/schemas/UnreadBench",
+                      "same_individual": "#/components/schemas/UnreadBench",
+                      "scope_differs": "#/components/schemas/UnreadBench",
+                      "under_two_cells": "#/components/schemas/UnreadBench"
+                    },
+                    "propertyName": "state"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ReadBench"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnreadBench"
+                    }
+                  ],
+                  "title": "Response Held Out Api V1 Commands Held Out Post"
                 }
               }
             },
@@ -23430,79 +24929,6 @@
           }
         },
         "summary": "Ingest-Upload",
-        "tags": [
-          "Commands"
-        ]
-      }
-    },
-    "/api/v1/commands/list-api-tokens": {
-      "post": {
-        "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
-        "operationId": "list_api_tokens_api_v1_commands_list_api_tokens_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Command-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Command-Id"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 256,
-              "title": "Idempotency-Key",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ListApiTokensPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountTokens"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "List-Api-Tokens",
         "tags": [
           "Commands"
         ]
@@ -24861,7 +26287,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StartCheckinPayload"
+                "$ref": "#/components/schemas/StartCheckinPayload-Input"
               }
             }
           },
@@ -25753,6 +27179,62 @@
         ]
       }
     },
+    "/api/v1/drafts/{draft_id}/start-preview": {
+      "post": {
+        "description": "The `start-checkin` press of this ask and what it costs: the launch's own fields, and the arms it starts as\none head-to-head in place of one campaign, priced on the source its Start opens. Refused where the Start's read\nrefuses.\n\nA read despite the POST: no LLM call is made and nothing is started.",
+        "operationId": "draft_start_preview_api_v1_drafts__draft_id__start_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartPreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Draft-Start-Preview",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
     "/api/v1/evidence": {
       "get": {
         "description": "The cross-subject read: the bench head-to-head, roster, comparability, replicates and\ndecomposition, then a merged interval per subject with every pairwise test under the selected\nmetric.",
@@ -25825,6 +27307,17 @@
               "default": "measurand",
               "description": "Which number to compare on: a key from the catalogue the response echoes back, or `expr:<formula>` composed over `metric.namespace`. Both are resolved against THIS selection: a metric no selected subject carries is not offered, and `measurand` is the seed's own lift where the cells carry one and the cell's own fitness where a cell is a sample.",
               "title": "Metric",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "graded_by",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "The subject, in `subject`'s grammar, whose campaign's scorer grades the read; unset, the oldest campaign's. A subject another scorer grades is not read: it is named in `unread_subjects` and said why, never a refusal of the read.",
+              "title": "Graded By",
               "type": "string"
             }
           },

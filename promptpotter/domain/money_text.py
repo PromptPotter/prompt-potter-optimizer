@@ -1,14 +1,23 @@
-from pydantic import Field
+from typing import Literal
+
+from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import level_text
-from promptpotter.domain.spend import Budget, CeilingMeter, SpendCount, UserSpend, bill_is_floor, calls_rate_priced
+from promptpotter.domain.spend import Budget, CeilingMeter, SpendCount, UserSpend, calls_rate_priced
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
-RATE_PRICED_LABEL = "priced at our rate"
+# A spend figure's three readings, each headed by its word wherever it is printed or shown.
+type MeteredFigure = Literal["billed", "rate_priced", "incurred"]
+METERED_FIGURE_WORDS: Worded[MeteredFigure, str] = Worded(
+    {"billed": "billed", "rate_priced": "priced at our rate", "incurred": "incurred"}
+)
 
 CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
-    {"bill": f"billed + {RATE_PRICED_LABEL}", "search_incurred": "search incurred"}
+    {
+        "bill": f"{METERED_FIGURE_WORDS['billed']} + {METERED_FIGURE_WORDS['rate_priced']}",
+        "search_incurred": f"search {METERED_FIGURE_WORDS['incurred']}",
+    }
 )
 
 
@@ -22,9 +31,15 @@ def bill_text(usd: float, *, floor: bool) -> str:
     return f"{'≥' if floor else ''}{usd_text(usd)}"
 
 
-def rate_priced_text(usd: float, *, priced: bool) -> str | None:
+def unpriced_parts_text(parts: int | None) -> str:
+    """THE wording of a count of parts at no known price; ``None``, not counted."""
+    counted = "parts" if parts is None else f"{parts} part{'' if parts == 1 else 's'}"
+    return f"{counted} at no known price{', how many not kept' * (parts is None)}"
+
+
+def rate_priced_text(usd: float) -> str | None:
     """What our rate prices, said beside a bill and never inside it; null where no call was."""
-    return f"{usd_text(usd)} {RATE_PRICED_LABEL}" if priced else None
+    return f"{usd_text(usd)} {METERED_FIGURE_WORDS['rate_priced']}" if calls_rate_priced(usd) else None
 
 
 def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: Budget) -> str:
@@ -53,7 +68,11 @@ def count_text(count: SpendCount, billed: str, *, on: Budget | None = None) -> s
     """The parts of *count*'s `counted` that hold money, *billed* naming what the first counts:
     in dollars, or on each axis the face *on* bounds."""
     face = Budget(usd=0.0) if on is None else on
-    parts = ((count.billed, billed), (count.unreported, "unreported"), (count.set_aside, "set aside for the bench"))
+    parts = (
+        (count.billed, billed),
+        (count.unreported, "unreported — price unknown — counted at its hold"),
+        (count.set_aside, "set aside for the bench"),
+    )
     return ", ".join(
         f"{budget_text(part, on=face)} {name}"
         for part, name in parts
@@ -65,6 +84,25 @@ def replay_text(share: float) -> str:
     return f"{level_text(share, 'rate')} of the search replayed"
 
 
+def billed_beside_incurred_text(
+    billed: float,
+    rate_priced: float,
+    incurred: float,
+    *,
+    billed_floor: bool,
+    incurred_floor: bool,
+    replay_share: float | None = None,
+) -> str:
+    """THE spend sentence every surface reads; our rate's price only where it priced a call, a replay's share where given."""
+    said = (
+        f"{METERED_FIGURE_WORDS['billed']} {bill_text(billed, floor=billed_floor)}",
+        rate_priced_text(rate_priced),
+        f"{METERED_FIGURE_WORDS['incurred']} {bill_text(incurred, floor=incurred_floor)}",
+        None if replay_share is None else replay_text(replay_share),
+    )
+    return " · ".join(part for part in said if part is not None)
+
+
 class LifetimeSpend(StrictModel):
     """What an account, or one campaign's share of it, was billed over its whole life."""
 
@@ -72,26 +110,26 @@ class LifetimeSpend(StrictModel):
     billed_tokens: int = Field(description="Every token the sends billed, priced or not.")
     caveats: list[str] = Field(description="What the allowance draws beyond the bill, a line each.")
 
+    @computed_field(description="SERVED: `billed_tokens` in tokens.")  # type: ignore[prop-decorator]
+    @property
+    def billed_tokens_text(self) -> str:
+        return level_text(self.billed_tokens, "tokens")
+
     @classmethod
     def of(cls, spent: UserSpend) -> LifetimeSpend:
-        floor, priced = (bill_is_floor(spent.unpriced_tokens), calls_rate_priced(spent.rate_priced_usd))
-        rate_priced = rate_priced_text(spent.rate_priced_usd, priced=priced)
+        floor, rate_priced = spent.bill_floor, rate_priced_text(spent.rate_priced_usd)
         return cls(
             billed_tokens=spent.used_tokens,
             bill=bill_text(spent.used_usd, floor=floor),
             caveats=[
                 said
                 for shown, said in (
-                    (
-                        floor,
-                        f"{level_text(spent.unpriced_tokens, 'tokens')} billed by a model with no "
-                        "known price: the dollar figure undercounts, so the token unit binds.",
-                    ),
-                    (priced, f"{rate_priced}: calls no provider reported a bill for, drawn at our rate."),
+                    (floor, f"{unpriced_parts_text(spent.unpriced_parts)}: the dollar figure is a floor."),
+                    (rate_priced, f"{rate_priced}: calls no provider reported a bill for, drawn at our rate."),
                     (
                         spent.sends_unreported,
-                        f"Up to {usd_text(spent.unreported_usd)} unreported: calls billed in "
-                        "tokens alone, with no price, drawn at the most they may have cost.",
+                        f"Up to {usd_text(spent.unreported_usd)} unreported: calls billed with no price, "
+                        "drawn at the most they may have cost.",
                     ),
                 )
                 if shown

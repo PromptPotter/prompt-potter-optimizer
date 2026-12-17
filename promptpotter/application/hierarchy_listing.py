@@ -9,7 +9,6 @@ from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading, fitness_terms_text
@@ -22,17 +21,18 @@ from promptpotter.domain.campaign import (
     CampaignRunsWith,
     Compare,
     LifecycleFilter,
-    ceiling_meter,
 )
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
+from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
-from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND
+from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dashboard_rows import run_said
 from promptpotter.domain.hierarchy import (
     CANDIDATE_STANDING_INFO,
+    CYCLE_MINT_INFO,
     CampaignFacts,
     CandidateStanding,
     CycleEntryFacts,
@@ -59,11 +59,12 @@ from promptpotter.domain.paired_reading import (
     lift_versus,
 )
 from promptpotter.domain.phases import RUN_PHASE_INFO, LaunchStage, RunState
+from promptpotter.domain.records.lineage import SpawnedBy
+from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import ScoringFormulaError
-from promptpotter.domain.spend import UserSpend, calls_rate_priced
-from promptpotter.domain.spend_rollup import MeteredSpend
+from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
@@ -74,13 +75,12 @@ from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError
 
-_MINT_WORDS: dict[CycleMint, str] = {"root": "root", "fork": "fork", "inner": "inner run"}
 _UNMINTED = "Its live cycle has no mint record, so its rounds and standing are unread."
 _UNSCORED = "Its config did not resolve, so its limits and bench are unread."
 
 
 def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
-    return f"{_MINT_WORDS[mint]} ·{cycle_id.rpartition('_')[2][:6]}"
+    return f"{CYCLE_MINT_INFO[mint].word} ·{cycle_id.rpartition('_')[2][:6]}"
 
 
 def campaign_short_label(campaign: Campaign) -> str:
@@ -106,20 +106,14 @@ def _state_row(status: RunStatus) -> Figure:
     return Figure(key="state", tone=status.tone, label="State", value=status.label)
 
 
-def _spend_row(spent: MeteredSpend, unreported_usd: float) -> Figure:
-    """An unpriced bill's bound is held on the charge book, not its ledger: said beside the bill."""
-    said = f"up to {usd_text(unreported_usd)} more unreported" if unreported_usd > 0 else None
-    return _figure("spend", "Spend", spent.bill, said or spent.rate_priced_line)
-
-
-def _lifetime_row(spent: UserSpend) -> Figure:
+def _spend_figure(key: FigureKey, label: str, spent: UserSpend) -> Figure:
     return _figure(
-        "spend_lifetime",
-        "Spent",
+        key,
+        label,
         LifetimeSpend.of(spent).bill,
         f"up to {usd_text(spent.unreported_usd)} more unreported"
         if spent.sends_unreported
-        else rate_priced_text(spent.rate_priced_usd, priced=calls_rate_priced(spent.rate_priced_usd)),
+        else rate_priced_text(spent.rate_priced_usd),
     )
 
 
@@ -152,7 +146,7 @@ def _cycle_figures(
     runs_with: CampaignRunsWith | None,
     *,
     on_live_cycle: bool,
-    unreported_usd: float,
+    spent: UserSpend | None,
     lives: LivesReading | None,
 ) -> list[Figure]:
     bench = facts.bench
@@ -160,7 +154,11 @@ def _cycle_figures(
     if runs_with is not None:
         models = [model for vendor in runs_with.vendors for model in vendor.models]
         rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models)))
-    rows.append(_spend_row(facts.spend, unreported_usd))
+    rows.append(
+        _figure("spend", "Spend", "—", "a replay reads no bill")
+        if spent is None
+        else _spend_figure("spend", "Spend", spent)
+    )
     if not on_live_cycle or bench is not None:
         said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench.said
         rows.append(Figure(**dict(said)))
@@ -231,7 +229,15 @@ class CycleShape(NamedTuple):
     spawn: CycleSpawn | None
 
 
-def cycle_shape(stores: Stores, inside: CyclePath, campaign: Campaign, hop: CycleHop, index: CycleIndex) -> CycleShape:
+def seat_asker(stores: Stores, hop: CycleHop, moment: Moment | None) -> SpawnedBy | None:
+    """Who asked *hop*'s latest seat, off its own last launch's wiring line: a fork borrows none of its parent's."""
+    wired = stores.campaigns.read(hop, last(RunWiringRecord, CYCLE), moment=moment)
+    return None if wired is None else wired.seated_by
+
+
+def cycle_shape(
+    stores: Stores, inside: CyclePath, campaign: Campaign, hop: CycleHop, index: CycleIndex, moment: Moment | None
+) -> CycleShape:
     mint: CycleMint = index.minted_as
     # Inner by where it lives: a rebase pair in the inner tree has no `spawned_by`.
     if mint == "root" and (index.spawned_by is not None or stores.campaigns.inner):
@@ -242,8 +248,8 @@ def cycle_shape(stores: Stores, inside: CyclePath, campaign: Campaign, hop: Cycl
         if fork is None or parent_id is None or cut is None
         else CycleSpawn.of(Subject(hop.campaign_id, parent_id, inside=inside).address, cut, fork)
     )
-    task = None if index.spawned_by is None else index.spawned_by.task or None
-    # A root is named for its dataset, an inner cycle for the outer panel cell it measures.
+    task = None if (asker := seat_asker(stores, hop, moment)) is None else asker.task or None
+    # A root is named for its dataset, an inner cycle for the outer panel cell its latest seat measures.
     label = (
         campaign.dataset_name
         if mint == "root"
@@ -275,13 +281,12 @@ def cycle_entry(
     limits = binding_run_limits(stores, at, line.value, run)
     # Before its first launch a cycle declares no wiring, so its campaign's declared cap binds.
     cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.budget.rounds
-    spent = MeteredSpend.of(
-        stores.campaigns.spend(hop, LEDGER_SPEND, moment=moment).spend, ceiling_meter(campaign.declaration.purpose)
-    )
-    mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index)
+    # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
+    spent = None if moment is not None else spent_under(stores.charges, stores.campaigns.cycle_dir(hop)).total
+    mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index, moment)
     tags = [
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
-        HierarchyTag(kind="mint", value=mint, label=_MINT_WORDS[mint]),
+        HierarchyTag(kind="mint", value=mint, label=CYCLE_MINT_INFO[mint].word),
     ]
     if supersede.ahead:
         # Only a fork's take files a supersede: its successor is a fork.
@@ -298,7 +303,6 @@ def cycle_entry(
         standing=index.standing,
         rounds_closed=index.rounds_closed,
         elects_on=index.elects_on,
-        spend=spent,
         bench=bench,
         verify=None if moment is not None else cycle_verify(stores, at),
         deep=None,
@@ -314,7 +318,7 @@ def cycle_entry(
             cap,
             runs_with,
             on_live_cycle=hop == holder,
-            unreported_usd=spent_under(stores.charges, stores.campaigns.cycle_dir(hop)).total.unreported_usd,
+            spent=spent,
             lives=None
             if (lives := None if line.value is None else line.value.optimization.lives) is None
             else stores.campaigns.standing_rounds(hop, moment=moment).lives(lives),
@@ -416,8 +420,7 @@ def campaign_entry(
     # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
     if moment is None and held_line.value is not None:
         try:
-            under = resolved(stores, live_at)
-            bench = cycle_bench(stores, live_at, under)
+            bench = cycle_bench(stores, live_at)
         except ScoringFormulaError as exc:
             held_line = Unread(None, str(exc))
     cycles: dict[str, HierarchyCycle] = {}
@@ -448,16 +451,17 @@ def campaign_entry(
         label=campaign_label(campaign),
         tags=_campaign_tags(campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
-        figures=[_state_row(state.status), _lifetime_row(lifetime)]
+        figures=[_state_row(state.status), _spend_figure("spend_lifetime", "Spent", lifetime)]
         if live is None
-        else [_lifetime_row(lifetime) if row.key == "spend" else row for row in live.figures],
+        else [
+            _spend_figure("spend_lifetime", "Spent", lifetime) if row.key == "spend" else row for row in live.figures
+        ],
         lines=[caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)] if live is None else live.lines,
         state=state,
         span=campaign_span(campaign, held),
         children=list(cycles.values()) if depth > 0 else [],
         facts=CampaignFacts(
             label=campaign.label or None,
-            short_label=campaign_short_label(campaign),
             root=Subject(campaign.campaign_id, campaign.root_cycle_id, inside=inside).address,
             root_label=campaign.dataset_name,
             live_cycle=Subject(campaign.campaign_id, holder.cycle_id, inside=inside).address,
@@ -487,7 +491,7 @@ def unstarted_entry(stores: Stores, draft: DraftFile, *, start: LaunchStage | No
             HierarchyTag(kind="dataset", value=dataset, label=dataset),
             HierarchyTag(kind="lifecycle", value=lifecycle, label=lifecycle),
         ],
-        figures=[_lifetime_row(spent)],
+        figures=[_spend_figure("spend_lifetime", "Spent", spent)],
         lines=[],
         span=HierarchySpan(opened_at=draft.created_at, last_at=draft.updated_at),
     )

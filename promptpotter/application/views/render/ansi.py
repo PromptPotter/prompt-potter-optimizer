@@ -19,10 +19,10 @@ from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Concluded
 from promptpotter.domain.candidate_diff import group_diff_keys, loci_text
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
-from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_text
 from promptpotter.domain.phase_acts import (
+    ROWS_RAN_LABELS,
     CellFormula,
     CountFact,
     FitnessFact,
@@ -32,7 +32,6 @@ from promptpotter.domain.phase_acts import (
     PassOpened,
     ProposeClosed,
     ProposeOpened,
-    RowsRan,
     SettingsFact,
     StepClosed,
     StepFact,
@@ -45,7 +44,7 @@ from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
-from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading
+from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadAbility
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
@@ -65,7 +64,7 @@ def _render_init_enter(v: InitOpened) -> str:
 def _render_init_exit(v: InitClosed) -> str:
     out = [
         f"  {GREEN}✓{RESET} Initialized  origin fitness={level_text(v.origin_fitness, 'score')}  "
-        f"cycle={v.cycle_id[:12]}  samples={v.samples}  bench={v.bench_samples} held out"
+        f"cycle={v.cycle_id}  samples={v.samples}  bench={v.bench_samples} held out"
     ]
     suffix = f"  (task_context={v.framing_keys} keys)" if v.framing_keys else ""
     if v.cached_rounds > 0:
@@ -159,19 +158,12 @@ def _prompt_flat(individual: OptSearchPoint, schema: PipelineSchema) -> dict[str
 
 
 def _render_measure_enter(v: MeasureOpened) -> str:
-    chosen = "" if v.rows == "random" else f", rows {_ROWS_RAN_WORDS[v.rows]}"
+    chosen = "" if v.rows == "random" else f", rows {ROWS_RAN_LABELS[v.rows]}"
     return "\n" + _node_top("MEASURE", f"{v.candidates} candidates on {v.cells} cells{chosen}")
 
 
-_ROWS_RAN_WORDS: dict[RowsRan, str] = {
-    "random": "in the sampler's order",
-    "informative": "by expected information",
-    "cold": "in the sampler's order (informative, on a cold ruler)",
-}
-
-
 def render_round_verdict(
-    v: Round, basis: Sequence[str], level: AbilityReading | None, *, cell_formula: CellFormula | None
+    v: Round, basis: Sequence[str], level: AbilityReading | UnreadAbility | None, *, cell_formula: CellFormula | None
 ) -> str:
     """Never re-chosen by a point estimate here, which could name another arm than the one kept."""
     # Less the proposals an invariant collapsed: they burned no call.
@@ -288,16 +280,8 @@ def to_text(phase: str, act: InitOpened | InitClosed | MeasureOpened | PassOpene
             assert_never(act)
 
 
-def render_run_spend(v: StopSpend) -> str:
-    spent = v.metered
-    bits = [
-        f"billed {spent.bill} (what the provider reported it charged)",
-        *([] if spent.rate_priced_line is None else [spent.rate_priced_line]),
-        f"incurred {usd_text(spent.incurred_usd)} (every cell priced, replays included)",
-        spent.replay_line,
-        *v.meter_lines(),
-    ]
-    return f"  {DIM}spend: {' · '.join(bits)}{RESET}"
+def render_run_spend(v: StopSpend, spent: SpendRollup) -> str:
+    return f"  {DIM}spend: {' · '.join((spent.billed_beside_incurred, *v.meter_lines()))}{RESET}"
 
 
 def render_spend_breakdown(spend: SpendRollup) -> list[str]:
@@ -305,10 +289,7 @@ def render_spend_breakdown(spend: SpendRollup) -> list[str]:
     one text a host pin's verdict reads (realized cache share and $/M beside running uncached)."""
 
     def row(name: str, bucket: SpendBucket) -> str:
-        return (
-            f"    {name}: billed {usd_text(bucket.used_usd)} · {RATE_PRICED_LABEL} "
-            f"{usd_text(bucket.rate_priced_usd)} · incurred {usd_text(bucket.incurred_usd)}"
-        )
+        return f"    {name}: {bucket.billed_beside_incurred}"
 
     lines = ["  spend by kind:", *(row(kind, b) for kind, b in spend.by_kind.items())]
     if spend.by_role:

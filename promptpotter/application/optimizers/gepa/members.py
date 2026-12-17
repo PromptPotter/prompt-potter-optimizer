@@ -95,7 +95,7 @@ class MinibatchKnobs(StrictModel):
 
 
 class Minibatch(optimizer_contract.Sampler):
-    name: ClassVar[str] = "minibatch"
+    name: str = "minibatch"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = MinibatchKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoSet})
@@ -208,12 +208,11 @@ def draw_parent(candidates: Mapping[str, Mapping[str, float]], pareto_set: Seque
 
 
 class Pareto(optimizer_contract.RankingSelector):
-    name: ClassVar[str] = "pareto"
+    name: str = "pareto"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoSet, ParetoScores})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoScores})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
     def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
@@ -268,4 +267,4 @@ class Pareto(optimizer_contract.RankingSelector):
         )
 
 
-MEMBERS = (Minibatch(), GepaReflect(), Race("minibatch_gate", BeatsBarTest), Pareto())
+MEMBERS = (Minibatch(), GepaReflect(), Race(BeatsBarTest), Pareto())
