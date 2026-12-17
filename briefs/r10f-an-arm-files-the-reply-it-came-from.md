@@ -46,6 +46,10 @@ each key old → new, `git push origin HEAD:refs/heads/wip/r10f`.
   `_stood_at_cut`). Why: r05's `_start_as_asked` validates a fork's filed arm through the live
   `LaidSpan.candidate: ArmState | None`; with `_Arm.built_from` required, `test_step_homes` goes red on home
   `437e5045d3700d5a`'s fork payloads until r18e makes that step pure.
+- **r13g landed whole** (the lead, 2026-12-17): `git grep -c "class _Stated" <BASE> --
+  promptpotter/domain/narration.py` prints a count (`655ae9cb9`: nothing). r13g edits `cycle_state.py`,
+  `dashboard_fold.py` (the same def, `DashboardFold.composed`), `dashboard_rows.py` and `steps.py`: four files of
+  yours, so r10f runs after it, never beside it. Re-read each of those defs at `<BASE>`.
 - **Where the landed tree contradicts a decision below, stop that link on the green prefix and name the def and the
   contradiction; never redesign it.**
 
