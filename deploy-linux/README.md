@@ -63,9 +63,9 @@ still says *which install* this is in our colours. Why each constraint exists �
 [`promptpotter-web/BRAND.md`](../../promptpotter-web/BRAND.md) § Replacing the mark.
 
 **Tier 2** is the rest of `deploy.config` — systemd unit, cloudflared tunnel, install dir, public
-hostname — which the `deploy-linux/*.sh` scripts read and nothing else. **Two files the scripts
-do not write, and sign-in stays broken until both move:** `.env`'s `ALLOWED_ORIGINS` and
-`.promptpotter/identity/oidc.json`'s `redirect_uri`, plus the matching redirect URI in the OAuth
+hostname — which the `deploy-linux/*.sh` scripts read and nothing else (`.env`'s `PUBLIC_ORIGIN` is
+written from `PUBLIC_HOSTNAME`). **One file the scripts do not write, and sign-in stays broken until it
+moves:** `.promptpotter/identity/oidc.json`'s `redirect_uri`, plus the matching redirect URI in the OAuth
 provider's console. The failure is silent from the app's side — the provider rejects the callback, so
 nothing on the box logs a cause.
 
@@ -144,7 +144,7 @@ key with why it exists — the brand block included; this is the map:
 | `BACKEND_DIR` / `BACKEND_SERVICE` / `BACKEND_PORT` | empty / empty / `8000` | the co-managed backend; empty skips it |
 | `TUNNEL_NAME` | `$APP_NAME` | cloudflared tunnel name |
 | `PUBLIC_HOSTNAME` | `app.example.com` | public hostname to route |
-| `ALLOWED_ORIGINS` | `https://app.example.com` | CORS origin written into `.env` |
+| `PUBLIC_ORIGIN` (in `.env`) | `https://$PUBLIC_HOSTNAME`, derived | the MCP door's one host and a CORS origin; `brand-env.sh` writes it |
 | `OIDC_CALLBACK_PATH` | `/api/v1/auth/callback/google` | OAuth callback path |
 
 ## What's where after install
@@ -152,10 +152,9 @@ key with why it exists — the brand block included; this is the map:
 | thing | path |
 |---|---|
 | repo | `$INSTALL_DIR` |
-| Python venv | `$INSTALL_DIR/.venv` |
-| webapp build | `$INSTALL_DIR/$WEBAPP_DIR/out/` |
+| release tree | `$INSTALL_DIR/releases/<stamp>-<sha12>/` (`venv/`, the scripts that built it); `$INSTALL_DIR/current` names the live one |
 | env file (secrets) | `$INSTALL_DIR/.env` — **0600 perms, don't commit**. Seeded by bootstrap; the app, the bot and every CLI read it themselves as `$RUN_USER`, and no unit loads it |
-| writable surface | `$DATA_DIR` when set (campaigns, measurements, the run readout), else `$INSTALL_DIR`. Only the first stops the service being able to rewrite its own source, venv and env file |
+| writable surface | `$DATA_DIR`, required (campaigns, measurements, the run readout): the service cannot rewrite its own source, release or env file |
 | uvicorn unit | `/etc/systemd/system/$APP_NAME.service` |
 | cloudflared config | `~/.cloudflared/config.yml` + `~/.cloudflared/<UUID>.json` |
 | logs (uvicorn) | `journalctl -u $APP_NAME -f` |
@@ -178,56 +177,64 @@ curl -I https://$PUBLIC_HOSTNAME/api/v1/health
 ## Updating later — one command
 
 ```bash
-cd "$INSTALL_DIR/deploy-linux" && ./update.sh            # the tracked branch's tip: a preview's daily deploy
-cd "$INSTALL_DIR/deploy-linux" && ./update.sh v0.8.17    # a release: name its tag, the only way live moves
+"$INSTALL_DIR/current/deploy-linux/update.sh"            # the tracked branch's tip: a preview's daily deploy
+"$INSTALL_DIR/current/deploy-linux/update.sh" v0.8.17    # a release: name its tag, the only way live moves
 ```
 
-**Live moves only at a release; daily work deploys to a [preview](#a-preview-beside-live).** Between the
-checkout and the restart, the running server reads the new tree's files for a few seconds, so every deploy
-is a short window of mismatched code. Keeping daily deploys on the preview limits live's windows to releases.
+The entry is always the RUNNING release's own copy: the checkout is never reset, so its tracked scripts
+stay as old as its last clone, and `$INSTALL_DIR/deploy-linux/` holds only `deploy.config`.
 
-It mirrors origin — the tracked branch's tip, or the tag, branch or commit you name, printed as
-`git describe` before anything else moves — refreshes deps, rebuilds the webapp and restarts the
-app, plus the backend when `BACKEND_DIR` is set. Re-runnable, and it never stalls on a diverged
-box: tracked files are force-matched to that commit while `.env` and runtime survive. Worth
-knowing:
+**Live moves only at a release; daily work deploys to a [preview](#a-preview-beside-live).** The new code is
+built BESIDE the running one and switched in at the stop, so the running server never reads a byte that
+moves under it; keeping daily deploys on the preview still limits live's restarts to releases.
 
-- **The sync can replace the scripts mid-run**, so it re-execs the new copy once and says so — a fix
-  to `update.sh` or to a script it runs from (`verb.sh`, `hardening.sh`, …) takes effect on the deploy
-  that ships it.
-- **It refuses a box whose unit cannot run a verb**: no box key at `BOX_KEY`, a unit that hands none,
-  or an env file systemd loads over `.env`. Before anything moves it exits with nothing changed: run
-  `./install-service.sh`. What only the landed code needs, its copy checks right after the re-exec and
-  rolls back: run THAT code's `install-service.sh` first, from
-  `git -C "$INSTALL_DIR" archive <commit> deploy-linux | tar -x -C <dir>` with `deploy.config` copied
-  into `<dir>/deploy-linux/`, then update again. A roll-back runs its verbs as the restored code's unit
-  does, and a verb systemd refuses before it runs prints the journal's reason.
+It resolves origin's tip, or the tag, branch or commit you name, builds that commit's release tree
+(its venv from `uv.lock`'s pins, its webapp branded as this box, its wheel, by `scripts/build_release.py`),
+lands the data root with the services stopped, switches `current` in one rename and restarts the app,
+plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
+
+- **The entry hands off.** It takes the target's own `deploy-linux/` out of the object store into the new
+  release dir and runs THAT copy, so the landed code's scripts run its landing by construction.
+- **It refuses a box whose unit cannot run a verb**: no `DATA_DIR`, no `current`, no box key at `BOX_KEY`,
+  a unit that does not run `current`, or an env file systemd loads over `.env`. Before anything moves it
+  exits with nothing changed: run `./install-service.sh` (the first run builds the first release from the
+  checkout's `HEAD`, the code the box runs today).
 - **A restart signals the API alone** (`KillMode=process`): a run is its own process, so one in
   flight finishes and the returning API reads it off its lock. The app's unit is rewritten only by
   `./install-service.sh`.
-- **It refuses to land while a run on other code is live**: such a run writes ledger shapes the
-  landed code may refuse. Before anything moves, the running checkout's `close-admission <target>`
-  names every live job whose `code_revision` is not the target, and the script exits with nothing
-  changed. Re-run once that run pauses or ends. On a yes, every launch is refused until an API on the
-  target starts, so nothing starts on the old code mid-deploy; a deploy that fails before the restart
-  leaves launches refused until the next one lands.
-- **It refuses to land code that cannot load the data root, and never rolls back once it wrote it.**
-  Right after the checkout, the landed code's `land-data --dry-run` loads every file under the data
-  root (a survivor is pinned in `docs/specs/data-root.generated.json`), its pending steps walked on a
-  hard-link clone of the root, writing nothing to it; the API still serving is named, not refused, but a
-  job still running or queued refuses (a step rewrites what it may write). On an `unloadable` line (a survivor's or a
-  run's), the script checks the previous commit back out, reopens admission to it, starts it again
-  and exits 1. A file no row names refuses the same way. Only a cache that will not load is dropped
-  unasked. `--reset` (`./update.sh v0.8.19 --reset`) drops every account's run data besides,
-  refused while a run is live. Last, with the API and the admin bot stopped, `land-data`
-  plans again and writes; from then on nothing rolls back. A roll-back that itself fails, or a `land-data` that crashed or refused past its steps, exits 3,
-  naming the commit the checkout is on, with the services stopped.
+- **It refuses to land while a run on another landing key is live**: such a run writes ledger shapes
+  the landed code may refuse. Before the build, the running release's `deploy-wait` reads the
+  target's `promptpotter/infrastructure/landing_key.json` on stdin and, on another key, names every job
+  holding spend (`held …`); the script exits with nothing changed. Re-run once that run pauses or ends.
+  On `clear <path>` it builds, then takes the deploy lock at that path (`jobs/.deploy.lock`,
+  `flock -w 5`; another deploy holding it refuses with nothing changed), asks `deploy-wait` again under
+  it, and holds it from the dry run to the start, never across the build: meanwhile every launch that starts its own process is refused (`landing`, "Deploying new
+  code") and the queue waits; a live run's own asks are admitted. `lslocks | grep deploy.lock` names
+  the holder.
+- **A killed deploy wedges nothing**: the kernel drops the lock with its last holder, the script or the
+  `land-data` it runs. Before the stop the old API still stands on the old release, untouched; a deploy
+  killed after the stop leaves the services stopped, and re-running `update.sh` lands and starts.
+- **A refusal changes nothing; what is left is stop → land → switch → start.** The new release's
+  `land-data --dry-run` loads every file under the data root (a survivor is pinned in
+  `docs/specs/data-root.generated.json`), its pending steps walked on a hard-link clone of the root,
+  writing nothing to it; the API still serving is named, not refused, but a job still running or queued
+  refuses (a step rewrites what it may write). On an `unloadable` line (a survivor's or a run's), a file no
+  row names, a failed build or a held lock, the script removes the release and exits 1: the old release
+  never stopped serving. Only a cache that will not load is dropped unasked. `--reset`
+  (`update.sh v0.8.19 --reset`) drops every account's run data besides, refused while a run is live.
+  Last, with the API and the admin bot stopped, `land-data` plans again and writes (exit 3: nothing
+  written, the old services start again, exit 1); from then on nothing rolls back. A `land-data` that
+  crashed or refused past its steps exits 3 with the services stopped, naming the release.
+- **After a red health line** the script prints the one command that puts the previous release back
+  (the newest release it replaced is kept for that), safe only where `land-data` printed that it
+  translated nothing. The venv a pre-release box ran from is never deleted by a script:
+  remove it by hand after a healthy deploy.
 - **Before the first update past `/site-records` (CHANGELOG, 2b82aa95a), move `site_records/` out of
   the data root**: no row names it, so the landing refuses it and the deploy rolls back. Re-runnable:
   a root without it moves nothing, and a destination already there is never overwritten.
 
   ```bash
-  ROOT="${DATA_DIR:-$INSTALL_DIR/.promptpotter}"; DEST="$HOME/site_records.moved"
+  ROOT="$DATA_DIR"; DEST="$HOME/site_records.moved"
   if [[ -d "$ROOT/site_records" && -e "$DEST" ]]; then echo "$DEST exists: merge it by hand"
   elif [[ -d "$ROOT/site_records" ]]; then
     sudo systemctl stop "$APP_NAME" && mv "$ROOT/site_records" "$DEST"   # update.sh starts it again
@@ -239,8 +246,7 @@ knowing:
   its env file — needs `./install-admin-bot.sh`.
 - **The closing health line polls for up to 30s** (`health.sh::wait_healthy`) rather than probing
   once, since uvicorn takes a few seconds to bind. A red cross there means it really did not come up.
-- **`Permission denied`?** The exec bit didn't survive the clone — run `bash update.sh` once, and the
-  pull it does restores `100755`.
+- **`Permission denied`?** The exec bit didn't survive the clone — run `bash update.sh` once.
 
 ## A preview beside live
 
@@ -257,13 +263,12 @@ INSTALL_DIR="$HOME/myapp/preview/your-repo"
 BIND_PORT="8002"
 DATA_DIR=/var/lib/myapp-preview              # never live's: a branch's land-data would reshape it
 PUBLIC_HOSTNAME="preview.example.com"
-ALLOWED_ORIGINS="https://preview.example.com"
 BRAND_SHORT_NAME="MyApp Preview"             # the login wordmark says which instance this is
 # BACKEND_DIR stays unset: a preview deploy never syncs or restarts the backend, or rewrites its token.
 ```
 
 **Its `.env`.** Copy live's, then edit it:
-- Set `ALLOWED_ORIGINS` to the preview's origin.
+- Leave `PUBLIC_ORIGIN` as copied: the preview's first `update.sh` rewrites it from its own `PUBLIC_HOSTNAME`; empty `ALLOWED_ORIGINS`, which names live's other origins.
 - Add `MAX_ACCOUNTS=0`, so only `HOST_ADMIN_EMAIL` opens an account.
 - Add `MACHINE_RUN_CAPACITY=1`. Run slots, the daily quota and provider rate ceilings are counted per data
   root, so two instances otherwise double-book the machine and the provider key.
@@ -305,7 +310,7 @@ Then do three things by hand:
 
 Never run `install-admin-bot.sh` for the preview either: one Telegram token cannot be polled twice.
 
-From then on, `./update.sh` in the preview's `deploy-linux/` deploys the dev branch's tip.
+From then on, `$INSTALL_DIR/current/deploy-linux/update.sh` of the preview deploys the dev branch's tip.
 
 ## Security posture
 
@@ -324,7 +329,7 @@ From then on, `./update.sh` in the preview's `deploy-linux/` deploys the dev bra
   (`BOX_KEY` in `deploy.config`) and hands it to the unit as its credential (`BOX_KEY_FILE=%d/box.key`);
   every account's held provider keys are sealed under it, so a data-root backup restores none
   without it, and the script refuses to make a new one while a sealed key waits.
-- **Run a verb by hand through `./verb.sh <verb> …`**, never `.venv/bin/python -m promptpotter`: it runs
+- **Run a verb by hand through `current/deploy-linux/verb.sh <verb> …`**, never `current/venv/bin/python -m promptpotter`: it runs
   as the unit does (its data root, its hardening, the box key as the same credential), so a verb
   reading an account's keys opens them; `update.sh` runs every verb through it.
 

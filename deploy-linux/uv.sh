@@ -1,6 +1,6 @@
-# Sourced, never run: the ONE uv install path, shared by bootstrap.sh and update.sh.
+# Sourced, never run: the ONE uv install path, shared by release-tree.sh's callers.
 # The version is pyproject.toml's `[tool.uv] required-version`, the pin CI installs too. Into
-# ~/.local/bin (outside .venv, so a sync never wipes it); every sync calls $UV by path, so a
+# ~/.local/bin (outside every release, so a build never wipes it); every build calls $UV by path, so a
 # different uv on PATH never decides how uv.lock resolves.
 
 UV_VERSION="$(sed -n 's/^required-version = "==\(.*\)"$/\1/p' "$(dirname "${BASH_SOURCE[0]}")/../pyproject.toml")"

@@ -13,10 +13,12 @@ from promptpotter.config.paths import (
     ADMISSION_LOCK,
     BLOCK_PACKS_DIR,
     BOX_LOG_FILE,
+    DEPLOY_LOCK,
     FOLD_CHECKPOINTS_DIR,
     INSTALL_CACHE_DIR,
     JOBS_DIR,
     JUDGE_REUSE_DIR,
+    LANDED_SCHEMA_FILE,
     MACHINE_DIR,
     MEASUREMENTS_DIR,
     OPTIMIZER_REUSE_DIR,
@@ -30,12 +32,12 @@ from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.campaign import Group
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
-from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleHop
+from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
-from promptpotter.domain.money_fold import Money
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
 from promptpotter.domain.prompt_block import BlockPack
 from promptpotter.domain.records.box import BOX_LINE
+from promptpotter.domain.records.money import ChargeLine
 from promptpotter.domain.ruler import RulerFold
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.identity.grants import Blocklist, GrantsFile, IdentityPaths
@@ -136,8 +138,6 @@ _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
 _PICKLED = Opaque("folds this process pickled, by their ledger's file_sig and code")
 
 
-# The key of the record schema the data root last landed under (`maintenance/landing.py`).
-LANDED_SCHEMA_FILE = ".landed-schema"
 # Where a landing proves its steps: a clone of the root, its files hard links (`landing.py::_proven_on_clone`).
 LANDING_PROOF_DIR = ".landing-proof"
 
@@ -190,6 +190,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         # A crashed proof's: the next landing removes it before its own.
         ("landing proof", f"{LANDING_PROOF_DIR}/**", _MACHINE, Opaque("a landing's clone of the root, gone with it")),
         ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, HELD),
+        ("deploy lock", f"{JOBS_DIR}/{DEPLOY_LOCK}", _MACHINE, HELD),
         ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, HELD),
         ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, HELD),
         ("machine slot", f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", _MACHINE, HELD),
@@ -203,7 +204,7 @@ _DATASETS = "datasets"
 _WS = Scope.WORKSPACE
 # The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
 # is the face `grant.json` keeps): a landing refunds on it what a torn mint it deletes billed (`landing.py::_refunds`).
-CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, Money))
+CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, ChargeLine))
 _DEFINITION = Parsed(definition_layer, dict[str, Any] | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
 # An account dataset's starting prompts: their reader's proof in the landing reads them as Start does, beside their
@@ -307,7 +308,6 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
         ("draft", f"{_DRAFT}/{DRAFT_FILE}", _RUN, _DRAFT_SHAPE),
         # Retired by the hold `reset` takes on it, with the draft it claims.
         ("draft claim", f"{DRAFTS_DIR}/.*.claim", _RUN, HELD),
-        ("active session", f"{_STATE}/active_session.json", _RUN, TypeAdapter(CycleHop)),
         ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, LEDGER),
         # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.
         ("command log", f"{_STATE}/{COMMAND_LOG_FILE}", _RUN, COMMAND_LOG_ADAPTER),

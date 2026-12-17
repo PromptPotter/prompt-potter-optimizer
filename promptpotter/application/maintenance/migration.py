@@ -2,6 +2,7 @@
 translator over the files of the shapes it leaves, walked in order before the landing's proof. The code reads one
 shape; a step is the only place an old shape is named (`steps.py::STEPS`)."""
 
+import gzip
 import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -10,6 +11,7 @@ from typing import Any, NamedTuple
 
 from promptpotter.infrastructure.store.file_kinds import compiled
 from promptpotter.infrastructure.store.io import (
+    gzipped,
     iter_files,
     read_bytes_optional,
     unlink_robust,
@@ -62,9 +64,12 @@ class StepTree:
             raise StepRefusedError(path, f"not JSON: {exc}") from exc
 
     def lines(self, path: Path) -> list[dict[str, Any]]:
-        """Its JSON lines, split on ``\n`` alone (a row's text may hold a U+2028); a line not a JSON object refuses."""
+        """Its JSON lines, split on ``\n`` alone (a row's text may hold a U+2028), a ``.gz`` file's unzipped (the
+        archive's cold tier, `io.py::gzipped`); a line not a JSON object refuses."""
+        raw = self.read(path)
+        text = (gzip.decompress(raw) if path.suffix == ".gz" else raw).decode("utf-8")
         rows: list[dict[str, Any]] = []
-        for at, line in enumerate(self.read(path).decode("utf-8").split("\n"), start=1):
+        for at, line in enumerate(text.split("\n"), start=1):
             if not line.strip():
                 continue
             try:
@@ -87,7 +92,9 @@ class StepTree:
         self.write(path, json.dumps(doc, indent=2, ensure_ascii=False).encode("utf-8"))
 
     def write_lines(self, path: Path, rows: Iterable[dict[str, Any]]) -> None:
-        self.write(path, "".join(f"{json.dumps(row, separators=(',', ':'))}\n" for row in rows).encode("utf-8"))
+        """Its JSON lines, a ``.gz`` file's zipped as the cold tier writes one (`io.py::gzipped`)."""
+        text = "".join(f"{json.dumps(row, separators=(',', ':'))}\n" for row in rows)
+        self.write(path, gzipped(text) if path.suffix == ".gz" else text.encode("utf-8"))
 
     def remove(self, path: Path) -> None:
         self._listed().discard(path)
