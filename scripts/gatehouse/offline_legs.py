@@ -41,11 +41,18 @@ def stored(out: str) -> dict[str, Path]:
 def offline_run(sel: Selection) -> Outcome:
     """Every entry the gate's checks read, in one pool: the nested entry alone where they read only it
     (`Selection.products`), so an engine edit under `--changed` builds no default leg and writes no
-    key. What that leaves unbuilt, the gate's end names (`leg_store.py::unvouched`)."""
+    key. What that leaves unbuilt, the gate's end names (`leg_store.py::unvouched`). Under `--against`
+    it builds the base's entries too, after this tree's, so `equals-main` only reads them."""
     asked = entries_asked(sel)
-    if stands(asked):
-        return 0, "offline-run: every entry and key this tree asks stands in the store"
-    return _door(*asked.flags())
+    built = (
+        (0, "offline-run: every entry and key this tree asks stands in the store")
+        if stands(asked)
+        else _door(*asked.flags())
+    )
+    if sel.against is None or built[0]:
+        return built
+    code, said, _ = base_entries(sel.against)
+    return code, f"{built[1]}\n{said}"
 
 
 def entries_asked(sel: Selection) -> EntriesAsked:

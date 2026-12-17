@@ -47,12 +47,12 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,742 · `test_facts` 224 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decision: the served-unread fields |
-| D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 3 rows | `charges` (the claims fold) | — |
+| D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 4 rows | `charges` (the claims fold) | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -537,7 +537,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -576,6 +576,12 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
   whose race cuts. **Rides with:** wave 6 (L4). **Re-test:** on an L4 leg pressed past one outer cell, discards on
   the ledger and the dashboard are equal and at least 1, each cut cell has its launch line, the cut
   arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
+- **`potter/l4-pin`'s derived digest moves with load** (r30d planner, 12-12): the outer ledger files a `cell_beat`
+  per wall-clock interval and the readout prints `row N waiting — since HH:MM:SSZ` (`domain/narration.py:484–485`),
+  so three stored homes read 14, 21 and 21 waiting lines and ledgers of 232, 239 and 239 lines. Root: the offline
+  world's clock drives the beat. **Re-test:** two `l4-pin` builds of one tree, one beside a loaded pool, file equal
+  derived digests. Until it lands, `equals-main --derived` cannot read `l4-pin`, and R30's second row's `--derived`
+  item waits on it.
 - **An admitted loss no leg reaches yet is held by an edge fact until its knob lands** (the suite cut, 12-12).
   Each knob is a holdout change: briefed apart, landed before code. Each landing deletes the fact it names.
   - **A truncated or errored reply is re-asked, never repaired:** `offline_world.py` Heal kinds
@@ -606,10 +612,19 @@ rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/
 `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's cold import,
 vitest's start): [`gate-readings.md`](../operations/gate-readings.md).
 
-- **The suite's wall is work, not waiting** (operator, 2026-12-12: R30 owns it). A fact over its budget (≤ 2 s,
-  [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § Budget per test) shares the run it reads or walks only to
-  where it reads. **Re-test:** `pytest --durations=0` over `tests/` names no admitted fact at 2 s or more outside
-  a shared run's first reader.
+- **The suite's wall is work, not waiting** (operator, 2026-12-12: R30 owns it). Each tier's wall is its facts' work:
+  a fact stays within its budget ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § Budget per test), a phase past
+  it is a shared read whose own line states its cost, and the gate builds nothing twice and keeps no store entry
+  nothing names. **Re-test (the lander's; read on the cloud's 4-core Linux, the desk's reading beside it with its
+  `% Processor Performance`; never a rail in the gate or CI):** (1) `python -X utf8 -m pytest --durations=0 -p
+  no:cacheprovider` over the two tiers, then over `tests/journeys` on legs read once before: pytest's `passed in`
+  seconds are its phases' sum within 5 %, and every phase at 2 s or more is one whose own line states its cost (a
+  shared run's fixture, `tests/CLAUDE.md` § The world, `tests/journeys/conftest.py::otherwise_than_filed`,
+  `journeys/test_landing.py`'s fact), within 1.25× of it; (2) `CI=1 python scripts/gate.py --only pytest` and
+  `--only journeys` each read at least 0.9 cpu/wall; (3) `python scripts/gate.py --py --against <a revision whose
+  entries the store lacks>`: `equals-main`'s line stays within its MB cap; (4) `.gate_cache/legs` holds only
+  the homes the leg store names, and each owner directory only its `kept.json` homes, `kept.json`, its lock and the
+  build lock.
 - **The judge misses losses an edge fact holds today** (the suite cut, 12-12). Each fix is a holdout change, landed
   before code, and it deletes the edge fact it names.
   - `served_leg.py::INVARIANTS` lacks "a fork's partition is its parent's" over `diverged/` and `rebased/`. The new
@@ -765,7 +780,7 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
 
 Lane D · **PARTLY** · probe:
 `git grep -cE "self\._screened else|money_on\(self\.path\)\.claimers|LINE_SPEND\)\.spend,$" -- promptpotter` 1
-(`bench/line.py`); 3 rows stand · keys: `charges` moved once (the claims fold, one empty step) · files:
+(`bench/line.py`); 4 rows stand · keys: `charges` moved once (the claims fold, one empty step) · files:
 `store/read_model.py`, `domain/money_fold.py`, `jobs/reaper.py`, `bench/line.py`. The operator: "we only wanna have
 data loaded thats actually shown or in vicinity of the user action space". Desk measures (12-12, `38aee02b9`): a cold
 `list_hierarchy(depth=1)` 130.7 s, a fresh process on valid checkpoints 34.9 s (32.0 s of 136 whole-roster resumes).
@@ -784,6 +799,12 @@ subject's claimant is `money_fold.py::Claimants`; a fold catches up outside its 
 - **A line's bench descends into every inner ledger for one filed float**: `bench/line.py::bench_line` reads
   `spend(root_hop, LINE_SPEND)` though `RunStanding.search_usd` holds the search the last close filed. Root: the
   bench reads the filed standing. **Re-test:** a cold `list_hierarchy(depth=1)` opens no inner ledger's index.
+- **A read door lands and sweeps** (r30d critique, 12-12): `embedded_run.py::answer_read` enters through `enter`
+  (`landing.land_at_entry` + `sweep`), so a journeys read of a stored home (`served_leg.py:240,252,265,686`) written
+  at another landing key lands it in place, and an older rev's code then refuses it.
+  `tests/journeys/conftest.py::otherwise_than_filed` asserts after the write and hides `.cache`. Root: a code move is paid by a
+  writer, never a read. **Re-test:** `answer_read` over a home stamped at another landing key leaves its
+  `_tree_digest` equal.
 
 ## Nits
 
