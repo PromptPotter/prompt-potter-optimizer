@@ -292,12 +292,12 @@ def keeps_answer(kind: CommandKind) -> bool:
     return kind.answering == "task" and command_answer(kind) not in (None, LaunchAnswer)
 
 
-def _answer_adapter(kind: CommandKind) -> TypeAdapter[Any]:
-    return TypeAdapter(command_answer(kind))
+def kept_answer_shape(kind: CommandKind) -> TypeAdapter[Any] | None:
+    return TypeAdapter(command_answer(kind)) if keeps_answer(kind) else None
 
 
 def kept_answer(kind: CommandKind, end: CommandAckRecord) -> object:
-    return _answer_adapter(kind).validate_python(end.answer)
+    return cast(TypeAdapter[Any], kept_answer_shape(kind)).validate_python(end.answer)
 
 
 async def _kept(replaying: Replaying[Any]) -> object:

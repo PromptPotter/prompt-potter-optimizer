@@ -47,6 +47,6 @@ How you set this up is yours, and an assistant can set it up from this page. Wha
   we yanked for security, or one with an advisory, shows a banner to the host, and a line on `new` and `resume`.
   `RELEASE_CHECK=false` in the app's `.env` turns it off.
 - **Upgrade soon:** a patch release changes only the fix, so taking it is safe. A box moves to a release with
-  `./update.sh <tag>`, as [`deploy-linux/README.md`](deploy-linux/README.md) shows.
+  `$INSTALL_DIR/current/deploy-linux/update.sh <tag>`, as [`deploy-linux/README.md`](deploy-linux/README.md) shows.
 - **Audit what you run:** pip-audit and the npm advisory check run on any clone, on a schedule if you like. The
   Dependabot check reads the alerts of a repository you maintain, such as your fork.
