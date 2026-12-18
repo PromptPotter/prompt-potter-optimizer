@@ -1,0 +1,283 @@
+ev0 proof over legs .gate_cache/legs/full
+grammar added to _ALLOWED_AST_NODES: ['List', 'Dict', 'GeneratorExp', 'comprehension', 'Store']
+functions beyond builtins and matchers: [('clamp', 'cell', 'plan'), ('keep', 'cell', 'plan'), ('lift', 'rows', 'plan'), ('losses', 'rows', 'added'), ('mean', 'rows', 'plan'), ('median', 'rows', 'plan'), ('model', 'call', 'plan'), ('outscored', 'rows', 'added'), ('render', 'cell', 'plan'), ('score_of', 'cell', 'plan'), ('sign_test', 'rows', 'plan'), ('wins', 'rows', 'plan')]
+
+=== CHECK 1: both shipped blocks grade a banked sheet bit-equal ===
+  read .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/warm/data/projects/default/campaigns/justlogic.d234__65d266/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl
+  read 12 archive cell files under .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/warm/data/projects/default/measurements/cells
+  read .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/warm/data/projects/default/measurements/sample_folds/15199a5358ea3c8913ad0593fbddbe29.jsonl
+  the leg filed under scoring block: {"per_sample": "label_match(predicted, ground_truth)", "per_cell": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"}
+  default block's per-cell line, read off compile_scorer: 'fitness'
+
+  block family (justlogic/family.yaml)
+    fitness: clamp(label_match(predicted, ground_truth))    # calls ['clamp', 'label_match']
+    objective: clamp(fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))) + 0.2 * (clamp(1.0 * (0.92 + 0.08 * 692.0 / max(692.0, tokens))) - clamp(fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))))    # calls ['clamp', 'max']
+    cells compared 104 (rounds 0 and 1, errored 0); (b) == compile_scorer: 104/104
+    (a) == the ledger's filed fitness+objective: 104/104; objective == sample_folds' graded: 104/104
+    first unequal: none
+
+  block default (defaults.yaml), by the landing rule
+    fitness: clamp(label_match(predicted, ground_truth))    # calls ['clamp', 'label_match']
+    objective: clamp(fitness) + 0.2 * (clamp(1.0) - clamp(fitness))    # calls ['clamp']
+    cells compared 104 (rounds 0 and 1, errored 0); (b) == compile_scorer: 53/104
+    first unequal: (b) 634a00da92e3724f r0: parts (0.0, 0.2) vs compile_scorer (0.0, 0.0)
+
+  block default (defaults.yaml), objective: fitness
+    fitness: clamp(label_match(predicted, ground_truth))    # calls ['clamp', 'label_match']
+    objective: fitness    # calls []
+    cells compared 104 (rounds 0 and 1, errored 0); (b) == compile_scorer: 104/104
+    first unequal: none
+
+=== CHECK 2: the simpleqa judge as an expression, re-derived from filed replies ===
+  reply source: the leg's reply cache on disk, .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/capped-graded/data/projects/default/judge_reuse (84 replies)
+  judged: score_of(model("openai/gpt-oss-120b", render(simpleqa_rubric, question=question, target=ground_truth, predicted_answer=predicted), provider="groq", temperature=0.0, max_tokens=16), {"A": 1.0, "B": 0.0, "C": 0.0})    # calls ['model', 'render', 'score_of']; simpleqa_rubric = `SIMPLEQA.rubric` (5959 chars)
+  read 5 archive cell files under .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/capped-graded/data/projects/default/measurements/cells
+  cells laid under the judge: 123 of 123
+  sample_key        cfg       sha(render)  sha(format)  reply  expr  filed
+  f78b0ca9c5028503  047f2125  e02232df23   e02232df23   (read) 1.0   1.0
+  8a32b76bcd09237a  047f2125  5427537ce3   5427537ce3   (read) 1.0   1.0
+  843f20409a155ff6  047f2125  1e6d56e747   1e6d56e747   (read) 1.0   1.0
+  f10c4888ecaf1e85  047f2125  3289e953f9   3289e953f9   (read) 1.0   1.0
+  b149ea2ab5fb8919  047f2125  748b8a089e   748b8a089e   (read) 1.0   1.0
+  4b40706dd0b1480d  047f2125  errored row ('simpleqa:grade on openai/gpt-oss-120b was not sent: the $0.2'); filed graded ABSENT
+  634a00da92e3724f  4e134430  92174bfa16   92174bfa16   (read) 1.0   1.0
+  5a57a104b7ab05c7  4e134430  a4227167d3   a4227167d3   (read) 1.0   1.0
+  a8dd3d27b86c6f64  4e134430  daf9c85042   daf9c85042   (read) 1.0   1.0
+  d7250e9d65e0f3fe  4e134430  fc9e8dfacf   fc9e8dfacf   (read) 1.0   1.0
+  4b5a71621864ab0b  4e134430  3f3d6e40f2   3f3d6e40f2   (read) 1.0   1.0
+  2a672e5f0c27c73d  4e134430  b7e89369a9   b7e89369a9   (read) 1.0   1.0
+  cdbd7c2b47394d3d  4e134430  28cd25f0cf   28cd25f0cf   (read) 1.0   1.0
+  1dfe1c1ab87af284  4e134430  f20eba4513   f20eba4513   (read) 1.0   1.0
+  1d1afd30be0f02a6  4e134430  98700f4612   98700f4612   (read) 1.0   1.0
+  a4ee366464ceaf03  4e134430  9a72376d11   9a72376d11   (read) 1.0   1.0
+  9902c7530fb61416  4e134430  7fd5fbe6aa   7fd5fbe6aa   (read) 1.0   1.0
+  15dacde71fcbace6  4e134430  64da319b6d   64da319b6d   (read) 1.0   1.0
+  e6213e78ae058cf3  4e134430  bb0d699ab6   bb0d699ab6   (read) 1.0   1.0
+  bc08e8ae3c84e078  4e134430  d424193cd6   d424193cd6   (read) 1.0   1.0
+  3a00afee513ae1de  4e134430  d5832032bf   d5832032bf   (read) 1.0   1.0
+  c8679ef4ea448c31  4e134430  c171ac0484   c171ac0484   (read) 1.0   1.0
+  674bf001fdd5f883  4e134430  fa9b0e0f8f   fa9b0e0f8f   (read) 1.0   1.0
+  f904131d1023a6ed  4e134430  e0f73137a6   e0f73137a6   (read) 1.0   1.0
+  b244a8b545907c81  4e134430  e6e399999d   e6e399999d   (read) 1.0   1.0
+  d7a0932bf1cabed5  4e134430  1c8aa9f8f8   1c8aa9f8f8   (read) 1.0   1.0
+  67feb7f0b465b157  4e134430  f6ca845280   f6ca845280   (read) 1.0   1.0
+  d1555a2adca2dd69  4e134430  53a1ed9d54   53a1ed9d54   (read) 1.0   1.0
+  4d38055106dd9f6f  4e134430  5b66a87b7f   5b66a87b7f   (read) 1.0   1.0
+  65c1041b8c62e815  4e134430  59738fa228   59738fa228   (read) 1.0   1.0
+  534c56aa4200a77f  4e134430  47208b4f39   47208b4f39   (read) 1.0   1.0
+  59c1c5c5ce28ec74  4e134430  9b7bd36bb9   9b7bd36bb9   (read) 1.0   1.0
+  6a506944c91be2f1  4e134430  4108b9bc7c   4108b9bc7c   (read) 1.0   1.0
+  7856589c73d1fa35  4e134430  f4f025c484   f4f025c484   (read) 1.0   1.0
+  170598e5a939bb2b  4e134430  8d33115128   8d33115128   (read) 1.0   1.0
+  5b05a76a99687802  4e134430  407854cbb2   407854cbb2   (read) 1.0   1.0
+  4774dee6c2b4db4f  4e134430  f10250a875   f10250a875   (read) 1.0   1.0
+  5135b027d57df57f  4e134430  223273a7a0   223273a7a0   (read) 1.0   1.0
+  8086a508e3c5b9bd  4e134430  23a9c8ef09   23a9c8ef09   (read) 1.0   1.0
+  5454a4efb5addf1f  4e134430  c8a2a06abe   c8a2a06abe   (read) 1.0   1.0
+  022858cafb81a1b0  4e134430  081ca5f0b8   081ca5f0b8   (read) 1.0   1.0
+  e5e0bc7fa0740325  4e134430  9247418aee   9247418aee   (read) 1.0   1.0
+  11b76e105b80cca3  4e134430  c692cce5ac   c692cce5ac   (read) 1.0   1.0
+  8518e00db9724058  4e134430  4564d77846   4564d77846   (read) 1.0   1.0
+  ffcf75759c3d01f2  4e134430  0d376e134b   0d376e134b   (read) 1.0   1.0
+  d400e0cfe628b8d5  4e134430  d4524e1526   d4524e1526   (read) 1.0   1.0
+  db7bd828a5cd3b56  4e134430  d0a723090e   d0a723090e   (read) 1.0   1.0
+  eedc6544054b9b6c  4e134430  198273105a   198273105a   (read) 1.0   1.0
+  1dd14386c2661bec  4e134430  154ebd5be4   154ebd5be4   (read) 1.0   1.0
+  cd73b813c63707b4  4e134430  10fca91c2f   10fca91c2f   (read) 1.0   1.0
+  59c1c5c5ce28ec74  52d51d11  ad9a826c89   ad9a826c89   (read) 1.0   1.0
+  170598e5a939bb2b  52d51d11  9caceaf0c2   9caceaf0c2   (read) 1.0   1.0
+  534c56aa4200a77f  52d51d11  250c4acab7   250c4acab7   (read) 1.0   1.0
+  7856589c73d1fa35  52d51d11  bfbbb98e4a   bfbbb98e4a   (read) 1.0   1.0
+  8086a508e3c5b9bd  52d51d11  29982de3ec   29982de3ec   (read) 1.0   1.0
+  6a506944c91be2f1  52d51d11  8ededf4a80   8ededf4a80   (read) 1.0   1.0
+  5135b027d57df57f  52d51d11  223273a7a0   223273a7a0   (read) 1.0   1.0
+  5b05a76a99687802  52d51d11  407854cbb2   407854cbb2   (read) 1.0   1.0
+  4774dee6c2b4db4f  52d51d11  838c27382b   838c27382b   (read) 1.0   1.0
+  534c56aa4200a77f  8057cc93  47208b4f39   47208b4f39   (read) 1.0   1.0
+  170598e5a939bb2b  8057cc93  9caceaf0c2   9caceaf0c2   (read) 1.0   1.0
+  7856589c73d1fa35  8057cc93  ba2fd68e3e   ba2fd68e3e   (read) 1.0   1.0
+  59c1c5c5ce28ec74  8057cc93  ad9a826c89   ad9a826c89   (read) 1.0   1.0
+  5b05a76a99687802  8057cc93  ad683f407b   ad683f407b   (read) 1.0   1.0
+  6a506944c91be2f1  8057cc93  3a447351c7   3a447351c7   (read) 1.0   1.0
+  5135b027d57df57f  8057cc93  11df3d4ced   11df3d4ced   (read) 1.0   1.0
+  8086a508e3c5b9bd  8057cc93  29982de3ec   29982de3ec   (read) 1.0   1.0
+  4774dee6c2b4db4f  8057cc93  94c5d2423e   94c5d2423e   (read) 1.0   1.0
+  5454a4efb5addf1f  8057cc93  c8a2a06abe   c8a2a06abe   (read) 1.0   1.0
+  8518e00db9724058  8057cc93  2ae4ca59d9   2ae4ca59d9   (read) 1.0   1.0
+  022858cafb81a1b0  8057cc93  c0ea8c19d9   c0ea8c19d9   (read) 1.0   1.0
+  e5e0bc7fa0740325  8057cc93  9247418aee   9247418aee   (read) 1.0   1.0
+  11b76e105b80cca3  8057cc93  c692cce5ac   c692cce5ac   (read) 1.0   1.0
+  ffcf75759c3d01f2  8057cc93  3b27073c07   3b27073c07   (read) 1.0   1.0
+  db7bd828a5cd3b56  8057cc93  49bb34b311   49bb34b311   (read) 1.0   1.0
+  d400e0cfe628b8d5  8057cc93  bc2f7e8962   bc2f7e8962   (read) 1.0   1.0
+  eedc6544054b9b6c  8057cc93  000095dbad   000095dbad   (read) 1.0   1.0
+  1dd14386c2661bec  8057cc93  387c2c49e2   387c2c49e2   (read) 1.0   1.0
+  cd73b813c63707b4  8057cc93  10fca91c2f   10fca91c2f   (read) 1.0   1.0
+  1d1afd30be0f02a6  8057cc93  a08e29b161   a08e29b161   (read) 1.0   1.0
+  a8dd3d27b86c6f64  8057cc93  ddd9fd5ac2   ddd9fd5ac2   (read) 1.0   1.0
+  a4ee366464ceaf03  8057cc93  5da8afd94a   5da8afd94a   (read) 1.0   1.0
+  634a00da92e3724f  8057cc93  61736baefe   61736baefe   (read) 1.0   1.0
+  1dfe1c1ab87af284  8057cc93  805268f744   805268f744   (read) 1.0   1.0
+  cdbd7c2b47394d3d  8057cc93  28cd25f0cf   28cd25f0cf   (read) 1.0   1.0
+  5a57a104b7ab05c7  8057cc93  a4227167d3   a4227167d3   (read) 1.0   1.0
+  4b5a71621864ab0b  8057cc93  3f3d6e40f2   3f3d6e40f2   (read) 1.0   1.0
+  d7250e9d65e0f3fe  8057cc93  fc9e8dfacf   fc9e8dfacf   (read) 1.0   1.0
+  e6213e78ae058cf3  8057cc93  bb0d699ab6   bb0d699ab6   (read) 1.0   1.0
+  bc08e8ae3c84e078  8057cc93  d424193cd6   d424193cd6   (read) 1.0   1.0
+  2a672e5f0c27c73d  8057cc93  b7e89369a9   b7e89369a9   (read) 1.0   1.0
+  15dacde71fcbace6  8057cc93  cbc0b02e54   cbc0b02e54   (read) 1.0   1.0
+  9902c7530fb61416  8057cc93  6bb2e0f7ba   6bb2e0f7ba   (read) 1.0   1.0
+  3a00afee513ae1de  8057cc93  77d7ffccec   77d7ffccec   (read) 1.0   1.0
+  f904131d1023a6ed  8057cc93  e0f73137a6   e0f73137a6   (read) 1.0   1.0
+  c8679ef4ea448c31  8057cc93  c171ac0484   c171ac0484   (read) 1.0   1.0
+  674bf001fdd5f883  8057cc93  1ee1537df0   1ee1537df0   (read) 1.0   1.0
+  d7a0932bf1cabed5  8057cc93  be78acf67e   be78acf67e   (read) 1.0   1.0
+  b244a8b545907c81  8057cc93  080e3bdfa3   080e3bdfa3   (read) 1.0   1.0
+  d1555a2adca2dd69  8057cc93  c06f9b0baa   c06f9b0baa   (read) 1.0   1.0
+  4d38055106dd9f6f  8057cc93  58c6abc2d5   58c6abc2d5   (read) 1.0   1.0
+  67feb7f0b465b157  8057cc93  4ff2b2b13c   4ff2b2b13c   (read) 1.0   1.0
+  65c1041b8c62e815  8057cc93  errored row ('simpleqa:grade on openai/gpt-oss-120b was not sent: the $0.2'); filed graded ABSENT
+  59c1c5c5ce28ec74  bd6cf33f  b0717855bd   b0717855bd   (read) 1.0   1.0
+  534c56aa4200a77f  bd6cf33f  47208b4f39   47208b4f39   (read) 1.0   1.0
+  7856589c73d1fa35  bd6cf33f  f4f025c484   f4f025c484   (read) 1.0   1.0
+  170598e5a939bb2b  bd6cf33f  9caceaf0c2   9caceaf0c2   (read) 1.0   1.0
+  8086a508e3c5b9bd  bd6cf33f  29982de3ec   29982de3ec   (read) 1.0   1.0
+  6a506944c91be2f1  bd6cf33f  4108b9bc7c   4108b9bc7c   (read) 1.0   1.0
+  5b05a76a99687802  bd6cf33f  ad683f407b   ad683f407b   (read) 1.0   1.0
+  5135b027d57df57f  bd6cf33f  223273a7a0   223273a7a0   (read) 1.0   1.0
+  5454a4efb5addf1f  bd6cf33f  c8a2a06abe   c8a2a06abe   (read) 1.0   1.0
+  4774dee6c2b4db4f  bd6cf33f  838c27382b   838c27382b   (read) 1.0   1.0
+  e5e0bc7fa0740325  bd6cf33f  9247418aee   9247418aee   (read) 1.0   1.0
+  022858cafb81a1b0  bd6cf33f  c0ea8c19d9   c0ea8c19d9   (read) 1.0   1.0
+  8518e00db9724058  bd6cf33f  ba9447d431   ba9447d431   (read) 1.0   1.0
+  11b76e105b80cca3  bd6cf33f  c692cce5ac   c692cce5ac   (read) 1.0   1.0
+  ffcf75759c3d01f2  bd6cf33f  3b27073c07   3b27073c07   (read) 1.0   1.0
+  eedc6544054b9b6c  bd6cf33f  198273105a   198273105a   (read) 1.0   1.0
+  1dd14386c2661bec  bd6cf33f  387c2c49e2   387c2c49e2   (read) 1.0   1.0
+  d400e0cfe628b8d5  bd6cf33f  d4524e1526   d4524e1526   (read) 1.0   1.0
+  db7bd828a5cd3b56  bd6cf33f  49bb34b311   49bb34b311   (read) 1.0   1.0
+  cd73b813c63707b4  bd6cf33f  10fca91c2f   10fca91c2f   (read) 1.0   1.0
+  judged cells 121; prompt hashes equal 121/121; scores equal 121/121; replies read 121, missing 0; sends 0; no-answer cells 0 (filed absent); errored rows 2 (filed absent 2)
+  first disagreement: none
+
+  the letter map apart from the leg: score_of(reply, map) beside _LABEL_TO_SCORE[_parse(reply)]
+    'A'                  score_of=1.0     today=1.0     ==
+    'a'                  score_of=1.0     today=1.0     ==
+    ' B\n'               score_of=0.0     today=0.0     ==
+    'A.'                 score_of=1.0     today=1.0     ==
+    'The answer is A'    score_of=1.0     today=1.0     ==
+    'C, because B'       score_of=0.0     today=0.0     ==
+    ''                   score_of=ABSENT  today=ABSENT  ==
+    'D'                  score_of=ABSENT  today=ABSENT  ==
+    'AB'                 score_of=ABSENT  today=ABSENT  ==
+    'CORRECT'            score_of=ABSENT  today=ABSENT  ==
+    '(B)'                score_of=0.0     today=0.0     ==
+  letter-map rows equal: 11/11
+
+=== CHECK 3: GEPA's bar, CAPO's cut and the crown, each one line, over a banked round ===
+
+  -- GEPA's minibatch bar (gepa/warm)
+  read .gate_cache/legs/full/gepa/7855b47b6277eb04488bfdb9/gepa/warm/data/projects/default/campaigns/justlogic.d234__2ab74c/cycles/cycle_836732ed4747/.runtime/cycle_events.jsonl
+  read 5 archive cell files under .gate_cache/legs/full/gepa/7855b47b6277eb04488bfdb9/gepa/warm/data/projects/default/measurements/cells
+    accept: lift(objective, over=parent, rows=minibatch) > 0    # calls ['lift']
+    file/key read: ledger `decision` lines, kind `minibatch_gate` (race.py::BeatsBarTest.cut -> Replay.decide)
+    round 1 arm 028cbf2a: filed False expr False (sigma' filed 0.45398473282442753 / re-read 0.45398473282442753) ==
+    round 2 arm 8715cda4: filed True  expr True  (sigma' filed 0.9753046953046954 / re-read 0.9753046953046954) ==
+    round 3 arm 16febb51: filed False expr False (sigma' filed 0.4577230769230769 / re-read 0.4577230769230769) ==
+    round 4 arm 7afd9f4c: filed True  expr True  (sigma' filed 0.9740625 / re-read 0.9740625) ==
+
+  -- CAPO's cut (capo/warm)
+  read .gate_cache/legs/full/capo/25b09d97e99b5b0f167720c2/capo/warm/data/projects/default/campaigns/justlogic.d234__3cce4c/cycles/cycle_59f514e2e4dd/.runtime/cycle_events.jsonl
+  read 13 archive cell files under .gate_cache/legs/full/capo/25b09d97e99b5b0f167720c2/capo/warm/data/projects/default/measurements/cells
+    capo_objective: fitness - 0.05 * target_prompt_chars / at(start, max(target_prompt_chars))    # calls ['at', 'max']
+    cut: outscored(capo_objective, by=rivals, alpha=0.2) >= 4    # calls ['outscored']
+    file/key read: ledger `decision` lines, kind `paired_t_cut` (race.py::PairedTTest.judge -> Replay.decide)
+    CAPO sets length_norm at proposal time: the longest initial proposal's `render_target` (capo/members.py, CapoObjective(...)), before any cell is measured
+      initial arm 84fc224d: target_prompt_chars [816]
+      initial arm 1d5ab9ea: target_prompt_chars [806]
+      initial arm 70bf4120: target_prompt_chars [546]
+      initial arm bd879f7c: target_prompt_chars [799]
+      initial arm 84d70872: target_prompt_chars [1087]
+      initial arm 8f423927: target_prompt_chars [532]
+    at(start, max(target_prompt_chars)) = 1087 (start = the initial population's rows); at(origin, ...) = 1256; filed length_norm 816 DIFFERS
+    the cut with at(start, ...) = 1087 (the line's own bind)
+      round 1: 84fc224d[10r/3v] filed False expr False ==; 1d5ab9ea[10r/4v] filed True  expr True  ==; 70bf4120[10r/3v] filed False expr False ==; bd879f7c[10r/3v] filed False expr False ==; 84d70872[10r/3v] filed False expr False ==; 8f423927[5r/5v] filed True  expr True  ==
+      round 2: 70bf4120[10r/3v] filed False expr False ==; 84fc224d[10r/3v] filed False expr False ==; bd879f7c[10r/3v] filed False expr False ==; 84d70872[10r/3v] filed False expr False ==; 07673342[10r/5v] filed True  expr True  ==; f4475b1d[10r/5v] filed True  expr True  ==
+      round 3: 70bf4120[5r/3v] filed False expr False ==; 84fc224d[5r/3v] filed False expr False ==; bd879f7c[5r/3v] filed False expr False ==; 84d70872[5r/5v] filed True  expr True  ==; 990d2f1d[5r/5v] filed True  expr True  ==; 4dc9994a[5r/3v] filed False expr False ==
+      round 4: 70bf4120[5r/3v] filed False expr False ==; 84fc224d[5r/3v] filed False expr False ==; bd879f7c[5r/3v] filed False expr False ==; 84d70872[5r/5v] filed True  expr True  ==; eea15f61[5r/3v] filed False expr False ==; 408e1ff8[5r/5v] filed True  expr True  ==
+    the cut with at(start, ...) = 816 (the filed norm, handed in)
+      round 1: 84fc224d[10r/3v] filed False expr False ==; 1d5ab9ea[10r/4v] filed True  expr True  ==; 70bf4120[10r/3v] filed False expr False ==; bd879f7c[10r/3v] filed False expr False ==; 84d70872[10r/3v] filed False expr False ==; 8f423927[5r/5v] filed True  expr True  ==
+      round 2: 70bf4120[10r/3v] filed False expr False ==; 84fc224d[10r/3v] filed False expr False ==; bd879f7c[10r/3v] filed False expr False ==; 84d70872[10r/3v] filed False expr False ==; 07673342[10r/5v] filed True  expr True  ==; f4475b1d[10r/5v] filed True  expr True  ==
+      round 3: 70bf4120[5r/3v] filed False expr False ==; 84fc224d[5r/3v] filed False expr False ==; bd879f7c[5r/3v] filed False expr False ==; 84d70872[5r/5v] filed True  expr True  ==; 990d2f1d[5r/5v] filed True  expr True  ==; 4dc9994a[5r/3v] filed False expr False ==
+      round 4: 70bf4120[5r/3v] filed False expr False ==; 84fc224d[5r/3v] filed False expr False ==; bd879f7c[5r/3v] filed False expr False ==; 84d70872[5r/5v] filed True  expr True  ==; eea15f61[5r/3v] filed False expr False ==; 408e1ff8[5r/5v] filed True  expr True  ==
+    capo_objective under the filed norm == CapoObjective.of, round 1: 55/55
+
+  -- the crown (potter/warm)
+  read .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/warm/data/projects/default/campaigns/justlogic.d234__65d266/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl
+  read 12 archive cell files under .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/warm/data/projects/default/measurements/cells
+    the leg's filed bar: {'statistic': 'paired_point', 'admission': 0.85}; so `crown` is the paired_point line, and `crown_sign_test` the plan's line
+    crown: lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)    # calls ['lift', 'losses', 'wins']
+    crown_sign_test: sign_test(fitness, over=adopted, among=rivals, alpha=1 - 0.85)    # calls ['sign_test']
+    lead: lift(fitness, over=adopted)    # calls ['lift']
+    file/key read: ledger `decision` lines, kind `round_winner` (potter/election.py::elect_on_pairings), and rounds/round_NNNN.json `election.vs_reference` for each pairing
+    round 1: read .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/warm/data/projects/default/campaigns/justlogic.d234__65d266/cycles/cycle_6b83e281b839/rounds/round_0001.json; filed [crowned, be1f268a]
+      arm be1f268a: wins/losses/n (12, 0, 20) filed (12, 0, 20); lead 0.6000000000000001 filed lift 0.6; crown True crown_sign_test True
+      arm 037f0be5: wins/losses/n (7, 0, 20) filed (7, 0, 20); lead 0.35000000000000003 filed lift 0.35; crown True crown_sign_test True
+      arm 2ed4dc28: wins/losses/n (1, 1, 6) filed (1, 1, 6); lead 0.0 filed lift 0.0; crown False crown_sign_test False
+      arm be1f268a: filed crowned True  expr crowned True 
+      arm 037f0be5: filed crowned False expr crowned False
+      arm 2ed4dc28: filed crowned False expr crowned False
+      sign_test line vs today's CrowningBar(sign_test).clears on the same subjects: {'be1f268a': (True, True), '037f0be5': (True, True), '2ed4dc28': (False, False)} ==
+      round 1: filed crown be1f268a expr crown be1f268a ==
+    round 2: read .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/warm/data/projects/default/campaigns/justlogic.d234__65d266/cycles/cycle_6b83e281b839/rounds/round_0002.json; filed [held, eb5df6a9]
+      arm eb5df6a9: wins/losses/n (0, 12, 20) filed (0, 12, 20); lead -0.6000000000000001 filed lift -0.6; crown False crown_sign_test False
+      arm b2881b51: wins/losses/n (0, 15, 20) filed (0, 15, 20); lead -0.75 filed lift -0.75; crown False crown_sign_test False
+      arm eb5df6a9: filed crowned False expr crowned False
+      arm b2881b51: filed crowned False expr crowned False
+      sign_test line vs today's CrowningBar(sign_test).clears on the same subjects: {'eb5df6a9': (False, False), 'b2881b51': (False, False)} ==
+      round 2: filed crown None expr crown None ==
+    round 3: read .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/warm/data/projects/default/campaigns/justlogic.d234__65d266/cycles/cycle_6b83e281b839/rounds/round_0003.json; filed [held, 25f76f0a]
+      arm 25f76f0a: wins/losses/n (1, 4, 20) filed (1, 4, 20); lead -0.15000000000000002 filed lift -0.15; crown False crown_sign_test False
+      arm 76c51f17: wins/losses/n (0, 10, 18) filed (0, 10, 18); lead -0.5555555555555556 filed lift -0.5555555555555556; crown False crown_sign_test False
+      arm cb8e233c: wins/losses/n (0, 10, 14) filed (0, 10, 14); lead -0.7142857142857142 filed lift -0.7142857142857143; crown False crown_sign_test False
+      arm 25f76f0a: filed crowned False expr crowned False
+      arm 76c51f17: filed crowned False expr crowned False
+      arm cb8e233c: filed crowned False expr crowned False
+      sign_test line vs today's CrowningBar(sign_test).clears on the same subjects: {'25f76f0a': (False, False), '76c51f17': (False, False), 'cb8e233c': (False, False)} ==
+      round 3: filed crown None expr crown None ==
+    round 4: read .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/warm/data/projects/default/campaigns/justlogic.d234__65d266/cycles/cycle_6b83e281b839/rounds/round_0004.json; filed [held, 290d341f]
+      arm 290d341f: wins/losses/n (1, 3, 20) filed (1, 3, 20); lead -0.09999999999999998 filed lift -0.1; crown False crown_sign_test False
+      arm 82c8b466: wins/losses/n (0, 9, 18) filed (0, 9, 18); lead -0.5 filed lift -0.5; crown False crown_sign_test False
+      arm 7cf67372: wins/losses/n (0, 8, 20) filed (0, 8, 20); lead -0.3999999999999999 filed lift -0.4; crown False crown_sign_test False
+      arm 290d341f: filed crowned False expr crowned False
+      arm 82c8b466: filed crowned False expr crowned False
+      arm 7cf67372: filed crowned False expr crowned False
+      sign_test line vs today's CrowningBar(sign_test).clears on the same subjects: {'290d341f': (False, False), '82c8b466': (False, False), '7cf67372': (False, False)} ==
+      round 4: filed crown None expr crown None ==
+
+  note: no leg files a sign_test crown (potter/warm crowns on paired_point); the plan's sign_test line is held to today's CrowningBar(sign_test) over the same banked subjects instead
+  every decision is one expression the grammar admits, over generic functions: True
+  every arm agrees with its filed decision (and the paired readings with the round file's): True
+  the bound values reproduce what the legs filed: False
+
+=== EXTRA (no verdict): an unlocked dial as one `keep` line, potter/criteria ===
+  read 2 archive cell files under .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/criteria/data/projects/default/measurements/cells
+  read .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/criteria/data/projects/default/campaigns/justlogic.d234__54bb6a/cycles/cycle_03d7c3f98665/.runtime/cycle_events.jsonl
+    no scoring_locked line
+  read .gate_cache/legs/full/potter/0ee3b0886868d0dc11c6d114/potter/criteria/data/projects/default/campaigns/justlogic.d234__c93ec6/cycles/cycle_38922dc47af8/.runtime/cycle_events.jsonl
+    filed lock: {"record_type": "scoring_locked", "declared": {"per_sample": "1 - label_match(predicted, ground_truth)", "dials": "tokens=0.5"}, "locked": {"per_sample": "1 - label_match(predicted, ground_truth)", "per_cell": "fitness * (0.5 + 0.5 * 945.0 / max(945.0, tokens))"}}
+    fitness: clamp(1 - label_match(predicted, ground_truth))
+    worth: fitness * keep(tokens, 0.5, at(origin, median(tokens)))
+    objective: clamp(worth) + 0.2 * (clamp(1.0 * keep(tokens, 0.5, at(origin, median(tokens)))) - clamp(worth))
+    at(origin, median(tokens)) = round(945.0, 6) = 945.0 over 14 non-errored origin cells
+      unequal to filed: r0 origin 5a57a104b7ab05c7 keep (0.0, 0.2) filed (0.0, 0.0) at 2026-12-18T10:57:33.496316Z
+      unequal to filed: r0 origin 4b5a71621864ab0b keep (0.0, 0.2) filed (0.0, 0.0) at 2026-12-18T10:57:33.516942Z
+      unequal to filed: r0 origin d7250e9d65e0f3fe keep (0.0, 0.2) filed (0.0, 0.0) at 2026-12-18T10:57:33.526800Z
+      unequal to filed: r0 origin bc08e8ae3c84e078 keep (0.0, 0.2) filed (0.0, 0.0) at 2026-12-18T10:57:33.623197Z
+    the lock was filed at 2026-12-18T10:57:33.626831Z
+    cells 24: the keep line == compile_scorer(locked block): 24/24; == the ledger's filed grade: 20/24
+
+=== VERDICTS ===
+CHECK 1: FAIL the landing rule applied to the default block's per-cell line `fitness` charges a miss 0.2 where compile_scorer grades objective = fitness, so the default block needs `objective: fitness`, not the rule.
+CHECK 2: PASS
+CHECK 3: FAIL CAPO's cut needs the initial proposals' rendered prompt length (816, set at proposal time by `capo/members.py`), a field no cell banks: `at(start, max(target_prompt_chars))` reads 1087, though every arm's cut still agrees.

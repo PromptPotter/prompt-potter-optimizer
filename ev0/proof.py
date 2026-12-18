@@ -981,6 +981,46 @@ def extra(legs: Path) -> None:
             continue
         lock = locks[-1]
         say("    filed lock:", json.dumps({k: v for k, v in lock.items() if k not in ("timestamp",)})[:600])
+        declared, locked = lock["declared"], lock["locked"]
+        dials = dict(part.split("=") for part in declared["dials"].split(","))
+        if set(dials) != {"tokens"}:
+            say("    a dial on another term: not read here")
+            continue
+        weight = float(dials["tokens"])
+        scored = [r for r in recs if r.get("record_type") == "sample_scored"]
+        origin_cells = [cell_of(r, cells) for r in scored if r["round"] == 0 and r["role"] == "origin"]
+        parts = {
+            "fitness": f"clamp({declared['per_sample']})",
+            "worth": f"fitness * keep(tokens, {weight!r}, at(origin, median(tokens)))",
+        }
+        c1 = substitute_fitness(parts["worth"])
+        parts["objective"] = f"clamp(worth) + {MISS_COST_SHARE!r} * (clamp({c1}) - clamp(worth))"
+        ev = Evaluator(parts)
+        for name, text in parts.items():
+            say(f"    {name}: {text}")
+        rows = [ev.cell(fields_of(f)) for f in origin_cells if not f.errored]
+        median = statistics.median([float(r("tokens")) for r in rows])  # type: ignore[arg-type]
+        anchor = round(median, 6)
+        assert anchor > 0.0
+        ev.bind("at(origin, median(tokens))", anchor)
+        say(f"    at(origin, median(tokens)) = round({median!r}, 6) = {anchor!r} over {len(rows)} non-errored origin cells")
+        today = compile_scorer(locked["per_sample"], locked["per_cell"], verifier_graded=False, two_valued_terms=frozenset())
+        n = eq = eq_filed = 0
+        for r in scored:
+            facts = cell_of(r, cells)
+            read = ev.cell(fields_of(facts))
+            g = today.grade(facts).grade
+            mine = (read("fitness"), read("objective"))
+            n += 1
+            eq += mine == (g.fitness, g.objective)
+            same_filed = mine == (r["result"]["fitness"], r["result"]["objective"])
+            eq_filed += same_filed
+            if not same_filed:
+                say(f"      unequal to filed: r{r['round']} {r['role']} {r['result']['sample_key']} "
+                    f"keep {mine} filed {(r['result']['fitness'], r['result']['objective'])} at {r['timestamp']}")
+        lock_at = lock["timestamp"]
+        say(f"    the lock was filed at {lock_at}")
+        say(f"    cells {n}: the keep line == compile_scorer(locked block): {eq}/{n}; == the ledger's filed grade: {eq_filed}/{n}")
 
 
 def main() -> None:
