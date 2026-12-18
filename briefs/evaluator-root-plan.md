@@ -1,8 +1,9 @@
 # The evaluator root: plan v3.3 (12-18)
 
 **v3.3 settles the fourth critique (`critique-v3.2.md`) and is the last plan round** (the lead: the critique moves
-to B1's brief). Changes are marked "(v3.3)". Still owed: `b1-surface-census.md` and `file-link-matrix.md` fold
-into the file sets and stages when they land.
+to B1's brief). Changes are marked "(v3.3)". **(v3.3 census)** `b1-surface-census.md` and `file-link-matrix.md`
+(both at `b3c08fa44`) are folded in: § 4a holds the owners, the tests and the shared-file rules; lines they
+changed elsewhere carry the mark.
 
 Paths are under `promptpotter/`. Every `file:line` is `origin/release/next`: lines marked (v3.2) were read at
 `b3c08fa44` (evd landed), the rest at `064d685f3` or, in files eva did not touch, at `3261b58bc`. Counts are
@@ -25,7 +26,10 @@ eva took `Matcher`/`MATCHERS` out; the lander recounts. **(v3.2) A fourth, P-gra
 Without it "probe 0" is met by `Scorer` renamed with a map inside (`fitness_unit` 36 / 18, `two_valued` 80 / 19).
 **(v3.3) A fifth, P-names:** `composite_fitness|ScoreSummary|CellFold` (84 / 24, the critique's count) and the
 string literals `"fitness"|"objective"|"hit"|"composite"` outside `defaults.yaml` and knob defaults (62). It is 0
-at F; the census assigns each hit a link.
+at F; the census assigns each hit a link. **(v3.3 census) Every probe excludes `maintenance/steps.py` and
+`tests/edges/step_homes/**`:** a translator names the shape it leaves (`steps.py:573, 582` hold
+`two_valued_observations`, `:2545` `scorer_id`, `:3838` `"fitness"`, all in steps already landed), and a home is
+bytes old code wrote. Counted so, a probe can reach 0.
 
 ## 2. The end state: five concepts
 
@@ -295,7 +299,9 @@ Waits on: evj. **(v3.3) ev1 < land(B1):** green, B lands as B1 then B2; red or l
   `matchers.py:593` `drafted_matcher` (called at `draft_patch.py:139-143`) becomes the draft of one `fitness`
   part from the first fitting row, at all five doors; C2 widens it to proposable fields. Each link edits its
   own lines of `docs/architecture.md` (B1: `:74` "ONE scorer", `:247` "`Evaluator` and its registry").
-- Files: **the brief's list is `b1-surface-census.md` (v3.3), not this paragraph**; add `shared/statistics.py`
+- Files: **(v3.3 census) the brief's list is § 4a's derivation, 157 files (source 126, tests 14, webapp 17),
+  not this paragraph and not the census's owner column** (its raw `.id`/`.fields`/`.terms` rows match other
+  receivers, and it assigned `field_hits` and `DisplayMetric` by the v3.2 rule). Add `shared/statistics.py`
   and the statistic bodies moved out of `race.py` and `crowning_bar.py` (D30).
   `domain/{scoring (never a PipelineData field), scoring_spec, evaluator(new), cell_terms, fitness_fold,
   cell_fold, campaign_config, archive_row, cycle_state (:1387), cycle_paths, fork, l4/cells}.py`,
@@ -309,7 +315,7 @@ Waits on: evj. **(v3.3) ev1 < land(B1):** green, B lands as B1 then B2; red or l
   `maintenance/steps.py` tail; `defaults.yaml` (gains `objective: fitness`), `justlogic/family.yaml`; the
   served shape and generated files. **(v3.2) Also, read at `b3c08fa44`:** `domain/narration.py` (D12),
   `domain/phase_acts.py:32`, `domain/cycle_index.py:65`, `bench/cycle.py:357`, `runner/entry.py:94`,
-  `scoring/paired.py:243-244` (those two lines; the file is E2's), `views/readout.py:493`, potter's
+  `scoring/paired.py` by def (v3.3 census; § 4a), `views/readout.py:493`, potter's
   `injections/panels.py:70, 721, 815` and `catalogues.py:102`, `presentation/cli/main.py:451`, the webapp's
   picker (`components/criterion/Criterion.tsx`, `components/ingest/IngestConversation.tsx`, `lib/terms.ts`).
 - Probe: P-grade → 0 (v3.2); P-scorer less `column_ground_truth` → 0 (v3.3: the field names go here); P-kinds →
@@ -330,7 +336,20 @@ Waits on: evj. **(v3.3) ev1 < land(B1):** green, B lands as B1 then B2; red or l
   `0.0, 0.0` kept as its parts where charged; **`objective` dropped from every line filed before its cycle's
   lock** (it holds the `:646` fallback, a number the new code never produces); each `FoldBasisRecord`
   (`records/passes.py:123`: `scorer_id`, `two_valued`, `fitness_unit`, `terms`) rewritten to the evaluator's
-  id. **(v3.2) Each filed `scorer_id` is stated per record:** one that reads one number
+  id. **(v3.3 census) The step names every filed holder, by record type** (tallied on one home,
+  `step_homes/437e5045d3700d5a`, main cycle): beside `sample_scored` and `fold_basis`, the old names sit in
+  `round_closed` (`folds.*.{fitness, composite_fitness}`, `fitness_unit`, `scorer_id`), in `bench_scored`,
+  `pass_graded` and `cycle_final` (a reading's `{"fitness": {value…}, "composite": {value…}}`, the key
+  `composite` holding a number, and `scorer_id`; `cycle_final` also a `measurand` of `kind: grade`), and
+  in `bank_partition.two_valued_observations`. Each is translated, or dropped where D2 derives it.
+  `decision` holds the names too; its fields were not read. Left alone at B1: `round_closed.elects_on`,
+  `run_wiring.{elects_on, display_metric}`, `resolved_run.display_metric` and a reading's
+  `"headline": "fitness"` (values that name a column: E1's step, or C1's for `headline`); an `llm_call`
+  payload that spells `composite_fitness` (a sent prompt, its bytes never move); `index.json` and
+  `export.json` if the brief finds them rebuilt, translated if not. Also translated: an account
+  `dataset.yaml` whose `campaign` states a reshaped knob (r18f's brief `:136-137`: the landing refuses it
+  until B1's step does), and `commands.jsonl` if its launch config is loaded as `CampaignConfig` (the
+  brief reads `command_reading.py`). **(v3.2) Each filed `scorer_id` is stated per record:** one that reads one number
   (`domain/paired_reading.py:325`, `verification.py:33`, `records/passes.py:119`, `cycle_state.py:1026`'s key)
   takes that part's closure id and files its name beside it; one that covers a sheet (`bench.py:412, 473`,
   `campaign.py:30`, `cycle_result.py:49`, `CellSheet.scorer_id`, `scoring.py:516`) takes the evaluator's id,
@@ -338,8 +357,9 @@ Waits on: evj. **(v3.3) ev1 < land(B1):** green, B lands as B1 then B2; red or l
 - Proof: ev0's check 1 harness on the step's output over every leg store and one real home copy, 104 / 104 on
   both blocks, walked twice; legs' decisions and requests unmoved; grades bit-equal except round 0's pre-close
   lines (D12); ids moved; the freeze check green.
-- Waits on: to build, r21d landed; **to land, ev1's report (v3.3)** and evj landed or its stop-if taken. Not on
-  r19d.
+- Waits on: to build, r21d landed; **to land, ev1's report (v3.3)**, evj landed or its stop-if taken, and
+  **r18f landed (v3.3 census:** `steps.py`'s head and `datasets/prompts.py`; B1 builds meanwhile and rebases).
+  Not on r19d.
 - Inside the chain (v3.2), four commits, each pushed to `wip/`: D12's order and rule on today's shapes; record
   and rosters; the map, `Evaluator` and the grade; ids and step.
 
@@ -362,7 +382,12 @@ Waits on: evj. **(v3.3) ev1 < land(B1):** green, B lands as B1 then B2; red or l
   (model_calls), preflight (:299 only, v3.2)}.py`, `jobs/launcher/admission.py:629`,
   `injections/panels.py::_judge_verdict` (`:402`), `domain/records/llm_calls.py`, `domain/{dashboard_fold
   (:448), narration (:526)}.py` (r13h's row), `maintenance/steps.py` tail, `judges/CLAUDE.md`, the draft patch
-  and its five doors; its own leg (a judged replay) in the holdout lane.
+  and its five doors; its own leg (a judged replay) in the holdout lane. **(v3.3 census) The thirteen
+  `judge_reuse|judge_instrument|judge_readings` files the set did not name:** six join it
+  (`datasets/draft_campaign.py`, `application/pipeline_responses.py`, `scoring/row_diagnostics.py`,
+  `config/paths.py`, `infrastructure/store/stores.py`, `infrastructure/store/CLAUDE.md`); two are B1's first
+  and B2's after (`mask/load.py`, `formula/compiler.py`); two are regenerated, never edited
+  (`infrastructure/landing_key.json`, `webapp/lib/api/types.generated.ts`); three are tests (§ 4a).
 - Fenced by name: R15 "spend halt closes no election" (`turns.py::run_walks`) is not B2's.
 - Probe: the rest of P-kinds → 0. Keys: **L**, **T** (judged campaigns), **P**/**B** (the walk gains a stage),
   **SC**.
@@ -379,7 +404,13 @@ Waits on: evj. **(v3.3) ev1 < land(B1):** green, B lands as B1 then B2; red or l
   dashboard_fold}.py`, `shared/composite.py`, `views/*` by def (never `views/measurement_log.py:451`, r22g's),
   `datasets/draft_*`, webapp `criterion/Criterion.tsx`, `ingest/*`, `lib/hooks/useServedCriterion.ts`,
   generated types; `docs/architecture.md:255` (`scoreboard_rank_key`). Its brief lists defs and holders from
-  the census, not these globs. It owns no line under `optimizers/**` except `_miss_row`.
+  the census, not these globs. It owns no line under `optimizers/**` except `_miss_row`. **(v3.3 census)**
+  The census's 57 `DisplayMetric` hits marked `C1*` are E1's (D31), so C1 holds no `DisplayMetric` line. In
+  `views/measurement_log.py` the defs are: B1 `_row_cell` (`:82`), `open_cell` (`:161`) and `_level`'s
+  `Scorer` (`:546`); C1 the literal inside `_level` (`:553`), after B1; r22g `_leaderboard_page` (`:421-475`).
+  C1 and r22g meet in no def, so C1 < r22g is file order, not a conflict: if r22g is ready first it lands and
+  C1 rebases. Webapp column keys `measured("fitness", …)`
+  (`MeasurementsPane.tsx:139`, `HardSamplesPreview.tsx:44`, `LeaderRoster.tsx:66`) are C1's.
 - Probe: `column_ground_truth\b|BENCH_COLUMNS|scoreboard_rank_key` → 0. Keys: **P** (`_miss_row`), **SC**; **L**
   only if a filed display value moves. Proof: its own multi-part leg.
 - Waits on: B1; **B2 landed** (a chain order: they share `injections/panels.py`, `dashboard_fold.py`,
@@ -390,7 +421,8 @@ Waits on: evj. **(v3.3) ev1 < land(B1):** green, B lands as B1 then B2; red or l
 confidence applies; a paid part waits on D19's field; the floor always resolves the part the campaign's
 objective knob names (v3.3). Files:
 `datasets/{origin_readiness, origin_resolve}.py`, `bench/task_context.py`, `assets/checkin/` (the proposable
-judge texts, D18), the host's check-in surface. Keys: **SC**. Waits on: C1; r24g never across it.
+judge texts, D18), the host's check-in surface (v3.3 census: `application/host_surface.py`, the matrix's
+inference, shared with r24g, which lands after). Keys: **SC**. Waits on: C1; r24g never across it.
 
 **E1. The peers' gates and the elected part.** `BeatsBarTest` (`race.py:509`) and `PairedTTest` (`:278`) read
 named parts built on B1's rows (v3.3: E1 adds no function row, D30); `stages` over any declared selection (D5,
@@ -399,7 +431,13 @@ descriptor columns named; **the whole elected-part move (v3.3, D31)**. Files: `o
 descriptors}.py`, the four member files' `elects_on`, `application/origin.py:64`, `domain/arm_reading.py:67`,
 the contract and the filed and served holders D31 lists, the manifests, `maintenance/steps.py` tail; its leg
 rows in the holdout lane. Shared with B2 at other defs, named (v3.3): `optimizer_manifest.py` (E1 `:366`, B2
-`model_calls`), `dashboard_fold.py` (E1 `:275`, B2 `:448`); the matrix says whether that orders them. Probe:
+`model_calls`), `dashboard_fold.py` (E1 `:242, :275, :321-322`, B2 `:448`), and (v3.3 census)
+`initialization/wiring.py` (E1 `:208-209`, B2 `:237-259, 281-288`): other defs, so they stay abreast and the
+second to land rebases. **(v3.3 census) E1's set is not ten files:**
+`git grep -lE 'DisplayMetric|DISPLAY_METRIC_INFO|display_metric|elects_on'` names 25 holders in the package and
+16 hand-written webapp files. Deleting the type moves the served contract, so the webapp readers go in the
+same landing. It is a holder count: a reader of the `display_metric` knob may change only its type, and the
+brief cuts the list by def. Probe:
 `cell_objectives|class (BeatsBarTest|PairedTTest)|CapoObjective|minibatch_improves|clears_threshold|
 DisplayMetric|elects_on: ClassVar` → 0. Keys: **T**, **B**, **P** (potter's `elects_on`), **L**, **SC**; the
 step translates each filed `"composite"` and drops what T voids. **First, $0, before its brief (v3.3):**
@@ -437,17 +475,133 @@ moves it. Builds any time.
 roadmap rows deleted; `judges/CLAUDE.md`, `stable-api.md` rewritten; architecture §0 and §0.5 only checked
 (v3.3: each link edited its own lines). The five probes 0. No key. Waits on (v3.2): B2, C2, E2, r19d. **After F the fingerprint is frozen and L4 may start.**
 
+## 4a. The census fold (v3.3 census)
+
+Read at `b3c08fa44`. What was run here and what rests on the census's word is at the end.
+
+**B1's file set, by derivation (157).** `git grep -lE` of the texts B1 takes to 0 (P-scorer less
+`column_ground_truth`, P-grade, P-kinds less the judge names, `composite_fitness|ScoreSummary|CellFold`, and
+`SampleStatus|is_answer_collapsed|FoldBasisRecord|drafted_matcher|reads_right`) over `promptpotter scripts tests
+webapp`, less `step_homes` and `webapp/out`: **127 files**. Plus 23 the plan names that no probe finds: 150.
+Plus 5 webapp readers of the served shapes B1 moves and 2 package readers that spell no probe name
+(`application/cycle_reads.py:102` `.scorer`, `potter/members.py:364` `cell.scored`; found by a second grep
+for `\.scorer\b`, `cell.scored`, the answer fields and `grade\.(span|unscored)`): **157**, listed in
+`b1-file-set.txt` beside this plan. Up to five fewer if `scored` stays zero-argument (below). The
+matrix's 136 was the plan's list and two probes over the package only. In a file another link also names
+(`capo/members.py`, `levi/members.py`, `descriptors.py`, `arm_reading.py`, `dashboard_fold.py`, `render/*`,
+`shared/composite.py`, `evidence/comparison.py`, `round_analysis.py`), B1 owns its probe lines and no more.
+- **Source 126:** 122 under `promptpotter/` (115 `.py`, one new, `domain/evaluator.py`, and one deleted,
+  `scoring/evaluators.py`; three `CLAUDE.md`; `defaults.yaml`, `justlogic/family.yaml`, potter's
+  `pipeline.yaml`; `assets/estimator_corpus.json`, a leg output the lander regenerates), `scripts/offline_run.py`
+  (the lander's patch), `scripts/gatehouse/{faults, layering}.py`, `docs/architecture.md`. The freeze check
+  is one more file under `scripts/gatehouse/`, named by the brief (the matrix listed all 24 because the plan
+  named none).
+- **Tests 14**, below. **Webapp 17**, two of them generated.
+
+**Owners of the census's unassigned non-test files.**
+
+| File | Owner | Lines |
+|---|---|---|
+| `bench/difficulty.py` | B1 | `:60` `cell.scored`, `:114, :224` `scorer.id`, `:203` |
+| `domain/ruler.py` | B1 | `:190` |
+| `domain/round.py` | B1; E1 `:71-72` | `:16, 161, 207, 239, 281` (`ScoreSummary`, `own.fitness`) |
+| `runner/round.py` | B1 `:478`; E1 `:191, 213, 428` | the fold's `fitness`; `elects_on: DisplayMetric` |
+| `mask/{record, tree_lens, divergence}.py` | B1; E1 `tree_lens.py:33` | `MaskReading.composite_fitness` (`record.py:15`, read at `tree_lens.py:186`, `divergence.py:52`); `record.py:11` |
+| `scoring/search_point_scorer.py` | B1 | `:94` `ctx.scorer.sheet` |
+| `domain/arms.py` | B1 | `:13, 351` `is_answer_collapsed` |
+| `domain/results_health.py`, `optimizer_contract.py:911`, `scoring/turns.py:739`, `intelligence/indexes/sample.py:138`, `runner/measure.py:188` | B1 | `cell.scored` |
+| `domain/round_health.py` | B1 | `:123`, a comment naming `Grade.answer_form` |
+| `application/optimizer_contract.py` | E1 `:20, 888`; B1 `:911` | the critic's `optimizer_contract.py` is here, not under `domain/` |
+| webapp `measurements/{MeasurementsPane (:130, :299), OpenedCell, columns (:23)}.tsx`, `chat/HardSamplesPreview.tsx:45`, `searchpoint/EvidenceDetail.tsx:78, 106`, `node-surface/MeasurementRun.tsx:96, 214`, `searchpoint/SubjectHeadline.tsx:6`, `candidates/series.ts:157`, `lib/state/{scoring-mask, workspace}`, `lib/hooks/{useServedCriterion, useConnector}.ts` | B1 | the served cell (`CellRow.fitness`), `fitness_unit`, `scorer_id`, the arm fold's `own.fitness` |
+| webapp `candidates/series.ts:67-74, 156`, `lib/derivations/{headline-stats, candidate-views}.ts`, `measurements/columns.tsx:44` | E1 | `DISPLAY_METRIC_INFO`, the metric literals |
+| `assets/estimator_corpus.json` | none | regenerated by the legs (`scripts/last_green.py:33`) |
+
+**`GradedCell.scored`: open, for B1's brief to decide and its critic to test.** Today it is "fitness is
+present" (`domain/scoring.py:462-467`), with about 21 true readers in the package. Two kinds read it. A value
+reader (`paired.py:328`, `measurement_log.py:84`, `indexes/sample.py:138`, `capo/members.py:165`,
+`descriptors.py:19`, `levi/members.py:120`) asks for its part and gets nothing where the cell holds none.
+A counting reader (`ruler.py:190`, `difficulty.py:60`, `turns.py:739`, `runner/measure.py:188`,
+`optimizer_contract.py:911`, `potter/members.py:364`, `race.py:252`, `node_context.py:176`) has no part of
+its own, and under D12 a cell filed before the lock holds `fitness` and no `objective`, so a count by the
+objective knob would empty round 0. **Recommended:** the counting readers keep a zero-argument `scored`,
+meaning "the cell holds a part"; by § 2's errored-cell rule that is today's answer on every filed cell.
+§ 2's sentence "`scored` = the part the reader's knob names is present" then holds for value readers only.
+**Stop-if:** any leg's count of scored cells moves, round 0 included. Other records' own counts keep their
+names either way: `coverage.scored`, `samples.scored`, `n_scored`, the dashboard row's `scored`,
+`held.scored`.
+
+**Not the symbol, no owner.** The census's `Scorer.id`, `.fields`, `.terms`, `.span`, `.ranking` rows are raw
+attribute greps. `PipelineFlow.tsx`, `read-cache.ts`, `pipeline-layout.ts`, `scripts/complexity_ledger.py`,
+`account.py`, `identity/*`, `shared/{hashing, identity}.py`, potter's `dispatch/facade.py` and the other
+`.id`-only files hold no scorer. `opt_search_point.py`, `pipeline_schema.py`, `potter/l1.py`,
+`records/lineage.py`, `rewrite.py`, `candidate_diff.py`, `pipeline_parsing.py` hold prompt `.fields`
+(`scorer\.fields|Function\.fields|field_hits` finds only `matchers.py`, `domain/scoring.py`, `cell_fold.py`,
+`render/sample.py`, all B1's). The two `.css` files hold class names.
+
+**`scoring/paired.py`: B1 by def, then the file is E2's.** B1 deletes `ROW_GRADES`, `GradeColumn` and
+`Scorer`, so it cannot leave their readers: the import block (`:39-51`), `RoundPairs` (`:166`),
+`grade_measurands` (`:236-246`), `flipped_keys` (`:313`), `_graded` (`:327`), `_Reader` (`:340-342`),
+`origin_floor` (`:374-379`), `_lift` (`:400`). B1 < E1 < E2 already orders them.
+
+**Tests. No link adds one; each names what its reshape breaks.** 
+
+- **`tests/edges/step_homes/**` is no link's to edit.** Almost every test hit of `"fitness"` (689 of 717),
+  `"objective"` (509 of 511) and `scorer_id` (153 of 156) is there: filed bytes a step is proven on
+  (`tests/CLAUDE.md:142`). B1's step walks all eleven. A link owes a new home only where its step bites on
+  none (same line). B1's bites on every one (each holds `sample_scored`), so B1 owes none. B2 owes one unless
+  a home holds a judged answer and a cold file; E1 owes one unless a home files `elects_on: "composite"` (the
+  homes read are potter's and file `"fitness"`); each brief checks. The key such a home is written at is the
+  one standing when the link lands, not today's `bab7c413`: r21d2 and r18f move **L** first.
+- **B1, 14 files.** Three helpers are re-pointed and carry most bodies: `tests/factories.py`,
+  `rules/scoring_values.py`, `edges/conftest.py`. **Deleted:** `edges/test_cell_namespace.py` whole (its one
+  test is the eight-owner refusal; the one table refuses at compile); in `rules/test_scoring_formula.py`, four
+  of seven: `…every_gold_a_matcher_grades…` (B1's verdict corpus replaces it), `…a_revision_moves_its_graders_id…`
+  (the freeze check), `…a_connectors_declared_dial_parses_and_anchors…` (dials are text), `…a_miss_is_charged_its
+  _cost…` (a line of `defaults.yaml`; the step's proof holds it). **Kept, re-pointed in place:** its allowlist
+  refusal, its two-valued test (as the derived range) and its no-result test; `rules/test_fitness_fold.py`
+  (one test, an absence is never a zero, onto `levels`); `rules/{test_paired_reading, test_race, test_arms,
+  test_search_point, test_pipeline_overlay}.py`, `edges/{test_measurement_archive, test_wiring, test_gate}.py`,
+  each only where it names a deleted type. Decided on the test names; the brief writer reads the bodies.
+- **B2:** `edges/test_wiring.py`, `rules/test_scoring_formula.py`, `rules/test_search_point.py` (D11's rename).
+  `…the_judge_a_cell_is_graded_by_moves_its_archive_key…` is deleted (a part's closure id, the freeze check).
+- **E1:** `tests/factories.py`, `rules/test_election.py`, `rules/test_run_standing.py` re-pointed.
+  **E2:** `rules/test_race.py`'s `p_best` tests re-pointed, none added.
+- **The literals.** The grade's value, B1's: `sample_scored.result.{fitness, objective}`, a fold's `fitness`
+  and `composite_fitness`, a `fold_basis`'s `terms`. Other records' keys, not B1's: `elects_on` and
+  `display_metric` values (E1), webapp column keys (C1), `mean_fitness` and `standing_rate` on served rosters,
+  a verify reading's `fitness` estimate (`VerifyReading.tsx:28-30`, receiver not read).
+
+**`maintenance/steps.py`, one rule.** A link's step is one translator def and one `Step`, appended at the
+`STEPS` tail at its landing; the lander re-chains it onto whatever landed first; no link edits another's
+step. r18f is the one chain that edits the head (docstring, import block, `_INNER_PATH`, `_SPELLINGS_READ`)
+and twelve mid-file defs, so it lands before every sharer still building: **r18f < B1** and **r18f < r16h**
+(< r16f). r21d2 is on the critical path and is not held: if it is ready first it lands and r18f rebases, as
+r18f's brief already says (`:539, :583`). B1 touches no existing step; its probe lines there are excluded.
+
+**The holdout lane is three files.** § 5 lists them.
+
+**Run for this fold:** the derivation above; the narrowed greps behind the owner table; one home's tally by
+record type; `tests/CLAUDE.md:142`; the test names; `steps.py:573, 582, 2545, 3838, 4281`. **On the census's
+or matrix's word:** every line list not quoted above, r18f's twelve defs (not checked against `:573` and
+`:2545`), the holdout line numbers, C2's `host_surface.py`. **Not read:** receivers at `origin_listing.py:101`,
+`scoring/arm_states.py`, `store/read_model.py`, `store/lineage_queries.py`, `VerifyReading.tsx` (five files
+outside the 157 until the brief reads them); `tests/rules/test_estimator.py:110`, a formula text naming
+`ground_truth_rank`; the fields of a filed `decision`; whether `MaskReading` is filed (if it is, B1's step
+names it); the test bodies. `tests/journeys/served_leg.py` and `test_landing_steps.py` hold only
+`answer_format`, a prompt field: not B1's.
+
 ## 5. The sequence
 
 **Critical path to "L4 may start" (v3.3):** r21d lands → **B1** (lands on ev1's report) → {**B2**, **E1**} →
-**C1 → C2**, with **E2** after E1 → **r19d** → **F**. Before B1 lands: evj, ev1. Before B2: r18f. Off the path:
+**C1 → C2**, with **E2** after E1 → **r19d** → **F**. Before B1 lands: evj, ev1, r18f (v3.3 census). Off the path:
 r22g, r16h, r16f, r23f, r24i, r24g.
 
 The stage table is `evaluator-sequence.md` § Stages. Stage 3 (after B1 lands) is E1 (`optimizers/**` and the
-elected part) beside B2 (the judge path, the walk, the archive, `scoring/formula/*`), sharing two named files
-at other defs; C1 follows both.
+elected part) beside B2 (the judge path, the walk, the archive, `scoring/formula/*`), sharing three named files
+at other defs (v3.3 census: `initialization/wiring.py` too) and the generated files; C1 follows both.
 
-**Edges (v3.3), not a total order:** r21d < B1 < {B2, E1}; evj < ev1 < land(B1); ev1 green < B2; r18f < B2;
+**Edges (v3.3), not a total order:** r21d < B1 < {B2, E1}; evj < ev1 < land(B1); ev1 green < B2;
+**r18f < land(B1) and r18f < r16h (v3.3 census; replaces r18f < B2, which it implies)**;
 {B2, E1} < C1 < C2; E1 < E2; {B2, E1, C1} < r22g; {C1, E1} < r24i < r24g; C2 < r24g; {E2, C2} < r19d < F;
 r21d < r16h < r16f; r16h never across B1 or B2; r16f never across B1 or E1; r24g never across C1 or C2; D28's
 four each before F or after L4's first pilots. Each landing with an **L** move carries one tail step and lands alone; the lander re-chains the
@@ -455,13 +609,17 @@ tail and regenerates the served contract. After each: gate green; `--against` le
 `land-data --dry-run` on the desk home copy. **Main takes release/next only at a point where B2 has landed if
 B1 has, and r22g if E1 has.**
 
-**The holdout lane is two files (v3.2), serial where defs meet.** `scripts/offline_run.py`: r29c′ link 1 (the
-interrupt race) · evj · r16h's one line (v3.3) · B1's lander patch (`:181`, `:3398`) · E1's leg rows · B2's
-judged-replay leg · C1's multi-part leg · E2's cascade leg · r22g's validation-gate leg · r24g's keyword hunks
-(`:3394`, four lines above B1's patch) · r19d last before F (r22g's and r24g's entries before r19d or after
-L4's first pilots). `scripts/offline_world.py`: r21d's patch first (`:288-290`, `:1081-1087`, v3.3) · evj's
-door · r16h's web node near `:992` · r24g at `:1424`, one at a time, each naming the others' hunks as not its
-own. (v3.3) A world hunk moves **B** only where it changes what an existing leg is answered, and then it bumps
+**The holdout lane is three files (v3.3 census), serial where defs meet.** `scripts/offline_run.py`: r29c′
+link 1 (the interrupt race) · evj (imports `:182`, `:343-346`, `Knobs` `:810, :886, :901-938`, `potter_legs`
+`:3839`) · r16h's one line, `:933`, inside `Knobs.world` (`:917-938`), a def evj edits, so after evj · B1's
+lander patch (`:181`, `:3398`) · E1's leg rows · B2's judged-replay leg · C1's multi-part leg · E2's cascade
+leg · r22g's validation-gate leg · r24g's nineteen `campaign_id=` lines (`:767` to `:3397`, the last one
+line above B1's `:3398`, so after B1's patch) · r19d last before F (r22g's and r24g's entries before r19d or
+after L4's first pilots). `scripts/offline_world.py`: r21d's patch first (`:38`, `:288`, `:1082`) · evj
+(`:78-79`, `ByCallIdentity :519-620`, `FakeBackend :817-871`, `matches :1006`) · r16h (`:340`, `:853-891`,
+`:989-1001`) · r24g at `:1424-1430`, one at a time, each naming the others' hunks as not its own.
+`tests/journeys/served_leg.py`: evj (`:20-73`, `:84`, `:1964-1977`) then r24g (`:278, :293, :721`); B1 has
+no line there. (v3.3) A world hunk moves **B** only where it changes what an existing leg is answered, and then it bumps
 `WORLD`; a door no existing leg enters (evj's, which keeps `WORLD = "5"`) moves none. Each brief says which.
 
 The freeze check exists from B1 and grows per link. L4 cells are voided at B1 and again at E1/E2; no L4 pilot
@@ -474,10 +632,10 @@ runs between them.
 | **r21d** | R21 (closes it) | **Lands before B1** (running in the cloud) | `Resolution` at `pipeline_resolve.py:502-605` beside B1's `Resolution.scorer` (`:482`); `mint.py:209-221`; `sample_measurement.py:484`; one **L** step |
 | **r16h** | R16 (six rows) | **After r21d lands; never across B1 or B2; D28's rule (v3.2)** | shares `domain/scoring.py` and `sample_measurement.py` with B1, the latter with r21d and B2. `PipelineData.replay_bound` is a method, not a new field. (v3.2) Moves **B** (its brief); its web node sits in `offline_world.py` near `:992` |
 | **r16f** | R16 (six rows) | **After r16h and r21d; never across B1; D28's rule (v3.2)** | `served_dashboard.py::_serve` (`:695-704`, B1 at `:629`); `origin.py:144` beside `lock_criterion`; `bench/line.py:526-550`. (v3.2) Moves **B**, on the critique's cite. R16's stall-branch row is B2's |
-| **r18f** | R18 (closes it) | **Own chain; lands before B2**, not before B1 | (v3.2, its brief) owns `measurement_archive.py::COLD_ROW` and `decode_cold`, twelve mid-file defs of `steps.py`, `data_root.py`, `dataset_access.py`, `datasets/authored.py`, and `datasets/prompts.py` (`_authored_fields`, `origin_prompts`; B1 edits `held_form` there, another def, unordered). **L** once |
+| **r18f** | R18 (closes it) | **Own chain; lands before B1 lands and before r16h (v3.3 census)** | (v3.2, its brief) owns `measurement_archive.py::COLD_ROW` and `decode_cold`, the head and twelve mid-file defs of `steps.py`, `data_root.py`, `dataset_access.py`, `datasets/authored.py`, and `datasets/prompts.py` (`_authored_fields`, `origin_prompts`; B1 edits `held_form` there, another def, and rebases onto it). Its brief `:133` says "not ordered" with B1: that line is stale. **L** once |
 | **r13h** | R13 | **Dissolved into B2**, with the standing-answer row (v3.2) | `LLMCallProgressRecord.inner`; one of its three call-beat sites is `judges/call.py:98-105` |
 | **r23f** | R23 (cannot close) | two-valued row **folds into B1** (`wiring.py:268`); the saturation-verify and framing rows run as r23f after B2 | shares `wiring.py::bind_resolution` (`:262-292`), `held_out.py`, `origin.py`; moves no key |
-| **r24g** | R24 (four rows) | **Whole, links 1-6; after r24i and C2; never across C1 or C2; D28's rule (v3.2)** | link 3 re-lays about forty components and `lib/hooks/*`; C1 edits `Criterion.tsx`, `ingest/*`, `useServedCriterion.ts`; C2 the host's check-in surface; `offline_world.py:1424`. Waits on his yes to Questions 1 and 2 |
+| **r24g** | R24 (four rows) | **Whole, links 1-6; after r24i and C2; never across C1 or C2; D28's rule (v3.2)** | link 3 re-lays about forty components and `lib/hooks/*`, which holds `useServedCriterion.ts`, B1's and C1's too (v3.3 census: the one webapp file the matrix finds shared; no holder backs an overlap on `Criterion.tsx` or `ingest/*`, so that claim is dropped); E1's sixteen webapp files are among its components; C2 edits `host_surface.py`; `offline_world.py:1424`. Waits on his yes to Questions 1 and 2 |
 | **r29c** | R29, R30 | **Brief dissolved; re-briefed as r29c′** from the ledger's seven R29 rows and R30's two | stale at `38aee02b9`. Its first link is "a terminal leg's derived files race its interrupt": `capo/interrupted` reds `equals-main` on every link, so B1's proof should not read a red it must explain |
 
 (v3.3) Guards the sharing briefs must carry: r16h's window guard greps `class Evaluator` in
@@ -529,11 +687,15 @@ refusal row (D24).
 - F: a probe is not 0, or a key's inputs name anything but closure ids.
 
 **Risks.**
-- B1 is the root's weight (v3.2: P-scorer and P-grade together name some sixty files), in four pushed commits.
+- B1 is the root's weight (v3.3 census: 157 files, § 4a), in four pushed commits.
+- (v3.3 census) E1 is the second weight: 25 package holders beside `race.py`, `descriptors.py` and the step,
+  16 webapp, 3 tests. D31's price, now counted; a holder count for its brief to cut.
 - (v3.3) A red ev1 makes B one landing: B1's commits wait on `wip/` for B2's, and E1, C1, C2 with them. That
   is the price of no transition code on release/next.
-- (v3.3) Taken on the fourth critique's cite, for the census to confirm: D31's contract and filed holders, the
-  counts of P-names, where `e_process` and `p_best` live, the three callers of `measure_reference`.
+- (v3.3 census) Confirmed: D31's contract is `application/optimizer_contract.py:888`; on the one home tallied,
+  `elects_on` is filed in `round_closed` and `run_wiring`, always as `"fitness"` (a potter home). No home
+  read files the value `"composite"`; the key `composite` in a filed reading is a number, B1's. Still on the fourth critique's cite: where `e_process` and `p_best` live,
+  the three callers of `measure_reference`.
 - (v3.2) D28's four that miss the window before F land after L4's first pilots; R16, R22 and R24 are then
   PARTLY at the freeze, said in F's report.
 - Not read for this plan (cites inherited or from reports): `steps.py` beyond grep, `Criterion.tsx`,
@@ -566,7 +728,7 @@ P-kinds `git grep -cE "\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|
 P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|spell_dials|realize_dials|origin_anchors|anchored_criterion|MISS_COST_SHARE|ScoringLockedRecord|scoring_lock|DraftCriterion|scorer_id|scoring_revisions|contract_revisions|field_hits|FieldHits|column_ground_truth\b"` ·
 P-readers `"cell_objectives|class (BeatsBarTest|PairedTTest)|ROW_GRADES\[|graded_response|CapoObjective|minibatch_improves|clears_threshold|class CrowningBar|BENCH_COLUMNS|DisplayMetric|scoreboard_rank_key"` ·
 P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|GradeColumn|ROW_GRADES\b|cell_formula|CRITERION_BASE|is_hit\b|grade\.(fitness|objective)\b"` ·
-P-names `"composite_fitness|ScoreSummary|CellFold"` and the string literals `"fitness"`, `"objective"`, `"hit"`, `"composite"` outside `defaults.yaml` and knob defaults ·
+P-names `"composite_fitness|ScoreSummary|CellFold"` and the string literals `"fitness"`, `"objective"`, `"hit"`, `"composite"` outside `defaults.yaml` and knob defaults · every probe with `':!promptpotter/application/maintenance/steps.py'` ·
 keys: L (one step per link B1, B2, E1, E2), T (every id at B1; bars at E1, E2), P, B · files:
 `domain/scoring.py`, `scoring/formula/`, `scoring/judges/`, `optimizers/race.py`, `domain/crowning_bar.py` ·
 next: B1.
