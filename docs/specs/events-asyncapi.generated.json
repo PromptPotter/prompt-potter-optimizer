@@ -4296,7 +4296,7 @@
                 "type": "null"
               }
             ],
-            "description": "The cycle's calls billed past their hold; null on a replay."
+            "description": "The cycle's calls and its inner runs' calls billed past their hold; null on a replay."
           },
           "pausing_note": {
             "description": "What a pause asked now waits on, as one sentence.",

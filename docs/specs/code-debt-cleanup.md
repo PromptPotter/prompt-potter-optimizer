@@ -31,19 +31,19 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
-| A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 3 rows (overshoot, fork's tree, nested walk: r02b) | L | rides the first link opening `inner/` |
+| A | R02 | an inner run differs in values | PARTLY (r02b: overshoot, fork's tree, nested walk, 12-16) | five retired names 0 · 2 rows (fork rule: h02b) | L (moved by r02b) | rides the first link opening `inner/` |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
+| B 1 | R13 | a fact is filed once; state is its fold | PARTLY | `not phase.cancels` 0 · 2 rows (r02b's sightings) | L, B unv. | — |
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done) | none yet · 5 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done) | none yet · 6 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | one row open: an inner seat's selection refusal |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
-| C 4 | R19 | an identity names what was measured | PARTLY | shuffle, mtime, module digest 0 · 1 row (r19b) | T (moved once, r19) | r02b |
+| C 4 | R19 | an identity names what was measured | PARTLY | shuffle, mtime, module digest 0 · 1 row (r19b) | T (moved once, r19) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
@@ -138,30 +138,26 @@ Lane A, its rest rides the link that moves `ring`'s bells beside their subject �
 
 ## R02 · An inner run differs from a run in values, never in mechanism
 
-Lane A, its rest rides the first link that opens `inner/` · **PARTLY** (mostly done) · probe:
-`git grep -cE "sandbox_store|descend_store|slotless_opening|InnerRun" -- promptpotter` 0; 3 rows stand, all chain
-r02b's (judge `scn/r02b`) · keys: L if the fork's owner is filed · files: `inner/`, `store/io.py::stamp`,
-`storage_report.py`, `money_fold.py`. r02 (12-16) closed the storage total, an inner run's steps and the unseen
-inner tree's feed half.
+Lane A, its rest rides the first link that opens `inner/` · **PARTLY** (r02, 12-16: the storage total, an inner
+run's steps, the unseen inner tree's feed half; r02b, 12-16: an outer serves its inner calls' overshoot, an L4 fork
+runs and bills its inner campaigns in its own tree, one step moving the borrowed ones, and one `_Hang.of` walk
+places a nested address, its leg `potter/l4-forked-resumed` landed with it; judge h02b reads that leg's bill and
+the fork's tree) · probe: `git grep -cE
+"sandbox_store|descend_store|slotless_opening|InnerRun|retarget_inner_spawn" -- promptpotter` 0; 2 rows stand ·
+keys: none · files: `run_phase_control.py`, `initialization/scoring_scope.py`, `inner/spawn.py`; the first row is
+judge h02b's (`scripts/offline_run.py`, `tests/journeys/`).
 
-- **An outer's served overshoot shows its own calls alone** (wr4-money, 11-29): `domain/money_fold.py` keys
-  `overshot` by `call.ledger`, and `served_dashboard.py` reads the cycle's own ledger key, so an inner call
-  that passes its hold shows only on the inner's dashboard. Its money is counted; only the display misses it.
-  Root: the fold files an overshoot under its job chain. **Re-test:** an L4 outer's dashboard serves its
-  inner calls' overshoot.
-- **An L4 fork's inner tree is its process's, not a fact of the fork** (replayed-cell, 12-11):
-  `session.py::retarget_inner_spawn` moves only the asker, so a fork minted in-process runs its cells in the tree
-  of the cycle its process entered; `inner/spawn.py::_ran_where` finds that tree by walking up the buyer's sibling
-  chain, and `domain/connector.py::CellHop`'s comment still says "the measuring cycle's own inner tree". No leg or
-  edge world forks an L4 outer, so the fork cases hold no fact. Root: the owner is filed, or it follows the asker
-  (a step). **Re-test:** an L4 outer forked in-process and later resumed reads each of its cells' transcripts
-  with no chain walk. h02 (12-16) measured it: a fork's round-1 cells sit in its PARENT's tree and bill the
-  PARENT's spend (+$0.00576 on `l4-forked` smoke), so `banked`'s bill check refuses the leg; the leg builder is
-  frozen on `scn/r02b`, and r02b is done on this row when that leg builds.
-- **A nested address's walk is spelled twice** (land/v2-a, 12-05): `hierarchy_subtree.py::_Build.holding` and the
-  descent through `_inners` each spell an inner campaign's host → asker → cycle order. Root: one walk of a nested
-  address's hops, owned by `_Hang`, read by both. **Re-test:** `holding` places an inner campaign through the call
-  the descent uses; `tests/journeys/served_leg.py::nested_reads_as_top` stays green.
+- **No rule reads an L4 fork's inner tree** (the open half of "An L4 fork's inner tree is its process's", 12-11;
+  r02b closed the mechanism, 12-16): `potter/l4-forked-resumed` builds and files `parent_inner`, which nothing
+  reads, and no leg pauses an L4 outer inside a round, so a fork's cell filed in its parent's tree, or a scored cell
+  paid twice, is read by `banked`'s bill check alone, a raise that leaves no leg. Root: a rule over both fork cases.
+  **Re-test:** `git grep -n parent_inner -- tests` prints nothing.
+
+- **A scoring pass names its cycle where a run names the runs around it** (r02b, 12-16):
+  `scoring_scope.py::open_diagnostic` arms its control with its own cycle in `RunControl.enclosing`, where a run's
+  control holds its own in `cycle`, so `run_phase_control.py::RunControl.around_spawn` joins both. Root: one field
+  holds the cycle a control is for. **Re-test:** `git grep -n "enclosing=(stores.campaigns.subject" --
+  promptpotter/application/initialization/scoring_scope.py` prints nothing.
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
@@ -201,13 +197,23 @@ two rows.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
-Lane B, first · **DONE** (the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
+Lane B, first · **PARTLY** (done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
 pair and gene sources at proposal; r13c: an arm whose whole walk replayed serves the empty bill, and `run_walks`
 has one exit, so no call outlives its phase; r13e: a walk ended ahead of its turn files its launch lines, and an
 arm serves the empty bill only where every launch line of it was answered replayed) · probe: `git grep -c "not
-phase.cancels" -- promptpotter/application/scoring/turns.py` 0; no row stands (r13c re-homed two halves under R16
-and R29) · keys: none moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`,
-`scoring/turns.py`, `bench/node_context.py`.
+phase.cancels" -- promptpotter/application/scoring/turns.py` 0; 2 rows stand, sighted by r02b (12-16) · keys: none
+moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`,
+`bench/node_context.py`, `inner/spawn.py`.
+
+- **A seat files its spawn line again** (r02b, 12-16): `inner/spawn.py::_open_seat` appends a `SpawnedRecord` on
+  every seat, so one inner campaign's ledger holds several spawn lines; `cycle_state.py` keeps the last and r02b's
+  step reads them by time. Root: the spawn is filed once, when the inner campaign is minted. **Re-test:** an inner
+  campaign seated twice holds one `spawned` line.
+- **An active session pointer outlives a moved campaign** (r02b, 12-16): a workspace's
+  `.workspace/active_session.json` names its campaign by its place in the account's tree, so once r02b's step moves
+  a borrowed inner campaign, the tree it left reads no active session (`latest_launch`'s rule). Root: the active
+  session is the fold of the workspace's launch lines, never a file naming a place. **Re-test:** `git grep -c
+  "active_session.json" -- promptpotter` prints nothing.
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
@@ -249,8 +255,13 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 
 Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (limits are holds, `2449b2be2`) · probe:
-none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
-`scoring/turns.py::affordable`, `backend.py`.
+none yet; 6 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+`scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
+
+- **A hold's id spells its ledger's place** (r02b, 12-16): a hold's id in the account book embeds the ledger it holds
+  on, so moving a campaign rewrites its holds' ids, as r02b's step does (`steps.py::_place_spellings`). Root: a hold's
+  id is its own; its ledger is a field of the hold. **Re-test:** a campaign moved by a step leaves every `hold_id` in
+  the book as it was.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
 payer reads the account only past `holds_own_sends`; an unknown part makes a USD sum unknown). Its one row left:
@@ -533,6 +544,10 @@ Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
+- **An inner row names its outer arm by its id** (r02b, 12-16): `domain/narration.py::on_enclosing_ray` words
+  `arm {by.individual_id}`, a 16-hex id a reader cannot place. Root: a surface words nothing; the row serves the arm
+  and the browser labels it. **Re-test:** `git grep -n "arm {by.individual_id}" -- promptpotter/domain/narration.py`
+  prints nothing.
 - **A `Validated` hands its body what it located** (x15-feed, 12-03; refiled from R02 by r02, 12-16):
   `evidence/read.py::evidence_version` runs `_at` per subject and `subject_evidence` runs it again (`_Located` is not
   carried from the validator to the body). Root: the validator hands its location to the body. **Re-test:** a spy on

@@ -347,6 +347,10 @@ L4 = "l4"
 L4_FAMILY = "promptpotter-self"
 # The inner benchmarks its search seats measure: two, so a round draws across them.
 L4_BENCHMARKS = (DATASET, "justlogic/d234-held")
+# An L4 outer paused after round 1, its diverged resume forked at run init, paused after a round and resumed.
+L4_FORKED_RESUMED = f"{L4}-forked-resumed"
+# That outer's rounds: the fork's first round runs before its pause, the rest after.
+L4_FORKED_ROUNDS = 3
 HEALED = "healed"
 HEALS: dict[str, tuple[Heal, ...]] = {
     "L1CritiqueOutput_0": (Heal.EMPTY,),
@@ -1770,6 +1774,59 @@ async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = Fa
     )
 
 
+def inner_ledger_lines(stores: Stores, hop: CycleHop) -> dict[str, int]:
+    """*hop*'s inner tree: per campaign, the lines its cycles' ledgers hold."""
+    campaigns = inner_tree(stores, (hop,)).campaigns
+    held: Counter[str] = Counter()
+    for inner in campaigns.cycle_hops():
+        held[inner.campaign_id] += len(_jsonl(campaigns.layout(inner).ledger))
+    return dict(held)
+
+
+async def run_l4_forked(workspace: Path, member: str, *, rows: int) -> None:
+    """`L4_FORKED_RESUMED`: *member*'s outer paused after round 1 and resumed under an edited proposer, which forks at
+    run init; the fork pauses after its first round of its own and a second call, a new session, resumes it. Its read
+    files both cycles and the parent's inner tree as the fork found it."""
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=False)
+    raw = config.model_dump(mode="json", exclude_unset=True)
+    raw["optimization"]["budget"]["rounds"] = L4_FORKED_ROUNDS
+    config = CampaignConfig.model_validate(raw)
+    session, result = await run_campaign(
+        dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=1, mode=RunMode()
+    )
+    if result.end.reason != StopReason.PAUSED:
+        raise SystemExit(f"offline run: the L4 outer ended {result.end.reason}, never paused")
+    shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
+    paused = session.hop
+    parent_inner = inner_ledger_lines(stores, paused)
+    # The fork's prompts are the edited manifest's: resumed under the shipped one, it diverges again.
+    with edited_proposer(config):
+        session, result = await run_campaign(
+            paused,
+            stores=stores,
+            readout_sink=print,
+            budget=Budget(),
+            step_rounds=1,
+            mode=RunMode(on_divergence=OnDivergence.FORK),
+        )
+        if result.end.reason != StopReason.PAUSED:
+            raise SystemExit(f"offline run: the forking resume ended {result.end.reason}, never paused")
+        fork = session.hop
+        forked_at_init(stores, paused, fork)
+        paused_after = max(read_line(Path(stores.campaigns.cycle_dir(fork)), OWN_ROUNDS).rounds)
+        session, result = await run_campaign(fork, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
+    own = sorted(read_line(Path(stores.campaigns.cycle_dir(fork)), OWN_ROUNDS).rounds)
+    if session.hop != fork or len(own) < 2:
+        raise SystemExit(f"offline run: the fork {session.hop.cycle_id} closed {own} of its own, not two rounds")
+    print(f"the fork {fork.cycle_id} closed rounds {own}, paused after {paused_after}")
+    await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
+    file_read(
+        workspace, parent=paused.cycle_id, fork=fork.cycle_id, parent_inner=parent_inner, paused_after=paused_after
+    )
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+
+
 def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
     config = campaign_config(optimizer, rounds, bench_trigger="at_end")
     samples = synthetic_rows(rows)
@@ -3061,6 +3118,12 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
         # On a warm ruler, whose block race catches an early arm up past its own walk.
         Leg("potter", f"{CROSSED}-l2", (l2_host, *warmly), "crossover hosted by L2"),
+        Leg(
+            "potter",
+            L4_FORKED_RESUMED,
+            (f"--l4-forked={L4_SMOKE}",),
+            "an L4 outer's fork, paused after a round and resumed",
+        ),
         Leg("potter", ARRIVED, arrival, "arrival order"),
         # A cell landed inside a pause is banked, so the resume replays one more than `RESUMED`'s.
         Leg("potter", STEPPED, (*warmly, walked, "--step"), "a cell landed inside a pause"),
@@ -3187,6 +3250,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
     return [
         *flags,
         ("--child", {}),
+        ("--l4-forked", {"choices": (L4_SMOKE, L4_PIN)}),
         ("--rebase", {"action": "store_true"}),
         ("--gated", {"action": "store_true"}),
         ("--gate-lost", {"action": "store_true"}),
@@ -3220,6 +3284,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(
                 run_controlled(workspace, rounds=args.rounds, rows=args.rows, foreign=args.child == CONTROLLED[0])
             )
+        elif args.l4_forked:
+            asyncio.run(run_l4_forked(workspace, args.l4_forked, rows=args.rows))
         elif args.rebase:
             asyncio.run(run_rebasing(workspace, rounds=args.rounds, rows=args.rows))
         elif args.gated:

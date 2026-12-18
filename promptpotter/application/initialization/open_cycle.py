@@ -18,7 +18,7 @@ from promptpotter.application.preflight import run_preflight_checks
 from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench, run_control
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.scoring.turns import NEXT_CELL
-from promptpotter.application.session import Session, cycle_projections, retarget_inner_spawn
+from promptpotter.application.session import Session, cycle_projections
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
@@ -296,5 +296,3 @@ def close_init(cycle: Cycle) -> None:
             ),
         )
     )
-    # The cycle id is FINAL only here; the spawn context was published before a fork could move it.
-    retarget_inner_spawn(session)
