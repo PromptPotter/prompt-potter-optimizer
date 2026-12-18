@@ -38,9 +38,9 @@ stripped, and the hash covers that prompt — a recompute addresses no cell, and
 
 ## The bench headline
 
-At run init the bank splits into a **search split**, a held-out **bench set** and a **demo pool**, over
-DISTINCT samples. Every optimizer node sees the search split alone — the demo pool only as shot material — and
-no node ever sees the bench set, the check-in model included. The bench scores each optimizer's result on the
+At run init the bank splits into a **search split**, a held-out **bench set**, a **demo pool** and a
+**validation set**, over DISTINCT samples. Every optimizer node sees the search split alone — the demo pool only
+as shot material — and no node ever sees the bench set or the validation set, the check-in model included. The bench scores each optimizer's result on the
 bench set with ONE evaluator; that is the headline every surface serves.
 
 **Every reading carries two columns, `fitness` and `composite`, each with its own band and paired lift, and
