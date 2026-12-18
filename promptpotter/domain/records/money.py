@@ -378,6 +378,26 @@ class TokenUsageRecord(CycleRecord):
         return 0 if self.round is None else self.round
 
 
+class WaitedOn(FrozenModel):
+    """A hold out that fills a waiting send's room: whose it is and the most it holds."""
+
+    hold_id: str
+    node: str | None
+    holds: Budget
+
+
+class SendWaiting(CycleRecord):
+    """A send its book's settled spend has room for, held out by other sends' holds: it waits, holding no ticket,
+    slot or hold, for the account's book's next write (`spend_book.py::until_moved`). Filed once per wait: a node's
+    send or a cell's resend at its door (`spend_book.py::room`), a scoring phase's stall on its next cell."""
+
+    record_type: Literal["send_waiting"] = "send_waiting"
+    send_id: str
+    node: str
+    kind: TokenUsageKind
+    waits_on: tuple[WaitedOn, ...]
+
+
 class PricedKeyRecord(CycleRecord):
     """A key the search has PRICED, so a later read of it, resumed or not, prices nothing again."""
 
