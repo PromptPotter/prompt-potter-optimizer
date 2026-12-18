@@ -79,6 +79,23 @@ const eslintConfig = defineConfig([
     plugins: { local: { rules: { "title-is-a-label": titleIsALabel } } },
     rules: { "local/title-is-a-label": "error" },
   },
+  // A value the server did not serve is unknown, never 0 (webapp/CLAUDE.md § Scoring authority). A Map counter (its
+  // left side calls `.get(`) is exempt: its absence is its count. Tests are outside by construction: their own
+  // `no-restricted-syntax` block below replaces this one.
+  {
+    files: ["app/**", "components/**", "lib/**"],
+    ignores: ["**/__tests__/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "LogicalExpression[operator='??'][right.value=0]:not(:has(CallExpression[callee.property.name='get']))",
+          message: "A value the server did not serve is unknown, never 0: branch on the absence.",
+        },
+      ],
+    },
+  },
   // `vitest.config.ts` isolates no file, so a mock misses a module another file loaded first: a fact
   // mounts the real providers (`lib/test-utils/in-workspace.ts`) and serves their reads off `fetch`.
   {

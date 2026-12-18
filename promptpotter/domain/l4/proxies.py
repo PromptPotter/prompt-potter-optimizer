@@ -283,7 +283,7 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
             spent={},
         )
     curve = result.final.curve
-    state = result.bench.status.state if curve is None else curve.state
+    state = result.bench.state if curve is None else curve.state
     if curve is None or curve.area is None:
         raise CellUnscoreableError(f"its held-out area reads {state}: {READING_STATE_INFO[state].sentence}", spent={})
     held = curve.area.estimate

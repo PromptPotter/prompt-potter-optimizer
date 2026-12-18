@@ -116,6 +116,18 @@ def wire_closed(schema: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def unbounded_arrays(node: object, at: str = "") -> list[str]:
+    """Each array under a wire schema *node* declaring no `maxItems`, by path: a list with no bound is one a decoder
+    may run to `max_tokens`, re-asked at a full call's price. An `edits` list is exempt: it is bounded by its arm's
+    `length_budget`, stated in prose, since several edits may land on one field."""
+    if isinstance(node, list):
+        return [found for i, v in enumerate(node) for found in unbounded_arrays(v, f"{at}[{i}]")]
+    if not isinstance(node, dict):
+        return []
+    here = [at] if node.get("type") == "array" and "maxItems" not in node else []
+    return here + [found for k, v in node.items() if k != "edits" for found in unbounded_arrays(v, f"{at}/{k}")]
+
+
 def _unsaid(value: object) -> object:
     if not isinstance(value, dict):
         return value

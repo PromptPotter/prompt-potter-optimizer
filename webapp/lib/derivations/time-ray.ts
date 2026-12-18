@@ -57,7 +57,7 @@ export function raySteps(served: readonly HierarchyStep[], rootPathKey: string):
 // One bar of the shared axis: its address, the round it ran in, its arm.
 export interface LaneBar {
   key: string;
-  round: number;
+  round: number | null;
   arm: string | null;
 }
 
@@ -100,11 +100,11 @@ export function placeSteps(
 
   const slots = new Map<string, Slot>();
   const ends = new Map<number, number>();
-  const join = (key: string, k: number, lo: number, hi: number, band: boolean, round: number) => {
+  const join = (key: string, k: number, lo: number, hi: number, band: boolean, round: number | null) => {
     const slot = slots.get(key) ?? { lo, hi, band, at: [] };
     slot.at.push(k);
     slots.set(key, slot);
-    ends.set(round, Math.max(ends.get(round) ?? 0, Date.parse(steps[k]!.ts)));
+    if (round !== null) ends.set(round, Math.max(ends.get(round) ?? 0, Date.parse(steps[k]!.ts)));
   };
   const band = (round: number, k: number): boolean => {
     const ran = bars.flatMap((b, i) => (b.round === round ? [centers[i]!] : []));
@@ -117,7 +117,7 @@ export function placeSteps(
     if (i !== undefined) join(`c${i}`, k, centers[i]! - half * 0.8, centers[i]! + half * 0.8, false, bars[i]!.round);
     else if (s.round === null || s.pathKey !== rootKey || !band(s.round, k)) timeless.push(k);
   });
-  const rounds = [...new Set(bars.map((b) => b.round))].sort((a, b) => a - b);
+  const rounds = [...new Set(bars.flatMap((b) => (b.round === null ? [] : [b.round])))].sort((a, b) => a - b);
   for (const k of timeless) {
     const t = Date.parse(steps[k]!.ts);
     band(rounds.find((r) => t <= (ends.get(r) ?? -Infinity)) ?? rounds[rounds.length - 1]!, k);

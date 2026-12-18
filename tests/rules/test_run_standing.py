@@ -199,7 +199,11 @@ def _standing_run() -> _StandingRun:
             arms=[arm_state("parent", individual=on), *proposed],
             improved=bool(selected),
             selected=ids[selected] if selected else None,
-            voted={"vs_reference": {ids[selected]: crown}} if crown else {} if selected else {"adopted": on.id},
+            voted={"vs_reference": {ids[selected]: crown}, "electable": [ids[selected]]}
+            if crown
+            else {}
+            if selected
+            else {"adopted": on.id},
             cells={},
         )
         return rr if line is None else rr.model_copy(update={"origin_panel": line})
@@ -275,15 +279,15 @@ def test_a_run_stands_on_its_selection_read_against_the_origin_it_was_promoted_f
         "round 3 advanced, and an unread pick is no stall"
     )
     assert held_on.rounds_without_advance == 1
-    # The climb prices C0's +100-point lift by what the line paid; an absent denominator says why, never an instant climb.
+    # The climb prices the pick's +88.9-point level on the paired-lift ladder by what the line paid; an absent denominator says why, never an instant climb.
     assert at_c0.climb is None and held.climb is not None and standing_now.climb is not None
     for usd, worked, key, value, why in (
         (None, None, "lift_per_usd", None, COST_ABSENCE_WORDS[CostAbsence.UNPRICED_TOKENS]),
         (0.0, 50.0, "lift_per_usd", None, COST_ABSENCE_WORDS[CostAbsence.ZERO_SPEND]),
         (None, None, "time_per_lift", None, "no launch's clock parsed"),
-        (2.0, 50.0, "lift_per_usd", "+50.0\xa0pts", None),
-        (2.0, 50.0, "lift_per_candidate", "+20.0\xa0pts", None),
-        (2.0, 50.0, "time_per_lift", "0.5s", None),
+        (2.0, 50.0, "lift_per_usd", "+44.4\xa0pts", None),
+        (2.0, 50.0, "lift_per_candidate", "+17.8\xa0pts", None),
+        (2.0, 50.0, "time_per_lift", "0.6s", None),
     ):
         climb = RunStanding.after(run, outlay=LineOutlay(search_usd=usd, worked_s=worked)).climb
         assert climb is not None

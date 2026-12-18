@@ -1854,72 +1854,38 @@
         "type": "object"
       },
       "BenchScore": {
-        "additionalProperties": false,
-        "description": "The headline: the selection and the origin, scored on a bench set no optimizer node read.",
-        "properties": {
-          "bench_size": {
-            "title": "Bench Size",
-            "type": "integer"
+        "discriminator": {
+          "mapping": {
+            "cell_set_differs": "#/components/schemas/UnreadBench",
+            "dataset_differs": "#/components/schemas/UnreadBench",
+            "held_elsewhere": "#/components/schemas/UnreadBench",
+            "instrument_differs": "#/components/schemas/UnreadBench",
+            "measurand_differs": "#/components/schemas/UnreadBench",
+            "member_unscoreable": "#/components/schemas/UnreadBench",
+            "no_holdout": "#/components/schemas/UnreadBench",
+            "no_selection": "#/components/schemas/UnreadBench",
+            "not_asked": "#/components/schemas/UnreadBench",
+            "not_held": "#/components/schemas/UnreadBench",
+            "pass_stopped": "#/components/schemas/UnreadBench",
+            "past_tolerance": "#/components/schemas/UnreadBench",
+            "pending": "#/components/schemas/UnreadBench",
+            "ranked": "#/components/schemas/UnreadBench",
+            "read": "#/components/schemas/ReadBench",
+            "run_failed": "#/components/schemas/UnreadBench",
+            "same_individual": "#/components/schemas/UnreadBench",
+            "scope_differs": "#/components/schemas/UnreadBench",
+            "under_two_cells": "#/components/schemas/UnreadBench"
           },
-          "cost": {
-            "$ref": "#/components/schemas/LiftCost"
-          },
-          "headline": {
-            "description": "Which column the headline reads; `vs_origin.headline` is its lift.",
-            "enum": [
-              "fitness",
-              "composite"
-            ],
-            "title": "Headline",
-            "type": "string"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The origin's own level; `None` where its pass read nothing."
-          },
-          "scorer_id": {
-            "description": "The grader every number here was read under; another grader re-reads.",
-            "title": "Scorer Id",
-            "type": "string"
-          },
-          "selected": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The selection's level, the headline; `None` if it read nothing."
-          },
-          "status": {
-            "$ref": "#/components/schemas/BenchStatus"
-          },
-          "vs_origin": {
-            "$ref": "#/components/schemas/PairedReading",
-            "description": "`selected` over `origin`, paired on the bench rows both scored."
-          }
+          "propertyName": "state"
         },
-        "required": [
-          "bench_size",
-          "scorer_id",
-          "headline",
-          "status",
-          "origin",
-          "selected",
-          "vs_origin",
-          "cost"
-        ],
-        "title": "BenchScore",
-        "type": "object"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ReadBench"
+          },
+          {
+            "$ref": "#/components/schemas/UnreadBench"
+          }
+        ]
       },
       "BenchSet": {
         "additionalProperties": false,
@@ -1973,40 +1939,6 @@
         ],
         "title": "BenchSet",
         "type": "object"
-      },
-      "BenchStatus": {
-        "discriminator": {
-          "mapping": {
-            "cell_set_differs": "#/components/schemas/UnreadBench",
-            "dataset_differs": "#/components/schemas/UnreadBench",
-            "held_elsewhere": "#/components/schemas/UnreadBench",
-            "instrument_differs": "#/components/schemas/UnreadBench",
-            "measurand_differs": "#/components/schemas/UnreadBench",
-            "member_unscoreable": "#/components/schemas/UnreadBench",
-            "no_holdout": "#/components/schemas/UnreadBench",
-            "no_selection": "#/components/schemas/UnreadBench",
-            "not_asked": "#/components/schemas/UnreadBench",
-            "not_held": "#/components/schemas/UnreadBench",
-            "pass_stopped": "#/components/schemas/UnreadBench",
-            "past_tolerance": "#/components/schemas/UnreadBench",
-            "pending": "#/components/schemas/UnreadBench",
-            "ranked": "#/components/schemas/UnreadBench",
-            "read": "#/components/schemas/ReadBench",
-            "run_failed": "#/components/schemas/UnreadBench",
-            "same_individual": "#/components/schemas/UnreadBench",
-            "scope_differs": "#/components/schemas/UnreadBench",
-            "under_two_cells": "#/components/schemas/UnreadBench"
-          },
-          "propertyName": "state"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/ReadBench"
-          },
-          {
-            "$ref": "#/components/schemas/UnreadBench"
-          }
-        ]
       },
       "BilledSpend": {
         "additionalProperties": false,
@@ -15388,10 +15320,17 @@
       "ReadBench": {
         "additionalProperties": false,
         "properties": {
+          "bench_size": {
+            "title": "Bench Size",
+            "type": "integer"
+          },
           "can_run": {
             "description": "Whether the pass is admitted now. Every entry point reads this one answer.",
             "title": "Can Run",
             "type": "boolean"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/LiftCost"
           },
           "expected": {
             "anyOf": [
@@ -15403,6 +15342,15 @@
               }
             ],
             "title": "Expected"
+          },
+          "headline": {
+            "description": "Which column the headline reads; `vs_origin.headline` is its lift.",
+            "enum": [
+              "fitness",
+              "composite"
+            ],
+            "title": "Headline",
+            "type": "string"
           },
           "held_by": {
             "anyOf": [
@@ -15420,6 +15368,10 @@
             "description": "Whether the grade control shows: admitted, or a pass waited on; never inner.",
             "title": "Offered",
             "type": "boolean"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/BenchReading",
+            "description": "The origin's own level."
           },
           "reads_before": {
             "anyOf": [
@@ -15455,6 +15407,15 @@
             ],
             "title": "Scored"
           },
+          "scorer_id": {
+            "description": "The grader every number here was read under; another grader re-reads.",
+            "title": "Scorer Id",
+            "type": "string"
+          },
+          "selected": {
+            "$ref": "#/components/schemas/BenchReading",
+            "description": "The selection's level, the headline."
+          },
           "state": {
             "const": "read",
             "title": "State",
@@ -15485,11 +15446,18 @@
             ],
             "description": "Whose pass `state` names, where one pass decides it.",
             "title": "Subject"
+          },
+          "vs_origin": {
+            "$ref": "#/components/schemas/PairedReading",
+            "description": "`selected` over `origin`, paired on the bench rows both scored."
           }
         },
         "required": [
           "can_run",
           "refusal",
+          "bench_size",
+          "scorer_id",
+          "headline",
           "offered",
           "subject",
           "held_by",
@@ -15497,7 +15465,11 @@
           "scored",
           "expected",
           "reads_before",
-          "state"
+          "vs_origin",
+          "cost",
+          "state",
+          "origin",
+          "selected"
         ],
         "title": "ReadBench",
         "type": "object"
@@ -16612,6 +16584,17 @@
             "title": "Improved",
             "type": "integer"
           },
+          "lift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StandingLift"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`selection`'s level on the line's paired-lift ladder, in the measurand its rung read; null where no rung of these closes read it (the origin, or a fork's pick whose rung sits in its parent's cut)."
+          },
           "reelection": {
             "anyOf": [
               {
@@ -16678,6 +16661,7 @@
           "reelection",
           "changes",
           "vs_origin",
+          "lift",
           "rounds_closed",
           "improved",
           "advanced",
@@ -18748,6 +18732,26 @@
         "title": "StampedFeedFrame",
         "type": "object"
       },
+      "StandingLift": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "description": "The declared pick's level on the paired-lift ladder, origin 0.",
+            "title": "Level",
+            "type": "number"
+          },
+          "measurand": {
+            "$ref": "#/components/schemas/Measurand",
+            "description": "The measurand the rung it sits on read."
+          }
+        },
+        "required": [
+          "level",
+          "measurand"
+        ],
+        "title": "StandingLift",
+        "type": "object"
+      },
       "StartBlock": {
         "description": "Why a check-in cannot open a dataset here, as `START_BLOCK_WORDS` words it.",
         "enum": [
@@ -19864,10 +19868,17 @@
       "UnreadBench": {
         "additionalProperties": false,
         "properties": {
+          "bench_size": {
+            "title": "Bench Size",
+            "type": "integer"
+          },
           "can_run": {
             "description": "Whether the pass is admitted now. Every entry point reads this one answer.",
             "title": "Can Run",
             "type": "boolean"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/LiftCost"
           },
           "expected": {
             "anyOf": [
@@ -19879,6 +19890,15 @@
               }
             ],
             "title": "Expected"
+          },
+          "headline": {
+            "description": "Which column the headline reads; `vs_origin.headline` is its lift.",
+            "enum": [
+              "fitness",
+              "composite"
+            ],
+            "title": "Headline",
+            "type": "string"
           },
           "held_by": {
             "anyOf": [
@@ -19896,6 +19916,17 @@
             "description": "Whether the grade control shows: admitted, or a pass waited on; never inner.",
             "title": "Offered",
             "type": "boolean"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchReading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The origin's own level; `None` where its pass read nothing."
           },
           "reads_before": {
             "anyOf": [
@@ -19930,6 +19961,22 @@
               }
             ],
             "title": "Scored"
+          },
+          "scorer_id": {
+            "description": "The grader every number here was read under; another grader re-reads.",
+            "title": "Scorer Id",
+            "type": "string"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchReading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The selection's level; `None` where its pass read nothing."
           },
           "state": {
             "enum": [
@@ -19980,11 +20027,18 @@
             ],
             "description": "Whose pass `state` names, where one pass decides it.",
             "title": "Subject"
+          },
+          "vs_origin": {
+            "$ref": "#/components/schemas/PairedReading",
+            "description": "`selected` over `origin`, paired on the bench rows both scored."
           }
         },
         "required": [
           "can_run",
           "refusal",
+          "bench_size",
+          "scorer_id",
+          "headline",
           "offered",
           "subject",
           "held_by",
@@ -19992,7 +20046,11 @@
           "scored",
           "expected",
           "reads_before",
-          "state"
+          "vs_origin",
+          "cost",
+          "state",
+          "origin",
+          "selected"
         ],
         "title": "UnreadBench",
         "type": "object"
@@ -23695,7 +23753,39 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BenchScore"
+                  "discriminator": {
+                    "mapping": {
+                      "cell_set_differs": "#/components/schemas/UnreadBench",
+                      "dataset_differs": "#/components/schemas/UnreadBench",
+                      "held_elsewhere": "#/components/schemas/UnreadBench",
+                      "instrument_differs": "#/components/schemas/UnreadBench",
+                      "measurand_differs": "#/components/schemas/UnreadBench",
+                      "member_unscoreable": "#/components/schemas/UnreadBench",
+                      "no_holdout": "#/components/schemas/UnreadBench",
+                      "no_selection": "#/components/schemas/UnreadBench",
+                      "not_asked": "#/components/schemas/UnreadBench",
+                      "not_held": "#/components/schemas/UnreadBench",
+                      "pass_stopped": "#/components/schemas/UnreadBench",
+                      "past_tolerance": "#/components/schemas/UnreadBench",
+                      "pending": "#/components/schemas/UnreadBench",
+                      "ranked": "#/components/schemas/UnreadBench",
+                      "read": "#/components/schemas/ReadBench",
+                      "run_failed": "#/components/schemas/UnreadBench",
+                      "same_individual": "#/components/schemas/UnreadBench",
+                      "scope_differs": "#/components/schemas/UnreadBench",
+                      "under_two_cells": "#/components/schemas/UnreadBench"
+                    },
+                    "propertyName": "state"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ReadBench"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnreadBench"
+                    }
+                  ],
+                  "title": "Response Held Out Api V1 Commands Held Out Post"
                 }
               }
             },

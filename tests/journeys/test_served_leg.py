@@ -13,10 +13,13 @@ from journeys.served_leg import (
     candidates_its_own,
     cells_as_filed,
     closed_as_lined,
+    dataset_log_grades_under_its_buyers,
+    fork_stands_on_its_parents_partition,
     nested_reads_as_top,
     no_closed_round_reentered,
     read_within_draw,
     round_bills_as_filed,
+    served_cap_is_its_books_count,
     stop_as_declared,
     walked_once,
 )
@@ -73,6 +76,20 @@ def test_a_cycle_is_served_stopped_as_its_ledger_last_declared(otherwise_than_fi
 
 def test_a_resume_enters_no_round_its_ledger_closed(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, no_closed_round_reentered)
+
+
+def test_a_fork_stands_on_its_parents_partition(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, fork_stands_on_its_parents_partition)
+
+
+def test_a_served_spend_cap_is_its_books_count(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, served_cap_is_its_books_count)
+
+
+def test_a_dataset_log_grades_under_the_criterion_of_the_campaign_that_bought_it(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, dataset_log_grades_under_its_buyers)
 
 
 def test_a_round_closed_on_a_banked_answer_reads_its_press_applied(otherwise_than_filed: dict[str, list[str]]) -> None:

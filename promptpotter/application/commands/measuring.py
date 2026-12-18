@@ -14,7 +14,6 @@ from promptpotter.application.bench.line import (
 from promptpotter.application.commands.dispatcher import DispatchedToCycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
 from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
-from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_STOPS, run_end
 from promptpotter.application.views.readout import ReadoutProjection
@@ -72,7 +71,7 @@ class BenchTriggerError(ConflictError):
 
 
 async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
-    """Admitted exactly where the served status says so (``BenchStatus.can_run``)."""
+    """Admitted exactly where the served status says so (``BenchScore.can_run``)."""
     async with paid_pass(
         stores=stores,
         pass_kind=MeasurementRole.BENCH,
@@ -81,10 +80,10 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
         sends=campaign_sends(stores, at),
         acting=acting,
     ):
-        status = cycle_bench(stores, at, resolved(stores, at)).status
-        if status.refusal is not None:
-            held = "" if status.held_by is None else f" Holder: {status.held_by}."
-            raise BenchTriggerError(PASS_REFUSAL_INFO[status.refusal] + held)
+        asked = cycle_bench(stores, at)
+        if asked.refusal is not None:
+            held = "" if asked.held_by is None else f" Holder: {asked.held_by}."
+            raise BenchTriggerError(PASS_REFUSAL_INFO[asked.refusal] + held)
         standing = stores.campaigns.standing_rounds(at.hop, moment=None).rounds
         rounds = [standing[n] for n in sorted(standing)]
         async with open_diagnostic(stores, at, acting=acting) as opened:
@@ -116,7 +115,7 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
                         if not run_control().paused(stop):
                             raise
                         banked = line_passes(stores, session.campaign)
-                    score = declare_line_bench(session, launch=None)
+                    score = declare_line_bench(session.store, session.at, launch=None)
                 except RUN_STOPS as stop:
                     raise stop_refused(run_end(stop).reason) from None
                 finally:

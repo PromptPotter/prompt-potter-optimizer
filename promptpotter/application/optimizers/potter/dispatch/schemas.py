@@ -26,7 +26,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 )
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, layout_json_schema
 from promptpotter.domain.failures import ValidationReason
-from promptpotter.domain.optimizer_template import OptimizerResponseModel
+from promptpotter.domain.optimizer_template import OptimizerResponseModel, unbounded_arrays
 from promptpotter.domain.strict_model import NonNegativeWireFloat, WireInt
 from promptpotter.shared.answer_text import truncate
 
@@ -552,3 +552,22 @@ if _leaky:
         "`OptimizerResponseModel`; put model-facing text in `Field(description=)`."
     )
 del _leaky
+
+# The wires the builders above emit at their smallest offer, none with an array unbounded (`l1_wire_schema.py` holds
+# L1's): a list with no `maxItems` is one a decoder may run to `max_tokens`.
+_one_locus = RecombinationOffer(children=1, mains=("a",), ids=("b",), loci=("f",))
+_open = [
+    f"{name}{at}"
+    for name, wire in {
+        "L1CritiqueOutput": critique_response_model(
+            frozenset(range(CLUSTER_ROWS_MIN)), CLUSTER_ROWS_MIN
+        ).model_json_schema(),
+        "L2ContextOutput": build_l2_response_model(frozenset(), _one_locus, True, True, ("a",)).model_json_schema(),
+        "L3PlanOutput": build_l3_response_model(terminating=True, forking=True, stand_on=("a",)).model_json_schema(),
+        "recombinations": recombinations_schema(_one_locus),
+    }.items()
+    for at in unbounded_arrays(wire)
+]
+if _open:
+    raise RuntimeError(f"Optimizer response schemas send arrays with no `maxItems`: {_open}")
+del _one_locus, _open

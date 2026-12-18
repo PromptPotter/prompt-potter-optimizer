@@ -3,6 +3,7 @@ ledger lines and archive rows on disk, read raw: each rule states itself and yie
 wrong. An invariant never compares two folds, since a fold's own fault reads alike in both."""
 
 import asyncio
+import json
 import os
 from collections import Counter, defaultdict
 from collections.abc import Callable, Container, Iterable, Iterator, Sequence
@@ -19,7 +20,9 @@ from offline_run import (
     ARRIVED,
     BANKED_ARMS,
     CAPPED,
+    CRITERIA,
     CROSSED,
+    DIVERGED,
     GATE_LOST,
     GATED,
     INTERRUPTED,
@@ -35,10 +38,11 @@ from offline_run import (
     _jsonl,
 )
 
+from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import owned_command
 from promptpotter.application.embedded_run import CycleDashboardParams, answer_read
 from promptpotter.application.evidence.read import subject_evidence
-from promptpotter.application.read_params import HierarchySubtreeParams
+from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
@@ -60,7 +64,7 @@ from promptpotter.domain.spend_rollup import BilledSpend
 from promptpotter.infrastructure.store.layout import CycleLayout, inner_cycle_ledgers
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
-from promptpotter.shared.errors import ErrorCategory
+from promptpotter.shared.errors import ConflictError, ErrorCategory
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -513,6 +517,90 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
         yield "no pause inside a round serves a billed live arm: the rule held vacuously"
 
 
+def fork_stands_on_its_parents_partition(leg: ServedLeg) -> Iterator[str]:
+    """A fork files no `bank_partition` of its own, and the lines of its chain hold exactly one
+    partition: its parent's, so its bench lift reads rows its parent held out."""
+    judged = 0
+    for cycle in leg.cycles:
+        mint = next(line for line in cycle.own if line["record_type"] == "cycle_minted")
+        if mint["parent"] is None:
+            continue
+        judged += 1
+        address = cycle.entry.address
+        for _ in (line for line in cycle.own if line["record_type"] == "bank_partition"):
+            yield f"{address} files a bank_partition of its own"
+        drawn = {
+            (line["dataset_hash"], tuple(line["search_ids"]), tuple(line["bench_ids"]), tuple(line["demo_ids"]))
+            for line in cycle.chain
+            if line["record_type"] == "bank_partition"
+        }
+        if len(drawn) != 1:
+            yield f"{address}'s chain holds {len(drawn)} distinct partitions"
+    if leg.stores.root.projects_root.parent.parent.name in (DIVERGED, REBASED) and not judged:
+        yield "no cycle of this leg is a fork: the rule held vacuously"
+
+
+def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
+    """A served dollar cap counts what its book's stop counts: its `billed` is the bills the cycle's
+    sends filed, and its `used` the sum of the parts it serves. Judged on a campaign of one cycle and
+    no inner run, whose whole count is that cycle's sends."""
+    if len(leg.cycles) != 1:
+        return
+    cycle = leg.cycles[0]
+    dashboard = cycle.dashboard
+    if cycle.nested or not isinstance(dashboard, ServedDashboard):
+        return
+    cap = next((c for c in dashboard.caps.caps if c.axis == "usd"), None)
+    if cap is None or cap.count is None:
+        return
+    count, address = cap.count, cycle.entry.address
+    filed = sum(
+        bill["price"]["usd"]
+        for _, _, _, bill in cycle.sends()
+        if bill is not None and bill["price"]["read"] in ("reported", "rate_priced")
+    )
+    if not isclose(count.billed.usd_amount, filed, abs_tol=1e-6):
+        yield f"{address} serves {count.billed.usd_amount} billed, its sends filed {filed}"
+    parts = count.billed.usd_amount + count.unreported.usd_amount + count.set_aside.usd_amount
+    if cap.used is None or not isclose(cap.used, parts, abs_tol=1e-6):
+        yield f"{address} serves {cap.used} used, its served parts sum to {parts}"
+
+
+def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
+    """A dataset's log, which holds no criterion of its own, refuses where its campaigns locked more than one
+    (read as the text each campaign's record declares), naming each group's campaigns; where they locked one it
+    refuses nothing; and each campaign's own scope serves the measurements it bought."""
+    groups: defaultdict[str, defaultdict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    for held in leg.stores.campaigns.list_campaigns(lifecycle="all"):
+        target = leg.stores.campaigns.campaign(held.campaign_id).model_dump(mode="json")
+        scoring = target["declaration"]["spec"]["environment"]["target"].get("scoring")
+        groups[held.dataset_name][json.dumps(scoring, sort_keys=True)].append(held.campaign_id)
+    split = False
+    for dataset, by_criterion in groups.items():
+        asked = DatasetCellsParams(name=dataset, limit=1000)
+        try:
+            asked.answer(Caller(leg.stores))
+            refused = None
+        except ConflictError as exc:
+            refused = exc
+        if len(by_criterion) == 1:
+            if refused is not None:
+                yield f"{dataset}: one criterion, and its log refused ({refused.code})"
+            continue
+        split = True
+        named = (
+            None if refused is None or refused.code != "log_criteria_differ" else refused.details["campaigns_by_scorer"]
+        )
+        if named is None or sorted(named.values()) != sorted(by_criterion.values()):
+            yield f"{dataset}: {sorted(by_criterion.values())} locked apart, its log served {named or refused}"
+        for campaign_id in (campaign for ids in by_criterion.values() for campaign in ids):
+            alone = asked.model_copy(update={"scope": "campaign", "campaign_id": campaign_id})
+            if alone.answer(Caller(leg.stores)).total_measurements <= 0:
+                yield f"{dataset}: {campaign_id}'s own scope serves no measurement it bought"
+    if leg.stores.root.projects_root.parent.parent.name == CRITERIA and not split:
+        yield "no dataset of this leg holds two criteria: the rule held vacuously"
+
+
 def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
     """An arm's served counts are the rows its round filed for it: the cells it holds, those of
     them replayed, and those its archive files a verdict of; of them, its own walk's and those its
@@ -808,6 +896,9 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(cells_as_filed, ((FULL, WARM), (FULL, f"{CROSSED}-l2"), (FULL, CROSSED), (FULL, GATED))),
     Invariant(stop_as_declared, ((FULL, f"{INTERRUPTED[1]}/new"), (FULL, CAPPED), (FULL, GATED), (FULL, REBASED))),
     Invariant(no_closed_round_reentered, ((FULL, GATE_LOST),)),
+    Invariant(fork_stands_on_its_parents_partition, ((FULL, DIVERGED), (FULL, REBASED))),
+    Invariant(served_cap_is_its_books_count, ((FULL, CAPPED), (FULL, UNPRICED))),
+    Invariant(dataset_log_grades_under_its_buyers, ((FULL, CRITERIA),)),
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
 )
