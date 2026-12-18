@@ -39,6 +39,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.io import rung_until
@@ -539,7 +540,7 @@ class CommandDispatcher:
                 await asyncio.to_thread(log.append, _rejected(command_id, str(exc), exc))
                 raise
             applied = handled.answer
-            kept = _answer_adapter(kind).dump_python(applied, mode="json") if keeps_answer(kind) else None
+            kept = filed_dump(applied) if keeps_answer(kind) else None
             ended = True
             if not handled.erases_filing:
                 ack = CommandAckRecord(command_id=command_id, status=handled.ack, effect=_effect(handled), answer=kept)

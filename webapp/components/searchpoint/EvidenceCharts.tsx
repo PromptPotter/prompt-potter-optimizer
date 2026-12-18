@@ -3,7 +3,7 @@ import type { Estimate, Evidence, SubjectReading, WinnerChainPoint } from "@/lib
 import { Empty, Matrix, Plot, PlotRows, type PlotRow, type PlotSeries } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { paddedDomain, plotAxis, roundLabel } from "@/lib/derivations";
-import { fmtBand, fmtCells, fmtMetric, PLACEHOLDER } from "@/lib/format";
+import { fmtCells, fmtMetric, PLACEHOLDER } from "@/lib/format";
 
 export type EvidenceView = "grouped" | "lines" | "merged";
 
@@ -135,8 +135,8 @@ function mergedRow(
   ink: string,
   className: string,
 ): PlotRow {
-  const value = fmtMetric(row.estimate);
-  const interval = fmtBand(row.estimate) ?? PLACEHOLDER;
+  const value = row.estimate?.point ?? PLACEHOLDER;
+  const interval = row.estimate?.band ?? PLACEHOLDER;
   const cells = fmtCells(row.n_cells);
   return {
     key,

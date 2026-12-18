@@ -11,7 +11,7 @@ import {
 import { Badge, PlotRows, Term, type PlotRow } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { paddedDomain, readPaired } from "@/lib/derivations";
-import { fmtEstimate, fmtLogits, sideTone } from "@/lib/format";
+import { fmtLogits, sideTone } from "@/lib/format";
 
 type Crown = {
   round: number;
@@ -52,7 +52,7 @@ function AdvanceBadge({ advance }: { advance: RoundAdvance }) {
 // A round's crown as one lane of the rotated plot: its lift and interval, toned by its side.
 function crownRow(d: Crown, latest: boolean): PlotRow {
   const { lift } = d;
-  const value = lift ? fmtEstimate(lift.estimate) : d.unread;
+  const value = lift ? lift.estimate.text : d.unread;
   return {
     key: String(d.round),
     className: cx(lift && sideTone(lift.side), latest && "ov-latest"),
@@ -108,7 +108,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
             {latest.label ?? "(none)"}{" "}
             {latest.lift ? (
               <>
-                lifts <strong>{fmtEstimate(latest.lift.estimate)}</strong> over the adopted, on its round&rsquo;s
+                lifts <strong>{latest.lift.estimate.text}</strong> over the adopted, on its round&rsquo;s
                 draw.
               </>
             ) : (
@@ -127,7 +127,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
       )}
       {held?.hold_up ? (
         <p className="note-lede">
-          Round {held.round}&rsquo;s promotion holds {fmtEstimate(held.hold_up)} over the adopted
+          Round {held.round}&rsquo;s promotion holds {held.hold_up.text} over the adopted
           pick.
         </p>
       ) : held?.hold_withheld ? (

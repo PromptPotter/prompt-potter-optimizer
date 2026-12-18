@@ -43,6 +43,7 @@ from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord, ScoringLockedRecord
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.spend import Budget, CeilingMeter
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.value_tree import ValueLeaf
 from promptpotter.infrastructure.holders import CycleHolder, holder_of
 from promptpotter.infrastructure.ledger import append_record
@@ -120,7 +121,7 @@ class CycleIndexProjection(Projection):
     def feed(self, record: CycleRecord) -> None:
         index = self._store.load(self._hop, moment=None) if moves_index(record) else None
         if index is not None:
-            write_json(self._store.layout(self._hop).manifest, index.model_dump(mode="json"))
+            write_json(self._store.layout(self._hop).manifest, filed_dump(index))
 
 
 class CampaignStore:
@@ -328,7 +329,7 @@ class CampaignStore:
                 f"campaign {campaign.campaign_id} exists; a mint never re-roots it", code="campaign_exists"
             )
         make_dirs(path.parent)
-        write_json(path, campaign.model_dump(mode="json"))
+        write_json(path, filed_dump(campaign))
         return path
 
     def load_group(self, group_id: str) -> Group | None:
@@ -354,13 +355,13 @@ class CampaignStore:
     def declare_group(self, group: Group) -> None:
         """The head-to-head's group as its act declares it, under its hold (`hold_group`)."""
         path = group_path(self._base_dir, group.group_id)
-        write_json(path, group.model_dump(mode="json"))
+        write_json(path, filed_dump(group))
 
     def update_campaign(self, campaign_id: str, **changes: Unpack[CampaignEdit]) -> None:
         """Read and replaced under the manifest's write lock: a label rename racing an archive loses neither."""
         path = self._manifest_path(campaign_id)
         with write_lock(path):
-            write_json(path, self.campaign(campaign_id).model_copy(update=changes).model_dump(mode="json"))
+            write_json(path, filed_dump(self.campaign(campaign_id).model_copy(update=changes)))
 
     def list_campaign_ids(self) -> list[str]:
         return sorted(p.name for p in self.iter_campaign_dirs())
@@ -676,7 +677,7 @@ class CampaignStore:
         """Appended whenever this launch resolves other than the chain holds: a moved panel is
         banked as such, the landed roster standing (the readout says it at INIT's exit), as the
         mint's laid defaults do."""
-        doc = None if experiment is None else experiment.model_dump(mode="json", exclude_unset=True)
+        doc = None if experiment is None else filed_dump(experiment, exclude_unset=True)
         standing = self.read(hop, STANDING_ROSTER)
         held = None if standing is None else standing.experiment
         last = self.read(hop, RESOLVED_RUN)

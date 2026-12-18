@@ -1,4 +1,4 @@
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.shared.hashing import stable_hash
 
 
@@ -17,4 +17,4 @@ class Treatment(FrozenModel):
 
     @property
     def digest(self) -> str:
-        return stable_hash(self.model_dump(mode="json"))
+        return stable_hash(filed_dump(self))

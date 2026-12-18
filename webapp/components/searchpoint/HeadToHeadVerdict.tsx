@@ -7,12 +7,9 @@ import {
 } from "@/lib/api/types";
 import { GuardBadge } from "./GuardBadge";
 import {
-  fmtBand,
   fmtCompact,
   fmtDuration,
-  fmtEstimate,
   fmtLift,
-  fmtMetric,
   fmtPValue,
   fmtUnit,
   fmtUsd,
@@ -79,10 +76,10 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
   const level = s[s.headline];
   return (
     <span>
-      {fmtMetric(level)}{" "}
+      {level?.point ?? PLACEHOLDER}{" "}
       <span className="l4-dim">
         {s.arm.label}
-        {s.reelection === null ? "" : ` ↺ ${s.reelection.by.display}`} · {fmtBand(level) ?? PLACEHOLDER} · {s.n}/
+        {s.reelection === null ? "" : ` ↺ ${s.reelection.by.display}`} · {level?.band ?? PLACEHOLDER} · {s.n}/
         {bench.bench_size} rows
       </span>
     </span>
@@ -92,7 +89,7 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
 function BenchLift({ row }: { row: HeadToHeadRow }) {
   const lift = readPaired(row.bench.vs_origin);
   if (!lift.read) return <span title={lift.sentence}>{lift.label}</span>;
-  return <span className={sideTone(lift.lift.side)}>{fmtMetric(lift.lift.estimate)}</span>;
+  return <span className={sideTone(lift.lift.side)}>{lift.lift.estimate.point}</span>;
 }
 
 function LiftPerUsd({ row }: { row: HeadToHeadRow }) {
@@ -179,7 +176,7 @@ const CONTRAST_COLUMNS: readonly Column<ArmContrast>[] = [
     width: "minmax(10rem, 2fr)",
     cell: ({ lift }) =>
       lift ? (
-        <span className={sideTone(lift.side)}>{fmtEstimate(lift.estimate)}</span>
+        <span className={sideTone(lift.side)}>{lift.estimate.text}</span>
       ) : (
         <span className="l4-dim">under two rows</span>
       ),

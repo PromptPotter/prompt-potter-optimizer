@@ -5,7 +5,7 @@ from typing import Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.domain.cycle_paths import WorkspaceDir
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.store.io import write_json, write_lock
 from promptpotter.infrastructure.store.read_model import Log, model_line, read_file, read_rows
@@ -71,7 +71,7 @@ class UserStore:
         return changed
 
     def _write(self, user: User) -> None:
-        write_json(self._path(), user.model_dump())
+        write_json(self._path(), filed_dump(user, mode="python"))
 
     def record(self, line: ConsentLine) -> None:
         self._consent.append(line)

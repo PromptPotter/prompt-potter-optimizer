@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, Empty, Matrix, Said, Select, type MatrixCell } from "@/components/ui";
 import type { Evidence, Estimate, FactorReading } from "@/lib/api/types";
-import { fmtBand, fmtCells, fmtMetric, PLACEHOLDER } from "@/lib/format";
+import { fmtCells, PLACEHOLDER } from "@/lib/format";
 import { EvidenceSaid } from "./EvidenceSaid";
 
 function clip(value: string, width: number): string {
@@ -43,8 +43,8 @@ function FactorPicker({
 }
 
 const estimateCell = (what: string, estimate: Estimate | null, tail = ""): MatrixCell => ({
-  label: `${what}: ${fmtMetric(estimate)} ${fmtBand(estimate) ?? PLACEHOLDER}${tail}`,
-  mark: `${fmtMetric(estimate)}${tail}`,
+  label: `${what}: ${estimate?.point ?? PLACEHOLDER} ${estimate?.band ?? PLACEHOLDER}${tail}`,
+  mark: `${estimate?.point ?? PLACEHOLDER}${tail}`,
 });
 
 export function FactorGrid({ evidence, grid, onGrid }: { evidence: Evidence; grid: string; onGrid: (grid: string) => void }) {

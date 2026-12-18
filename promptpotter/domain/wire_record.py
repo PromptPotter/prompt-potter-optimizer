@@ -17,6 +17,8 @@ from typing import Any, NamedTuple, Required, TypedDict, Union, get_args, get_or
 
 from pydantic import BaseModel, ConfigDict
 
+from promptpotter.domain.strict_model import filed_dump
+
 ALWAYS: Mapping[str, object] = {"wire": "always"}
 REST: Mapping[str, object] = {"wire": "rest"}
 # Sparse, written and read by the owner; its key holds whatever the field may.
@@ -75,10 +77,6 @@ def _sequence(value: object, where: str) -> list[Any] | tuple[Any, ...]:
     raise _mistyped(value, where, "a list")
 
 
-def _dumped(model: BaseModel) -> dict[str, object]:
-    return model.model_dump(mode="json")
-
-
 def _read_only(self: object, *_: object, **__: object) -> None:
     raise TypeError(f"{type(self).__name__} is read-only")
 
@@ -100,7 +98,7 @@ _HELPERS: dict[str, object] = {
     **{reader.__name__: reader for reader in _SCALARS.values()},
     "_mapping": _mapping,
     "_sequence": _sequence,
-    "_dumped": _dumped,
+    "filed_dump": filed_dump,
     "_frozen": _Frozen,
 }
 
@@ -132,7 +130,7 @@ def _crossing(hint: Any, where: str, scope: dict[str, object]) -> _Crossing:
         name = hint.__name__
         scope[f"read_{name}"] = hint.model_validate
         return _Crossing(
-            lambda held: f"read_{name}(_mapping({held}, {where!r}))", lambda held: f"_dumped({held})", hint
+            lambda held: f"read_{name}(_mapping({held}, {where!r}))", lambda held: f"filed_dump({held})", hint
         )
     if is_typeddict(hint):
         return _Crossing(lambda held: f"_mapping({held}, {where!r})", None, hint)
@@ -221,8 +219,8 @@ class WireRecord[T]:
                     one = _crossing(hint, f"{owner.__name__}.{part}", scope).read("v")
                     laid.append(f"{part}={info.default!r} if (v := get({part!r})) is None else {one}")
                 reads.append(f"{f.name}={made}({', '.join(laid)}),")
-                always.append(f"**owner.{f.name}.model_dump(exclude_none=True),")
-                said.append(f"out.update(owner.{f.name}.model_dump(exclude_none=True))")
+                always.append(f"**filed_dump(owner.{f.name}, mode='python', exclude_none=True),")
+                said.append(f"out.update(filed_dump(owner.{f.name}, mode='python', exclude_none=True))")
                 continue
             if how == "by_hand":
                 by_hand.append(f.name)

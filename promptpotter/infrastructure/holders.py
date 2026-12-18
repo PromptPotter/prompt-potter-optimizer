@@ -12,7 +12,8 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import Job, ScoringPass
 from promptpotter.domain.phases import LaunchStage, RunPhase
-from promptpotter.domain.records.box import BOX_LINE, Box, BoxFault, BoxFold, BoxLine, JobAsked, told_line
+from promptpotter.domain.records.box import Box, BoxFault, BoxFold, BoxLine, JobAsked, told_line
+from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.io import Appended
 from promptpotter.infrastructure.store.read_model import Log, line_dict, line_view
@@ -22,7 +23,7 @@ class BoxLog(Log[BoxLine]):
     """The box's one append-only log (`config/paths.py::BOX_LOG_FILE`), kept whole: no job's history is cut."""
 
     def __init__(self, jobs_dir: Path) -> None:
-        super().__init__(jobs_dir / BOX_LOG_FILE, BOX_LINE.dump_json)
+        super().__init__(jobs_dir / BOX_LOG_FILE, lambda row: filed_json(row).encode())
 
     def append(self, *rows: BoxLine, check: Callable[[], object] = lambda: None) -> Appended:
         """Refused whole, inside the write, where the fold cannot take a row (`records/box.py::told_line`): a line on
@@ -32,7 +33,7 @@ class BoxLog(Log[BoxLine]):
             check()
             asked = set(self.box().jobs)
             for row in rows:
-                told = told_line(line_dict(BOX_LINE.dump_json(row)), asked)
+                told = told_line(line_dict(filed_json(row).encode()), asked)
                 if isinstance(told, str):
                     raise ValueError(f"the box log refuses a line its fold cannot take: {told}")
                 if isinstance(told, JobAsked):

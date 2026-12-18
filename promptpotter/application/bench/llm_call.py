@@ -19,6 +19,7 @@ from promptpotter.domain.pipeline_overlay import pinned_route
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, LLMResponse
@@ -189,7 +190,7 @@ def _answered_record(call: _Call, answered: Answered, trace_meta: dict[str, Any]
         "model": response.model,
         "duration_s": answered.duration_s,
         "finish_reason": response.finish_reason,
-        "schema_repair_errors": [a.model_dump(mode="json") for a in response.schema_repair_errors],
+        "schema_repair_errors": [filed_dump(a) for a in response.schema_repair_errors],
     }
     # EVIDENCE FOR A HUMAN: nothing downstream reads this key and nothing may start.
     if response.reasoning:
