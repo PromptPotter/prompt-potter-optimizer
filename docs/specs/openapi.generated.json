@@ -3174,18 +3174,6 @@
           "axis": {
             "$ref": "#/components/schemas/CapAxis"
           },
-          "clamped_by": {
-            "anyOf": [
-              {
-                "const": "allowance",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Clamped By"
-          },
           "count": {
             "anyOf": [
               {
@@ -3208,6 +3196,15 @@
             ],
             "description": "`used` over `armed`, where both stand: the one meter a surface draws.",
             "title": "Fill"
+          },
+          "lines": {
+            "description": "The cap's rows in words: `cap` or `clamp`, `used`, `book`.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "readOnly": true,
+            "title": "Lines",
+            "type": "array"
           },
           "meter": {
             "anyOf": [
@@ -3246,7 +3243,7 @@
           "meter",
           "count",
           "fill",
-          "clamped_by"
+          "lines"
         ],
         "title": "CapReading",
         "type": "object"
@@ -14033,28 +14030,6 @@
         "title": "OverlapReading",
         "type": "object"
       },
-      "Overshoot": {
-        "additionalProperties": false,
-        "description": "The calls whose bills passed what their hold held, each drawn on every hold above it.",
-        "properties": {
-          "calls": {
-            "description": "Calls billed past their hold.",
-            "title": "Calls",
-            "type": "integer"
-          },
-          "usd": {
-            "description": "What they billed past it, in USD.",
-            "title": "Usd",
-            "type": "number"
-          }
-        },
-        "required": [
-          "calls",
-          "usd"
-        ],
-        "title": "Overshoot",
-        "type": "object"
-      },
       "OwnLevel": {
         "additionalProperties": false,
         "description": "One individual's own level on one set of rows, in both columns; never one side of a pair.",
@@ -17612,7 +17587,7 @@
             "type": "string"
           },
           "cap_lines": {
-            "description": "The rows of `caps` a money cap bounds; empty where none is.",
+            "description": "The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds or on a replay.",
             "items": {
               "type": "string"
             },
@@ -17780,7 +17755,7 @@
           "overshot": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Overshoot"
+                "$ref": "#/components/schemas/ServedOvershoot"
               },
               {
                 "type": "null"
@@ -17944,6 +17919,41 @@
           "said"
         ],
         "title": "ServedDashboard",
+        "type": "object"
+      },
+      "ServedOvershoot": {
+        "additionalProperties": false,
+        "description": "`Overshoot` as the dashboard serves it: its numbers, and their sentence beside them.",
+        "properties": {
+          "calls": {
+            "description": "Calls billed past their hold.",
+            "title": "Calls",
+            "type": "integer"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Said"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its calls billed past their hold, in words; null where none was.",
+            "readOnly": true
+          },
+          "usd": {
+            "description": "What they billed past it, in USD.",
+            "title": "Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "calls",
+          "usd",
+          "said"
+        ],
+        "title": "ServedOvershoot",
         "type": "object"
       },
       "ServedRound": {

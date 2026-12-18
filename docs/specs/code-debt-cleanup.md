@@ -679,8 +679,6 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
   - **Numbers and words:**
-    - `shell/remote/RunLimitsControl.tsx::countText` and `capText`: a money line, served as a `Said` on the cap
-      reading.
     - `::armAt`: the resolved address.
     - `candidates/series.ts::partialPanel`.
     - `candidates/lineage-tree.ts::pairedRow`: the fate word.
@@ -688,7 +686,7 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
     - The `lib/ids.ts` parsers.
     - `node-surface/L1Variants.tsx`'s quote join.
   - **Command bodies (R01's served bodies):**
-    - `searchpoint/SteerForkPanel.tsx::editOf`, a second diff beside `overlayEdits`.
+    - `searchpoint/SteerForkPanel.tsx::editOf`, a diff the browser runs.
     - `ingest/HeadToHeadArms.tsx::pricePlan` and `startOptions`: the Start body, whose look-ahead the form keeps
       unsent and unsaid.
   - **Re-test:** each one served, and its webapp fact gone.

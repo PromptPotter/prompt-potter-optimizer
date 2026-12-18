@@ -2,7 +2,7 @@ from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Literal, NamedTuple, get_args
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ArmState, Proposed, arm_name
@@ -32,8 +32,8 @@ from promptpotter.domain.spend import (
     CAP_CLAMP_WORDS,
     Budget,
     CapAxis,
-    CapClamp,
     CeilingMeter,
+    Overshoot,
     SpendCount,
 )
 from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
@@ -250,7 +250,6 @@ class CapReading(FrozenModel):
     meter: CeilingMeter | None = Field(description="What a money axis's book counts; null on rounds and the clock.")
     count: SpendCount | None = Field(description="A money axis's book by part; null on rounds, the clock and a replay.")
     fill: float | None = Field(description="`used` over `armed`, where both stand: the one meter a surface draws.")
-    clamped_by: CapClamp | None
 
     @classmethod
     def of(
@@ -266,33 +265,36 @@ class CapReading(FrozenModel):
         if count is not None:
             used = getattr(count.counted, axis)
         fill = None if armed is None or used is None else used / armed if armed else 1.0
-        return cls(
-            axis=axis,
-            asked=asked,
-            armed=armed,
-            used=used,
-            meter=meter,
-            count=count,
-            fill=fill,
-            clamped_by=None if asked is None or asked == armed else "allowance",
-        )
+        return cls(axis=axis, asked=asked, armed=armed, used=used, meter=meter, count=count, fill=fill)
 
-    def lines(self) -> list[str]:
-        """THE terminal wording of the row, the panel's in words: the cap and its clamp, then what its book has used."""
+    @computed_field(description="The cap's rows in words: `cap` or `clamp`, `used`, `book`.")  # type: ignore[prop-decorator]
+    @property
+    def lines(self) -> list[Said]:
         info = CAP_AXIS_INFO[self.axis]
-        head = f"{info.short.lower():<7}"
         cap = "no cap" if self.armed is None else _cap_words(self.axis, self.armed)
-        if self.clamped_by is not None and self.asked is not None:
-            cap = f"armed {cap} (asked {_cap_words(self.axis, self.asked)}, {CAP_CLAMP_WORDS[self.clamped_by]})"
+        asked = self.asked
+        clamped = asked is not None and asked != self.armed
+        if asked is not None and clamped:
+            cap = f"armed {cap} (asked {_cap_words(self.axis, asked)}, {CAP_CLAMP_WORDS['allowance']})"
+        rows = [Said(key="clamp" if clamped else "cap", tone="attention" if clamped else "quiet", label=cap)]
+        if self.used is not None:
+            rows.append(Said(key="used", tone="quiet", label=f"{_cap_words(self.axis, self.used)} {info.used}"))
         book = [CAP_BOOK_WORDS[info.book]]
-        used = [] if self.used is None else [f"{_cap_words(self.axis, self.used)} {info.used}"]
         if self.meter is not None:
             label = CEILING_METER_LABELS[self.meter]
-            parts = None if self.count is None or self.axis != "usd" else count_text(self.count, label)
+            face = {"usd": Budget(usd=0.0), "tokens": Budget(tokens=0)}.get(self.axis)
+            parts = None if self.count is None or face is None else count_text(self.count, label, on=face)
             book.append(parts or label)
-        if self.clamped_by is None:
-            return [head + " · ".join([cap, *used, *book])]
-        return [head + cap, " " * len(head) + " · ".join([*used, *book])]
+        rows.append(Said(key="book", tone="quiet", label=" · ".join(book)))
+        return rows
+
+    def terminal_lines(self) -> list[str]:
+        """THE terminal wording of the row: the head, then the rows' words; a clamp takes its own line."""
+        head = f"{CAP_AXIS_INFO[self.axis].short.lower():<7}"
+        first, *rest = (row.label for row in self.lines)
+        if self.lines[0].key != "clamp":
+            return [head + " · ".join([first, *rest])]
+        return [head + first, " " * len(head) + " · ".join(rest)]
 
 
 class ArmedCaps(FrozenModel):
@@ -303,7 +305,23 @@ class ArmedCaps(FrozenModel):
 
     @classmethod
     def of(cls, caps: list[CapReading]) -> ArmedCaps:
-        return cls(caps=caps, said="\n".join(line for cap in caps for line in cap.lines()))
+        return cls(caps=caps, said="\n".join(line for cap in caps for line in cap.terminal_lines()))
+
+
+class ServedOvershoot(Overshoot):
+    """`Overshoot` as the dashboard serves it: its numbers, and their sentence beside them."""
+
+    @classmethod
+    def of(cls, o: Overshoot) -> ServedOvershoot:
+        return cls(**dict(o))
+
+    @computed_field(description="Its calls billed past their hold, in words; null where none was.")  # type: ignore[prop-decorator]
+    @property
+    def said(self) -> Said | None:
+        if self.calls == 0:
+            return None
+        noun = "call" if self.calls == 1 else "calls"
+        return Said(key="overshot", tone="quiet", label=f"{self.calls} {noun} past their hold by {usd_text(self.usd)}")
 
 
 def _cap_words(axis: CapAxis, value: float) -> str:

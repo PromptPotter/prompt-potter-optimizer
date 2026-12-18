@@ -1687,12 +1687,13 @@ export interface ServedDashboard {
   spend_by_round: SpendByRound;
   /** This cycle's spend in the campaign's meter, the CLI's stop line. */
   metered_line: string;
-  /** The rows of `caps` a money cap bounds; empty where none is. */
+  /** The money caps' rows of `caps`, laid as the terminal lays them; empty where
+   * none binds or on a replay. */
   cap_lines: string[];
   /** Every cap of `run_limits.budget` read against its own book. */
   caps: ArmedCaps;
   /** The cycle's calls billed past their hold; null on a replay. */
-  overshot: Overshoot | null;
+  overshot: ServedOvershoot | null;
   /** What an offshoot of this cycle starts under. */
   fork_remainder: ForkRemainder | null;
   /** Whether a producer is appending now: the one liveness the others follow. */
@@ -2195,7 +2196,8 @@ export interface CapReading {
   count: SpendCount | null;
   /** `used` over `armed`, where both stand: the one meter a surface draws. */
   fill: number | null;
-  clamped_by: 'allowance' | null;
+  /** The cap's rows in words: `cap` or `clamp`, `used`, `book`. */
+  lines: Said[];
 }
 
 /** A spend book's count by part, each an amount: the ceiling's stop reads
@@ -2211,13 +2213,15 @@ export interface SpendCount {
   out: Budget;
 }
 
-/** The calls whose bills passed what their hold held, each drawn on every hold
- * above it. */
-export interface Overshoot {
+/** `Overshoot` as the dashboard serves it: its numbers, and their sentence beside
+ * them. */
+export interface ServedOvershoot {
   /** Calls billed past their hold. */
   calls: number;
   /** What they billed past it, in USD. */
   usd: number;
+  /** Its calls billed past their hold, in words; null where none was. */
+  said: Said | null;
 }
 
 /** What a cycle's rounds cap has left, which an offshoot takes as its own. */
@@ -5460,7 +5464,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "4fad99d486d36cbc";
+export const SERVED_CONTRACT = "84097ee5c7311350";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
