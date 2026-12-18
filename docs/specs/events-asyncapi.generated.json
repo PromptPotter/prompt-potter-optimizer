@@ -1164,7 +1164,6 @@
           "held-out",
           "cancel",
           "set-limits",
-          "set-concurrent-cycles",
           "cancel-queued",
           "delete-cycle",
           "cleanup-empty-cycles",

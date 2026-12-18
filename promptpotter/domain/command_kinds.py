@@ -288,14 +288,6 @@ class CommandKind(StrEnum):
         "a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
     )
-    # Account-scoped, and set only by whoever runs this server: `quota.py::set_concurrent_cycles`.
-    SET_CONCURRENT_CYCLES = Row(
-        "set-concurrent-cycles",
-        "cycle_acts:set_concurrent_cycles",
-        CAMPAIGN_BUDGET_CAP,
-        anyone("set-concurrent-cycles"),
-        True,
-    )
     # A queued MINT has no cycle to address yet, and WHOSE launch it is `cancel_queued_run` checks.
     CANCEL_QUEUED = Row(
         "cancel-queued", "cycle_acts:cancel_queued_run", CAMPAIGN_RUN_CAP, anyone("cancel-queued"), True

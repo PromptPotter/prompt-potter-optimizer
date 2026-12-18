@@ -5,11 +5,12 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
+from itertools import count
 from pathlib import Path
 from typing import IO
 
 from promptpotter.application.jobs import spawning
-from promptpotter.application.jobs.capacity import resolve_run_capacity
+from promptpotter.application.jobs.capacity import resolve_run_capacity, run_limit
 from promptpotter.application.jobs.interlock import (
     ADMISSION_CLOSED_WORDS,
     AdmissionClosed,
@@ -37,6 +38,7 @@ from promptpotter.domain.records.box import (
     JobClaimed,
     JobEnded,
     JobLanded,
+    JobOffered,
     JobQueued,
     JobStarted,
     LaunchLine,
@@ -46,10 +48,11 @@ from promptpotter.domain.records.box import (
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
-from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, unsaid_ending
+from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, producer_alive, unsaid_ending
 from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.user_store import UserStore
 from promptpotter.shared.clock import iso_z, utcnow_iso
 from promptpotter.shared.errors import (
     ConflictError,
@@ -167,7 +170,7 @@ class JobRegistry:
         """Count, capacity and write stay under the gate with no ``await`` between them: only a job on the machine's
         slot queues, as only it counts."""
         with self.admission_gate():
-            queues = holder.slot == "machine" and not self.has_room(1)
+            queues = not self.starts_now(holder, user_id, workspace)
             stage: LaunchStage = RunPhase.QUEUED if queues else RunPhase.STARTING
             return self.create(
                 user_id=user_id,
@@ -192,12 +195,34 @@ class JobRegistry:
             live = self.occupied()
             return all(live + i < self._capacity(live + i) for i in range(count))
 
+    def starts_now(self, holder: JobHolder, user_id: str, workspace: WorkspaceDir, count: int = 1) -> bool:
+        """THE admission rule, every door's and `machine-status`'s: *count* jobs on *holder*'s slot asked together
+        start now, none waiting in line: a free machine slot each, and a launch's account under its run limit."""
+        with self.admission_gate():
+            if holder.slot != "machine":
+                return True
+            if not self.has_room(len(self._heads()) + count):
+                return False
+            return not (isinstance(holder, CampaignLaunch) and self.account_full(user_id, workspace, count - 1))
+
+    def machine_full(self) -> bool:
+        """Whether a launch asked now waits for a machine slot: none is free past those the queue's heads take."""
+        with self.admission_gate():
+            return not self.has_room(len(self._heads()) + 1)
+
+    def account_full(self, user_id: str, workspace: WorkspaceDir, promised: int = 0) -> bool:
+        """Whether *user_id*'s launches running, and *promised* more, reach its run limit (`capacity.py::run_limit`):
+        its next launch then waits in line until one of them ends."""
+        running = sum(j.person_launch for j in self.list_running(user_id=user_id))
+        return running + promised >= run_limit(user_id, UserStore(workspace).load())
+
     def file_ask(self, job_id: str) -> None:
         """A queued launch's ask, filed on its job once its command is acked: from here the
-        job waits on the box log, its asker free to go (`holders.py::in_flight`)."""
+        job waits on the box log, its asker free to go (`holders.py::in_flight`), promoted where a slot is free."""
         with self.admission_gate():
             if (job := self._box().jobs.get(job_id)) is not None and job.queued:
                 self._log.append(JobQueued(job_id=job_id))
+        self.promote()
 
     def queue_order(self) -> list[Job]:
         """Least-served first: plain FIFO lets one account's burst push everyone else behind it."""
@@ -205,17 +230,24 @@ class JobRegistry:
         return sorted(self.list_queued(), key=lambda j: (held[j.user_id], j.created_at, j.job_id))
 
     def promote(self) -> None:
-        """What frees a slot (a release, the sweep) promotes, never a waiter's clock. Off the gate:
-        the process it starts takes it. The rest wait for the next promotion where a start is refused, as a start
-        this machine refused it refuses again."""
-        while (job_id := self._claim_head()) is not None and self.start(job_id):
-            pass
+        """What frees a slot (a release, the sweep) or files an ask promotes, never a waiter's clock: each head a free
+        slot takes, offered to no live promoter yet, is offered in this process's name (`JobOffered`) and started in
+        its own process, which takes it from the queue (`adopt`); until then it waits on disk, so a promoter gone first
+        loses none. A start refused stops the rest, as this machine refuses it again."""
+        for job_id in self._heads():
+            with self.admission_gate():
+                box = self._box()
+                if job_id not in box.asks or producer_alive(self.jobs_dir, box.offered.get(job_id, "")):
+                    continue
+                self._log.append(JobOffered(job_id=job_id, producer_id=self._producer()))
+            if not self.start(job_id):
+                return
 
     def start(self, job_id: str) -> bool:
         """THE start of a job's own process (`worker.py`), the queue's head a freed slot promotes and a job that took
-        its slot at its ask alike, off the gate. Its words until it lands are its own: one dying before it adopts its
-        job is refused with its last words, and from its LAND its log is its cycle's (`worker.py::work`). ``False``
-        where no process started, the job ended with why."""
+        its slot at its ask alike, off the gate, this process waiting at its exit for the answer (`untaken`). Its words
+        until it lands are its own: one dying before it takes its job is refused with its last words, and from its LAND
+        its log is its cycle's (`worker.py::work`). ``False`` where no process started, the job ended with why."""
         with ExitStack() as unstarted:
             said = unstarted.enter_context(tempfile.TemporaryFile())
             try:
@@ -228,31 +260,57 @@ class JobRegistry:
             # Its adoption's word closes it.
             unstarted.pop_all()
 
-        def unadopted(took: bool) -> None:
+        def answered(code: int | None) -> None:
             with said:
-                if not took:
-                    self.release(job_id, ConflictError(f"refused before its admission{_last_words(said)}"))
+                if code is not None:
+                    failed = ConflictError(f"refused before its admission{_last_words(said)}") if code else None
+                    self.untaken(job_id, failed)
 
-        # This process may exit first, and the sweep then ends a job never taken.
-        spawning.on_adoption(child, job_id, unadopted)
+        spawning.on_answer(child, job_id, answered)
         return True
+
+    def untaken(self, job_id: str, refused: BaseException | None) -> None:
+        """Where *job_id*'s process left it untaken: clean (*refused* ``None``), this process's offer withdrawn, the job
+        waiting on and promoted again, as a slot freed while it was offered skipped it; failing, the job ended with
+        *refused*. One a worker took is that worker's to end."""
+        with self.admission_gate():
+            box = self._box()
+            if job_id in box.taken or (job_id not in box.asks and not self.holds(job_id)):
+                return
+            if refused is not None:
+                self._end(job_id, refused)
+            elif box.offered.get(job_id) == self._producer():
+                self._log.append(JobQueued(job_id=job_id))
+            else:
+                return
+        self.promote()
 
     async def until[T](self, take: Callable[[Box], T | None]) -> T:
         """What *take* first answers of the box, read now and again at each line appended: how a job waits on
         another's line (a head-to-head's arm on the arm before it, a terminal on its arms' ends), never on a clock."""
         return await rung_until(lambda: take(self._box()), self._log.path)
 
-    def _claim_head(self) -> str | None:
+    def _heads(self) -> list[str]:
         # A deploy or a landing past this code holds the queue: what it promotes starts on the tree it reads.
         with self.admission_gate():
-            if not self.has_room(1) or self.admission_closed() is not None:
-                return None
-            asks = self._box().asks
+            if self.admission_closed() is not None:
+                return []
+            live, asks = self.occupied(), self._box().asks
+            free = next(i for i in count() if live + i >= self._capacity(live + i))
+            heads: list[str] = []
+            promised: Counter[str] = Counter()
             for job in self.queue_order():
-                if job.job_id in asks:
-                    self.move(job.job_id, LaunchMove.CLAIM)
-                    return job.job_id
-        return None
+                if len(heads) == free:
+                    break
+                if job.job_id in asks and not self.account_full(
+                    job.user_id, self._workspace(job), promised[job.user_id]
+                ):
+                    heads.append(job.job_id)
+                    promised[job.user_id] += 1
+            return heads
+
+    def _workspace(self, job: Job) -> WorkspaceDir:
+        return job.runs_under(self.jobs_dir.parent)
 
     def cancel_queued(self, job_id: str) -> Job | None:
         """The job withdrawn; ``None`` where it is no longer queued. Whose act it is, the caller asks."""
@@ -273,7 +331,6 @@ class JobRegistry:
         line: LaunchLine
         match move:
             case LaunchMove.CLAIM:
-                # The claimer holds it until the process it starts adopts it.
                 line = JobClaimed(job_id=job_id, producer_id=self._producer())
             case LaunchMove.ADMIT:
                 line = JobAdmitted(job_id=job_id, at=utcnow_iso(), granted=granted)
@@ -301,11 +358,15 @@ class JobRegistry:
             return after
 
     def adopt(self, job_id: str) -> Job | None:
-        """The job as this process adopted it; ``None`` where it is no longer in flight: a job
-        read dead held nothing from then on, so none comes back."""
+        """The job as this process took it; ``None`` where it is not this process's to take. One queued it claims in
+        its own name while a slot is free, else leaves queued; one another process claimed is that one's; one that
+        took its slot at its ask it adopts while in flight: a job read dead held nothing from then on."""
         with self.admission_gate():
-            if (job := self.get(job_id)) is None or not self.in_flight(job):
+            if (job := self.get(job_id)) is None or not self.in_flight(job) or job_id in (box := self._box()).taken:
                 return None
+            if job_id in box.asks:
+                free = not self.account_full(job.user_id, self._workspace(job)) and self.has_room(1)
+                return self.move(job_id, LaunchMove.CLAIM) if free and self.admission_closed() is None else None
             self._log.append(adopted := JobAdopted(job_id=job_id, producer_id=self._producer()))
             return moved(job, adopted)
 

@@ -230,13 +230,14 @@ def _slots(
             check_launch_quotas(stores=stores, job_registry=job_registry, holder=holder, hop=hop, launches=count)
         if hop is not None:
             refuse_taken_cycle(stores, hop)
-        if holder.slot == "machine" and count > 1 and not job_registry.has_room(count):
+        user_id, workspace = str(stores.identity.user_id), stores.campaigns.workspace
+        if count > 1 and not job_registry.starts_now(holder, user_id, workspace, count):
             raise _machine_busy(job_registry)
         jobs = [
             job_registry.request_slot(
-                user_id=str(stores.identity.user_id),
+                user_id=user_id,
                 principal_id=acting_principal(stores.identity).id,
-                workspace=stores.campaigns.workspace,
+                workspace=workspace,
                 holder=seat,
                 hop=hop,
                 command=command,
@@ -252,6 +253,11 @@ def _slots(
 def refuse_as_busy(job_registry: JobRegistry, job: Job) -> NoReturn:
     # A REFUSAL takes its queue entry with it: one left behind starts the run later.
     job_registry.cancel_queued(job.job_id)
+    if not job_registry.machine_full():
+        raise ConflictError(
+            "This account runs as many campaigns as its limit allows. Try again once one finishes.",
+            code="quota_exceeded",
+        )
     raise _machine_busy(job_registry)
 
 

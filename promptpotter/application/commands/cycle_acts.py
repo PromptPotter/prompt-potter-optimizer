@@ -14,7 +14,6 @@ from promptpotter.application.commands.dispatcher import (
     Replaying,
 )
 from promptpotter.application.commands.launching import launch_cancels
-from promptpotter.application.jobs import quota
 from promptpotter.application.jobs.launcher.admission import campaign_sends, change_budget
 from promptpotter.application.jobs.launcher.opening import deletable_stubs, destroying
 from promptpotter.application.served_dashboard import current_caps
@@ -26,7 +25,6 @@ from promptpotter.domain.command_payloads import (
     CleanupEmptyCyclesPayload,
     DeleteCyclePayload,
     PauseCyclePayload,
-    SetConcurrentCyclesPayload,
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,
     SubmitArmsPayload,
@@ -87,10 +85,6 @@ async def limits_armed(replaying: Replaying[ChangeRunLimitsPayload]) -> ArmedCap
     sent = replaying.payload
     hop = CycleHop(campaign_id=sent.campaign_id, cycle_id=sent.cycle_id)
     return await asyncio.to_thread(current_caps, replaying.stores, hop)
-
-
-def set_concurrent_cycles(dispatched: Dispatched[SetConcurrentCyclesPayload]) -> None:
-    quota.set_concurrent_cycles(stores=dispatched.dispatcher.stores, limit=dispatched.payload.max_concurrent_cycles)
 
 
 def cancel_queued_run(dispatched: Dispatched[CancelQueuedRunPayload]) -> None:

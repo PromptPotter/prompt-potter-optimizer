@@ -4290,7 +4290,6 @@
           "held-out",
           "cancel",
           "set-limits",
-          "set-concurrent-cycles",
           "cancel-queued",
           "delete-cycle",
           "cleanup-empty-cycles",
@@ -11476,7 +11475,7 @@
             "type": "string"
           },
           "what": {
-            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or a pass's verb and target.",
+            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, a fork's campaign, or a pass's verb and target.",
             "title": "What",
             "type": "string"
           }
@@ -11507,13 +11506,18 @@
             "title": "Job Id",
             "type": "string"
           },
+          "mine": {
+            "description": "The CALLER asked it, so the caller may withdraw it (`cancel-queued`).",
+            "title": "Mine",
+            "type": "boolean"
+          },
           "position": {
             "description": "1-based place in the machine-wide drain order now, not a countdown.",
             "title": "Position",
             "type": "integer"
           },
           "what": {
-            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or a pass's verb and target.",
+            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, a fork's campaign, or a pass's verb and target.",
             "title": "What",
             "type": "string"
           }
@@ -11521,6 +11525,7 @@
         "required": [
           "job_id",
           "what",
+          "mine",
           "created_at",
           "position"
         ],
@@ -11552,7 +11557,7 @@
             "title": "Released At"
           },
           "what": {
-            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or a pass's verb and target.",
+            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, a fork's campaign, or a pass's verb and target.",
             "title": "What",
             "type": "string"
           }
@@ -11581,7 +11586,7 @@
             "description": "`throttle` while `capacity` is below `ceiling`; else null."
           },
           "busy": {
-            "description": "True iff `occupied` reaches `capacity`: a launch then queues.",
+            "description": "True iff no machine slot is free past those the queue's heads take: a launch then queues.",
             "title": "Busy",
             "type": "boolean"
           },
@@ -11612,7 +11617,7 @@
             "type": "integer"
           },
           "queue": {
-            "description": "Caller's waiting launches, oldest first.",
+            "description": "Launches waiting, in drain order: the caller's; all to the host or scope `all`.",
             "items": {
               "$ref": "#/components/schemas/MachineQueueEntry"
             },
@@ -11620,7 +11625,7 @@
             "type": "array"
           },
           "queued": {
-            "description": "Launches waiting for a slot, machine-wide; `queue` lists the caller's own.",
+            "description": "Launches waiting for a slot, machine-wide; `queue` may list fewer, as `running`.",
             "title": "Queued",
             "type": "integer"
           },
@@ -15882,7 +15887,7 @@
             "type": "integer"
           },
           "concurrent_queued": {
-            "description": "This account's queued launches; they count as running ones do.",
+            "description": "This account's queued launches: each starts once a slot is free.",
             "title": "Concurrent Queued",
             "type": "integer"
           },
@@ -15895,20 +15900,15 @@
             "type": "integer"
           },
           "max_concurrent_cycles": {
+            "description": "Launches this account runs at once: the host's is `ceiling`; another's is set in its `user.json` by whoever runs the box.",
             "title": "Max Concurrent Cycles",
             "type": "integer"
-          },
-          "max_concurrent_cycles_writable": {
-            "description": "Whether this caller may `set-concurrent-cycles`.",
-            "title": "Max Concurrent Cycles Writable",
-            "type": "boolean"
           }
         },
         "required": [
           "concurrent_running",
           "concurrent_queued",
           "max_concurrent_cycles",
-          "max_concurrent_cycles_writable",
           "ceiling",
           "bound",
           "campaigns_today",
@@ -16597,6 +16597,8 @@
       "Retired422": {
         "enum": [
           "arms_unbound",
+          "concurrency_above_machine",
+          "concurrency_set_by_host",
           "mint_undeclared"
         ],
         "type": "string"
@@ -18008,8 +18010,6 @@
           "bulletin_posted_by_host",
           "campaign_config_invalid",
           "cell_unpriced",
-          "concurrency_above_machine",
-          "concurrency_set_by_host",
           "coupling_refused",
           "dataset_not_found",
           "dataset_panel_invalid",
@@ -18996,23 +18996,6 @@
           "label"
         ],
         "title": "SetCampaignLabelPayload",
-        "type": "object"
-      },
-      "SetConcurrentCyclesPayload": {
-        "additionalProperties": false,
-        "description": "How many campaigns this account may hold at once, queued launches included; at most the\nmachine's capacity, and set only by whoever runs this server.",
-        "properties": {
-          "max_concurrent_cycles": {
-            "description": "The new limit.",
-            "minimum": 1.0,
-            "title": "Max Concurrent Cycles",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "max_concurrent_cycles"
-        ],
-        "title": "SetConcurrentCyclesPayload",
         "type": "object"
       },
       "SetCouponPayload": {
@@ -25805,79 +25788,6 @@
           }
         },
         "summary": "Set-Api-Key",
-        "tags": [
-          "Commands"
-        ]
-      }
-    },
-    "/api/v1/commands/set-concurrent-cycles": {
-      "post": {
-        "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
-        "operationId": "set_concurrent_cycles_api_v1_commands_set_concurrent_cycles_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Command-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Command-Id"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 256,
-              "title": "Idempotency-Key",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetConcurrentCyclesPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandAcceptedBody"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Set-Concurrent-Cycles",
         "tags": [
           "Commands"
         ]

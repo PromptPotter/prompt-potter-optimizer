@@ -7,16 +7,15 @@ from typing import NamedTuple, assert_never
 from pydantic import Field
 
 from promptpotter.application.account import account_of, account_or_opening
-from promptpotter.application.jobs.capacity import SlotBound
+from promptpotter.application.jobs.capacity import SlotBound, run_limit
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, JobHolder, PaidCall, ScoringPass, launch_campaign
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.infrastructure.store.user_store import User
-from promptpotter.shared.errors import ConflictError, LaunchRefusalReason, OperatorInputError, RateLimitedError
-from promptpotter.shared.identity import CAMPAIGN_BUDGET_CAP, IdentityContext, acting_principal, has_capability
+from promptpotter.shared.errors import ConflictError, LaunchRefusalReason, RateLimitedError
+from promptpotter.shared.identity import IdentityContext, acting_principal
 from promptpotter.shared.worded import Worded
 
 # Per process: survives the request scope, not a restart, and each server grants a stranger its
@@ -107,19 +106,18 @@ def check_launch_quotas(
     *, stores: Stores, job_registry: JobRegistry, holder: CampaignLaunch, hop: CycleHop | None, launches: int
 ) -> None:
     """Runs BEFORE ``JobRegistry.request_slot``, same gate: it counts prior launches, then the
-    *launches* asked together — a head-to-head's arms, all admitted or none."""
+    *launches* asked together — a head-to-head's arms, all admitted or none. A lone launch past its account's run
+    limit waits in line (`JobRegistry.starts_now`); arms never wait, so past it they are refused."""
     user = account_of(stores)
     asking = "" if launches == 1 else f", and this head-to-head starts {launches} at once"
 
-    # A queued launch counts, or an account queues without bound and the drain order can starve.
-    # A scoring pass does not: the limit is on campaigns, and a pass that finds no slot is refused.
-    in_flight = len(job_registry.list_launches(user_id=user.user_id))
-    if in_flight + launches > user.max_concurrent_cycles:
+    if launches > 1 and job_registry.account_full(user.user_id, stores.campaigns.workspace, launches - 1):
+        running = sum(j.person_launch for j in job_registry.list_running(user_id=user.user_id))
         raise ConflictError(
             code="quota_exceeded",
             message=(
-                f"Concurrent-cycles ceiling reached ({in_flight}/{user.max_concurrent_cycles}{asking}); stop or cancel "
-                "one before starting another."
+                f"Concurrent-cycles ceiling reached ({running}/{run_limit(user.user_id, user)}{asking}); stop one "
+                "before starting another."
             ),
         )
 
@@ -168,9 +166,11 @@ class QuotaStatus(StrictModel):
     """Usage against the next launch's machine gates; the money is `/auth/coupon`'s."""
 
     concurrent_running: int
-    concurrent_queued: int = Field(description="This account's queued launches; they count as running ones do.")
-    max_concurrent_cycles: int
-    max_concurrent_cycles_writable: bool = Field(description="Whether this caller may `set-concurrent-cycles`.")
+    concurrent_queued: int = Field(description="This account's queued launches: each starts once a slot is free.")
+    max_concurrent_cycles: int = Field(
+        description="Launches this account runs at once: the host's is `ceiling`; another's is set in its `user.json` "
+        "by whoever runs the box."
+    )
     ceiling: int = Field(description="The machine's `MACHINE_RUN_CAPACITY`.")
     bound: SlotBound | None = Field(description="`machine` while `max_concurrent_cycles` passes `ceiling`, else null.")
     campaigns_today: int
@@ -181,37 +181,13 @@ def quota_status(*, stores: Stores, job_registry: JobRegistry) -> QuotaStatus:
     user = account_or_opening(stores)
     # The launches `max_concurrent_cycles` binds: a scoring pass is not among them.
     launches = job_registry.list_launches(user_id=user.user_id)
-    ceiling = settings.MACHINE_RUN_CAPACITY
+    ceiling, limit = settings.MACHINE_RUN_CAPACITY, run_limit(user.user_id, user)
     return QuotaStatus(
         concurrent_running=sum(j.holds_slot for j in launches),
         concurrent_queued=sum(j.queued for j in launches),
-        max_concurrent_cycles=user.max_concurrent_cycles,
-        max_concurrent_cycles_writable=concurrent_cycles_writable(stores),
+        max_concurrent_cycles=limit,
         ceiling=ceiling,
-        bound=SlotBound.MACHINE if user.max_concurrent_cycles > ceiling else None,
+        bound=SlotBound.MACHINE if limit > ceiling else None,
         campaigns_today=campaigns_today(stores, job_registry, user.user_id),
         max_campaigns_per_day=user.max_campaigns_per_day,
     )
-
-
-def concurrent_cycles_writable(stores: Stores) -> bool:
-    return stores.identity.host and has_capability(stores.identity, CAMPAIGN_BUDGET_CAP)
-
-
-def set_concurrent_cycles(*, stores: Stores, limit: int) -> User:
-    """Refused rather than clamped: a limit written lower than asked is a ceiling nobody chose."""
-    if not concurrent_cycles_writable(stores):
-        raise OperatorInputError(
-            "This account's concurrent-cycles limit is set by whoever runs this box.", code="concurrency_set_by_host"
-        )
-    ceiling = settings.MACHINE_RUN_CAPACITY
-    if limit > ceiling:
-        raise OperatorInputError(
-            f"This machine runs at most {ceiling} campaigns at once, so an account limit of "
-            f"{limit} could never bind. That ceiling is MACHINE_RUN_CAPACITY in .env, read when "
-            "the process starts: raise it there and restart the server.",
-            code="concurrency_above_machine",
-            details={"requested": limit, "machine_ceiling": ceiling},
-        )
-    account_of(stores)
-    return stores.users.update(lambda user: user.model_copy(update={"max_concurrent_cycles": limit}))

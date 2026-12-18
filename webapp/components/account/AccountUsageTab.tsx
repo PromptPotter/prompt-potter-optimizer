@@ -1,13 +1,10 @@
 import { AccountSection } from "./AccountSection";
 import {
   Button,
-  SegmentedControl,
-  CommitInput,
   DataTable,
   FailureLine,
   ReadState,
   type Column,
-  type Segment,
 } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import {
@@ -26,8 +23,6 @@ import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { openView } from "@/lib/state/workspace";
 import { ACCOUNT, couponRead, quotaRead, commands } from "@/lib/api";
-
-const SEGMENTED_MAX = 8;
 
 export function AccountUsageTab() {
   const read = useRead(quotaRead());
@@ -147,7 +142,7 @@ function RunsSection({
   return (
     <AccountSection
       title="Runs at once"
-      lede="How many campaigns this account holds at the same time. A queued launch counts as held; a launch past the limit is refused rather than queued."
+      lede="How many campaigns this account runs at the same time. A launch past the limit waits in line and starts by itself when one of its runs ends."
     >
       <div className="account-runs">
         <div className="account-runs-row">
@@ -234,7 +229,7 @@ function slotId(s: MachineJob): string {
   return s.job_id;
 }
 
-// The caller's own waiting launches, each withdrawn by its job id: nothing ran, nothing was spent.
+// The waiting launches the caller may see; its own each withdrawn by its job id: nothing ran, nothing was spent.
 function QueueTable({ queue }: { queue: MachineQueueEntry[] }) {
   const cmd = useCommand<string>("account-queue", ACCOUNT);
   const cancels = useFiles("account")("cancel-queued");
@@ -249,16 +244,17 @@ function QueueTable({ queue }: { queue: MachineQueueEntry[] }) {
       label: "",
       width: "6rem",
       align: "end",
-      cell: (q) => (
-        <Button
-          disabled={cmd.pending !== null}
-          onClick={() =>
-            void cmd.run(q.job_id, () => commands["cancel-queued"]({ job_id: q.job_id }))
-          }
-        >
-          {cmd.pending === q.job_id ? "Cancelling…" : "Cancel"}
-        </Button>
-      ),
+      cell: (q) =>
+        q.mine ? (
+          <Button
+            disabled={cmd.pending !== null}
+            onClick={() =>
+              void cmd.run(q.job_id, () => commands["cancel-queued"]({ job_id: q.job_id }))
+            }
+          >
+            {cmd.pending === q.job_id ? "Cancelling…" : "Cancel"}
+          </Button>
+        ) : null,
     });
   }
   return (
@@ -267,7 +263,7 @@ function QueueTable({ queue }: { queue: MachineQueueEntry[] }) {
         columns={columns}
         rows={queue}
         getRowId={(q) => q.job_id}
-        ariaLabel="Your launches waiting for a slot"
+        ariaLabel="Launches waiting for a slot"
       />
       <FailureLine failure={cmd.failure} />
     </>
@@ -275,82 +271,16 @@ function QueueTable({ queue }: { queue: MachineQueueEntry[] }) {
 }
 
 function LimitControl({ quota }: { quota: QuotaStatus }) {
-  const cmd = useCommand<"set-concurrent-cycles">("account-run-limit", ACCOUNT);
-  const sets = useFiles("account")("set-concurrent-cycles");
-  const limit = quota.max_concurrent_cycles;
-
-  if (quota.max_concurrent_cycles_writable && !sets) {
-    return (
-      <div className="account-limit readonly">
-        <p className="account-note">
-          <strong>{limit} at once.</strong> Setting how many of this account&apos;s runs share the
-          machine is not yours.
-        </p>
-      </div>
-    );
-  }
-  if (!quota.max_concurrent_cycles_writable) {
-    return (
-      <div className="account-limit readonly">
-        <p className="account-note">
-          <strong>Set by whoever runs this server.</strong> It caps how many of this account&apos;s
-          runs share the machine. Ask them to raise it.
-        </p>
-      </div>
-    );
-  }
-
-  const save = async (next: number) => {
-    if (next === limit || !Number.isInteger(next) || next < 1) return;
-    await cmd.run("set-concurrent-cycles", () =>
-      commands["set-concurrent-cycles"]({ max_concurrent_cycles: next }),
-    );
-  };
-
-  const busy = cmd.pending !== null;
-  const ceiling = quota.ceiling;
   return (
-    <div className="account-limit">
-      <div className="account-limit-control">
-        <span className="account-kicker">Account limit</span>
-        {ceiling <= SEGMENTED_MAX ? (
-          <SegmentedControl
-            size="lg"
-            ariaLabel="Campaigns this account may hold at once"
-            value={String(limit)}
-            onChange={(v) => void save(Number(v))}
-            options={Array.from(
-              { length: ceiling },
-              (_, i): Segment<string> => ({
-                value: String(i + 1),
-                label: String(i + 1),
-                disabled: busy,
-              }),
-            )}
-          />
-        ) : (
-          <CommitInput
-            className="account-limit-input"
-            type="number"
-            min={1}
-            max={ceiling}
-            value={String(limit)}
-            disabled={busy}
-            aria-label="Campaigns this account may hold at once"
-            onCommit={(v) => void save(Number(v))}
-          />
-        )}
-        {busy ? <span className="account-note">Saving…</span> : null}
-      </div>
-      <FailureLine failure={cmd.failure} />
+    <div className="account-limit readonly">
+      <p className="account-note">
+        <strong>Set by whoever runs this server.</strong> It caps how many of this account&apos;s
+        runs share the machine; the host account&apos;s is the machine&rsquo;s own slots
+        (<code>MACHINE_RUN_CAPACITY</code>).
+      </p>
       {quota.bound !== null ? (
         <p className="account-warn">{filled(SLOT_BOUND_WORDS[quota.bound], quota)}</p>
       ) : null}
-      <p className="account-note">
-        Lowering it stops nothing already running; it refuses the next launch. The machine&rsquo;s
-        slots are set in the server environment (<code>MACHINE_RUN_CAPACITY</code>) by whoever
-        runs it and cannot be changed here.
-      </p>
     </div>
   );
 }

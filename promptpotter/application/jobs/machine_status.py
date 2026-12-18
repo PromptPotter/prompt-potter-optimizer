@@ -6,15 +6,19 @@ from promptpotter.application.jobs.capacity import SlotBound
 from promptpotter.application.jobs.interlock import ADMISSION_CLOSED_WORDS, AdmissionClosed
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleHop
 from promptpotter.domain.job import Job, JobHolder, Slot, SlotStage
 from promptpotter.domain.phases import QUEUE_STARTS_ITSELF, RunPhase
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.io import stamp_of
+from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.shared.identity import IdentityContext, acting_principal
 
-_WHAT_DOC = "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or a pass's verb and target."
+_WHAT_DOC = (
+    "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, a fork's campaign, or a pass's verb "
+    "and target."
+)
 
 
 class MachineJob(StrictModel):
@@ -55,6 +59,7 @@ class MachineQueueEntry(StrictModel):
 
     job_id: str
     what: str = Field(description=_WHAT_DOC)
+    mine: bool = Field(description="The CALLER asked it, so the caller may withdraw it (`cancel-queued`).")
     created_at: str
     position: int = Field(description="1-based place in the machine-wide drain order now, not a countdown.")
 
@@ -74,6 +79,7 @@ class MachineNoticeKind(StrEnum):
     LANDING = "landing"
     QUEUED_NEXT = "queued_next"
     QUEUED = "queued"
+    AT_LIMIT = "at_limit"
     FULL_YOURS = "full_yours"
     FULL = "full"
     FULL_UNSEEN = "full_unseen"
@@ -87,6 +93,7 @@ MACHINE_NOTICE_INFO: dict[MachineNoticeKind, tuple[str, str, Tone]] = {
     MachineNoticeKind.LANDING: ("{title}", "{words}", "warn"),
     MachineNoticeKind.QUEUED_NEXT: ("Queued — {what}, next in line", QUEUE_STARTS_ITSELF, "attention"),
     MachineNoticeKind.QUEUED: ("Queued — {what}, position {position}", QUEUE_STARTS_ITSELF, "attention"),
+    MachineNoticeKind.AT_LIMIT: ("Your account runs as many campaigns as its limit allows", _QUEUES, "warn"),
     MachineNoticeKind.FULL_YOURS: ("Machine full — your run {what} is running", _QUEUES, "warn"),
     MachineNoticeKind.FULL: ("Machine full — {what} is running", _QUEUES, "warn"),
     MachineNoticeKind.FULL_UNSEEN: ("Machine full — another run is running", _QUEUES, "warn"),
@@ -100,20 +107,23 @@ def _said(kind: MachineNoticeKind, **fields: object) -> Said:
 
 
 def machine_notice(
-    *, closed: AdmissionClosed | None, busy: bool, oldest: MachineJob | None, queue: list[MachineQueueEntry]
+    *,
+    closed: AdmissionClosed | None,
+    busy: bool,
+    at_limit: bool,
+    oldest: MachineJob | None,
+    queue: list[MachineQueueEntry],
 ) -> Said | None:
     """What the machine's occupancy means for the CALLER: a closed admission refusing a launch, their own
-    launch waiting, or a full machine a launch would wait on."""
+    launch waiting, or a full machine or their account's run limit a launch would wait on."""
     if closed is not None:
         title, words = ADMISSION_CLOSED_WORDS[closed]
         return _said(MachineNoticeKind.LANDING, title=title, words=words)
-    if queue:
-        # Ordered and scoped to the caller: the first entry IS their place.
-        first = queue[0]
+    if (first := next((entry for entry in queue if entry.mine), None)) is not None:
         kind = MachineNoticeKind.QUEUED_NEXT if first.position == 1 else MachineNoticeKind.QUEUED
         return _said(kind, what=first.what, position=first.position)
     if not busy:
-        return None
+        return _said(MachineNoticeKind.AT_LIMIT) if at_limit else None
     # True of the caller's own slot too: their next launch queues behind it.
     if oldest is None:
         return _said(MachineNoticeKind.FULL_UNSEEN)
@@ -129,9 +139,14 @@ class MachineStatusResponse(StrictModel):
     running: list[MachineJob] = Field(
         description="Its own jobs in flight, oldest first; all to the host or scope `all`."
     )
-    queued: int = Field(description="Launches waiting for a slot, machine-wide; `queue` lists the caller's own.")
-    busy: bool = Field(description="True iff `occupied` reaches `capacity`: a launch then queues.")
-    queue: list[MachineQueueEntry] = Field(default_factory=list, description="Caller's waiting launches, oldest first.")
+    queued: int = Field(description="Launches waiting for a slot, machine-wide; `queue` may list fewer, as `running`.")
+    busy: bool = Field(
+        description="True iff no machine slot is free past those the queue's heads take: a launch then queues."
+    )
+    queue: list[MachineQueueEntry] = Field(
+        default_factory=list,
+        description="Launches waiting, in drain order: the caller's; all to the host or scope `all`.",
+    )
     refused: list[MachineRefusal] = Field(default_factory=list, description="Caller's refusals today, newest first.")
     unloadable: list[str] = Field(
         default_factory=list, description="Each box log line no fold takes and why: an `occupied` slot while it lives."
@@ -164,11 +179,12 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
     capacity = jobs.capacity(occupied)
     # ONE ordering, the drain's own: numbering the caller's slice would read 1, 2, 3 to everyone.
     order = jobs.queue_order()
-    busy = occupied >= capacity
+    busy = jobs.machine_full()
+    workspace = tenant_workspace(jobs.jobs_dir.parent / PROJECTS_DIR, str(identity.tenant_id))
     queue = [
-        MachineQueueEntry(job_id=job.job_id, what=job.what, created_at=job.created_at, position=index)
+        MachineQueueEntry(job_id=job.job_id, what=job.what, mine=mine, created_at=job.created_at, position=index)
         for index, job in enumerate(order, 1)
-        if job.principal_id == principal_id
+        if (mine := job.principal_id == principal_id) or sees_all
     ]
     ceiling = settings.MACHINE_RUN_CAPACITY
     return MachineStatusResponse(
@@ -184,7 +200,11 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
         unswept=jobs.unswept() if sees_all else [],
         # Named only where the caller may see the machine's oldest slot.
         notice=machine_notice(
-            closed=jobs.admission_closed(), busy=busy, oldest=oldest if oldest in running else None, queue=queue
+            closed=jobs.admission_closed(),
+            busy=busy,
+            at_limit=jobs.account_full(account, workspace),
+            oldest=oldest if oldest in running else None,
+            queue=queue,
         ),
         refused=[
             MachineRefusal(

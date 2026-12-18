@@ -1574,7 +1574,6 @@
               "held-out",
               "cancel",
               "set-limits",
-              "set-concurrent-cycles",
               "cancel-queued",
               "delete-cycle",
               "cleanup-empty-cycles",
@@ -1843,7 +1842,7 @@
           },
           "JobClaimed": {
             "additionalProperties": false,
-            "description": "The queue's head took its slot for the process its claimer starts, still asked (`LaunchMove.CLAIM`).",
+            "description": "A queued launch taken from the queue by its own process, its slot with it (`LaunchMove.CLAIM`).",
             "properties": {
               "event": {
                 "const": "claimed",
@@ -1952,9 +1951,35 @@
             "title": "JobLanded",
             "type": "object"
           },
+          "JobOffered": {
+            "additionalProperties": false,
+            "description": "A queued launch offered to the process its promoter starts, the promoter's while it lives and the process has\nnot answered: no promotion offers it again meanwhile.",
+            "properties": {
+              "event": {
+                "const": "offered",
+                "default": "offered",
+                "title": "Event",
+                "type": "string"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              },
+              "producer_id": {
+                "title": "Producer Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "job_id",
+              "producer_id"
+            ],
+            "title": "JobOffered",
+            "type": "object"
+          },
           "JobQueued": {
             "additionalProperties": false,
-            "description": "A queued launch's ask, filed once its command is acked: from here a freed slot promotes it, its asker free to\ngo; the command it acts again is its asked line's (`Job.command`).",
+            "description": "A queued launch's ask, filed once its command is acked, and again where a process offered it left it untaken:\nfrom here a freed slot promotes it, its asker free to go; the command it acts again is its asked line's\n(`Job.command`).",
             "properties": {
               "event": {
                 "const": "queued",
@@ -2199,6 +2224,7 @@
             "claimed": "#/$defs/JobClaimed",
             "ended": "#/$defs/JobEnded",
             "landed": "#/$defs/JobLanded",
+            "offered": "#/$defs/JobOffered",
             "queued": "#/$defs/JobQueued",
             "started": "#/$defs/JobStarted",
             "step_passed": "#/$defs/StepPassed"
@@ -2211,6 +2237,9 @@
           },
           {
             "$ref": "#/$defs/JobQueued"
+          },
+          {
+            "$ref": "#/$defs/JobOffered"
           },
           {
             "$ref": "#/$defs/JobClaimed"

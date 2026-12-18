@@ -35,7 +35,9 @@ async def _logged(opening: Opening) -> AsyncIterator[Session]:
 
 
 async def work(job_id: str, root: Root) -> StopOutcome | None:
-    """The job's run, taken over by this process; ``None`` where it was released first. A raise before its run's exit
+    """The job's run, taken over by this process; ``None`` where it is not this process's to take (`JobRegistry.adopt`):
+    released first, taken by another, or left queued for a slot. A raise before it takes the job escapes to its
+    entry, which ends the job with it (`JobRegistry.untaken`). A raise before its run's exit
     holds the job (its word to its spawner refused, its asker's account refusing it) releases it with that raise,
     which files the refusal; from there the run's exit does (`run_job`)."""
     job_registry = JobRegistry.attach(root.jobs_dir)
@@ -66,6 +68,12 @@ if __name__ == "__main__":
 
     setup_logging()
     _root = entry_root()
-    land_at_entry(_root, every_treatment=False)
-    if (_outcome := asyncio.run(work(sys.argv[1], _root))) is not None and (_code := _outcome.exit_code):
+    try:
+        land_at_entry(_root, every_treatment=False)
+        _outcome = asyncio.run(work(sys.argv[1], _root))
+    except Exception as _refused:
+        # Before it took its job: it ends the job itself with why, whether or not its spawner lives.
+        JobRegistry.attach(_root.jobs_dir).untaken(sys.argv[1], _refused)
+        raise
+    if _outcome is not None and (_code := _outcome.exit_code):
         sys.exit(_code)
