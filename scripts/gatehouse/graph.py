@@ -35,7 +35,7 @@ from gatehouse.lockfile import lockfile
 from gatehouse.offline_legs import (
     DEFAULT_ENTRIES,
     LEGS,
-    WALK_WORLDS,
+    NESTED_ENTRIES,
     entries_asked,
     equals_main,
     offline_run,
@@ -71,9 +71,9 @@ _ENGINE_PROBES = (*ENGINE_RUNTIME, *code("scripts/gatehouse/engine_probes.py"))
 # moving only them re-runs no reader of the legs.
 _OFFLINE_LEGS = (*OFFLINE_RUN_READS, *(f"-{p}" for p in LEG_OUTPUTS), *code("scripts/gatehouse/offline_legs.py"))
 # The store entries a reader names, each by its directory, so it runs after `offline-run`, their one
-# builder: the default entries, on the keys it left, and the walk entry.
+# builder: the default entries, on the keys it left, and the nested entry.
 _DEFAULT_LEGS = tuple(os.path.join(entries, "") for entries in DEFAULT_ENTRIES)
-_WALK_LEGS = os.path.join(WALK_WORLDS, "")
+_NESTED_LEGS = os.path.join(NESTED_ENTRIES, "")
 # What a layer below presentation can import (`layering.py::_LAYERING` bars each from
 # `presentation/`): the runtime less that layer and the two modules that open it.
 _BELOW_PRESENTATION = (
@@ -126,7 +126,7 @@ class Check:
     writes: tuple[str, ...] = ()
     # Untracked products another check names by directory: a `{key}` path is the stamp a green
     # leaves, and the verdict is kept only while each stands. A product in the leg store
-    # (`WALK_WORLDS`) is kept by the store, by content, so its check keeps no green of its own.
+    # (`NESTED_ENTRIES`) is kept by the store, by content, so its check keeps no green of its own.
     builds: tuple[str, ...] = ()
     # Returns `None` where ownership cannot be told, and then the whole check runs.
     narrow: Callable[[Sequence[str]], tuple[str, ...] | None] | None = None
@@ -386,7 +386,7 @@ CHECKS: tuple[Check, ...] = (
         platform_job="suite",
     ),
     # Every entry a leg reader reads into the leg store (`leg_store.py::Stored`), in one pool: every
-    # optimizer's legs and the walk entry, or the walk alone where only its readers run
+    # optimizer's legs and the nested entry, or the nested entry alone where only its readers run
     # (`offline_legs.py::offline_run`). The store builds only the entries whose sources moved, so it
     # keeps no green of its own. The one door writing
     # `behaviour_keys.json` and the estimator corpus beside it: red where either moved, or where a
@@ -400,7 +400,7 @@ CHECKS: tuple[Check, ...] = (
         tier="landing",
         slots=_leg_pool_slots,
         reads=_OFFLINE_LEGS,
-        builds=(*_DEFAULT_LEGS, _WALK_LEGS),
+        builds=(*_DEFAULT_LEGS, _NESTED_LEGS),
         platform_job="legs",
     ),
     # Each leg's facts, judged over the entries `offline-run` filed: it runs after it, so it builds
@@ -416,7 +416,7 @@ CHECKS: tuple[Check, ...] = (
         reads=(
             *_OFFLINE_LEGS,
             *_DEFAULT_LEGS,
-            _WALK_LEGS,
+            _NESTED_LEGS,
             "tests/conftest.py",
             f"{JOURNEYS}/",
             *suite_code(journeys=True),
@@ -424,7 +424,7 @@ CHECKS: tuple[Check, ...] = (
         platform_job="legs",
     ),
     # An edit check, so `--changed` regenerates what a change makes stale: each webapp check naming
-    # the served values runs after it (`_producers`). It reads the walk entry: potter's straight run
+    # the served values runs after it (`_producers`). It reads the nested entry: potter's straight run
     # and its L4 campaign, which `offline-run` builds alone where no default reader runs.
     Check(
         "served-values",
@@ -432,7 +432,7 @@ CHECKS: tuple[Check, ...] = (
         served_values,
         mb=280,  # 224 Linux (cloud, 4 cores, 12-10) reading potter's built full entry, 0.97 cpu/wall
         read_on=("linux",),
-        reads=(*_OFFLINE_LEGS, _WALK_LEGS, *code("scripts/build_ts_types.py"), _SERVED_VALUES),
+        reads=(*_OFFLINE_LEGS, _NESTED_LEGS, *code("scripts/build_ts_types.py"), _SERVED_VALUES),
         writes=(_SERVED_VALUES,),
     ),
     Check(

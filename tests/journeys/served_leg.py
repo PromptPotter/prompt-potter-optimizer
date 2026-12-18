@@ -12,7 +12,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any, NamedTuple
 
-from last_green import CONTROLLED_KIND, FULL, WALK
+from last_green import CONTROLLED_KIND, FULL, NESTED
 from leg_store import L4_PIN
 from offline_run import (
     ARRIVED,
@@ -732,8 +732,8 @@ class Invariant(NamedTuple):
     legs: tuple[tuple[str, str], ...]
 
 
-# The walk's L4 campaign nests in its straight run; potter's pinned one is a leg of its own.
-_L4 = ((WALK, ""), (FULL, f"{L4}-{L4_PIN}"))
+# The nested entry's L4 campaign nests in its straight run; potter's pinned one is a leg of its own.
+_L4 = ((NESTED, ""), (FULL, f"{L4}-{L4_PIN}"))
 # The walks that press past the record: a press, its resume, and a press under arrival order and a cap.
 _PRESSED = ((FULL, PRESSED), (FULL, PRESSED_RESUMED), (FULL, ARRIVED), (FULL, CAPPED))
 # The legs whose sends are billed in dollars; every other bills none.

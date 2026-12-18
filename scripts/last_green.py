@@ -37,7 +37,7 @@ WALLS = "walls.json"
 # Its kinds of entry, each a directory of it: a straight run alone; every leg beside it, standing on
 # its straight entry; the L4 leg nested into a copy of potter's straight entry; a controlled
 # comparison. The default run builds the last three beside every optimizer's straight entry, in its one pool.
-STRAIGHT, FULL, WALK, CONTROLLED_KIND = "straight", "full", "walk", "controlled"
+STRAIGHT, FULL, NESTED, CONTROLLED_KIND = "straight", "full", "nested", "controlled"
 # What each leg files beside its run: its behaviour (`offline_run.py::BehaviourTrace`) and each derived
 # file's digest, so `--against` reads either home as its run filed it, across a landing that moved a shape.
 TRACE, DERIVED = "trace.json", "derived.json"

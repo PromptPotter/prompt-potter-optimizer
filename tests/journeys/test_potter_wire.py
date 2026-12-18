@@ -26,8 +26,8 @@ def test_every_list_a_potter_reply_may_write_but_edits_is_bounded_on_the_schema_
     open_lists: list[str] = []
     asked: set[str] = set()
     for leg in ("", CROSSED, f"{CROSSED}-l2", L4):
-        # The L4 outer is the walk's leg; every other is the full run's.
-        at = legs("potter", leg, kind="walk" if leg == L4 else "full")
+        # The L4 outer is the nested entry's leg; every other is the full run's.
+        at = legs("potter", leg, kind="nested" if leg == L4 else "full")
         for path in sorted((at / "requests").glob("*.json")):
             sent = json.loads(path.read_text(encoding="utf-8"))["request"]["response_format"]["json_schema"]
             asked.add(sent["name"])

@@ -1,7 +1,7 @@
 pipeline:
-  # The browser walk's L4 fixture: the family's graph over the degenerate one-search-cell panel in
-  # `panel:` below. It proves the recursion still spawns and scores end to end, cheaply enough to
-  # run often, and measures nothing.
+  # The offline run's L4 fixture (`scripts/offline_run.py --l4`): the family's graph over the
+  # degenerate one-search-cell panel in `panel:` below. It proves the recursion still spawns and
+  # scores end to end, cheaply enough to run often, and measures nothing.
   description: >-
     Self-optimization smoke test: one small inner campaign per outer cell.
 
@@ -13,20 +13,21 @@ campaign:
   # which is the point: this fixture exists to prove the L4 path RUNS — generate, score, elect,
   # carry a winner into the next round — and it is deliberately unable to MEASURE anything.
   optimizer_narrowing:
-    l1_generate: &e2e_models
+    l1_generate: &smoke_models
       param_allowed_values:
         model:
           - openai/gpt-6-luna
-    l1_critique: *e2e_models
-    l2_context: *e2e_models
-    l3_plan: *e2e_models
-    checkin: *e2e_models
+    l1_critique: *smoke_models
+    l2_context: *smoke_models
+    l3_plan: *smoke_models
+    checkin: *smoke_models
   optimization:
     # Round 0 (the origin) plus two search rounds: the second carries the first's winner forward.
     # The inner campaigns stay at the floor of two rounds (`inner_campaign` below) — depth is what
     # costs money here, since every outer cell is a whole inner campaign.
-    # The USD ceiling the browser walk runs under is a STOP, not a forecast: the fixture is
-    # built to come in far below it, and the run halting there means the geometry drifted.
+    # The USD ceiling is a STOP for a paid run of this member, not a forecast: the fixture is
+    # built to come in far below it, and a run halting there means the geometry drifted. The
+    # offline run lifts it (`scripts/offline_run.py::run_l4`), so its L4 leg never meets it.
     budget: {usd: 0.05, rounds: 2}
     # Potter's knobs — the overlay on its manifest's nodes (assets/optimizers/potter/).
     nodes:
@@ -48,7 +49,7 @@ campaign:
           l2_patience: 1
 
 panel:
-  # The DEGENERATE panel — a plumbing fixture for the browser walk, not an instrument.
+  # The DEGENERATE panel — a plumbing fixture for the offline run's L4 leg, not an instrument.
   #
   # `promptpotter-self/run` is the real one and this is not a cheaper version of it:
   # every property that makes that panel MEASURE something has been removed here on purpose. One

@@ -63,8 +63,8 @@ if TYPE_CHECKING:
     from promptpotter.domain.bank import Sample
     from promptpotter.infrastructure.store.stores import Stores
 
-# What the world answers, by version: an edit to an edge's answer that moves a straight run's or the L4
-# walk's decisions or requests bumps it, so a trace names its world. Its one reader in the engine is
+# What the world answers, by version: an edit to an edge's answer that moves a straight run's or the nested
+# L4 leg's decisions or requests bumps it, so a trace names its world. Its one reader in the engine is
 # `optimizer_contract.py::BehaviourKeys.cell_estimator` (the estimator hashed with it), so a bump voids every
 # banked L4 cell; the held fingerprints hash no world, and a bump only drops them for recomputing
 # (`offline_run.py::behaviour_keys`).

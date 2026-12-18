@@ -1,7 +1,7 @@
 pipeline:
   # The offline run's L4 leg at the family's inner geometry (`scripts/offline_run.py::potter_legs`,
   # `--l4=pin`): the inner campaign under the pin the family lays, `per_round_resubset: false`, with
-  # a race to run (three variants over an eight-row draw). `e2e/` proves the recursion spawns; this
+  # a race to run (three variants over an eight-row draw). `smoke/` proves the recursion spawns; this
   # proves what the inner rows read under the pin. Offline only: no budget here is priced.
   description: >-
     Self-optimization at the pinned inner geometry: an offline fixture, never a paid run.
@@ -17,7 +17,7 @@ campaign:
     l3_plan: *pin_models
     checkin: *pin_models
   optimization:
-    # The outer stays `e2e/`'s size: depth is the inner's, which is what this fixture measures.
+    # The outer stays `smoke/`'s size: depth is the inner's, which is what this fixture measures.
     budget: {usd: 0.05, rounds: 2}
     nodes:
       adaptive_queue:
@@ -25,7 +25,7 @@ campaign:
           sp_budget_round: 1
       l1_generate:
         config:
-          # Two, for `e2e/dataset.yaml`'s reason: one variant re-spawns the origin's inner campaign.
+          # Two, for `smoke/dataset.yaml`'s reason: one variant re-spawns the origin's inner campaign.
           n_variants: 2
       escalation:
         config:
