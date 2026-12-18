@@ -8,8 +8,6 @@ Three members share one geometry, `family.yaml::panel`, and differ in their seat
 the instrument, six search seats and one held-out seat per benchmark, its outer crown graded on those
 three; `wide/` searches twelve seats, `run`'s six and two more seeds per benchmark, graded on `run`'s
 held-out three; `dev/` is the same six search seats with nothing held out, for code and pilots;
-`dyck/` is the positive control, seven seats on `bbh-dyck`, where one known procedure lifts the
-solver ~50 pts, so an optimizer prompt that cannot find it must read below one that can;
 `multistep/` is a mid-band candidate, seven seats on `bbh-multistep-arithmetic-8b`, where a
 procedure arm reaches ~+10 held-out but potter delivers only on a wide race, and
 `multistep-wide/` its seats widened to thirteen search seats, wide enough to read a ±5-pt arm. Each
