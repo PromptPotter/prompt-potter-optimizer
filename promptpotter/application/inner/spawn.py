@@ -6,8 +6,8 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, NamedTuple
 
-from promptpotter.application.bench.line import line_spans
-from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.bench.line import line_rounds, line_spans
+from promptpotter.application.datasets.authored import ConfigLayers, OuterArm
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
@@ -136,8 +136,8 @@ class _InnerCell(NamedTuple):
     dataset: str
     overrides: Overrides
     campaign_id: str
-    # The outer pass whose cell it is; ``None`` outside one.
-    host: MeasuredPass | None
+    # The outer pass whose cell it is: its arm's author is the arm's.
+    host: MeasuredPass
 
 
 def _spawn_of(workload: InProcessWorkload) -> InnerSpawnContext:
@@ -151,6 +151,8 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     ctx = _spawn_of(workload)
     cells = _cells(ctx)
     pinned = panel_cell(sample, cells.cells)
+    if (host := run_scope().measured) is None:
+        raise RuntimeError(f"promptpotter connector: seat {pinned.cell.id!r} is asked outside a measured pass")
     arm = cells.own(pinned.cell, payload.get("optimizer_prompt_overrides") or {})
     dataset = cells.dataset(pinned.cell)
     inner = select_optimizer(cells.held(pinned.cell).campaign.optimization, ctx.stores.root)
@@ -159,7 +161,7 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     if not (around := control.around_spawn):
         raise RuntimeError("promptpotter connector: no armed run's cycle asks this cell")
     tree = inner_tree(ctx.stores, around[-1].path[-1:])
-    return _InnerCell(ctx, tree, around, control.acting, pinned.cell, dataset, arm, campaign_id, run_scope().measured)
+    return _InnerCell(ctx, tree, around, control.acting, pinned.cell, dataset, arm, campaign_id, host)
 
 
 def _seated(
@@ -204,10 +206,11 @@ def _cells(ctx: InnerSpawnContext) -> InnerCells:
     return ctx.cells
 
 
-def arm_edit(overrides: Overrides) -> dict[str, Any]:
-    """An arm's edit, each node's on that node alone, laid last over the cell's own overlay (`outer_arm`)."""
+def arm_edit(overrides: Overrides, author: InputAuthor) -> OuterArm | None:
+    """An arm's edit, each node's on that node alone, laid last over the cell's own overlay (`outer_arm`), as
+    *author* wrote it; ``None`` where it edits nothing."""
     nodes = {node: {"config": edit} for node, edit in overrides.items()}
-    return {"optimization": {"nodes": nodes}} if nodes else {}
+    return OuterArm({"optimization": {"nodes": nodes}}, author) if nodes else None
 
 
 def _seat_rows(session: Launch, dataset: str) -> list[Sample]:
@@ -216,13 +219,13 @@ def _seat_rows(session: Launch, dataset: str) -> list[Sample]:
     return rows
 
 
-def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, overrides: Overrides) -> tuple[Launch, CampaignConfig]:
-    """*cell*'s instrument with the arm's edits laid last: what its seat runs, and its key reads."""
+def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | None) -> tuple[Launch, CampaignConfig]:
+    """*cell*'s instrument with the arm's edits laid last, as its author's: what its seat runs, and its key reads."""
     solver = session.pipeline_read.declared_schema().prompt_nodes()
     seated = cells.held(cell).campaign.overlaid(seat_layer(cell, solver))
     # The instrument stands in for the cell dataset's block: the outer campaign set every knob.
     edit = seated.model_dump(mode="json", exclude_unset=True)
-    return laid_session(session, ConfigLayers((), edit, arm_edit(overrides)))
+    return laid_session(session, ConfigLayers((), edit, arm))
 
 
 async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str, Any]]:
@@ -235,7 +238,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
         async with init_services(dataset, stores=stores) as session:
             rows = _seat_rows(session, name)
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
-                plan = resolve_cycle_plan(*_laid_seat(session, cells, seat, {}), Optimize(), rows)
+                plan = resolve_cycle_plan(*_laid_seat(session, cells, seat, None), Optimize(), rows)
                 laid = plan.cycle.config
                 if (refused := overrun_split(laid, plan.session.optimizer, len(plan.partition.search))) is not None:
                     raise OperatorInputError(
@@ -263,7 +266,8 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
     async with init_services(dataset, stores=store) as session:
         train_data = _seat_rows(session, cell.dataset)
         try:
-            session, config = _laid_seat(session, _cells(ctx), cell.cell, cell.overrides)
+            arm = arm_edit(cell.overrides, cell.host.arm.author)
+            session, config = _laid_seat(session, _cells(ctx), cell.cell, arm)
         except OptimizerOutputError as refused:
             # The arm's fault, banked on its cell under the selection's code, before anything is sent.
             raise CellFaultError(refused.code, refused.details) from refused
@@ -302,7 +306,7 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
 
 async def _run_inner_campaign(cell: _InnerCell, task: str) -> tuple[CycleResult, list[Round]]:
     """Runs in a FRESH task, so every ContextVar bound below is this cell's alone; the rounds its
-    LINE spent (`bench.py::LineSpan.own`), a rebase's discarded ones included."""
+    LINE spent (`bench/line.py::line_rounds`), a rebase's discarded ones included."""
     store = cell.tree
     # Over the seat too: its init reads what this cell remembers.
     memory, spawner = enter_inner_cell(cell.ctx, store.campaigns, cell.campaign_id, cell.host, task)
@@ -313,7 +317,7 @@ async def _run_inner_campaign(cell: _InnerCell, task: str) -> tuple[CycleResult,
             # The seat's run ends inside: its exit is its END.
             ended, result = await run_job(job_id, store, act)
             spans = line_spans(ended.store, ended.scoring.scorer, ended.hop)
-    return result, [rr for span in spans for rr in span.own]
+    return result, line_rounds(spans)
 
 
 async def run_inner_cycle(
@@ -433,7 +437,9 @@ def _overlay_refusals(
 
     def refusal(seat: Seat, edit: Overrides) -> str | None:
         try:
-            armed = cells.held(seat).campaign.overlaid(Layer("outer_arm", arm_edit(edit)))
+            arm = arm_edit(edit, InputAuthor.OPTIMIZER)
+            assert arm is not None, "a refusal is asked of a laid key"
+            armed = cells.held(seat).campaign.overlaid(Layer("outer_arm", arm.edit))
             select_optimizer(armed.optimization, stores.root, author=InputAuthor.OPTIMIZER)
         except OptimizerOutputError as breach:
             return str(breach)

@@ -78,7 +78,7 @@ async def heartbeat(
                         ledger.append(
                             CellBeatRecord(
                                 round=round_num,
-                                arm=None if arm is None else arm.individual_id,
+                                arm=None if arm is None else arm.arm.key,
                                 position=position,
                                 elapsed_s=elapsed_s,
                                 detail=detail,

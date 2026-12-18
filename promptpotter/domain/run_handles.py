@@ -68,7 +68,7 @@ class Spawner:
     book: SpendHandle
     kind: TokenUsageKind
     root_round: int | None
-    root_pass: MeasuredPass | None
+    root_pass: MeasuredPass
     ledger: Path
     task: str
 
@@ -77,9 +77,4 @@ class Spawner:
         """The outer work-item its seat measures: what each launch of the seat files as its asker."""
         assert self.root_round is not None, "a seat is asked inside a round"
         host = self.root_pass
-        return SpawnedBy(
-            round=self.root_round,
-            individual_id=None if host is None else host.individual_id,
-            role=None if host is None else host.role,
-            task=self.task,
-        )
+        return SpawnedBy(round=self.root_round, individual_id=host.arm.key, role=host.role, task=self.task)

@@ -50,7 +50,8 @@ class RunScope:
     # The open cell's hold on the account, which its sends draw on.
     reservation: str | None = None
     # The scoring pass a walk's cells measure, laid at its INGRESS (`scope_context`), or a
-    # re-entering asker inherits it stale; ``None`` is an origin pass.
+    # re-entering asker inherits it stale; ``None`` outside a pass, or in one that names no arm
+    # (`search_point_scorer.py`, which sends nothing).
     measured: MeasuredPass | None = None
     # The launch's instant, laid where its scope opens (`entry.py::launch_scope`); a fork keeps it.
     launch_clock: LaunchClock | None = None

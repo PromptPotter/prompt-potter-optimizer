@@ -137,7 +137,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
     # Approved: the origin's bench pass, priced aside under the search's ceiling; the bench declared.
     if config.bench_trigger != "manual" and session.drawn.bench:
         book = require_spend_book("the bench's set-aside")
-        cycle.bench_passes = await bench_origin(session, cycle.points.job(cycle.origin), origin_id=cycle.origin.id)
+        cycle.bench_passes = await bench_origin(session, cycle.points.job(cycle.origin), origin=cycle.origin)
         if cycle.bench_passes is not None and book.binds("bench"):
             passes = cycle.bench_passes
             paid_by = session.backend_client.cells_paid_by(session.pipeline_params)

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self
 
 from pydantic import Field, field_validator, model_validator
 
+from promptpotter.domain.paired_reading import ArmKey, PassArm
 from promptpotter.domain.pipeline_overlay import overlaid
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, PipelineNode, PipelineSchema
@@ -185,6 +186,11 @@ class OptSearchPoint(FrozenModel):
         Cached, and a copy carries fields alone (`StrictModel.model_copy`), so a copy re-hashes."""
         prompts = {node: filed_dump(prompt) for node, prompt in self.prompts.items()}
         return stable_hash([prompts, self.pipeline_params.dump()])
+
+    @property
+    def pass_arm(self) -> PassArm:
+        """The arm a pass over it measures, as its lineage's author wrote it."""
+        return PassArm(key=ArmKey(self.id), author=self.lineage.author)
 
     def prompt(self, node: str) -> NodePrompt:
         return self.prompts.get(node) or NodePrompt()

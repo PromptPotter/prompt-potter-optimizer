@@ -636,9 +636,7 @@ class SpendBook:
             return None
         host = self.root_pass
         return RootFiling(
-            round=self.root_round,
-            role=None if host is None else host.role,
-            arm=None if host is None else host.individual_id,
+            round=self.root_round, role=None if host is None else host.role, arm=None if host is None else host.arm.key
         )
 
     def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice, bound: Budget | None) -> None:

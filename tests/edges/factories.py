@@ -49,6 +49,7 @@ from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleDir, CycleHop, Wo
 from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
 from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.money_admit import job_hold
+from promptpotter.domain.paired_reading import ArmKey, MeasuredPass, PassArm
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, SentPart, TokenUsageRecord
 from promptpotter.domain.run_handles import LaunchClock, Spawner
 from promptpotter.domain.run_mode import RunMode
@@ -65,6 +66,8 @@ from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_work
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
+from promptpotter.shared.errors import InputAuthor
+from promptpotter.shared.measurement_context import MeasurementRole
 
 
 class _SpentWaits(selectors.DefaultSelector):
@@ -152,8 +155,9 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
         account.charges.file(job_hold(job, reserve, None))
     else:
         assert spawner.ledger is not None, "a spawner's run bills its ledger"
+        host = MeasuredPass(arm=PassArm(key=ArmKey("arm"), author=InputAuthor.OPTIMIZER), role=MeasurementRole.PANEL)
         spawned = spawned_of(
-            account, Spawner(spawner, kind, None, None, spawner.ledger.path, "spawned"), spawner.charges.money()
+            account, Spawner(spawner, kind, None, host, spawner.ledger.path, "spawned"), spawner.charges.money()
         )
         account.charges.file(job_hold(job, Budget(), spawned))
     registry.move(job, LaunchMove.ADMIT)

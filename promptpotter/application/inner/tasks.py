@@ -323,7 +323,7 @@ def seat_layer(cell: Seat, solver: Sequence[PipelineNode]) -> Layer[str]:
 
 
 def enter_inner_cell(
-    ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str, host: MeasuredPass | None, task: str
+    ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str, host: MeasuredPass, task: str
 ) -> tuple[ArmOf, Spawner]:
     """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks; *host* is the
     outer pass whose cell it is, which only the outer task knows, and *task* the panel cell it measures."""

@@ -189,7 +189,7 @@ async def measure_reference(
         append_record(ArmRecord(round=rnd, arm=key, state=arm))
     walk = None
     if cells:
-        opening = WalkOpening(sp, cells, individual.id, skip_at, walk=ordinal)
+        opening = WalkOpening(sp, cells, individual.pass_arm, skip_at, walk=ordinal)
         driven = await drive_pass({key: opening}, session, kind=role)
         if (stop := driven.stop) is not None:
             raise stop

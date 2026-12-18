@@ -372,15 +372,16 @@ def laid_config(
     then a free account's tier, bound to each node of *schema* (``None`` binds none), and what its mint lays of the read."""
     folded = layers.folded()
     config, selected = selected_config(folded.document, stores.root)
-    if layers.outer_arm:
-        # The fold beneath it selected, so what the arm breaks is the search's.
-        folded = fold_layers(CAMPAIGN_RULE, [Layer("outer_arm", layers.outer_arm)], under=folded)
-        config, selected = selected_config(folded.document, stores.root, author=InputAuthor.OPTIMIZER)
+    if (arm := layers.outer_arm) is not None:
+        # The fold beneath it selected, so what the arm breaks is its author's.
+        folded = fold_layers(CAMPAIGN_RULE, [Layer("outer_arm", arm.edit)], under=folded)
+        config, selected = selected_config(folded.document, stores.root, author=arm.author)
     # Asked of the declared nodes, before the tier's layer, which lays a model and its bounds on them.
     calls = None if schema is None else [declared_call(config, n) for n in schema.declared_nodes if n.is_llm]
     fence = free_fence(stores, connector, calls)
     if fence is not None and (tier := free_tier_layers(schema, fence)):
         folded = fold_layers(CAMPAIGN_RULE, tier, under=folded)
+        # The tier's layer is last and the operator's; any arm beneath it was judged above as its author's.
         config, selected = selected_config(folded.document, stores.root)
     # A key the call target lays is set by the layer that set `call_target`; a node's own wins.
     stamps = {
