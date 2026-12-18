@@ -2613,7 +2613,7 @@
           },
           "Hold": {
             "additionalProperties": false,
-            "description": "A hold, filed on the account's charge book (a later hold of the same id restates it): a run's or a call's money,\nopen until a bill or a release closes it; a campaign's ceiling, which stands; a job's claim of a cycle at its share\nof that ceiling, held while its job's money is (`Money.leased`), whose last filed names the cycle's holder while\nthat job is in flight (`holders.py::holder_of`).",
+            "description": "A hold, filed on the account's charge book (a later hold of the same id restates it): a run's or a call's money,\nopen until a bill or a release closes it; a campaign's ceiling, which stands until its delete releases it; a job's\nclaim of a cycle at its share of that ceiling, held while its job's money is (`Money.leased`), whose last filed\nnames the cycle's holder while that job is in flight (`holders.py::holder_of`).",
             "properties": {
               "asked": {
                 "$ref": "#/$defs/Budget",
@@ -2759,7 +2759,7 @@
           },
           "Release": {
             "additionalProperties": false,
-            "description": "A hold closed with nothing more billed on it, at no cost: a send never made, or one that\nended with no bill, a run ended.",
+            "description": "A hold closed with nothing more billed on it, at no cost: a send never made, or one that\nended with no bill, a run ended, a head-to-head's group hold at its act's end, a deleted campaign's ceiling.",
             "properties": {
               "hold_id": {
                 "title": "Hold Id",

@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13g, 12-17; reopened by r21c's report, 12-18) | `not phase.cancels` 0 · 1 row | L | next r13h: a call beat's `inner`, a field no writer sets |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 20 rows | B unv. | R15; next r16f |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18) | none yet · 18 rows | B unv. | R15; next r16h |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 2 rows (two kinds hash a shape they do not store; a step reads today's path constants) | L (moved r18c, r18d, r16c, r18e) | next r18f |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
@@ -255,18 +255,18 @@ Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (lim
 D2 with r16b2, 12-16; D3's key half, r16e link A, 12-16: the landing key hashes the report an L4 outer cell is held
 to; the first leg filing a `SendWaiting`, h16e, 12-16; r16e2, 12-16: a stop files what it read, a part at no price
 is counted as a part and reads `≥`, an L4 outer row carries its inner run's bill; r16c, 12-17: an unknown price is
-never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an account's `≥` reads it) · next:
-r16f · probe: none yet; 20 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an account's `≥` reads it; r16j,
+12-18: a hold is its own: a claim's, group hold's and ceiling's id is minted and found by its subject
+(`Money.of_subject`, filed through `Money.refiling`), and a delete releases its campaign's ceiling in the same act, a
+second append on the account's book after the tombstone, an inner tree's cycleless campaign's too; open by design and
+inert: the step door (history behind `ceb9298d6c14fd05`), a reset (reads no ledger) and every ceiling filed before
+r16j, desk 4, box not counted) · next: r16h · probe: none yet; 18 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
   carries the failing attempt's `spent`, so the spend of `_run_episode`'s earlier attempts never reaches the error.
   Root: an episode's spend is folded over every attempt before any raise. **Re-test:** a Harbor cell failing on its
   second attempt reports both attempts' tokens on its error.
-- **A hold's id spells its ledger's place** (r02b, 12-16): a hold's id in the account book embeds the ledger it holds
-  on, so moving a campaign rewrites its holds' ids, as r02b's step does (`steps.py::_place_spellings`). Root: a hold's
-  id is its own; its ledger is a field of the hold. **Re-test:** a campaign moved by a step leaves every `hold_id` in
-  the book as it was.
 - **A run passes its ceiling with no overshoot served** (desk test, 12-17): a $0.002 ceiling stopped
   `spend_budget` at $0.002000667 billed, while the dashboard's `overshot` (`domain/money_fold.py`, calls past their
   hold) read 0 and the docs say no ceiling is passed. Root: a hold is what the node's caps can spend; the call
@@ -369,10 +369,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   each unread one by the node's figure, not its own request. Root: a banked reply keeps each send's read price beside
   its unread count, and a rung is bounded by its own request. Chain r16f. **Re-test:** a replay of a two-rung reply
   whose first rung closed priced serves that rung's price and the second's own bound.
-- **A campaign's delete leaves its hold on the book, at both doors** (r16c, 12-17): `delete_campaign` and
-  `steps.py::_wipe_campaigns` remove a campaign and leave its ceiling's `hold` lines standing, restated by every
-  `reshare`. Root: a delete releases its hold in the same write. Chain r16f. **Re-test:** after a delete, the book
-  holds no hold line naming the campaign.
 - **A web search bills and replays no part** (r16c, 12-17): `scoring/sample_measurement.py:236-242` bills a web
   search as `Billed`, but a replay of its cell meters no part for it, so a replay under a dollar cap counts the
   search free. Root: every billed part of a cell is a part its replay meters. Chain r16f. **Re-test:** a replayed

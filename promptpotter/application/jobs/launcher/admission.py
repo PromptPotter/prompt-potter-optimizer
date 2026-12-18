@@ -308,7 +308,7 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     money, running = _account_read(stores, job_registry)
     share = campaign_share(stores, at.campaign, running)
     on = _landed(stores, job, at.hop)
-    claim = Hold.claim(job.job_id, on.ledger, held.share)
+    claim = money.refiling(Hold.claim(job.job_id, on.ledger, held.share))
     stores.charges.file(claim, *reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
     job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop, granted=held)
 
@@ -495,11 +495,11 @@ def _pass_started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
 
 
 def campaign_share(stores: Stores, campaign: Campaign, running: Sequence[Job]) -> CampaignShare:
-    """*campaign*'s ceiling as an admission shares it: its hold and meter, and each cycle a job of *running* landed
-    on and still runs: one whose run declared its stop sends no more, so what it left unspent is its campaign's
+    """*campaign*'s ceiling as an admission shares it: its directory and meter, and each cycle a job of *running*
+    landed on and still runs: one whose run declared its stop sends no more, so what it left unspent is its campaign's
     again before its exit closes its hold."""
     return CampaignShare(
-        ceiling=_ceiling(stores, campaign.campaign_id),
+        directory=_campaign_directory(stores, campaign.campaign_id),
         meter=ceiling_meter(campaign.declaration.purpose),
         landed=tuple(
             _landed(stores, job, on)
@@ -515,10 +515,13 @@ def _stop_declared(stores: Stores, job: Job, on: CycleHop) -> bool:
     return job.started_at is not None and stop is not None and stop.at > job.started_at
 
 
-def _ceiling(stores: Stores, campaign_id: str) -> str:
-    """The hold a campaign whose directory still stands (a mint's before its manifest) files its ceiling as
-    (`Hold.ceiling`), under the admission gate every destroyer takes."""
-    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir():
+def _campaign_directory(stores: Stores, campaign_id: str) -> str:
+    """The directory, relative to the account, of a campaign that still stands (a mint's before its manifest; never a
+    deleted one, whose delete released its ceiling): its ceiling's subject on the book (`Hold.ceiling`), read under
+    the admission gate every destroyer takes."""
+    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir() or (
+        (manifest := stores.campaigns.load_campaign(campaign_id)) is not None and manifest.lifecycle_status == "deleted"
+    ):
         raise NotFoundError(f"campaign not found: {campaign_id}")
     return stores.charges.held_on(root)
 
@@ -554,7 +557,7 @@ def change_budget(
                 coupon_terms(host=stores.identity.host),
                 running,
                 excluding=None if job is None else job.job_id,
-                campaign=_ceiling(stores, hop.campaign_id),
+                campaign=_campaign_directory(stores, hop.campaign_id),
             )
             change, reserve = clamped(requested, wallet, sends, tier=tier_ceiling(stores))
             held = None if job is None else money.open.get(job.job_id)
