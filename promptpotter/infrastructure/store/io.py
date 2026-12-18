@@ -58,6 +58,12 @@ if sys.platform == "win32":
         if not _kernel32.UnlockFileEx(msvcrt.get_osfhandle(fd), 0, 1, 0, place):
             raise ctypes.WinError(ctypes.get_last_error())
 
+    def _waiting_handle(name: str) -> int | None:
+        """A handle of its own for a key's wait in the kernel: a synchronous handle's waiting `LockFileEx` holds that
+        handle's every seek, read and write until it is handed, so a wait on the book's would stall each other key
+        of this process behind a holder that may be waiting on one of them. A lock is its handle's here."""
+        return os.open(name, os.O_RDWR | os.O_BINARY)
+
     def _lock(fd: int, *, block: bool = False) -> bool:
         return _lock_at(fd, 0, block=block)
 
@@ -141,6 +147,10 @@ else:
 
     def _unlock_at(fd: int, at: int) -> None:
         fcntl.lockf(fd, fcntl.LOCK_UN, 1, at)
+
+    def _waiting_handle(_name: str) -> int | None:
+        # A wait blocks no other call on the handle, and a second handle's close would drop every key the process holds.
+        return None
 
     def _excluded(fd: int) -> bool:
         # Shared, so probes never exclude each other; it lasts until the probe closes the file.
@@ -496,7 +506,7 @@ CYCLES_DIR = "cycles"
 DRAFTS_DIR = "drafts"
 # Beside `projects/`, never in it: no tenant walk can take an install's home for an account.
 ARCHIVE_HOMES_DIR = ".archives"
-# Under a workspace: its own ledger and active pointer, its head-to-heads.
+# Under a workspace: its own ledger, its command log, its head-to-heads.
 WORKSPACE_STATE_DIR = ".workspace"
 # A workspace, from the data root: an account's, or an inner tree's (`.inner/<owner path>/<tenant>`).
 WORKSPACE_SHAPES = (f"{PROJECTS_DIR}/*", f"{INNER_TREES_DIR}/*/*")
@@ -1037,11 +1047,12 @@ _KEYED_AT = 1 << 30
 
 
 class KeyHold:
-    """A `KeyedLocks` key's lock; a second release frees nothing."""
+    """A `KeyedLocks` key's lock, on its wait's own handle where it waited for one (`_waiting_handle`); a second
+    release frees nothing."""
 
-    def __init__(self, book: KeyedLocks, slot: int) -> None:
+    def __init__(self, book: KeyedLocks, slot: int, own: int | None = None) -> None:
         self._book: KeyedLocks | None = book
-        self._slot = slot
+        self._slot, self._own = slot, own
 
     def __enter__(self) -> None:
         return None
@@ -1052,14 +1063,15 @@ class KeyHold:
     def release(self) -> None:
         if self._book is not None:
             book, self._book = self._book, None
-            book.free(self._slot)
+            book.free(self._slot, self._own)
 
 
 class KeyedLocks:
     """`take_lock` for many fixed-width keys in one file, made once: the kernel drops a key's lock
     with its holder. POSIX's record lock is the process's (a second handle takes a held byte again,
     and its close drops every one), so a process asks its own holds first and keeps one handle, on
-    Windows open only while it holds a key. A key is appended once, under the byte before the locks."""
+    Windows open only while it holds a key, and a key's wait there on a handle of its own (`_waiting_handle`).
+    A key is appended once, under the byte before the locks."""
 
     _books: ClassVar[dict[str, KeyedLocks]] = {}
     _books_lock: ClassVar[threading.Lock] = threading.Lock()
@@ -1099,12 +1111,15 @@ class KeyedLocks:
         at, left = _KEYED_AT + slot, deadline - time.monotonic()
 
         def held_once_free() -> KeyHold:
+            own = _waiting_handle(long_form(self._path))
             try:
-                _lock_at(fd, at, block=True)
+                _lock_at(fd if own is None else own, at, block=True)
             except BaseException:
+                if own is not None:
+                    os.close(own)
                 self._let_go(slot)
                 raise
-            return KeyHold(self, slot)
+            return KeyHold(self, slot, own)
 
         try:
             if _lock_at(fd, at):
@@ -1136,10 +1151,14 @@ class KeyedLocks:
                 self._slots, self._read_off = {}, (st.st_dev, st.st_ino)
         return self._fd
 
-    def free(self, slot: int) -> None:
-        with self._lock:
-            assert self._fd is not None, "a key held on no handle"
-            _unlock_at(self._fd, _KEYED_AT + slot)
+    def free(self, slot: int, own: int | None = None) -> None:
+        if own is not None:
+            _unlock_at(own, _KEYED_AT + slot)
+            os.close(own)
+        else:
+            with self._lock:
+                assert self._fd is not None, "a key held on no handle"
+                _unlock_at(self._fd, _KEYED_AT + slot)
         self._let_go(slot)
 
     def watched(self, key: str) -> Path:

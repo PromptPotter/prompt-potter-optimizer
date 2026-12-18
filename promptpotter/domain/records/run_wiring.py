@@ -12,6 +12,7 @@ from promptpotter.domain.pipeline_params import NodeCall, OperatorCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import ParamLayer, PipelineSchema
 from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Budget
@@ -94,6 +95,9 @@ class RunWiringRecord(CycleRecord):
     defaults_drift: DefaultsDrift | None
     # `None` where the connector checks no revision; a drift is served, never refused (`wiring.py`).
     backend_revision: BackendRevision | None
+    # The outer work-item this launch was seated to measure (`run_handles.py::Spawner.seated_by`); `None`
+    # outside an L4 seat. Each seat's own: one inner campaign is seated again by later outer asks.
+    seated_by: SpawnedBy | None
 
 
 class BenchOpenFold:
@@ -154,15 +158,15 @@ class ResolvedRunRecord(CycleRecord):
 
     record_type: Literal["resolved_run"] = "resolved_run"
     read: PipelineRead
-    # The roster a connector only NAMES can move under its name; the one every round measured stands,
-    # filed whole (its panel model's every default), so a key stated at its default is one left unsaid.
+    # The roster this launch resolved, filed whole (its panel model's every default), so a key stated at its default is
+    # one left unsaid; a connector that only NAMES it can move it under its name, and the chain's first stands.
     experiment: dict[str, Any] | None
     # What the resolution read of a model card: the floor it laid per node (`Resolution.model_floors`).
     model_floors: dict[str, NodeCall]
-    # The roster this launch resolved where it differs from the one standing, which still stands:
+    # This launch resolved a roster other than the one standing (the chain's first `experiment`), which still stands:
     # its rows are not comparable to the earlier ones; an L4 panel's as its seats resolve or, where `standing_refusal`
-    # stands, as its document differs (`Session.record_resolved_run`). ``None``: it resolved the standing one.
-    moved_panel: dict[str, Any] | None = None
-    # What the standing roster answered when this launch asked it to resolve for the compare `moved_panel` reads: a
+    # stands, as its document differs (`Session.record_resolved_run`).
+    panel_moved: bool
+    # What the standing roster answered when this launch asked it to resolve for the compare `panel_moved` reads: a
     # fault the launch files and its readout says, the compare unknown. ``None``: unasked, or it resolved.
     standing_refusal: Refusal | None = None

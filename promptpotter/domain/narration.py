@@ -32,7 +32,6 @@ from promptpotter.domain.records.rounds import (
     line_standing,
 )
 from promptpotter.domain.records.run_phase import ArmsGate, ErrorRecord, PhaseRecord, Running, RunPhaseRecord
-from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.spend import prefix_reading
@@ -138,18 +137,33 @@ class _Line(NamedTuple):
     arm: ArmKey | None = None
 
 
+class _Stated(NamedTuple):
+    """An arm's close, held once: its state, fold and caught cells as the close filed them, and the cells
+    an inner run wrote, which a served round's `panel_precision` reads (the statement before it where a
+    re-close finds no rows: a re-elected close after an entry)."""
+
+    state: ArmState
+    fold: ScoreSummary | None
+    caught: tuple[str, ...]
+    outer: tuple[GradedCell, ...]
+
+
 class _Announced(NamedTuple):
     state: ArmState
-    # Its own walks' rows by the walk fill, those its race's catch-ups drew, and their basis; the
-    # close's fold, else theirs once read.
+    # Its own walks' rows by the walk fill, those its race's catch-ups drew, and their basis; their
+    # fold once read. A line landing past the close joins the rows; the statement stands.
     own: CellSheet
     catch_ups: CellSheet
     basis: FoldBasis | None
     fold: ScoreSummary | None
-    # Its cells whose first line its race's catch-up drew; the close's statement once it closes.
+    # Its cells whose first line its race's catch-up drew.
     caught: tuple[str, ...]
     # The sample ids its walks' openers asked, in the order asked: none a catch-up drew.
     asked: tuple[int, ...]
+    # Each cell's bank slot, off the first line that names it.
+    slots: dict[str, int]
+    # The close's statement; ``None`` while the arm walks.
+    stated: _Stated | None
 
     @property
     def rows(self) -> CellSheet:
@@ -163,12 +177,6 @@ class _BenchPass(NamedTuple):
     who: str
     rows: int | None
     taken: list[GradedCell]
-
-
-def _shown_stale(cell: GradedCell) -> bool:
-    """A stale answer shown while its cell is re-measured: no row of its walk, since a replay
-    taken is never deprecated (`walk.py::WalkState.replay`)."""
-    return cell.facts.cached and is_deprecated(cell.facts)
 
 
 def _num(value: object) -> float | None:
@@ -237,6 +245,7 @@ class Narration:
 
     Each announced arm's last state and the rows it walked are held by ``(round, key)``, folded on
     read under the basis its walk filed (`CycleState.filed_basis`, handed in); a re-read continues it.
+    A closed arm reads its close's statement (`_Stated`), held once; its rows stand to the next entry.
     """
 
     records: ClassVar[tuple[type[StrictModel], ...]] = get_args(NarratedRecord)
@@ -244,9 +253,6 @@ class Narration:
     def __init__(self) -> None:
         self.gate: ArmsGate | None = None
         self._arms: dict[tuple[int, ArmKey], _Announced] = {}
-        # Each closed arm's cells an inner run wrote, past the close that drops its rows: what a
-        # served round's `panel_precision` reads, a re-elected close's leader included.
-        self.outer: dict[tuple[int, ArmKey], tuple[GradedCell, ...]] = {}
         # Each arm's label by its key, off its records: a sample names its individual alone.
         self._labels: dict[ArmKey, str] = {}
         # Each held sender's hold and the row that said it: the one hold tracker every reader shares.
@@ -350,7 +356,7 @@ class Narration:
 
     def announce(self, record: ArmRecord) -> None:
         held = self._arms.get((record.round, record.arm))
-        held = held or _Announced(record.state, NO_CELLS, NO_CELLS, None, None, (), ())
+        held = held or _Announced(record.state, NO_CELLS, NO_CELLS, None, None, (), (), {}, None)
         if isinstance(state := record.state, Measuring):
             held = held._replace(asked=tuple(dict.fromkeys([*held.asked, *state.sample_order])))
         self._arms[record.round, record.arm] = held._replace(state=state)
@@ -365,39 +371,48 @@ class Narration:
                 f"a round {record.round} cell names arm {arm}, which its own cycle file never "
                 "announced: the SSE tail and the ray fold one file, so each file announces its arms"
             )
-        if not _shown_stale(record.result):
-            caught, key, line = held.caught, record.result.key, basis.sheet([record.result])
-            if record.draw == "own":
-                held = held._replace(own=held.own.filled_from(line))
-            else:
-                # A cell's first line states its draw.
-                if all(c.key != key for c in (*held.own.cells, *held.catch_ups.cells)):
-                    caught = (*caught, key)
-                held = held._replace(catch_ups=held.catch_ups.filled_from(line))
-            self._arms[record.round, arm] = held._replace(basis=basis, fold=None, caught=caught)
+        caught, key, line = held.caught, record.result.key, basis.sheet([record.result])
+        if record.draw == "own":
+            held = held._replace(own=held.own.filled_from(line))
+        else:
+            # A cell's first line states its draw.
+            if all(c.key != key for c in (*held.own.cells, *held.catch_ups.cells)):
+                caught = (*caught, key)
+            held = held._replace(catch_ups=held.catch_ups.filled_from(line))
+        slots = held.slots if key in held.slots else {**held.slots, key: record.position}
+        self._arms[record.round, arm] = held._replace(basis=basis, fold=None, caught=caught, slots=slots)
         return arm
 
     def close(self, record: RoundClosedRecord, keys: Iterable[ArmKey]) -> None:
-        """The statement is each arm's last record: its fold covers the reference reads too."""
+        """The statement is each arm's last record: its fold covers the reference reads too. Its rows stand
+        to the next entry, its live caches go."""
         for key in keys:
-            if (walked := self._arms.get((record.round, key))) is not None and (rows := walked.rows):
-                self.outer[record.round, key] = outer_cells(rows.cells)
-            # No basis: the statement's fold stands, an arm it folds none for included.
-            fold, caught = record.folds.get(key), tuple(record.caught.get(key, ()))
-            self._arms[record.round, key] = _Announced(record.arms[key], NO_CELLS, NO_CELLS, None, fold, caught, ())
+            held = self._arms.get((record.round, key))
+            held = held or _Announced(record.arms[key], NO_CELLS, NO_CELLS, None, None, (), (), {}, None)
+            rows = held.rows
+            outer = outer_cells(rows.cells) if rows else () if held.stated is None else held.stated.outer
+            stated = _Stated(record.arms[key], record.folds.get(key), tuple(record.caught.get(key, ())), outer)
+            self._arms[record.round, key] = held._replace(basis=None, fold=None, caught=(), asked=(), stated=stated)
 
     def enter(self, round_num: int, live: int | None) -> None:
         """Every launch re-enters ``origin`` at round 0 to replay it; an entry reopens its round and
-        every one past it, as the fold's standing rounds do; re-entering *live* keeps its rows."""
-        self._arms = {at: held for at, held in self._arms.items() if at[0] < round_num}
+        every one past it, as the fold's standing rounds do, and empties the rows of every arm it keeps."""
+        self._arms = {
+            at: held._replace(own=NO_CELLS, catch_ups=NO_CELLS, slots={})
+            for at, held in self._arms.items()
+            if at[0] < round_num
+        }
         if live is not None and round_num != live:
             self._entered += 1
 
     def state(self, round_num: int, key: ArmKey) -> ArmState:
-        return self._arms[round_num, key].state
+        held = self._arms[round_num, key]
+        return held.state if held.stated is None else held.stated.state
 
     def fold(self, round_num: int, key: ArmKey) -> ScoreSummary | None:
         held = self._arms[round_num, key]
+        if held.stated is not None:
+            return None if isinstance(held.stated.state, Proposed) else held.stated.fold
         if isinstance(held.state, Proposed):
             return None
         if held.fold is None and held.basis is not None and (rows := held.rows):
@@ -405,12 +420,23 @@ class Narration:
         return held.fold
 
     def caught(self, round_num: int, key: ArmKey) -> tuple[str, ...]:
-        return self._arms[round_num, key].caught
+        held = self._arms[round_num, key]
+        return held.caught if held.stated is None else held.stated.caught
 
     def walked(self, round_num: int, key: ArmKey) -> tuple[CellSheet, tuple[int, ...]]:
-        """The live arm's rows by the walk fill, and the ids its walks were asked; none once closed."""
+        """The walking arm's rows by the walk fill, and the ids its walks were asked; none once stated."""
         held = self._arms[round_num, key]
-        return held.rows, held.asked
+        return (held.rows, held.asked) if held.stated is None else (NO_CELLS, ())
+
+    def tape(self, round_num: int, key: ArmKey) -> list[tuple[int, GradedCell]]:
+        """The arm's rows by the walk fill, each with its bank slot: its walk's whole record to the next entry."""
+        held = self._arms[round_num, key]
+        return [(held.slots[cell.key], cell) for cell in held.rows]
+
+    def outer(self, round_num: int, key: ArmKey) -> tuple[GradedCell, ...]:
+        """The closed arm's cells an inner run wrote; ``()`` where none stands."""
+        held = self._arms.get((round_num, key))
+        return () if held is None or held.stated is None else held.stated.outer
 
     def label(self, key: ArmKey) -> str | None:
         return self._labels.get(key)
@@ -554,8 +580,7 @@ class Narration:
         # The candidate and the count lead: a ray chip truncates.
         arm, candidate, who, rows, taken = self._bench
         tally = f"bench {scored}/{total or ('?' if rows is None else rows)}"
-        if not _shown_stale(record.result):
-            taken.append(record.result)
+        taken.append(record.result)
         fitness = level_of(basis.sheet(taken), "fitness")
         so_far = None if fitness is None else _level(fitness, basis.fitness_unit)
         label = f"{candidate} · {tally}" if candidate else tally

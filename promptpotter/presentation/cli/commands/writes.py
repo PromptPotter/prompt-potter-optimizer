@@ -54,7 +54,7 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
     if "budget" in model.model_fields:
         fields["budget"] = budget_from_args(args)
     if issubclass(model, CyclePayload):
-        # Named prefixes are the dispatcher's to resolve; the pointer and a sole cycle are not.
+        # Named prefixes are the dispatcher's to resolve; the latest launch and a sole cycle are not.
         hop = (
             CycleHop(campaign_id=args.campaign, cycle_id=args.cycle)
             if args.campaign and args.cycle

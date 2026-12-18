@@ -2,29 +2,33 @@
 filed on its cycle's ledger; the line bench's verb is `commands/measuring.py`."""
 
 import random
+from asyncio import CancelledError
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.difficulty import judging_ruler, ruler_clock, session_ruler_scope
-from promptpotter.application.bench.line import cycle_verify, file_graded, one_pass, own_level
-from promptpotter.application.initialization.scoring_scope import diagnostic_pass, open_diagnostic, verb_ledger
+from promptpotter.application.bench.line import cycle_verify, file_graded, one_pass, own_level, pass_stop
+from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
 from promptpotter.application.pipeline_resolve import drawn_partition
+from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import LineCells, walked_rows
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import BENCH_COLUMNS, PASS_REFUSAL_INFO, BenchColumn
+from promptpotter.domain.bench import BENCH_COLUMNS, PASS_REFUSAL_INFO, BenchColumn, PassStop
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import VERIFY_LEDGER
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, Estimate, MeasurandUnit, ReadingState
+from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.pipeline_params import laid_chain
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
+from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.verification import NoiseBand, NoiseFloorPass, VerifyPass, VerifyReading, VerifyStrategy
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import scoped
@@ -113,7 +117,8 @@ def verify_reading(
     )
 
 
-def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Scorer) -> VerifyReading:
+def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Scorer) -> VerifyReading | None:
+    """``None`` where its fresh cells read no scoreable sample: nothing to read beside the recorded measurement."""
     # A pass is read before it is banked, so it joins the walks whether or not the ledger holds it.
     walks = line_walks(stores.campaigns.cycle_dir(hop), moment=None)
     walks.setdefault(banked.arm.key, []).append(banked.walk())
@@ -121,13 +126,8 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
     folded = LineCells(stores, walks, scorer).sheet
     fresh = walked_rows(stores, list(banked.walk().cells), scorer)
     if not fresh:
-        raise DiagnosticError(f"the verify pass of {banked.arm.label} holds no answer in the archive.")
+        return None
     standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
-    if 0 not in standing:
-        raise DiagnosticError(
-            f"{hop.campaign_id}/{hop.cycle_id} holds no closed round 0, so {banked.arm.label} has "
-            "no origin to be read over."
-        )
     drawn = drawn_partition(stores.campaigns, hop)
     pairs = RoundPairs(
         path=(hop,),
@@ -139,7 +139,7 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
     origin = ArmName(key=ArmKey(c0.individual.id), round=0, label=c0.label)
     measured = banked.arm if origin.key != banked.arm.key else origin
     bought = sum(1 for *_, replayed in banked.cells if not replayed)
-    return verify_reading(
+    reading = verify_reading(
         banked,
         pairs=pairs,
         fresh=fresh,
@@ -148,15 +148,46 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
         measured=pairs.member(measured.key, folded(measured.key), name=measured, role=None, cut=False, report=bought),
         origin=pairs.member(origin.key, folded(origin.key), name=origin, role=None, cut=False, report=0),
     )
+    return None if reading.fresh.fitness is None else reading
 
 
 def _scored_candidate(stores: Stores, hop: CycleHop, candidate_id: str) -> tuple[int, Concluded]:
+    """Asked before a cell is bought: the round that scored *candidate_id*, over a closed round 0 to read it over."""
+    standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
+    if 0 not in standing:
+        raise DiagnosticError(
+            f"{hop.campaign_id}/{hop.cycle_id} holds no closed round 0, so {candidate_id!r} has no origin to be read over."
+        )
     # Newest first: a repair re-measures an arm in place without re-proposing it.
-    for round_num, held in reversed(stores.campaigns.standing_rounds(hop, moment=None).rounds.items()):
+    for round_num, held in reversed(standing.items()):
         arm = held.arms.get(ArmKey(candidate_id))
         if isinstance(arm, Concluded) and arm.role.is_proposal:
             return round_num, arm
     raise DiagnosticError(f"no round of {hop.campaign_id}/{hop.cycle_id} scored candidate {candidate_id!r}.")
+
+
+def _verify_pass(
+    arm: ArmName,
+    *,
+    sp_hash: str = "",
+    cells: list[WalkedCell] | None = None,
+    picked: Sequence[Sample] = (),
+    stop: PassStop | None = None,
+    scorer_id: str = "",
+    strategy: VerifyStrategy = "random",
+    seed: int | None,
+) -> VerifyPass:
+    """The one builder of a verify pass: what its walk took, or a refusal's, which bought nothing."""
+    return VerifyPass(
+        arm=arm,
+        sp_hash=sp_hash,
+        cells=cells or [],
+        sample_keys=[s.key for s in picked],
+        stop=stop,
+        scorer_id=scorer_id,
+        strategy=strategy,
+        seed=seed,
+    )
 
 
 async def verify_candidate(
@@ -168,7 +199,8 @@ async def verify_candidate(
     strategy: VerifyStrategy,
     seed: int | None,
 ) -> PassGradedRecord | VerifySaturated:
-    """The graded pass, or what was already measured where that is every sample."""
+    """The graded pass however its walk ended, or what was already measured where that is every sample; only a
+    refusal before the walk raises, and a halt that ends the run, once its pass is filed."""
     hop = at.hop
     round_num, entry = _scored_candidate(stores, hop, candidate_id)
     arm = arm_name(ArmKey(candidate_id), entry, round_num)
@@ -230,32 +262,38 @@ async def verify_candidate(
             scoped(round=round_num),
             one_pass(session, MeasurementRole.VERIFY, arm, jsp, picked, strategy=strategy) as one,
         ):
-            driven = await diagnostic_pass(one.drive())
-            cells = driven.only.sheet.addresses()
-            if driven.stop is not None:
-                # A pause stops on no outcome, so the rows it took are a fresh pick of their own.
+            driven = await one.drive()
+            cells, halt, stop = driven.only.sheet.addresses(), driven.stop, pass_stop(driven)
+            # A halt a pause or a stop asked ends no run; any other is raised again once its pass is filed.
+            asked = isinstance(halt, StopLoop) or (
+                isinstance(halt, KeyboardInterrupt | CancelledError) and run_control().paused(halt)
+            )
+            if stop is not None:
+                # A stop takes no outcome, so the rows it took are a fresh pick of their own.
                 picked = [s for s in picked if s.key in {key for key, _, _ in cells}]
-                if not picked:
-                    raise DiagnosticError(
-                        f"the verify pass of {label!r} was paused before it measured a cell."
-                    ) from None
-            banked = VerifyPass(
-                arm=arm,
+            if not cells and halt is not None:
+                if not asked:
+                    raise halt
+                if isinstance(halt, StopLoop):
+                    raise stop_refused(halt.reason, unmeasured=halt.unmeasured) from None
+                raise DiagnosticError(f"the verify pass of {label!r} was paused before it measured a cell.") from None
+            banked = _verify_pass(
+                arm,
                 sp_hash=sp_hash,
                 cells=cells,
-                sample_keys=[s.key for s in picked],
-                stop=None,
+                picked=picked,
+                stop=stop,
                 scorer_id=session.scoring.scorer.id,
                 strategy=strategy,
                 seed=seed,
             )
             reading = read_verify(stores, hop, banked, session.scoring.scorer)
-            if reading.fresh.fitness is None:
-                raise DiagnosticError(
-                    f"the fresh cells of {label!r} produced no scoreable sample — there is "
-                    "nothing to read beside the recorded measurement."
-                )
-            return file_graded(banked, reading, ReadingState.READ)
+            filed = file_graded(
+                banked, reading, ReadingState.MEMBER_UNSCOREABLE if reading is None else ReadingState.READ
+            )
+            if halt is not None and not asked:
+                raise halt
+            return filed
 
 
 async def verify_on_saturation(
@@ -273,17 +311,8 @@ async def verify_on_saturation(
     try:
         await verify_candidate(stores=stores, at=at, candidate_id=winner_id, samples=None, strategy="random", seed=seed)
     except (DiagnosticError, BankedSearchPointError) as exc:
-        refused = VerifyPass(
-            # No round may name the winner here, so its id is its label.
-            arm=ArmName(key=ArmKey(winner_id), round=round_num, label=winner_id),
-            sp_hash="",
-            cells=[],
-            sample_keys=[],
-            stop=None,
-            scorer_id="",
-            strategy="random",
-            seed=seed,
-        )
+        # No round may name the winner here, so its id is its label.
+        refused = _verify_pass(ArmName(key=ArmKey(winner_id), round=round_num, label=winner_id), seed=seed)
         file_graded(refused, None, ReadingState.MEMBER_UNSCOREABLE, refusal=str(exc))
 
 

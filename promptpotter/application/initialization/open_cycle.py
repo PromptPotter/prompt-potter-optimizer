@@ -39,7 +39,6 @@ from promptpotter.infrastructure.llm.telemetry import billing_ledger
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import held, rescope, run_scope
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projecting, Projection
-from promptpotter.infrastructure.store.session_pointer import save_active_pointer
 
 
 async def open_launch(session: Session) -> tuple[Concluded, TaskDecomposition]:
@@ -124,8 +123,6 @@ def enter_cycle(
         # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's included:
         # a resumed gate is a new gate, and asks again.
         store.campaigns.settle_inbox(session.hop, sparing=hold.control.hold)
-        # The latest launch is the latest run held: a mint, a fork or a resume, from every door.
-        save_active_pointer(store.base_dir, session.hop)
         close_dead_bench(store, session.hop)
     except BaseException:
         projecting.close(drain=False)

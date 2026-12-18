@@ -5,14 +5,13 @@ from typing import Any, Literal, NamedTuple, get_args
 from pydantic import Field, computed_field
 
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.arms import ArmState, Proposed, arm_name
-from promptpotter.domain.bench import BenchReading
+from promptpotter.domain.arms import ArmState, Proposed
 from promptpotter.domain.failures import ValidationFailure
-from promptpotter.domain.l4.proxies import PanelPrecision, panel_precision
+from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
-from promptpotter.domain.origin_panel import LineRate, OverlapReading, line_by_individual, newest_line
+from promptpotter.domain.origin_panel import LineRate, OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import RowsRan
@@ -23,9 +22,9 @@ from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.round_ending import RoundAdvance, RoundEnding
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading
-from promptpotter.domain.ruler import LevelSeries, ThetaCaveat
+from promptpotter.domain.ruler import ThetaCaveat
 from promptpotter.domain.said import Said, Tone, pinned
-from promptpotter.domain.scoring import Grade, GradedCell, MeasuredCell, SampleStatus, is_hit
+from promptpotter.domain.scoring import Grade, MeasuredCell, SampleStatus, is_hit
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     CAP_BOOK_WORDS,
@@ -515,12 +514,6 @@ def _sample_rounds(sample_id: int, rounds: int, of: int) -> SampleRounds:
     return SampleRounds(sample_id=sample_id, in_every_round=every, said=said)
 
 
-def _selection(close: RoundClosedRecord) -> list[int]:
-    arms = close.cells
-    longest = arms[max(arms, key=lambda k: (len(arms[k]), k))] if arms else []
-    return list(dict.fromkeys(close.positions[key] for key, _, _ in longest))
-
-
 _PASS_SENDS = frozenset({MeasurementRole.VERIFY, MeasurementRole.BENCH})
 
 # A cell's launch line, as its `sample_started` and `sample_scored` both name it: round, individual, role, position.
@@ -561,76 +554,6 @@ class ArmSends:
 
     def unreplayed(self, rnd: int, arm: ArmKey) -> int:
         return self._unreplayed[rnd, arm] + self._unreplayed[None, arm]
-
-
-def served_rounds(
-    closes: Sequence[RoundClosedRecord],
-    series: LevelSeries | None,
-    bench: Mapping[int, BenchReading],
-    outer: Mapping[tuple[int, ArmKey], Sequence[GradedCell]],
-    rows_ran: Mapping[int, RowsRan],
-    sends: ArmSends,
-) -> list[ServedRound]:
-    """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
-    *bench* reading of its round where its point is the one benched, its leader's precision
-    on the *outer* cells it and the origin hold (`narration.py::Narration.outer`), and how its rows ran."""
-    ordered = sorted(closes, key=lambda r: r.round)
-    head = ordered[0].election if ordered and ordered[0].round == 0 else None
-    origin = () if head is None else outer.get((0, head.ended_on), ())
-    line = line_by_individual(newest_line(r.origin_panel for r in reversed(ordered)))
-    served: list[ServedRound] = []
-    previous: Sequence[int] = ()
-    seen: set[int] = set()
-    for close in ordered:
-        selection = _selection(close)
-        movement = sample_movements(selection, previous, seen)
-        if selection:
-            previous = selection
-            seen.update(selection)
-        election, benched = close.election, bench.get(close.round)
-        ending, leading = election.ending, election.leading
-        held = election.adopted if ending.moves_line else None
-        precision = (
-            None
-            if leading is None or ending is RoundEnding.ADOPTED
-            else panel_precision(outer.get((close.round, leading), ()), origin)
-        )
-        readings = [
-            r.on_line(line).launches(sends.unreplayed(close.round, r.arm.key))
-            for r in close.arm_readings()
-            if r.role.is_proposal
-        ]
-        served.append(
-            ServedRound(
-                round=close.round,
-                leading=None if leading is None else arm_name(leading, close.arms[leading], close.round),
-                ending=ending,
-                advance=election.advance,
-                crown=election.crown,
-                decided_on=None if election.deciding_pair is None else election.deciding_pair.decided_text,
-                candidates=[
-                    DashboardCandidate(
-                        reading=reading
-                        if benched is None or reading.arm.key != benched.arm.key
-                        else reading.model_copy(update={"bench": benched})
-                    )
-                    for reading in readings
-                ],
-                selection=selection,
-                health=RoundHealth.of(close),
-                origin_panel=close.origin_panel,
-                panel_precision=precision,
-                optimizer_facts=close.optimizer_facts,
-                panel_precision_verdict=None if precision is None else precision_verdict(precision),
-                selection_movement=movement,
-                measured=sorted(set(selection)),
-                hold_up=None if series is None or held is None else series.hold(close.round, held.round),
-                hold_withheld=None if series is None or held is None else series.withholding(close.round, held.round),
-                remainder=None,
-                rows_ran=rows_ran.get(close.round),
-            )
-        )
-    return served
 
 
 def run_said(error: ErrorRecord | None, run: RunState, health: RoundHealth | None, *clocked: Said) -> Said | None:

@@ -22,7 +22,7 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import CycleDir
-from promptpotter.domain.phases import stop_refused
+from promptpotter.domain.phases import StopReason, stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.spend import Budget
@@ -32,7 +32,7 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError
+from promptpotter.shared.errors import ConflictError, DiagnosticError
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -50,7 +50,7 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
         sends=campaign_sends(stores, at),
         acting=dispatched.command_id,
     ):
-        return await held_out_pass.verify_candidate(
+        answered = await held_out_pass.verify_candidate(
             stores=stores,
             at=at,
             candidate_id=payload.candidate_id,
@@ -58,6 +58,20 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
             strategy=payload.strategy,
             seed=payload.seed,
         )
+    if isinstance(answered, VerifySaturated):
+        return answered
+    # Its pass is filed however its walk ended; the verb answers a stop no pause asked, or nothing read, as refused.
+    banked, label = answered.verification, answered.verification.arm.label
+    if (stop := banked.stop) is not None and stop.cause is not StopReason.PAUSED:
+        if isinstance(stop.cause, StopReason):
+            raise stop_refused(stop.cause)
+        raise DiagnosticError(f"scoring stopped after {len(banked.cells)} cell(s): {stop.cause}")
+    if answered.reading is None:
+        raise DiagnosticError(
+            f"the fresh cells of {label!r} produced no scoreable sample — there is nothing to read beside the "
+            "recorded measurement."
+        )
+    return answered
 
 
 async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> BenchScore:

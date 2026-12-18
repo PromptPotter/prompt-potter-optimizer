@@ -20258,26 +20258,13 @@
           "spend_to_round": {
             "anyOf": [
               {
-                "type": "number"
+                "$ref": "#/components/schemas/BilledSpend"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Its cycle's bill through `round`; null past the last billed.",
-            "title": "Spend To Round"
-          },
-          "spend_to_round_text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`spend_to_round` in dollars, `≥` where a round's bill is a floor; null beside it.",
-            "title": "Spend To Round Text"
+            "description": "Its cycle's bill through `round`: each round's bill, a round that filed none counted only where every candidate of it sent nothing; null where any round to it is unknown."
           },
           "status": {
             "description": "The arm's lineage state; `proposed`/`measuring` = every figure here is a prefix so far.",
@@ -20342,7 +20329,6 @@
           "ability",
           "round",
           "spend_to_round",
-          "spend_to_round_text",
           "cell_means",
           "values",
           "estimate",

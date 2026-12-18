@@ -439,6 +439,19 @@ def _reads_before(session: Session) -> int:
     return bench_reads(session.store, bank=session.bank, sample_keys=frozenset(s.key for s in session.drawn.bench))
 
 
+def pass_stop(driven: DrivenPass[ArmKey]) -> PassStop | None:
+    """Why a held-out pass holds fewer rows than it was sent on: the run stop that cut it, else its walk's own end
+    (its backend's dominant warning where errors ended it); ``None`` once it sent every row."""
+    walk, halt = driven.only, driven.stop
+    if halt is not None:
+        return PassStop(cause=run_end(halt).reason, warning=None)
+    if walk.stopped is None:
+        return None
+    signal = walk.signal
+    aborted = None if signal is None or signal.check_name != SCORING_ERROR_ABORT else signal
+    return PassStop(cause=walk.stopped, warning=None if aborted is None else aborted.check_result["dominant_warning"])
+
+
 async def _send_on_bench(
     session: Session,
     search_point: JobSearchPoint,
@@ -454,21 +467,8 @@ async def _send_on_bench(
         reads_before = _reads_before(session)
         driven = await one.drive()
         walk, halt = driven.only, driven.stop
-        signal = walk.signal
-        stop = (
-            # Every run stop banks the pass as stopped, on the cells its walk took before it (bl3.B4).
-            PassStop(cause=run_end(halt).reason, warning=None)
-            if halt is not None
-            else None
-            if walk.stopped is None
-            else PassStop(
-                cause=walk.stopped,
-                warning=signal.check_result["dominant_warning"]
-                if signal is not None and signal.check_name == SCORING_ERROR_ABORT
-                else None,
-            )
-        )
-        taken = _bench_pass(session, one.enter.sp_hash, arm, walk.sheet.addresses(), stop, reads_before)
+        # Every run stop banks the pass as stopped, on the cells its walk took before it (bl3.B4).
+        taken = _bench_pass(session, one.enter.sp_hash, arm, walk.sheet.addresses(), pass_stop(driven), reads_before)
         if halt is not None:
             graded(session, taken, subject=subject, reelection=reelection)
         return taken, halt

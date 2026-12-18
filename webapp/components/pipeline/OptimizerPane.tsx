@@ -3,6 +3,7 @@ import { cx } from "@/lib/cx";
 import { figureOf } from "@/lib/derivations";
 import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/poll";
+import { navigate, useViewed } from "@/lib/state/workspace";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData } from "@/lib/hooks/useRead";
 import { useRoundNodes } from "@/lib/hooks/useRoundNodes";
@@ -37,13 +38,30 @@ export function OptimizerPane() {
   // One predicate, `isLive`, for its class and its glow (the served `active` is null unless
   // appending). What the round axis beside it does not already say: where the line runs on, the node firing,
   // else the SERVER's phase (never a local "idle": that word covers paused, held and dead alike).
-  const status = dash?.successor?.label ?? (isLive ? (active?.node ?? null) : (runState?.value ?? null));
+  const status = isLive ? (active?.node ?? null) : (runState?.value ?? null);
+  // A rebase moved this line on: its served sentence opens the cycle it runs on now, beside this one's.
+  const viewed = useViewed();
+  const successor = dash?.successor ?? null;
+  const runsOn = successor?.value ?? null;
 
   const toolbar = (
     <>
       <RoundAxis />
       <span className={cx("workflow-status", isLive && "is-running")} aria-live="polite">
-        {status}
+        {successor === null ? (
+          status
+        ) : runsOn === null || viewed === null ? (
+          successor.label
+        ) : (
+          <Button
+            variant="ghost"
+            onClick={() =>
+              navigate({ path: [...viewed.path.slice(0, -1), { campaignId: viewed.leaf.campaignId, cycleId: runsOn }] })
+            }
+          >
+            {successor.label}
+          </Button>
+        )}
       </span>
       <ToolbarSpacer />
       {Object.keys(roundNodes).length === 0 ? (

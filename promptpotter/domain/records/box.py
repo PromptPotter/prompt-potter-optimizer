@@ -7,8 +7,8 @@ from typing import Annotated, ClassVar, Literal, assert_never
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import HomeWorkspace, Job, JobHolder, LaunchCommand
+from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
+from promptpotter.domain.job import CampaignLaunch, HomeWorkspace, Job, JobHolder, LaunchCommand
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
@@ -173,6 +173,19 @@ class Box:
 
     def faulted(self, job_id: str) -> bool:
         return any(fault.job_id == job_id for fault in self.faults)
+
+    def latest_launch(self, workspace: WorkspaceDir) -> CycleHop | None:
+        """The cycle the newest started campaign launch in *workspace* last landed on (a mint, a resume, a fork, a seat
+        and a rebase onto its fork alike), log order breaking a tie; ``None`` where none started there."""
+        started = [
+            (job.started_at, at, job.hop)
+            for at, job in enumerate(self.jobs.values())
+            if isinstance(job.holder, CampaignLaunch)
+            and job.started_at is not None
+            and job.hop is not None
+            and job.runs_in(workspace)
+        ]
+        return max(started, key=lambda held: held[:2], default=(None, 0, None))[2]
 
     def held_faults(self, alive: Callable[[str], bool]) -> list[BoxFault]:
         """The unreadable lines that hold: each whose job is not read ended since, while the producer it names is
