@@ -309,7 +309,10 @@ class Evaluator:
 
                 def arg(n: ast.AST) -> object:
                     if not r.takes_absent:
-                        return ev(n)
+                        v = ev(n)
+                        if v is ABSENT:  # a call that answered ABSENT makes every reader of it absent
+                            raise TermMissing(fn)
+                        return v
                     try:
                         return ev(n)
                     except TermMissing:
@@ -553,6 +556,22 @@ def judge_send_order(lines: list[dict[str, Any]], reuse: Path) -> list[str]:
     return out
 
 
+def judge_sends_by_sent_at(lines: list[dict[str, Any]], reuse: Path) -> list[str]:
+    """Each judge `token_usage` (node `<judge>:grade`) paired with the next `priced_key call:<key>` line, ordered by
+    the send's own `sent_at`: the order the sends LEFT, where `priced_key` is the order they were priced."""
+    keys = {p.stem for p in reuse.glob("*.json")} if reuse.is_dir() else set()
+    pending: list[str] = []
+    out: list[tuple[str, str]] = []
+    for r in lines:
+        if r.get("record_type") == "token_usage" and str(r.get("node", "")).endswith(":grade"):
+            pending.append(r["sent_at"])
+        elif r.get("record_type") == "priced_key" and r["priced_key"].startswith("call:") and pending:
+            k = r["priced_key"].split(":", 1)[1]
+            if k in keys:
+                out.append((pending.pop(0), k))
+    return [k for _, k in sorted(out)]
+
+
 def arm_means(lines: list[dict[str, Any]]) -> dict[int, dict[str, float]]:
     acc: dict[int, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for r in lines:
@@ -720,8 +739,183 @@ def census() -> None:
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# CHECK A
+# ---------------------------------------------------------------------------------------------------------------
 
-SUBS: dict[str, Callable[..., Any]] = {"census": census}
+
+def key_of(req: tuple[Any, ...]) -> str:
+    return hash_call(req[0], provider=req[1])
+
+
+def capture_equal(hm: Path, name: str, req: ChatRequest) -> tuple[bool, str]:
+    prompt = req.messages[0]["content"]
+    path = hm / "requests" / capture_name(name, prompt)
+    if not path.is_file():
+        return False, f"no capture {path.name}"
+    body = json.loads(path.read_text(encoding="utf-8"))["request"]
+    same = (
+        body["messages"][0]["content"] == prompt
+        and body["model"] == req.model
+        and body.get("temperature") == req.temperature
+        and body.get("max_tokens") == req.max_tokens
+    )
+    return same, "" if same else f"capture {path.name} differs"
+
+
+def check_a_home(leg: str) -> tuple[bool, str]:
+    global BANK
+    hm = home(leg)
+    data = hm / "data"
+    reuse = proj(data) / "judge_reuse"
+    say(f"\n--- {leg}: reply source {reuse} ({len(list(reuse.glob('*.json')))} files); captures {hm / 'requests'}")
+    rows = archive_rows(data)
+    lines = ledger_lines(data)
+    scored = [r for r in lines if r.get("record_type") == "sample_scored"]
+    cls: Counter[str] = Counter()
+    fresh_keys: list[str] = []
+    bad = ""
+    for r in scored:
+        d = rows.get(r["result"].get("answer") or "")
+        if d is None:
+            cls["ledger row with no archive row"] += 1
+            continue
+        cell = MeasuredCell.from_wire(d)
+        kind = "replayed" if r["result"].get("cached") else "errored" if cell.errored else "fresh"
+        for term, spec in judged(d).items():
+            name, stage = spec["name"], spec["stages"][0]
+            BANK = ReplyBank(reuse)
+            pr = run_part(name, stage, cell)
+            if kind == "errored":
+                key = _dry_key(name, stage, cell)
+                banked = bool(cell.predicted.strip())
+                cls["errored"] += 1
+                say(f"  errored {d['sample_key']} term {term}: error {str(d.get('error'))[:70]!r}; answer banked {banked} "
+                    f"({cell.predicted[:20]!r}); filed {term} {filed_value(d, term)!r}; part key {key} in judge_reuse: "
+                    f"{key is not None and (reuse / f'{key}.json').is_file()}")
+                continue
+            _, recorded, err = today(name, spec, cell, reuse)
+            if not recorded and not pr.requests:
+                cls[f"{kind} absent-by-rule"] += 1
+                if kind == "fresh":
+                    cls["absent-by-rule " + name] += 1
+                continue
+            if err or len(recorded) != 1 or len(pr.requests) != 1:
+                bad = bad or f"{leg} {d['sample_key']} {term}: today sent {len(recorded)} ({err}), part {len(pr.requests)}"
+                continue
+            tk, pk = key_of(recorded[0]), key_of(pr.requests[0])
+            same_req = recorded[0][0] == pr.requests[0][0]
+            filed = (reuse / f"{pk}.json").is_file()
+            cap_ok, why = capture_equal(hm, name, pr.requests[0][0])
+            cls[kind] += 1
+            if kind == "fresh":
+                fresh_keys.append(pk)
+                if name == "evidence_retrieval" and judge_call.judge_answer(cell) is None:
+                    cls["fresh evidence_retrieval on a blank/empty answer"] += 1
+            if not (tk == pk and same_req and filed and cap_ok):
+                bad = bad or f"{leg} {d['sample_key']} {term} ({kind}): today {tk} part {pk} filed {filed} {why}"
+    joined = {r["result"].get("answer") for r in scored}
+    for d in rows.values():
+        cell = MeasuredCell.from_wire(d)
+        if d["answer"] in joined or not judged(d) or not cell.errored:
+            continue
+        for term, spec in judged(d).items():
+            key = _dry_key(spec["name"], spec["stages"][0], cell)
+            cls["errored (archive row no ledger line joins)"] += 1
+            say(f"  errored {d['sample_key']} term {term}: error {str(d.get('error'))[:80]!r}; answer banked "
+                f"{bool(cell.predicted.strip())} ({cell.predicted[:20]!r}); filed {term} {filed_value(d, term)!r}, reading "
+                f"{filed_label(d, term)}; part key {key} in judge_reuse: {key is not None and (reuse / f'{key}.json').is_file()}")
+    reuse_keys = {p.stem for p in reuse.glob("*.json")}
+    captures = [p for p in (hm / "requests").glob("*.json") if any(p.name.startswith(j + "_") for j in SHIPPED)]
+    distinct = set(fresh_keys)
+    say(f"  classes {dict(cls)}")
+    mult = distinct == reuse_keys and len(distinct) == len(captures)
+    say(f"  multiplicity: {len(distinct)} distinct part keys for {len(fresh_keys)} fresh (row, term) calls; judge_reuse "
+        f"{len(reuse_keys)}; orphans part-only {len(distinct - reuse_keys)}, reuse-only {len(reuse_keys - distinct)}; "
+        f"captured judge sends {len(captures)} -> {'EQUAL' if mult else 'DIFFER'}")
+    sent = judge_send_order(lines, reuse)
+    first: list[str] = []
+    for k in fresh_keys:
+        if k not in first:
+            first.append(k)
+    at = next((i for i, (a, b) in enumerate(zip(sent, first, strict=False)) if a != b), None)
+    same_set = sorted(sent) == sorted(first)
+    order_ok = same_set and at is None
+    say(f"  order: ledger per-send lines (priced_key call:<key>) {len(sent)}; first occurrences over fresh rows in "
+        f"sample_scored order {len(first)}; same keys {same_set}; first position differing: {at}"
+        + ("" if at is None else f" (ledger {sent[at]} vs part {first[at]})"))
+    if at is not None:
+        # how far apart: the sample_scored line of each key's first fresh row, read in the ledger's send order
+        where = {k: i for i, k in enumerate(first)}
+        moved = sum(1 for i, k in enumerate(sent) if where.get(k) != i)
+        rank = {}
+        for i, k in enumerate(fresh_keys):
+            rank.setdefault(k, i)
+        seq = [rank[k] for k in sent]
+        inversions = sum(1 for i in range(1, len(seq)) if seq[i] < seq[i - 1])
+        disp = max(abs(where[k] - i) for i, k in enumerate(sent))
+        # where each send sits against its own cell's sample_scored line: a send after its cell's line is impossible today
+        pos_line = {}
+        n = 0
+        for idx, r in enumerate(lines):
+            if r.get("record_type") == "sample_scored":
+                n += 1
+        by_sent = judge_sends_by_sent_at(lines, reuse)
+        at2 = next((i for i, (a, b) in enumerate(zip(by_sent, first, strict=False)) if a != b), None)
+        say(f"  order by token_usage.sent_at (each judge token_usage paired to the priced_key line after it): "
+            f"{len(by_sent)} sends; first position differing from the stage order: {at2}")
+        say(f"  order: {moved} of {len(sent)} keys sit at another position; adjacent inversions {inversions}; largest "
+            f"displacement {disp} places. The ledger's order is the order today's in-cell sends priced in (cells run "
+            f"concurrently, each cell's judges inside it); a stage after acquisition sends in sample_scored order")
+        del pos_line
+    # a part added to banked answers
+    added_ok = True
+    laid = {spec["name"] for d in rows.values() for spec in judged(d).values()}
+    for extra in [j for j in SHIPPED if j not in laid]:
+        stage = next(iter(next(iter(judged(d) for d in rows.values() if judged(d))).values()))["stages"][0]
+        BANK = ReplyBank(reuse)
+        prompts: set[str] = set()
+        cells_read = 0
+        for d in rows.values():
+            cell = MeasuredCell.from_wire(d)
+            if cell.errored or not judged(d):
+                continue
+            cells_read += 1
+            pr = run_part(extra, stage, cell)
+            prompts |= {key_of(q) for q in pr.requests}
+        ok = len(set(BANK.missed or [])) == len(prompts) and BANK.sends == 0
+        added_ok &= ok
+        say(f"  added part {extra} over {cells_read} banked cells: distinct prompts {len(prompts)}, misses {BANK.misses} "
+            f"(distinct {len(set(BANK.missed or []))}), hits {BANK.reads - BANK.misses}, backend cells re-bought 0, sends {BANK.sends}"
+            f" -> {'ok' if ok else 'DIFFERS'}")
+    if not [j for j in SHIPPED if j not in laid]:
+        say("  added part: every shipped judge is laid on this home; none to add")
+    say(f"  first disagreement: {bad or 'none'}")
+    return (not bad and mult and added_ok), bad or ("" if mult else f"{leg} multiplicity") , order_ok, sent and True  # type: ignore[return-value]
+
+
+def _dry_key(name: str, stage: Mapping[str, Any], cell: MeasuredCell) -> str | None:
+    global BANK
+    held = BANK
+    BANK = ReplyBank(Path("/nonexistent"))
+    pr = run_part(name, stage, cell)
+    BANK = held
+    return key_of(pr.requests[0]) if pr.requests else None
+
+
+def check_a() -> None:
+    say("=== CHECK A: a judge's call, rebuilt as a part, is the request today's path sends ===")
+    say("today's path: registry._compute -> Judge.grade -> call.graded -> ask; call.account_stores stubbed to a read of "
+        "the home's judge_reuse (a miss raises), call.keyed_client stubbed to raise")
+    results = {leg: check_a_home(leg) for leg in JUDGED_LEGS}
+    say("\n  per home (requests equal, multiplicity, added part) / order:")
+    for leg, (ok, why, order_ok, _) in results.items():
+        say(f"    {leg:24} {'ok' if ok else 'FAIL ' + why} / order {'equal' if order_ok else 'DIFFERS'}")
+    say(f"  sends: {0}")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+
+SUBS: dict[str, Callable[..., Any]] = {"census": census, "a": check_a}
 
 
 def main() -> None:

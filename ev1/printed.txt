@@ -130,3 +130,142 @@ potter workspace: /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potte
     promptpotter/domain/records/partition.py:24:    cell_identity: CellIdentity
     promptpotter/domain/records/partition.py:42:        cell_identity: CellIdentity,
     promptpotter/domain/records/partition.py:49:            cell_identity=cell_identity,
+
+##### ev1/proof.py a
+=== CHECK A: a judge's call, rebuilt as a part, is the request today's path sends ===
+today's path: registry._compute -> Judge.grade -> call.graded -> ask; call.account_stores stubbed to a read of the home's judge_reuse (a miss raises), call.keyed_client stubbed to raise
+
+--- every-judge: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/judge_reuse (783 files); captures /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/requests
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_90992415be05/.runtime/cycle_events.jsonl
+  classes {'fresh': 1010, 'fresh evidence_retrieval on a blank/empty answer': 62}
+  multiplicity: 783 distinct part keys for 1010 fresh (row, term) calls; judge_reuse 783; orphans part-only 0, reuse-only 0; captured judge sends 783 -> EQUAL
+  order: ledger per-send lines (priced_key call:<key>) 783; first occurrences over fresh rows in sample_scored order 783; same keys True; first position differing: 47 (ledger eef12a18616814c98f8444dcdfae967e vs part b833b3fc117afbac9ba5d99a604ca989)
+  order: 55 of 783 keys sit at another position; the ledger's order is the order today's in-cell sends priced in, cells running concurrently
+  added part: every shipped judge is laid on this home; none to add
+  first disagreement: every-judge 634a00da92e3724f evidence_retrieval: today sent 0 (), part 1
+
+--- graded-fitness-resumed: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/judge_reuse (208 files); captures /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/requests
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/campaigns/justlogic.d234__237025/cycles/cycle_71b4561a84cd/.runtime/cycle_events.jsonl
+  classes {'fresh': 362, 'replayed': 1}
+  multiplicity: 208 distinct part keys for 362 fresh (row, term) calls; judge_reuse 208; orphans part-only 0, reuse-only 0; captured judge sends 208 -> EQUAL
+  order: ledger per-send lines (priced_key call:<key>) 208; first occurrences over fresh rows in sample_scored order 208; same keys True; first position differing: 14 (ledger 379a6bb2189705a3594d5cdd5d1ad3d2 vs part dcd97258429fd1f332eb9f651781138a)
+  order: 8 of 208 keys sit at another position; the ledger's order is the order today's in-cell sends priced in, cells running concurrently
+  added part sealqa over 362 banked cells: distinct prompts 208, misses 362 (distinct 208), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part evidence_retrieval over 362 banked cells: distinct prompts 338, misses 362 (distinct 338), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part answer_grounding over 362 banked cells: distinct prompts 348, misses 362 (distinct 348), hits 0, backend cells re-bought 0, sends 0 -> ok
+  first disagreement: none
+
+--- capped-graded: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/judge_reuse (84 files); captures /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/requests
+  read 5 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_4b62ffa1327a/.runtime/cycle_events.jsonl
+  classes {'fresh': 118}
+  multiplicity: 84 distinct part keys for 118 fresh (row, term) calls; judge_reuse 84; orphans part-only 0, reuse-only 0; captured judge sends 84 -> EQUAL
+  order: ledger per-send lines (priced_key call:<key>) 84; first occurrences over fresh rows in sample_scored order 84; same keys True; first position differing: 3 (ledger 40d24099ed29e8ff8052fa70dba302ea vs part 4b1ad2fe5df9d587f9f0b66a07dd4f26)
+  order: 59 of 84 keys sit at another position; the ledger's order is the order today's in-cell sends priced in, cells running concurrently
+  added part sealqa over 121 banked cells: distinct prompts 84, misses 121 (distinct 84), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part evidence_retrieval over 121 banked cells: distinct prompts 121, misses 121 (distinct 121), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part answer_grounding over 121 banked cells: distinct prompts 121, misses 121 (distinct 121), hits 0, backend cells re-bought 0, sends 0 -> ok
+  first disagreement: none
+
+  per home (requests equal, multiplicity, added part) / order:
+    every-judge              FAIL every-judge 634a00da92e3724f evidence_retrieval: today sent 0 (), part 1 / order DIFFERS
+    graded-fitness-resumed   ok / order DIFFERS
+    capped-graded            ok / order DIFFERS
+  sends: 0
+
+##### ev1/proof.py a
+=== CHECK A: a judge's call, rebuilt as a part, is the request today's path sends ===
+today's path: registry._compute -> Judge.grade -> call.graded -> ask; call.account_stores stubbed to a read of the home's judge_reuse (a miss raises), call.keyed_client stubbed to raise
+
+--- every-judge: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/judge_reuse (783 files); captures /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/requests
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_90992415be05/.runtime/cycle_events.jsonl
+  classes {'fresh': 1010, 'fresh absent-by-rule': 294, 'absent-by-rule evidence_retrieval': 46, 'absent-by-rule answer_grounding': 108, 'absent-by-rule simpleqa': 70, 'absent-by-rule sealqa': 70, 'fresh evidence_retrieval on a blank/empty answer': 62}
+  multiplicity: 783 distinct part keys for 1010 fresh (row, term) calls; judge_reuse 783; orphans part-only 0, reuse-only 0; captured judge sends 783 -> EQUAL
+  order: ledger per-send lines (priced_key call:<key>) 783; first occurrences over fresh rows in sample_scored order 783; same keys True; first position differing: 47 (ledger eef12a18616814c98f8444dcdfae967e vs part b833b3fc117afbac9ba5d99a604ca989)
+  order: 55 of 783 keys sit at another position; adjacent inversions 27; largest displacement 10 places. The ledger's order is the order today's in-cell sends priced in (cells run concurrently, each cell's judges inside it); a stage after acquisition sends in sample_scored order
+  added part: every shipped judge is laid on this home; none to add
+  first disagreement: none
+
+--- graded-fitness-resumed: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/judge_reuse (208 files); captures /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/requests
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/campaigns/justlogic.d234__237025/cycles/cycle_71b4561a84cd/.runtime/cycle_events.jsonl
+  classes {'fresh': 362, 'replayed': 1}
+  multiplicity: 208 distinct part keys for 362 fresh (row, term) calls; judge_reuse 208; orphans part-only 0, reuse-only 0; captured judge sends 208 -> EQUAL
+  order: ledger per-send lines (priced_key call:<key>) 208; first occurrences over fresh rows in sample_scored order 208; same keys True; first position differing: 14 (ledger 379a6bb2189705a3594d5cdd5d1ad3d2 vs part dcd97258429fd1f332eb9f651781138a)
+  order: 8 of 208 keys sit at another position; adjacent inversions 3; largest displacement 3 places. The ledger's order is the order today's in-cell sends priced in (cells run concurrently, each cell's judges inside it); a stage after acquisition sends in sample_scored order
+  added part sealqa over 362 banked cells: distinct prompts 208, misses 362 (distinct 208), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part evidence_retrieval over 362 banked cells: distinct prompts 338, misses 362 (distinct 338), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part answer_grounding over 362 banked cells: distinct prompts 348, misses 362 (distinct 348), hits 0, backend cells re-bought 0, sends 0 -> ok
+  first disagreement: none
+
+--- capped-graded: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/judge_reuse (84 files); captures /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/requests
+  read 5 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_4b62ffa1327a/.runtime/cycle_events.jsonl
+  errored 4b40706dd0b1480d term graded: error "simpleqa:grade on openai/gpt-oss-120b was not sent: the $0.269 cycle's share of "; answer banked True ('ERROR'); filed graded ABSENT, reading (None, None); part key 606428d9067cfaf1623c375574e6bf92 in judge_reuse: False
+  errored 65c1041b8c62e815 term graded: error "simpleqa:grade on openai/gpt-oss-120b was not sent: the $0.269 cycle's share of "; answer banked True ('ERROR'); filed graded ABSENT, reading (None, None); part key 723b233bf22b1ce34dfc5ae046c9b246 in judge_reuse: False
+  classes {'fresh': 118, 'errored (archive row no ledger line joins)': 2}
+  multiplicity: 84 distinct part keys for 118 fresh (row, term) calls; judge_reuse 84; orphans part-only 0, reuse-only 0; captured judge sends 84 -> EQUAL
+  order: ledger per-send lines (priced_key call:<key>) 84; first occurrences over fresh rows in sample_scored order 84; same keys True; first position differing: 3 (ledger 40d24099ed29e8ff8052fa70dba302ea vs part 4b1ad2fe5df9d587f9f0b66a07dd4f26)
+  order: 59 of 84 keys sit at another position; adjacent inversions 24; largest displacement 12 places. The ledger's order is the order today's in-cell sends priced in (cells run concurrently, each cell's judges inside it); a stage after acquisition sends in sample_scored order
+  added part sealqa over 121 banked cells: distinct prompts 84, misses 121 (distinct 84), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part evidence_retrieval over 121 banked cells: distinct prompts 121, misses 121 (distinct 121), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part answer_grounding over 121 banked cells: distinct prompts 121, misses 121 (distinct 121), hits 0, backend cells re-bought 0, sends 0 -> ok
+  first disagreement: none
+
+  per home (requests equal, multiplicity, added part) / order:
+    every-judge              ok / order DIFFERS
+    graded-fitness-resumed   ok / order DIFFERS
+    capped-graded            ok / order DIFFERS
+  sends: 0
+
+##### ev1/proof.py a
+=== CHECK A: a judge's call, rebuilt as a part, is the request today's path sends ===
+today's path: registry._compute -> Judge.grade -> call.graded -> ask; call.account_stores stubbed to a read of the home's judge_reuse (a miss raises), call.keyed_client stubbed to raise
+
+--- every-judge: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/judge_reuse (783 files); captures /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/requests
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_90992415be05/.runtime/cycle_events.jsonl
+  classes {'fresh': 1010, 'fresh absent-by-rule': 294, 'absent-by-rule evidence_retrieval': 46, 'absent-by-rule answer_grounding': 108, 'absent-by-rule simpleqa': 70, 'absent-by-rule sealqa': 70, 'fresh evidence_retrieval on a blank/empty answer': 62}
+  multiplicity: 783 distinct part keys for 1010 fresh (row, term) calls; judge_reuse 783; orphans part-only 0, reuse-only 0; captured judge sends 783 -> EQUAL
+  order: ledger per-send lines (priced_key call:<key>) 783; first occurrences over fresh rows in sample_scored order 783; same keys True; first position differing: 47 (ledger eef12a18616814c98f8444dcdfae967e vs part b833b3fc117afbac9ba5d99a604ca989)
+  order by token_usage.sent_at (each judge token_usage paired to the priced_key line after it): 783 sends; first position differing from the stage order: 47
+  order: 55 of 783 keys sit at another position; adjacent inversions 27; largest displacement 10 places. The ledger's order is the order today's in-cell sends priced in (cells run concurrently, each cell's judges inside it); a stage after acquisition sends in sample_scored order
+  added part: every shipped judge is laid on this home; none to add
+  first disagreement: none
+
+--- graded-fitness-resumed: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/judge_reuse (208 files); captures /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/requests
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/campaigns/justlogic.d234__237025/cycles/cycle_71b4561a84cd/.runtime/cycle_events.jsonl
+  classes {'fresh': 362, 'replayed': 1}
+  multiplicity: 208 distinct part keys for 362 fresh (row, term) calls; judge_reuse 208; orphans part-only 0, reuse-only 0; captured judge sends 208 -> EQUAL
+  order: ledger per-send lines (priced_key call:<key>) 208; first occurrences over fresh rows in sample_scored order 208; same keys True; first position differing: 14 (ledger 379a6bb2189705a3594d5cdd5d1ad3d2 vs part dcd97258429fd1f332eb9f651781138a)
+  order by token_usage.sent_at (each judge token_usage paired to the priced_key line after it): 208 sends; first position differing from the stage order: 14
+  order: 8 of 208 keys sit at another position; adjacent inversions 3; largest displacement 3 places. The ledger's order is the order today's in-cell sends priced in (cells run concurrently, each cell's judges inside it); a stage after acquisition sends in sample_scored order
+  added part sealqa over 362 banked cells: distinct prompts 208, misses 362 (distinct 208), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part evidence_retrieval over 362 banked cells: distinct prompts 338, misses 362 (distinct 338), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part answer_grounding over 362 banked cells: distinct prompts 348, misses 362 (distinct 348), hits 0, backend cells re-bought 0, sends 0 -> ok
+  first disagreement: none
+
+--- capped-graded: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/judge_reuse (84 files); captures /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/requests
+  read 5 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_4b62ffa1327a/.runtime/cycle_events.jsonl
+  errored 4b40706dd0b1480d term graded: error "simpleqa:grade on openai/gpt-oss-120b was not sent: the $0.269 cycle's share of "; answer banked True ('ERROR'); filed graded ABSENT, reading (None, None); part key 606428d9067cfaf1623c375574e6bf92 in judge_reuse: False
+  errored 65c1041b8c62e815 term graded: error "simpleqa:grade on openai/gpt-oss-120b was not sent: the $0.269 cycle's share of "; answer banked True ('ERROR'); filed graded ABSENT, reading (None, None); part key 723b233bf22b1ce34dfc5ae046c9b246 in judge_reuse: False
+  classes {'fresh': 118, 'errored (archive row no ledger line joins)': 2}
+  multiplicity: 84 distinct part keys for 118 fresh (row, term) calls; judge_reuse 84; orphans part-only 0, reuse-only 0; captured judge sends 84 -> EQUAL
+  order: ledger per-send lines (priced_key call:<key>) 84; first occurrences over fresh rows in sample_scored order 84; same keys True; first position differing: 3 (ledger 40d24099ed29e8ff8052fa70dba302ea vs part 4b1ad2fe5df9d587f9f0b66a07dd4f26)
+  order by token_usage.sent_at (each judge token_usage paired to the priced_key line after it): 84 sends; first position differing from the stage order: 3
+  order: 59 of 84 keys sit at another position; adjacent inversions 24; largest displacement 12 places. The ledger's order is the order today's in-cell sends priced in (cells run concurrently, each cell's judges inside it); a stage after acquisition sends in sample_scored order
+  added part sealqa over 121 banked cells: distinct prompts 84, misses 121 (distinct 84), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part evidence_retrieval over 121 banked cells: distinct prompts 121, misses 121 (distinct 121), hits 0, backend cells re-bought 0, sends 0 -> ok
+  added part answer_grounding over 121 banked cells: distinct prompts 121, misses 121 (distinct 121), hits 0, backend cells re-bought 0, sends 0 -> ok
+  first disagreement: none
+
+  per home (requests equal, multiplicity, added part) / order:
+    every-judge              ok / order DIFFERS
+    graded-fitness-resumed   ok / order DIFFERS
+    capped-graded            ok / order DIFFERS
+  sends: 0
