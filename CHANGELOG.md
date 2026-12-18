@@ -4,41 +4,40 @@ All notable changes to this project will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.9.2] — 2026-12-18
+
+> **0.9.1 → 0.9.2.** Mostly cleanup: code debt was worked down so each fact is computed in one place and worded once by the server, and the webapp loads what a page shows, so it opens faster. New on top: scorers are registered members a plugin can add, NeMo Gym environments run as panels, a launch past its account's run limit waits in line instead of being refused, every winner is measured on the whole origin panel, and a box deploy builds the new release beside the running one. Upgrading resets run data; accounts, money and datasets are kept. Needs Python 3.14. 144 commits since `v0.9.1`; the commits carry the detail.
 
 ### Added
 
-- **You hear when a security fix is out**: once a day the app asks pypi.org whether your version was yanked for security or has an advisory, and shows the host a banner and a line on `new` and `resume`. `RELEASE_CHECK=false` turns it off.
+- **NeMo Gym environments**: a dataset definition naming an environment's server runs it as a Harbor panel, graded by the environment's own verifier. (2c1eebe15)
+- **A scorer is a registered member, like an optimizer**: each states which answers it can grade, a dataset whose answers it cannot grade is refused at the start, and a plugin can ship its own. (4ee6f5610, d41789b00)
+- **The box states one health verdict over its probes** (held, broken or unverified), and the admin bot sends that verdict to Telegram. (92d60fa95)
+- **You hear when a security fix is out**: once a day the app checks pypi.org and shows the host a banner. `RELEASE_CHECK=false` turns it off. (fc1234616)
+- **`context_limit` for agent tasks**: a Harbor agent node caps its context, and the run reserves money for only that much. (942f55478)
 
 ### Changed
 
-- PromptPotter now needs Python 3.14.
-- **Your campaigns, drafts and money carry over: the update migrates them.** Past jobs carry over as their history, so today's launch quota keeps counting; a job still running when the update lands refuses it, named. A running job now holds its cycle until it is released, and a mint or fork files its money in one write when it lands.
-- **Your spending history carries over into each account's money book, every replayed answer's charge named in it; your sign-in, API keys and coupon are kept.** A launch now holds its reserve from the moment it is asked, and a replayed answer counts toward a campaign's limit in that book.
-- **An ended job's history is kept**, no longer cut after seven days. A promoted launch that dies before taking its job is refused with its last words.
-- **The campaign tree's API docs are one line per field**: each field of the hierarchy read says what it holds in a sentence; no field moved.
-- **`machine-status` no longer serves the concurrent-run and account limits**: `quota-status` serves both.
-- **An `arm_gate: author` round bills no optimizer call**: the critique and the L2/L3 escalation ladder no longer run when you write the arms, so only the measurement bills.
-- **An unknown release time or holder reads as unknown**: a launch never released, or a busy cycle or machine nothing names, serves null and prints "unknown", never its creation time or an empty name.
-- **A head-to-head ends on its command's lines** (status and each arm's job), then its evidence line, and its price lists the arms as a table.
-- **A refused Ctrl+C stop prints like any refusal**, on stderr with its notes.
-- **`--step-rounds` on a fork or a check-in is refused up front.**
-- **An incomplete origin's refusal names its kept check-in once.**
-- **Init's refusals are one short sentence naming what to do** (a drifted `resume`, a head-to-head arm, a panel's `axes:`/`tasks:`, a pipeline); the details carry the rest.
-- **The optimizer setup's model row is an ordinary model row**: listed in order, and shown movable by the optimizer where the optimizer steers the model.
-- **Config map knobs show their bounds, options and descriptions.**
-- **The `--max-*`, `--lookahead`, `--abreast` and `--every-round` help reads the budget's and the look-ahead's own field descriptions.**
-- **The optimizer's review is part of each round**: a round's readout block prints its behaviour checks and the review's figures, and the stop prints only the schema repairs; the per-check pass counts are gone.
-- **A round's readout no longer prints a "✓ selected" line**: the round's block below names the selection.
-- **The spend and head-to-head price API docs are one line per field**; no field moved.
-- **The rest of the served answers' API docs are one line per field** (dashboard, readings, the campaign tree); no field moved.
-- **A held-out bank is cut once anew** on its next use: the dataset loader's code changed, so a bank kept from before is re-cut under a new cut identity.
+- **Pages open faster**: a restarted server reads only what a page shows, an outer run's tree opens its inner runs on demand, and the live event stream resumes where it left off. (1e46cb27b, 4a1ade2a0, 32a49b5d0)
+- **Every rate, price, token count, duration and fitness is worded once by the server**, so the webapp, the terminal and the API say the same thing. (8f9d2cef8)
+- **A launch past its account's run limit waits in line** and starts by itself when a slot frees. (ded477040)
+- **Every winner is measured on the whole origin panel**: the run buys the origin-panel examples a winner was never scored on, so winners compare with the original on the same examples. `origin_panel_cells: 0` turns it off. (fdd563d3f)
+- **A box deploy builds each release in its own directory** and switches `current` at the stop, keeping the last release for rollback. Once per box: set `DATA_DIR` in `deploy.config`, run `install-service.sh` from the new release's `deploy-linux/`, and re-run `install-admin-bot.sh` if you use the bot. A new `.env` key, `PUBLIC_ORIGIN`, names the install's address. (7e402e150, f07a2ac18)
+- **Upgrading from 0.9.1 resets run data** (`promptpotter land-data --reset`); accounts, money and datasets are kept. An update now walks your data through each change it needs, and refuses, naming the file, what it cannot translate. (dc90a8e29, e8d20dad5)
+- **API clients**: `turn_owed` (was `resolution_pending`), `search_parts_unpriced` (was `unpriced_tokens`), `export.json` version 10, `GET /api/v1/auth/api-tokens` (was the `list-api-tokens` command). (af06e03d9, a481ddd52)
+- **Python 3.14** is required. (c11ddf36f)
+
+### Removed
+
+- **`set-concurrent-cycles`** and the account tab's run-limit control. (ded477040)
 
 ### Fixed
 
-- **A refused pool's cell count is the cells it read, never 0**; a count nobody measured shows `?`.
-- **A queued launch whose account was deleted is refused 401**, not served as an internal error.
-- **A run's readout ends on the bench status and the error kind**, as the completion box does, at every door.
+- **Spend adds up bills unrounded**, and a spend cap stops at zero. (ecd437eec)
+- **Each stratum of a stratified dataset draws its own rows**; such datasets are cut anew. (55750f9ab)
+- **A forked self-optimization run pays for its own inner runs**, and storage counts them. (2fdf6f25f, 123661052)
+- **A run whose process died at the arms gate resumes at that round.** (45033ebb4)
+- **On a phone**, hover cards span the screen and long table cells show whole. (e8c3ab968, da345fb18)
 
 ## [0.9.1] — 2026-12-03
 
