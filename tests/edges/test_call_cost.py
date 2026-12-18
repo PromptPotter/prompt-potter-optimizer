@@ -7,21 +7,17 @@ from typing import Any
 
 import pytest
 from factories import fake_connector
-from offline_world import Router, Said, completion
+from offline_world import Router
 from world import World
 
 from edges.factories import spend_book
-from edges.spend_world import _MESSAGES, _Plan, _priced, _token_bills
+from edges.spend_world import _priced, _token_bills
 from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens, measure_sample
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
-from promptpotter.infrastructure.llm.base import ChatRequest
-from promptpotter.infrastructure.llm.send_pacing import SendBudget
-from promptpotter.infrastructure.llm.spend_book import CallLabel
-from promptpotter.infrastructure.llm.wallet import keyed_client
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.shared.errors import CellUnscoreableError, ErrorCategory
 
@@ -84,32 +80,6 @@ def test_a_rate_belongs_to_its_provider_model_pair_never_the_model_alone() -> No
         sent_model, host = pricing.priced_pair(key, route, names_provider=True)
         priced = pricing.compute_usd(sent_model, sent, out, provider=host, cache_read_tokens=cache_read)
         assert priced == pytest.approx(usd), f"{route}/{key}: a send priced off another route or cache rate"
-
-
-@pytest.mark.usefixtures("run_bound")
-async def test_a_reply_cut_at_its_ceiling_is_reasked_though_its_repair_would_validate(offline: Router) -> None:
-    # Repaired, the prefix validates with `decision` defaulted: acted on, the line forks on an
-    # empty decision the model never wrote. A provider's `error` stop, cut or whole, is a prefix as
-    # `length`'s is.
-    whole = '{"plan": "abc", "decision": "keep"}'
-    for stop, first in (("length", '{"plan": "abc'), ("error", '{"plan": "abc'), ("error", '{"plan": "abc"}')):
-        stopped = completion(first, model="m")
-        stopped["choices"][0]["finish_reason"] = stop
-        replies: Iterator[Said] = iter([stopped, whole])
-
-        def says(_body: dict[str, Any], replies: Iterator[Said] = replies) -> Said:
-            return next(replies)
-
-        offline.llm.says = says
-        with scoped(book=spend_book(), send_budget=SendBudget(None, attempts=2)):
-            response = await keyed_client("groq").chat(
-                ChatRequest(_MESSAGES, "m", response_model=_Plan), label=CallLabel("l1", "optimizer")
-            )
-        assert (
-            _Plan.model_validate(response.parsed).decision,
-            [a.finish_reason for a in response.schema_repair_errors],
-            response.finish_reason,
-        ) == ("keep", [stop], "stop"), f"a reply stopped at {stop} ({first!r}) was repaired and acted on"
 
 
 @pytest.mark.usefixtures("run_bound")

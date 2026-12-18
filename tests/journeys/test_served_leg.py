@@ -7,6 +7,8 @@ from collections.abc import Callable, Iterator
 
 from journeys.served_leg import (
     ServedLeg,
+    a_cut_reply_is_asked_again,
+    an_unread_band_is_filed_unread,
     arm_bills_as_filed,
     banked_answer_applied,
     bench_counts_as_filed,
@@ -100,3 +102,11 @@ def test_a_head_to_head_counts_the_bench_rows_its_archive_files_a_verdict_of(
     otherwise_than_filed: dict[str, list[str]],
 ) -> None:
     _held(otherwise_than_filed, bench_counts_as_filed)
+
+
+def test_a_reply_stopped_short_is_asked_again_never_repaired(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_cut_reply_is_asked_again)
+
+
+def test_a_noise_floor_files_its_unread_band_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, an_unread_band_is_filed_unread)

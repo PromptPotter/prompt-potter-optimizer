@@ -47,12 +47,12 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
-| D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 4 rows | `charges` (the claims fold) | — |
+| D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3, r31d) | `LEDGER_SPEND, moment=moment` in `hierarchy_listing.py` 1 · 1 row | `charges` (the claims fold), `SERVED_CONTRACT` | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -206,7 +206,7 @@ two rows.
   `load_campaign` for the mint's date beside the box log's fold. Root: the box log's LAND line says whether it minted
   (`records/box.py`). **Re-test:** `git grep -c "load_campaign" -- promptpotter/application/jobs/quota.py` == 0.
 - **The stdio MCP door's `me` never learns its release** (x27-notice, 12-04): `application/account.py::me` serves
-  `release_notice.py::held_release`, which only the server's periodic step fills (`jobs/reaper.py::periodic_sweep`);
+  `release_notice.py::held_release`, which only the server's periodic step fills (`maintenance/periodic.py::periodic_sweep`);
   `python -m promptpotter mcp` offers the `me` tool and runs no sweep, so its host reads unknown for the process's
   life. Root: the read owns its check where no periodic step runs, never a per-door call. **Re-test:** the stdio
   door's `me`, asked twice, reads PyPI's answer on the second.
@@ -317,9 +317,13 @@ none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a cappe
   book's roll-up (`Money.filings_under(...).metered["search_incurred"]`, which `campaign_store.py::CampaignStore._metered`
   reads for ceilings) is below it on all four desk lines, by +0.000003 to +0.000475 USD. The tokens are equal (6,045,651
   / 26,131,477 / 5,401,762 / 4,804,818), so the gap is pricing or rounding, not a missing send; its cause is unknown.
-  Root: one book prices a line's search. **Re-test:** on a home where an L4 line ran,
+  A leg reaches it (h29 link 4, 12-13): a capped potter leg whose provider states a cost no bill can be (37 parts
+  rate-priced) serves its usd cap's `billed` 0.102816 against its sends' filed 0.1028117. That is 4.3e-6 apart,
+  past `served_leg.py::served_cap_is_its_books_count`'s 1e-6, and within 37 per-part roundings at 6 places. Root: one
+  book prices a line's search, once per part. **Re-test:** on a home where an L4 line ran,
   `spend(root_hop, LINE_SPEND).spend.search_incurred_usd` equals the book's
-  `filings_under(<the line's ledger>).metered["search_incurred"]`.
+  `filings_under(<the line's ledger>).metered["search_incurred"]`; and the `capped-unmeasured` leg (h29b, frozen on
+  `scn/r16` while red at base) reads that rule green.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -484,18 +488,9 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
-
-- **An L4 cell's latency is the wall's** (r30f lander, 12-13): an in-process cell (an L4 outer's inner run) is
-  stamped by `time.monotonic()` (`backend.py`), and its `latency` channel is that stamp (`fitness_fold.py:53`,
-  `facts.cost_s`). `potter/l4-pin`'s readout read `lat=9.496` on one build and `lat=9.737` on the next of the same
-  tree. The comparator hides it: `offline_run.py::_UNSHARED_KEYS` drops `cost_s` and `latency`, and `_PROSE_CLOCK`
-  masks `lat=`, so a fitness weighting latency could move a decision with the machine's load while every derived file
-  reads equal. r29d parked the beat; this is the clock's other reader. Root: the world times a cell, as it parks the
-  beat; then those three maskings go (the judge's edit, after). **Re-test:** two builds of `potter/l4-pin` on one
-  tree, one beside load, read equal raw `lat=` values.
 
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
@@ -534,15 +529,10 @@ r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per l
   arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
 - **An admitted loss no leg reaches yet is held by an edge fact until its knob lands** (the suite cut, 12-12).
   Each knob is a holdout change: briefed apart, landed before code. Each landing deletes the fact it names.
-  - **A truncated or errored reply is re-asked, never repaired:** `offline_world.py` Heal kinds
-    `finish_reason: length` and `error` on `healed/`. Fact:
-    `tests/edges/test_call_cost.py::test_a_reply_cut_at_its_ceiling_is_reasked_though_its_repair_would_validate`.
   - **A steer off an edited origin:** an `origin_forks`-shaped knob. Fact:
     `tests/edges/test_fork.py::test_an_unmodified_fork_origin_inherits_the_branch_points_reading_and_an_edited_one_rescores`.
   - **A resumed steered fork that drifted:** a knob judged by `resolve_resume`'s drift check. Fact:
     `tests/edges/test_fork_steer.py::test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift`.
-  - **A band that read nothing:** a `replicated/` knob ("an unread band is filed unread, never 0"). Fact:
-    `tests/edges/test_held_out.py::test_a_noise_floor_that_scored_cells_and_read_no_band_files_them_unread`.
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
   - **A head-to-head arm refused at its mint:** a `controlled/` knob. Fact: `tests/edges/test_job_worker.py`'s arm
     refused at its mint.
@@ -573,7 +563,8 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   and requests and reads its derived files only on request. Root: the landing proof always reads them, `--derived`
   and `Selection.derived` deleted (`gate.py`, `gatehouse/selection.py`, `gatehouse/offline_legs.py::equals_main`,
   `offline-run.md` § Proving parity). Applied and backed out at r30f's landing (12-13): against `ffcb2e14a` the two
-  L4 legs' `readout.log` moved. Not by latency (`lat=` is masked). It moved again at r15b's landing (12-13) and not
+  L4 legs' `readout.log` moved. Not by latency (`lat=` was masked then, and since r29e a cell's seconds are the
+  world's and compared). It moved again at r15b's landing (12-13) and not
   at the two between, so it is intermittent. That time both homes were copied out: their raw readouts match line for
   line apart from ids and clocks (no `📖`), and `_inner_ids` walks a sorted, equal set of inner campaigns. So the
   move is in the labels `Canon` gives (`_inner_ids`, `_id_map`), and `derived.json` keeps only each file's digest
@@ -706,33 +697,22 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
 
 ## R31 · A read loads only what it shows; a code move is paid by a writer, never a read
 
-Lane D · **PARTLY** · probe:
-`git grep -cE "self\._screened else|money_on\(self\.path\)\.claimers|LINE_SPEND\)\.spend,$" -- promptpotter` 1
-(`bench/line.py`); 4 rows stand · keys: `charges` moved once (the claims fold, one empty step) · files:
-`store/read_model.py`, `domain/money_fold.py`, `jobs/reaper.py`, `bench/line.py`. The operator: "we only wanna have
+Lane D · **PARTLY** (r31-cold-reads, r31d) · probe: `git grep -c "LEDGER_SPEND, moment=moment" --
+promptpotter/application/hierarchy_listing.py` 1 → 0; 1 row stands · keys: `charges` moved once (the claims fold, one
+empty step), `SERVED_CONTRACT` once (r31d's outline) · files: `hierarchy_listing.py`. The operator: "we only wanna have
 data loaded thats actually shown or in vicinity of the user action space". Desk measures (12-12, `38aee02b9`): a cold
 `list_hierarchy(depth=1)` 130.7 s, a fresh process on valid checkpoints 34.9 s (32.0 s of 136 whole-roster resumes).
 r31-cold-reads closed the first three rows (a fold's checkpoint is its own file; a read joins the fold it asks; a
 subject's claimant is `money_fold.py::Claimants`; a fold catches up outside its ledger's lock,
-`read_model.py::LedgerIndex._catch_up`).
+`read_model.py::LedgerIndex._catch_up`). r31d closed three more: a line's bench reads the filed standing's
+`search_usd`; an outline hangs an inner tree as one row (an outer's read 397,040 → 81,933 bytes); a read refuses an
+unlanded root (`landing.read_entry`), and the boot warms the listing (the `l4` home's folds 24,385 → 0).
 
-- **An outline serves every inner round's candidates**: `hierarchy_subtree.py::_outline_cycle` hangs each inner
-  cycle's rounds (985,807 bytes on the desk). Root: an outline hangs an inner tree as one row; its rounds come on
-  expand. **Re-test:** on the `l4_outer` world, the outer outline holds no node below an inner cycle row but an
-  unplaced inner campaign.
-- **The first read after a code move or a restart refolds or resumes what it shows**: `reaper.py::periodic_sweep`
-  files checkpoints first 900 s after boot, so the first read pays the warm. Root: the server's boot pass files what
-  a code move voided and resumes what the listing reads, and `/health` reports it. **Re-test:** on the `l4` leg's
-  home with `_CODE` moved, after the first tick the first `list_hierarchy(depth=1)` folds 0 lines.
-- **A line's bench descends into every inner ledger for one filed float**: `bench/line.py::bench_line` reads
-  `spend(root_hop, LINE_SPEND)` though `RunStanding.search_usd` holds the search the last close filed. Root: the
-  bench reads the filed standing. **Re-test:** a cold `list_hierarchy(depth=1)` opens no inner ledger's index.
-- **A read door lands and sweeps** (r30d critique, 12-12): `embedded_run.py::answer_read` enters through `enter`
-  (`landing.land_at_entry` + `sweep`), so a journeys read of a stored home (`served_leg.py:240,252,265,686`) written
-  at another landing key lands it in place, and an older rev's code then refuses it.
-  `tests/journeys/conftest.py::otherwise_than_filed` asserts after the write and hides `.cache`. Root: a code move is paid by a
-  writer, never a read. **Re-test:** `answer_read` over a home stamped at another landing key leaves its
-  `_tree_digest` equal.
+- **A listing opens every inner cycle's own ledger for its row's spend**: `bench/line.py` no longer does (it reads
+  `RunStanding.search_usd`), but `hierarchy_listing.py::cycle_entry` reads `spend(hop, LEDGER_SPEND)` per cycle row, so
+  a cold `list_hierarchy(depth=1)` still opens 22 inner indexes of the `l4` leg's home. Root: a cycle row's spend is
+  filed on its standing, not folded from its ledger. **Re-test:** a cold `list_hierarchy(depth=1)` opens no inner
+  ledger's index.
 
 ## Nits
 

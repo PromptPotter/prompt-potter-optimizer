@@ -33,6 +33,7 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, write_own_definition
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import NotFoundError, OperatorInputError
 
@@ -53,13 +54,22 @@ __all__ = [
 ]
 
 
+async def _opened() -> Root:
+    """The host door's one open of its root."""
+    setup_logging()
+    return await asyncio.to_thread(landing.entry_root)
+
+
+def _account(root: Root, stores: Stores | None) -> Stores:
+    return build_stores(registered_or_default_identity(root), root=root) if stores is None else stores
+
+
 async def enter(stores: Stores | None = None) -> Stores:
     """The embedded door, first wherever a host enters it: *stores* (the local account's where none),
     landed and swept off the loop, as no server ticks for a host. A sync host awaits `asyncio.run`."""
-    setup_logging()
-    root = await asyncio.to_thread(landing.entry_root)
+    root = await _opened()
     await asyncio.to_thread(landing.land_at_entry, root, every_treatment=False)
-    stores = build_stores(registered_or_default_identity(root), root=root) if stores is None else stores
+    stores = _account(root, stores)
     await asyncio.to_thread(sweep, stores.root)
     return stores
 
@@ -70,11 +80,16 @@ async def host_dispatcher(stores: Stores | None = None) -> CommandDispatcher:
 
 
 async def answer_read(params: ReadParams, stores: Stores | None = None) -> object:
-    """*params*' read answered as every door answers it (the body its route serves), past `enter`;
-    a read no host calls is refused before `enter`, as the host registry refuses an absent tool."""
+    """*params*' read answered as every door answers it (the body its route serves), past `read_entry`,
+    which refuses where `enter` lands; a read no host calls is refused before it, as the host registry
+    refuses an absent tool."""
     if not params.host:
         raise NotFoundError(f"no read {params.read.value!r} at a host's door")
-    return await params.answered(Caller(await enter(stores)))
+    root = await _opened()
+    served = _account(root, stores)
+    # The refusal is for the root the read serves: a host's *stores* may stand on another than the environment's.
+    await asyncio.to_thread(landing.read_entry, served.root)
+    return await params.answered(Caller(served))
 
 
 async def _tell_release(readout_sink: StatusFn | None) -> None:

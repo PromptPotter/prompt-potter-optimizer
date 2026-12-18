@@ -503,8 +503,8 @@ class InnerCycleOutline(_HierarchyNode):
     entry_kind: Literal["inner_cycle"] = "inner_cycle"
     label: str = Field(description="The display name.")
     facts: InnerCycleFacts
-    children: list[Annotated[HierarchyRound | InnerCampaignOutline, Field(discriminator="entry_kind")]] = Field(
-        description="Its rounds, then any unplaced inner campaign."
+    children: list[InnerCampaignOutline] = Field(
+        description="Any inner campaign it holds unplaced; its rounds come at its own address."
     )
 
 

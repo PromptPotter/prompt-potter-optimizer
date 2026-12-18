@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 import httpx
 from factories import LAUNCHED_DATASET, defaulted_config, ledger_records, pipeline_schema, samples, workspace
 from offline_world import Router, Said, completion
-from pydantic import BaseModel, SecretStr
+from pydantic import SecretStr
 from rules.spend_values import _CELLS, _OPENED
 from world import Shared, World, mint_now
 
@@ -50,7 +50,7 @@ from promptpotter.domain.records.money import Bill, CallPrice, Hold, PriceRead, 
 from promptpotter.domain.spend import MONEY_AXES, Amount, Budget, HeldBudget, KeySource, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
-from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest
+from promptpotter.infrastructure.llm.base import ChatRequest
 from promptpotter.infrastructure.llm.pricing import Rate
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import (
@@ -178,9 +178,6 @@ def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]
     return [root, *(cut_operator_fork(world.stores, asked, read) for _ in range(forks))]
 
 
-_MESSAGES: list[ChatMessage] = [{"role": "user", "content": "q"}]
-
-
 def _priced(rate: Rate | None) -> tuple[float | None, ...] | None:
     if rate is None:
         return None
@@ -194,11 +191,6 @@ def _priced(rate: Rate | None) -> tuple[float | None, ...] | None:
 
 def _billed(*parts: Billed) -> SendOutcome:
     return SendOutcome(sent=True, may_have_billed=True, reported=ReportedSpend(parts))
-
-
-class _Plan(BaseModel):
-    plan: str
-    decision: str = ""
 
 
 def _sent_on(stores: Stores, ledger: CycleEventLog, cost_usd: float | None, **fields: Any) -> None:

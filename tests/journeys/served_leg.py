@@ -25,11 +25,14 @@ from offline_run import (
     DIVERGED,
     GATE_LOST,
     GATED,
+    HEALED_CUT,
     INTERRUPTED,
     L4,
     PRESSED,
     PRESSED_RESUMED,
     REBASED,
+    REPLICATED_UNREAD,
+    REPLICATES,
     RESUMED,
     SKIPPED,
     STEPPED,
@@ -796,7 +799,9 @@ def read_within_draw(leg: ServedLeg) -> Iterator[str]:
 
 
 def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutline | InnerCycleOutline:
-    """*entry* as an outer's read outlines it: its outline kind's fields of it, its cycles outlined, the rest whole."""
+    """*entry* as an outer's read outlines it: an inner tree hangs as ONE row (its label, spawn, standing and deep facts,
+    and any unplaced inner campaign); its rounds and candidates come only on expand, at the inner campaign's own
+    address, and an outline is stamped by no lens."""
     kind = InnerCampaignOutline if isinstance(entry, HierarchyCampaign) else InnerCycleOutline
     fields = {
         name: getattr(entry, name) for name in kind.model_fields if name not in ("entry_kind", "status", "caveat")
@@ -805,8 +810,14 @@ def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutlin
         fields["status"] = entry.state.status
         fields["caveat"] = next((line for line in entry.lines if line.key == "unplaced"), None)
     else:
-        fields["facts"] = InnerCycleFacts(**{name: getattr(entry.facts, name) for name in InnerCycleFacts.model_fields})
-    fields["children"] = [outline_of(c) if isinstance(c, HierarchyCycle) else c for c in entry.children]
+        facts = {name: getattr(entry.facts, name) for name in InnerCycleFacts.model_fields}
+        facts["deep"] = facts["deep"].model_copy(update={"lens_criterion": None, "lens_shift": None, "lens_fork": None})
+        fields["facts"] = InnerCycleFacts(**facts)
+    fields["children"] = [
+        outline_of(c) if isinstance(c, HierarchyCycle) else c
+        for c in entry.children
+        if not isinstance(c, HierarchyRound)
+    ]
     return kind.model_validate(fields)
 
 
@@ -862,6 +873,47 @@ def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
     yield from asyncio.run(wrong())
 
 
+def a_cut_reply_is_asked_again(leg: ServedLeg) -> Iterator[str]:
+    """A reply cut at its ceiling or stopped on a provider `error` is a prefix, re-asked and never repaired:
+    no answered call ends on one, and each attempt past that names one belongs to a call that then stopped."""
+    cut = ("length", "error")
+    filed = Counter[str]()
+    for cycle in leg.cycles:
+        for line in (*cycle.own, *cycle.nested):
+            if line["record_type"] != "llm_call":
+                continue
+            payload, where = line["payload"], f"{cycle.entry.address} {line['node']} r{line.get('round')}"
+            attempts = [a["finish_reason"] for a in payload.get("schema_repair_errors") or ()]
+            filed.update(a for a in attempts if a in cut)
+            if "error" not in payload and payload.get("finish_reason") in cut:
+                yield f"{where} was answered on a {payload['finish_reason']} stop"
+            if any(a in cut for a in attempts) and payload.get("finish_reason") != "stop":
+                yield f"{where} filed a cut attempt and ended on {payload.get('finish_reason')}"
+    if leg.stores.root.projects_root.parent.parent.name == HEALED_CUT and not all(filed[s] for s in cut):
+        yield f"held vacuously: the leg filed {dict(filed)} cut attempts"
+
+
+def an_unread_band_is_filed_unread(leg: ServedLeg) -> Iterator[str]:
+    """A noise floor that scored cells and could read no band files them, unread: `member_unscoreable` and no
+    reading, never a band read from fewer replicates than were asked."""
+    unread = 0
+    for cycle in leg.cycles:
+        for line in cycle.own:
+            if line["record_type"] != "pass_graded" or line["verification"]["kind"] != "noise_floor":
+                continue
+            where, reading = f"{cycle.entry.address} line at {line['timestamp']}", line["reading"]
+            if (reading is None) is (line["state"] == "read"):
+                yield f"{where} reads {reading is not None} in state {line['state']}"
+            elif reading is None:
+                unread += 1
+                if not line["verification"]["cells"] or line["state"] != "member_unscoreable":
+                    yield f"{where} filed no reading, {len(line['verification']['cells'])} cells, state {line['state']}"
+            elif len(reading["raw"]) != REPLICATES:
+                yield f"{where} read a band from {len(reading['raw'])} of {REPLICATES} replicates"
+    if leg.stores.root.projects_root.parent.parent.name == REPLICATED_UNREAD and not unread:
+        yield "held vacuously: the leg filed no unread band"
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -901,4 +953,6 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(dataset_log_grades_under_its_buyers, ((FULL, CRITERIA),)),
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
+    Invariant(a_cut_reply_is_asked_again, ((FULL, HEALED_CUT),)),
+    Invariant(an_unread_band_is_filed_unread, ((FULL, REPLICATED_UNREAD),)),
 )
