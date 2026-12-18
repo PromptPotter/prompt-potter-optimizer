@@ -16,6 +16,7 @@ import operator
 import re
 import statistics
 import sys
+import traceback
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -683,14 +684,20 @@ def check2(legs: Path) -> tuple[bool, str]:
     cells = archive(home)
     rows = [d for d in cells.values() if "graded" in (d.get("grading") or {}).get("judges", {})]
     say(f"  cells laid under the judge: {len(rows)} of {len(cells)}")
-    n = eq_score = eq_hash = absent_filed = 0
+    n = eq_score = eq_hash = absent_filed = errored = errored_absent = 0
     first_bad = ""
     say("  sample_key        cfg       sha(render)  sha(format)  reply  expr  filed")
     for d in rows:
         facts = MeasuredCell.from_wire(d)
+        filed = (d.get("pipeline_data") or {}).get("graded", ABSENT)
+        if facts.errored:
+            # An errored row is graded by the row rule (`GradedCell.of`), never a formula: no judge reads it.
+            errored += 1
+            errored_absent += filed is ABSENT
+            say(f"  {d['sample_key']}  {d['config_key'][:8]}  errored row ({str(d.get('error'))[:60]!r}); filed graded {filed!r}")
+            continue
         read = ev.cell(fields_of(facts))
         answer = judge_answer(facts)
-        filed = d["pipeline_data"].get("graded", ABSENT)
         if answer is None:
             absent_filed += filed is ABSENT
             continue
@@ -706,7 +713,8 @@ def check2(legs: Path) -> tuple[bool, str]:
             first_bad = f"{d['sample_key']}: expr {score!r} filed {filed!r}, hashes {h_render}/{h_format}"
         say(f"  {d['sample_key']}  {d['config_key'][:8]}  {h_render}   {h_format}   {reply:6} {score!r:5} {filed!r}")
     say(f"  judged cells {n}; prompt hashes equal {eq_hash}/{n}; scores equal {eq_score}/{n}; replies read {BANK.reads}, "
-        f"missing {BANK.misses}; sends {BANK.sends}; no-answer cells {absent_filed} (filed absent)")
+        f"missing {BANK.misses}; sends {BANK.sends}; no-answer cells {absent_filed} (filed absent); "
+        f"errored rows {errored} (filed absent {errored_absent})")
     say("  first disagreement:", first_bad or "none")
 
     say("\n  the letter map apart from the leg: score_of(reply, map) beside _LABEL_TO_SCORE[_parse(reply)]")
@@ -719,7 +727,15 @@ def check2(legs: Path) -> tuple[bool, str]:
         table_ok += same
         say(f"    {reply!r:20} score_of={mine!r:7} today={today!r:7} {'==' if same else 'DIFFERS'}")
     say(f"  letter-map rows equal: {table_ok}/{len(LETTER_TABLE)}")
-    ok = n > 0 and eq_score == n and eq_hash == n and BANK.misses == 0 and BANK.sends == 0 and table_ok == len(LETTER_TABLE)
+    ok = (
+        n > 0
+        and eq_score == n
+        and eq_hash == n
+        and BANK.misses == 0
+        and BANK.sends == 0
+        and table_ok == len(LETTER_TABLE)
+        and errored_absent == errored
+    )
     if ok:
         return True, ""
     if BANK.misses:
@@ -793,29 +809,61 @@ def check3(legs: Path) -> tuple[bool, str]:
     for name in ("capo_objective", "cut"):
         say(f"    {name}:", capo.source[name], f"   # calls {capo.called(name)}")
     say("    file/key read: ledger `decision` lines, kind `paired_t_cut` (race.py::PairedTTest.judge -> Replay.decide)")
-    start = [r for r in arm_rows(recs, cells, capo, 0, {"origin"}).values() for r in r.values()]
-    norm = bind_at(capo, "start", "max(target_prompt_chars)", start)
     filed_norm = knobs["objective"]["length_norm"]
-    say(f"    at(start, max(target_prompt_chars)) = {norm!r} over {len(start)} start rows; filed length_norm {filed_norm!r} "
-        f"{'==' if norm == filed_norm else 'DIFFERS'}")
-    agree &= norm == filed_norm
-    for rnd in sorted({r["round"] for r in cut_lines}):
-        rows = arm_rows(recs, cells, capo, rnd, {"panel"})
-        cut_here = {r["inputs"]["arm"]: r for r in cut_lines if r["round"] == rnd}
-        racing = [a for a in rows if a not in cut_here]
-        say(f"    round {rnd}: arms {[a[:8] for a in rows]}")
-        for arm in rows:
-            if arm in cut_here:
-                i = cut_here[arm]["inputs"]
-                own = RowSet(dict(list(rows[arm].items())[: i["queries_scored"]]))
-                rivals = {p: RowSet(rows[p]) for p in i["raced_against"]}
-                filed = True
-            else:
-                own, rivals, filed = RowSet(rows[arm]), {p: RowSet(rows[p]) for p in racing if p != arm}, False
-            mine = capo.decide("cut", DecideScope(arm, own, fields={"rivals": rivals}))
-            same = mine == filed
-            agree &= same
-            say(f"      arm {arm[:8]} on {len(own.cells)} rows vs {len(rivals)} rivals: filed cut {filed!s:5} expr {mine!s:5} {'==' if same else 'DIFFERS'}")
+    origin_rows = [r for a in arm_rows(recs, cells, capo, 0, {"origin"}).values() for r in a.values()]
+    initial = arm_rows(recs, cells, capo, 1, {"panel"})
+    say("    CAPO sets length_norm at proposal time: the longest initial proposal's `render_target` "
+        "(capo/members.py, CapoObjective(...)), before any cell is measured")
+    for arm, rs in initial.items():
+        say(f"      initial arm {arm[:8]}: target_prompt_chars {sorted({r('target_prompt_chars') for r in rs.values()})}")
+    at_origin = bind_at(capo, "origin", "max(target_prompt_chars)", origin_rows)
+    norm = bind_at(capo, "start", "max(target_prompt_chars)", [r for a in initial.values() for r in a.values()])
+    say(f"    at(start, max(target_prompt_chars)) = {norm!r} (start = the initial population's rows); "
+        f"at(origin, ...) = {at_origin!r}; filed length_norm {filed_norm!r} {'==' if norm == filed_norm else 'DIFFERS'}")
+    norm_ok = norm == filed_norm
+    if not norm_ok:
+        notes.append(
+            f"CAPO's length norm is its initial proposals' rendered length ({filed_norm}), which no cell banks: "
+            f"at(start, max(target_prompt_chars)) reads {norm}"
+        )
+
+    def capo_cuts(label: str, bound: object) -> bool:
+        capo.bind("at(start, max(target_prompt_chars))", bound)
+        all_same = True
+        say(f"    the cut with at(start, ...) = {bound!r} ({label})")
+        for rnd in sorted({r["round"] for r in cut_lines}):
+            rows = arm_rows(recs, cells, capo, rnd, {"panel"})
+            cut_here = {r["inputs"]["arm"]: r for r in cut_lines if r["round"] == rnd}
+            racing = [a for a in rows if a not in cut_here]
+            line = []
+            for arm in rows:
+                if arm in cut_here:
+                    i = cut_here[arm]["inputs"]
+                    own = RowSet(dict(list(rows[arm].items())[: i["queries_scored"]]))
+                    rivals = {p: RowSet(rows[p]) for p in i["raced_against"]}
+                    filed = True
+                else:
+                    own, rivals, filed = RowSet(rows[arm]), {p: RowSet(rows[p]) for p in racing if p != arm}, False
+                mine = capo.decide("cut", DecideScope(arm, own, fields={"rivals": rivals}))
+                all_same &= mine == filed
+                line.append(f"{arm[:8]}[{len(own.cells)}r/{len(rivals)}v] filed {filed!s:5} expr {mine!s:5} {'==' if mine == filed else 'DIFFERS'}")
+            say(f"      round {rnd}: " + "; ".join(line))
+        return all_same
+
+    agree_bound = capo_cuts("the line's own bind", norm)
+    agree_filed = capo_cuts("the filed norm, handed in", filed_norm)
+    # Per cell, under the filed norm: the part beside `CapoObjective.of` (fitness - penalty * prompt_chars / norm).
+    rows1 = arm_rows(recs, cells, capo, 1, {"panel"})
+    per_cell = total = 0
+    for arm, rs in rows1.items():
+        chars = next(c for r in rs.values() if (c := r("target_prompt_chars")) is not ABSENT)
+        for r in rs.values():
+            total += 1
+            today = float(r("fitness")) - knobs["objective"]["length_penalty"] * chars / filed_norm
+            per_cell += r("capo_objective") == today
+    say(f"    capo_objective under the filed norm == CapoObjective.of, round 1: {per_cell}/{total}")
+    agree &= agree_bound and agree_filed and per_cell == total
+    capo.bind("at(start, max(target_prompt_chars))", norm)
 
     # ---- the crown
     say("\n  -- the crown (potter/warm)")
@@ -886,15 +934,25 @@ def check3(legs: Path) -> tuple[bool, str]:
         say(f"      sign_test line vs today's CrowningBar(sign_test).clears on the same subjects: "
             f"{ {a[:8]: (values[a]['crown_sign_test'], clears[a]) for a in subjects} } {'==' if st_same else 'DIFFERS'}")
         say(f"      round {rnd}: filed crown {filed_crowned and filed_crowned[:8]} expr crown {expr_crowned and expr_crowned[:8]} {'==' if same else 'DIFFERS'}")
-    notes.append("no leg files a sign_test crown: potter/warm crowns on paired_point")
+    say("\n  note: no leg files a sign_test crown (potter/warm crowns on paired_point); the plan's sign_test line is held"
+        " to today's CrowningBar(sign_test) over the same banked subjects instead")
+    # Every part above compiled through `validate` (one expression each), and every function it calls is a row of
+    # the table whose arguments are columns, row sets, references and numbers.
     for ev in (gepa, capo, crown):
-        for name, tree in ev.trees.items():
-            for n in ast.walk(tree):
-                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in FUNCTIONS:
-                    lines_ok &= FUNCTIONS[n.func.id].origin != "optimizer"
-    say("\n  every decision is one expression the grammar admits (each compiled by `validate`):", lines_ok)
-    if lines_ok and agree:
+        for name in ev.trees:
+            for fn in ev.called(name):
+                lines_ok &= fn == "at" or (fn in FUNCTIONS and FUNCTIONS[fn].origin in ("plan", "added", "builtin", "matcher"))
+    say("  every decision is one expression the grammar admits, over generic functions:", lines_ok)
+    say("  every arm agrees with its filed decision (and the paired readings with the round file's):", agree)
+    say("  the bound values reproduce what the legs filed:", norm_ok)
+    if lines_ok and agree and norm_ok:
         return True, ""
+    if not norm_ok:
+        return False, (
+            f"CAPO's cut needs the initial proposals' rendered prompt length ({filed_norm}, set at proposal time by "
+            f"`capo/members.py`), a field no cell banks: `at(start, max(target_prompt_chars))` reads {norm}, though "
+            "every arm's cut still agrees."
+        )
     return False, "a decision's line disagrees with what its leg filed (see printed.txt)."
 
 
@@ -937,6 +995,7 @@ def main() -> None:
         except Exception as exc:  # a check that cannot read is a FAIL, named
             results[n] = (False, f"{type(exc).__name__}: {exc}")
             say(f"CHECK {n} raised:", results[n][1])
+            say(traceback.format_exc())
     try:
         extra(legs)
     except Exception as exc:
