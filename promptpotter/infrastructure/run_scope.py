@@ -14,6 +14,7 @@ from typing import Any
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.run_handles import (
     AccountHandle,
+    CellLineHandle,
     FlightHandle,
     LaunchClock,
     LedgerHandle,
@@ -59,6 +60,9 @@ class RunScope:
     spawner: Spawner | None = None
     # The run's flight gauge, bound where its book arms; a pass outside a run has none.
     flight: FlightHandle | None = None
+    # The inner campaign an in-process cell runs, laid by its seat's door once resolved; its beat
+    # names that campaign's live cycle.
+    cell_line: CellLineHandle | None = None
 
 
 _EMPTY = RunScope()

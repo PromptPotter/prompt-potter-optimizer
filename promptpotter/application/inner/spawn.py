@@ -39,6 +39,7 @@ from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.run_phase_control import RunControl, run_control
 from promptpotter.application.runner.entry import JobAct, run_job
 from promptpotter.application.scoring.formula.compiler import scoring_revisions
+from promptpotter.application.scoring.sample_measurement import CellLine
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
@@ -76,11 +77,13 @@ from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
-from promptpotter.infrastructure.run_scope import run_scope, scope_context, scoped
+from promptpotter.infrastructure.run_scope import held, run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.layout import dataset_id_prefix
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import (
+    REFUSED_BY,
     CellFaultError,
     CellSendRefusedError,
     CellUnscoreableError,
@@ -116,10 +119,14 @@ def inner_end(reason: StopReason | None, asks: int) -> Again | ErrorCategory | N
 Overrides = dict[str, dict[str, Any]]
 
 
-def inner_campaign_id(dataset: str, cell: Seat, overrides: Overrides, inner: ManifestSelection) -> str:
-    """Content, never asker nor instrument: what the cell IS (`Seat.pin`) and the arm's edits as *inner* resolves them."""
-    edits = stable_hash([cell.pin(), resolved_overrides(inner, overrides)], length=12)
-    return f"{dataset_id_prefix(dataset)}__{edits}"
+def inner_campaign_id(dataset: str, cell: Seat, arm: OuterArm | None, inner: ManifestSelection) -> str:
+    """Content, never asker nor instrument: what the cell IS (`Seat.pin`) and the arm's edits as *inner* resolves
+    them (`arm_edit` lays each node's under its ``config``), a member's refusal its author's."""
+    resolved: dict[str, dict[str, Any]] = {}
+    if arm is not None:
+        laid = {node: edit["config"] for node, edit in arm.edit["optimization"]["nodes"].items()}
+        resolved = resolved_overrides(inner, laid, author=arm.author)
+    return f"{dataset_id_prefix(dataset)}__{stable_hash([cell.pin(), resolved], length=12)}"
 
 
 class _InnerCell(NamedTuple):
@@ -134,7 +141,8 @@ class _InnerCell(NamedTuple):
     acting: tuple[str, ...]
     cell: Seat
     dataset: str
-    overrides: Overrides
+    # The arm, judged as its author's at the door; ``None`` edits nothing.
+    arm: OuterArm | None
     campaign_id: str
     # The outer pass whose cell it is: its arm's author is the arm's.
     host: MeasuredPass
@@ -147,40 +155,43 @@ def _spawn_of(workload: InProcessWorkload) -> InnerSpawnContext:
     return ctx
 
 
+def _arm_selection(cells: InnerCells, seat: Seat, arm: OuterArm, root: Root) -> ManifestSelection:
+    """*seat*'s selection with *arm* laid last, a refusal its author's."""
+    armed = cells.held(seat).campaign.overlaid(Layer("outer_arm", arm.edit))
+    return select_optimizer(armed.optimization, root, author=arm.author)
+
+
 def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _InnerCell:
+    """THE door of a seat, once per send, in the outer cell's scoring task: its arm judged and its campaign resolved
+    as the arm's author's, then laid on the cell's line for its beat."""
     ctx = _spawn_of(workload)
     cells = _cells(ctx)
-    pinned = panel_cell(sample, cells.cells)
+    seat = panel_cell(sample, cells.cells).cell
     if (host := run_scope().measured) is None:
-        raise RuntimeError(f"promptpotter connector: seat {pinned.cell.id!r} is asked outside a measured pass")
-    arm = cells.own(pinned.cell, payload.get("optimizer_prompt_overrides") or {})
-    dataset = cells.dataset(pinned.cell)
-    inner = select_optimizer(cells.held(pinned.cell).campaign.optimization, ctx.stores.root)
-    campaign_id = inner_campaign_id(dataset, pinned.cell, arm, inner)
+        raise RuntimeError(f"promptpotter connector: seat {seat.id!r} is asked outside a measured pass")
+    if (line := run_scope().cell_line) is None:
+        raise RuntimeError(f"promptpotter connector: seat {seat.id!r} is asked outside a cell's send")
+    arm = arm_edit(cells.own(seat, payload.get("optimizer_prompt_overrides") or {}), host.arm.author)
+    dataset = cells.dataset(seat)
+    # The seat's own campaign, unarmed: its refusal is the operator's.
+    inner = select_optimizer(cells.held(seat).campaign.optimization, ctx.stores.root)
     control = run_control()
     if not (around := control.around_spawn):
         raise RuntimeError("promptpotter connector: no armed run's cycle asks this cell")
     tree = inner_tree(ctx.stores, around[-1].path[-1:])
-    return _InnerCell(ctx, tree, around, control.acting, pinned.cell, dataset, arm, campaign_id, host)
-
-
-def _seated(
-    workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams
-) -> tuple[_InnerCell, CampaignStore, Campaign | None]:
-    """Through this connector's OWN adapter, so what reads a cell and the run spending it read one payload."""
-    cell = _resolve_inner_cell(workload, sample, promptpotter_wire_adapter(sample, pipeline_params))
-    store = cell.tree.campaigns
-    return cell, store, store.load_campaign(cell.campaign_id)
+    try:
+        if arm is not None:
+            _arm_selection(cells, seat, arm, ctx.stores.root)
+        campaign_id = inner_campaign_id(dataset, seat, arm, inner)
+    except OptimizerOutputError as refused:
+        # The arm's fault, banked on its cell under the selection's code, before anything is sent.
+        raise CellFaultError(refused.code, {**refused.details, "seat": seat.id}) from refused
+    held(line, CellLine).lay(tree.campaigns, campaign_id)
+    return _InnerCell(ctx, tree, around, control.acting, seat, dataset, arm, campaign_id, host)
 
 
 def cell_envelope_s(_workload: InProcessWorkload, _sample: Sample, _pipeline_params: PipelineParams) -> None:
     """No clock of its own: its inner run's rounds, spend, cells and calls bound it."""
-
-
-def cell_hop(workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams) -> CycleHop | None:
-    """The hop holding the cell's campaign line, as the outer cell's heartbeat names it."""
-    _, store, campaign = _seated(workload, sample, pipeline_params)
-    return None if campaign is None else store.live_cycle(campaign.root_hop)
 
 
 def _continue_inner_campaign(session: Launch, campaign: Campaign, train_data: Sequence[Sample]) -> CyclePlan:
@@ -265,12 +276,8 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
     dataset = ctx.definitions[cell.dataset]
     async with init_services(dataset, stores=store) as session:
         train_data = _seat_rows(session, cell.dataset)
-        try:
-            arm = arm_edit(cell.overrides, cell.host.arm.author)
-            session, config = _laid_seat(session, _cells(ctx), cell.cell, arm)
-        except OptimizerOutputError as refused:
-            # The arm's fault, banked on its cell under the selection's code, before anything is sent.
-            raise CellFaultError(refused.code, refused.details) from refused
+        # The arm its door judged, laid as the same author: neither layer here moves what the selection reads.
+        session, config = _laid_seat(session, _cells(ctx), cell.cell, cell.arm)
         if campaign is None:
             plan, at = resolve_cycle_plan(session, config, ctx.purpose, train_data), None
         else:
@@ -330,8 +337,11 @@ async def run_inner_cycle(
     while True:
         asks += 1
         # Awaited DIRECTLY, never under `asyncio.shield`/`wait`, which orphan it to keep billing.
-        # The context binds no OUTER candidate, or inner optimizer calls bill under the outer cell's role.
-        inner_task = asyncio.create_task(_run_inner_campaign(cell, sample.query), context=scope_context(measured=None))
+        # The context binds no OUTER candidate, or inner optimizer calls bill under the outer cell's role, nor
+        # the outer cell's line, which nothing inside lays on.
+        inner_task = asyncio.create_task(
+            _run_inner_campaign(cell, sample.query), context=scope_context(measured=None, cell_line=None)
+        )
         try:
             result, rounds = await inner_task
         except asyncio.CancelledError:
@@ -427,21 +437,20 @@ def _cell_transcript(workload: InProcessWorkload, buyer: CycleHop | None, pipeli
 
 
 def _overlay_refusals(
-    stores: Stores, experiment: ResolvedInnerPanel | None, config: Overrides
+    stores: Stores, experiment: ResolvedInnerPanel | None, config: Overrides, author: InputAuthor
 ) -> dict[tuple[str, str], str]:
-    """What each manifest's selection refuses of *config* as one of its seats lays it (`InnerCells.own`), sending
-    nothing: each key alone, then the whole, whose refusal no single key explained is every laid key's."""
+    """What each manifest's selection refuses of *config* as one of its seats lays it (`InnerCells.own`), judged as
+    *author*'s, sending nothing: each key alone, then the whole, whose refusal no single key explained is every
+    laid key's."""
     cells = _inner_cells(stores, experiment)
     seats = {cells.held(seat).optimizer.name: seat for seat in reversed(cells.cells)}
     refused: dict[tuple[str, str], str] = {}
 
     def refusal(seat: Seat, edit: Overrides) -> str | None:
         try:
-            arm = arm_edit(edit, InputAuthor.OPTIMIZER)
-            assert arm is not None, "a refusal is asked of a laid key"
-            armed = cells.held(seat).campaign.overlaid(Layer("outer_arm", arm.edit))
-            select_optimizer(armed.optimization, stores.root, author=InputAuthor.OPTIMIZER)
-        except OptimizerOutputError as breach:
+            if (arm := arm_edit(edit, author)) is not None:
+                _arm_selection(cells, seat, arm, stores.root)
+        except REFUSED_BY[author] as breach:
             return str(breach)
         return None
 
@@ -473,7 +482,6 @@ CONNECTOR = Connector(
     # Every inner send is admitted and billed under the enclosing run's book.
     sent_spend_bound=None,
     cells_priced=True,
-    cell_hop=cell_hop,
     cell_transcript=_cell_transcript,
     measured_unit="cell",
     required_observation_keys=(INNER_RESULT_KEY,),

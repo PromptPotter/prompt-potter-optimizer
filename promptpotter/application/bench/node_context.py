@@ -235,11 +235,11 @@ class _BenchRead:
         )
 
     def _refused_overlay(
-        self, config: dict[str, dict[str, Any]], convicted: Sequence[ValidationFailure]
+        self, individual: OptSearchPoint, config: dict[str, dict[str, Any]], convicted: Sequence[ValidationFailure]
     ) -> list[ValidationFailure]:
-        """Each key of *config* its backend refuses before a cell (`Connector.overlay_refusals`), in its words: a
-        key set off its declared shape, judged alike for every proposer and an operator's arm; an axis already
-        *convicted* is not judged twice."""
+        """Each key of *config* its backend refuses before a cell (`Connector.overlay_refusals`), in its words, judged
+        as *individual*'s author's (a proposer's, or an operator's arm): a key set off its declared shape; an axis
+        already *convicted* is not judged twice."""
         client = self._cycle.session.backend_client
         held = {vf.axis for vf in convicted}
         asked = {
@@ -247,7 +247,7 @@ class _BenchRead:
         }
         if (judge := client.connector.overlay_refusals) is None or not asked:
             return []
-        refused = judge(self._cycle.session.store, client.workload.experiment, asked)
+        refused = judge(self._cycle.session.store, client.workload.experiment, asked, individual.lineage.author)
         return [
             ValidationFailure(axis=f"{node}.{key}", value=why[:300], reason=ValidationReason.TYPE_MISMATCH)
             for (node, key), why in refused.items()
@@ -570,7 +570,7 @@ class BenchChildren(_BenchRead, Children):
             *admission_failures(individual, config, schema, carried=carried),
             *self._body_failures(individual, schema),
         ]
-        admitted += self._refused_overlay(config, [*failures, *admitted])
+        admitted += self._refused_overlay(individual, config, [*failures, *admitted])
         bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
         return Proposal(
             individual=individual,
@@ -618,7 +618,7 @@ class BenchChildren(_BenchRead, Children):
             *carried,
             *overlay_failures(config, schema, running=individual.pipeline_params),
         ]
-        failures += self._refused_overlay(config, failures)
+        failures += self._refused_overlay(individual, config, failures)
         if individual.prompts != proposal.individual.prompts:
             # The verdicts its prompts were read for are replaced, never stacked.
             body = self._body_failures(proposal.individual, schema)

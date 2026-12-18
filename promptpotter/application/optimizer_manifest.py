@@ -1185,13 +1185,23 @@ def checkin_template(root: Root) -> OptimizerPromptTemplate:
     return template
 
 
-def resolved_overrides(inner: ManifestSelection, edits: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+def resolved_overrides(
+    inner: ManifestSelection, edits: Mapping[str, Mapping[str, Any]], *, author: InputAuthor
+) -> dict[str, dict[str, Any]]:
     """The identity `inner_campaign_id` hashes, each node's edit as *inner* resolves it: a lever as
-    its member resolves it, dropped at its floor, so declarations rendering ONE prompt hash alike."""
+    its member resolves it, dropped at its floor, so declarations rendering ONE prompt hash alike. A
+    member's raise, whatever its type, is *author*'s refusal of the edit."""
     nodes: dict[str, dict[str, Any]] = {}
     for node, raw in edits.items():
         held = inner.outer_levers(node)
-        resolved = {k: v for k, v in raw.items() if k not in held} | _resolved_levers(inner.node_members.get(node), raw)
+        try:
+            levers = _resolved_levers(inner.node_members.get(node), raw)
+        except Exception as exc:
+            refused = {"refused": f"{type(exc).__name__}: {exc}"}
+            raise REFUSED_BY[author](
+                f"{node}: {refused['refused']}", code="optimizer_overlay", details=refused
+            ) from exc
+        resolved = {k: v for k, v in raw.items() if k not in held} | levers
         if resolved:
             nodes[node] = resolved
     return nodes

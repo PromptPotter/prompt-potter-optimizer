@@ -45,8 +45,9 @@ async def heartbeat(
     on_suspend: Callable[[float], None] | None = None,
 ) -> AsyncIterator[None]:
     """Beats while the block runs, from *start_monotonic* (else the entry), awaited out at its exit so no
-    beat lands against a closed call. A beat's I/O fault is logged, never raised, so it never replaces the
-    call's reply or raise; an unbound scope still ticks, so no ledger disarms ``on_suspend``."""
+    beat lands against a closed call. A beat's I/O fault is logged, never raised; any other fault ends the
+    beats and never replaces the call's own end: it is a note on the block's raise, and raised only once
+    the block returned. An unbound scope still ticks, so no ledger disarms ``on_suspend``."""
     started = time.monotonic() if start_monotonic is None else start_monotonic
     ledger = run_scope().ledger
 
@@ -91,10 +92,23 @@ async def heartbeat(
     task = asyncio.create_task(_beats())
     try:
         yield
-    finally:
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
+    except BaseException as raised:
+        if (fault := await _ended(task)) is not None:
+            raised.add_note(f"heartbeat {beat} failed a beat: {fault!r}")
+        raise
+    if (fault := await _ended(task)) is not None:
+        raise fault
+
+
+async def _ended(task: asyncio.Task[None]) -> Exception | None:
+    """*task* cancelled and awaited out: the fault that ended it first, if any."""
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        try:
             await task
+        except Exception as fault:  # noqa: BLE001 - its owner decides where the fault lands
+            return fault
+    return None
 
 
 def _safe_read[T](read: Callable[[], T | None] | None) -> T | None:

@@ -17,6 +17,7 @@ from promptpotter.application.initialization.wiring import init_services, laid_s
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.run_phase_control import RunControl
+from promptpotter.application.scoring.sample_measurement import CellLine
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import Campaign, Optimize, RunDeclaration
@@ -60,7 +61,7 @@ async def inner_seat(
         asking = RunControl(commands=stores.commands, cycle=stores.campaigns.subject(owner))
         # The outer pass whose cell it is: a panel arm the outer optimizer wrote.
         host = MeasuredPass(arm=PassArm(key=ArmKey("arm"), author=InputAuthor.OPTIMIZER), role=MeasurementRole.PANEL)
-        with scoped(book=outer, pause=asking), scoped(round=0, measured=host):
+        with scoped(book=outer, pause=asking), scoped(round=0, measured=host, cell_line=CellLine()):
             cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
             async with (
                 spawn._open_seat(

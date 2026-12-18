@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.money import CallPrice, ReplayPart, RootFiling
@@ -47,6 +48,10 @@ class SendBudgetHandle(Protocol):  # `send_pacing.py::SendBudget`
 class MemoryHandle(Protocol):  # `archive_queries.py::MemoryScope`
     @property
     def walks(self) -> object: ...
+
+
+class CellLineHandle(Protocol):  # `sample_measurement.py::CellLine`
+    def hop(self) -> CycleHop | None: ...
 
 
 @dataclass(frozen=True)
