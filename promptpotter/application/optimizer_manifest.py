@@ -35,7 +35,7 @@ from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimiz
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmRole
-from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, OptimizerChoice
+from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, OptimizationConfig
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
@@ -1076,17 +1076,14 @@ def _open_edges(selected: ManifestSelection) -> list[str]:
     return open_
 
 
-def bench_choice(root: Root, optimizer: str) -> OptimizerChoice:
-    """*optimizer* as a campaign editing none of it selects it, on `defaults.yaml`'s call target
-    and gate."""
+def bench_choice(root: Root, optimizer: str) -> OptimizationConfig:
+    """*optimizer* as a campaign editing none of it selects it, on `defaults.yaml`'s optimization block."""
     defaults = campaign_defaults(root)["optimization"]
-    return OptimizerChoice.model_validate(
-        {"optimizer": optimizer, "call_target": defaults["call_target"], "arm_gate": defaults["arm_gate"]}
-    )
+    return OptimizationConfig.model_validate({**defaults, "optimizer": optimizer, "nodes": {}})
 
 
 def select_optimizer(
-    choice: OptimizerChoice, root: Root, *, author: InputAuthor = InputAuthor.OPERATOR
+    choice: OptimizationConfig, root: Root, *, author: InputAuthor = InputAuthor.OPERATOR
 ) -> ManifestSelection:
     """The ONE selection, off *root*'s manifests: the roster must close as ``arm_gate`` walks it,
     under ``author`` the seat the whole proposer side (`_openers_read`). It reads no budget. A refusal
@@ -1101,7 +1098,7 @@ def select_optimizer(
         ) from exc
 
 
-def _chosen(choice: OptimizerChoice, root: Root) -> ManifestSelection:
+def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:
     name = choice.optimizer
     overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
     unfloored = _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate)
@@ -1114,7 +1111,7 @@ def _chosen(choice: OptimizerChoice, root: Root) -> ManifestSelection:
     )
 
 
-def steered_selection(base: ManifestSelection, choice: OptimizerChoice, steer: Steer) -> ManifestSelection:
+def steered_selection(base: ManifestSelection, choice: OptimizationConfig, steer: Steer) -> ManifestSelection:
     """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's. Its
     writer judged the steer where it wrote it."""
     stated = _llm_members(base.node_members)
