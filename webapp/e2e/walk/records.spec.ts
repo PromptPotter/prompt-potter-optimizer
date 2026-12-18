@@ -1,17 +1,14 @@
 import { test, expect, open, press, ready, showSidebar, hideSidebar } from "../harness";
 
 test.describe("records", () => {
-  test("Compare mounts, and a campaign can be ticked into the comparison", async ({
-    page,
-    rich,
-  }) => {
-    await open(page, `${rich.addr}/compare`);
+  test("Leader mounts, and a campaign can be pinned beside it", async ({ page, rich }) => {
+    await open(page, `${rich.addr}/leader`);
     await showSidebar(page);
-    const tick = page.getByRole("button", { name: "Add to the comparison" }).first();
+    const tick = page.getByRole("button", { name: "Pin beside the leader" }).first();
     await press(tick);
     await hideSidebar(page);
     await ready(page);
-    await expect(page.locator("#view-compare")).toBeVisible();
+    await expect(page.locator("#view-leader")).toBeVisible();
     // Never that it found numbers: `/evidence` 400s on a campaign whose origin never ran.
     await expect(page.locator("#main-content")).toBeVisible();
   });

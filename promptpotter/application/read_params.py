@@ -700,7 +700,9 @@ class EvidenceParams(
 
     def validated(self, caller: Caller) -> Validated:
         stores = caller.stores
-        subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in self.subject]
+        # The grading subject's campaign is read too: its scorer decides what the rest read under.
+        named = [*self.subject, self.graded_by] if self.graded_by else self.subject
+        subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in named]
         return Validated((evidence_version(stores, subjects, self.dataset), self), lambda: self.answer(caller))
 
     def answer(self, caller: Caller) -> Evidence:
@@ -714,6 +716,7 @@ class EvidenceParams(
             include_winner_chain=self.winner_chain,
             include_config=self.config,
             metric=self.metric,
+            graded_by=resolve_subject(stores, Subject.parse(self.graded_by)) if self.graded_by else None,
         )
 
 

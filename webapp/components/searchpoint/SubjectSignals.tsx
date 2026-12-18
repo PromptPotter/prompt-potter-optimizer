@@ -1,13 +1,11 @@
 // served: `SubjectReading.cell_means` — each side a mean over that point's own cells, worded.
-import type { OriginEvidence } from "@/lib/hooks/useOriginEvidence";
+import type { LeaderEvidence } from "@/lib/hooks/useLeaderEvidence";
 import { cx } from "@/lib/cx";
-import { Button } from "@/components/ui";
 
 export function SubjectSignals({
   origin,
   shown,
-  compare,
-}: Pick<OriginEvidence, "origin" | "shown" | "compare">) {
+}: Pick<LeaderEvidence, "origin" | "shown">) {
   const rows = (origin?.cell_means ?? []).map((was) => ({
     was,
     now: shown?.cell_means.find((m) => m.key === was.key),
@@ -44,11 +42,6 @@ export function SubjectSignals({
           </div>
         ))}
       </dl>
-      {compare && (
-        <Button variant="ghost" onClick={compare}>
-          Open in Compare
-        </Button>
-      )}
     </div>
   );
 }

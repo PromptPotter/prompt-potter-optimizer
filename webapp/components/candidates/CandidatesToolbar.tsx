@@ -1,5 +1,5 @@
 import { metricInkToken } from "./series";
-import type { CandidatesModel } from "./useCandidatesModel";
+import type { useCandidateBars } from "./useCandidateBars";
 import {
   Badge,
   Chip,
@@ -24,9 +24,19 @@ import {
   DISPLAY_METRIC_INFO,
   EXPORT_TIER_INFO,
   SCORE_LENS_LABELS,
+  type ServedDashboard,
 } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
-import { setDevice, useDevice } from "@/lib/state/view-state";
+import { samePin } from "@/lib/address";
+import { overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
+import { useCellTerms } from "@/lib/hooks/useConnector";
+import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
+import { lensOf } from "@/lib/state/scoring-mask";
+import { useViewedLineage } from "@/lib/state/lineage";
+import { setDevice, setViewState, useDevice, useViewState } from "@/lib/state/view-state";
+import { pickCandidate, pin, setViewKeys, useKeys, usePick, usePins, useViewed } from "@/lib/state/workspace";
+
+type Bars = ReturnType<typeof useCandidateBars>;
 
 const lensOptions = (labels: Record<string, string>) =>
   wordRows(labels).map(([value, label]) => ({ value, label }));
@@ -45,9 +55,33 @@ function lensOptionsWith(lens: string | null): typeof LENS_OPTIONS {
   return [...LENS_OPTIONS, { heading: "Custom" }, { value: lens, label: lens }];
 }
 
-export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
-  const { rung, hasOverlap, viewedPath } = m;
+export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboard; bars: Bars; drilled: boolean }) {
+  const keys = useKeys();
+  const { lens } = keys;
+  const { tree, readUnder } = useViewedLineage();
+  const { overlap, areCycles, sampleUniverse, viewedNode } = bars;
+  const pick = usePick();
+  const pins = usePins();
+  const served = useServedCriterion();
+  const cellTerms = useCellTerms();
+  const maskOpen = useViewState(tree?.address ?? null, "maskOpen");
+  const showCache = useDevice("showCache");
   const every = useDevice("everyCandidate");
+  const viewedPath = useViewed()?.path ?? null;
+  const metrics = shownMetrics(keys.metrics, dash.display_metric);
+  const replayed = dash.line_replayed;
+  const rung = overlapRung(keys, bars);
+  // Off the served reading, not the views, which null `overlap` for everyone off the set.
+  const hasOverlap = overlap != null && !areCycles;
+  const stepOverlap = () => {
+    if (rung === 2) setViewKeys({ samples: null, overlapHidden: true });
+    else if (rung === 1 || !hasOverlap) setViewKeys({ samples: overlap?.positions ?? sampleUniverse, overlapHidden: false });
+    else setViewKeys({ overlapHidden: false });
+  };
+  // The pick under the viewed samples is the pin this toggle writes; a candidate takes no lens
+  // (`cycle_paths.py::Subject.parse` refuses one off a cycle).
+  const pickPin = pick && { address: pick.address, lens: null, samples: keys.samples?.length ? keys.samples : null };
+  const pinned = !!pickPin && pins.some((p) => samePin(p, pickPin));
   const overlapNext = [
     hasOverlap
       ? "Read C0 and each new best since on the one set of cells all of them answered. The bars beside it stay on each candidate's own cells."
@@ -58,19 +92,19 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
 
   return (
     <>
-      {m.drilled && viewedPath && (
+      {drilled && viewedPath && (
         <button
           type="button"
           className="cand-crumb"
-          onClick={() => m.pickCandidate(null)}
+          onClick={() => pickCandidate(null)}
           title="Back to this cycle's candidates"
         >
-          ‹ {m.viewedLabel} · runs
+          ‹ {viewedNode?.label ?? "runs"} · runs
         </button>
       )}
-      {m.readUnder && (
-        <Term content={m.readUnder.detail ?? m.readUnder.label}>
-          <Badge tone={m.readUnder.tone}>{m.readUnder.label}</Badge>
+      {readUnder && (
+        <Term content={readUnder.detail ?? readUnder.label}>
+          <Badge tone={readUnder.tone}>{readUnder.label}</Badge>
         </Term>
       )}
       <ToolbarSep />
@@ -79,25 +113,25 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
           <Chip
             key={id}
             icon
-            on={m.metrics.has(id)}
-            ink={`var(${metricInkToken(id, m.displayMetric)})`}
+            on={metrics.has(id)}
+            ink={`var(${metricInkToken(id, dash.display_metric)})`}
             ariaLabel={d.label}
             title={d.title}
-            onClick={() => m.toggleMetric(id)}
+            onClick={() => setViewKeys({ metrics: toggledMetrics(id, metrics, dash.display_metric) })}
           >
             {d.glyph}
           </Chip>
         ))}
         <HoverCard
           content={
-            m.areCycles ? "Bars are runs: open one to compare its candidates" : overlapNext[rung]
+            areCycles ? "Bars are runs: open one to compare its candidates" : overlapNext[rung]
           }
         >
           <Chip
             icon
             on={rung > 0}
             ink={rung === 2 ? "var(--color-new)" : "var(--color-overlap)"}
-            disabled={m.overlapDisabled}
+            disabled={areCycles || (!hasOverlap && sampleUniverse.length === 0)}
             ariaLabel={
               rung === 2
                 ? "Choosing which cells the overlap bars are read on; press to turn them off"
@@ -107,7 +141,7 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
                     ? "Show the overlap reading — the adopted line on one shared set of cells"
                     : "Pick a set of cells to read the candidates on"
             }
-            onClick={m.stepOverlap}
+            onClick={stepOverlap}
           >
             ∩
           </Chip>
@@ -117,30 +151,30 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
       <ToolbarFold
         label="More candidate options"
         hint="Lens, scoring mask, replayed answers, every candidate, and the θ explainer"
-        lit={m.lens !== null || m.maskOpen || m.showCache || !every}
+        lit={lens !== null || maskOpen || showCache || !every}
         actions={viewedPath && <RunExports viewedPath={viewedPath} />}
         menu={
           <>
             <MenuRadioGroup
               label="Lens"
-              value={m.lens ?? ""}
-              options={lensOptionsWith(m.lens)}
-              onChange={(lens) => m.setLens({ kind: "expression", lens })}
+              value={lens ?? ""}
+              options={lensOptionsWith(lens)}
+              onChange={(next) => setViewKeys({ lens: lensOf({ kind: "expression", lens: next }, cellTerms, served) })}
             />
             <MenuSep />
             <HoverCard content="Pick per-cell terms and reweight them to re-read every score under a criterion you choose.">
-              <MenuCheck on={m.maskOpen} onClick={() => m.setMaskOpen(!m.maskOpen)}>
+              <MenuCheck on={maskOpen} onClick={() => setViewState(tree?.address ?? null, { maskOpen: !maskOpen })}>
                 Scoring mask
               </MenuCheck>
             </HoverCard>
-            <HoverCard content={m.replayed.detail}>
+            <HoverCard content={replayed.detail}>
               <MenuCheck
-                on={m.showCache}
-                onClick={() => setDevice({ showCache: !m.showCache })}
+                on={showCache}
+                onClick={() => setDevice({ showCache: !showCache })}
               >
                 {/* "Replayed", never "cache": `cache` names the provider's prefix discount elsewhere. */}
-                {m.replayed.label}
-                {m.replayed.value ? ` · ${m.replayed.value}` : ""}
+                {replayed.label}
+                {replayed.value ? ` · ${replayed.value}` : ""}
               </MenuCheck>
             </HoverCard>
             <HoverCard content="Off, each round shows the one arm its election is read off; the round in flight shows every arm it races.">
@@ -151,20 +185,19 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
             <MenuSep />
             <HoverCard
               content={
-                m.hasCompareKey
-                  ? "Read this searchpoint beside others on the Compare tab"
+                pickPin
+                  ? "Pin this searchpoint: Leader reads it beside the leader and its origin"
                   : "Pick a candidate first: a bar, a node or a forest stub"
               }
             >
               <MenuCheck
-                on={m.compareOn}
-                disabled={m.compareDisabled}
+                on={pinned}
+                disabled={!pickPin}
                 onClick={() => {
-                  if (m.compareDisabled) return;
-                  m.toggleCompare();
+                  if (pickPin) pin(pickPin);
                 }}
               >
-                Compare this searchpoint
+                Pin this searchpoint
               </MenuCheck>
             </HoverCard>
           </>

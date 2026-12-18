@@ -33,7 +33,7 @@ const view = (cycleId: string) =>
     window.history.replaceState(
       null,
       "",
-      formatAddress({ subject: { path }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+      formatAddress({ subject: { path }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }),
     );
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });

@@ -6,11 +6,13 @@ import {
   indexLineage,
   pathCampaign,
   tagValue,
+  withdrawnUnder,
   type LineageIndex,
 } from "@/lib/derivations";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { campaignAddressOf, type CyclePath } from "@/lib/ids";
+import { useViewState } from "@/lib/state/view-state";
 import { useAt, useKeys, useViewed } from "@/lib/state/workspace";
 
 type CampaignTree = ReadResult<HierarchyCampaign>;
@@ -75,6 +77,14 @@ export function useViewedLineage(): ViewedLineage {
   );
 }
 
+// The candidates an open Steer & fork draft withdrew from the viewed tree, by address: nothing ran
+// at the setup it edited, so every measurement at and under it reads `?` until the fork runs it.
+export function useWithdrawn(): ReadonlySet<string> {
+  const { tree, index } = useViewedLineage();
+  const edited = useViewState(tree?.address ?? null, "steerEdited");
+  return useMemo(() => withdrawnUnder(index, (c) => c.address === edited), [index, edited]);
+}
+
 // The viewed leaf's cycle entry: its `state` is the one word and next step every surface reads.
 export function useViewedCycle(): HierarchyCycle | null {
   const { index } = useViewedLineage();
@@ -83,7 +93,7 @@ export function useViewedCycle(): HierarchyCycle | null {
 }
 
 // The cycle at *path* off its own campaign's tree: an act filed on it reads the read its path came
-// from, never the viewed cycle's (a compare channel's may be another campaign's, the exhibit's).
+// from, never the viewed cycle's (a pin's may be another campaign's, the exhibit's).
 export function useCycleAt(path: CyclePath | null): HierarchyCycle | null {
   const campaign = path && campaignAddressOf(path);
   const tree = shownData(useLineageTree(campaign ?? "", campaign !== null));

@@ -33,7 +33,7 @@ describe("useCampaignForest — the lineage cleanup is the drawn campaign's it w
     window.history.replaceState(
       null,
       "",
-      formatAddress({ subject: { path: [{ campaignId: "A", cycleId: "c0" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+      formatAddress({ subject: { path: [{ campaignId: "A", cycleId: "c0" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }),
     );
     vi.stubGlobal("EventSource", FakeStream);
     // A holds a campaign nested under its root cycle, its own address serving it with no stub: the

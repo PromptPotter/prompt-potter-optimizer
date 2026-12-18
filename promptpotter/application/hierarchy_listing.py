@@ -457,7 +457,6 @@ def campaign_entry(
         children=list(cycles.values()) if depth > 0 else [],
         facts=CampaignFacts(
             label=campaign.label or None,
-            short_label=campaign_short_label(campaign),
             root=Subject(campaign.campaign_id, campaign.root_cycle_id, inside=inside).address,
             root_label=campaign.dataset_name,
             live_cycle=Subject(campaign.campaign_id, holder.cycle_id, inside=inside).address,

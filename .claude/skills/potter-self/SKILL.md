@@ -62,7 +62,7 @@ never replayed each other's cells: count them before trusting a cross-campaign n
 ## Reading the outer panel
 
 - **`evidence --subject campaign:<id>` answers variance and power** (`power.cells_for_largest_gap`,
-  `order_confound`); run it rather than quoting a figure. Short of cells: add paired cells first; cut to
+  `said`'s `order_confound`); run it rather than quoting a figure. Short of cells: add paired cells first; cut to
   one seed only when data shows a small arm×seed interaction.
 - **Read the SHAPE**: each cell's per-round matched-parent `improved`; a round 1 that lifts too rarely is
   an `l1_generate` problem.

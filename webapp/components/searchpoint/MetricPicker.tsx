@@ -1,4 +1,4 @@
-import { CommitInput, FailureLine, Menu, MenuRadioGroup } from "@/components/ui";
+import { Button, CommitInput, FailureLine, Menu, MenuRadioGroup } from "@/components/ui";
 import type { MetricReading } from "@/lib/api/types";
 import type { ReadFailure } from "@/lib/read-cache";
 
@@ -23,15 +23,9 @@ export function MetricPicker({
   return (
     <Menu
       renderTrigger={({ open, toggle }) => (
-        <button
-          type="button"
-          className="cmp-button"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={toggle}
-        >
+        <Button aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
           {label} ▾
-        </button>
+        </Button>
       )}
     >
       {({ close }) => (
@@ -66,22 +60,21 @@ export function MetricExpression({
 }) {
   const expression = expressionOf(metric);
   return (
-    <div className="cmp-expr">
-      <label className="cmp-expr-label" htmlFor="cmp-expr-input">
+    <div className="ev-expr">
+      <label className="ev-expr-label" htmlFor="ev-expr-input">
         Compose a metric
       </label>
       <CommitInput
-        id="cmp-expr-input"
-        className="cmp-expr-input"
+        id="ev-expr-input"
         value={expression}
         placeholder="lift / latency"
         aria-invalid={invalid ? true : undefined}
-        aria-describedby="cmp-expr-names"
+        aria-describedby="ev-expr-names"
         onCommit={(v: string) => {
           if (v.trim()) onMetric(customMetric(v.trim()));
         }}
       />
-      <p className="l4-subtle" id="cmp-expr-names">
+      <p className="l4-subtle" id="ev-expr-names">
         Enter to apply. Available: {reading.namespace.join(", ")}. Units and direction are yours to
         know — a composed metric has none the server can name.
       </p>

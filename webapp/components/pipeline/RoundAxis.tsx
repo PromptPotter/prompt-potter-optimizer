@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { setViewKeys, useRound } from "@/lib/state/workspace";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { cx } from "@/lib/cx";
+import { roundLabel } from "@/lib/derivations";
 
 export function RoundAxis() {
   const { dash } = useViewedDashboard();
@@ -56,7 +57,7 @@ export function RoundAxis() {
             title="Follow the in-flight round"
           >
             <span className="round-tab-live-dot" aria-hidden />
-            R{liveRound} · live
+            {roundLabel(liveRound)} · live
           </button>
         )}
       </div>
