@@ -2,6 +2,7 @@
 
 import ast
 import functools
+import itertools
 import math
 import statistics
 from collections.abc import Callable, Iterable, Mapping
@@ -10,16 +11,17 @@ from typing import Any, NamedTuple, NoReturn
 from promptpotter.application.scoring.formula.functions import bounded, numeric
 from promptpotter.application.scoring.formula.matchers import (
     FUNCTIONS,
-    _matcher,
     backend_rank,
     contract_revisions,
-    fitness_scale_of,
-    matcher_of,
+    contract_rows,
+    one_reading,
+    parsed_formula,
 )
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding, bound, one_table
 from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of
+from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.scoring import (
     DEFAULT_SCORER_ID,
     PIPELINE_KEYS,
@@ -37,6 +39,7 @@ from promptpotter.domain.scoring_spec import Dial, ScoringSpec, anchored_criteri
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.hashing import stable_hash
+from promptpotter.shared.statistics import TWO_VALUES
 
 # The eval's own helpers beside the rows; no formula writes one (the compiler's rewrite does).
 _NUMERIC, _BOUNDED = "__numeric__", "__bounded__"
@@ -178,18 +181,135 @@ class _NumericOperands(ast.NodeTransformer):
         return node
 
 
-def _terms(tree: ast.AST) -> frozenset[str]:
-    """Every name a formula reads off the record: a generator's loop name, read inside its body, is none."""
+def _terms(tree: ast.AST) -> tuple[frozenset[str], frozenset[str]]:
+    """The names a formula reads off the record, and the rows it calls: a generator's loop name, read inside its
+    body, is neither."""
     loops = [(ast.unparse(g.generators[0].target), g.elt) for g in ast.walk(tree) if isinstance(g, ast.GeneratorExp)]
     looped = {id(n) for target, body in loops for n in ast.walk(body) if isinstance(n, ast.Name) and n.id == target}
-    return frozenset(
-        n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looped
-    )
+    callees = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    read = [
+        n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looped
+    ]
+    return frozenset(n.id for n in read if id(n) not in callees), frozenset(n.id for n in read if id(n) in callees)
 
 
 class CompiledExpression(NamedTuple):
+    # The names it reads off the record.
     names: frozenset[str]
+    # The rows it calls.
+    calls: frozenset[str]
     evaluate: Callable[[dict[str, Any], str], float]
+
+
+class Range(NamedTuple):
+    """What an expression can evaluate to (`derived_range`): its closed value set, and its bounds; ``None`` where the
+    walk cannot derive one."""
+
+    value_set: frozenset[float] | None
+    lo: float | None
+    hi: float | None
+
+    @classmethod
+    def of(cls, values: frozenset[float] | None) -> Range:
+        return cls(values, min(values), max(values)) if values else _UNKNOWN
+
+    @property
+    def two_valued(self) -> bool:
+        return self.value_set is not None and self.value_set <= TWO_VALUES
+
+
+_UNKNOWN = Range(None, None, None)
+# The widest finite set the walk carries through an operator; past it, bounds alone.
+_SET_CAP = 64
+_OPERATORS: dict[type[ast.operator], Callable[[float, float], float]] = {
+    ast.Add: lambda a, b: a + b,
+    ast.Sub: lambda a, b: a - b,
+    ast.Mult: lambda a, b: a * b,
+}
+
+
+def _combined(ranges: list[Range], op: Callable[..., float], *, interval: bool) -> Range:
+    """*op* over *ranges*: their sets combined where each is closed and small, else their bounds where *op* is
+    monotone over each (`interval`) and every bound is derived."""
+    sets = [r.value_set for r in ranges]
+    if all(sets) and math.prod(len(v) for v in sets if v) <= _SET_CAP:
+        try:
+            return Range.of(frozenset(op(*combo) for combo in itertools.product(*(sorted(v) for v in sets if v))))
+        except ArithmeticError:
+            return _UNKNOWN
+    bounds = [(r.lo, r.hi) for r in ranges]
+    if not interval or any(lo is None or hi is None for lo, hi in bounds):
+        return _UNKNOWN
+    corners = [op(*combo) for combo in itertools.product(*bounds)]
+    return Range(None, min(corners), max(corners))
+
+
+def _range(node: ast.expr, value_sets: Mapping[str, frozenset[float] | None]) -> Range:
+    if isinstance(node, ast.Constant):
+        return Range.of(frozenset({float(node.value)})) if isinstance(node.value, int | float) else _UNKNOWN
+    if isinstance(node, ast.Name):
+        return Range.of(value_sets.get(node.id))
+    if isinstance(node, ast.Compare) or (isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not)):
+        return Range.of(TWO_VALUES)
+    if isinstance(node, ast.UnaryOp):
+        sign = -1.0 if isinstance(node.op, ast.USub) else 1.0
+        return _combined([_range(node.operand, value_sets)], lambda a: sign * a, interval=True)
+    if isinstance(node, ast.BinOp) and (op := _OPERATORS.get(type(node.op))) is not None:
+        operands = [_range(node.left, value_sets), _range(node.right, value_sets)]
+        return _combined(operands, op, interval=True)
+    if isinstance(node, ast.IfExp | ast.BoolOp):
+        branches = [node.body, node.orelse] if isinstance(node, ast.IfExp) else node.values
+        return _either([_range(b, value_sets) for b in branches])
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)) or node.keywords:
+        return _UNKNOWN
+    if (row := FUNCTIONS.table.get(node.func.id)) is None:
+        return _UNKNOWN
+    if row.value_set is not None:
+        return Range.of(row.value_set)
+    args = [_range(a.elt if isinstance(a, ast.GeneratorExp) else a, value_sets) for a in node.args]
+    if node.func.id in ("min", "max") and args:
+        if len(args) == 1:
+            return args[0]
+        return _combined(args, min if node.func.id == "min" else max, interval=True)
+    if node.func.id == "average" and args:
+        mixed = _either(args)
+        return Range(None, mixed.lo, mixed.hi)
+    return _UNKNOWN
+
+
+def _either(ranges: list[Range]) -> Range:
+    """One of *ranges*' values."""
+    sets = [r.value_set for r in ranges]
+    if all(sets):
+        return Range.of(frozenset().union(*(v for v in sets if v)))
+    los, his = [r.lo for r in ranges], [r.hi for r in ranges]
+    lo = None if None in los else min(v for v in los if v is not None)
+    hi = None if None in his else max(v for v in his if v is not None)
+    return Range(None, lo, hi)
+
+
+def derived_range(formula: str, value_sets: Mapping[str, frozenset[float] | None]) -> Range:
+    """THE walk of what *formula* evaluates to, over each name's declared *value_sets* (a binding's, a judge's) and
+    each row's (`Function.value_set`): it carries a closed set through arithmetic and bounds by intervals otherwise."""
+    return _range(parsed_formula(formula).body, value_sets)
+
+
+def unit_of(formula: str, value_sets: Mapping[str, frozenset[float] | None]) -> MeasurandUnit:
+    """THE unit rule for every expression's mean: a ``rate`` where its value set is within 0 and 1, or where it is an
+    `average` of a value whose set is; else a ``score``."""
+    body = parsed_formula(formula).body
+    if _range(body, value_sets).two_valued:
+        return "rate"
+    averaged = isinstance(body, ast.Call) and isinstance(body.func, ast.Name) and body.func.id == "average"
+    return (
+        "rate"
+        if averaged and len(args := body.args) == 1 and _range(_run_of(args[0]), value_sets).two_valued
+        else "score"
+    )
+
+
+def _run_of(arg: ast.expr) -> ast.expr:
+    return arg.elt if isinstance(arg, ast.GeneratorExp) else arg
 
 
 # Pure over its two strings, and every read of a campaign's bench or rows compiles its formula.
@@ -201,7 +321,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
     try:
         tree = ast.parse(formula, f"<{source}>", "eval")
         validate_ast(tree, source=source)
-        names = _terms(tree)
+        names, calls = _terms(tree)
         numeric = ast.fix_missing_locations(_NumericOperands().visit(tree))
         code = compile(numeric, f"<{source}>", "eval")
     except (SyntaxError, ValueError) as exc:  # ValueError: a null byte
@@ -243,7 +363,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
             )
         return value
 
-    return CompiledExpression(names=names, evaluate=_evaluate)
+    return CompiledExpression(names=names, calls=calls, evaluate=_evaluate)
 
 
 def _unit(value: float) -> float:
@@ -359,7 +479,7 @@ def compile_scorer(
     pending_dials: str | None,
 ) -> Scorer:
     """``verifier_graded`` has no default: ``False`` would read as armed wherever a caller forgot it.
-    ``two_valued_names``: the bindings that take 0 and 1 alone (`fitness_scale_of`). Over *pending_dials* (a criterion
+    ``two_valued_names``: the bindings that take 0 and 1 alone (`derived_range`). Over *pending_dials* (a criterion
     the origin's read has not locked) no cell grades an ``objective``: the criterion is absent, never its base."""
     if not per_sample:
         said = "a scoring formula is required: set ``campaign_config.scoring``"
@@ -370,9 +490,10 @@ def compile_scorer(
         _refuse_label_formula(per_sample, compiled.names, source="per_sample scoring formula")
 
     scorer_id = auto_scorer_id(per_sample, per_cell, judge_instrument=judge_instrument)
-    matcher = matcher_of(per_sample)
-    member = None if matcher is None else FUNCTIONS.get(matcher)
-    span, own, fields = (None, None, None) if member is None else (member.answer, member.ranking, member.fields)
+    rows = contract_rows(per_sample)
+    span = one_reading(rows, lambda c: c.answer, "answer span")
+    own = one_reading(rows, lambda c: c.ranking, "ranking")
+    fields = one_reading(rows, lambda c: c.fields, "field grading")
     # A rank is a position against a LABEL: a labelless cell sits in no ranking.
     ranking = None if verifier_graded else backend_rank if own is None else own
 
@@ -381,7 +502,8 @@ def compile_scorer(
         value = compiled.evaluate(cell_namespace(facts, grade), f"query {query!r}")
         return _unit(value)
 
-    unit, two_valued = fitness_scale_of(per_sample, two_valued_names)
+    value_sets = dict.fromkeys(two_valued_names, TWO_VALUES)
+    unit, two_valued = unit_of(per_sample, value_sets), derived_range(per_sample, value_sets).two_valued
     declared: frozenset[RowGrade] = frozenset({"hit", "fitness"} if two_valued else {"hit"})
     composite = None
     if per_cell:
@@ -404,8 +526,8 @@ def compile_scorer(
         fitness_unit=unit,
         # A composite charges a hit its costs: the objective is graded whatever the matcher.
         two_valued=declared | {"objective"} if two_valued and composite is None and not pending_dials else declared,
-        terms=compiled.names if composite is None else compiled.names | composite.names,
-        matcher=matcher,
+        terms=frozenset().union(*(c.names | c.calls for c in (compiled, composite) if c is not None)),
+        contract_rows=rows,
         span=span,
         ranking=ranking,
         fields=fields,
@@ -510,8 +632,9 @@ def split_scoring_block(block: str | dict[str, str] | None, *, judge_instrument:
             said = f"the scoring block carries both '{DIALS_KEY}' and 'per_cell'"
             raise ScoringFormulaError(f"{said}: dials declare the composite, so two criteria.")
         if (matcher := block.get(MATCHER_KEY)) is not None:
-            if "per_sample" in block or not _matcher(matcher):
-                said = f"campaign scoring block's matcher {matcher!r} is none of {sorted(filter(_matcher, FUNCTIONS.table))}"
+            stated = sorted(name for name, row in FUNCTIONS.table.items() if row.contract is not None)
+            if "per_sample" in block or matcher not in stated:
+                said = f"campaign scoring block's matcher {matcher!r} is none of {stated}"
                 raise ScoringFormulaError(f"{said}, beside no 'per_sample'.")
             block = {**block, "per_sample": f"{matcher}(predicted, ground_truth)"}
         per_sample = block.get("per_sample")
@@ -524,8 +647,9 @@ def split_scoring_block(block: str | dict[str, str] | None, *, judge_instrument:
     return ScoringSpec(None, None, DEFAULT_SCORER_ID, None)
 
 
-def scoring_matcher(cfg: CampaignConfig) -> str | None:
-    return matcher_of(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)
+def scoring_contract_rows(cfg: CampaignConfig) -> tuple[str, ...]:
+    """The contract rows *cfg*'s per-sample formula calls (`contract_rows`)."""
+    return contract_rows(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)
 
 
 def scoring_revisions(cfg: CampaignConfig) -> dict[str, int]:

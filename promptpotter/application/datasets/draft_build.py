@@ -22,7 +22,7 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
-from promptpotter.application.scoring.formula.matchers import FUNCTIONS, fitting_matchers
+from promptpotter.application.scoring.formula.matchers import contracts, fitting_rows
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, SetupStep, UploadBasis
 from promptpotter.domain.command_events import CommandRecord, draft_subject
@@ -200,7 +200,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     return DraftCampaignWire(
         **draft.model_dump(include=_SERVED_AS_HELD),
         draft_id=draft.draft_id,
-        scoring_matchers=fitting_matchers(
+        scoring_matchers=fitting_rows(
             [] if pipeline.bank is None else [s.ground_truth or "" for s in pipeline.bank.samples]
         ),
         criterion=pipeline.criterion,
@@ -235,7 +235,7 @@ def _recap(draft: DraftFile, connector: str, criterion: DraftCriterion) -> str:
     scorer = (
         "its formula"
         if criterion.matcher is None
-        else f"{criterion.matcher}, which grades {FUNCTIONS.get(criterion.matcher).gold}"
+        else f"{criterion.matcher}, which grades {contracts((criterion.matcher,))[0].gold}"
     )
     return f"PromptPotter will {lead} — running {connector}, scoring by {scorer}."
 

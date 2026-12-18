@@ -13,7 +13,7 @@ from pydantic_core import core_schema
 _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO))
 
-from matcher_verdicts import matcher_verdicts
+from function_verdicts import function_verdicts
 
 from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import kept_answer_shape
@@ -35,7 +35,7 @@ _SPECS = _REPO / "docs" / "specs"
 _OPENAPI_PATH = _SPECS / "openapi.generated.json"
 _ASYNCAPI_PATH = _SPECS / "events-asyncapi.generated.json"
 _DATA_ROOT_PATH = _SPECS / "data-root.generated.json"
-_MATCHER_VERDICTS_PATH = _SPECS / "matcher-verdicts.generated.json"
+_FUNCTION_VERDICTS_PATH = _SPECS / "function-verdicts.generated.json"
 
 _REGENERATE = "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`."
 
@@ -233,21 +233,21 @@ def asyncapi(paths: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def matcher_verdicts_document() -> dict[str, Any]:
-    """The matchers' verdicts as read now; a matcher whose digest moved under its filed revision refuses."""
-    read = matcher_verdicts()
+def function_verdicts_document() -> dict[str, Any]:
+    """The functions' verdicts as read now; a function whose digest moved under its filed revision refuses."""
+    read = function_verdicts()
     filed = (
-        json.loads(_MATCHER_VERDICTS_PATH.read_text("utf-8")).get("matchers", {})
-        if _MATCHER_VERDICTS_PATH.exists()
+        json.loads(_FUNCTION_VERDICTS_PATH.read_text("utf-8")).get("functions", {})
+        if _FUNCTION_VERDICTS_PATH.exists()
         else {}
     )
     for name, now in read.items():
         before = filed.get(name)
         if before is not None and before["revision"] == now["revision"] and before["digest"] != now["digest"]:
             raise SystemExit(
-                f"matcher {name} reads otherwise under revision {now['revision']}: raise Function.revision"
+                f"function {name} reads otherwise under revision {now['revision']}: raise Function.revision"
             )
-    return {"description": _REGENERATE, "matchers": read}
+    return {"description": _REGENERATE, "functions": read}
 
 
 def main() -> int:
@@ -258,7 +258,7 @@ def main() -> int:
         (_DATA_ROOT_PATH, data_root()),
         # Shipped, so an entry reads the key its code lands under, never derives it.
         (SHIPPED_KEY, {"description": _REGENERATE, **landing_key_table(shipped_members())}),
-        (_MATCHER_VERDICTS_PATH, matcher_verdicts_document()),
+        (_FUNCTION_VERDICTS_PATH, function_verdicts_document()),
     ):
         # `sort_keys` so a registration reorder is not a diff.
         content = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n"

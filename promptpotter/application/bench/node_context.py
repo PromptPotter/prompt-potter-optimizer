@@ -485,11 +485,11 @@ class BenchTarget(_BenchRead, Target):
         return self._cycle.session.scoring.scorer.cell_formula
 
     @property
-    def matcher(self) -> str | None:
-        return self._cycle.session.scoring.scorer.matcher
+    def contract_rows(self) -> tuple[str, ...]:
+        return self._cycle.session.scoring.scorer.contract_rows
 
     def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
-        admitted = admits(self.schema, self.matcher)
+        admitted = admits(self.schema, self.contract_rows)
         return self._cycle.session.store.block_packs.entries(names, admits=admitted)
 
     def runtime_failures(self) -> list[RuntimeFailure]:

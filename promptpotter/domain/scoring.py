@@ -619,20 +619,20 @@ class Scorer:
 
     id: str
     per_cell: str | None
-    # What the mean per-cell fitness reads in: a rate where ``per_sample`` IS one matcher's call.
+    # What the mean per-cell fitness reads in (`compiler.py::unit_of`).
     fitness_unit: MeasurandUnit
     # The grades this scorer DECLARES two-valued, never read off the values it graded: ``hit``
-    # always, and each grade its formulas emit 0/1 on (`matchers.py::fitness_scale_of`).
+    # always, and each grade its formulas take 0/1 alone on (`compiler.py::derived_range`).
     two_valued: frozenset[RowGrade]
     # Every name either formula reads: the round means each one a cell answers.
     terms: frozenset[str]
-    # The one matcher ``per_sample`` calls, which decides what a prediction's answer is.
-    matcher: str | None
-    # That matcher's span: what its score reads off a reply, and how it found it.
+    # The rows stating an answer contract ``per_sample`` calls, which decide what a prediction's answer is.
+    contract_rows: tuple[str, ...]
+    # Their span: what their score reads off a reply, and how it found it.
     span: Callable[[str], AnswerSpan] | None
     # Where the truth sits in the ranking the formula reads, and its width; `None` on a cell in none.
     ranking: Callable[[MeasuredCell], tuple[int | None, int] | None] | None
-    # That matcher's per-field verdicts over ``(predicted, ground_truth)``; `None` where it has none.
+    # Their per-field verdicts over ``(predicted, ground_truth)``; `None` where none has them.
     fields: Callable[[str, str], dict[str, bool]] | None
     fitness: Callable[[MeasuredCell, Grade], float]
     # Reads the cell WITH its fitness: every shipped composite names it. `pending_objective` grades none.

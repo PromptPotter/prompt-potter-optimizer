@@ -10,7 +10,7 @@ from promptpotter.application.datasets.loaders import archive_entry
 from promptpotter.application.initialization.wiring import identity_layer
 from promptpotter.application.pipeline_resolve import ParamLayers, configured, laid_reply_form
 from promptpotter.application.scoring.formula.compiler import auto_scorer_id
-from promptpotter.application.scoring.formula.matchers import matcher_of, reply_form
+from promptpotter.application.scoring.formula.matchers import contract_rows, reply_form
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
@@ -118,7 +118,9 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
     chain = pipeline_schema([PipelineNode(name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True)])
     tagged = configured(fact_root().home, prompted("llm_only", instruction="Tag the row."), chain)
     scorers = (("label_match(predicted, ground_truth)", ("FALSE", "TRUE")), ("em_match(predicted, ground_truth)", None))
-    forms = [_filed_under(laid_reply_form(chain, reply_form(matcher_of(s), labels)), tagged) for s, labels in scorers]
+    forms = [
+        _filed_under(laid_reply_form(chain, reply_form(contract_rows(s), labels)), tagged) for s, labels in scorers
+    ]
 
     def asked(**lever: Any) -> str:
         return hash_call(ChatRequest(messages=[{"role": "user", "content": "q"}], model="m", **lever), provider="p")

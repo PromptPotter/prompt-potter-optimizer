@@ -1,4 +1,5 @@
-"""The row every formula calls by name, and the rows that need no matcher: arithmetic, ``math`` and ``average``."""
+"""The row every formula calls by name, the answer contract a row reading a reply states, and the rows reading
+none: arithmetic, ``math`` and ``average``."""
 
 import itertools
 import math
@@ -12,47 +13,59 @@ from promptpotter.shared.answer_text import AnswerSpan
 
 
 @dataclass(frozen=True, kw_only=True)
-class Function:
-    """A callable a formula names, declaring its whole contract, which every reader asks. A row stating a ``gold``
-    is a matcher (`matchers.py::_matcher`): its own readings are the spans ``answer`` tags ``in_form``, and a
-    ``fell_back`` span is a departure ``ports`` names."""
+class AnswerContract:
+    """What a row reading an answer against a gold states of it, which every reader of a reply asks: its own
+    readings are the spans ``answer`` tags ``in_form``, and a ``fell_back`` span is a departure ``ports`` names."""
 
-    name: str
-    call: Callable[..., float]
-    # The gold it grades, said to an operator; `""` where it grades none, so it is no matcher.
-    gold: str = ""
-    # Whether one row's gold is of it; `None` where it reads no gold text (a rank, a function), so no bank drafts it.
+    # The gold it grades, said to an operator.
+    gold: str
+    # The grader it ports and each departure from it.
+    ports: str
+    # Whether one row's gold is of it; `None` where it reads no gold text (a rank), so no bank drafts it.
     grades: Callable[[str], bool] | None = None
-    # The span `call` reads off a reply and how it found it (`AnswerSpan.form`); `None` where it reads no answer text.
+    # The span the row reads off a reply and how it found it (`AnswerSpan.form`); `None` where it reads no answer text.
     answer: Callable[[str], AnswerSpan] | None = None
-    # What scoring reads; `""` where it compares the raw text, or grades nothing.
+    # What scoring reads; `""` where it compares the raw text.
     reads: str = ""
     # The sentence a text-mode target prompt carries so scoring reads its reply (`reply_form`);
     # `""` where scoring declares no form.
     form: str = ""
     # It reads one of a closed label set, so a bank's labels are enumerated under its form.
     labels: bool = False
-    # What a prompt block may presume of a reply this matcher reads.
+    # What a prompt block may presume of a reply this row reads.
     admits: frozenset[Presumption] = frozenset()
-    # Where the truth sits in a ranking `call` reads of its own, and its width; `None` where it
+    # Where the truth sits in a ranking the row reads of its own, and its width; `None` where it
     # reads none, so its cells carry the backend's (`backend_rank`).
     ranking: Callable[[MeasuredCell], tuple[int | None, int]] | None = None
-    # DECLARED: `call` answers 0 or 1, never between, so its mean is a share of hits.
-    two_valued: bool
-    # It folds a run of numbers, so it may take a formula's one generator.
-    series: bool = False
-    # Each graded field's verdict, by name; `None` where `call` grades one answer.
+    # Each graded field's verdict, by name; `None` where the row grades one answer.
     fields: Callable[[str, str], dict[str, bool]] | None = None
-    # The grader it ports and each departure from it; `""` where it grades nothing.
-    ports: str = ""
-    # Which contract this is, from 1: it rises when `call` or `answer` would read some gold and reply
-    # otherwise, so a reading keyed under another revision is another grader's (`contract_revisions`).
-    revision: int
+
+    def __post_init__(self) -> None:
+        if not self.gold or not self.ports:
+            raise ValueError("an answer contract states the gold it grades and the grader it ports")
+        if self.labels and not self.form:
+            raise ValueError("an answer contract reading a closed label set declares a form to enumerate it under")
 
     @property
     def note(self) -> str:
         """What scoring reads and the form it asks, told to an optimizer."""
         return f"{self.reads} {self.form}".strip()
+
+
+@dataclass(frozen=True, kw_only=True)
+class Function:
+    """A callable a formula names; a row reading an answer against a gold states its ``contract``."""
+
+    name: str
+    call: Callable[..., float]
+    # Which version of `call` (and of its contract's `answer`) this is, from 1: it rises when either would read
+    # some gold and reply otherwise, so a reading keyed under another revision is another grader's.
+    revision: int
+    # It folds a run of numbers, so it may take a formula's one generator.
+    series: bool = False
+    # DECLARED: every value `call` answers, where that is a closed set; `None` where it is not.
+    value_set: frozenset[float] | None = None
+    contract: AnswerContract | None = None
 
 
 class _Absent:
@@ -107,9 +120,6 @@ def _average(*values: object) -> float:
 _ARITHMETIC: dict[str, Callable[..., float]] = {"min": min, "max": max, "float": float, "int": int, "bool": bool}
 _ARITHMETIC |= {"abs": abs, "round": round, "log": math.log, "sqrt": math.sqrt, "exp": math.exp, "pow": _pow}
 ARITHMETIC: tuple[Function, ...] = (
-    *(
-        Function(name=name, call=call, two_valued=False, series=name in ("min", "max"), revision=1)
-        for name, call in _ARITHMETIC.items()
-    ),
-    Function(name="average", call=_average, two_valued=False, series=True, revision=1),
+    *(Function(name=name, call=call, series=name in ("min", "max"), revision=1) for name, call in _ARITHMETIC.items()),
+    Function(name="average", call=_average, series=True, revision=1),
 )

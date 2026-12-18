@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import Field
 
 from promptpotter.application.scoring.formula.compiler import DIALS_KEY, parse_dials, spell_dials, split_scoring_block
-from promptpotter.application.scoring.formula.matchers import matcher_of
+from promptpotter.application.scoring.formula.matchers import contract_rows
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DraftBasis, DraftFile
@@ -81,7 +81,8 @@ def draft_criterion(scoring: str | dict[str, str] | None, terms: Mapping[str, Ce
     else:
         pinned = anchored_criterion_dials(spec.per_cell) if spec.per_cell else None
         weights = {name: dial.weight for name, dial in (pinned or {}).items()}
-    return DraftCriterion(matcher=matcher_of(spec.per_sample), dials=spell_dials(weights, terms))
+    rows = contract_rows(spec.per_sample)
+    return DraftCriterion(matcher=rows[0] if len(rows) == 1 else None, dials=spell_dials(weights, terms))
 
 
 def owned_draft(stores: Stores, draft_id: str) -> DraftFile:

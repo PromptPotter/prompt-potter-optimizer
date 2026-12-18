@@ -24,7 +24,7 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.statistics import bounded_mean_interval, declared_two_valued
+from promptpotter.shared.statistics import TWO_VALUES, bounded_mean_interval, within_value_set
 
 
 def _number(value: float | None) -> float | None:
@@ -272,14 +272,14 @@ def pooled_band(sheets: Iterable[CellSheet], grade: CellGrade) -> Estimate | Non
 
 def _graded(held: tuple[CellSheet, ...], grade: CellGrade) -> Sequence[float]:
     """The standing scored cells' *grade*, pooled; a grade the scorer declares two-valued that holds another value
-    refuses (`declared_two_valued`), whether its band is solved or only its mean read. A grade no scored cell
+    refuses (`within_value_set`), whether its band is solved or only its mean read. A grade no scored cell
     holds (a pending criterion's) has no level; one some hold and others lack raises."""
     if len({(s.scorer_id, s.two_valued) for s in held}) > 1:
         raise ValueError("a level pools only sheets graded under one scorer")
     if all(getattr(cell.grade, grade) is None for s in held for cell in s.scoreable):
         return []
     values = [v for s in held for v in s.column(ROW_GRADES[grade]).values()]
-    return declared_two_valued(values) if held and grade in held[0].two_valued else values
+    return within_value_set(values, TWO_VALUES) if held and grade in held[0].two_valued else values
 
 
 def level_band(sheet: CellSheet, grade: CellGrade) -> Estimate | None:

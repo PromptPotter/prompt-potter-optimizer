@@ -35,12 +35,12 @@ from promptpotter.application.scoring.formula.compiler import (
     EVAL_BUILTIN_NAMES,
     campaign_bindings,
     compile_scorer,
-    scoring_matcher,
+    scoring_contract_rows,
     split_scoring_block,
 )
 from promptpotter.application.scoring.formula.matchers import (
-    FUNCTIONS,
     admits,
+    contracts,
     refuse_gold_outside_contract,
     reply_form,
 )
@@ -524,7 +524,7 @@ class Resolution:
         if unowned := sorted(t for t in self.scorer.terms if t not in EVAL_BUILTIN_NAMES and bound(rows, t) is None):
             said = f"the criterion names {unowned}, which no cell of this campaign carries"
             raise OperatorInputError(said, code="pipeline_config_invalid", details={"unowned_terms": unowned})
-        refuse_gold_outside_contract(self.scorer.matcher, self.bank)
+        refuse_gold_outside_contract(self.scorer.contract_rows, self.bank)
         return self.scorer
 
     def refuse_unrunnable(self, *, dataset: str, ships_prompts: bool) -> None:
@@ -575,7 +575,7 @@ class Resolution:
     def declared(self) -> PipelineSchema:
         """The read's pipeline, its scorer's reply form laid (`laid_reply_form`) with the closed
         labels of the bank it grades, where held."""
-        form = reply_form(scoring_matcher(self.cycle.config), self.labels)
+        form = reply_form(scoring_contract_rows(self.cycle.config), self.labels)
         return laid_reply_form(self.read.declared_schema(), form)
 
     @functools.cached_property
@@ -594,8 +594,8 @@ class Resolution:
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
         """The bank's closed label set, where its scorer reads one (`Function.labels`)."""
-        matcher = scoring_matcher(self.cycle.config)
-        if self.bank is None or matcher is None or not FUNCTIONS.get(matcher).labels:
+        read = contracts(scoring_contract_rows(self.cycle.config))
+        if self.bank is None or not any(c.labels for c in read):
             return None
         truths = [s.ground_truth or "" for s in self.bank.samples]
         return closed_label_set(truths, n_rows=len(truths))
@@ -821,7 +821,7 @@ def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | 
 
 def campaign_admits(cfg: CampaignConfig, schema: PipelineSchema) -> frozenset[Presumption]:
     """What a campaign's chain and scorer let a block presume: its pools draw and its treatment hashes this one set."""
-    return admits(schema, scoring_matcher(cfg))
+    return admits(schema, scoring_contract_rows(cfg))
 
 
 def permitted_narrowing(stores: Stores, at: CampaignCycle) -> dict[str, NodeSearchNarrowing]:

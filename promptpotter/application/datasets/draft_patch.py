@@ -20,7 +20,7 @@ from promptpotter.application.scoring.formula.compiler import (
     SCORING_BLOCK_KEYS,
     campaign_bindings,
     parse_dials,
-    scoring_matcher,
+    scoring_contract_rows,
     spell_dials,
 )
 from promptpotter.application.scoring.formula.matchers import drafted_matcher
@@ -137,9 +137,11 @@ def _columns(
 
 def _drafted_scorer(stores: Stores, columned: DraftFile, config: dict[str, Any], was: Resolution) -> dict[str, Any]:
     """An upload's scorer once its columns cut a bank: the member whose gold fits it (`drafted_matcher`),
-    the running one where it fits; a formula calling no one matcher is the operator's, kept."""
-    if (running := scoring_matcher(was.cycle.config)) is None or (bank := draft_bank(stores, columned, None)) is None:
+    the running one where it fits; a formula calling no one contract row is the operator's, kept."""
+    rows = scoring_contract_rows(was.cycle.config)
+    if len(rows) != 1 or (bank := draft_bank(stores, columned, None)) is None:
         return config
+    running = rows[0]
     if (drafted := drafted_matcher(running, [s.ground_truth or "" for s in bank.samples])) == running:
         return config
     held = config.get("scoring")

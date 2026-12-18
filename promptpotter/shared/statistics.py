@@ -106,10 +106,14 @@ def mean_se(values: Sequence[float]) -> float | None:
     return sd / math.sqrt(len(values))
 
 
-def declared_two_valued(values: Sequence[float]) -> Sequence[float]:
-    """*values*, which a declaration calls 0/1: a value between is a wrong declaration, refused."""
-    if not set(values) <= {0.0, 1.0}:
-        raise ValueError("values declared two-valued are not: the declaration is wrong")
+# The values a 0/1 row or binding takes.
+TWO_VALUES: frozenset[float] = frozenset({0.0, 1.0})
+
+
+def within_value_set(values: Sequence[float], value_set: frozenset[float]) -> Sequence[float]:
+    """*values*, which a declaration says lie in *value_set*: a value outside is a wrong declaration, refused."""
+    if not set(values) <= value_set:
+        raise ValueError(f"values declared within {sorted(value_set)} are not: the declaration is wrong")
     return values
 
 
@@ -136,7 +140,7 @@ def _side_band(values: Sequence[float], *, binary: bool, alpha: float) -> tuple[
     """Wilson's where DECLARED binary, else a graded side's t on its spread, a constant one's `constant_band`."""
     n, z = len(values), NormalDist().inv_cdf(1 - alpha / 2)
     if binary:
-        p, z2 = sum(declared_two_valued(values)) / n, z * z
+        p, z2 = sum(within_value_set(values, TWO_VALUES)) / n, z * z
         center, half = p + z2 / (2 * n), z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n))
         return (center - half) / (1 + z2 / n), (center + half) / (1 + z2 / n)
     if (se := mean_se(values)) is None:
@@ -151,7 +155,7 @@ def bounded_mean_interval(values: Sequence[float], *, binary: bool, alpha: float
     n, mean = len(values), sum(values) / max(len(values), 1)
     if n < (1 if binary else 2):
         return None
-    k = int(sum(declared_two_valued(values))) if binary else None
+    k = int(sum(within_value_set(values, TWO_VALUES))) if binary else None
     return _band(n, mean, min(0.0, *values), max(1.0, *values), k, alpha)
 
 

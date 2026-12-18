@@ -48,13 +48,14 @@ from promptpotter.domain.scoring import (
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.statistics import (
-    declared_two_valued,
+    TWO_VALUES,
     discordant_counts,
     holm_adjusted,
     mean_se,
     p_floor,
     paired_mean_t,
     sign_test_p,
+    within_value_set,
 )
 
 
@@ -397,7 +398,7 @@ def _lift(measurand: Measurand, a_values: list[float], b_values: list[float], sp
     mean, lo, hi, p, se = paired_mean_t(b_values, a_values, alpha=spec.alpha)
     assert lo is not None and hi is not None and p is not None
     floor = p_floor(b_values, a_values)
-    signed = (declared_two_valued(v) if measurand.binary else v for v in (b_values, a_values))
+    signed = (within_value_set(v, TWO_VALUES) if measurand.binary else v for v in (b_values, a_values))
     gained, lost = discordant_counts(*signed)
     if measurand.binary:
         # Exact McNemar on the cells that flipped, never the t: 7 gained, 1 lost is 0.070, not 0.030.

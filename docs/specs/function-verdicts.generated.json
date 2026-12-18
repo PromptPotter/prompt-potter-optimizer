@@ -1,6 +1,6 @@
 {
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "matchers": {
+  "functions": {
     "aime_match": {
       "digest": "8926575d",
       "revision": 2
@@ -9,9 +9,17 @@
       "digest": "e1fc8e32",
       "revision": 2
     },
+    "field": {
+      "digest": "4e78c4a1",
+      "revision": 1
+    },
     "gsm8k_match": {
       "digest": "8926575d",
       "revision": 2
+    },
+    "keys": {
+      "digest": "bc1e4952",
+      "revision": 1
     },
     "label_match": {
       "digest": "d0894d33",
@@ -23,6 +31,10 @@
     },
     "math_match": {
       "digest": "15eb9b46",
+      "revision": 1
+    },
+    "same": {
+      "digest": "178dfeda",
       "revision": 1
     }
   }
