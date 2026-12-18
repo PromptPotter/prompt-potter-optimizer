@@ -568,7 +568,9 @@ def fitting_rows(truths: Sequence[str]) -> list[str]:
 def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None:
     """RAISES where a row of *bank* holds a gold one of the contract *rows* does not grade (`AnswerContract.grades`),
     named by bank row: asked where a run is bound and where a dataset is listed, so no such gold is ever compared."""
-    for name in rows if bank is not None else ():
+    if bank is None:
+        return
+    for name in rows:
         contract = contracts((name,))[0]
         if contract.grades is None:
             continue

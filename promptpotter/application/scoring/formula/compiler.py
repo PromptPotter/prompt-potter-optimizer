@@ -202,90 +202,71 @@ class CompiledExpression(NamedTuple):
 
 
 class Range(NamedTuple):
-    """What an expression can evaluate to (`derived_range`): its closed value set, and its bounds; ``None`` where the
-    walk cannot derive one."""
+    """What an expression evaluates to (`derived_range`): its closed value set and its bounds, ``None`` where not
+    derived."""
 
     value_set: frozenset[float] | None
     lo: float | None
     hi: float | None
-
-    @classmethod
-    def of(cls, values: frozenset[float] | None) -> Range:
-        return cls(values, min(values), max(values)) if values else _UNKNOWN
 
     @property
     def two_valued(self) -> bool:
         return self.value_set is not None and self.value_set <= TWO_VALUES
 
 
-_UNKNOWN = Range(None, None, None)
+def _of(values: frozenset[float] | None) -> Range:
+    return Range(values, min(values), max(values)) if values else Range(None, None, None)
+
+
 # The widest finite set the walk carries through an operator; past it, bounds alone.
 _SET_CAP = 64
-_OPERATORS: dict[type[ast.operator], Callable[[float, float], float]] = {
-    ast.Add: lambda a, b: a + b,
-    ast.Sub: lambda a, b: a - b,
-    ast.Mult: lambda a, b: a * b,
-}
+_OPERATORS: dict[type, Callable[..., float]] = {ast.Add: float.__add__, ast.Sub: float.__sub__, ast.Mult: float.__mul__}
 
 
-def _combined(ranges: list[Range], op: Callable[..., float], *, interval: bool) -> Range:
-    """*op* over *ranges*: their sets combined where each is closed and small, else their bounds where *op* is
-    monotone over each (`interval`) and every bound is derived."""
-    sets = [r.value_set for r in ranges]
-    if all(sets) and math.prod(len(v) for v in sets if v) <= _SET_CAP:
-        try:
-            return Range.of(frozenset(op(*combo) for combo in itertools.product(*(sorted(v) for v in sets if v))))
-        except ArithmeticError:
-            return _UNKNOWN
-    bounds = [(r.lo, r.hi) for r in ranges]
-    if not interval or any(lo is None or hi is None for lo, hi in bounds):
-        return _UNKNOWN
-    corners = [op(*combo) for combo in itertools.product(*bounds)]
+def _combined(ranges: list[Range], op: Callable[..., float]) -> Range:
+    """*op*, monotone in each argument, over *ranges*: their sets combined where each is closed and small, else
+    their bounds' corners where each is bounded."""
+    sets = [r.value_set or frozenset() for r in ranges]
+    if all(sets) and math.prod(map(len, sets)) <= _SET_CAP:
+        return _of(frozenset(op(*combo) for combo in itertools.product(*sets)))
+    if any(r.lo is None or r.hi is None for r in ranges):
+        return _of(None)
+    corners = [op(*combo) for combo in itertools.product(*((r.lo, r.hi) for r in ranges))]
     return Range(None, min(corners), max(corners))
+
+
+def _either(ranges: list[Range]) -> Range:
+    """One of *ranges*' values: their sets' union, else their bounds' hull."""
+    if all(r.value_set for r in ranges):
+        return _of(frozenset().union(*(r.value_set or () for r in ranges)))
+    los, his = [r.lo for r in ranges], [r.hi for r in ranges]
+    return Range(None, *((None, None) if None in los or None in his else (min(los), max(his))))  # type: ignore[type-var]
 
 
 def _range(node: ast.expr, value_sets: Mapping[str, frozenset[float] | None]) -> Range:
     if isinstance(node, ast.Constant):
-        return Range.of(frozenset({float(node.value)})) if isinstance(node.value, int | float) else _UNKNOWN
+        return _of(frozenset({float(node.value)}) if isinstance(node.value, int | float) else None)
     if isinstance(node, ast.Name):
-        return Range.of(value_sets.get(node.id))
+        return _of(value_sets.get(node.id))
     if isinstance(node, ast.Compare) or (isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not)):
-        return Range.of(TWO_VALUES)
+        return _of(TWO_VALUES)
     if isinstance(node, ast.UnaryOp):
-        sign = -1.0 if isinstance(node.op, ast.USub) else 1.0
-        return _combined([_range(node.operand, value_sets)], lambda a: sign * a, interval=True)
+        return _combined([_range(node.operand, value_sets)], float.__neg__ if isinstance(node.op, ast.USub) else float)
     if isinstance(node, ast.BinOp) and (op := _OPERATORS.get(type(node.op))) is not None:
-        operands = [_range(node.left, value_sets), _range(node.right, value_sets)]
-        return _combined(operands, op, interval=True)
+        return _combined([_range(node.left, value_sets), _range(node.right, value_sets)], op)
     if isinstance(node, ast.IfExp | ast.BoolOp):
         branches = [node.body, node.orelse] if isinstance(node, ast.IfExp) else node.values
         return _either([_range(b, value_sets) for b in branches])
-    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)) or node.keywords:
-        return _UNKNOWN
-    if (row := FUNCTIONS.table.get(node.func.id)) is None:
-        return _UNKNOWN
+    row = FUNCTIONS.table.get(node.func.id) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else None
+    if row is None or not isinstance(node, ast.Call) or node.keywords or not node.args:
+        return _of(None)
     if row.value_set is not None:
-        return Range.of(row.value_set)
+        return _of(row.value_set)
     args = [_range(a.elt if isinstance(a, ast.GeneratorExp) else a, value_sets) for a in node.args]
-    if node.func.id in ("min", "max") and args:
-        if len(args) == 1:
-            return args[0]
-        return _combined(args, min if node.func.id == "min" else max, interval=True)
-    if node.func.id == "average" and args:
-        mixed = _either(args)
-        return Range(None, mixed.lo, mixed.hi)
-    return _UNKNOWN
-
-
-def _either(ranges: list[Range]) -> Range:
-    """One of *ranges*' values."""
-    sets = [r.value_set for r in ranges]
-    if all(sets):
-        return Range.of(frozenset().union(*(v for v in sets if v)))
-    los, his = [r.lo for r in ranges], [r.hi for r in ranges]
-    lo = None if None in los else min(v for v in los if v is not None)
-    hi = None if None in his else max(v for v in his if v is not None)
-    return Range(None, lo, hi)
+    if row.name in ("min", "max"):
+        return args[0] if len(args) == 1 else _combined(args, min if row.name == "min" else max)
+    # A mean lies within its values' hull, and takes none of their set: two-valued values average to a share.
+    return Range(None, *_either(args)[1:]) if row.name == "average" else _of(None)
 
 
 def derived_range(formula: str, value_sets: Mapping[str, frozenset[float] | None]) -> Range:
@@ -296,20 +277,12 @@ def derived_range(formula: str, value_sets: Mapping[str, frozenset[float] | None
 
 def unit_of(formula: str, value_sets: Mapping[str, frozenset[float] | None]) -> MeasurandUnit:
     """THE unit rule for every expression's mean: a ``rate`` where its value set is within 0 and 1, or where it is an
-    `average` of a value whose set is; else a ``score``."""
+    `average` of one value whose set is; else a ``score``."""
     body = parsed_formula(formula).body
-    if _range(body, value_sets).two_valued:
-        return "rate"
-    averaged = isinstance(body, ast.Call) and isinstance(body.func, ast.Name) and body.func.id == "average"
-    return (
-        "rate"
-        if averaged and len(args := body.args) == 1 and _range(_run_of(args[0]), value_sets).two_valued
-        else "score"
-    )
-
-
-def _run_of(arg: ast.expr) -> ast.expr:
-    return arg.elt if isinstance(arg, ast.GeneratorExp) else arg
+    averaged = body.args if isinstance(body, ast.Call) and ast.unparse(body.func) == "average" else []
+    run = [a.elt if isinstance(a, ast.GeneratorExp) else a for a in averaged]
+    shared = len(run) == 1 and _range(run[0], value_sets).two_valued
+    return "rate" if shared or _range(body, value_sets).two_valued else "score"
 
 
 # Pure over its two strings, and every read of a campaign's bench or rows compiles its formula.

@@ -525,7 +525,7 @@ files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optim
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
-Lane C, beside R27 · **DONE** · probe: `tests/rules/test_scoring_formula.py::test_every_gold_a_matcher_grades_is_one_it_can_tell_apart`,
+Lane C, beside R27 · **DONE** · probe: `scripts/function_verdicts.py::function_verdicts`,
 0 matchers failing; 0 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `roadmap.md` and `induced-judge.md` cite it.

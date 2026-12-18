@@ -593,7 +593,7 @@ class Resolution:
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
-        """The bank's closed label set, where its scorer reads one (`Function.labels`)."""
+        """The bank's closed label set, where its scorer reads one (`AnswerContract.labels`)."""
         read = contracts(scoring_contract_rows(self.cycle.config))
         if self.bank is None or not any(c.labels for c in read):
             return None
