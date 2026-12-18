@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (r01c) | r01c: a per-read host column, the listing a read, a banked answer's command, a skip's searchpoint; r01e: R18's box-line step |
+| A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved once) | r01e: R18's box-line step; r01f: a banked answer's command, after S2; a skip's searchpoint, held on S3 |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
 | A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
@@ -66,8 +66,9 @@ stands · keys: L moved once (an empty step).
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
 Lane A, after R05 · **PARTLY** · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
-files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: `r01c` (a per-read host column, the
-listing a read, a banked answer's command, a skip's searchpoint), `r01e` (a launch's ending on its box END line; waits on R18's box-line step).
+files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: `r01e` (a launch's ending on its
+box END line; waits on R18's box-line step), `r01f` (a banked answer's command, after S2), a skip's searchpoint (waits
+on S3).
 
 - **Every launch's ending files on its box END line** (w10-jobs, r04): every launch, queued or not, is asked with
   its command id and ends on its box log ended line: the refusal no run of it declared (`JobEnded.refusal`) and what
@@ -76,19 +77,15 @@ listing a read, a banked answer's command, a skip's searchpoint), `r01e` (a laun
   `quota.py::campaigns_today` asks only whether one was filed, and `run_state.py::derive_run_state` serves a cycle's
   last claim's (`RunState.refused_with`). Root: a launch's ending is its command's, filed once by kind. **Rides
   with:** area 06's chain, `r01e` (designed after R18's box-line step). **Re-test:** a released launch's ending is read off its command.
-- **A read is filed as a command** (g3-schedule, 12-09): `list-api-tokens` appends `commands.jsonl` and moves the
-  workspace feed, which is why the walk needs a writer project (`touch-writes`). Root: a read goes through a read
-  route. **Rides with:** `r01c` (operator, 2026-12-12: no host tool; a per-read host column). **Re-test:** after the walk, the walk home's
-  `commands.jsonl` is unchanged.
 - **A banked answer reads `voided`** (r01b, 12-12): an arms answer is banked before its ack
   (`runner/round.py::operator_arms`, `_take`). A producer lost between the two leaves a resume that uses the banked
   answer (`standing.submitted`), while the command reads `voided`, because its hold was released. The banked
   `RoundProposedRecord` names no command. Root: a banked round names the command it answers, so the press reads what
-  took it (key L, one step). **Rides with:** `r01c`. **Re-test:** a producer killed between bank and ack, then
+  took it (key L, one step). **Rides with:** `r01f`, after S2. **Re-test:** a producer killed between bank and ack, then
   resumed, leaves the press `applied`.
 - **A skip names no searchpoint** (r01b, 12-12): a `skip-searchpoint` asked for candidate A and taken after A's walk
   ended cuts the next candidate's walk. `SkipSearchpointPayload` names no candidate. Root: a skip names what it skips,
-  and only that walk takes it (key L, one step). **Rides with:** `r01c`. **Re-test:** a skip taken after its
+  and only that walk takes it (key L, one step). **Rides with:** held on S3. **Re-test:** a skip taken after its
   candidate's walk ended reads `voided`, and the next walk runs whole.
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
@@ -682,7 +679,6 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
     - `searchpoint/SteerForkPanel.tsx::editOf`, a second diff beside `overlayEdits`.
     - `ingest/HeadToHeadArms.tsx::pricePlan` and `startOptions`: the Start body, whose look-ahead the form keeps
       unsent and unsaid.
-    - `candidates/ApplyScenarioPanel.tsx`'s `fork-cycle` body, `scoring.per_cell` included.
   - **Re-test:** each one served, and its webapp fact gone.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at `a1329cc69`
   (recon `.scratch/wave-10/recon-served.md`). `webapp/lib/derivations` has 37 files: 1,576 source lines and 2,111

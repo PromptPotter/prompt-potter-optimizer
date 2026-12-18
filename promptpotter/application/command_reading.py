@@ -27,6 +27,7 @@ from promptpotter.domain.phases import (
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.infrastructure.store.command_log import VoidCause
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 
@@ -153,6 +154,8 @@ class OwnedCommand(FrozenModel):
     end: CommandAckRecord | None
     # `CommandBook.status`: a filing with no end reads ``cancelled`` once its filer is gone.
     status: CommandStatus
+    # Why it reads `voided` before an ack says so (`CommandBook.void_cause`); null otherwise.
+    void_cause: VoidCause | None
 
 
 def owned_command(stores: Stores, command_id: str) -> OwnedCommand:
@@ -163,7 +166,7 @@ def owned_command(stores: Stores, command_id: str) -> OwnedCommand:
     filed, status = book.filing(command_id), book.status(command_id)
     if filed is None or status is None:
         raise NotFoundError(f"no command {command_id!r}")
-    return OwnedCommand(filed=filed, end=book.end(command_id), status=status)
+    return OwnedCommand(filed=filed, end=book.end(command_id), status=status, void_cause=book.void_cause(command_id))
 
 
 def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job] | None:
@@ -242,16 +245,13 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
         status, said = "working", f"{filed.kind}: running"
     else:
         match end.status:
-            case "accepted" if owned.status == "voided":
+            case "accepted" if owned.void_cause is not None:
                 status = "cancelled"
-                match stores.commands.book().void_cause(command_id):
+                match owned.void_cause:
                     case "hold_released":
                         said = f"{filed.kind}: its run released the cycle untaken"
                     case "later_press":
                         said = f"{filed.kind}: a later look-ahead press ended it"
-                    case None:
-                        # Read again, its log has moved: an ack ends it now, filed after this reading.
-                        said = f"{filed.kind}: voided"
             case "accepted":
                 status, said = "working", f"{filed.kind}: accepted, standing for its loop"
             case "applied":

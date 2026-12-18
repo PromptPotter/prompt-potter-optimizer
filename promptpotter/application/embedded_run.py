@@ -34,11 +34,11 @@ from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, write_own_definition
 from promptpotter.infrastructure.store.stores import Stores, build_stores
-from promptpotter.shared.errors import OperatorInputError
+from promptpotter.shared.errors import NotFoundError, OperatorInputError
 
 # This module IS the embedded surface: a capability it does not name is one a host cannot find.
 # Every verb but the run is a command the host files through `host_dispatcher`, and every read a
-# `ReadKind` row it answers through `answer_read` (a cycle's dashboard: `CycleDashboardParams`).
+# host may call it answers through `answer_read` (a cycle's dashboard: `CycleDashboardParams`).
 __all__ = [
     "CommandCall",
     "CycleDashboardParams",
@@ -69,7 +69,10 @@ async def host_dispatcher(stores: Stores | None = None) -> CommandDispatcher:
 
 
 async def answer_read(params: ReadParams, stores: Stores | None = None) -> object:
-    """*params*' read answered as every door answers it (the body its route serves), past `enter`."""
+    """*params*' read answered as every door answers it (the body its route serves), past `enter`;
+    a read no host calls is refused before `enter`, as the host registry refuses an absent tool."""
+    if not params.host:
+        raise NotFoundError(f"no read {params.read.value!r} at a host's door")
     return await params.answered(Caller(await enter(stores)))
 
 

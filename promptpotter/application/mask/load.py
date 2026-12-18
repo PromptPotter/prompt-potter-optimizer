@@ -28,16 +28,12 @@ from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.cycle_state import OWN_ROUNDS, StandingRounds
 from promptpotter.domain.fitness_fold import fold_cells
-from promptpotter.domain.fork import ConfigOverrides
+from promptpotter.domain.fork import lens_overrides
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.round import Round
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, Scorer
 from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.infrastructure.store.stores import Stores
-
-
-def lens_overrides(formula: str | None) -> ConfigOverrides:
-    return ConfigOverrides(scoring={"per_cell": formula}) if formula else ConfigOverrides()
 
 
 def _dial_anchors(

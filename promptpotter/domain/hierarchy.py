@@ -8,12 +8,14 @@ from promptpotter.domain.arm_reading import ArmReading, Crown, DisplayMetric
 from promptpotter.domain.bench import BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.command_kinds import CommandKind, NextAct, RefusedKinds, RunAction, acts_filed
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, ForkCyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
-from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
+from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger, lens_overrides
 from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.said import Said
@@ -232,7 +234,10 @@ class CycleEntryFacts(FrozenModel):
 class CycleDeep(FrozenModel):
     lens_criterion: str | None = Field(description="The `per_cell` formula the request's lens reads it under, or null.")
     lens_shift: LensShift | None = Field(description="How the lens reorders its candidates; null without a rank.")
-    lens_fork: LensFork | None = Field(description="Where a fork applying the lens or sample mask cuts, or null.")
+    lens_fork: LensFork | None = Field(
+        description="Where a fork applying the lens or sample mask cuts; null without either, and on a line forked "
+        "after an ancestor's parting, which parts on no round of its own (its fork is that ancestor's)."
+    )
     origin: str | None = Field(description="The round-0 arm its standing pairs against; null on a branch cut before.")
     from_candidate: str | None = Field(description="The candidate a fork hangs from, if its line ran it, or null.")
     unreadable_inner: list[UnreadableEntry] = Field(
@@ -253,14 +258,29 @@ class LensFork(FrozenModel):
     round: int = Field(description="The first round re-elected or dimmed, else the next round.")
     parts: bool = Field(description="The re-reading parts from the record at `round`.")
     lede: Said = Field(description="What applying the lens keeps and where it continues.")
+    press: ForkCyclePayload | None = Field(
+        description="The `fork-cycle` press applying the lens's `per_cell` criterion from `round` on the full bank, "
+        "posted as served; null where no fork carries this read: the lens names no criterion (an `abort:` lens, a "
+        "bare sample mask), a sample mask chose the cut (the fork scores every sample), or the cycle is an inner "
+        "run's (`FORK_CYCLE.on_inner`)."
+    )
 
     @classmethod
-    def at(cls, round_: int, *, parts: bool) -> LensFork:
+    def at(cls, round_: int, *, parts: bool, hop: CycleHop | None, criterion: str | None) -> LensFork:
+        """The cut at *round_*, its press applying *criterion* from it on root cycle *hop* (None: none is pressed).
+        A line's own cut is round 1 or later (round 0 has no parent to part from, and a line forked after an
+        ancestor's parting is served no fork), so the press's refusal of a kept round 0 is never met."""
         kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
         way: LensForkWay = "parts" if parts else "held"
         label, value, sub = (w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way])
         lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
-        return cls(round=round_, parts=parts, lede=lede)
+        press = None
+        if hop is not None and criterion:
+            start = CycleStart(config_overrides=lens_overrides(criterion))
+            press = ForkCyclePayload(
+                campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_, start=start, keep_rounds=True
+            )
+        return cls(round=round_, parts=parts, lede=lede, press=press)
 
 
 type LensForkWay = Literal["parts", "held"]

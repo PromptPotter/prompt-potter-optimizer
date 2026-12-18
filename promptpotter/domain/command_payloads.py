@@ -798,10 +798,6 @@ class MintApiTokenPayload(CommandPayload, kind=CommandKind.MINT_API_TOKEN):
     )
 
 
-class ListApiTokensPayload(CommandPayload, kind=CommandKind.LIST_API_TOKENS):
-    """List the caller's tokens, live and revoked, never their text."""
-
-
 class RevokeApiTokenPayload(CommandPayload, kind=CommandKind.REVOKE_API_TOKEN):
     """Revoke one of the caller's tokens: its next request is refused, and its open streams end."""
 

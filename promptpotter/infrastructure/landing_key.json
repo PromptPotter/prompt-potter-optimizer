@@ -1,6 +1,6 @@
 {
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "a0c717d2e13faede",
+  "key": "094c51294fe855fd",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -21,12 +21,12 @@
     "bank labels": "c1415ffc7c80a0a4",
     "blocklist": "6c8529362a920cd0",
     "blocklist audit": "6baeb2c915770b07",
-    "box log": "c71e88a4e718b4b1",
+    "box log": "6650cc6d47d18d1f",
     "bulletins": "b1bd3dac7ca7091d",
     "campaign manifest": "a37b97fd6f04fdac",
     "charges": "4e340e7e217e52e0",
     "check-in manifest": "eb1ddd65d7e89412",
-    "command log": "fb5fbdbdcbc803ae",
+    "command log": "d20704db1ce36e59",
     "consent trail": "583865f3ddf6bc26",
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "2b37603603d09c57",

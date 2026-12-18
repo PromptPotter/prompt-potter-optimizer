@@ -146,8 +146,11 @@ class ReadParams(StrictModel):
     `api/routers/reads.py` mounts it (a GET's fields not in the route ride the query, a POST's its
     body), `framing` how HTTP frames its answer, `frame` the one frame a stream documents and
     `validated` the input stamp a 304 answers on; `render` names its terminal text
-    (`module:function` under `promptpotter`, each keyword-only parameter a flag of its verb), and
-    `relayed` has the host's admin bot relay its verb.
+    (`module:function` under `promptpotter`, each keyword-only parameter a flag of its verb),
+    `relayed` has the host's admin bot relay its verb, and `host` whether a host calls it
+    (`host_surface.py::HOST_TOOLS`, `embedded_run.py::answer_read`), as `Press.host` says of a
+    command; False keeps it to its route. (`IdentityContext.host`, the box's declared account, is
+    another fact under the word.)
     """
 
     read: ClassVar[ReadKind]
@@ -157,6 +160,7 @@ class ReadParams(StrictModel):
     frame: ClassVar[type[BaseModel] | None]
     render: ClassVar[str | None]
     relayed: ClassVar[bool]
+    host: ClassVar[bool]
 
     def __init_subclass__(
         cls,
@@ -167,6 +171,7 @@ class ReadParams(StrictModel):
         frame: type[BaseModel] | None = None,
         render: str | None = None,
         relayed: bool = False,
+        host: bool = True,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(**kwargs)
@@ -178,7 +183,7 @@ class ReadParams(StrictModel):
         if not route.startswith("/"):
             raise TypeError(f"{cls.__name__} declares no route for {read}")
         cls.read, cls.route, cls.method = read, route, method
-        cls.framing, cls.frame, cls.render, cls.relayed = framing, frame, render, relayed
+        cls.framing, cls.frame, cls.render, cls.relayed, cls.host = framing, frame, render, relayed, host
         PARAMS_FOR_READ[read] = cls
 
     @classmethod
@@ -259,6 +264,15 @@ class UserSettingsParams(ReadParams, read=ReadKind.USER_SETTINGS, route="/auth/u
 
     def answer(self, caller: Caller) -> account.UserSettings:
         return account.user_settings(caller.stores)
+
+
+class ApiTokensParams(ReadParams, read=ReadKind.API_TOKENS, route="/auth/api-tokens", host=False):
+    """The account's API tokens, oldest first, the revoked beside the live, each by its id, name,
+    scopes and dates, never its text; and the scopes a new one may carry. Its owner's alone
+    (`account.tokens`), read in its browser: no host calls it."""
+
+    def answer(self, caller: Caller) -> account.AccountTokens:
+        return account.listed_tokens(caller.stores)
 
 
 class QuotaStatusParams(ReadParams, read=ReadKind.QUOTA_STATUS, route="/auth/quota-status"):
