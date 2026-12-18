@@ -444,10 +444,9 @@ class CampaignStore:
         return True
 
     def delete_inner_tree(self, owner: CyclePath) -> None:
-        """Each inner campaign of this account's part of *owner*'s inner tree banked (inner ids are content-addressed
-        and repeat across trees) and its ceiling released, then that part, then the tree once no account's part is
-        left. What it metered of the outer ceiling is on the account's book, filed on the outer's ledger
-        (`Hold.spawned`)."""
+        """Each inner campaign of this account's part of *owner*'s inner tree banked and its ceiling released, then that
+        part, then the tree once no account's part is left. What it metered of the outer ceiling is on the account's
+        book, filed on the outer's ledger (`Hold.spawned`)."""
         inner = self.in_inner_tree(owner)
         if not inner.workspace.exists():
             return
