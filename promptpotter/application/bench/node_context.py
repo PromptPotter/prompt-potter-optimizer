@@ -565,7 +565,7 @@ class BenchChildren(_BenchRead, Children):
             changes_description=changes_description,
             evidence_grounding=evidence_grounding,
         )
-        individual = configured(derived, schema)
+        individual = configured(self._cycle.session.store.root.home, derived, schema)
         admitted = [
             *admission_failures(individual, config, schema, carried=carried),
             *self._body_failures(individual, schema),
@@ -612,7 +612,7 @@ class BenchChildren(_BenchRead, Children):
             donated=take or {},
             changes_description=changes_description,
         )
-        individual = configured(edited, schema)
+        individual = configured(self._cycle.session.store.root.home, edited, schema)
         failures = [
             *proposal.validation_failures,
             *carried,

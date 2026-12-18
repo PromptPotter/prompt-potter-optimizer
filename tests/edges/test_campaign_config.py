@@ -40,7 +40,7 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
                             NodeCall.model_validate(
                                 checkin_manifest(fact_root()).config.model_dump(exclude_unset=True) | laid
                             ),
-                            default_routes(),
+                            default_routes(fact_root().home),
                         ),
                         template=checkin_template(fact_root()),
                         cache=reuse,

@@ -7,7 +7,6 @@ from pathlib import Path
 
 from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
-from promptpotter.config.paths import entered_home
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_schema import CapabilityMenu, LLMSpendBound, ModelCapability, PipelineSchema
 from promptpotter.domain.strict_model import StrictModel, filed_json
@@ -69,13 +68,13 @@ def _per_mtok(per_token: float | None) -> float | None:
     return None if per_token is None else round(per_token * 1_000_000, 6)
 
 
-def snapshot_path() -> Path:
-    return entered_home() / CAPABILITIES_CACHE
+def snapshot_path(home: Path) -> Path:
+    return home / CAPABILITIES_CACHE
 
 
-def _cached() -> CapabilitiesCache | None:
+def _cached(home: Path) -> CapabilitiesCache | None:
     """Run data: one that does not load reads as none, and the next ensure fetches it again."""
-    path = snapshot_path()
+    path = snapshot_path(home)
 
     def parse() -> CapabilitiesCache | None:
         raw = read_bytes_optional(path)
@@ -87,14 +86,14 @@ def _cached() -> CapabilitiesCache | None:
     return derived(("model_capabilities", path), sig=file_sig(path), compute=parse)
 
 
-def resolve_model_capabilities(model: str, provider: str) -> ModelCapability:
+def resolve_model_capabilities(home: Path, model: str, provider: str) -> ModelCapability:
     """The fetched card, the catalogue row's `accepts` claim over it, its `profile` narrowing both."""
     key = normalize_model_id(model)
     # The table a bill is computed from, never the snapshot's `pricing` — that is one gateway's.
-    rate = lookup_rate(model, provider or None)
-    row = model_row(model) or CatalogueRow()
+    rate = lookup_rate(home, model, provider or None)
+    row = model_row(home, model) or CatalogueRow()
     profile, claimed = row.profile, row.accepts
-    cached = _cached()
+    cached = _cached(home)
     record = cached.models.get(key) if cached is not None else None
     listed = record or CatalogueEntry(id=key)
     answer = partial(
@@ -158,27 +157,28 @@ def resolve_model_capabilities(model: str, provider: str) -> ModelCapability:
     )
 
 
-def unlisted_model(model: str, provider: str) -> str | None:
+def unlisted_model(home: Path, model: str, provider: str) -> str | None:
     """*model*'s nearest listed id where neither the catalogue nor the gateway's fetched list holds
     it (``""`` where none is near); ``None`` where one does, or where it is unobserved: no snapshot
     on this host, or a direct provider, whose ids that list does not name."""
     spec = openai_compat_spec(provider)
-    if spec is None or not spec.gateway or (cached := _cached()) is None:
+    if spec is None or not spec.gateway or (cached := _cached(home)) is None:
         return None
-    listed = {*cached.models, *catalogue()}
+    listed = {*cached.models, *catalogue(home)}
     if (key := normalize_model_id(model)) in listed:
         return None
     return next(iter(difflib.get_close_matches(key, sorted(listed), n=1, cutoff=0.0)), "")
 
 
-def context_window(model: str | None, provider: str | None) -> int | None:
+def context_window(home: Path, model: str | None, provider: str | None) -> int | None:
     """The model's input window, off its card; ``None`` where no card holds one."""
     if not (model and provider):
         return None
-    return resolve_model_capabilities(model, provider).context_length
+    return resolve_model_capabilities(home, model, provider).context_length
 
 
 def sent_llm_bound(
+    home: Path,
     where: str,
     route: tuple[str | None, str | None],
     max_tokens: int | None,
@@ -191,7 +191,7 @@ def sent_llm_bound(
     whole window off its card) and answering ``max_tokens``. An unknown of either, or a
     ``context_limit`` past the window, refuses, before a cell is bought."""
     model, provider = route
-    window = context_window(model, provider)
+    window = context_window(home, model, provider)
     if max_tokens is None or window is None:
         raise ValueError(
             f"{where} declares no `max_tokens`"
@@ -213,29 +213,29 @@ def sent_llm_bound(
     )
 
 
-def resolve_menu(routes: Iterable[tuple[str, str]]) -> CapabilityMenu:
+def resolve_menu(home: Path, routes: Iterable[tuple[str, str]]) -> CapabilityMenu:
     """One entry per (provider, model): a node naming no provider sends on none, so it has no route."""
     menu: CapabilityMenu = {}
     for provider, model in routes:
         if provider:
-            menu.setdefault(provider, {})[model] = resolve_model_capabilities(model, provider)
+            menu.setdefault(provider, {})[model] = resolve_model_capabilities(home, model, provider)
     return menu
 
 
-def resolve_schema_menu(schema: PipelineSchema) -> CapabilityMenu:
+def resolve_schema_menu(home: Path, schema: PipelineSchema) -> CapabilityMenu:
     providers = {node.provider for node in schema.declared_nodes}
-    return resolve_menu((p, m) for p in sorted(providers) for m in schema.selectable_models())
+    return resolve_menu(home, ((p, m) for p in sorted(providers) for m in schema.selectable_models()))
 
 
-async def ensure_model_capabilities(*, max_age_days: float = 7.0) -> int:
+async def ensure_model_capabilities(home: Path, *, max_age_days: float = 7.0) -> int:
     """0 is "nothing written" — an already-fresh snapshot as much as a failed fetch."""
-    cached = _cached()
+    cached = _cached(home)
     if cached is not None and datetime.now(UTC) - cached.fetched_at < timedelta(days=max_age_days):
         return 0
-    return await refresh_model_capabilities()
+    return await refresh_model_capabilities(home)
 
 
-async def refresh_model_capabilities() -> int:
+async def refresh_model_capabilities(home: Path) -> int:
     import httpx
 
     try:
@@ -253,5 +253,5 @@ async def refresh_model_capabilities() -> int:
     cache = CapabilitiesCache(
         fetched_at=datetime.now(UTC), models={normalize_model_id(entry.id): entry for entry in catalogue.data}
     )
-    write_bytes(snapshot_path(), filed_json(cache).encode())
+    write_bytes(snapshot_path(home), filed_json(cache).encode())
     return len(cache.models)

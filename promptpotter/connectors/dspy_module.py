@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from promptpotter.connectors.protocol import Connector, cell_envelope_of
@@ -22,6 +23,7 @@ from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedS
 from promptpotter.infrastructure.llm.send_pacing import drawn_budget
 from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, ReportedSpend, admitted, answered
 from promptpotter.infrastructure.llm.wallet import sending_key
+from promptpotter.infrastructure.run_scope import bound_account
 from promptpotter.shared.errors import CellHaltedError, CellUnscoreableError, SendRefusedError, cell_failure
 from promptpotter.shared.extras import Extra
 
@@ -135,7 +137,11 @@ class _ProgramCalls:
         hold = contextlib.ExitStack()
         try:
             bound = send_bound(
-                await hold_ceiling(model, provider) if model and provider else None, sent=sent, max_tokens=max_tokens
+                await hold_ceiling(bound_account("a dspy send").root.home, model, provider)
+                if model and provider
+                else None,
+                sent=sent,
+                max_tokens=max_tokens,
             )
             admission = hold.enter_context(
                 admitted(_SEND, bound, model=model, provider=provider, paid_by=self.key.paid_by)
@@ -265,11 +271,15 @@ def _metered(lm: Any, sends: _ProgramCalls, changed: dict[str, Any]) -> Any:
     return own
 
 
-def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, _experiment: object) -> LLMSpendBound | None:
+def _sent_spend_bound(
+    node: str, cfg: NodeCall, pair: PricedPair, home: Path, _experiment: object
+) -> LLMSpendBound | None:
     # `max_calls` is the program's opt-in ceiling: without it each call is admitted on its own.
     if node != PROGRAM_NODE or (calls := (cfg.model_extra or {}).get("max_calls")) is None:
         return None
-    return sent_llm_bound(f"dspy connector: `nodes.{PROGRAM_NODE}.config`", pair, cfg.max_tokens, attempts=int(calls))
+    return sent_llm_bound(
+        home, f"dspy connector: `nodes.{PROGRAM_NODE}.config`", pair, cfg.max_tokens, attempts=int(calls)
+    )
 
 
 async def _acall(student: Any, example: Any) -> Any:

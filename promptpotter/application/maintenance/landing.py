@@ -47,7 +47,7 @@ from promptpotter.application.scoring.evaluators import connector_name_refusals
 from promptpotter.application.scoring.judges import registry as judge_registry
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
-from promptpotter.config.paths import LANDED_SCHEMA_FILE, enter_home, jobs_dir
+from promptpotter.config.paths import LANDED_SCHEMA_FILE, jobs_dir
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.archive_row import ArchiveConfig
@@ -827,10 +827,9 @@ def _landed(root: Root) -> bool:
 
 def entry_root() -> Root:
     """A process door's home, read off its environment once and handed down from here: held private
-    before anything reads it, and entered (`paths.py::enter_home`) for the install-level files. A
-    verb that never lands (`land-data` among them) enters here. Each shipped framing is in budget."""
+    before anything reads it. A verb that never lands (`land-data` among them) enters here. Each
+    shipped framing is in budget."""
     hold_private((root := Root.from_env()).home)
-    enter_home(root.home)
     check_shipped_framings(root)
     return root
 

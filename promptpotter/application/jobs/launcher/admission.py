@@ -627,7 +627,7 @@ def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tu
     lays (`cells_paid_by`), then each provider its `ManifestSelection.model_calls` name."""
     keys = stores.api_keys.load()
     calls = select_optimizer(config.optimization, stores.root).model_calls(config.judges)
-    cells = (connector.priced_as(cfg)[1] for cfg in config.pipeline_overlay.values())
+    cells = (connector.priced_as(cfg, stores.root.home)[1] for cfg in config.pipeline_overlay.values())
     return (
         BackendCells(connector.name, cells_paid_by(connector, cells, stores=stores), connector.cells_priced),
         *(provider_send(keys, provider) for provider in dict.fromkeys(call.answered_by()[0] for _, call in calls)),

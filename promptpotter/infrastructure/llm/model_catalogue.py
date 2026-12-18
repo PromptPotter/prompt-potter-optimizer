@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from promptpotter.config.paths import PACKAGE_ROOT, entered_home
+from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import read_yaml_optional
@@ -58,13 +58,13 @@ class CatalogueFile(FrozenModel):
 CATALOGUE_SHAPE = TypeAdapter(CatalogueFile)
 
 
-def host_catalogue() -> Path:
-    return entered_home() / CATALOGUE_FILE
+def host_catalogue(home: Path) -> Path:
+    return home / CATALOGUE_FILE
 
 
-def catalogue_sig() -> tuple[Signature | None, Signature | None]:
+def catalogue_sig(home: Path) -> tuple[Signature | None, Signature | None]:
     """What every table derived from the catalogue is kept by: a host edit re-reads it."""
-    return file_sig(SHIPPED_CATALOGUE), file_sig(host_catalogue())
+    return file_sig(SHIPPED_CATALOGUE), file_sig(host_catalogue(home))
 
 
 def _rows(path: Path) -> dict[str, CatalogueRow]:
@@ -78,9 +78,9 @@ def _rows(path: Path) -> dict[str, CatalogueRow]:
     return {normalize_model_id(model): row for model, row in read.models.items()}
 
 
-def _laid() -> dict[str, CatalogueRow]:
+def _laid(home: Path) -> dict[str, CatalogueRow]:
     """Per model and per section: a host section replaces the shipped one whole."""
-    shipped, host = _rows(SHIPPED_CATALOGUE), _rows(host_catalogue())
+    shipped, host = _rows(SHIPPED_CATALOGUE), _rows(host_catalogue(home))
     return shipped | {
         model: CatalogueRow.model_validate(
             {**shipped.get(model, row).model_dump(exclude_unset=True), **row.model_dump(exclude_unset=True)}
@@ -89,10 +89,10 @@ def _laid() -> dict[str, CatalogueRow]:
     }
 
 
-def catalogue() -> dict[str, CatalogueRow]:
-    """Keyed by the normalized ``org/model`` id."""
-    return derived(("model catalogue", host_catalogue()), sig=catalogue_sig(), compute=_laid)
+def catalogue(home: Path) -> dict[str, CatalogueRow]:
+    """Keyed by the normalized ``org/model`` id, as laid under `home`'s host file."""
+    return derived(("model catalogue", host_catalogue(home)), sig=catalogue_sig(home), compute=lambda: _laid(home))
 
 
-def model_row(model: str) -> CatalogueRow | None:
-    return catalogue().get(normalize_model_id(model))
+def model_row(home: Path, model: str) -> CatalogueRow | None:
+    return catalogue(home).get(normalize_model_id(model))

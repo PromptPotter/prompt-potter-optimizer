@@ -318,7 +318,7 @@ def optimizer_setup(
     schema = selected.schema
     laid: dict[tuple[str, ...], ParamLayer] = {(p[2], p[4]): layer for p, layer in stamps.items() if is_node_knob(p)}
     # An optimizer node's config is no steer: nothing binds its rows.
-    menu = resolve_schema_menu(schema)
+    menu = resolve_schema_menu(selected.root.home, schema)
     rows = schema.node_config_schema(selected.steered_axes, steer_bound=False, laid=Folded(stamps=laid))
     initializers = {initializer.name for initializer in selected.plan.initializers}
     return OptimizerSetup.of(
@@ -413,7 +413,9 @@ def _admitted_menu(res: Resolution, *, free: bool) -> list[str]:
     providers = {n.provider for n in res.chain.declared_nodes if n.provider}
     if not providers or res.cycle.config.optimization.budget.usd is None:
         return models
-    return [model for model in models if any(remembered_priced(model, p) is not False for p in providers)]
+    return [
+        model for model in models if any(remembered_priced(res.root.home, model, p) is not False for p in providers)
+    ]
 
 
 def _response(
@@ -427,7 +429,7 @@ def _response(
     mint: MintFacts | None,
 ) -> CampaignPipelineResponse:
     filtered, connector = res.schema, res.connector
-    menu = resolve_schema_menu(res.chain)
+    menu = resolve_schema_menu(stores.root.home, res.chain)
     return CampaignPipelineResponse.of(
         filtered,
         node_rows(stores, res, steer_bound=steer_bound),
@@ -518,7 +520,7 @@ async def resolve_pipeline_for_dataset(
     return DatasetPipelineResponse.of(
         res.schema,
         res.schema.node_config_schema(steer_bound=False, laid=Folded()),
-        resolve_schema_menu(res.schema),
+        resolve_schema_menu(stores.root.home, res.schema),
         connector=source.connector.name,
         nests=[await _nested(stores, ref, above | {dataset_name}) for ref in _nests(res.declared)],
     )

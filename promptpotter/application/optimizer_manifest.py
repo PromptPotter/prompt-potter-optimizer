@@ -865,7 +865,7 @@ def _resolved(root: Root, name: str) -> PipelineManifest:
     return manifest
 
 
-def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
+def _effort_floors(home: Path, schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
     """Each llm node laying no ``reasoning_effort``, with the rung a pipeline node's floor is
     (`PipelineSchema.effort_floor`), where its model's catalogue row files a measured refusal: on
     any other model the floor is unknown, so the field stays omitted and the provider's rung runs."""
@@ -873,12 +873,12 @@ def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
         n
         for n in schema.declared_llm_nodes
         if "reasoning_effort" not in n.current_config.laid_keys()
-        and (row := model_row(str(n.current_config.model))) is not None
+        and (row := model_row(home, str(n.current_config.model))) is not None
         and row.profile is not None
         and row.profile.refuses_efforts
     ]
     routes = ((n.provider, str(n.current_config.model)) for n in measured)
-    answering = schema.model_copy(update={"model_capabilities": resolve_menu(routes)})
+    answering = schema.model_copy(update={"model_capabilities": resolve_menu(home, routes)})
     return tuple((n.name, floor) for n in measured if (floor := answering.effort_floor(n, model=None)) is not None)
 
 
@@ -1103,7 +1103,7 @@ def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:
     overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
     unfloored = _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate)
     # The catalogue is read here, outside the cache, and what it floors is handed in.
-    floors = _effort_floors(unfloored.schema)
+    floors = _effort_floors(root.home, unfloored.schema)
     return (
         _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate, floors)
         if floors

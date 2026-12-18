@@ -173,7 +173,7 @@ async def run_checkin(
 def checkin_call_context(stores: Stores) -> LLMCallContext:
     return LLMCallContext(
         node=CHECKIN_NODE,
-        config=routed(checkin_manifest(stores.root).config, default_routes()),
+        config=routed(checkin_manifest(stores.root).config, default_routes(stores.root.home)),
         template=checkin_template(stores.root),
         round_num=0,
         cache=stores.optimizer_reuse,

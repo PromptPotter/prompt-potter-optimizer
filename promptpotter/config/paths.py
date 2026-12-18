@@ -81,23 +81,6 @@ def home_from_env() -> Path:
     return Path(long_form(root.resolve()))
 
 
-_entered: Path | None = None
-
-
-def enter_home(home: Path) -> None:
-    """The install's home, one per process, set at its entry (`landing.py::entry_root`, a fact's
-    `factories.py::fact_root`): the install-level files (rates, capabilities, the model catalogue)
-    read it, so an environment changed after the entry moves none of them."""
-    global _entered
-    _entered = home
-
-
-def entered_home() -> Path:
-    if _entered is None:
-        raise RuntimeError("the install's home is read before this process's entry set it (`landing.py::entry_root`)")
-    return _entered
-
-
 INSTALL_CACHE_DIR = ".cache"
 # From the data root: one checkpoint per ledger or line file, its folds at an offset and at each round close it keeps,
 # each value written once (`read_model.py::_Frames`).

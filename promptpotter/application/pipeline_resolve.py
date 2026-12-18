@@ -2,6 +2,7 @@ import functools
 from collections.abc import Mapping
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, NamedTuple, Self, assert_never, get_args
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -133,6 +134,8 @@ class ParamLayers:
     set is laid, the chain's steps ride the wire; the floors are read off the params laid before them."""
 
     schema: PipelineSchema
+    # The data root whose model cards answer a running model the schema's menu lacks (`_floors`).
+    home: Path
     # Each layer's node document; `model_floor` and `output_contract` read the params laid before them.
     laid: Mapping[ParamLayer, Mapping[str, Any]] = field(default_factory=dict)
 
@@ -159,7 +162,7 @@ class ParamLayers:
     def _floors(self, params: PipelineParams) -> dict[str, NodeCall]:
         if not params.nodes:
             return {}
-        answering = schema_as_run(self.schema, params)
+        answering = schema_as_run(self.home, self.schema, params)
         floors: dict[str, NodeCall] = {}
         for name in self.schema.running:
             node = answering.get_node(name)
@@ -174,7 +177,7 @@ class ParamLayers:
         return floors
 
 
-def schema_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> PipelineSchema:
+def schema_as_run(home: Path, schema: PipelineSchema, pipeline_params: PipelineParams) -> PipelineSchema:
     running = {
         name: route
         for name in schema.running
@@ -192,11 +195,12 @@ def schema_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> Pi
     )
     answered = schema.model_capabilities
     fresh = resolve_menu(
+        home,
         sorted(
             (n.provider, model)
             for n in routed.running_nodes
             if (model := n.current_config.model) is not None and model not in answered.get(n.provider, {})
-        )
+        ),
     )
     if not fresh:
         return routed
@@ -269,7 +273,9 @@ async def served_pipeline(
     """Read live at every moment that needs it; raises ``BackendUnreachableError``, never a stand-in."""
     served: Mapping[str, Any] | None = None
     if connector.serves_pipeline:
-        probe = BackendClient(connector, endpoint=endpoint, workload=PROBE_WORKLOAD, jobs_dir=stores.jobs_dir)
+        probe = BackendClient(
+            connector, endpoint=endpoint, workload=PROBE_WORKLOAD, jobs_dir=stores.jobs_dir, home=stores.root.home
+        )
         async with aclosing(probe) as client:
             served = await client.fetch_pipeline()
     elif connector.pipeline_declaration is not None:
@@ -352,11 +358,11 @@ def resolved_output_schemas(schema: PipelineSchema, params: PipelineParams) -> d
     return out
 
 
-def configured(point: OptSearchPoint, schema: PipelineSchema) -> OptSearchPoint:
+def configured(home: Path, point: OptSearchPoint, schema: PipelineSchema) -> OptSearchPoint:
     """The one resolution of a point's params: what it lays, less a rendered prompt, as the fold's
     `evolved` layer (`ParamLayers`), each node keyed as the host it gets."""
     stripped = strip_rendered_prompt(point.pipeline_params).laid_nodes
-    laid = ParamLayers(schema, {"evolved": stripped}).fold()
+    laid = ParamLayers(schema, home, {"evolved": stripped}).fold()
     return point.model_copy(update={"pipeline_params": pin_default_routes(laid.params, schema)})
 
 
@@ -548,9 +554,13 @@ class Resolution:
         """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""
         config = self.cycle.config
         narrowed = running_only(self.declared, exclude=config.exclude_nodes).narrow(config.optimizer_narrowing)
-        held = narrowed.model_copy(update={"default_routes": default_routes()})
+        held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home)})
         # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
-        return held.model_copy(update={"model_capabilities": resolve_schema_menu(held)}) if self.reads_menu else held
+        return (
+            held.model_copy(update={"model_capabilities": resolve_schema_menu(self.root.home, held)})
+            if self.reads_menu
+            else held
+        )
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
@@ -571,7 +581,7 @@ class Resolution:
             "evolved": self.evolved,
             "origin_prompt": self.rendered_origin(),
         }
-        return ParamLayers(self.schema, laid).fold()
+        return ParamLayers(self.schema, self.root.home, laid).fold()
 
     def rendered_origin(self) -> dict[str, dict[str, str]]:
         """Its dataset's starting prompts, rendered on its own nodes: a field a node takes from no one and a
@@ -610,7 +620,7 @@ class Resolution:
     def chain(self) -> PipelineSchema:
         """The chain as run (`schema_as_run`): each node on its laid provider and model. A
         launch's starting prompts lay no route, so its chain is this one."""
-        return schema_as_run(self.schema, self.params)
+        return schema_as_run(self.root.home, self.schema, self.params)
 
     @functools.cached_property
     def optimizer(self) -> ManifestSelection:
