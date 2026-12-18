@@ -185,8 +185,7 @@ class Money(NamedTuple):
         return self._replace(open={h: o for h, o in self.open.items() if held(o)})
 
     def of_subject(self, on: HeldOn, ledger: str, job: str | None = None) -> Hold | None:
-        """The claim (*on* a cycle), group hold or ceiling (*job* ``None``) the book keeps on *ledger*, closed or
-        not; ``None`` where it keeps none."""
+        """The claim, group hold or ceiling (*job* ``None``) the book keeps on *ledger*, closed or not."""
         hold_id = self.by_subject.get((on, ledger, job))
         return None if hold_id is None else self.holds[hold_id]
 

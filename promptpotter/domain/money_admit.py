@@ -416,9 +416,8 @@ class Landed(NamedTuple):
 
 
 class CampaignShare(NamedTuple):
-    """A campaign's ceiling as an admission shares it: the campaign's directory (its ceiling's subject), the meter it
-    binds, and each job in flight landed on one of its cycles, oldest first. What each meters is the book's
-    (`Money.filed`)."""
+    """A campaign's ceiling as an admission shares it: its directory (the ceiling's subject), the meter it binds, and
+    each job in flight landed on one of its cycles, oldest first. What each meters is the book's (`Money.filed`)."""
 
     directory: str
     meter: CeilingMeter

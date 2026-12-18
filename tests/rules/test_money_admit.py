@@ -12,7 +12,7 @@ from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.money_admit import CampaignShare, CouponTerms, LaunchAsk, Launching, Spawned, job_hold
 from promptpotter.domain.money_fold import Money, MoneyFold, MoneyRecord
 from promptpotter.domain.phases import RunPhase
-from promptpotter.domain.records.money import Granted, HeldOn, Hold, Release
+from promptpotter.domain.records.money import Granted, Hold, Release
 from promptpotter.domain.spend import Amount, Budget, KeySource, TokenUsageKind
 from promptpotter.shared.errors import HostAllowanceExhaustedError, PotterError, RateLimitedError
 from rules.spend_values import _CELLS, _OPENED
@@ -135,25 +135,25 @@ def test_the_book_holds_and_draws_as_its_lines_stand() -> None:
     def open_beside_dead(money: Money) -> set[str]:
         return set(money.leased(lambda job_id: job_id == "dead").open)
 
-    def filed(money: Money, on: HeldOn, subject: str, job: str | None = None) -> str | None:
-        return None if (hold := money.of_subject(on, subject, job)) is None else hold.hold_id
-
     rows: tuple[tuple[tuple[MoneyRecord, ...], Callable[[Money], object], object, str], ...] = (
         (
             claims,
-            lambda m: {filed(m, "campaign", "c"), "live", filed(m, "cycle", ledger, "live")} <= open_beside_dead(m),
+            lambda m: (
+                {m.by_subject.get(("campaign", "c", None)), "live", m.by_subject.get(("cycle", ledger, "live"))}
+                <= open_beside_dead(m)
+            ),
             True,
             "a live claim or a ceiling read ended beside a dead job",
         ),
         (
             (*claims, Release(hold_id="live")),
-            lambda m: m.holds[str(filed(m, "cycle", ledger, "live"))].bound.usd,
+            lambda m: m.holds[m.by_subject[("cycle", ledger, "live")]].bound.usd,
             0.4,
             "a stop lost what its released job claimed",
         ),
         (
             orphaned,
-            lambda m: {"inner", filed(m, "cycle", ledger, "inner")} <= set(m.leased(lambda _: False).open),
+            lambda m: {"inner", m.by_subject.get(("cycle", ledger, "inner"))} <= set(m.leased(lambda _: False).open),
             True,
             "a spawned job's claim read unheld",
         ),

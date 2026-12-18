@@ -349,12 +349,8 @@ class CampaignStore:
         first paid call. The hold's id."""
         group = self._charges.held_on(group_path(self._base_dir, group_id))
         holder, money = self._charges.claimer_of(group), self._charges.money()
-        if (
-            holder is not None
-            and holder != job_id
-            and (theirs := money.of_subject("group", group, holder)) is not None
-            and theirs.hold_id in money.open
-        ):
+        theirs = None if holder in (None, job_id) else money.of_subject("group", group, holder)
+        if theirs is not None and theirs.hold_id in money.open:
             raise ConflictError(
                 f"another act is minting arms of head-to-head {group_id}; nothing was minted, so retry once it ends",
                 code="head_to_head_busy",

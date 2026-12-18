@@ -170,9 +170,7 @@ class Hold(FrozenModel):
 
     @classmethod
     def _drawing_none(cls, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget) -> Hold:
-        """A hold on its subject (*on*, *ledger*, *job*) drawing on nothing, its id minted once and naming nothing:
-        the book finds it by that subject (`money_fold.py::Money.of_subject`) and refiles it under its id
-        (`Money.refiling`)."""
+        """Its id minted once, naming nothing: the book finds it by its subject (`money_fold.py::Money.of_subject`)."""
         return cls(
             hold_id=uuid.uuid4().hex,
             on=on,

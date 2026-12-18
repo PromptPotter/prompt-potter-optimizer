@@ -78,11 +78,7 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(built_stores: S
     assert (session.run_budget().rounds, pause_at) == (3, None), "a mid-run round cap reached no loop"
     assert budget_stop(book) is None, "a lifted ceiling still governed the run"
     # Another PROCESS's reshare lands on the account's book, behind this process's own write of it.
-    on = built_stores.charges.held_on(campaigns.ledger(hop))
-    other = ChargeBook(built_stores.charges.account_dir)
-    filed = other.money().of_subject("cycle", on, declared.job_id)
-    assert filed is not None, "the running job's claim is filed"
-    other.file(filed.restated(Budget(usd=0.50)))
+    ChargeBook(built_stores.charges.account_dir).file_claim(declared.job_id, campaigns.ledger(hop), Budget(usd=0.50))
     assert _stopped_on(book) is StopReason.SPEND_BUDGET, (
         "a share another process moved was hidden from the running book"
     )
