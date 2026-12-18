@@ -21,6 +21,7 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.commands.launching import fork_preview, job_act
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.authored import campaign_file_block
+from promptpotter.application.datasets.draft_build import reopen_draft
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
 from promptpotter.application.jobs.machine_status import machine_status
@@ -58,7 +59,7 @@ from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
 from promptpotter.presentation.cli.main import budget_from_args, lookahead_from_args
 from promptpotter.shared.command_result import CommandResult
-from promptpotter.shared.errors import ConflictError, DatasetAccessError, OperatorInputError, PotterError
+from promptpotter.shared.errors import DatasetAccessError, OperatorInputError, PotterError
 
 logger = logging.getLogger("promptpotter.presentation.cli")
 
@@ -244,15 +245,12 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
         if args.sets:
             edit = EditDraftCampaignPayload(draft_id=draft_id, patch=patch)
             await dispatcher.answer(campaign_acts.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
-        # The one command an empty Send sends: the server buys the turn only where one is owed. One
-        # turn: a residual gap surfaces below with --set instructions.
-        resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
+        # The draft's read decides whether a turn is owed; one turn, and a residual gap surfaces
+        # below with --set instructions.
         turn = None
-        try:
+        if (await reopen_draft(dispatcher.stores, draft_id)).turn_owed:
+            resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
             turn = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result.resolution
-        except ConflictError as refused:
-            if refused.code != campaign_acts.RESOLVER_NOT_OWED:
-                raise
         try:
             return await _launch(args, dispatcher, payload)
         except OriginIncompleteError as refused:

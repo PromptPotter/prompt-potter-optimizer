@@ -137,7 +137,7 @@ async def discard_draft(dispatched: Dispatched[DiscardDraftPayload]) -> Applier[
     return Applier(_apply)
 
 
-# The refusal of a turn no draft owes: a door that sent an empty answer reads it as "no turn".
+# The refusal of a turn no draft owes; no door sends one to ask: the draft's read serves `turn_owed`.
 RESOLVER_NOT_OWED: Final = "resolver_not_owed"
 
 

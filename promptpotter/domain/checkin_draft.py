@@ -128,10 +128,6 @@ class DraftFile(FrozenModel):
         """No turn ever set it up, so a revisit never re-buys one or re-proposes authored prompts."""
         return not self.resolver_ran and not self.authored_prompts()
 
-    def resolution_pending(self) -> bool:
-        """THE unasked resolver turn, every door's: a task on file, the turn owed."""
-        return self.raw_task_description is not None and self.resolver_owed()
-
     def confirmed_task(self) -> str:
         assert self.raw_task_description is not None, "a Start passed a gate holding no task"
         return self.raw_task_description
