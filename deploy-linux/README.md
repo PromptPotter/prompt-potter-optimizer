@@ -210,7 +210,10 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   `flock -w 5`; another deploy holding it refuses with nothing changed), asks `deploy-wait` again under
   it, and holds it from the dry run to the start, never across the build: meanwhile every launch that starts its own process is refused (`landing`, "Deploying new
   code") and the queue waits; a live run's own asks are admitted. `lslocks | grep deploy.lock` names
-  the holder.
+  the holder. Which question it asks is the running release's own verb table (`--help`): a running
+  0.9.1, which predates the deploy lock, is asked its `close-admission` on the target commit instead
+  (admission closed to all but the target until a server on it starts, no lock), and an exit that lands
+  nothing puts back the word its `jobs/.landing` held.
 - **A killed deploy wedges nothing**: the kernel drops the lock with its last holder, the script or the
   `land-data` it runs. Before the stop the old API still stands on the old release, untouched; a deploy
   killed after the stop leaves the services stopped, and re-running `update.sh` lands and starts.
