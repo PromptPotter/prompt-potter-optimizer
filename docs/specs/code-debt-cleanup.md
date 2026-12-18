@@ -31,23 +31,23 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
-| A | R02 | an inner run differs in values | PARTLY (r02b: overshoot, fork's tree, nested walk; the fork rule, h02b with r13f, 12-16) | five retired names 0 · 1 row | L (moved by r02b) | next r02c |
+| A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 7 rows | L, B unv. | next r13g |
+| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 8 rows | L, B unv. | next r13g |
 | B | R14 | a fault is a filed fact | PARTLY | 2 rows (h16d's θ, r19c's roster) | L unv. | next r14b |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16) | none yet · 13 rows | B unv. | R15; next r16c, r16g, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 5 rows (cold archive; r19c's two; r16e2's folded key; r10e's home the CLI refuses) | L (moved r18c, r18d) | next r18e |
-| C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
+| C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 3 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | two rows open: an inner seat's selection refusal (r21b), a steer's model range (r21c) |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10e, 12-17) | `Proposer` subclasses 7/4 · 4 rows | L, T, P, B | next r10f |
 | C 4 | R19 | an identity names what was measured | DONE (r19c, 12-16) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 5 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 5 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 5 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -138,20 +138,15 @@ Lane A, its rest rides the link that moves `ring`'s bells beside their subject �
 
 ## R02 · An inner run differs from a run in values, never in mechanism
 
-Lane A, its rest rides the first link that opens `inner/` · **PARTLY** (r02, 12-16: the storage total, an inner
-run's steps, the unseen inner tree's feed half; r02b, 12-16: an outer serves its inner calls' overshoot, an L4 fork
-runs and bills its inner campaigns in its own tree, one step moving the borrowed ones, and one `_Hang.of` walk
-places a nested address, its leg `potter/l4-forked-resumed` landed with it; judge h02b reads that leg's bill and
-the fork's tree, and, by its link 2 with r13f, 12-16, a rule reads an L4 fork's inner tree on both fork legs,
-`potter/l4-forked-in-walk` pausing the outer inside a round) · probe: `git grep -cE
-"sandbox_store|descend_store|slotless_opening|InnerRun|retarget_inner_spawn" -- promptpotter` 0; 1 row stands ·
-keys: none · files: `run_phase_control.py`, `initialization/scoring_scope.py`; chain r02c.
-
-- **A scoring pass names its cycle where a run names the runs around it** (r02b, 12-16):
-  `scoring_scope.py::open_diagnostic` arms its control with its own cycle in `RunControl.enclosing`, where a run's
-  control holds its own in `cycle`, so `run_phase_control.py::RunControl.around_spawn` joins both. Root: one field
-  holds the cycle a control is for. **Re-test:** `git grep -n "enclosing=(stores.campaigns.subject" --
-  promptpotter/application/initialization/scoring_scope.py` prints nothing.
+Lane A · **DONE** (r02, 12-16: the storage total, an inner run's steps, the unseen inner tree's feed half; r02b,
+12-16: an outer serves its inner calls' overshoot, an L4 fork runs and bills its inner campaigns in its own tree,
+one step moving the borrowed ones, and one `_Hang.of` walk places a nested address, its leg
+`potter/l4-forked-resumed` landed with it; judge h02b reads that leg's bill and the fork's tree, and, by its link 2
+with r13f, 12-16, a rule reads an L4 fork's inner tree on both fork legs, `potter/l4-forked-in-walk` pausing the
+outer inside a round; r02c, 12-17: `RunControl.cycle` holds the cycle a control is for, a scoring pass runs under
+its holder's control, and `RunBoundary` is the one writer of `cycle` and `hold`) · probe: `git grep -cE
+"sandbox_store|descend_store|slotless_opening|InnerRun|retarget_inner_spawn" -- promptpotter` 0; 0 rows stand ·
+keys: L (moved by r02b).
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
@@ -197,7 +192,7 @@ has one exit, so no call outlives its phase; r13e: a walk ended ahead of its tur
 arm serves the empty bill only where every launch line of it was answered replayed; r13f, 12-16: a launch displaces
 no round, so a cycle forked at run init from a pause inside a round serves that round's arms, judged by h02b's
 `potter/l4-forked-in-walk`) · next: r13g · probe: `git grep -c "not
-phase.cancels" -- promptpotter/application/scoring/turns.py` 0; 7 rows stand, sighted by r02b, r16, r13f, r19c and r16e2 (12-16) · keys: none
+phase.cancels" -- promptpotter/application/scoring/turns.py` 0; 8 rows stand, sighted by r02b, r16, r13f, r19c and r16e2 (12-16) and r02c (12-17) · keys: none
 moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`,
 `bench/node_context.py`, `inner/spawn.py`.
 
@@ -236,6 +231,14 @@ moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `
   "None of the subjects named has scored rows" (`evidence/read.py:377`), though each replayed cell's score is a row
   the archive filed under the dataset it measured. Root: a replayed cell is a scored row of the run that read it.
   Chain r13g. **Re-test:** `evidence` on `potter/l4-replayed`'s replaying campaign serves its cells.
+- **A refused verify names none of the cells it bought** (r02c, 12-17): `held_out.py::verify_on_saturation`
+  files a refused `VerifyPass` with `cells=[]` wherever the verify's walk stopped after buying cells
+  (`scoring_scope.py::diagnostic_pass`'s `DiagnosticError` on every non-pause stop; since r02c a skip pressed during
+  the saturation verify too), and `domain/cycle_state.py::_verify_then` reads it as "A refused pass sent nothing".
+  The cells stay banked and billed while the record says the pass measured nothing. Root: the refused-pass record
+  names what its pass bought, whatever stopped it; banking the cells on one stop's path alone would be a patch.
+  Chain r13g. **Re-test:** `git grep -n "cells=\[\]" -- promptpotter/application/bench/held_out.py` prints nothing,
+  and a verify stopped after its first cell files a pass whose `cells` names that cell.
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
@@ -439,7 +442,7 @@ and the release's SELinux `bin_t` label under `Enforcing`.
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
 Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empty home, prints 9 `short` lines (all
-`termnorm`); 2 rows stand · keys: none (moved none) · files: `connectors/protocol.py::serves_pipeline`,
+`termnorm`); 3 rows stand · next: r23f · keys: none (moved none) · files: `connectors/protocol.py::serves_pipeline`,
 `pipeline_resolve.py::served_pipeline`, `scripts/gatehouse/definitions_open.py`.
 
 - **A shipped definition whose graph is not its own opens only to its config** (#100 desk proof, 12-09; its L4 half
@@ -452,9 +455,16 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
 - **A resume binds today's two-valued reading beside the draw's** (r22 lander, 12-13): `wiring.py::bind_resolution`
   reads `two_valued_observations` from the connector live at each launch, while the bench, since r22, reads it under
   the draw's (`partition.py`). After a panel change the run's cells and its bench grade under two readings. Root: a
-  resume binds the reading its draw filed, so one `Resolution` holds one. **Rides with:** R23's next chain.
+  resume binds the reading its draw filed, so one `Resolution` holds one. **Rides with:** chain r23f.
   **Re-test:** `git grep -n "two_valued_observations=session" -- promptpotter/application/initialization/wiring.py`
   prints nothing.
+- **The loop's saturation verify opens its own cycle a second time** (r02c, 12-17):
+  `held_out.py::verify_on_saturation` → `verify_candidate` → `scoring_scope.py::open_diagnostic` →
+  `wiring.py::bind_cycle_session` and `bind_resolution` open a second backend session and bind a second `Resolution`
+  of the run's own cycle inside the run, where `held_out.py::measure_noise_floor` scores on the run's session. Root:
+  one `Resolution` reads a run, and the loop's passes score on it. Chain r23f, with **A resume binds today's
+  two-valued reading beside the draw's**. **Re-test:** the controlled entry's `controlled` leg's ran lines
+  (`offline_run.py::ran_lines`) count no line inside `scoring_scope.py::open_diagnostic` (9 at `2edb72be8`).
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
@@ -553,7 +563,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 5 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · next: r29c · probe: none yet; 5 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -605,9 +615,11 @@ r29, r29b) · probe: none yet; 5 rows stand · keys: B (`WORLD` bumps once per l
   `git grep -cE "_as_v091_wrote_it|_as_window_c_found_it" -- tests/edges` is 0.
 - **Where `potter/l4-forked-in-walk` pauses is timing** (r10c, 12-16): `scripts/offline_run.py::pausing_inside_l4_round`
   polls with `asyncio.sleep(0)` while inner runs progress, so two runs of one tree filed 128 and 130 requests and an
-  inner run reached a round 2; the leg's trace can move on any landing. Root: the pause lands at a point the world
-  orders (an inner run's scored cell as an event the world hands the watcher), never at a poll. **Rides with:** R29's
-  next chain. **Re-test:** five runs of the leg on one tree file one request count.
+  inner run reached a round 2; the leg's trace can move on any landing (seen again by r02c, 12-17: MOVED once and
+  UNMOVED twice on one tree, as inner runs write through `asyncio.to_thread` while the watcher polls). Root: the
+  pause lands at a point the world orders (an inner run's scored cell as an event the world hands the watcher), never
+  at a poll. Chain r29c (judge lane: `offline_run.py::pausing_inside_l4_round`). **Re-test:** five runs of the leg on
+  one tree file one request count.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 

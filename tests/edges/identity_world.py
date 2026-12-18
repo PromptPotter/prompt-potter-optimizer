@@ -52,8 +52,9 @@ async def inner_seat(
     with scoped(account=stores):
         # The outer run's book, on the account its spawn's runs are admitted on.
         outer = spend_book(1000.0)
-        # The outer cycle asks, as a diagnostic's control names it (`scoring_scope.py::open_diagnostic`).
-        asking = RunControl(commands=stores.commands, enclosing=(stores.campaigns.subject(owner),))
+        # The outer run asks, its control for its own cycle (`run_phase_control.py::RunControl`); the seat's run arms
+        # around no outer here.
+        asking = RunControl(commands=stores.commands, cycle=stores.campaigns.subject(owner))
         with scoped(book=outer, pause=asking), scoped(round=0):
             cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
             async with (

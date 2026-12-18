@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SubmitArmsPayload
@@ -73,13 +73,14 @@ def close_dead_bench(stores: Stores, hop: CycleHop) -> None:
 
 @dataclass(frozen=True)
 class RunControl:
-    """Every ``take_*`` / ``spend_*`` acks ``applied`` on the account's log, on *cycle*'s commands.
-    Unarmed, it reads an empty inbox."""
+    """What a producer is FOR: *cycle* is the cycle it holds, a run's or a scoring pass's, under the job *hold* names,
+    and its inbox (pause, skips, look-ahead, arms answers) is read there and nowhere else. Every ``take_*`` /
+    ``spend_*`` acks ``applied`` on the account's log. Unarmed, it reads an empty inbox."""
 
     commands: CommandLog | None = None
     cycle: Subject | None = None
-    # Outermost first. Their pause stops this run; of their look-ahead only Max speed reaches it,
-    # through its cycle's subject (`CommandBook.lookahead`).
+    # The runs AROUND *cycle*, outermost first, never *cycle* itself. Their pause stops this run; of their
+    # look-ahead only Max speed reaches it, through its cycle's subject (`CommandBook.lookahead`).
     enclosing: tuple[Subject, ...] = ()
     # The commands whose passes this control acts for, outermost first: a `cancel` of one is its
     # pause while that command acts, and of no other act on its cycle.
@@ -98,8 +99,9 @@ class RunControl:
 
     @property
     def around_spawn(self) -> tuple[Subject, ...]:
-        """The runs enclosing a run this control's run spawns, outermost first: the last is the asking cycle."""
-        return self.enclosing if self.cycle is None else (*self.enclosing, self.cycle)
+        """The runs around a run this control's run spawns, outermost first, ending at its own cycle, which asks;
+        none where it is for no cycle."""
+        return () if self.cycle is None else (*self.enclosing, self.cycle)
 
     def _log(self) -> CommandLog:
         assert self.commands is not None, "an armed control holds the log (`__post_init__`)"
@@ -200,17 +202,19 @@ def run_control() -> RunControl:
 
 class RunBoundary:
     """A producer's stretch on a cycle, a run's or a scoring pass's, which its job's claim holds
-    (`holders.py::holder_of`): the control its pause reaches it by, keyed by that job. Its end settles what
-    the producer never took while that job still holds the cycle (`CampaignStore.settle_inbox`: an answer it banked
-    is applied, the rest voided): a run's stop, a pass's close."""
+    (`holders.py::holder_of`): the one writer of a control's *cycle* and *hold*, armed over the control it is opened
+    under (its runs around, its acts then these), keyed by that job. A pass's close calls `release`, which settles
+    what it never took while its job still holds the cycle (`CampaignStore.settle_inbox`: an answer it banked is
+    applied, the rest voided); a run's stop settles at `CampaignStore.declare_stop`, and a run never calls it."""
 
     def __init__(self, stores: Stores, hop: CycleHop, *, acting: tuple[str, ...] = ()) -> None:
         self._stores, self._hop = stores, hop
-        held = stores.campaigns.holder(hop)
-        self.control = RunControl(
+        held, opener = stores.campaigns.holder(hop), run_control()
+        self.control = replace(
+            opener,
             commands=stores.commands,
             cycle=stores.campaigns.subject(hop),
-            acting=acting,
+            acting=(*opener.acting, *acting),
             hold=None if held is None else held.job.job_id,
         )
 
