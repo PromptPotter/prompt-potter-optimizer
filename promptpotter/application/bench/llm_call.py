@@ -17,7 +17,13 @@ from promptpotter.domain.optimizer_template import (
 )
 from promptpotter.domain.pipeline_overlay import pinned_route
 from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
+from promptpotter.domain.records.llm_calls import (
+    REPLY_KINDS,
+    FiledReply,
+    LLMCallRecord,
+    LLMCallStartRecord,
+    offered_paths,
+)
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
@@ -82,12 +88,27 @@ async def _chat_under_deadline(
         raise OptimizerTimeoutError(said) from exc
 
 
-def _ledger_response_payload(response: LLMResponse) -> Any:
-    if response.parsed is None:
-        return response.content
-    if isinstance(response.parsed, BaseModel):
-        return response.parsed.model_dump()
-    return response.parsed
+def _parsed_dump(response: LLMResponse) -> Any:
+    """A fresh send's model and a replay's dict alike."""
+    return response.parsed.model_dump() if isinstance(response.parsed, BaseModel) else response.parsed
+
+
+def _reply_kind(model: type[BaseModel] | None) -> str | None:
+    """The kind a call's reply model files; a model no kind files is a wiring fault, refused before the send."""
+    if model is None:
+        return None
+    if (kind := REPLY_KINDS.kind_filing(model)) is None:
+        raise TypeError(f"reply model {model.__name__} files no kind: its member registers one (`REPLY_KINDS.files`)")
+    return kind
+
+
+def _filed_reply(request: ChatRequest, response: LLMResponse) -> FiledReply | None:
+    """The parsed reply as the line files it: under the kind the REQUEST's model files, with the paths its own wire
+    schema offered, never a second copy of ``content``. A reply its kind refuses raises ``ValidationError``."""
+    if response.parsed is None or (kind := _reply_kind(model := request.response_model)) is None:
+        return None
+    offered = offered_paths(request.wire_schema or {}, model)
+    return FiledReply.model_validate({"kind": kind, "offered": offered, "said": _parsed_dump(response)})
 
 
 @dataclass(frozen=True)
@@ -163,13 +184,17 @@ async def _provider_reply(call: _Call) -> LLMResponse:
 
 
 def _call_record(
-    call: _Call, trace_meta: dict[str, Any] | None, said: dict[str, Any], usage: TokenAccount | None
+    call: _Call,
+    trace_meta: dict[str, Any] | None,
+    said: dict[str, Any],
+    usage: TokenAccount | None,
+    reply: FiledReply | None = None,
 ) -> LLMCallRecord:
     """Enough to rebuild the request beside what came back: the config, prompt and schema sent."""
     merged = call.merged
     config = {"temperature": _sampled_at(merged), "route_order": call.request.route_order}
     keys = ("model", "max_tokens", "reasoning_effort", "top_p", "seed")
-    asked = {"type": call.label, "config": merged.model_dump(include=set(keys)) | config}
+    asked = {"config": merged.model_dump(include=set(keys)) | config}
     asked |= trace_meta or {"messages": call.request.messages}
     return LLMCallRecord(
         node=call.label,
@@ -178,14 +203,15 @@ def _call_record(
         call_id=call.call_id,
         usage=usage,
         payload=asked | {"response_schema": call.request.wire_schema} | said,
+        reply=reply,
     )
 
 
 def _answered_record(call: _Call, answered: Answered, trace_meta: dict[str, Any] | None) -> LLMCallRecord:
+    """A reply its kind refuses is the call's parse fault, its bill kept: the line files it as such."""
     response = answered.response
-    said = {
-        "response": _ledger_response_payload(response),
-        # EVIDENCE FOR A HUMAN, as `reasoning` is: the reply as the provider sent it.
+    said: dict[str, Any] = {
+        # The reply as the provider sent it: a free-text node's whole answer.
         "content": response.content,
         "model": response.model,
         "duration_s": answered.duration_s,
@@ -197,7 +223,17 @@ def _answered_record(call: _Call, answered: Answered, trace_meta: dict[str, Any]
         said["reasoning"] = _ledger_reasoning(response.reasoning)
     if answered.replayed:
         said["cached"] = True
-    return _call_record(call, trace_meta, said, response.usage)
+    try:
+        return _call_record(call, trace_meta, said, response.usage, _filed_reply(call.request, response))
+    except ValidationError as refused:
+        raise OptimizerPromptParseError(
+            response.content,
+            refused,
+            attempts=len(response.schema_repair_errors) + 1,
+            model=response.model,
+            finish_reason=response.finish_reason,
+            usage=response.usage,
+        ) from refused
 
 
 def _failed_record(call: _Call, failure: BaseException, trace_meta: dict[str, Any] | None) -> LLMCallRecord:
@@ -224,6 +260,7 @@ async def llm_call(
     response_schema: dict[str, Any] | None = None,
 ) -> LLMResponse:
     node = context.node
+    _reply_kind(response_model)
     provider, model = context.config.answered_by()
     merged = _merged_config(context, model)
     call = _Call(
@@ -261,11 +298,12 @@ async def llm_call(
             provider=provider,
             model=model,
         )
+        line = _answered_record(call, answered, trace_meta)
     # A pause's cancel included: an `llm_call_start` with no close reads as a call still waiting.
     except BaseException as failure:
         append_record(_failed_record(call, failure, trace_meta))
         raise
-    append_record(_answered_record(call, answered, trace_meta))
+    append_record(line)
     return answered.response
 
 

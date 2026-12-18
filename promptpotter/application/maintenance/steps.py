@@ -8,7 +8,7 @@ import json
 import os
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol, cast
 
@@ -31,6 +31,7 @@ from promptpotter.domain.cycle_paths import (
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, lay_nodes
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, config_key, reply_slot
 from promptpotter.domain.record_kinds import RECORDS
+from promptpotter.domain.records.llm_calls import offered_paths
 from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord
 from promptpotter.domain.records.workspace import BankedStop, TombstoneRecord
 from promptpotter.infrastructure.data_root import ACCOUNT_KINDS, CHARGES, INSTALL_KINDS, archive_glob
@@ -2788,6 +2789,236 @@ def _launches_file_what_they_ran(tree: StepTree) -> None:
     _mend_ledgers(tree, _LEDGER, functools.partial(_LaunchFiled, tree))
 
 
+# ---- r10c link 1: a reply's kind is filed with its line -------------------------------------------------------------
+
+# A filed reply's shape, as the key this step leaves wrote it: each object's keys by its path; a path whose value is a
+# list of objects or one object is read whole too.
+type _Shape = dict[str, frozenset[str]]
+
+_L1_REPLY: _Shape = {
+    "": frozenset({"variants", "recombinations"}),
+    "variants": frozenset({"evidence_grounding", "mechanism", "targets_rows", "edits", "pipeline_overlay", "shots"}),
+    "variants.evidence_grounding": frozenset({"row", "citation"}),
+    "variants.edits": frozenset({"at", "op", "anchor", "text"}),
+    "recombinations": frozenset({"main", "donor", "from_donor", "changes_description"}),
+}
+
+
+def _read_whole(shape: _Shape, value: object, at: str = "") -> bool:
+    """Whether *value*, at *at*, holds only the keys *shape* states there, every object under it as well."""
+    held = value if isinstance(value, list) else [value]
+    for one in held:
+        if one is None and at:
+            continue
+        if not isinstance(one, dict) or not one.keys() <= shape[at]:
+            return False
+        if not all(
+            _read_whole(shape, one[key], f"{at}.{key}".lstrip(".")) for key in one if f"{at}.{key}".lstrip(".") in shape
+        ):
+            return False
+    return True
+
+
+def _disagreeing(shape: _Shape, said: object, offered: list[str], at: str = "") -> str | None:
+    """A property the schema offered that the reply lacks, or a key it did not offer that the reply filled."""
+    for one in said if isinstance(said, list) else [said]:
+        if not isinstance(one, dict):
+            continue
+        here = {p.rpartition(".")[2] for p in offered if p.rpartition(".")[0] == at}
+        if lacked := sorted(here - one.keys()):
+            return f"the schema offered {at or 'the reply'}'s {lacked}, which the reply lacks"
+        if filled := sorted(k for k in one.keys() - here if one[k] not in (None, "", [], {})):
+            return f"the reply filled {at or 'the reply'}'s {filled}, which the schema never offered"
+        for key in one.keys() & here:
+            if (path := f"{at}.{key}".lstrip(".")) in shape and (
+                said_there := _disagreeing(shape, one[key], offered, path)
+            ):
+                return said_there
+    return None
+
+
+def _whole(said: dict[str, Any], unsent: Mapping[str, object]) -> None:
+    """Each field *unsent* names by its path (the reply's own, or one under a field of it), laid on *said* at its
+    default where the call's model never sent it: the reply as its kind's whole files it."""
+    for path, default in unsent.items():
+        head, _, field = path.rpartition(".")
+        held = said.get(head) if head else said
+        for one in held if isinstance(held, list) else [held]:
+            if isinstance(one, dict):
+                one.setdefault(field, copy.deepcopy(default))
+
+
+def _reply_filed(
+    ledger: Path, line: dict[str, Any], kind: str, shape: _Shape, keyed_on: str, unsent: Mapping[str, object] = {}
+) -> bool:
+    """A parsed reply holding *keyed_on* moves to the line's ``reply`` under *kind*, its ``offered`` the paths its line's
+    own schema offered, each field of the kind's whole its call never sent laid at its default (*unsent*); one *shape*
+    does not read whole, one with no schema, or one its schema disagrees with refuses."""
+    payload = line["payload"]
+    said = payload.get("response")
+    if not isinstance(said, dict) or keyed_on not in said:
+        return False
+    where = f"llm_call {line.get('call_id')!r} of {line.get('node')!r}"
+    if not _read_whole(shape, said):
+        raise StepRefusedError(ledger, f"{where} files a reply of keys {sorted(said)} that no {kind} reply holds")
+    if not isinstance(schema := payload.get("response_schema"), dict):
+        raise StepRefusedError(ledger, f"{where} files a {kind} reply with no schema to read what it offered")
+    offered = offered_paths(schema, None)
+    if (said_so := _disagreeing(shape, said, offered)) is not None:
+        raise StepRefusedError(ledger, f"{where}: {said_so}")
+    _whole(said, unsent)
+    line["reply"] = {"kind": kind, "offered": offered, "said": payload.pop("response")}
+    return True
+
+
+def _l1_replies_filed_by_kind(tree: StepTree) -> None:
+    """An answered call's line files its reply as sent alone (`content`), never a copy as its ``response`` nor the node
+    it names twice (`type`); potter's L1 reply moves to the line's ``reply`` under its kind."""
+
+    def filed(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "llm_call":
+            return False
+        payload = line["payload"]
+        moved = payload.pop("type", _ABSENT) is not _ABSENT
+        if isinstance(said := payload.get("response"), str) and said == payload.get("content"):
+            del payload["response"]
+            tree.did["unparsed replies filed once, as sent"] += 1
+            moved = True
+        if _reply_filed(ledger, line, "potter.l1_generate", _L1_REPLY, "variants"):
+            tree.did["L1 replies filed by their kind"] += 1
+            moved = True
+        return moved
+
+    _mend_lines(tree, _LEDGER, filed)
+
+
+# ---- r10c link 2: potter's L2 reply is filed by its kind -------------------------------------------------------------
+
+_L2_REPLY: _Shape = {
+    "": frozenset(
+        {
+            "axis_targeted",
+            "l1_layout",
+            "l1_overrides",
+            "rationale",
+            "recombinations",
+            "terminate_proposal",
+            "fork_proposal",
+        }
+    ),
+    "l1_overrides": frozenset({"temperature", "n_variants"}),
+    "recombinations": frozenset({"main", "donor", "from_donor", "changes_description"}),
+    "terminate_proposal": frozenset({"reason"}),
+    "fork_proposal": frozenset({"reason", "unlock_schema_field_rename", "stand_on"}),
+}
+
+# What the L2 whole holds that a call's model may not send: the controls and the recombinations it offers by the bit.
+_L2_UNSENT: dict[str, object] = {
+    "recombinations": [],
+    "terminate_proposal": None,
+    "fork_proposal": None,
+    "fork_proposal.stand_on": "",
+}
+
+
+def _l2_replies_filed_by_kind(tree: StepTree) -> None:
+    """Potter's L2 reply moves from the line's ``response`` to its ``reply`` under its kind, filed whole."""
+
+    def filed(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "llm_call" or not _reply_filed(
+            ledger, line, "potter.l2_context", _L2_REPLY, "l1_layout", _L2_UNSENT
+        ):
+            return False
+        tree.did["L2 replies filed by their kind"] += 1
+        return True
+
+    _mend_lines(tree, _LEDGER, filed)
+
+
+# ---- r10c link 3: every parsed reply is filed by its kind ------------------------------------------------------------
+
+# Each remaining kind's literal shape, by the key every reply of it holds, and what its whole holds that a call's model
+# may not send.
+_REPLIES: tuple[tuple[str, str, _Shape, dict[str, object]], ...] = (
+    (
+        "potter.l1_critique",
+        "priority_fix",
+        {
+            "": frozenset({"failure_highlights", "priority_fix", "suggested_axes"}),
+            "failure_highlights": frozenset({"mechanism", "claim", "sample_ids"}),
+        },
+        {},
+    ),
+    (
+        "potter.l3_plan",
+        "plan",
+        {
+            "": frozenset({"plan", "note", "rationale", "terminate_proposal", "fork_proposal"}),
+            "terminate_proposal": _L2_REPLY["terminate_proposal"],
+            "fork_proposal": _L2_REPLY["fork_proposal"],
+        },
+        {"terminate_proposal": None, "fork_proposal": None, "fork_proposal.stand_on": ""},
+    ),
+    (
+        "bench.checkin",
+        "task_intent",
+        {
+            "": frozenset(
+                {
+                    "persona",
+                    "task_intent",
+                    "answer_format",
+                    "problem_description",
+                    "instruction",
+                    "thinking_style",
+                    "task_context",
+                    "assessment",
+                    "findings",
+                    "next_action",
+                    "recap",
+                }
+            ),
+            "task_context": frozenset(
+                {
+                    "domain",
+                    "pipeline_purpose",
+                    "data_characteristics",
+                    "optimization_goals",
+                    "key_challenges",
+                    "upstream_context",
+                    "downstream_context",
+                }
+            ),
+            "findings": frozenset({"field", "proposed_value", "confidence", "evidence"}),
+            "next_action": frozenset({"kind", "questions"}),
+            "next_action.questions": frozenset({"field", "prompt", "options"}),
+        },
+        # A chain with no one target hides the splice framing, never dumping it.
+        {"task_context.upstream_context": "", "task_context.downstream_context": ""},
+    ),
+)
+
+
+def _replies_filed_by_kind(tree: StepTree) -> None:
+    """Every parsed reply moves from the line's ``response`` to its ``reply`` under its kind; a ``response`` no kind's
+    literal shape reads refuses, named, so no line holds one after."""
+
+    def filed(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "llm_call" or "response" not in line["payload"]:
+            return False
+        for kind, keyed_on, shape, unsent in _REPLIES:
+            if _reply_filed(ledger, line, kind, shape, keyed_on, unsent):
+                tree.did[f"{kind} replies filed by their kind"] += 1
+                return True
+        said = line["payload"]["response"]
+        held = f"keys {sorted(said)}" if isinstance(said, dict) else f"a {type(said).__name__}"
+        raise StepRefusedError(
+            ledger, f"llm_call {line.get('call_id')!r} of {line.get('node')!r} files a reply of {held} no kind reads"
+        )
+
+    _mend_lines(tree, _LEDGER, filed)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -2960,5 +3191,23 @@ STEPS: tuple[Step, ...] = (
     Step("c9db3e7966ec41bb", "b30351b114a063b9", "r19c link B: a roster is filed whole", _rosters_filed_whole),
     Step(
         "b30351b114a063b9", "4b04b9f57002b621", "r19c link C: a launch files what it ran", _launches_file_what_they_ran
+    ),
+    Step(
+        "4b04b9f57002b621",
+        "aa7f22c43e3e88ef",
+        "r10c link 1: a reply's kind is filed with its line; the key hashes every kind table",
+        _l1_replies_filed_by_kind,
+    ),
+    Step(
+        "aa7f22c43e3e88ef",
+        "51b9095d18c11543",
+        "r10c link 2: potter's L2 reply is filed by its kind",
+        _l2_replies_filed_by_kind,
+    ),
+    Step(
+        "51b9095d18c11543",
+        "e1c020f8b7ed0cf4",
+        "r10c link 3: every parsed reply is filed by its kind",
+        _replies_filed_by_kind,
     ),
 )

@@ -42,12 +42,12 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 3 rows (cold archive; r19c's two) | L (moved r18c, r18d) | next r18e |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | one row open: an inner seat's selection refusal |
-| C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 · 2 rows | L, T, P, B | next r10e (+ h10d), r10c |
+| C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10c, 12-16) | `Proposer` subclasses 7/4 · 4 rows | L, T, P, B | next r10e (+ h10d), r10f |
 | C 4 | R19 | an identity names what was measured | DONE (r19c, 12-16) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 5 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 5 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -445,8 +445,9 @@ Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node docu
 Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
 under its row's name, a race is three entries of one `Race`; r10b, 12-16: a node's reply schema is its member's, a
 member row states no `type`, a connector states its recipe's keys; r10d, 12-16: a layout is its member class's
-`layout_spec`, so a renamed row renders and is steered by its own layout, judged by h10c's `potter/renamed-rows`) ·
-row 1 is chain r10e's, judged by h10d; row 2 is r10c's · probe:
+`layout_spec`, so a renamed row renders and is steered by its own layout, judged by h10c's `potter/renamed-rows`;
+r10c, 12-16: a reply's kind is filed with its line and its member registers the shape, with what each call was
+offered) · next: r10e (judged by h10d), r10f · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
@@ -463,12 +464,23 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
   nested leg whose inner panel holds a renamed potter); `l1_wire_schema.py::_lever` is a second private `_lever`
   beside `inner/tasks.py::_lever`, two concepts under one word, which r10e renames or deletes. **Re-test:** that
   leg's outer request offers `layout` on the renamed inner row.
-- **A banked L1 variant reaches the browser untyped** (x15-nodeui, 12-03): `NodeOutput.response` is `Any`, and the
-  audit read (`read_model.py::round_audits`, `round_audit.py::build_node_block`) sits below potter, which
-  `_IMPORTS_OPTIMIZER` forbids importing, so `L1Variants.tsx::variantsOf` narrows the banked dict to the generated
-  `L1Variant` and a renamed slot reads as absent. Root: an optimizer registers its node's response parser (a
-  `Registry` completed in `landing.py::complete_registries`) and the audit read serves the parsed `L1Variant`.
-  **Re-test:** `git grep -cE "as L1Variant" -- webapp/components` is 0.
+- **An arm does not file the reply variant it was built from** (r10c, 12-16): an arm's position is `held + idx`
+  (`optimizer_contract.py::Proposals.arms`), a proposal held twice is one arm (`runner/round.py::_one_arm_each`), and
+  no line joins a proposer's variant to its arm, so "which variant made this arm" is a state the run enters and
+  cannot report. Root: a proposal carries, and its arm files, the call and the index of the reply item it was built
+  from. Chain r10f, WAITS-ON r10e landed (`domain/arms.py::Proposal`, `optimizer_contract.py::Proposals.arms`,
+  potter's `l1.py::l1_generate`, `domain/dashboard_rows.py::ServedArm`, `L1Variants.tsx`; L, one step).
+  **Re-test:** an `arm` line of a potter round holds its source call and index, and `L1Variants.tsx` shows a
+  variant's arm by it.
+- **A node calling once per candidate keeps its last call alone in a round's audit** (r10c, 12-16):
+  `domain/cycle_state.py:615` keys `_calls[rnd][record.node]`, so the base CAPO leg's 112 `capo_mutate` lines serve
+  as one block per round. Root: a round's audit keys a call by its `call_id`, never its row alone. Chain r10f (the
+  same join: a call to what it made; adds `domain/cycle_state.py`). **Re-test:** a CAPO round's served `audits`
+  hold one block per `llm_call` line.
+- **A reply its kind refuses stays banked and replays its refusal** (r10c, 12-16): `reuse_cache.py:110` keeps a
+  reply before its reader accepts it, so only deleting `<reuse>/<key>.json` or changing the request clears it.
+  Root: the cache banks a reply once its kind has read it. Chain r10f (adds `reuse_cache.py`). **Re-test:** a reply
+  its kind refuses leaves no `<reuse>/<key>.json`.
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
@@ -510,7 +522,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 5 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -560,6 +572,11 @@ r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per l
   judged on. Root: an as-written input is a literal or a step home at the key that wrote it (as h10b link 1 did for
   manifests). **Rides with:** R29's next chain. **Re-test:**
   `git grep -cE "_as_v091_wrote_it|_as_window_c_found_it" -- tests/edges` is 0.
+- **Where `potter/l4-forked-in-walk` pauses is timing** (r10c, 12-16): `scripts/offline_run.py::pausing_inside_l4_round`
+  polls with `asyncio.sleep(0)` while inner runs progress, so two runs of one tree filed 128 and 130 requests and an
+  inner run reached a round 2; the leg's trace can move on any landing. Root: the pause lands at a point the world
+  orders (an inner run's scored cell as an event the world hands the watcher), never at a poll. **Rides with:** R29's
+  next chain. **Re-test:** five runs of the leg on one tree file one request count.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
@@ -628,7 +645,7 @@ Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **
 stream resumes on a cursor, the fork and start previews serve the press, the descent notes are served; r24f,
 12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
 served field has a reader) · next: r24f-2, r24g · probe: `complexity_ledger.py`'s `p_served` 5 (survivors
-`NodeConfigParam.permitted_stated` r10c, `SpendRollup.total_incurred_usd` r24f-2, and
+`NodeConfigParam.permitted_stated` r24h (the row below), `SpendRollup.total_incurred_usd` r24f-2, and
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`) and `p_unread_fields` 1 (`SendWaiting.waits_on`,
 r24f-2 link 2's reader); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
@@ -641,6 +658,13 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `evidence/read.py::evidence_version` runs `_at` per subject and `subject_evidence` runs it again (`_Located` is not
   carried from the validator to the body). Root: the validator hands its location to the body. **Re-test:** a spy on
   `_at` counts one call per subject per read.
+- **`permitted_stated` is served and no surface reads it** (r10c, 12-16):
+  `domain/pipeline_schema.py::NodeConfigParam.permitted_stated` rides every served param (read only by the engine's
+  `narrowing_of`) and is the `p_served` survivor. Root, the operator's choice of two (chain r24h, WAITS-ON r24g): the
+  axis editor shows what the operator stated beside what the schema permits; or the field leaves the served and
+  recorded shape and `narrowing_of` reads the stated set where it is laid (`NodeConfigParam` nests in
+  `domain/records/lineage.py`: L, one step). **Re-test:** `python scripts/complexity_ledger.py` lists no
+  `permitted_stated` under `p_served`.
 
 - **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
   - Root: the server serves the number, word or body, and the client reads it through the generated contract
@@ -648,7 +672,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
     is served.
   - **Numbers and words:**
     - The `lib/ids.ts` parsers: split to r24g (the route takes the served address).
-    - `node-surface/L1Variants.tsx`'s quote join: r10c.
   - The command bodies went with r24e (12-16: the fork and start previews serve the press). Unjudged: the
     terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
     webapp fact r24e deleted.

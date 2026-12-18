@@ -27,6 +27,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT, layout_json_schema
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.optimizer_template import OptimizerResponseModel, unbounded_arrays
+from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.strict_model import NonNegativeWireFloat, WireInt
 from promptpotter.shared.answer_text import truncate
 
@@ -187,6 +188,11 @@ class L1GenerateOutput(OptimizerResponseModel):
     recombinations: list[L1Recombination] = Field(default_factory=list)
 
 
+L1_REPLY_KIND = "potter.l1_generate"
+# Every call's per-call class (`build_l1_response_model`) files under it.
+REPLY_KINDS.files(L1_REPLY_KIND, L1GenerateOutput)
+
+
 def rows_bound(marked: int) -> int:
     """The most rows one id list may name: every row the prompt marks, and never under the two a
     cluster needs, so the list's schema stays answerable where a round marks fewer."""
@@ -283,6 +289,11 @@ class L1CritiqueOutput(OptimizerResponseModel):
         if not self.priority_fix.strip():
             raise ValueError("priority_fix is empty: name the one change")
         return self
+
+
+# A per-call critique (`critique_response_model`) strikes to a roster and a floor no lower than the base's, so the base
+# reads every reply one wrote.
+REPLY_KINDS.files("potter.l1_critique", L1CritiqueOutput)
 
 
 def _struck(clusters: list[FailureCluster], *, marked: frozenset[int] | None, least: int) -> list[FailureCluster]:
@@ -515,6 +526,16 @@ def build_l2_response_model(
     return cast(type[L2ContextOutput], create_model("L2ContextOutput", __base__=bases, **fields))
 
 
+# Potter's L2 reply as its line files it: the whole every model `build_l2_response_model` cuts is read by, stated once;
+# its line's `offered` says which of these fields the call sent.
+class L2ContextReply(L2RecombiningOutput, Terminating, Forking):
+    fork_proposal: StandingForkProposal | None = None
+
+
+L2_REPLY_KIND = "potter.l2_context"
+REPLY_KINDS.files(L2_REPLY_KIND, L2ContextReply, request=L2ContextOutput)
+
+
 class L3PlanOutput(OptimizerResponseModel):
     plan: Annotated[str, BeforeValidator(_truncate_marked(L3_PLAN_MAX_CHARS)), _PROSE] = Field(
         description=(
@@ -534,6 +555,14 @@ def build_l3_response_model(*, terminating: bool, forking: bool, stand_on: tuple
     if not fields and bases == (L3PlanOutput,):
         return L3PlanOutput
     return cast(type[L3PlanOutput], create_model("L3PlanOutput", __base__=bases, **fields))
+
+
+# Potter's L3 reply as its line files it: the whole every model `build_l3_response_model` cuts is read by.
+class L3PlanReply(L3PlanOutput, Terminating, Forking):
+    fork_proposal: StandingForkProposal | None = None
+
+
+REPLY_KINDS.files("potter.l3_plan", L3PlanReply, request=L3PlanOutput)
 
 
 # At import, not in a test: a model on plain `StrictModel` typechecks and passes the drift gate.

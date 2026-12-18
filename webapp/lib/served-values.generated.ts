@@ -608,21 +608,28 @@ export const SERVED: ServedValues = {
       "messages": []
      },
      "output": {
-      "response": {
-       "failure_highlights": [
-        {
-         "mechanism": "negation tracking 3.0",
-         "claim": "critique 3: the chain breaks at a negation; said and truth differ",
-         "sample_ids": [
-          53
-         ]
-        }
+      "reply": {
+       "kind": "potter.l1_critique",
+       "offered": [
+        "failure_highlights"
        ],
-       "priority_fix": "llm_only.instruction: track every negation explicitly (critique 3)",
-       "suggested_axes": [
-        "llm_only.persona"
-       ]
+       "said": {
+        "failure_highlights": [
+         {
+          "mechanism": "negation tracking 3.0",
+          "claim": "critique 3: the chain breaks at a negation; said and truth differ",
+          "sample_ids": [
+           53
+          ]
+         }
+        ],
+        "priority_fix": "llm_only.instruction: track every negation explicitly (critique 3)",
+        "suggested_axes": [
+         "llm_only.persona"
+        ]
+       }
       },
+      "content": "{\"failure_highlights\": [{\"sample_ids\": [53, 187], \"mechanism\": \"negation tracking 3.0\", \"claim\": \"critique 3: the chain breaks at a negation; said and truth differ\"}], \"priority_fix\": \"llm_only.instruction: track every negation explicitly (critique 3)\", \"suggested_axes\": [\"llm_only.persona\", \"llm_only.task_intent\"]}",
       "reasoning": null,
       "error": null
      },
@@ -673,16 +680,25 @@ export const SERVED: ServedValues = {
       "messages": []
      },
      "output": {
-      "response": {
-       "fork_proposal": null,
-       "axis_targeted": "instruction",
-       "l1_layout": {},
-       "l1_overrides": {
-        "temperature": null,
-        "n_variants": null
-       },
-       "rationale": "L2 fire 0: L1 stalled on the instruction axis."
+      "reply": {
+       "kind": "potter.l2_context",
+       "offered": [
+        "axis_targeted"
+       ],
+       "said": {
+        "fork_proposal": null,
+        "terminate_proposal": null,
+        "axis_targeted": "instruction",
+        "l1_layout": {},
+        "l1_overrides": {
+         "temperature": null,
+         "n_variants": null
+        },
+        "rationale": "L2 fire 0: L1 stalled on the instruction axis.",
+        "recombinations": []
+       }
       },
+      "content": "{\"axis_targeted\": \"instruction\", \"l1_layout\": null, \"l1_overrides\": null, \"rationale\": \"L2 fire 0: L1 stalled on the instruction axis.\"}",
       "reasoning": null,
       "error": null
      },
@@ -732,31 +748,38 @@ export const SERVED: ServedValues = {
       "messages": []
      },
      "output": {
-      "response": {
-       "variants": [
-        {
-         "evidence_grounding": {
-          "row": null,
-          "citation": "note=\"facts about"
-         },
-         "mechanism": "Rewrite the instruction (generation 3, variant 0).",
-         "targets_rows": [
-          53
-         ],
-         "edits": [
-          {
-           "at": "llm_only.instruction",
-           "op": "replace",
-           "anchor": "Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.",
-           "text": "Variant g3v0llm_only: symbol case backward derive verify contradict resolve restate universal conditional modus trace final assume answer rewrite map check."
-          }
-         ],
-         "pipeline_overlay": {},
-         "shots": {}
-        }
+      "reply": {
+       "kind": "potter.l1_generate",
+       "offered": [
+        "variants"
        ],
-       "recombinations": []
+       "said": {
+        "variants": [
+         {
+          "evidence_grounding": {
+           "row": null,
+           "citation": "note=\"facts about"
+          },
+          "mechanism": "Rewrite the instruction (generation 3, variant 0).",
+          "targets_rows": [
+           53
+          ],
+          "edits": [
+           {
+            "at": "llm_only.instruction",
+            "op": "replace",
+            "anchor": "Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.",
+            "text": "Variant g3v0llm_only: symbol case backward derive verify contradict resolve restate universal conditional modus trace final assume answer rewrite map check."
+           }
+          ],
+          "pipeline_overlay": {},
+          "shots": {}
+         }
+        ],
+        "recombinations": []
+       }
       },
+      "content": "{\"variants\": [{\"evidence_grounding\": {\"citation\": \"note=\\\"facts about\"}, \"mechanism\": \"Rewrite the instruction (generation 3, variant 0).\", \"targets_rows\": [53, 187], \"edits\": [{\"at\": \"llm_only.instruction\", \"op\": \"replace\", \"anchor\": \"Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\", \"text\": \"Variant g3v0llm_only: symbol case backward derive verify contradict resolve restate universal conditional modus trace final assume answer rewrite map check.\"}], \"pipeline_overlay\": null, \"shots\": null}, {\"evidence_grounding\": {\"citation\": \"note=\\\"facts about the task,\"}, \"mechanism\": \"Rewrite the instruction (generation 3, variant 1).\", \"targets_rows\": [53, 187], \"edits\": [{\"at\": \"llm_only.instruction\", \"op\": \"replace\", \"anchor\": \"Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\", \"text\": \"Variant g3v1llm_only: negation trace count map open contradict exhaust enumerate commit claim facts table tollens stated answer strict ponens conjunction.\"}], \"pipeline_overlay\": null, \"shots\": null}, {\"evidence_grounding\": {\"citation\": \"note=\\\"facts\"}, \"mechanism\": \"Rewrite the instruction (generation 3, variant 2).\", \"targets_rows\": [53, 187], \"edits\": [{\"at\": \"llm_only.instruction\", \"op\": \"replace\", \"anchor\": \"Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\", \"text\": \"Variant g3v2llm_only: contrapositive trace assume verify parity disjunction conjunction exhaust proven each count claim contradict step facts enumerate resolve backward.\"}], \"pipeline_overlay\": null, \"shots\": null}]}",
       "reasoning": null,
       "error": null
      },
@@ -4297,21 +4320,28 @@ export const SERVED: ServedValues = {
        "messages": []
       },
       "output": {
-       "response": {
-        "failure_highlights": [
-         {
-          "mechanism": "negation tracking 3.0",
-          "claim": "critique 3: the chain breaks at a negation; said and truth differ",
-          "sample_ids": [
-           53
-          ]
-         }
+       "reply": {
+        "kind": "potter.l1_critique",
+        "offered": [
+         "failure_highlights"
         ],
-        "priority_fix": "llm_only.instruction: track every negation explicitly (critique 3)",
-        "suggested_axes": [
-         "llm_only.persona"
-        ]
+        "said": {
+         "failure_highlights": [
+          {
+           "mechanism": "negation tracking 3.0",
+           "claim": "critique 3: the chain breaks at a negation; said and truth differ",
+           "sample_ids": [
+            53
+           ]
+          }
+         ],
+         "priority_fix": "llm_only.instruction: track every negation explicitly (critique 3)",
+         "suggested_axes": [
+          "llm_only.persona"
+         ]
+        }
        },
+       "content": "{\"failure_highlights\": [{\"sample_ids\": [53, 187], \"mechanism\": \"negation tracking 3.0\", \"claim\": \"critique 3: the chain breaks at a negation; said and truth differ\"}], \"priority_fix\": \"llm_only.instruction: track every negation explicitly (critique 3)\", \"suggested_axes\": [\"llm_only.persona\", \"llm_only.task_intent\"]}",
        "reasoning": null,
        "error": null
       },
@@ -4362,16 +4392,25 @@ export const SERVED: ServedValues = {
        "messages": []
       },
       "output": {
-       "response": {
-        "fork_proposal": null,
-        "axis_targeted": "instruction",
-        "l1_layout": {},
-        "l1_overrides": {
-         "temperature": null,
-         "n_variants": null
-        },
-        "rationale": "L2 fire 0: L1 stalled on the instruction axis."
+       "reply": {
+        "kind": "potter.l2_context",
+        "offered": [
+         "axis_targeted"
+        ],
+        "said": {
+         "fork_proposal": null,
+         "terminate_proposal": null,
+         "axis_targeted": "instruction",
+         "l1_layout": {},
+         "l1_overrides": {
+          "temperature": null,
+          "n_variants": null
+         },
+         "rationale": "L2 fire 0: L1 stalled on the instruction axis.",
+         "recombinations": []
+        }
        },
+       "content": "{\"axis_targeted\": \"instruction\", \"l1_layout\": null, \"l1_overrides\": null, \"rationale\": \"L2 fire 0: L1 stalled on the instruction axis.\"}",
        "reasoning": null,
        "error": null
       },
@@ -4421,31 +4460,38 @@ export const SERVED: ServedValues = {
        "messages": []
       },
       "output": {
-       "response": {
-        "variants": [
-         {
-          "evidence_grounding": {
-           "row": null,
-           "citation": "note=\"facts about"
-          },
-          "mechanism": "Rewrite the instruction (generation 3, variant 0).",
-          "targets_rows": [
-           53
-          ],
-          "edits": [
-           {
-            "at": "llm_only.instruction",
-            "op": "replace",
-            "anchor": "Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.",
-            "text": "Variant g3v0llm_only: symbol case backward derive verify contradict resolve restate universal conditional modus trace final assume answer rewrite map check."
-           }
-          ],
-          "pipeline_overlay": {},
-          "shots": {}
-         }
+       "reply": {
+        "kind": "potter.l1_generate",
+        "offered": [
+         "variants"
         ],
-        "recombinations": []
+        "said": {
+         "variants": [
+          {
+           "evidence_grounding": {
+            "row": null,
+            "citation": "note=\"facts about"
+           },
+           "mechanism": "Rewrite the instruction (generation 3, variant 0).",
+           "targets_rows": [
+            53
+           ],
+           "edits": [
+            {
+             "at": "llm_only.instruction",
+             "op": "replace",
+             "anchor": "Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.",
+             "text": "Variant g3v0llm_only: symbol case backward derive verify contradict resolve restate universal conditional modus trace final assume answer rewrite map check."
+            }
+           ],
+           "pipeline_overlay": {},
+           "shots": {}
+          }
+         ],
+         "recombinations": []
+        }
        },
+       "content": "{\"variants\": [{\"evidence_grounding\": {\"citation\": \"note=\\\"facts about\"}, \"mechanism\": \"Rewrite the instruction (generation 3, variant 0).\", \"targets_rows\": [53, 187], \"edits\": [{\"at\": \"llm_only.instruction\", \"op\": \"replace\", \"anchor\": \"Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\", \"text\": \"Variant g3v0llm_only: symbol case backward derive verify contradict resolve restate universal conditional modus trace final assume answer rewrite map check.\"}], \"pipeline_overlay\": null, \"shots\": null}, {\"evidence_grounding\": {\"citation\": \"note=\\\"facts about the task,\"}, \"mechanism\": \"Rewrite the instruction (generation 3, variant 1).\", \"targets_rows\": [53, 187], \"edits\": [{\"at\": \"llm_only.instruction\", \"op\": \"replace\", \"anchor\": \"Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\", \"text\": \"Variant g3v1llm_only: negation trace count map open contradict exhaust enumerate commit claim facts table tollens stated answer strict ponens conjunction.\"}], \"pipeline_overlay\": null, \"shots\": null}, {\"evidence_grounding\": {\"citation\": \"note=\\\"facts\"}, \"mechanism\": \"Rewrite the instruction (generation 3, variant 2).\", \"targets_rows\": [53, 187], \"edits\": [{\"at\": \"llm_only.instruction\", \"op\": \"replace\", \"anchor\": \"Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\", \"text\": \"Variant g3v2llm_only: contrapositive trace assume verify parity disjunction conjunction exhaust proven each count claim contradict step facts enumerate resolve backward.\"}], \"pipeline_overlay\": null, \"shots\": null}]}",
        "reasoning": null,
        "error": null
       },

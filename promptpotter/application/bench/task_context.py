@@ -10,6 +10,7 @@ from promptpotter.application.bench.llm_call import LLMCallContext, answer, rout
 from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
+from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -118,6 +119,16 @@ class CheckinOutput(OptimizerResponseModel):
 
 
 assert set(PROMPT_FIELDS) <= set(CheckinOutput.model_fields)
+
+
+class CheckinReply(CheckinOutput):
+    """A check-in's reply as its line files it: whatever slots `checkin_output` offered it, read whole; its call
+    already held the starting prompt to them, and the line's ``offered`` names them."""
+
+    offered: ClassVar[tuple[str, ...]] = ()
+
+
+REPLY_KINDS.files("bench.checkin", CheckinReply, request=CheckinOutput)
 
 
 _SPLICE_FIELDS = ("upstream_context", "downstream_context")

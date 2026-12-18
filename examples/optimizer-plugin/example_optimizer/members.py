@@ -14,6 +14,7 @@ from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import DecisionInputs
+from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.strict_model import StrictModel
 
 if TYPE_CHECKING:
@@ -82,6 +83,9 @@ class Reworded(StrictModel):
     """The reworder's reply model, its own: the schema its row binds."""
 
     prompt: str = Field(description="The reworded instruction, whole.")
+
+
+REPLY_KINDS.files("example.reworded", Reworded)
 
 
 class Reword(Rewrite):
