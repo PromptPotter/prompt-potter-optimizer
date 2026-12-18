@@ -55,3 +55,5 @@ The gate is `python scripts/gate.py --web`; its typecheck makes `strict` real (`
 ## Build + run
 
 **One build mode (`vite.config.ts`); no env switch adds a second.** A page's `index.html` holds only `#root` and its entry. **Visual work: `npm run dev`** on :3000, proxying `/api/*` to :8001.
+
+**The gate checks no format**: eslint's rules are the only style `--web` holds, prettier is no dependency, and a chain reflows no line it does not own. <!-- probe: git grep -cE "prettier" -- webapp/package.json == 0 -->

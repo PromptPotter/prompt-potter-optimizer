@@ -102,13 +102,11 @@ class Reword(Rewrite):
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         parent, node = ctx.read(Lineage).parent, ctx.read(Target).prompt_node
         reply = await ctx.read(Calls).answer(Reworded, prompts.reword_filled(ctx, instruction=shown(ctx, parent, node)))
-        written = rewritten(ctx, node, reply.prompt)
-        return optimizer_contract.Proposals(
-            [
-                *proposals.proposals,
-                ctx.read(Children).child([parent], prompt_loci=written, changes_description="reworded"),
-            ]
+        written = rewritten(ctx, node, reply.said.prompt)
+        child = ctx.read(Children).child(
+            [parent], prompt_loci=written, changes_description="reworded", built_from=[reply.item("prompt")]
         )
+        return optimizer_contract.Proposals([*proposals.proposals, child])
 
 
 class Keep(optimizer_contract.RankingSelector):

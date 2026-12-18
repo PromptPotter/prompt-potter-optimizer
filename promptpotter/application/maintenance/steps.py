@@ -853,11 +853,15 @@ def _money_is_the_books(tree: StepTree) -> None:
 
 def _limits_are_holds(tree: StepTree) -> None:
     """`charges.jsonl` becomes `charge_book.jsonl`; a ledger's holder line goes, since the book's claim of the cycle
-    names its holder, and the ledger becomes `cycle_ledger.jsonl`."""
+    names its holder, and the ledger becomes `cycle_ledger.jsonl`. A book's lock goes with its name, held over a
+    book never written included."""
     _mend_lines(tree, "ledger.jsonl", lambda _ledger, line: None if line["record_type"] == "hold" else False)
     _renamed_ledgers(tree, "ledger.jsonl", "cycle_ledger.jsonl")
     for book in tree.files("projects/*/charges.jsonl"):
         _renamed_book(tree, book, "charge_book.jsonl", tree.lines(book), ledger=("ledger.jsonl", "cycle_ledger.jsonl"))
+    for lock in tree.files("projects/*/.charges.jsonl.lock"):
+        tree.remove(lock)
+        tree.did["lock(s) of a book never written removed"] += 1
 
 
 # ---- c88d15d3 → 547f0284: x25 boxlog, a job is the fold of its lines in one box log --------------------------------
@@ -2583,9 +2587,10 @@ def _one_map(ledger: Path, line: dict[str, Any]) -> bool:
     return moved
 
 
-def _opener_of(tree: StepTree, path: Path, draft: dict[str, Any]) -> str | None:
+def _opener_of(tree: StepTree, path: Path) -> str | None:
     """The origin a `dataset`-basis draft was opened from, off the APPLIED `draft_opened` acks of its workspace's
-    command log naming it and each ack's command: `None` where only a dataset pick opened it."""
+    command log naming it (by its folder, the draft's id) and each ack's command: `None` where only a dataset pick
+    opened it."""
     if path.relative_to(tree.home).parts[0] == ".inner":
         raise StepRefusedError(path, "a dataset draft in an inner tree, which no command log opens")
     log = path.parent.parent.parent / ".workspace" / "commands.jsonl"
@@ -2597,7 +2602,7 @@ def _opener_of(tree: StepTree, path: Path, draft: dict[str, Any]) -> str | None:
         if ack["record_type"] == "command_ack"
         and ack["status"] == "applied"
         and (ack.get("effect") or {}).get("kind") == "draft_opened"
-        and ack["effect"]["draft_id"] == draft["draft_id"]
+        and ack["effect"]["draft_id"] == path.parent.name
     ]
     if not kinds:
         raise StepRefusedError(path, "no applied command opened this draft, so its opener is unknown")
@@ -2627,7 +2632,7 @@ def _params_are_one_map(tree: StepTree) -> None:
         draft = tree.json(path)
         if draft["basis"]["kind"] != "dataset" or "opened_from_origin" in draft["basis"]:
             continue
-        draft["basis"]["opened_from_origin"] = _opener_of(tree, path, draft)
+        draft["basis"]["opened_from_origin"] = _opener_of(tree, path)
         tree.write_json(path, draft)
         tree.did["dataset draft(s) naming their opener"] += 1
     homes = Scope.ARCHIVE_HOME.prefixes
@@ -4143,6 +4148,64 @@ def _launches_read_off_their_own_lines(tree: StepTree) -> None:
     _mend_lines(tree, _LEDGER, own)
 
 
+# ---- 44601f6c → r10f link 2: a round's audit holds every call it made -------------------------------------------
+
+
+def _calls_name_their_id(tree: StepTree) -> None:
+    """Each `llm_call` line drops `candidate_idx`, which nothing read; one naming no `call_id` is dropped, as no
+    audit block or arm can name it."""
+
+    def named(_ledger: Path, line: dict[str, Any]) -> bool | None:
+        if line["record_type"] != "llm_call":
+            return False
+        if not line.get("call_id"):
+            return None
+        return line.pop("candidate_idx", _ABSENT) is not _ABSENT
+
+    _mend_lines(tree, _LEDGER, named)
+
+
+# ---- 4a400a45 → r10f link 3: an arm files the reply items it was built from ------------------------------------
+
+
+def _arms_name_their_reply_items(tree: StepTree) -> None:
+    """Every filed arm state and proposal reads `built_from` unknown (`null`): filed before arms named their reply
+    items. A stored `l2_memory` slice drops the recombinations it held pending, as a spec filed before names no
+    reply."""
+
+    def unknown(held: dict[str, Any]) -> bool:
+        if "built_from" in held:
+            return False
+        held["built_from"] = None
+        tree.did["arm(s) or proposal(s) filed before: reply items unknown"] += 1
+        return True
+
+    def pending(slices: dict[str, Any] | None) -> bool:
+        memory = None if slices is None else slices.get("l2_memory")
+        if memory is None or (not memory["recombinations"] and memory["for_round"] is None):
+            return False
+        tree.did["pending L2 recombination(s) filed before dropped"] += len(memory["recombinations"])
+        memory["recombinations"], memory["for_round"] = [], None
+        return True
+
+    def named(_ledger: Path, line: dict[str, Any]) -> bool:
+        match line["record_type"]:
+            case "arm":
+                return unknown(line["state"])
+            case "round_proposed":
+                moved = [unknown(p) for p in line["proposals"]]
+                return pending((line.get("walked") or {}).get("slices")) | any(moved)
+            case "round_closed":
+                moved = [unknown(arm) for arm in line["arms"].values()]
+                return pending((line.get("optimizer_state") or {}).get("slices")) | any(moved)
+            case "run_phase":
+                drafts = [unknown(draft) for draft in line["state"].get("drafts", ())]
+                return any(drafts)
+        return False
+
+    _mend_lines(tree, _LEDGER, named)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -4423,5 +4486,17 @@ STEPS: tuple[Step, ...] = (
         "44601f6c79bc0f49",
         "r13g link 3: a launch's facts are its own lines",
         _launches_read_off_their_own_lines,
+    ),
+    Step(
+        "44601f6c79bc0f49",
+        "4a400a450146b54e",
+        "r10f link 2: a round's audit holds every call it made",
+        _calls_name_their_id,
+    ),
+    Step(
+        "4a400a450146b54e",
+        "cde36efe5eeed511",
+        "r10f link 3: an arm files the reply items it was built from",
+        _arms_name_their_reply_items,
     ),
 )

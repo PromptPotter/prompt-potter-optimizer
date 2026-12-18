@@ -40,7 +40,8 @@ WALLS = "walls.json"
 STRAIGHT, FULL, NESTED, CONTROLLED_KIND = "straight", "full", "nested", "controlled"
 # What each leg files beside its run: its behaviour (`offline_run.py::BehaviourTrace`), each derived
 # file's digest, so `--against` reads either home as its run filed it, across a landing that moved a shape,
-# and, gzipped, each derived file's canonical value the digest hashes, read only where a digest moved.
+# and, gzipped, each derived file's canonical value the digest hashes, read only where a digest moved. A
+# leg with no trace (a terminal's, a gated pair's) files `DERIVED` alone (`offline_run.py::file_derived`).
 TRACE, DERIVED, DERIVED_VALUES = "trace.json", "derived.json", "derived-values.json.gz"
 # Stamped by size and mtime, so a late reader is keyed on the file as it is when IT asks.
 _DIGESTS: dict[Path, tuple[tuple[int, int], bytes]] = {}

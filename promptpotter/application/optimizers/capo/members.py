@@ -205,27 +205,32 @@ class CapoInit(Rewrite):
         knobs, target, calls = ctx.knobs(CapoInitKnobs), ctx.read(Target), ctx.read(Calls)
         node = target.prompt_node
         raw = await calls.ask(calls.prompt().compile_prompt(task_description=task_description(ctx, node)))
-        listed = self.texts(raw)
+        listed = self.texts(raw.said)
         instructions = listed or []
         pool = [s.key for s in ctx.drawn(DemoPool)]
         shots = Locus(node.name, SHOTS_KEY)
         rng = ctx.read(Replay).rng()
-        drawn = rng.sample(instructions, min(knobs.size, len(instructions)))
+        picked = rng.sample(range(len(instructions)), min(knobs.size, len(instructions)))
         children = ctx.read(Children)
         origin = ctx.read(Lineage).origin
         # Out of form, the reply is one child refused, as every rewrite's is.
         initial = optimizer_contract.Proposals(
-            ([] if listed is not None else [children.child([origin], failures=[self.refused(ctx, raw)])])
+            (
+                []
+                if listed is not None
+                else [children.child([origin], failures=[self.refused(ctx, raw.said)], built_from=[raw.item()])]
+            )
             + [
                 children.child(
                     [origin],
                     prompt_loci={
-                        **rewritten(ctx, node, text),
+                        **rewritten(ctx, node, instructions[index]),
                         shots: rng.sample(pool, min(rng.randint(0, knobs.k_max), len(pool))),
                     },
                     changes_description=f"initial instruction {n + 1}",
+                    built_from=[raw.item(str(index))],
                 )
-                for n, text in enumerate(drawn)
+                for n, index in enumerate(picked)
             ]
         )
         # The longest initial prompt that stands; where none stands, the origin each was drawn from.
@@ -275,7 +280,7 @@ class PopulationRejoin(optimizer_contract.Proposer):
 
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         return optimizer_contract.Proposals(
-            [*(Proposal(individual=m) for m in ctx.read(Lineage).population), *proposals.proposals]
+            [*(Proposal(individual=m, built_from=[]) for m in ctx.read(Lineage).population), *proposals.proposals]
         )
 
 

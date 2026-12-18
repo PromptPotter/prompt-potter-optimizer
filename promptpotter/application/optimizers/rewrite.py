@@ -23,7 +23,7 @@ from promptpotter.application.optimizer_contract import (
     RewriteKnobs,
     Target,
 )
-from promptpotter.domain.arms import Proposal
+from promptpotter.domain.arms import Proposal, Replied, joined_items
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
@@ -158,23 +158,33 @@ class Rewrite(LlmNode, optimizer_contract.Proposer):
         return ValidationFailure(axis=f"{ctx.node}.output", value=raw[:300], reason=reason)
 
     def landed(
-        self, ctx: NodeContext, node: PipelineNode, raw: str
+        self, ctx: NodeContext, node: PipelineNode, raw: Replied[str]
     ) -> tuple[dict[Locus, str], list[ValidationFailure]]:
         """The reply's last text where it is in form, else one refused child."""
-        texts = self.texts(raw)
-        return ({}, [self.refused(ctx, raw)]) if texts is None else (rewritten(ctx, node, texts[-1]), [])
+        texts = self.texts(raw.said)
+        return ({}, [self.refused(ctx, raw.said)]) if texts is None else (rewritten(ctx, node, texts[-1]), [])
 
     def child(
-        self, ctx: NodeContext, node: PipelineNode, parents: Sequence[OptSearchPoint], raw: str, changes: str
+        self, ctx: NodeContext, node: PipelineNode, parents: Sequence[OptSearchPoint], raw: Replied[str], changes: str
     ) -> Proposal:
         written, failures = self.landed(ctx, node, raw)
-        return ctx.read(Children).child(parents, failures=failures, prompt_loci=written, changes_description=changes)
+        return ctx.read(Children).child(
+            parents, failures=failures, prompt_loci=written, changes_description=changes, built_from=[raw.item()]
+        )
 
-    def rewrite(self, ctx: NodeContext, proposal: Proposal, raw: str, changes: str | None = None) -> Proposal:
+    def rewrite(self, ctx: NodeContext, proposal: Proposal, raw: Replied[str], changes: str | None = None) -> Proposal:
+        """A reply out of form still names the proposal it refused."""
         written, failures = self.landed(ctx, ctx.read(Target).prompt_node, raw)
         if failures:
-            return proposal.model_copy(update={"validation_failures": [*proposal.validation_failures, *failures]})
-        return ctx.read(Children).edit(proposal, prompt_loci=written, changes_description=changes)
+            return proposal.model_copy(
+                update={
+                    "validation_failures": [*proposal.validation_failures, *failures],
+                    "built_from": joined_items(proposal.built_from, [raw.item()]),
+                }
+            )
+        return ctx.read(Children).edit(
+            proposal, prompt_loci=written, changes_description=changes, built_from=[raw.item()]
+        )
 
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         calls, node, lineage = ctx.read(Calls), ctx.read(Target).prompt_node, ctx.read(Lineage)

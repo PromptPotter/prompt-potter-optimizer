@@ -42,7 +42,16 @@ from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.walk import WalkOpening, filed_entry
-from promptpotter.domain.arms import ArmRole, Proposal, Proposed, arm_name, walked_short
+from promptpotter.domain.arms import (
+    ArmRole,
+    Proposal,
+    Proposed,
+    Replied,
+    ReplyItem,
+    arm_name,
+    joined_items,
+    walked_short,
+)
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import run_clamp
 from promptpotter.domain.connector import MeasuredUnit
@@ -167,7 +176,7 @@ async def measure_reference(
         kept = walking.rows.where(lambda cell: cell.scored and cell.key in {s.key for s in cells})
         cells = [s for s in cells if s.key not in {cell.key for cell in kept}]
     arm = measuring(
-        Proposed(role=role, position=walked_position(cycle.rounds, key), individual=individual),
+        Proposed(role=role, position=walked_position(cycle.rounds, key), individual=individual, built_from=[]),
         sp,
         filed_entry(sp, session),
         walk=ordinal,
@@ -487,28 +496,27 @@ class BenchCalls(_BenchRead, Calls):
             config=routed(self._round.optimizer.node_config(node), session.bound_resolution.schema.default_routes),
             template=self.prompt(),
             round_num=round_num,
-            candidate_idx=idx,
             cache=session.store.optimizer_reuse,
             clamp=run_clamp(self._cycle.config.optimization.determinism, session.purpose),
             # A resume replays its reply, a repeat anywhere else samples.
             seed=self._cycle.rng(round_num, f"{node}:{idx}:request").getrandbits(31),
         )
 
-    async def ask(self, prompt: str, idx: int | None = None) -> str:
-        response = await llm_call([{"role": "user", "content": prompt}], context=self._context(idx))
-        return response.content
+    async def ask(self, prompt: str, idx: int | None = None) -> Replied[str]:
+        replied = await llm_call([{"role": "user", "content": prompt}], context=self._context(idx))
+        return Replied(replied.said.content, replied.call_id, replied.node)
 
     async def answer[M: BaseModel](
         self, reply: type[M], filled: FilledPrompt, *, response_schema: dict[str, Any] | None = None
-    ) -> M:
+    ) -> Replied[M]:
         bound, _repairs = await answer(self._context(None), reply, filled, response_schema=response_schema)
         return bound
 
-    async def ask_each(self, prompts: Mapping[int, str]) -> list[str]:
+    async def ask_each(self, prompts: Mapping[int, str]) -> list[Replied[str]]:
         landed = await asyncio.gather(
             *(self.ask(prompt, idx) for idx, prompt in prompts.items()), return_exceptions=True
         )
-        replies: list[str] = []
+        replies: list[Replied[str]] = []
         for (idx, prompt), reply in zip(prompts.items(), landed, strict=True):
             if isinstance(reply, SendRefusedError):
                 reply = await self.ask(prompt, idx)
@@ -531,13 +539,14 @@ class BenchChildren(_BenchRead, Children):
         prompt_loci: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
         evidence_grounding: EvidenceGrounding | None = None,
-        hosted_by: str | None = None,
+        built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
         schema = self._cycle.session.bound_resolution.chain
+        hosted = next((item.node for item in built_from if item.node != self._member.name), None)
         variation = (
             self._variation
-            if hosted_by is None
-            else Variation(node=node_source(self._cycle.session.optimizer.name, hosted_by), mode="llm")
+            if hosted is None
+            else Variation(node=node_source(self._cycle.session.optimizer.name, hosted), mode="llm")
         )
         asked = overlay or {}
         prompts, config, carried = carried_writes(
@@ -563,7 +572,12 @@ class BenchChildren(_BenchRead, Children):
         ]
         admitted += self._refused_overlay(config, [*failures, *admitted])
         bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
-        return Proposal(individual=individual, overlay=config, validation_failures=[*bounded, *failures, *admitted])
+        return Proposal(
+            individual=individual,
+            overlay=config,
+            validation_failures=[*bounded, *failures, *admitted],
+            built_from=list(built_from),
+        )
 
     def edit(
         self,
@@ -573,6 +587,7 @@ class BenchChildren(_BenchRead, Children):
         overlay: dict[str, dict[str, Any]] | None = None,
         take: Mapping[Locus, int] | None = None,
         changes_description: str | None = None,
+        built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
         schema = self._cycle.session.bound_resolution.chain
         asked = {node: dict(keyed) for node, keyed in (overlay or {}).items()}
@@ -621,7 +636,12 @@ class BenchChildren(_BenchRead, Children):
         held = proposal.overlay
         merged = {n: {**held.get(n, {}), **config.get(n, {})} for n in (*held, *config)}
         return proposal.model_copy(
-            update={"individual": individual, "overlay": merged, "validation_failures": failures}
+            update={
+                "individual": individual,
+                "overlay": merged,
+                "validation_failures": failures,
+                "built_from": joined_items(proposal.built_from, list(built_from)),
+            }
         )
 
     def _demo_keys(self, loci: Mapping[Locus, Any], parents: Callable[[], Sequence[OptSearchPoint]]) -> frozenset[str]:

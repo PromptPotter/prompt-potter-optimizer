@@ -171,6 +171,7 @@ def arm_state(
         "position": position,
         "individual": prompted(instruction=name),
         "validation_failures": failures,
+        "built_from": [],
         "sp_hash": name if filed is None else filed.prompt_fields_id,
         "config_key": name if filed is None else filed.config_key,
         "resolved_params": {},

@@ -1,6 +1,7 @@
 """The Python tools' checks: ruff, deptry, mypy, pytest."""
 
 import functools
+import threading
 from collections.abc import Callable, Sequence
 
 from processes import MYPY_CACHE, REPO, Outcome, run, tree_cache
@@ -32,6 +33,15 @@ def deptry(_: Selection) -> Outcome:
 
 # `tests/journeys/` judges the legs: its check (`journeys`) runs after `offline-run`, on its keys.
 JOURNEYS = "tests/journeys"
+# The step-homes walk and the homes it lands: its own check (`step-homes`), out of the suite's key and run.
+STEP_HOMES = "tests/edges/test_step_homes.py"
+HOMES = "tests/edges/step_homes/"
+# What the walk reads: the homes, the test, the conftests its fixtures come from and this module, each with its
+# imports (`--noconftest` fails it: the install's home is the root conftest's).
+STEP_HOMES_READS = (
+    HOMES,
+    *code(STEP_HOMES, "tests/conftest.py", "tests/edges/conftest.py", "scripts/gatehouse/python_tools.py"),
+)
 
 
 @functools.cache
@@ -43,9 +53,19 @@ def suite_code(*, journeys: bool) -> tuple[str, ...]:
     return code("scripts/gatehouse/python_tools.py", *tests)
 
 
+# The checks run as threads of one gate process, and two `compileall` runs over one tree race on Windows, where a
+# `.pyc` the other is replacing cannot be replaced: one compiles at a time, and the next finds its bytecode current.
+_COMPILING = threading.Lock()
+
+
+def _bytecode(*paths: str) -> Outcome:
+    with _COMPILING:
+        return run(py("compileall", "-q", *paths), REPO, unmetered=True)
+
+
 def pytest(*, journeys: bool) -> Callable[[Selection], Outcome]:
-    # Bare, pyproject's `testpaths`: the rules and edges tiers.
-    argv = (JOURNEYS,) if journeys else ()
+    # Bare, pyproject's `testpaths`: the rules and edges tiers, but the step-homes walk.
+    argv = (JOURNEYS,) if journeys else (f"--ignore={STEP_HOMES}",)
     scripts = [rel for rel in suite_code(journeys=journeys) if rel.startswith("scripts/")]
 
     def check(sel: Selection) -> Outcome:
@@ -54,12 +74,18 @@ def pytest(*, journeys: bool) -> Callable[[Selection], Outcome]:
         # The cap is the suite's, never the compiler's: whatever `__pycache__` a checkout starts with,
         # every module it imports is bytecode before the job meters it. The suite rewrites and collects
         # its own tests once, inside it.
-        rc, out = run(py("compileall", "-q", "promptpotter", *scripts), REPO, unmetered=True)
+        rc, out = _bytecode("promptpotter", *scripts)
         if rc:
             return rc, out
         return run(py("pytest", *(argv if sel.narrowed is None else sel.narrowed)), REPO)
 
     return check
+
+
+def step_homes(_sel: Selection) -> Outcome:
+    """The step-homes walk (`tests/CLAUDE.md` § Step homes), run alone on what it reads."""
+    rc, out = _bytecode("promptpotter")
+    return (rc, out) if rc else run(py("pytest", STEP_HOMES), REPO)
 
 
 # The tiers `pyproject.toml`'s `testpaths` names: what a bare `pytest` collects.
@@ -75,13 +101,15 @@ def moved_tests(changed: Sequence[str]) -> tuple[str, ...] | None:
     conftests = [p.relative_to(REPO).as_posix() for p in (REPO / "tests").rglob("conftest.py")]
     hit: set[str] = set()
     for path in changed:
+        if path.startswith(HOMES):  # the step-homes walk's, never the suite's (`step_homes`)
+            continue
         if not path.startswith("tests/") or not path.endswith((".py", ".md")):
             return None
         if path.endswith(".md"):  # prose: no test reads it
             continue
         name = path.rpartition("/")[2]
         dirs = tuple(c.removesuffix("conftest.py") for c in conftests if path in code(c))
-        under = [t for t in tests if t.startswith(dirs) or path in code(t)]
+        under = [t for t in tests if t != STEP_HOMES and (t.startswith(dirs) or path in code(t))]
         if not under and not (path.startswith(_TIERS) and name.startswith("test_")):
             return None  # a helper no test imports by name, or one deleted: its readers cannot be told
         hit.update(under)

@@ -96,6 +96,44 @@ def arm_key(individual: OptSearchPoint, failures: Iterable[ValidationFailure], r
     return ArmKey(individual.id)
 
 
+class ReplyItem(FrozenModel):
+    """Where in one optimizer call's reply an arm was written."""
+
+    call_id: str = Field(description="The `llm_call` line that answered.")
+    node: str = Field(description="The row that call was filed under (`LLMCallContext.node`).")
+    item: str = Field(
+        description="Where in that call's reply: a filed reply's dotted path (`variants.2`, `recombinations.0`);"
+        " for a text reply, the index of the text its member read off it where one reply made several"
+        " children, else empty: the reply whole."
+    )
+
+
+@dataclass(frozen=True)
+class Replied[T]:
+    """A call's reply with the call that said it: what a member reads, and the item it names."""
+
+    said: T
+    call_id: str
+    node: str
+
+    def item(self, item: str = "") -> ReplyItem:
+        return ReplyItem(call_id=self.call_id, node=self.node, item=item)
+
+
+_BUILT_FROM = (
+    "The reply items that wrote it, in the order they wrote it; `[]`: no reply wrote it (the origin, a"
+    " reference re-read, an operator's arm, a deterministic variation, a rejoined member); `None`: unknown,"
+    " filed before arms named their reply items."
+)
+
+
+def joined_items(*held: list[ReplyItem] | None) -> list[ReplyItem] | None:
+    """Reply items held apart, in order, none twice; unknown where any is."""
+    if any(items is None for items in held):
+        return None
+    return list(dict.fromkeys(item for items in held for item in items or ()))
+
+
 class Proposal(FrozenModel):
     """What a proposer hands the round: an individual, its sparse overlay, and why it is invalid."""
 
@@ -105,6 +143,7 @@ class Proposal(FrozenModel):
     # The sparse fork transport; the individual's own params are the resolved whole.
     overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
+    built_from: list[ReplyItem] | None = Field(description=_BUILT_FROM)
 
     @property
     def invalid(self) -> bool:
@@ -124,6 +163,7 @@ class _Arm(FrozenModel):
     individual: OptSearchPoint
     overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
+    built_from: list[ReplyItem] | None = Field(description=_BUILT_FROM)
 
     @model_validator(mode="after")
     def _only_a_parent_is_unwalked(self) -> Self:

@@ -136,8 +136,7 @@ class LLMCallRecord(CycleRecord):
     record_type: Literal["llm_call"] = "llm_call"
     node: str
     round: int | None = None
-    candidate_idx: int | None = None
-    call_id: str = ""
+    call_id: str
     usage: TokenAccount | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
     # None where the call's model files no kind or no parsed reply came back (`payload`'s `error` or `content`).

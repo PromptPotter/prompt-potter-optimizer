@@ -9,18 +9,7 @@ import typing
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import (
-    TYPE_CHECKING,
-    Annotated,
-    Any,
-    ClassVar,
-    Literal,
-    NamedTuple,
-    Protocol,
-    assert_never,
-    cast,
-    runtime_checkable,
-)
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, NamedTuple, Protocol, cast, runtime_checkable
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, InstanceOf, ValidationError
 
@@ -29,7 +18,7 @@ from promptpotter.application.scoring.race_protocol import RoundRace
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, arm_end
+from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, Replied, ReplyItem, arm_end
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
 from promptpotter.domain.cell_fold import ScoreSummary
@@ -372,13 +361,13 @@ class Calls(CycleRead, Protocol):
     def levers(self, node: str | None = None) -> dict[str, Any]:
         """*node*'s (its own, unnamed) levers as the round's selection laid them."""
 
-    async def ask(self, prompt: str, idx: int | None = None) -> str: ...
+    async def ask(self, prompt: str, idx: int | None = None) -> Replied[str]: ...
     async def answer[M: BaseModel](
         self, reply: type[M], filled: FilledPrompt, *, response_schema: dict[str, Any] | None = None
-    ) -> M:
+    ) -> Replied[M]:
         """Its own template filled with *filled*, bound to *reply* or raised as one parse failure."""
 
-    async def ask_each(self, prompts: Mapping[int, str]) -> list[str]:
+    async def ask_each(self, prompts: Mapping[int, str]) -> list[Replied[str]]:
         """Every send lands before one's refusal is raised; a refused send is re-asked alone, into the room really left."""
 
 
@@ -399,9 +388,9 @@ class Children(CycleRead, Protocol):
         prompt_loci: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
         evidence_grounding: EvidenceGrounding | None = None,
-        hosted_by: str | None = None,
+        built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
-        """*overlay* lays config over the FIRST parent's. *hosted_by* names the LLM node whose reply decided the child."""
+        """*overlay* lays config over the FIRST parent's; *built_from* names the reply items that wrote it."""
 
     def edit(
         self,
@@ -411,8 +400,10 @@ class Children(CycleRead, Protocol):
         overlay: dict[str, dict[str, Any]] | None = None,
         take: Mapping[Locus, int] | None = None,
         changes_description: str | None = None,
+        built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
-        """*overlay* lays config over the proposal's own; *take* names each locus's donor by position in its parents."""
+        """*overlay* lays config over the proposal's own; *take* names each locus's donor by position in its
+        parents; *built_from* is appended to the proposal's."""
 
 
 class Replay(CycleRead, Protocol):
@@ -551,7 +542,6 @@ class ReviewReading:
     """Every list holds one entry per round."""
 
     checks: list[list[CheckResult]]
-    check_ids: tuple[str, ...]
     verdict: ReviewStat | None
     stats: tuple[ReviewStat, ...]
 
@@ -627,6 +617,14 @@ class RoundOpening:
     replayed: bool
 
 
+class WalkedMembers(NamedTuple):
+    """The seeds and proposers that walk, and whether the operator's seat takes the arms after them."""
+
+    seeds: tuple[Proposer, ...]
+    proposers: tuple[Proposer, ...]
+    seated: bool
+
+
 @dataclass(frozen=True)
 class RoundWalk:
     """``pipeline`` makes the round's arms; ``seeds`` walk ahead of it into the population it reads; ``gate`` says what of it walks."""
@@ -641,23 +639,17 @@ class RoundWalk:
         return (*self.seeds, *self.proposers)
 
     @property
-    def walked(self) -> tuple[tuple[Proposer, ...], tuple[Proposer, ...], bool]:
-        """The seeds and proposers that walk, and whether the operator's seat takes the arms after them: under ``author``, in their place."""
-        match self.gate:
-            case "off":
-                return self.seeds, self.proposers, False
-            case "review":
-                return self.seeds, self.proposers, True
-            case "author":
-                return (), (), True
-            case unreachable:
-                assert_never(unreachable)
+    def walked(self) -> WalkedMembers:
+        """Under ``author`` the operator's seat takes the arms in their place."""
+        if self.gate == "author":
+            return WalkedMembers((), (), seated=True)
+        return WalkedMembers(self.seeds, self.proposers, seated=self.gate == "review")
 
     @property
     def steps(self) -> tuple[NodeMember, ...]:
         """``walked`` in the order ``runner/round.py::propose_population`` walks it."""
-        seeds, proposers, seated = self.walked
-        return (*seeds, *proposers, *((OPERATOR_SEAT,) if seated else ()))
+        walked = self.walked
+        return (*walked.seeds, *walked.proposers, *((OPERATOR_SEAT,) if walked.seated else ()))
 
     @property
     def seeding(self) -> bool:
@@ -743,21 +735,20 @@ class Proposals:
         return [p.individual for p in self.proposals]
 
     def arms(self, round_num: int, held: int) -> dict[ArmKey, Proposed]:
-        """An individual proposed twice is one arm, at its first slot; its position counts on from the *held* labels
-        of the round its chain displaced (`campaign_store.py::CampaignStore.labels_held`), its total their far end."""
-        arms: dict[ArmKey, Proposed] = {}
-        for idx, p in enumerate(self.proposals):
-            arms.setdefault(
-                p.key(round_num, idx),
-                Proposed(
-                    role=MeasurementRole.PANEL,
-                    position=ArmPosition(round=round_num, idx=held + idx, total=held + len(self.proposals)),
-                    individual=p.individual,
-                    overlay=p.overlay,
-                    validation_failures=p.validation_failures,
-                ),
+        """Its position counts on from the *held* labels of the round its chain displaced
+        (`campaign_store.py::CampaignStore.labels_held`), its total their far end."""
+        total = held + len(self.proposals)
+        return {
+            p.key(round_num, idx): Proposed(
+                role=MeasurementRole.PANEL,
+                position=ArmPosition(round=round_num, idx=held + idx, total=total),
+                individual=p.individual,
+                overlay=p.overlay,
+                validation_failures=p.validation_failures,
+                built_from=p.built_from,
             )
-        return arms
+            for idx, p in enumerate(self.proposals)
+        }
 
 
 @dataclass(frozen=True)

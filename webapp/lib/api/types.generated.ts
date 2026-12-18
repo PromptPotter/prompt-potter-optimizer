@@ -1916,7 +1916,7 @@ export interface CurrentRound {
   /** The inner cycle an open L4 cell runs, or null. */
   inner: CycleHop | null;
   candidates: LiveCandidate[];
-  nodes: Record<string, NodeBlock>;
+  nodes: Record<string, NodeBlock[]>;
 }
 
 /** A candidate of the round in flight, with its sample tape beside its served
@@ -1932,6 +1932,9 @@ export interface LiveCandidate {
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
+  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did;
+   * null unknown, filed before arms named them. */
+  built_from: ReplyItem[] | null;
   pipeline_overlay: Record<string, Record<string, unknown>> | null;
   samples: DashboardSample[];
   /** The positions of this arm's cells out now, oldest first; empty between its
@@ -1948,7 +1951,7 @@ export interface ValidationFailure {
   value: string;
   /** The accept-set checked against; empty on a mode-based failure. */
   allowed: string[];
-  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
+  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'recombination_parent_unknown' | 'recombination_take_out_of_range' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
 }
 
 /** The citation L1 declares to justify a mutation, and the panel found holding
@@ -1961,6 +1964,19 @@ export interface EvidenceGrounding {
   citation: string;
   /** The `[#id]` row whose own entry holds the citation, where L1 named one. */
   row: number | null;
+}
+
+/** Where in one optimizer call's reply an arm was written. */
+export interface ReplyItem {
+  /** The `llm_call` line that answered. */
+  call_id: string;
+  /** The row that call was filed under (`LLMCallContext.node`). */
+  node: string;
+  /** Where in that call's reply: a filed reply's dotted path (`variants.2`,
+   * `recombinations.0`); for a text reply, the index of the text its member
+   * read off it where one reply made several children, else empty: the reply
+   * whole. */
+  item: string;
 }
 
 /** One scored sample as `dashboard.json` serves it, display-trimmed and one shape
@@ -1997,6 +2013,8 @@ export interface DashboardSample {
 /** One optimizer node's call in one round: what it was asked, what it answered
  * and what that cost. */
 export interface NodeBlock {
+  /** Its `llm_call` line's: the key an arm's `built_from` names it by. */
+  call_id: string;
   input: NodeInput;
   output: NodeOutput;
   timestamp: string;
@@ -2662,9 +2680,12 @@ export interface ServedArm {
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
+  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did;
+   * null unknown, filed before arms named them. */
+  built_from: ReplyItem[] | null;
 }
 
-/** One round's audit twin: each optimizer node's call in firing order, and the
+/** One round's audit twin: each optimizer node's calls in firing order, and the
  * warnings the round raised. */
 export interface RoundAudit {
   round: number;
@@ -2672,7 +2693,8 @@ export interface RoundAudit {
   started_at: string | null;
   /** Null until the round closes. */
   finished_at: string | null;
-  nodes: Record<string, NodeBlock>;
+  /** Each node's calls in the round, in firing order. */
+  nodes: Record<string, NodeBlock[]>;
   /** Each self-heal the round continued past, as its record. */
   warnings: RoundWarningRecord[];
 }
@@ -5704,7 +5726,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "bdf923feb255dbb5";
+export const SERVED_CONTRACT = "5edf84faadc2ca63";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

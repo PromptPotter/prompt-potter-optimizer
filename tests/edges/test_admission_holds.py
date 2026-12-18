@@ -3,7 +3,6 @@ cap, and two raises at once."""
 
 import contextlib
 import threading
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -13,12 +12,11 @@ from offline_world import Router
 from rules.spend_values import _CELLS, _OPENED
 from world import Shared, World
 
-from edges.factories import booked, claimed, run_holding
+from edges.factories import claimed
 from edges.spend_world import (
     _admitted,
     _armed,
     _at,
-    _bill,
     _change_run_limits,
     _line,
     _minted,
@@ -35,20 +33,16 @@ from promptpotter.application.jobs.launcher.admission import change_budget
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.served_dashboard import current_caps
 from promptpotter.domain import money_admit
-from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.layer_fold import UNBOUNDED
-from promptpotter.domain.money_admit import job_hold
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.records.money import Hold, Release
-from promptpotter.domain.spend import Budget, HeldBudget, SpendCount
+from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ErrorCategory, PotterError
+from promptpotter.shared.errors import PotterError
 
 
 def _reserve_of(stores: Stores, job_id: str) -> Budget:
@@ -144,107 +138,9 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_the_served_spend_cap_reads_the_count_its_books_stop_reads(tmp_path: Path, offline: Router) -> None:
-    # A cap served short of its book's count halts a run on money no door showed.
-    stores = _web_account("sub-9")
-    hop = _minted(stores, offline).hop
-    ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop)))
-    with scoped(account=stores):
-        _pay(ledger, 0.2, input_tokens=1_000, output_tokens=0)
-    # A cell under its run's job billed with no price: its bound stays held.
-    job, cell, bound = uuid.uuid4().hex, uuid.uuid4().hex, Budget(usd=0.3, tokens=0)
-    for record in (
-        Hold(
-            hold_id=job,
-            on="account",
-            parent=None,
-            key_source="host",
-            bound=Budget(usd=1.0, tokens=0),
-            resource=None,
-            node=None,
-            ledger=None,
-        ),
-        Hold(
-            hold_id=cell,
-            on="account",
-            parent=job,
-            key_source="host",
-            bound=bound,
-            resource="backend",
-            node="cell",
-            ledger=stores.charges.held_on(ledger.path),
-        ),
-        _bill(cell, None),
-        Release(hold_id=job),
-    ):
-        booked(stores.charges, record)
-    book = SpendBook(
-        declared=Budget(),
-        share=Budget(usd=0.5),
-        charges=stores.charges,
-        hold_id=job,
-        headroom=Budget(),
-        metered_on=ledger.path,
-        meters=ceiling_meter(_at(stores, hop).campaign.declaration.purpose),
-        opened=0.0,
-    )
-    assert book.exhausted() is ErrorCategory.SPEND_CEILING, "vacuous — the held bound never tipped it"
-    spend = next(cap for cap in current_caps(stores, hop).caps if cap.axis == "usd")
-    counted = book.count().counted.usd_amount
-    assert counted > 0.2 and spend.used == pytest.approx(counted), (
-        "the served cap read the bills alone, short of the priceless cell its book's stop counts"
-    )
-
-    # A live run's bench set-aside: billed, a priceless cell and the set-aside tip the cap together.
-    benched = _web_account("sub-9b")
-    hop = _minted(benched, offline).hop
-    ledger = CycleEventLog.open(CycleDir(benched.campaigns.cycle_dir(hop)))
-    with scoped(account=benched):
-        _pay(ledger, 0.2, input_tokens=1_000, output_tokens=0)
-    job, cell, bound = run_holding(benched, hop), uuid.uuid4().hex, Budget(usd=0.2, tokens=0)
-    for record in (
-        job_hold(job, Budget(usd=1.0, tokens=0), None),
-        Hold(
-            hold_id=cell,
-            on="account",
-            parent=job,
-            key_source="host",
-            bound=bound,
-            resource="backend",
-            node="cell",
-            ledger=benched.charges.held_on(ledger.path),
-        ),
-        _bill(cell, None),
-    ):
-        booked(benched.charges, record)
-    meters = ceiling_meter(_at(benched, hop).campaign.declaration.purpose)
-    book = SpendBook(
-        declared=Budget(),
-        share=Budget(usd=0.5),
-        charges=benched.charges,
-        hold_id=job,
-        headroom=Budget(),
-        metered_on=ledger.path,
-        meters=meters,
-        opened=0.0,
-    )
-    assert book.exhausted() is None, "vacuous — the cap tipped before the set-aside"
-    book.set_aside(0.1, 0, paid_by="host")
-    assert book.exhausted() is ErrorCategory.SPEND_CEILING, "the set-aside never tipped the cap"
-
-    def served() -> SpendCount:
-        count = next(cap for cap in current_caps(benched, hop).caps if cap.axis == "usd").count
-        assert count is not None, "a door served a live run's money cap with no count"
-        return count
-
-    for part in ("billed", "unreported", "set_aside", "out"):
-        assert getattr(served(), part).usd_amount == pytest.approx(getattr(book.count(), part).usd_amount), (
-            f"a door served the {part} short of the count the book stopped on"
-        )
-    book.release_aside()
-    assert served().set_aside.usd_amount == 0 and book.exhausted() is None, "a released set-aside still binds"
-
-    # A clamped cap reads the campaign's own spend, never one cycle's.
+def test_a_clamped_cap_reads_the_campaigns_spend_never_one_cycles(tmp_path: Path, offline: Router) -> None:
+    # A cap raised past the account's coupon is clamped to it; its served `used` is the campaign's spend. The served
+    # cap's parts are held by `journeys/served_leg.py::served_cap_is_its_books_count` on the legs that serve them.
     clamped = _web_account("sub-6")
     root, sibling = _line(World(clamped, offline, tmp_path / "clamped"), 1)
     for at, usd in ((root, 0.2), (sibling, 0.3)):

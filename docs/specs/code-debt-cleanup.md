@@ -39,16 +39,16 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 19 rows | B unv. | R15; next r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 1 row (two kinds hash a shape they do not store) | L (moved r18c, r18d, r16c, r18e) | next r18f |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 2 rows (two kinds hash a shape they do not store; a step reads today's path constants) | L (moved r18c, r18d, r16c, r18e) | next r18f |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 3 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
-| C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10e, 12-17) | `Proposer` subclasses 7/4 · 4 rows | L, T, P, B | next r10f |
-| C 4 | R19 | an identity names what was measured | DONE (r19c, 12-16) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c) | — |
+| C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
+| C 4 | R19 | an identity names what was measured | PARTLY (r19c, 12-16; a row by r30k, 12-17) | shuffle, mtime, module digest 0 · 1 row (a cycle's export names its campaign's treatment) | T (moved by r19, r19b, r19c), L (r19c) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 5 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 10 rows | none | first: every chain pays it; next r30j |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17) | `test_lines` 18,014 · `test_facts` 246 · 2 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 7 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
@@ -396,6 +396,11 @@ and the release's SELinux `bin_t` label under `Enforcing`.
   key. Root: a kind hashes the shape it stores, as `FoldedLines.model` now does. Chain r18f. **Re-test:** a field
   added to a definition layer moves the `dataset definition` digest, and one added to `PipelineData` outside the
   cold keys leaves `archive cold` as it was.
+- **A step reads today's path constants and a live process** (r30k, 12-17): `maintenance/steps.py` imports
+  `ArchiveFile`, `CHARGES`, `archive_glob` and `Scope` from modules whose static import closure is 176 of the
+  package's 439 modules (`maintenance/migration.py`'s is 23), and its `_job_lines` asks `producer_alive`, so no key
+  for the step-homes walk is narrower than the engine. Root: a step holds the literals of the key it translates and
+  reads only its tree. Chain r18f. **Re-test:** `steps.py`'s import closure is `migration.py`'s and the stdlib.
 
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
@@ -455,54 +460,40 @@ its job's END line files it · next: r21c, 3 rows.
 
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 
-Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
+Lane C, after R21 · **DONE** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
 under its row's name, a race is three entries of one `Race`; r10b, 12-16: a node's reply schema is its member's, a
 member row states no `type`, a connector states its recipe's keys; r10d, 12-16: a layout is its member class's
 `layout_spec`, so a renamed row renders and is steered by its own layout, judged by h10c's `potter/renamed-rows`;
 r10c, 12-16: a reply's kind is filed with its line and its member registers the shape, with what each call was
 offered; r10e, 12-17: a lever states its wire schema where its member declares it, the outer is offered it off the
 target node, and every proposal is judged by the seat's own selection before a cell, judged by h10d's
-`potter/l4-renamed-rows`) · next: r10f · probe:
+`potter/l4-renamed-rows`; r10f, 12-17: a reply is banked once its kind accepts it, a round's audit holds every call
+by its id, every arm names the reply items it was built from, and a rename's refusal is worded once per lever) · next:
+— (0 rows; one nit stands, `is NodeKind.LLM` 3 → 1, § Nits) · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
 
-- **An arm does not file the reply variant it was built from** (r10c, 12-16): an arm's position is `held + idx`
-  (`optimizer_contract.py::Proposals.arms`), a proposal held twice is one arm (`runner/round.py::_one_arm_each`), and
-  no line joins a proposer's variant to its arm, so "which variant made this arm" is a state the run enters and
-  cannot report. Root: a proposal carries, and its arm files, the call and the index of the reply item it was built
-  from. Chain r10f (`domain/arms.py::Proposal`, `optimizer_contract.py::Proposals.arms`,
-  potter's `l1.py::l1_generate`, `domain/dashboard_rows.py::ServedArm`, `L1Variants.tsx`; L, one step).
-  **Re-test:** an `arm` line of a potter round holds its source call and index, and `L1Variants.tsx` shows a
-  variant's arm by it.
-- **A node calling once per candidate keeps its last call alone in a round's audit** (r10c, 12-16):
-  `domain/cycle_state.py:615` keys `_calls[rnd][record.node]`, so the base CAPO leg's 112 `capo_mutate` lines serve
-  as one block per round. Root: a round's audit keys a call by its `call_id`, never its row alone. Chain r10f (the
-  same join: a call to what it made; adds `domain/cycle_state.py`). **Re-test:** a CAPO round's served `audits`
-  hold one block per `llm_call` line.
-- **A reply its kind refuses stays banked and replays its refusal** (r10c, 12-16): `reuse_cache.py:110` keeps a
-  reply before its reader accepts it, so only deleting `<reuse>/<key>.json` or changing the request clears it.
-  Root: the cache banks a reply once its kind has read it. Chain r10f (adds `reuse_cache.py`). **Re-test:** a reply
-  its kind refuses leaves no `<reuse>/<key>.json`.
-- **A rename naming one wire name for two fields repeats its refusal once per field** (r10e, 12-17):
-  `optimizers/potter/members.py::L1Generate.lever_refusals` words a refusal per breach, so one lever naming `why` for two fields files
-  two refusals of one fault. Root: a refusal is worded once per lever it convicts. Chain r10f (potter's `members.py`
-  is in its set). **Re-test:** an `output_schema_field_names` edit naming one wire name for two fields files one
-  refusal.
-
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
-Lane C · **DONE** (r19 12-13; a lever and a prompt hash read resolved values, by r19b, 12-16; r19c, 12-16: a
+Lane C · **PARTLY** (r19 12-13; a lever and a prompt hash read resolved values, by r19b, 12-16; r19c, 12-16: a
 treatment hashes each row's resolved values once, a roster is filed whole and compared as its seats resolve, and a
 launch files what it ran, so a drift is said once, where it moved) · probe: `git grep -cE
 "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
 promptpotter/domain/dataset_source.py promptpotter/application/datasets/loaders.py promptpotter/shared/hashing.py` 0;
-0 rows stand · keys: T (every stratified bank re-cut; every cut identity moved once; every optimizer's treatment
+1 row stands · keys: T (every stratified bank re-cut; every cut identity moved once; every optimizer's treatment
 moved once more by r19c), L (r19c's two steps) · each stratum is drawn under the
 seed and its key; a cut's identity and a panel's stamp digest the defs the recipe's code reaches, within its own
 package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`mint.py:97`). Refuted: the trec
 origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
 `bddf487e…` differ in that one field on all 13 seats), and the seat pins `arm_gate: off` (`inner/tasks.py:148`).
+
+- **A cycle's export names its campaign's mint treatment, not the one its launches ran** (r30k, 12-17):
+  `application/bench/export.py:62` files `at.campaign.treatment` for every cycle, so a fork or a rebase that ran
+  another selection exports its root's: nine cycles of the stored legs mismatch (capo/diverged 4, potter/rebased
+  `fork_602b5697`, potter/l4-forked-resumed 2, potter/l4-forked-in-walk its root and `fork_06cd1446`). Root: a cycle's
+  export names the treatment its own launch filed (r19c). **Re-test:** each of the nine cycles' `export.json`
+  treatment equals the one its launch filed.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
@@ -530,7 +521,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · next: r29c · probe: none yet; 5 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · next: r29c · probe: none yet; 7 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -580,15 +571,18 @@ r29, r29b) · next: r29c · probe: none yet; 5 rows stand · keys: B (`WORLD` bu
   judged on. Root: an as-written input is a literal or a step home at the key that wrote it (as h10b link 1 did for
   manifests). **Rides with:** R29's next chain. **Re-test:**
   `git grep -cE "_as_v091_wrote_it|_as_window_c_found_it" -- tests/edges` is 0.
-- **Where `potter/l4-forked-in-walk` pauses is timing** (r10c, 12-16): `scripts/offline_run.py::pausing_inside_l4_round`
-  polls with `asyncio.sleep(0)` while inner runs progress, so two runs of one tree filed 128 and 130 requests and an
-  inner run reached a round 2; the leg's trace can move on any landing (seen again by r02c, 12-17: MOVED once and
-  UNMOVED twice on one tree, as inner runs write through `asyncio.to_thread` while the watcher polls; and by r14b,
-  12-17: one build filed a round-1 critique/generate pair of the inner fork fewer, the rebuild matched; and by r21b,
-  12-17: under a loaded pool the paused inner reached 2 rounds against 3, isolated runs stable). Root: the
-  pause lands at a point the world orders (an inner run's scored cell as an event the world hands the watcher), never
-  at a poll. Chain r29c (judge lane: `offline_run.py::pausing_inside_l4_round`). **Re-test:** five runs of the leg on
-  one tree file one request count.
+- **The offline world's call ids are masked, not minted** (r10f, 12-17): `scripts/offline_run.py`'s canon masks every
+  32-hex id to `<id>`, so equals-main cannot tell an arm's `built_from` naming the wrong call from one naming the right
+  one. Root: the world mints its own deterministic call ids, and the canon leaves them standing. Chain r29c (judge lane,
+  `offline_run.py`'s canon and the world's call minting). **Re-test:** an equals-main diff of a `built_from[0].call_id`
+  shows the id.
+- **A terminal leg's derived files race its interrupt** (r30k, 12-17): `capo/interrupted` and `interrupted/new` read
+  a derived `cached` of 3 or of 4 across two builds of one tree, as the SIGINT lands. Root: the world fixes where an
+  interrupt lands. **Re-test:** two builds of one tree give both legs equal derived files.
+- **A crossed leg's decisions move on a treatment move of a knob it never reads** (r30k, 12-17): capo's mating draw
+  (`optimizers/capo/members.py::cross_shots`'s `rng`) is seeded through the treatment digest, so a T move of an unread
+  knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
+  never reads, moved, leaves its decisions UNMOVED under `--against`.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
@@ -598,62 +592,29 @@ and the judge given seven edge facts' losses by r30f, 12-13; every leg files its
 names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check clean twice on one tree, the second
 cold; the canon labels a cycle id whole, by r30h and r30i, 12-16; a base build runs its own tree's engine in every
 process, the readout prints the whole id, equals-main reads every trace and names a leg one side holds, `--changed`
-selects the plugin check, by r30i, 12-16; a leg's bill against its world is a rule, by h02b link 1, 12-16) · next:
-r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 10 rows stand · keys: none · files: `tests/`,
+selects the plugin check, by r30i, 12-16; a leg's bill against its world is a rule, by h02b link 1, 12-16; an L4 leg
+pauses on an inner cell's first send, equals-main prints the span that differs, the world's unset switches go with
+`capo-pobb/a-a`, the served presses, the resumed tail, the fence and the round files are rules, the grader is a
+captured `ByCallIdentity` row, each `run_one` knob lays itself and `step-homes` is its own check, by r30j links 1-10,
+12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
+manual launch's bench and a live set-aside are rules, by r30k, 12-17) · next: r29c carries its clamped-cap row ·
+probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none ·
+files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
-- **The judge holds no served cap's unreported or set-aside part** (r30f, 12-13): `served_cap_is_its_books_count`
-  holds a served cap's `billed` and `used` over `potter/capped/` and `unpriced/`, but no leg serves an `unreported`
-  or `set_aside` part (printed 0), so the edge fact
-  `tests/edges/test_admission_holds.py::test_the_served_spend_cap_reads_the_count_its_books_stop_reads` stands.
-  Root: a leg whose world reports no usage for a call, so the judge reads that part. **Rides with:** R29's next chain
-  (the world's doors). **Re-test:** the fact deleted, the invariant red on a falsifying edit of the unreported part.
-- **A judge's cost has no guard: a leg kept for a world switch, two spend clauses no leg feeds, the served presses
-  outside `INVARIANTS`** (r30h's links 2 to 4, unbuilt, 12-16): leg `capo-pobb/a-a` exists only for
-  `FakeBackend.even`; `row_spend_is_its_own_filed_bill` and `round_bills_as_filed` each spell "a send that sent
-  tokens and whose bill reads `unread`" and no leg feeds either clause; `test_served_presses.py` holds two facts
-  beside the rule roster. Root: a judge's every part is fed by a leg and listed once. Judge chain r30j, WAITS-ON
-  r30i and h16d landed (links 3-4 also h02b, h10b's scenario, r24e/h24e). **Re-test:** r30h's brief § Links 2-4
-  probes, as amended in r30j's.
-- **`banked` holds three engine verdicts as builder raises** (h02b, 12-16; its fourth, the bill against the world,
-  is a rule since h02b link 1): `scripts/offline_run.py::banked` raises where a manual launch sent or serves bench
-  cells, where inner campaigns share a cell, and where a bank row left the fence. Each is a verdict on the engine
-  that leaves no leg to read when it fires. Root: a builder checks its script, a rule judges the engine. Chain r30j
-  (`scripts/offline_run.py`, `tests/journeys/served_leg.py`). **Re-test:** `banked` raises only on its two script
-  checks.
-- **The grader's call is answered beside `ByCallIdentity`, uncaptured** (h16e, 12-16): `scripts/offline_world.py`'s
-  `graded_correct` wrapper is a second "whose call is this" beside `ByCallIdentity._text_node`, and its request lands
-  in no `requests/` file. Root: the grader is a `prefixes` row of `ByCallIdentity`, captured as every call is; and
-  `scripts/offline_run.py::run_one` sits at its C901 limit because it lays each knob inline, where each knob would
-  lay itself onto the harness and config. Chain r30j. **Re-test:** `potter/capped-graded/requests/` holds a
-  grader's request and `--against` reads it; `run_one` holds no knob's branch.
-- **A canon's hash label is its order of first appearance** (r13f, 12-16): `scripts/offline_run.py::Canon.s`
-  numbers hashes `<hash N>` as they first appear, so a value newly present in `dashboard.json` renumbers every later
-  label, and `export.json` and `rounds/round_0000.json` read moved with no value moved (r13f's six movers, 28 entries
-  on `potter/forked-drifted`). Root: a label is named by its content. Chain r30j. **Re-test:** a value added early in
-  a derived file moves only its own entry under `--against`.
-- **equals-main prints a moved entry's first 300 characters** (r14c, 12-17): `scripts/gatehouse/offline_legs.py:300`
-  cuts a moved entry to a prefix, so a request whose change sits past the shared prompt head reads identical on both
-  sides; r14c hand-diffed 174 request files under `.gate_cache/legs/*/requests` to trace its moves. Root: the
-  printer shows the span that differs. Chain r30j. **Re-test:** a request moved past its first 300 characters prints
-  its differing span.
-- **A web file can drift from prettier and no check says so** (r14c, 12-17):
-  `webapp/components/searchpoint/EvidenceDetail.tsx` is not prettier-clean at `aa01e6694`, so a chain editing it
-  cannot format without reflowing lines it does not own. Root: `--web` checks the format of every file it lints, or
-  the repo names that it does not. Chain r30j. **Re-test:** `gate.py --web` reds on a file prettier would rewrite.
-- **The step-homes walk grows with every home and step** (r18e, 12-17): `tests/edges/test_step_homes.py` walks every
-  committed home through every later step on each run, 1.67 s at r18e's tip against `tests/CLAUDE.md`'s 2 s budget,
-  and each landing adds a step or a home. Root: a check keys on the blobs it reads; a home's walk is redone only when
-  its bytes or a step it walks moves. Chain r30j. **Re-test:** a second gate run on one tree skips the walk.
-- **A leg's pause lands on a timer** (r16g, 12-17): `scripts/offline_run.py:2017` (`run_l4_forked`, `pause_in_walk`)
-  pauses after a wait, so `potter/l4-forked-in-walk`'s inner requests can differ between runs (2 of 118 moved at
-  r16g's link 1 and read UNMOVED at its tip), and equals-main flags a move no code made. Root: a leg's pause lands on
-  an event, never a clock. Chain r30j. **Re-test:** the leg built twice on one tree reads UNMOVED.
-- **equals-main leaves a leg's export out of its trace** (r16g, 12-17): `capo/dropped-replayed` and
-  `capo/interrupted-twice` read UNMOVED while both legs' `export.json` changed (`unpriced_tokens` →
-  `search_parts_unpriced`, read off the leg store). Root: equals-main reads every derived file a leg writes. Chain
-  r30j. **Re-test:** a value moved in a capo leg's `export.json` reads moved under `--against`.
+- **The judge holds no clamped cap** (r30k, 12-17): `tests/edges/test_admission_holds.py::test_a_clamped_cap_reads_the_campaigns_spend_never_one_cycles`
+  holds that a cap raised past an account's coupon is clamped to it and read against the campaign's spend, never one
+  cycle's. No leg feeds it: every stored leg's account is unbounded and grants no coupon, only `capping` sends
+  set-limits, and it lowers; `served_cap_is_its_books_count` judges one-cycle campaigns only. Root: a leg on a granted
+  coupon (`wallet_store.py::grant`) whose set-limits raise past it is clamped (`admission.py::change_budget` →
+  `clamped`), on a line of two cycles. **Rides with:** R29's next chain. **Re-test:** the fact deleted; a clause red on
+  a falsifying edit of the clamp.
+- **`served-values` ranks stamps across two entries by wall time** (r30k, 12-17): `scripts/build_ts_types.py:727`
+  (`_Held`) sorts the straight root's and the nested root's stamps together by build time, so a cached nested entry
+  older than a rebuilt straight one shifts the straight run's served stamps, and the check reads red with no code
+  moved (3 of 9 store pairs regenerate unchanged). Root: a check keys on the blobs it reads, never a build's time.
+  **Re-test:** `gate.py --only served-values` is green on both build orders of the two entries.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
@@ -840,8 +801,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - `promptpotter/infrastructure/store/ruler_store.py` · `fold` files its delta outside the lock → the delta is computed
   under the write, `Log.append` taking rows made under its lock; two concurrent folds on one tenant file
   consecutive versions
-- `promptpotter/application/optimizer_contract.py` · `git grep -cE "walked\[[0-9]\]" -- promptpotter` 2 → 0:
-  `RoundWalk.walked` returns named fields, which `runner/round.py` reads by name
 - `promptpotter/application/bench/line.py`, `runner/entry.py`, `inner/spawn.py` · `git grep -c "span.own" --
   promptpotter` 3 → 1: one function of the line's spans (`line_round_budget`)
 - `promptpotter/domain/fitness_fold.py`, `promptpotter/application/scoring/paired.py` · `pooled_band` and
@@ -852,8 +811,8 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `CellUnscoreableError.spent` belongs to connectors whose cell is one send (R16)
 - `promptpotter/application/commands/cycle_acts.py` · `git grep -c read_payload_file --
   promptpotter/application/commands` 1 → 0: the reader moves into `presentation/cli/commands/writes.py`
-- `promptpotter/application` · `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 5 → 1: `PipelineSchema`
-  owns an `llm_nodes` read (`inner/tasks.py`, `optimizer_contract.py`, `optimizer_manifest.py`) (R10, chain r10f)
+- `promptpotter/application` · `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 3 → 1: `PipelineSchema`
+  owns an `llm_nodes` read (`optimizer_contract.py` ×2, `optimizer_manifest.py`) (R10; r10f took one)
 - `promptpotter/domain/pipeline_schema.py` · `git grep -c "def token_bound_of_bytes" --
   promptpotter/domain/pipeline_schema.py` 1 → gone, or it bounds (R16, chain r16f)
 - `promptpotter/application/pipeline_resolve.py` · `git grep -c "_folded\[" --
@@ -863,8 +822,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `tests/rules/test_optimizer_manifest.py`'s author table)
 - `promptpotter/infrastructure/dataset_hub.py` · `SourceKind.extra` is per kind → the `benchmarks` extra belongs to
   the split reader (`from_hub`); a hub `path:` definition's `source_extra` is `None`
-- `promptpotter/application/optimizers/potter/l1.py`, `optimizer_contract.py` · `git grep -c "check_ids" --
-  promptpotter` 2 → 0: `ReviewReading.check_ids` and its writer go
 - `promptpotter/application/optimizers/potter/knobs.py` · `EscalationKnobs.couplings` lists its knobs by hand → the
   rung a knob is read under is declared on the field; a new field without a rung fails at import (R09's leftover)
 - `promptpotter/domain/head_to_head_plan.py` · `_Key` refuses `-` where `ArmRequest.arm_key` takes it → one key

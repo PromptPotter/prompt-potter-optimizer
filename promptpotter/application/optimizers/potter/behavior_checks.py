@@ -20,14 +20,15 @@ from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.records.llm_calls import FiledReply
-from promptpotter.domain.round_audit import NodeBlock, RoundAudit
+from promptpotter.domain.round_audit import RoundAudit
 
 
 @dataclass(frozen=True)
 class ValidatorContext:
     """``exploration_budget`` is ``None`` on a round that banked no call."""
 
-    # The rows `audit.nodes` files `L1Generate`'s and `L2Context`'s blocks under; ``None`` where no row runs L2.
+    # The rows `audit.nodes` files `L1Generate`'s and `L2Context`'s calls under, each read at its newest
+    # (`RoundAudit.newest`: a re-ask after a resume is the call the round's arms came from); ``None`` where no row runs L2.
     l1_row: str
     l2_row: str | None
     prior_rounds: list[RoundAudit] = field(default_factory=list)
@@ -48,13 +49,9 @@ def judged[S](
     return [CheckResult(name, *check(output, audit, ctx)) for name, check in registry.items()]
 
 
-def _l1_block(audit: RoundAudit, row: str) -> NodeBlock | None:
-    return audit.nodes.get(row)
-
-
 def _l1_variants(audit: RoundAudit, row: str) -> list[L1Variant]:
     """The variants the row's call filed under potter's L1 kind; none where it filed no such reply."""
-    block = _l1_block(audit, row)
+    block = audit.newest(row)
     reply = None if block is None else block.output.reply
     if reply is None or reply.kind != L1_REPLY_KIND:
         return []
@@ -62,7 +59,7 @@ def _l1_variants(audit: RoundAudit, row: str) -> list[L1Variant]:
 
 
 def _shown_l1_prompt(audit: RoundAudit, row: str) -> str:
-    block = _l1_block(audit, row)
+    block = audit.newest(row)
     fields = {} if block is None else block.input.template_fields
     return " ".join(str(v) for v in fields.values() if isinstance(v, str))
 
@@ -266,7 +263,7 @@ _LOCUS_SECTION_RE = re.compile(r"^\[([\w\-]+\.\w+)(" + re.escape(HELD_PROMPT_FIE
 
 def _shown_prompt_loci(audit: RoundAudit, row: str) -> dict[str, bool]:
     """Read off the prompt the round rendered, in its order: locus → held. A held field is not stale."""
-    block = _l1_block(audit, row)
+    block = audit.newest(row)
     fields = {} if block is None else block.input.template_fields
     return {
         m.group(1): m.group(2) is not None
@@ -295,7 +292,7 @@ _EVIDENCE_RE = re.compile(r"#\d+|\d+\.\d+|\d+\s*%|\d+\s*/\s*\d+")
 
 def _l2_reply(audit: RoundAudit, row: str | None) -> FiledReply | None:
     """The reply the row's call filed under potter's L2 kind; none where L2 did not fire."""
-    block = None if row is None else audit.nodes.get(row)
+    block = None if row is None else audit.newest(row)
     reply = None if block is None else block.output.reply
     return reply if reply is not None and reply.kind == L2_REPLY_KIND else None
 
