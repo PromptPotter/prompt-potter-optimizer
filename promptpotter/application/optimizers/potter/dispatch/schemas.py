@@ -1,4 +1,4 @@
-"""A field edit IS a prompt edit: regenerate via ``scripts/build_optimizer_schemas.py``."""
+"""A field edit IS a prompt edit."""
 
 import functools
 import re
@@ -24,7 +24,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     MARKUP,
     RecombinationOffer,
 )
-from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, layout_json_schema
+from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT, layout_json_schema
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.optimizer_template import OptimizerResponseModel, unbounded_arrays
 from promptpotter.domain.strict_model import NonNegativeWireFloat, WireInt
@@ -406,7 +406,7 @@ def _layout_edit(withheld: frozenset[str]) -> tuple[BeforeValidator, WithJsonSch
     """What `l1_layout` carries less the *withheld* panels, on a plain dict on purpose (typed, one
     off-enum panel fails the whole model before `validate_l1_layout` can report it): each region's
     list cut at the panels it may place, as its wire's ``maxItems`` states."""
-    spec = NODE_LAYOUTS["l1_generate"]
+    spec = L1_GENERATE_LAYOUT
     schema = layout_json_schema(spec, description=LAYOUT_SCHEMA_INSTRUCTION, withheld=withheld)
     return BeforeValidator(_truncate(len(spec.possible - withheld))), WithJsonSchema(schema)
 

@@ -1,5 +1,7 @@
 from collections.abc import Mapping
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Self
+
+from pydantic import model_validator
 
 from promptpotter.application.optimizers.potter.records import L1Layout
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
@@ -37,7 +39,7 @@ PREFIX_STABLE_PANELS: frozenset[str] = frozenset({"task_context"})
 
 _OPTIMIZER_ORDER = OptimizerPromptTemplate.RENDER_ORDER
 assert _OPTIMIZER_ORDER[-1] == VOLATILE_REGION, (
-    f"the optimizer prompt must render {VOLATILE_REGION!r} last — it is where every NODE_LAYOUTS "
+    f"the optimizer prompt must render {VOLATILE_REGION!r} last — it is where every node layout's "
     f"floor puts its evidence, so a field behind it can never sit in a provider's stable prefix."
 )
 assert [f for f in _OPTIMIZER_ORDER if f in L1_LAYOUT_REGIONS] == list(L1_LAYOUT_REGIONS), (
@@ -56,6 +58,26 @@ class NodeLayoutSpec(FrozenModel):
     # `compile_prompt` extras that are not signals; any other unknown token in a template body raises.
     caller_extras: frozenset[str] = frozenset()
 
+    @model_validator(mode="after")
+    def _placeable(self) -> Self:
+        """Checked where each spec is built, so no layout ships unplaceable."""
+        placed = self.floor.all_placeholders()
+        if len(set(placed)) != len(placed):
+            raise ValueError("the floor names a placeholder in two places")
+        if set(placed) & self.extras:
+            raise ValueError("extras re-list a floor placeholder")
+        if not set(self.regions) <= set(L1_LAYOUT_REGIONS):
+            raise ValueError("an edit region L1Layout lacks")
+        if not set(placed) >= self.mandatory:
+            raise ValueError("the floor must reference every mandatory placeholder")
+        if early := {n for r in L1_LAYOUT_REGIONS[:-1] for n in self.floor.region(r)} - PREFIX_STABLE_PANELS:
+            raise ValueError(
+                f"the floor places {sorted(early)} ahead of {VOLATILE_REGION!r}, voiding the prefix "
+                f"cache for every field behind it. Move it there, or — only if its text cannot change "
+                f"within a run — add it to PREFIX_STABLE_PANELS with the writer that freezes it."
+            )
+        return self
+
     @property
     def possible(self) -> frozenset[str]:
         return frozenset(self.floor.all_placeholders()) | self.extras
@@ -66,142 +88,126 @@ class NodeLayoutSpec(FrozenModel):
         return {region: layout.region(region) for region in self.regions}
 
 
-# `checkin` is excluded: it runs around the loop. `floor` is what a normal campaign runs UNCHANGED.
-NODE_LAYOUTS: dict[str, NodeLayoutSpec] = {
-    # Floor order is load-bearing: the composition places in order and `sample_transcripts` takes the rest.
-    "l1_generate": NodeLayoutSpec(
-        # An edit places evidence, never a position: the region names read as the target's fields.
-        regions=(VOLATILE_REGION,),
-        caller_extras=frozenset({"n_variants"}),
-        extras=frozenset({"diagnostics", "axis_memory"}),
-        mandatory=L1_MANDATORY,
-        floor=L1Layout(
-            # The one floor placement ahead of `VOLATILE_REGION`, free because it is prefix-stable.
-            task_intent=["task_context"],
-            problem_description=[
-                "rendered_prompt",
-                "pipeline_param_catalogue",
-                "measurand",
-                "detectable_move",
-                "confounds",
-                "block_pool",
-                "demo_pool",
-                "recombination_pool",
-                "plan",
-                "answer_distribution",
-                "critique",
-                "failing_samples",
-                "mutation_memory",
-                "l1_failures",
-                "escalation_panel",
-                "budget_state",
-                "sample_transcripts",
-            ],
-        ),
+# Each is its member class's `layout_spec` (`members.py`); `floor` is what a normal campaign runs UNCHANGED.
+# Floor order is load-bearing: the composition places in order and `sample_transcripts` takes the rest.
+L1_GENERATE_LAYOUT = NodeLayoutSpec(
+    # An edit places evidence, never a position: the region names read as the target's fields.
+    regions=(VOLATILE_REGION,),
+    caller_extras=frozenset({"n_variants"}),
+    extras=frozenset({"diagnostics", "axis_memory"}),
+    mandatory=L1_MANDATORY,
+    floor=L1Layout(
+        # The one floor placement ahead of `VOLATILE_REGION`, free because it is prefix-stable.
+        task_intent=["task_context"],
+        problem_description=[
+            "rendered_prompt",
+            "pipeline_param_catalogue",
+            "measurand",
+            "detectable_move",
+            "confounds",
+            "block_pool",
+            "demo_pool",
+            "recombination_pool",
+            "plan",
+            "answer_distribution",
+            "critique",
+            "failing_samples",
+            "mutation_memory",
+            "l1_failures",
+            "escalation_panel",
+            "budget_state",
+            "sample_transcripts",
+        ],
     ),
-    # The rows and their transcripts sit on the floor; an L4 row's transcript is its inner run.
-    "l1_critique": NodeLayoutSpec(
-        extras=frozenset({"measurand", "axis_memory"}),
-        # The prompt the rows failed under, whole or the call does not run; the rows a cluster may
-        # span and their runs, as many as its `TranscriptKnobs` declare. `mutation_memory` is the
-        # one carrier of the tried mechanisms a cluster must not restate.
-        mandatory=frozenset(
-            {"rendered_prompt", "diagnostics", "failing_samples", "sample_transcripts", "mutation_memory"}
-        ),
-        floor=L1Layout(
-            # What the task asks, as `l1_generate` reads it: an unframed run renders none.
-            task_intent=["task_context"],
-            problem_description=[
-                "rendered_prompt",
-                # The rows a cluster must span, or `schemas.py::critique_response_model` drops it.
-                "detectable_move",
-                "confounds",
-                "budget_state",
-                "evidence_health",
-                "diagnostics",
-                "mutation_memory",
-                "sample_transcripts",
-                "failing_samples",
-                "l1_failures",
-            ],
-        ),
-    ),
-    # `task_context` is off the floor (L2 cannot write the framing); the directives are mandatory so no L4 edit severs the channel.
-    "l2_context": NodeLayoutSpec(
-        extras=frozenset({"task_context"}),
-        mandatory=frozenset(
-            {
-                "critique",
-                # The subject L2 steers L1 on, as L1's own is: a grown prompt never drops it.
-                "rendered_prompt",
-                "l1_signal_catalogue",
-                "diagnostics",
-                "rebase_capability",
-                "terminate_capability",
-                # The one carrier of the ids its `recombinations` names.
-                "l2_recombination_pool",
-            }
-        ),
-        floor=L1Layout(
-            problem_description=[
-                "measurand",
-                "confounds",
-                "budget_state",
-                "plan",
-                "l3_to_l2_note",
-                "rendered_prompt",
-                "diagnostics",
-                "evidence_health",
-                "guard_breaches",
-                "axis_memory",
-                "critique",
-                "l1_overrides",
-                "l1_layout",
-                "l1_signal_catalogue",
-                "l2_recombination_pool",
-                "skill_tiers",
-                "rebase_capability",
-                "terminate_capability",
-            ]
-        ),
-    ),
-    "l3_plan": NodeLayoutSpec(
-        extras=frozenset({"task_context"}),
-        mandatory=frozenset({"plan", "diagnostics", "rebase_capability", "terminate_capability"}),
-        floor=L1Layout(
-            problem_description=[
-                "measurand",
-                "confounds",
-                "budget_state",
-                "plan",
-                "diagnostics",
-                "evidence_health",
-                "l1_failures",
-                "axis_memory",
-                "guard_breaches",
-                "critique",
-                "skill_tiers",
-                "rebase_capability",
-                "terminate_capability",
-            ]
-        ),
-    ),
-}
+)
 
+# The rows and their transcripts sit on the floor; an L4 row's transcript is its inner run.
+L1_CRITIQUE_LAYOUT = NodeLayoutSpec(
+    extras=frozenset({"measurand", "axis_memory"}),
+    # The prompt the rows failed under, whole or the call does not run; the rows a cluster may
+    # span and their runs, as many as its `TranscriptKnobs` declare. `mutation_memory` is the
+    # one carrier of the tried mechanisms a cluster must not restate.
+    mandatory=frozenset({"rendered_prompt", "diagnostics", "failing_samples", "sample_transcripts", "mutation_memory"}),
+    floor=L1Layout(
+        # What the task asks, as `l1_generate` reads it: an unframed run renders none.
+        task_intent=["task_context"],
+        problem_description=[
+            "rendered_prompt",
+            # The rows a cluster must span, or `schemas.py::critique_response_model` drops it.
+            "detectable_move",
+            "confounds",
+            "budget_state",
+            "evidence_health",
+            "diagnostics",
+            "mutation_memory",
+            "sample_transcripts",
+            "failing_samples",
+            "l1_failures",
+        ],
+    ),
+)
 
-for _node, _spec in NODE_LAYOUTS.items():
-    _floor_ph = set(_spec.floor.all_placeholders())
-    assert len(_floor_ph) == len(_spec.floor.all_placeholders()), f"{_node}: floor names a placeholder in two places"
-    assert not _floor_ph & _spec.extras, f"{_node}: extras re-list a floor placeholder"
-    assert set(_spec.regions) <= set(L1_LAYOUT_REGIONS), f"{_node}: an edit region L1Layout lacks"
-    assert _floor_ph >= _spec.mandatory, f"{_node}: floor must reference every mandatory placeholder"
-    _early = {n for s in L1_LAYOUT_REGIONS[:-1] for n in _spec.floor.region(s)} - PREFIX_STABLE_PANELS
-    assert not _early, (
-        f"{_node}: floor places {sorted(_early)} ahead of {VOLATILE_REGION!r}, voiding the prefix "
-        f"cache for every field behind it. Move it there, or — only if its text cannot change "
-        f"within a run — add it to PREFIX_STABLE_PANELS with the writer that freezes it."
-    )
-del _node, _spec, _floor_ph, _early
+# `task_context` is off the floor (L2 cannot write the framing); the directives are mandatory so no L4 edit severs the channel.
+L2_CONTEXT_LAYOUT = NodeLayoutSpec(
+    extras=frozenset({"task_context"}),
+    mandatory=frozenset(
+        {
+            "critique",
+            # The subject L2 steers L1 on, as L1's own is: a grown prompt never drops it.
+            "rendered_prompt",
+            "l1_signal_catalogue",
+            "diagnostics",
+            "rebase_capability",
+            "terminate_capability",
+            # The one carrier of the ids its `recombinations` names.
+            "l2_recombination_pool",
+        }
+    ),
+    floor=L1Layout(
+        problem_description=[
+            "measurand",
+            "confounds",
+            "budget_state",
+            "plan",
+            "l3_to_l2_note",
+            "rendered_prompt",
+            "diagnostics",
+            "evidence_health",
+            "guard_breaches",
+            "axis_memory",
+            "critique",
+            "l1_overrides",
+            "l1_layout",
+            "l1_signal_catalogue",
+            "l2_recombination_pool",
+            "skill_tiers",
+            "rebase_capability",
+            "terminate_capability",
+        ]
+    ),
+)
+
+L3_PLAN_LAYOUT = NodeLayoutSpec(
+    extras=frozenset({"task_context"}),
+    mandatory=frozenset({"plan", "diagnostics", "rebase_capability", "terminate_capability"}),
+    floor=L1Layout(
+        problem_description=[
+            "measurand",
+            "confounds",
+            "budget_state",
+            "plan",
+            "diagnostics",
+            "evidence_health",
+            "l1_failures",
+            "axis_memory",
+            "guard_breaches",
+            "critique",
+            "skill_tiers",
+            "rebase_capability",
+            "terminate_capability",
+        ]
+    ),
+)
 
 
 def layout_json_schema(
@@ -306,9 +312,8 @@ def validate_l1_layout(
     return LayoutValidationResult(is_valid=is_valid, outcomes=outcomes)
 
 
-def resolve_layout_override(node: str, raw_layout: object) -> tuple[L1Layout, list[ValidatorOutcome]]:
+def resolve_layout_override(spec: NodeLayoutSpec, raw_layout: object) -> tuple[L1Layout, list[ValidatorOutcome]]:
     """ONE derivation for both boundaries (`validators.py` at proposal, this module at render), so they cannot disagree."""
-    spec = NODE_LAYOUTS[node]
     merged, result = edit_layout(raw_layout, spec, base=spec.floor)
     if not result.is_valid:
         return spec.floor, list(result.outcomes)
@@ -330,35 +335,34 @@ def edit_layout(
     return layout if result.is_valid else None, result
 
 
-def resolve_node_layout(node: str, levers: Mapping[str, Any]) -> L1Layout:
-    """The layout *levers*, the cycle's selection's on *node*, lay, else its floor; one breaching
-    raises, its writer's check (`LayoutNode.lever_refusals`, `steered_layout`) having failed."""
-    layout, breaches = resolve_layout_override(node, levers.get("layout"))
+def resolve_node_layout(spec: NodeLayoutSpec, levers: Mapping[str, Any]) -> L1Layout:
+    """The layout *levers*, the cycle's selection's on a row of *spec*, lay, else its floor; one
+    breaching raises, its writer's check (`LayoutNode.lever_refusals`, `steered_layout`) having failed."""
+    layout, breaches = resolve_layout_override(spec, levers.get("layout"))
     if breaches:
-        raise RuntimeError(f"{node}'s laid layout breaks {[o.validator_id for o in breaches]}")
+        raise RuntimeError(f"a laid layout breaks {[o.validator_id for o in breaches]}")
     return layout
 
 
 def steered_layout(
-    node: str, raw_layout: object, levers: Mapping[str, Any]
+    spec: NodeLayoutSpec, raw_layout: object, levers: Mapping[str, Any]
 ) -> tuple[L1Layout | None, LayoutValidationResult]:
     """A layer's edit laid on the layout *levers* render, judged too as the round's selection
     lays it (`resolve_layout_override`), so a steer it refuses is the layer's breach, unwritten."""
-    spec, prior = NODE_LAYOUTS[node], resolve_node_layout(node, levers)
+    prior = resolve_node_layout(spec, levers)
     layout, result = edit_layout(raw_layout, spec, base=prior)
     if layout is None:
         return None, result
-    landed, refused = resolve_layout_override(node, spec.edit(layout))
+    landed, refused = resolve_layout_override(spec, spec.edit(layout))
     if refused:
         return None, LayoutValidationResult(False, [*result.outcomes, *refused])
     return landed, result
 
 
-def layout_levers(node: str, declared: Mapping[str, Any]) -> dict[str, Any]:
-    """Dropped where it resolves to the node's floor, so two declarations rendering one prompt hash
+def layout_levers(spec: NodeLayoutSpec, declared: Mapping[str, Any]) -> dict[str, Any]:
+    """Dropped where it resolves to the spec's floor, so two declarations rendering one prompt hash
     alike; a refused edit is its own declaration, never the floor it would render."""
-    spec = NODE_LAYOUTS[node]
-    layout, breaches = resolve_layout_override(node, declared.get("layout"))
+    layout, breaches = resolve_layout_override(spec, declared.get("layout"))
     if breaches:
         return {"layout": declared["layout"]}
     return {} if layout == spec.floor else {"layout": spec.edit(layout)}

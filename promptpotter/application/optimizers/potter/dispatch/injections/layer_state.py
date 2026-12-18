@@ -16,7 +16,11 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, l1_overrides
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import offers_param, param_offers
-from promptpotter.application.optimizers.potter.dispatch.layout import L1_LAYOUT_REGIONS, NODE_LAYOUTS, VOLATILE_REGION
+from promptpotter.application.optimizers.potter.dispatch.layout import (
+    L1_GENERATE_LAYOUT,
+    L1_LAYOUT_REGIONS,
+    VOLATILE_REGION,
+)
 from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX
 from promptpotter.application.optimizers.potter.records import L3Memory
 from promptpotter.domain.arm_reading import ArmSamples
@@ -92,12 +96,12 @@ def _r_l1_overrides(b: PotterView) -> list[Item]:
 @signal("l1_layout", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_l1_layout(b: PotterView) -> list[Item]:
     """Listed region → panels, the shape an edit takes, so each line is an edit ready to answer."""
-    layout = b.layout("l1_generate")
+    layout = b.generate_layout
     lines = [
         f'  "{region}": {json.dumps([p for p in layout.region(region) if p not in b.silent_l1_panels])}'
         for region in L1_LAYOUT_REGIONS
     ]
-    offered = NODE_LAYOUTS["l1_generate"].possible - b.silent_l1_panels
+    offered = L1_GENERATE_LAYOUT.possible - b.silent_l1_panels
     if unplaced := sorted(offered - set(layout.all_placeholders())):
         lines.append(
             f"  in no region; to place one, add it to a region's list — {VOLATILE_REGION!r} unless the "

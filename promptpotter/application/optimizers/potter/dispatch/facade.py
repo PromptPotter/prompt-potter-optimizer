@@ -25,8 +25,9 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 from promptpotter.application.optimizers.potter.dispatch.compose import SECTION_SEP, select
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import injection_table
 from promptpotter.application.optimizers.potter.dispatch.layout import (
+    L1_GENERATE_LAYOUT,
     L1_LAYOUT_REGIONS,
-    NODE_LAYOUTS,
+    NodeLayoutSpec,
     resolve_node_layout,
 )
 from promptpotter.application.optimizers.potter.knobs import EscalationKnobs, L1GenerateKnobs, PanelShareKnobs
@@ -142,14 +143,14 @@ class DispatchHub:
         """The layout and its share are the view's node's, RESOLVED here, so no caller can hand a node another node's panel set."""
         table = injection_table()
         node = view.ctx.node
-        layout = view.layout(node)
+        layout = view.layout
         order = layout.all_placeholders()
         placed = {name: view.rendered(name) for name in order}
         view.ctx.record(*(cut for _, cut in placed.values() if cut is not None))
         items = {name: shown for name, (shown, _) in placed.items()}
         budget = view.ctx.knobs(PanelShareKnobs).discretionary_chars
         whole = frozenset(n for n in order if (sig := table.get(n)) and not sig.kind.divisible)
-        mandatory = NODE_LAYOUTS[node].mandatory
+        mandatory = view.layout_spec.mandatory
         rendered, coverage, rows = select(items, order, budget, exempt=whole, mandatory=mandatory)
         # The other half of `l1_layout_missing_mandatory`: that one guards against L2 EXCISING them.
         if starved := sorted(n for n in mandatory if coverage[n].produced and not coverage[n].placed):
@@ -231,8 +232,10 @@ class PotterView:
     a renderer first asks, so no snapshot stands between the run's state and the prompt. The round
     under render is the cycle's last on every node: the bench folds a round in before any node reads it."""
 
-    def __init__(self, ctx: NodeContext, ladder: Ladder, generate_row: str) -> None:
+    def __init__(self, ctx: NodeContext, ladder: Ladder, generate_row: str, layout_spec: NodeLayoutSpec) -> None:
         self.ctx = ctx
+        # Its node's, handed by the member that builds the view (`LayoutNode.layout_spec`).
+        self.layout_spec = layout_spec
         # The controller's ladder as this fire reads it (`escalation.py::as_read_by`).
         self.ladder = ladder
         # The row of `l1_generate`, the member L2 steers, as the roster holds it (`NodeContext.row`).
@@ -331,9 +334,15 @@ class PotterView:
         """The parent's ability on its own rows: the side of every contrast an edit is judged against."""
         return self.ruler.frontier(self.parent_rows)
 
-    def layout(self, node: str) -> L1Layout:
-        """The layout *node* renders this round: the one reader of its levers' layout."""
-        return resolve_node_layout(node, self.ctx.read(Calls).levers(node))
+    @functools.cached_property
+    def layout(self) -> L1Layout:
+        """The layout its node renders this round, as its own row's levers lay it."""
+        return resolve_node_layout(self.layout_spec, self.ctx.read(Calls).levers())
+
+    @functools.cached_property
+    def generate_layout(self) -> L1Layout:
+        """The layout `generate_row` renders this round, the one L2 steers."""
+        return resolve_node_layout(L1_GENERATE_LAYOUT, self.ctx.read(Calls).levers(self.generate_row))
 
     @functools.cached_property
     def pipeline_schema(self) -> PipelineSchema:
@@ -413,7 +422,7 @@ class PotterView:
     @functools.cached_property
     def silent_l1_panels(self) -> frozenset[str]:
         """L1 panels rendering nothing here: L2's layout menu and wire enum leave them out."""
-        return frozenset(name for name in NODE_LAYOUTS["l1_generate"].possible if not self.rendered(name)[0])
+        return frozenset(name for name in L1_GENERATE_LAYOUT.possible if not self.rendered(name)[0])
 
 
 def view_fact[T](derive: Callable[[PotterView], T]) -> Callable[[PotterView], T]:

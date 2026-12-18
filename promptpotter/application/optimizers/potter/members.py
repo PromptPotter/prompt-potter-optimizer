@@ -41,10 +41,14 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     l1_overrides,
     line_reads,
 )
-from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode, injection_table
+from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode
 from promptpotter.application.optimizers.potter.dispatch.layout import (
-    NODE_LAYOUTS,
+    L1_CRITIQUE_LAYOUT,
+    L1_GENERATE_LAYOUT,
+    L2_CONTEXT_LAYOUT,
+    L3_PLAN_LAYOUT,
     LayoutValidationResult,
+    NodeLayoutSpec,
     steered_layout,
 )
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
@@ -211,6 +215,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         }
     )
     response_model: ClassVar[type[BaseModel] | None] = L1GenerateOutput
+    layout_spec: ClassVar[NodeLayoutSpec] = L1_GENERATE_LAYOUT
     # L2 steers this node's panels, so the outer's only lever here is its output schema's names.
     outer_levers: ClassVar[Mapping[str, str]] = {SCHEMA_RENAME_PARAM: "object"}
     priced_surface: ClassVar[Mapping[str, int]] = {"injections": len(injection_registry())}
@@ -279,25 +284,25 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
             replayed=bench.replayed,
         )
 
-    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
-        return [*yield_facts(closing.round), *review_facts(closing)]
-
-    def complete(self) -> None:
-        injection_table()
+    def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        # A roster with no L2 reads no L2 block.
+        l2_row = next((n for n in selected.member_nodes if isinstance(selected.member(n), L2Context)), None)
+        return [*yield_facts(closing.round), *review_facts(closing, selected.roster_one(L1Generate), l2_row)]
 
     async def propose(self, ctx: NodeContext, _proposals: Proposals) -> Proposals:
-        return await propose_l1_population(ctx)
+        return await propose_l1_population(ctx, self.layout_spec)
 
 
-def review_facts(closing: ClosingRound) -> list[OptimizerFact]:
-    """The review of the line's searched rounds through this close (`l1.py::review_reading`): this round's behaviour
-    checks, round 1's conformance verdict, and the line's stats as they stand here. The round carries the stats
-    because each folds the line through it, so the last standing close is the cycle's reading at any stop or cut."""
+def review_facts(closing: ClosingRound, l1_row: str, l2_row: str | None) -> list[OptimizerFact]:
+    """The review of the line's searched rounds through this close (`l1.py::review_reading`), each audit block read
+    at its member's row: this round's behaviour checks, round 1's conformance verdict, and the line's stats as they
+    stand here. The round carries the stats because each folds the line through it, so the last standing close is
+    the cycle's reading at any stop or cut."""
     searched = [(rr, audit) for rr, audit in zip(closing.line, closing.audits, strict=True) if rr.round > 0]
     if not searched:
         return []
     rounds, audits = [rr for rr, _ in searched], [audit for _, audit in searched]
-    review = review_reading(rounds, audits, context_object=framing_asks(closing.framing))
+    review = review_reading(rounds, audits, context_object=framing_asks(closing.framing), l1_row=l1_row, l2_row=l2_row)
     facts = [check_fact(check) for check in review.checks[-1]]
     if closing.round.round == 1 and review.verdict is not None:
         facts.append(review_stat_fact("round_1_conformance", review.verdict))
@@ -357,6 +362,7 @@ class L1Critique(LayoutNode, optimizer_contract.Adapter):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Critique})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls}
     response_model: ClassVar[type[BaseModel] | None] = L1CritiqueOutput
+    layout_spec: ClassVar[NodeLayoutSpec] = L1_CRITIQUE_LAYOUT
 
     @property
     def consults(self) -> frozenset[type]:
@@ -366,7 +372,7 @@ class L1Critique(LayoutNode, optimizer_contract.Adapter):
         return critique_facts(closing.round)
 
     async def adapt(self, ctx: NodeContext) -> None:
-        ctx.emit(await distil_critique(ctx, ctx.row(L1Generate)))
+        ctx.emit(await distil_critique(ctx, ctx.row(L1Generate), self.layout_spec))
 
 
 class L2Context(LayoutNode):
@@ -376,6 +382,7 @@ class L2Context(LayoutNode):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L2Memory, Steer})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L2ContextOutput
+    layout_spec: ClassVar[NodeLayoutSpec] = L2_CONTEXT_LAYOUT
     phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.REFINE_STRATEGY, activity="refining strategy")
     # `l1_generate`'s empty manifest `param_keys` say L1 does not search its own config; L2 does.
     steers: ClassVar[Mapping[type, frozenset[str]]] = {L1Generate: frozenset({"temperature", "n_variants", "layout"})}
@@ -469,10 +476,10 @@ def l2_steer(
         for key, value in raw.l1_overrides.model_dump(exclude_none=True).items()
         if key in L2Context.steers[L1Generate]
     }
-    layout, result = steered_layout(L1Generate.name, raw.l1_layout, levers)
+    layout, result = steered_layout(L1Generate.layout_spec, raw.l1_layout, levers)
     if layout is not None:
         # Whole, never the edit: a move lands relative to where each panel then sat.
-        steer["layout"] = NODE_LAYOUTS[L1Generate.name].edit(layout)
+        steer["layout"] = L1Generate.layout_spec.edit(layout)
     return steer, layout, result
 
 
@@ -483,6 +490,7 @@ class L3Plan(LayoutNode):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L3Memory})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L3PlanOutput
+    layout_spec: ClassVar[NodeLayoutSpec] = L3_PLAN_LAYOUT
     phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.MODIFY_PLAN, activity="replanning")
 
     @property
@@ -539,7 +547,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
     ctx.read(Progress).phase(layer.phase.phase, "enter", layer.enter_act(ctx, fire))
     # The prompt reports the verdict that asked for it, which lands only if this fire does.
     generate = ctx.row(L1Generate)
-    view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask), generate)
+    view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask), generate, layer.layout_spec)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
     try:
