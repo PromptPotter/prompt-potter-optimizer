@@ -61,7 +61,7 @@ def _checkout(commit: str, *, files: str | None = None) -> Iterator[Path]:
         raise RuntimeError(f"git worktree add {commit}: {out}")
     lent = [rel for rel in _BORROWED if (clone_root() / rel).is_dir()]
     try:
-        if files and (laid := run(["git", "read-tree", "--reset", "-u", files], tree))[0]:
+        if files and (laid := git("read-tree", "--reset", "-u", files, cwd=tree))[0]:
             raise RuntimeError(f"git read-tree {files}: {laid[1]}")
         for rel in lent:
             _link(tree / rel, (clone_root() / rel).resolve())

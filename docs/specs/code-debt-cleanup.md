@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,576 · `test_facts` 231 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d: phone fold, served verdict/lens/mint words, 12-16) | `p_served` 10 · `p_unread_fields` 2 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; 12-15: resume from `sequence`; next r24e, then r24f/r24g |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, 12-16) | `p_served` 9 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f/r24g |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -487,9 +487,9 @@ Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c; the sui
 `test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted; the suite's wall read as work
 and the judge given seven edge facts' losses by r30f, 12-13; every leg files its derived values and a moved file
 names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check clean twice on one tree, the second
-cold; the canon labels a cycle id whole or in the readout's cut, by r30h, 12-16) · next: r30i (a base build runs
-its own tree's engine, the readout prints the whole id, equals-main reads every trace, `--changed` selects the
-plugin check), then r30j · probe:
+cold; the canon labels a cycle id whole, by r30h and r30i, 12-16; a base build runs its own tree's engine in every
+process, the readout prints the whole id, equals-main reads every trace and names a leg one side holds, `--changed`
+selects the plugin check, by r30i, 12-16) · next: r30j · probe:
 `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
@@ -527,8 +527,9 @@ The heading stands while R24 cites it.
 
 ## R24 · One wire model per subject; a surface words nothing; a served field has a reader
 
-Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** · probe:
-`complexity_ledger.py`'s `p_served` 10 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 25 files ·
+Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** (r24e, 12-16: the event
+stream resumes on a cursor, the fork and start previews serve the press, the descent notes are served) · probe:
+`complexity_ledger.py`'s `p_served` 9 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
@@ -546,13 +547,21 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
   - **Numbers and words:**
-    - The `lib/ids.ts` parsers.
-    - `node-surface/L1Variants.tsx`'s quote join.
-  - **Command bodies (R01's served bodies):**
-    - `searchpoint/SteerForkPanel.tsx::editOf`, a diff the browser runs.
-    - `ingest/HeadToHeadArms.tsx::pricePlan` and `startOptions`: the Start body, whose look-ahead the form keeps
-      unsent and unsaid.
+    - `lib/format.ts`'s unit formatters: split to r24f (WAITS-ON r24e, r16b).
+    - The `lib/ids.ts` parsers: split to r24g (the route takes the served address).
+    - `node-surface/L1Variants.tsx`'s quote join: r10c.
+  - The command bodies went with r24e (12-16: the fork and start previews serve the press). Unjudged: the
+    terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
+    webapp fact r24e deleted.
   - **Re-test:** each one served, and its webapp fact gone.
+- **A cap-ended arm serves no end** (r24e, 12-16): `domain/arm_reading.py::ArmReading.end` is null for an arm whose
+  walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
+  said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
+  `potter/capped` serves an `end`.
+- **A stream resumed past a shortened ledger is held by no leg** (h24e, 12-16): a ledger a real step shortens
+  under a kept id answers an old cursor with one snapshot on r24e's walk (c) alone. Judge chain h24f (WAITS-ON h10b's
+  committed step home, landed) reads a cursor of a home's pre-landing stamp against the walked ledger.
+  **Re-test:** a leg resumes such a cursor.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
@@ -569,10 +578,9 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
   in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
   webd. **Re-test:** the rows riding with root E are closed.
-- **Candidates and node-surface keep words for served sets** (w11-web census, 11-27; x15-candui served the lens
-  labels): `SnippetLibrary.tsx`'s `FACET_LABEL` Record and `lineage-tree.ts`'s hand-written link-note words. Action:
-  the words are `Worded` rows. **Rides with:** NODEUI (the facets). **Re-test:** `git grep -cE "FACET_LABEL" --
-  webapp/components` is 0 and `lineage-tree.ts` holds no link-note sentence.
+- **Candidates keep words for served sets** (w11-web census, 11-27; x15-candui served the lens labels; r24e served
+  the link notes, 12-16): `SnippetLibrary.tsx`'s `FACET_LABEL` Record. Action: the words are `Worded` rows.
+  **Rides with:** NODEUI (the facets). **Re-test:** `git grep -cE "FACET_LABEL" -- webapp/components` is 0.
 - **A dataset-cells read holds its own address** (x20-flagfield, 12-03, a symptom; x21-payloads closed the draft id
   half into `command_payloads.py::DraftAddressed.draft_id`): `read_params.py::DatasetCellsParams` holds its own
   optional `campaign_id`/`cycle_id`/`descend` beside `CycleAddressed`, where under `descend` the ids name the walk's
@@ -588,7 +596,7 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `pipeline/NodeKnobsPanel`, `SubjectDiff`, `SteerForkPanel`, `OpenedCell`'s body. Root: one served `kind` on
   `CampaignPipelineResponse` and one `kind → view` map, so a domain view is one `LeafKind` member and one row.
   **Re-test:** `git grep -c LeafKind -- webapp` > 0, and `SubjectDiff` reads the served kind.
-- **EP 08 wording** (12-02), each [U]: a JSON `--set` refusal's wording; the stop box prints the `repr` of
+- **EP 08 wording** (12-02), each [U]: a JSON `--set` refusal's wording (`domain/layer_fold.py::wire_value`); the stop box prints the `repr` of
   `pipeline_overlay`; a `\\?\` path prefix in a printed path; "identical origin already run" on head-to-head arms;
   "0 candidates on 40 cells". Root: each is a served row worded once. **Re-test:** none of the five strings prints.
 - **A check-in says nothing on the terminal until the readout opens** (x14-term, 12-02):

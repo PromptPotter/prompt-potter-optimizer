@@ -218,28 +218,28 @@ def spawned(
                 group.roots.discard(proc.pid)
 
 
-def git(*args: str, input: str | None = None) -> Outcome:
-    return run(["git", *args], REPO, input=input, apart=True)
+def git(*args: str, input: str | None = None, cwd: Path = REPO) -> Outcome:
+    """Long paths on: a data home's tracked fixture passes Windows' 260 characters in a checkout under the temp dir."""
+    return run(["git", "-c", "core.longpaths=true", *args], cwd, input=input, apart=True)
 
 
 def branch_base() -> tuple[str, str]:
-    """The line the branch was cut from and its merge-base with HEAD: its upstream when set, else
-    the `origin/land/*`, `origin/release/*` or `origin/main` whose merge-base is the fewest commits
-    behind HEAD. What `gate.py --changed` and the surface ledger both read a branch against."""
-    code, upstream = git("rev-parse", "--abbrev-ref", "@{upstream}")
-    if code == 0 and upstream.strip():
-        candidates = [upstream.strip()]
-    else:
-        _, refs = git(
-            "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/land", "refs/remotes/origin/release"
-        )
-        candidates = [*filter(None, refs.split("\n")), "origin/main"]
+    """The line HEAD left and their merge-base: of the lines (`origin/land/*`, `origin/release/*`,
+    `origin/main`), the one whose merge-base is the fewest commits behind HEAD. Where a line holds HEAD,
+    nothing is committed past the lines and HEAD is its own base. A branch's own pushed remote is no
+    line. What `gate.py --changed` reads the tree against and the surface ledger reads a branch against."""
+    _, head = git("rev-parse", "HEAD")
+    _, refs = git(
+        "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/land", "refs/remotes/origin/release"
+    )
     found: list[tuple[int, str, str]] = []
-    for ref in candidates:
+    for ref in (*filter(None, refs.split("\n")), "origin/main"):
         code, base = git("merge-base", "HEAD", ref)
         if code == 0:
             _, ahead = git("rev-list", "--count", f"{base.strip()}..HEAD")
             found.append((int(ahead), ref, base.strip()))
+    if not found or min(found)[0] == 0:
+        return "HEAD", head.strip()
     _, ref, base = min(found)
     return ref, base
 

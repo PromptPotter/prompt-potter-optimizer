@@ -41,4 +41,6 @@
   .fitness-body.mask-open > .fitness-mask{grid-column:2;grid-row:1 / span 3;align-self:stretch;min-width:0;margin-top:0}
 }
 .rank-candidates{margin-top:var(--space-6)}
+/* A rank line's mark, inked by its served tone. */
+.rank-mark{color:var(--tone-ink,var(--color-text-secondary))}
 .mask-apply{margin-top:var(--space-12);padding-top:var(--space-12);border-top:0.5px solid var(--color-border);display:flex;flex-direction:column;gap:var(--space-6);align-items:flex-start}

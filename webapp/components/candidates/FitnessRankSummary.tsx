@@ -1,5 +1,6 @@
 import { CANDIDATES_EMPTY_WORDS, RANK_MOVE_INFO, type LensShift } from "@/lib/api/types";
 import type { CandidateBar } from "@/lib/types";
+import { cx } from "@/lib/cx";
 import { fmtUnit, PLACEHOLDER } from "@/lib/format";
 
 export function FitnessRankSummary({
@@ -30,13 +31,13 @@ export function FitnessRankSummary({
       {shift && (
         <>
           <div>
-            <span className={shift.top_changed ? "rank-up" : "rank-unchanged"}>{shift.top.label}</span>
+            <span className={cx("rank-mark", `tone-${shift.top.tone}`)}>{shift.top.label}</span>
           </div>
           <div>
             {shift.moves.map((m, i) => (
               <span key={m.key}>
                 {i > 0 && " · "}
-                <span className={`rank-${m.key}`}>{m.label}</span> {m.value}
+                <span className={cx("rank-mark", `tone-${m.tone}`)}>{m.label}</span> {m.value}
               </span>
             ))}
           </div>
@@ -50,7 +51,7 @@ export function FitnessRankSummary({
             <span key={b.key}>
               {i > 0 && " · "}
               {b.label} {fmtUnit("score", b.reading?.own?.composite?.value)}→{fmtUnit("score", b.reading ? b.node.facts.lens_value : null)}{" "}
-              <span className={`rank-${move ?? "unchanged"}`}>{move ? RANK_MOVE_INFO[move].glyph : PLACEHOLDER}</span>
+              {move ? <span className={cx("rank-mark", `tone-${RANK_MOVE_INFO[move].tone}`)}>{RANK_MOVE_INFO[move].glyph}</span> : PLACEHOLDER}
             </span>
           );
         })}

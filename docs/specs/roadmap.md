@@ -74,13 +74,6 @@ blocked root is asked before any free chain is picked):
   sentence built server-side (`VerifySaturated.already_measured`, `SpendRollup.total_incurred_usd`,
   `UnreadPair.ranked_by`, and the like), plus `DashboardFacts.defaults_drift`, a masthead reader after R21. **Rides
   with:** webd. **Re-test:** `p_served` is 0.
-- **R24 — `StampedEnvelope.sequence` is served and read by no one (DECIDED 2026-12-15: the webapp resumes from it)**
-  (x22-tree, 12-03; x18-unread, 12-03): `useCycleEvents.ts` reads no `sequence`, so the gap recovery `stable-api.md`
-  documents has no client. r24 stopped at the server: the events read takes no resume point
-  (`read_params.py::CycleEventsParams` has no `since`, `cycle_reads.py::cycle_event_frames` opens each tail at a
-  fresh snapshot, and no frame carries an SSE `id:`), so a reopen re-sends the snapshot and drops the record frames
-  between. Root: the events read resumes after a sequence, then the hook reopens from the last one it read.
-  **Re-test:** `complexity_ledger.py`'s `p_unread_fields` is 0; a reopened tail sends no frame twice and skips none.
 - **R27 — `l1_critique` sees neither `task_context` nor `rendered_prompt`** (trec C0 diagnosis, 12-10): its floor and
   extras (`dispatch/layout.py::NODE_LAYOUTS["l1_critique"]`) carry neither. It clusters failures without the task's
   framing or the prompt that produced them, while `l1_generate`, which acts on its clusters, holds both. Root:
@@ -424,6 +417,10 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
    default, per dollar. NPO as a preset is
    [#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95).
+10. **L1 reads which fields a miss failed** (L4-readiness). A miss row
+   (`application/optimizers/potter/dispatch/injections/panels.py::_miss_row`) shows the reply and the whole gold,
+   never the cell's `domain/scoring.py::Grade` field verdicts, so on a multi-field target L1 guesses which field
+   it lost. Moves potter's behaviour key.
 
 ## Variation and pools
 
@@ -577,6 +574,11 @@ its model; which writes skip the click (proposed: none at first); where threads 
 It reuses the `checkin/2` node. **Run mode:** the node raises `pause-cycle` / `change-run-limits` /
 `fork-cycle` (lands with L4). **The whole setup proposed from the operator's text**, priced against the
 served menu and `application/jobs/launcher/admission.py::launch_bound`, the host's bound outranking his words.
+
+**Several target columns** (after main). A check-in picks one target column; a multi-field gold is one JSON
+column today. Picking several plain columns builds the per-field gold, scored by `fields_match` by default, and
+the Scoring step shows fitness's parts, one per column, each with its accuracy at the origin. The parts weigh
+equally until a run shows a per-field dial is needed (operator, 2026-12-17).
 
 ## Embedding (M15)
 

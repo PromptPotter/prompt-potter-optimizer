@@ -54,7 +54,7 @@ from promptpotter.domain.job import Job
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome, worst_exit
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import CycleStart
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
 from promptpotter.presentation.cli.main import budget_from_args, lookahead_from_args
@@ -392,12 +392,17 @@ def _steer_overlay(specs: list[str]) -> dict[str, dict[str, str]]:
     return overlay
 
 
-def _confirm_steer(dispatcher: CommandDispatcher, hop: CycleHop, overlay: dict[str, dict[str, object]]) -> None:
-    """C0 is INHERITED; a steer to a non-PERMITTED model needs ``campaign.babysit``, the dispatcher's gate: this only
-    warns. The cap is the authorization; the prompt is a courtesy, and a non-TTY run (None) proceeds on the cap."""
-    preview = fork_preview(dispatcher.stores, hop, overlay)
+def _confirm_steer(dispatcher: CommandDispatcher, hop: CycleHop, payload: ForkCyclePayload) -> ForkCyclePayload:
+    """The press the server cuts from *payload* (`launching.py::fork_preview`), the one body `cmd_resume` sends. C0 is
+    INHERITED; a steer to a non-PERMITTED model needs ``campaign.babysit``: refused as served where the press is null,
+    else only warned. The cap is the authorization; the prompt is a courtesy, and a non-TTY run (None) proceeds on it."""
+    preview = fork_preview(dispatcher.stores, hop, payload)
+    if preview.press is None:
+        assert preview.refusal is not None, "a null press is its steer's refusal"
+        raise RefusalError(preview.refusal)
     if preview.steer == "clean":
-        return
+        return preview.press
+    overlay = preview.press.start.pipeline_overlay
     steered = ", ".join(f"{n}.{p}={v!r}" for n, cfg in sorted(overlay.items()) for p, v in sorted(cfg.items()))
     print(
         f"\n⚠  Steering {steered} — NOT permitted by\n   the origin: {preview.permitted or '{} (nothing sanctioned)'}."
@@ -405,6 +410,7 @@ def _confirm_steer(dispatcher: CommandDispatcher, hop: CycleHop, overlay: dict[s
     )
     if _confirmed("Proceed with the babysit steer?") is False:
         raise SystemExit("Cancelled. The active campaign is unchanged.")
+    return preview.press
 
 
 def _fresh_mint(args: argparse.Namespace, drift: ConfigDriftError) -> MintCampaignPayload:
@@ -423,8 +429,8 @@ def _fresh_mint(args: argparse.Namespace, drift: ConfigDriftError) -> MintCampai
 async def cmd_resume(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
     hop = cycle_target(dispatcher.stores, args.campaign, args.cycle)
     payload = _payload(args, hop)
-    if isinstance(payload, ForkCyclePayload) and payload.start.pipeline_overlay:
-        _confirm_steer(dispatcher, hop, payload.start.pipeline_overlay)
+    if isinstance(payload, ForkCyclePayload):
+        payload = _confirm_steer(dispatcher, hop, payload)
     try:
         launched = await _launch(args, dispatcher, payload)
         if isinstance(payload, StartRunPayload):

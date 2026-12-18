@@ -13,8 +13,6 @@ import {
 } from "../ids";
 import { heldRead, readThrough, type ReadDescriptor, type ReadResult } from "../read-cache";
 import {
-  type Budget,
-  type ManifestNodeOverlay,
   type NestedPipelineRef,
   type NodeConfigParam,
   type NodeReach,
@@ -37,6 +35,7 @@ import {
   CYCLE_PATH_UNIT_SEP,
   READ_ROUTES,
   VALIDATED_READS,
+  type CommandPayloads,
   type ReadAnswers,
   type ReadKind,
 } from "./types";
@@ -495,41 +494,36 @@ export function configMapRead(campaignId: string): ReadDescriptor<ReadAnswers["c
   return { ...read("config-map", readUrl("config-map", { campaign_id: campaignId })), subject: ACCOUNT };
 }
 
-// A read despite the POST: its subject is an overlay that exists nowhere on disk yet.
-export function forkPreviewRead(
-  path: CyclePath,
-  pipelineOverlay: Record<string, unknown>,
-): ReadDescriptor<ReadAnswers["cycle-fork-preview"]> {
+export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "campaign_id" | "cycle_id">;
+
+// A read despite the POST: its subject is a fork asked as the editor holds it, which exists nowhere on disk yet.
+export function forkPreviewRead(path: CyclePath, ask: ForkAsk): ReadDescriptor<ReadAnswers["cycle-fork-preview"]> {
   const url = cyclePathUrl("cycle-fork-preview", path, {});
   return {
-    id: `fork-preview${SEP}${url}${SEP}${JSON.stringify(pipelineOverlay)}`,
+    id: `fork-preview${SEP}${url}${SEP}${JSON.stringify(ask)}`,
     load: async (signal) => ({
       kind: "ok",
-      data: await jpost<ReadAnswers["cycle-fork-preview"]>(url, { pipeline_overlay: pipelineOverlay }, signal),
+      data: await jpost<ReadAnswers["cycle-fork-preview"]>(url, ask, signal),
       validator: null,
     }),
   };
 }
 
-// `domain/head_to_head_plan.py::HeadToHeadPlan`, the body a request-only schema the contract types
-// no answer by: each arm's `{optimizer, nodes}`, each budget point one head-to-head's budget.
-export interface HeadToHeadPlan {
-  head_to_head_id: string;
-  dataset_name: string;
-  arms: Record<string, { optimizer: string; nodes?: Record<string, ManifestNodeOverlay> }>;
-  replicates: number;
-  budgets: Record<string, Budget>;
-}
+// `read_params.py::StartPreviewParams`'s body: the launch's own fields, and the arms it starts in place of one campaign.
+export type StartAsk = Omit<CommandPayloads["start-checkin"], "draft_id" | "head_to_head"> & {
+  arms: NonNullable<CommandPayloads["start-checkin"]["head_to_head"]>["arms"];
+  head_to_head_id?: string;
+};
 
-// A read despite the POST: it prices what the archive and the catalogue say, minting nothing; a
-// draft edit is a new plan, so no store moves it.
-export function headToHeadPriceRead(plan: HeadToHeadPlan): ReadDescriptor<ReadAnswers["head-to-head-price"]> {
-  const url = readUrl("head-to-head-price", {});
+// A read despite the POST: the press a draft's Start posts and its price, nothing started; the draft moves it.
+export function startPreviewRead(draftId: string, ask: StartAsk): ReadDescriptor<ReadAnswers["draft-start-preview"]> {
+  const url = readUrl("draft-start-preview", { draft_id: draftId });
   return {
-    id: `head-to-head-price${SEP}${JSON.stringify(plan)}`,
+    id: `draft-start-preview${SEP}${url}${SEP}${JSON.stringify(ask)}`,
+    subject: ACCOUNT,
     load: async (signal) => ({
       kind: "ok",
-      data: await jpost<ReadAnswers["head-to-head-price"]>(url, { plan }, signal),
+      data: await jpost<ReadAnswers["draft-start-preview"]>(url, ask, signal),
       validator: null,
     }),
   };

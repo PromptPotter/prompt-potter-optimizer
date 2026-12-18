@@ -10,13 +10,14 @@ function stamped<F extends Stamp>(raw: unknown): raw is F {
   return typeof raw === "object" && raw !== null && "contract" in raw && typeof raw.contract === "string";
 }
 
-// The one door both live channels (the account's feed, the viewed cycle's tail) open through. A
-// dropped stream reconnects by itself, and its first frames say what moved meanwhile; a refused one
-// (a 401, a 5xx) is closed for good and reopened on the reconnect beat. A hidden tab holds none (a
-// browser gives an HTTP/1.1 origin six connections, and every tab two streams): shown again it
-// reopens, and the same first frames catch it up. Returns its close.
+// The one door both live channels (the account's feed, the viewed cycle's tail) open through, and
+// it owns every reopen: a dropped or refused stream (a 401, a 5xx) is closed and reopened on the
+// reconnect beat, never by the browser's own retry, asking its URL anew each time, so a reopen
+// carries the cursor its reader last read. A hidden tab holds none (a browser gives an HTTP/1.1
+// origin six connections, and every tab two streams): shown again it reopens, and its first frames
+// catch it up. Returns its close.
 export function openLiveStream<F extends Stamp>(
-  url: string,
+  url: () => string,
   incident: IncidentContext,
   on: { frame(f: F): void; connected?(up: boolean): void },
 ): () => void {
@@ -28,7 +29,7 @@ export function openLiveStream<F extends Stamp>(
     es = null;
   };
   const open = () => {
-    const self = (es = new EventSource(url, { withCredentials: true }));
+    const self = (es = new EventSource(url(), { withCredentials: true }));
     self.onopen = () => on.connected?.(true);
     self.onmessage = (ev: MessageEvent<string>) => {
       let frame: unknown;
@@ -48,7 +49,8 @@ export function openLiveStream<F extends Stamp>(
     };
     self.onerror = () => {
       on.connected?.(false);
-      if (self.readyState === EventSource.CLOSED) beat = setTimeout(open, RECONNECT_POLL_MS);
+      self.close();
+      beat = setTimeout(open, RECONNECT_POLL_MS);
     };
   };
   const shown = () => {

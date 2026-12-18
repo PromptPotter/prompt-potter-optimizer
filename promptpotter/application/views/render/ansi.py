@@ -65,7 +65,7 @@ def _render_init_enter(v: InitOpened) -> str:
 def _render_init_exit(v: InitClosed) -> str:
     out = [
         f"  {GREEN}✓{RESET} Initialized  origin fitness={level_text(v.origin_fitness, 'score')}  "
-        f"cycle={v.cycle_id[:12]}  samples={v.samples}  bench={v.bench_samples} held out"
+        f"cycle={v.cycle_id}  samples={v.samples}  bench={v.bench_samples} held out"
     ]
     suffix = f"  (task_context={v.framing_keys} keys)" if v.framing_keys else ""
     if v.cached_rounds > 0:

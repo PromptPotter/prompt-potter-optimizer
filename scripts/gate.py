@@ -53,8 +53,8 @@ def _parser() -> argparse.ArgumentParser:
     scope.add_argument(
         "--changed",
         action="store_true",
-        help="while iterating: the checks that read a file changed since HEAD (on a clean tree, "
-        "since the merge-base with the branch's upstream or nearest origin/land/*, named on stdout), "
+        help="while iterating: the checks that read a file the tree changed since the line it left (the "
+        "nearest origin/land/*, origin/release/* or origin/main, named on stdout; HEAD where a line holds it), "
         "and inside ruff, eslint and vitest only what owns one",
     )
     scope.add_argument(
@@ -82,16 +82,12 @@ def _parser() -> argparse.ArgumentParser:
 def selected(staged: bool, changed: bool) -> Selection:
     """The paths that moved: the tree's under `--changed`, the index's under `--staged`; none is all."""
     if changed:
+        # The tree, its commits past the lines included, against where HEAD left them.
         _, untracked = git("ls-files", "-o", "--exclude-standard")
-        moved = [path for row in _name_status("HEAD") for path in row[1:]]
+        ref, base = branch_base()
+        moved = [path for row in _name_status(base) for path in row[1:]]
         fresh = [*filter(None, untracked.split("\n"))]
-        note = ""
-        if not moved and not fresh:
-            # A clean tree changed nothing since HEAD, so a committed link is read against
-            # where its branch left the line it was cut from.
-            ref, base = branch_base()
-            note = f"gate --changed: tree clean, reading against merge-base {base[:9]} with {ref}"
-            moved = [path for row in _name_status(base) for path in row[1:]]
+        note = "" if ref == "HEAD" else f"gate --changed: reading the tree against merge-base {base[:9]} with {ref}"
         return Selection((*moved, *fresh), note=note)
     if not staged:
         return Selection()

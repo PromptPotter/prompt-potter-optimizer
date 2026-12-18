@@ -27,6 +27,12 @@ LEGS = Path(long_path(clone_cache() / LEG_STORE))
 # runs nested in it, its straight run copied from potter's straight entry.
 DEFAULT_ENTRIES = tuple(LEGS / kind for kind in (FULL, CONTROLLED_KIND))
 NESTED_ENTRIES = LEGS / NESTED
+# A leg's run's data root (`offline_run.py::data_root`): its outputs and the legs nested in it sit beside it.
+_DATA = "data"
+# A leg only one side holds, printed and never red: a landing's brief names the legs it adds and removes.
+_NEW, _GONE = "new leg", "gone"
+# A leg neither side's verdict covers: its directory on the side named, and no trace or no filed values.
+_NO_BASE, _NO_TRACE = "no base", "no trace"
 
 
 def _door(*flags: str, tree: Path = REPO) -> Outcome:
@@ -71,7 +77,7 @@ def served_values(_: Selection) -> Outcome:
     value a straight run serves is its; then the nested entry's, whose L4 campaign alone serves an inner
     run's outline. Both as `offline-run` filed them."""
     try:
-        roots = [long_path(workspace_of(name, entry) / "data") for name, entry in where(NESTED_ASKED).items()]
+        roots = [long_path(workspace_of(name, entry) / _DATA) for name, entry in where(NESTED_ASKED).items()]
     except LookupError as unread:
         return 1, f"served-values: {unread}"
     served = [sys.executable, "-X", "utf8", "scripts/build_ts_types.py", "--served", *roots]
@@ -82,7 +88,8 @@ def served_values(_: Selection) -> Outcome:
 def equals_main(sel: Selection) -> Outcome:
     """Every default entry this tree's store holds, against a base revision's (`sel.against`), a line
     per leg, which the gate prints green or red: red unless each leg's decisions and requests and its
-    derived files read `UNMOVED`, and where an entry holds no trace to compare."""
+    derived files read `UNMOVED`, and where an entry holds no trace to compare; a leg only one side
+    holds prints `new leg` or `gone` and is never red (`moved_against`)."""
     if sel.against is None:
         return 1, "equals-main reads a base revision: pass --against"
     try:
@@ -98,13 +105,21 @@ def equals_main(sel: Selection) -> Outcome:
     said = [
         line
         for leg, moved, files, told in compared
-        for line in (f"{leg}: against {sel.against}: {_verdict(moved)}; derived {_verdict(files)}", *told)
+        for line in (
+            f"{leg}: against {sel.against}: "
+            + (moved if isinstance(moved, str) else f"{_verdict(moved)}; derived {_verdict(files)}"),
+            *told,
+        )
     ]
-    return int(any(verdict != [] for _, *verdicts, _ in compared for verdict in verdicts)), "\n".join(said)
+    return int(any(_red(verdict) for _, *verdicts, _ in compared for verdict in verdicts)), "\n".join(said)
 
 
-def _verdict(moved: list[str] | None) -> str:
-    return "no base" if moved is None else "MOVED " + ", ".join(moved) if moved else "UNMOVED"
+def _verdict(moved: list[str] | str) -> str:
+    return moved if isinstance(moved, str) else "MOVED " + ", ".join(moved) if moved else "UNMOVED"
+
+
+def _red(verdict: list[str] | str) -> bool:
+    return verdict not in (_NEW, _GONE) if isinstance(verdict, str) else bool(verdict)
 
 
 def base_entries(rev: str) -> tuple[int, str, dict[str, Path]]:
@@ -130,29 +145,47 @@ def base_entries(rev: str) -> tuple[int, str, dict[str, Path]]:
     return 0, out, bases
 
 
-def _traces(workspace: Path) -> list[Path]:
-    """Every trace a workspace holds: its straight run's, and each leg's beside or nested in it."""
-    return sorted(t for pattern in (TRACE, f"*/{TRACE}") for t in workspace.glob(pattern) if t.is_file())
+def _traces(home: Path) -> list[Path]:
+    """Every trace *home* holds, at any depth: its straight run's, and each leg's beside or nested in it,
+    never one inside a run's data root."""
+    return sorted(t for t in home.rglob(TRACE) if t.is_file() and _DATA not in t.relative_to(home).parts)
+
+
+def _legs(name: str, workspace: Path) -> dict[str, Path]:
+    """Each leg whose trace an entry's *workspace* holds, by its name (its path off the entry's home, under
+    the entry's *name* where its workspace is named otherwise: the nested entry's, its owner's), its path."""
+    ats = (trace.parent.relative_to(workspace.parent).as_posix() for trace in _traces(workspace))
+    return {(at if workspace.name == name else f"{name}/{at}"): Path(at) for at in ats}
 
 
 def moved_against(
     workspaces: Mapping[str, Path], bases: Mapping[str, Path]
-) -> list[tuple[str, list[str] | None, list[str] | None, list[str]]]:
-    """Per trace each entry's workspace holds (*workspaces*, by the entry's name), the fields of it
-    that moved against the same leg of that entry's base home (*bases*), then the derived files that
-    did, each side as its run filed them, and the lines naming each moved file's first moved entry
-    (`moved_entries`); `None` where no base holds it. The nested entry's are its owner's copied
-    straight run and the L4 leg nested in it, which no other entry runs."""
-    compared: list[tuple[str, list[str] | None, list[str] | None, list[str]]] = []
-    for name, workspace in workspaces.items():
-        for trace in _traces(workspace):
-            at = trace.parent.relative_to(workspace.parent).as_posix()
-            leg = at if workspace.name == name else f"{name}/{at}"
-            if name not in bases or not (then := bases[name] / at / TRACE).is_file():
-                compared.append((leg, None, None, []))
+) -> list[tuple[str, list[str] | str, list[str] | str, list[str]]]:
+    """Per leg either side holds, each entry by its name (*workspaces* this tree's, *bases* the base's
+    homes), the fields of its trace that moved, then the derived files that did, each side as its run
+    filed them, and the lines naming each moved file's first moved entry (`moved_entries`). A leg one
+    side lacks reads as one verdict: `new leg` where the base's entry lacks its directory or is
+    missing whole, `gone` where this tree's does; `no base` where the base's entry holds its directory
+    and no trace, `no trace` where this tree's does; `derived no base` where the base filed no derived
+    files. The nested entry's are its owner's copied straight run and the L4 leg nested in it, which no
+    other entry runs."""
+    compared: list[tuple[str, list[str] | str, list[str] | str, list[str]]] = []
+    for name in sorted(workspaces.keys() | bases.keys()):
+        # This tree's workspace names the base's; an entry only the base holds lays its out under its name.
+        named = workspaces[name].name if name in workspaces else name
+        homes = (workspaces[name].parent if name in workspaces else None, bases.get(name))
+        mine, theirs = (_legs(name, home / named) if home else {} for home in homes)
+        for leg in sorted(mine.keys() | theirs.keys()):
+            if leg not in mine or leg not in theirs:
+                other = homes[1] if leg in mine else homes[0]
+                held = other is not None and (other / (mine.get(leg) or theirs[leg])).is_dir()
+                verdict = (_NO_BASE if held else _NEW) if leg in mine else (_NO_TRACE if held else _GONE)
+                compared.append((leg, verdict, verdict, []))
                 continue
+            trace, then = (home / at[leg] / TRACE for home, at in zip(homes, (mine, theirs), strict=True) if home)
             moved = trace_moved(*(json.loads(p.read_text(encoding="utf-8")) for p in (trace, then)))
-            files, told = None, []
+            files: list[str] | str = _NO_BASE
+            told: list[str] = []
             if (then.parent / DERIVED).is_file():
                 now, was = (json.loads((p / DERIVED).read_text(encoding="utf-8")) for p in (trace.parent, then.parent))
                 if files := derived_moved(now, was):
