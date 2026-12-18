@@ -18,14 +18,14 @@ from promptpotter.application.scoring.formula.compiler import (
     DIALS_KEY,
     MATCHER_KEY,
     SCORING_BLOCK_KEYS,
-    campaign_terms,
+    campaign_bindings,
     parse_dials,
     scoring_matcher,
     spell_dials,
 )
 from promptpotter.application.scoring.formula.matchers import drafted_matcher
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
-from promptpotter.domain.cell_terms import CellTerm
+from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
@@ -82,7 +82,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
             # Over the criterion the draft RUNS, never its partial's: a dial edit folds into the chain's.
             running = was.cycle.config.scoring
             config = {**config, "scoring": running}
-            sent["scoring"] = _scoring_edit(scoring, running, campaign_terms(served.connector))
+            sent["scoring"] = _scoring_edit(scoring, running, campaign_bindings(served.connector, (), (), frozenset()))
         config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)]).document
         # An edit's `nodes` naming no optimizer addressed the one the draft ran: a connector switch
         # moves the basis's optimizer, and drops the nodes it addressed (`ScopedBy`).
@@ -175,7 +175,7 @@ def _block(value: object) -> dict[str, Any]:
     return dict(value) if isinstance(value, dict) else {}
 
 
-def _scoring_edit(edit: object, running: str | dict[str, str] | None, terms: Mapping[str, CellTerm]) -> object:
+def _scoring_edit(edit: object, running: str | dict[str, str] | None, terms: Mapping[str, CellBinding]) -> object:
     """*edit* as the layer laid over *running*, the criterion the draft runs. Dials re-sent as
     *running* reads them move nothing, so a pinned formula's anchors survive a round trip; empty
     ones clear the composite. *terms*: what the patched draft's backend lets its dials weigh."""

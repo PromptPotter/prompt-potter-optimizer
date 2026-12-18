@@ -14,14 +14,14 @@ from rules.identity_values import _GEOMETRY, _split_bank
 def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
     # Nor reaches a round panel or an archive view.
     bank, split, part = _split_bank()
-    held = {s.id for s in (*part.bench, *part.demo)}
-    assert (len(part.bench), len(part.demo), len(part.search)) == (12, 6, 42), (
+    held = {s.id for s in (*part.bench, *part.demo, *part.validation)}
+    assert (len(part.bench), len(part.demo), len(part.validation), len(part.search)) == (12, 6, 6, 36), (
         "the partition held out another count than its split declares"
     )
     assert held.isdisjoint(s.id for s in part.search), "a held-out row sits on the search side"
     assert {s.id for s in part.bench}.isdisjoint(s.id for s in part.demo), "a bench row is also a shot"
     demo_ids = frozenset(s.id for s in part.demo)
-    for leak in (part.search[0].id, part.bench[0].id):
+    for leak in (part.search[0].id, part.bench[0].id, part.validation[0].id):
         rejected = [
             f.value
             for f in l1_shots_in_demo_pool(
@@ -54,7 +54,6 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
                 config_key=f"bench_{n}",
                 fk="formula",
                 sig=[],
-                graded=[],
                 cells=[(sid, True, None) for sid in held],
                 new_samples=[(sid, f"claim {sid}", "TRUE") for sid in held],
             )
@@ -66,7 +65,7 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
     seats = {"inner_benchmark": "gsm_hard", "inner_campaign": _GEOMETRY, "tasks": [{**task, "held_out": True}, other]}
     panel = ResolvedInnerPanel(inner_panel=InnerTasks.model_validate(seats))
     seated, drawn = samples_from_dicts(panel.samples({task["id"]: "i", other["id"]: "j"}))
-    environments = partition_bank([seated, drawn], DatasetSplit(bench=0, demo=0, tolerance=0), seed=0)
+    environments = partition_bank([seated, drawn], DatasetSplit(bench=0, demo=0, validation=0, tolerance=0), seed=0)
     assert (environments.search, environments.bench) == ((drawn,), (seated,)), (
         "an L4 panel's held-out seat was drawn for the search"
     )

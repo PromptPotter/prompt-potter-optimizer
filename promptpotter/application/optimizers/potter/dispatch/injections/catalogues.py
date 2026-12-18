@@ -17,7 +17,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
-from promptpotter.application.scoring.formula.matchers import MATCHERS
+from promptpotter.application.scoring.formula.matchers import FUNCTIONS
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
@@ -49,7 +49,7 @@ def _schema_description_block(node: PipelineNode, keys: list[str], current: dict
 
 def _schema_toggle_block(matcher: str | None) -> list[Item]:
     """The only channel a precondition on an axis WITH a menu reaches L1."""
-    note = "" if matcher is None else MATCHERS.get(matcher).note
+    note = "" if matcher is None else FUNCTIONS.get(matcher).note
     lines = [
         f"    {SCHEMA_TOGGLE_PARAM}={ANSWER_AS_TEXT} REMOVES the output schema from the call: "
         f"{SCHEMA_DESCRIPTION_PREFIX}* then reach nothing, and answer_format alone places the answer."

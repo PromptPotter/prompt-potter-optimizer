@@ -43,11 +43,11 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.optimizers import builtin_members, rewrite
 from promptpotter.application.pipeline_resolve import refuse_origin_as_resolved
 from promptpotter.application.scoring.closed_rounds import RoundFileProjection
-from promptpotter.application.scoring.evaluators import connector_name_refusals
+from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.scoring.judges import registry as judge_registry
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
-from promptpotter.config.paths import LANDED_SCHEMA_FILE, enter_home, jobs_dir
+from promptpotter.config.paths import LANDED_SCHEMA_FILE, jobs_dir
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.archive_row import ArchiveConfig
@@ -133,9 +133,10 @@ def complete_registries() -> None:
         *((f"connector {n!r}", c.panel_recipes) for n, c in connectors.CONNECTORS.table.items()),
     )
     for name, connector in connectors.CONNECTORS.table.items():
-        if shadowed := connector_name_refusals(connector.cell_terms, connector.reported_keys):
-            where = f"connector {name!r} [{connectors.CONNECTORS.origins[name]}]"
-            raise RuntimeError(f"{where}: {'; '.join(shadowed)}.")
+        try:
+            campaign_bindings(connector, (), (), frozenset())
+        except ValueError as exc:
+            raise RuntimeError(f"[{connectors.CONNECTORS.origins[name]}] {exc}") from exc
     judge_registry.JUDGES.complete()
     NODE_MEMBERS.complete(*shipped_members())
     for member in NODE_MEMBERS.table.values():
@@ -827,10 +828,9 @@ def _landed(root: Root) -> bool:
 
 def entry_root() -> Root:
     """A process door's home, read off its environment once and handed down from here: held private
-    before anything reads it, and entered (`paths.py::enter_home`) for the install-level files. A
-    verb that never lands (`land-data` among them) enters here. Each shipped framing is in budget."""
+    before anything reads it. A verb that never lands (`land-data` among them) enters here. Each
+    shipped framing is in budget."""
     hold_private((root := Root.from_env()).home)
-    enter_home(root.home)
     check_shipped_framings(root)
     return root
 

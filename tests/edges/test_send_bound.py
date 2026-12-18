@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 import pytest
-from factories import pipeline_schema
+from factories import fact_root, pipeline_schema
 from offline_world import NOT_A_KEY, Router
 
 from edges.factories import backend_client, jumping_clock, spend_book
@@ -66,6 +66,7 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
             program=None,
         ),
         jobs_dir=tmp_path / "jobs",
+        home=fact_root().home,
     )
 
     async def container_cell() -> Any:

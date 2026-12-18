@@ -9,6 +9,8 @@ class ScoringSpec(NamedTuple):
     per_sample: str | None
     per_cell: str | None
     scorer_id: str
+    # The block's dials while they wait on the origin's read: a criterion pending grades no objective.
+    pending_dials: str | None
 
 
 DialKind = Literal["anchored", "unit"]

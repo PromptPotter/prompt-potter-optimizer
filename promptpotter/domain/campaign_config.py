@@ -118,9 +118,9 @@ class CallTarget(FrozenModel):
     model: str = Field(min_length=1)
 
 
-class OptimizerChoice(StrictModel):
-    """What `optimizer_manifest.py::select_optimizer` reads: which optimizer, its overlay, the
-    call target its llm nodes run on, and the gate its roster closes under."""
+class OptimizationConfig(StrictModel):
+    """The bench's own loop config, plus which optimizer runs and its overlay. An optimizer's knobs
+    are its nodes' ``config`` in its manifest, never fields here."""
 
     optimizer: Annotated[str, Knob(Estimand.SEARCH)] = Field(
         min_length=1,
@@ -143,12 +143,6 @@ class OptimizerChoice(StrictModel):
             "node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
         )
     )
-    arm_gate: ArmGateMode
-
-
-class OptimizationConfig(OptimizerChoice):
-    """The bench's own loop config, plus which optimizer runs and its overlay. An optimizer's knobs
-    are its nodes' ``config`` in its manifest, never fields here."""
 
     # Bound to the run: ``lives_no_headroom`` reads the budget it runs under, a run's own
     # (`Session.run_budget`), else the one it declares.
@@ -373,8 +367,8 @@ class CampaignConfig(StrictModel):
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
         description="How run init partitions the bank into the search split every optimizer draw "
-        "reads, the held-out bench set the headline is scored on, and a demo pool. The zero "
-        "split holds out only the rows the bank declares `held_out`."
+        "reads, the held-out bench set the headline is scored on, a demo pool, and a validation set no "
+        "optimizer draws from. The zero split holds out only the rows the bank declares `held_out`."
     )
     run_seed: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         description="The run's one seed. It seeds which rows fall where and the order the search pool reads in: each "

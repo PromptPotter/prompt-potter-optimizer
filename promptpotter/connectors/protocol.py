@@ -8,11 +8,10 @@ from pydantic import BaseModel
 from pydantic_settings import SettingsConfigDict
 
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cell_terms import CellTerm
+from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.connector import (
     AuthScheme,
     CellEnvelopeSeconds,
-    CellHop,
     CellTranscript,
     ConnectorExecution,
     InProcessRun,
@@ -36,6 +35,7 @@ from promptpotter.infrastructure.llm.pricing import priced_pair
 from promptpotter.infrastructure.llm.send_failure import failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
 from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, reservation_left
+from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.extras import Extra
 from promptpotter.shared.tls import tls_context
 
@@ -246,9 +246,6 @@ class Connector:
     """``False``: a sent cell is waited for until it lands, since the provider bills it whether or not anyone
     waits; only a cancel of the phase itself, or a cut of `land` (`turns.py::_ScoringPhase.discard`), cancels it."""
 
-    cell_hop: CellHop | None = None
-    """Rides the cell's ONE heartbeat as an ADDRESS, so a cell that runs a whole campaign names it."""
-
     cell_transcript: CellTranscript | None = None
     """A cell that runs a whole campaign: what that run said, read where the cycle that bought its answer
     ran it, for the optimizer reading the cell."""
@@ -269,25 +266,24 @@ class Connector:
     prompt_body_max_lines: int | None = None
     """The most lines a prompt body it ships as a file may hold; ``None``: it bounds no body."""
 
-    overlay_refusals: Callable[[Stores, Any, dict[str, dict[str, Any]]], Mapping[tuple[str, str], str]] | None = None
-    """What its backend would refuse of an overlay's config keys off the panel's experiment, by ``(node, key)`` in
-    its words, answered free before a cell; ``None``: it refuses nothing before a cell."""
+    overlay_refusals: (
+        Callable[[Stores, Any, dict[str, dict[str, Any]], InputAuthor], Mapping[tuple[str, str], str]] | None
+    ) = None
+    """What its backend would refuse of an overlay's config keys off the panel's experiment, judged as the
+    overlay's author's, by ``(node, key)`` in its words, answered free before a cell; ``None``: it refuses nothing
+    before a cell."""
 
     required_observation_keys: tuple[str, ...] = ()
     """Keys the backend ALWAYS emits: run init raises unless the schema maps each."""
 
-    cell_terms: tuple[CellTerm, ...] = ()
-    """The per-cell terms its cells add to the core's, each the answer key of its name, which
-    lands on ``PipelineData.cell_report``; served on the pipeline answer, so only its campaigns
-    offer them."""
-
-    reported_keys: tuple[str, ...] = ()
-    """Answer keys beyond its terms that land on ``PipelineData.cell_report``: the facts its tape
-    reads, never a core channel's name."""
+    cell_bindings: tuple[CellBinding, ...] = ()
+    """The names its cells bind beside the core's, each the answer key of its name, which lands on
+    ``PipelineData.cell_report``: a ranked term carries its ``direction``, a fact its tape reads
+    (``source="connector"``) none. Served on the pipeline answer, so only its campaigns offer them."""
 
     @property
     def cell_report_keys(self) -> frozenset[str]:
-        return frozenset({*(t.name for t in self.cell_terms), *self.reported_keys})
+        return frozenset(row.name for row in self.cell_bindings)
 
     cell_report_model: type[BaseModel] | None = None
     """The report its rows are held to, where a stored row's reader holds them to one: the landing key
@@ -350,8 +346,8 @@ class Connector:
         assert self.experiment_model is not None, "a panel is read only where one is owned"
         return self.experiment_model.model_validate(doc)
 
-    def priced_as(self, cfg: NodeCall) -> PricedPair:
-        return priced_pair(cfg.model, cfg.provider, names_provider=self.model_names_provider)
+    def priced_as(self, cfg: NodeCall, home: Path, /) -> PricedPair:
+        return priced_pair(home, cfg.model, cfg.provider, names_provider=self.model_names_provider)
 
     @property
     def serves_pipeline(self) -> bool:

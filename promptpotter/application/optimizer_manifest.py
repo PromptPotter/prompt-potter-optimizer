@@ -35,7 +35,7 @@ from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimiz
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmRole
-from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, OptimizerChoice
+from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, OptimizationConfig
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
@@ -75,7 +75,7 @@ from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
-from promptpotter.infrastructure.llm.model_catalogue import model_row
+from promptpotter.infrastructure.llm.model_catalogue import model_row, stated_range_breaches
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.read_model import Signature, file_sig
@@ -865,7 +865,7 @@ def _resolved(root: Root, name: str) -> PipelineManifest:
     return manifest
 
 
-def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
+def _effort_floors(home: Path, schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
     """Each llm node laying no ``reasoning_effort``, with the rung a pipeline node's floor is
     (`PipelineSchema.effort_floor`), where its model's catalogue row files a measured refusal: on
     any other model the floor is unknown, so the field stays omitted and the provider's rung runs."""
@@ -873,12 +873,12 @@ def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
         n
         for n in schema.declared_llm_nodes
         if "reasoning_effort" not in n.current_config.laid_keys()
-        and (row := model_row(str(n.current_config.model))) is not None
+        and (row := model_row(home, str(n.current_config.model))) is not None
         and row.profile is not None
         and row.profile.refuses_efforts
     ]
     routes = ((n.provider, str(n.current_config.model)) for n in measured)
-    answering = schema.model_copy(update={"model_capabilities": resolve_menu(routes)})
+    answering = schema.model_copy(update={"model_capabilities": resolve_menu(home, routes)})
     return tuple((n.name, floor) for n in measured if (floor := answering.effort_floor(n, model=None)) is not None)
 
 
@@ -1076,17 +1076,14 @@ def _open_edges(selected: ManifestSelection) -> list[str]:
     return open_
 
 
-def bench_choice(root: Root, optimizer: str) -> OptimizerChoice:
-    """*optimizer* as a campaign editing none of it selects it, on `defaults.yaml`'s call target
-    and gate."""
+def bench_choice(root: Root, optimizer: str) -> OptimizationConfig:
+    """*optimizer* as a campaign editing none of it selects it, on `defaults.yaml`'s optimization block."""
     defaults = campaign_defaults(root)["optimization"]
-    return OptimizerChoice.model_validate(
-        {"optimizer": optimizer, "call_target": defaults["call_target"], "arm_gate": defaults["arm_gate"]}
-    )
+    return OptimizationConfig.model_validate({**defaults, "optimizer": optimizer, "nodes": {}})
 
 
 def select_optimizer(
-    choice: OptimizerChoice, root: Root, *, author: InputAuthor = InputAuthor.OPERATOR
+    choice: OptimizationConfig, root: Root, *, author: InputAuthor = InputAuthor.OPERATOR
 ) -> ManifestSelection:
     """The ONE selection, off *root*'s manifests: the roster must close as ``arm_gate`` walks it,
     under ``author`` the seat the whole proposer side (`_openers_read`). It reads no budget. A refusal
@@ -1101,27 +1098,52 @@ def select_optimizer(
         ) from exc
 
 
-def _chosen(choice: OptimizerChoice, root: Root) -> ManifestSelection:
+def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:
     name = choice.optimizer
     overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
     unfloored = _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate)
     # The catalogue is read here, outside the cache, and what it floors is handed in.
-    floors = _effort_floors(unfloored.schema)
-    return (
+    floors = _effort_floors(root.home, unfloored.schema)
+    selected = (
         _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate, floors)
         if floors
         else unfloored
     )
+    clamp = choice.determinism
+    _refuse_stated_range_breaches(root.home, selected.schema, None if clamp is None else clamp.temperature)
+    return selected
 
 
-def steered_selection(base: ManifestSelection, choice: OptimizerChoice, steer: Steer) -> ManifestSelection:
-    """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's. Its
-    writer judged the steer where it wrote it."""
+def _refuse_stated_range_breaches(home: Path, schema: PipelineSchema, clamped_temperature: float | None) -> None:
+    """Each llm node's sent call (`bench/llm_call.py::_merged_config` lays the clamp's temperature
+    last) against the ranges its model's catalogue row states: a key the node laid out of range is
+    its overlay's author's, the clamp's the operator's whichever selection finds it."""
+    clamped = {} if clamped_temperature is None else {"temperature": clamped_temperature}
+    laid_out: list[str] = []
+    for node in schema.declared_llm_nodes:
+        model, sent = str(node.current_config.model), node.current_config.laid_keys() | clamped
+        for key, stated in stated_range_breaches(home, model, sent).items():
+            why = (
+                f"{node.name}: {key} {sent[key]} lies outside {stated.low}..{stated.high}, which model {model!r} states"
+            )
+            if key in clamped:
+                raise OperatorInputError(
+                    f"the determinism clamp's {why}", code="optimizer_overlay", details={"refused": why}
+                )
+            laid_out.append(why)
+    if laid_out:
+        raise ValueError("; ".join(laid_out))
+
+
+def steered_selection(base: ManifestSelection, choice: OptimizationConfig, steer: Steer) -> ManifestSelection:
+    """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's, selected
+    through the typed door as the optimizer's, so a steer its selection refuses stops the run
+    `optimizer_output_refused`."""
     stated = _llm_members(base.node_members)
     bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
     laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
-    return _chosen(choice.model_copy(update={"nodes": nodes}), base.root)
+    return select_optimizer(choice.model_copy(update={"nodes": nodes}), base.root, author=InputAuthor.OPTIMIZER)
 
 
 def _files_hash(roots: Iterable[Path]) -> str:
@@ -1185,13 +1207,23 @@ def checkin_template(root: Root) -> OptimizerPromptTemplate:
     return template
 
 
-def resolved_overrides(inner: ManifestSelection, edits: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+def resolved_overrides(
+    inner: ManifestSelection, edits: Mapping[str, Mapping[str, Any]], *, author: InputAuthor
+) -> dict[str, dict[str, Any]]:
     """The identity `inner_campaign_id` hashes, each node's edit as *inner* resolves it: a lever as
-    its member resolves it, dropped at its floor, so declarations rendering ONE prompt hash alike."""
+    its member resolves it, dropped at its floor, so declarations rendering ONE prompt hash alike. A
+    member's raise, whatever its type, is *author*'s refusal of the edit."""
     nodes: dict[str, dict[str, Any]] = {}
     for node, raw in edits.items():
         held = inner.outer_levers(node)
-        resolved = {k: v for k, v in raw.items() if k not in held} | _resolved_levers(inner.node_members.get(node), raw)
+        try:
+            levers = _resolved_levers(inner.node_members.get(node), raw)
+        except Exception as exc:
+            refused = {"refused": f"{type(exc).__name__}: {exc}"}
+            raise REFUSED_BY[author](
+                f"{node}: {refused['refused']}", code="optimizer_overlay", details=refused
+            ) from exc
+        resolved = {k: v for k, v in raw.items() if k not in held} | levers
         if resolved:
             nodes[node] = resolved
     return nodes

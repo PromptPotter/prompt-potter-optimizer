@@ -8,7 +8,7 @@ from pydantic import Field
 from promptpotter.application.scoring.formula.compiler import DIALS_KEY, parse_dials, spell_dials, split_scoring_block
 from promptpotter.application.scoring.formula.matchers import matcher_of
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.cell_terms import CellTerm
+from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DraftBasis, DraftFile
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.origin_provenance import Provenance
@@ -73,8 +73,8 @@ class DraftCriterion(StrictModel):
     dials: str = Field(description="The composite's `term=weight` dials, comma-joined; empty scores correctness alone.")
 
 
-def draft_criterion(scoring: str | dict[str, str] | None, terms: Mapping[str, CellTerm]) -> DraftCriterion:
-    """*terms*: what the draft's backend lets a dial weigh (`compiler.py::campaign_terms`)."""
+def draft_criterion(scoring: str | dict[str, str] | None, terms: Mapping[str, CellBinding]) -> DraftCriterion:
+    """*terms*: what the draft's backend lets a dial weigh (`compiler.py::campaign_bindings`)."""
     spec = split_scoring_block(scoring, judge_instrument=None)
     if isinstance(scoring, dict) and DIALS_KEY in scoring:
         weights = parse_dials(scoring[DIALS_KEY], terms)

@@ -1,21 +1,22 @@
 import asyncio
 import contextlib
-import functools
 import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from pathlib import Path
 from statistics import fmean
 from types import TracebackType
 from typing import Any
 
 from promptpotter.application.scoring.classification import terminal_ranking
-from promptpotter.application.scoring.evaluators import materialize_sample_values
+from promptpotter.application.scoring.judges.registry import materialize_sample_values
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import PricedPair
-from promptpotter.domain.fitness_fold import cell_channels_of
+from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.fitness_fold import cell_channels_of, has_limit_node, limit_nodes
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import (
     LLMSpendBound,
@@ -59,6 +60,7 @@ from promptpotter.infrastructure.llm.telemetry import (
     replay_price,
 )
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     CellHaltedError,
@@ -255,11 +257,11 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
     return billed
 
 
-async def _attempt_bound(spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair) -> SendBound:
+async def _attempt_bound(home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair) -> SendBound:
     reply = cfg.max_tokens or spend.max_tokens
     reads = spend.input_tokens + FRAMING_TOKENS
     model, provider = priced_as
-    ceiling = await hold_ceiling(model, provider, hosts=spend.hosts) if model and provider else None
+    ceiling = await hold_ceiling(home, model, provider, hosts=spend.hosts) if model and provider else None
     if ceiling is None:
         return SendBound(
             input_tokens=reads,
@@ -334,7 +336,7 @@ _NOT_SERVED = SendBound(input_tokens=0, output_tokens=None, usd=None)
 
 async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures | None:
     """``None`` where the backend's own sends are each admitted (an L4 outer cell)."""
-    client = session.backend_client
+    client, home = session.backend_client, session.store.root.home
     if client.connector.holds_own_sends and client.connector.sent_spend_bound is None:
         return None
     by_node: dict[str, SendBound] = {}
@@ -346,7 +348,7 @@ async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures |
         elif isinstance(spend, WebSpendBound):
             by_node[node.name] = SendBound(input_tokens=0, output_tokens=0, usd=spend.queries * spend.usd_per_query)
         else:
-            each = await _attempt_bound(spend, cfg, client.connector.priced_as(cfg))
+            each = await _attempt_bound(home, spend, cfg, client.connector.priced_as(cfg, home))
             by_node[node.name] = SendBound(
                 input_tokens=spend.attempts * each.input_tokens,
                 output_tokens=spend.attempts * (each.output_tokens or 0),
@@ -480,7 +482,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
-        pairs = {name: connector.priced_as(cfg) for name, cfg in wire_params.nodes.items()}
+        pairs = {name: connector.priced_as(cfg, session.store.root.home) for name, cfg in wire_params.nodes.items()}
         data, spent, unread_sends, envelope = await _send_cell(sample, session, wire_params, pairs)
 
         ranked = terminal_ranking(data, pipeline_schema)
@@ -511,13 +513,16 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         )
 
         # Banked HERE and top-level: a replay never re-enters this function, and a formula names no nested value.
-        terms = await materialize_sample_values(pipeline_schema, result, extra=session.scoring.judges)
+        banked: dict[str, float] = {}
+        if has_limit_node(pipeline_schema) and (shortfall := retrieval_shortfall(result, pipeline_schema)) is not None:
+            banked["retrieval_shortfall"] = shortfall
+        judged = await materialize_sample_values(result, session.scoring.judge_sends)
         return replace(
             result,
             pipeline=replace(
                 result.pipeline,
-                observations={**result.pipeline.observations, **terms.values},
-                judge_readings=terms.judged,
+                observations={**result.pipeline.observations, **banked, **judged.values},
+                judge_readings=judged.judged,
             ),
         )
     except SendRefusedError, HeldOut, OperatorInputError:
@@ -542,6 +547,28 @@ def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
     return left if own_s is None else min(own_s, left)
 
 
+class CellLine:
+    """The inner campaign one in-process cell runs, laid once by its seat's door (`inner/spawn.py`) the moment
+    the door resolves it; its beat names that campaign's live cycle, so a rebase moves it."""
+
+    def __init__(self) -> None:
+        self._laid: tuple[CampaignStore, str] | None = None
+
+    def lay(self, store: CampaignStore, campaign_id: str) -> None:
+        """A throttled resend re-runs the door: the same campaign again is no news, another a misbinding."""
+        if self._laid is not None and self._laid[1] != campaign_id:
+            raise RuntimeError(f"a cell's line runs {self._laid[1]!r}; its door laid {campaign_id!r}")
+        self._laid = (store, campaign_id)
+
+    def hop(self) -> CycleHop | None:
+        """``None`` until laid, and while its campaign is not yet minted."""
+        if self._laid is None:
+            return None
+        store, campaign_id = self._laid
+        campaign = store.load_campaign(campaign_id)
+        return None if campaign is None else store.live_cycle(campaign.root_hop)
+
+
 async def _send_cell(
     sample: Sample, session: Session, wire_params: PipelineParams, pairs: Mapping[str, PricedPair]
 ) -> tuple[dict[str, Any], PipelineData, int | None, CellEnvelope]:
@@ -554,25 +581,22 @@ async def _send_cell(
         attempts=client.connector.cell_attempts,
         label=f"{sample.id}:{sample.query[:40]}",
     )
-    cell_hop = client.connector.cell_hop
+    # Only a seat's door lays it, so any other connector's cell beats naming no inner run.
+    line = CellLine()
     # Unconditional and OUTSIDE the envelope scope: the envelope's only sighting of a machine sleep rides it.
     async with (
-        heartbeat(
-            CellBeat(sample.id),
-            round_num=current_round(),
-            inner_fn=None if cell_hop is None else functools.partial(cell_hop, client.workload, sample, wire_params),
-            on_suspend=envelope.on_suspend,
-        ),
+        heartbeat(CellBeat(sample.id), round_num=current_round(), inner_fn=line.hop, on_suspend=envelope.on_suspend),
         envelope,
     ):
         try:
-            data, spent, unread_sends = await client.run_query(
-                sample,
-                pipeline_params=wire_params,
-                bound=bound,
-                pairs=pairs,
-                billed=cell_billing(session.bound_resolution.chain, pairs),
-            )
+            with scoped(cell_line=line):
+                data, spent, unread_sends = await client.run_query(
+                    sample,
+                    pipeline_params=wire_params,
+                    bound=bound,
+                    pairs=pairs,
+                    billed=cell_billing(session.bound_resolution.chain, pairs),
+                )
         except FailedSendError as exc:
             if (answered := _answered_nothing(exc.outcome.detail)) is None:
                 raise
@@ -599,6 +623,20 @@ def _observations(
     if reached is not None:
         pd["terminal_node"] = reached
     return pd
+
+
+def retrieval_shortfall(result: MeasuredCell, schema: PipelineSchema) -> float | None:
+    """Per sample, min(observed/target, 1.0) across the limit nodes' list-valued outputs, read off the built
+    cell's observations (never the wire dict `_observations` reads); ``None`` where no node's list was observed."""
+    observed = result.pipeline.observations
+    ratios: list[float] = []
+    for node, _key, target in limit_nodes(schema):
+        for mapping in node.observation_mappings:
+            val = observed.get(mapping.pipeline_key)
+            if isinstance(val, list):
+                ratios.append(min(len(val) / target, 1.0))
+                break
+    return sum(ratios) / len(ratios) if ratios else None
 
 
 def _cell_report(data: Mapping[str, Any], connector: Connector) -> dict[str, Any]:

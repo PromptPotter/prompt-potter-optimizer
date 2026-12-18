@@ -37,6 +37,13 @@ from promptpotter.application.optimizer_contract import (
 from promptpotter.application.optimizer_manifest import running_prompt
 from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
+from promptpotter.application.scoring.formula.compiler import (
+    DIALS_KEY,
+    campaign_bindings,
+    origin_anchors,
+    parse_dials,
+    realize_dials,
+)
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.application.scoring.round_analysis import ended_on
@@ -85,6 +92,7 @@ from promptpotter.domain.records.rounds import (
     WalkRead,
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
+from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.round import Election, Round, round_document_digest
 from promptpotter.domain.round_ending import Reelection, RoundEnding
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
@@ -186,20 +194,44 @@ async def measure_reference(
     # Only an announced walk files its end, so only its skip stands to be replayed.
     skip_at = standing.skip_at(rnd, key, ordinal) if announce else None
     if announce:
-        append_record(ArmRecord(round=rnd, arm=key, state=arm))
+        append_record(ArmRecord(round=rnd, arm=key, state=arm, fold=None))
     walk = None
     if cells:
-        opening = WalkOpening(sp, cells, individual.id, skip_at, walk=ordinal)
+        opening = WalkOpening(sp, cells, individual.pass_arm, skip_at, walk=ordinal)
         driven = await drive_pass({key: opening}, session, kind=role)
         if (stop := driven.stop) is not None:
             raise stop
         walk = driven.only
     # A partial pass is kept: `RoundPairs.read` pairs each arm on the cells both scored.
     rows = kept if walk is None else kept.filled_from(walk.sheet)
+    # The plan's reference read, announced while the config still declares dials, closes the criterion: its rows
+    # are re-graded under the lock before it concludes, and its Measured line states their fold.
+    block = cycle.config.scoring
+    closes = announce and role is round_.plan.reference.role and isinstance(block, dict) and DIALS_KEY in block
+    if closes:
+        rows = _lock_criterion(round_, rows)
     read = ReadArm(key, conclude(arm, walk, round_num=rnd), rows)
     if announce:
-        append_record(ArmRecord(round=rnd, arm=key, state=read.state))
+        fold = cycle.session.scoring.basis.fold(rows.cells) if closes else None
+        append_record(ArmRecord(round=rnd, arm=key, state=read.state, fold=fold))
     return read
+
+
+def _lock_criterion(round_: RoundContext, rows: CellSheet) -> CellSheet:
+    """Locked once, on the reading that closes it: *rows* re-GRADED under the lock, nothing re-measured.
+    ``pipeline_resolve.py::cycle_config`` reads the record back, so no later read locks."""
+    cycle = round_.cycle
+    session, block = cycle.session, cycle.config.scoring
+    assert isinstance(block, dict)
+    terms = campaign_bindings(session.backend_client.connector, (), (), frozenset())
+    formula = realize_dials(parse_dials(block[DIALS_KEY], terms), origin_anchors(rows, terms), terms)
+    locked = {k: v for k, v in block.items() if k != DIALS_KEY} | {"per_cell": formula}
+    append_record(ScoringLockedRecord(declared=dict(block), locked=locked))
+    res = session.bound_resolution.configured_as(cycle.config.model_copy(update={"scoring": locked}))
+    cycle.session = session = session.on(res)
+    # The scorer's id keys the difficulty ruler, so the round is read on the locked one's.
+    cycle.reopen_difficulty()
+    return session.scoring.scorer.sheet(cell.facts for cell in rows)
 
 
 def _drawn(round_: RoundContext, member: NodeMember, kind: type[Pool]) -> tuple[Any, ...]:
@@ -235,11 +267,11 @@ class _BenchRead:
         )
 
     def _refused_overlay(
-        self, config: dict[str, dict[str, Any]], convicted: Sequence[ValidationFailure]
+        self, individual: OptSearchPoint, config: dict[str, dict[str, Any]], convicted: Sequence[ValidationFailure]
     ) -> list[ValidationFailure]:
-        """Each key of *config* its backend refuses before a cell (`Connector.overlay_refusals`), in its words: a
-        key set off its declared shape, judged alike for every proposer and an operator's arm; an axis already
-        *convicted* is not judged twice."""
+        """Each key of *config* its backend refuses before a cell (`Connector.overlay_refusals`), in its words, judged
+        as *individual*'s author's (a proposer's, or an operator's arm): a key set off its declared shape; an axis
+        already *convicted* is not judged twice."""
         client = self._cycle.session.backend_client
         held = {vf.axis for vf in convicted}
         asked = {
@@ -247,7 +279,7 @@ class _BenchRead:
         }
         if (judge := client.connector.overlay_refusals) is None or not asked:
             return []
-        refused = judge(self._cycle.session.store, client.workload.experiment, asked)
+        refused = judge(self._cycle.session.store, client.workload.experiment, asked, individual.lineage.author)
         return [
             ValidationFailure(axis=f"{node}.{key}", value=why[:300], reason=ValidationReason.TYPE_MISMATCH)
             for (node, key), why in refused.items()
@@ -565,12 +597,12 @@ class BenchChildren(_BenchRead, Children):
             changes_description=changes_description,
             evidence_grounding=evidence_grounding,
         )
-        individual = configured(derived, schema)
+        individual = configured(self._cycle.session.store.root.home, derived, schema)
         admitted = [
-            *admission_failures(individual, config, schema, carried=carried),
+            *admission_failures(individual, config, schema, carried=carried, home=self._cycle.session.store.root.home),
             *self._body_failures(individual, schema),
         ]
-        admitted += self._refused_overlay(config, [*failures, *admitted])
+        admitted += self._refused_overlay(individual, config, [*failures, *admitted])
         bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
         return Proposal(
             individual=individual,
@@ -612,13 +644,15 @@ class BenchChildren(_BenchRead, Children):
             donated=take or {},
             changes_description=changes_description,
         )
-        individual = configured(edited, schema)
+        individual = configured(self._cycle.session.store.root.home, edited, schema)
         failures = [
             *proposal.validation_failures,
             *carried,
-            *overlay_failures(config, schema, running=individual.pipeline_params),
+            *overlay_failures(
+                config, schema, running=individual.pipeline_params, home=self._cycle.session.store.root.home
+            ),
         ]
-        failures += self._refused_overlay(config, failures)
+        failures += self._refused_overlay(individual, config, failures)
         if individual.prompts != proposal.individual.prompts:
             # The verdicts its prompts were read for are replaced, never stacked.
             body = self._body_failures(proposal.individual, schema)

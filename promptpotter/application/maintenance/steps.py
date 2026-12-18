@@ -1,8 +1,9 @@
 """Every step from v0.9.1's landing key on (`migration.py`): the one place an old shape is named. A step reads the
 files of the shapes it leaves and writes the shapes it enters; what it cannot translate refuses, named.
 
-A step reads only its own files: it imports no model, no reader, no layout derivation and no table of today's, but
-the names of a place and the file primitives, spelling every shape and constant it reads as the key it leaves held it."""
+A step reads only its own files and asks no live process (`land` refuses a live writer first). It imports only
+`migration.py`, `store/io.py`'s file primitives, `shared/clock.py` and `shared/hashing.py`: no model, reader, table or
+place constant of today's, spelling every shape and path it reads as the key it leaves held it."""
 
 import ast
 import bisect
@@ -19,22 +20,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol, cast
 
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
-from promptpotter.config.paths import JUDGE_REUSE_DIR, MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, READOUT_POINTER
-from promptpotter.infrastructure.data_root import CHARGES, archive_glob
-from promptpotter.infrastructure.holders import producer_alive
-from promptpotter.infrastructure.store.file_kinds import Scope
-from promptpotter.infrastructure.store.io import (
-    CAMPAIGNS_DIR,
-    CYCLES_DIR,
-    STAMP_FILE,
-    parse_yaml,
-    probe_lock,
-    prune_empty_dirs,
-    remove_bare_dir,
-    rmtree_robust,
-    yaml_text,
-)
-from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.infrastructure.store.io import parse_yaml, prune_empty_dirs, remove_bare_dir, rmtree_robust, yaml_text
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.hashing import stable_hash
 
@@ -52,6 +38,26 @@ _ID_COMPONENT = re.compile(
 )
 # A cycle's `(campaign_id, cycle_id)`; a tuple of them is the owner path an inner tree's name spells.
 type _Hop = tuple[str, str]
+# Frozen as every key from v0.9.1's on spelled them: an archive's two homes, its files, a config's content address
+# and the two reuse caches.
+_ARCHIVE_ROOTS = ("projects/*", ".archives/*")
+_CELL_FILES = "measurements/cells/*.jsonl"
+_COLD_FILES = "measurements/cold/*.jsonl.gz"
+_CONFIG_FILES = "measurements/configs/*.json"
+_INDEX_FILE = "measurements/index.jsonl"
+_CONTENT_ADDRESS = re.compile(r"[0-9a-f]{32}")
+_REUSE_CACHES = ("optimizer_reuse", "judge_reuse")
+
+
+def _archived(tree: StepTree, glob: str) -> list[Path]:
+    """Every file *glob* names under each archive home."""
+    return tree.files(*(f"{root}/{glob}" for root in _ARCHIVE_ROOTS))
+
+
+def _config_key_of(name: str) -> str | None:
+    """The content address an archive config file's *name* states, else ``None``."""
+    key = name.removesuffix(".json")
+    return key if name.endswith(".json") and _CONTENT_ADDRESS.fullmatch(key) else None
 
 
 def _hop_doc(hop: _Hop) -> dict[str, str]:
@@ -888,13 +894,11 @@ _JOB_FIELDS = frozenset(
 
 
 def _job_lines(tree: StepTree, path: Path, refusal: object) -> Iterator[dict[str, Any]]:
-    """A job file's history as box lines: asked, admitted, started, ended. One with no live process ended at its
-    last stamp; a live one refuses, as the landing does."""
+    """A job file's history as box lines: asked, admitted, started, ended; an unreleased one ended at its last stamp
+    (`land` walks no step past a live producer)."""
     job = tree.json(path)
     if not isinstance(job, dict) or (unnamed := set(job) - _JOB_FIELDS):
         raise StepRefusedError(path, f"a job file with field(s) no step names: {sorted(unnamed) if job else job!r}")
-    if job["released_at"] is None and producer_alive(tree.home / _JOBS, job.get("producer_id") or ""):
-        raise StepRefusedError(path, "a live job: pause or stop it, then land")
     job_id = job["job_id"]
     yield {
         "event": "asked",
@@ -1245,7 +1249,7 @@ def _origins_leave_the_form_to_the_scorer(tree: StepTree) -> None:
 def _adopted_reads_named(tree: StepTree) -> None:
     """An archive answer filed as the round's ``parent`` read was the adopted's re-read (wb1-election's bar):
     the role names it. Run data is wiped at this landing, so the archive is all that holds the old word."""
-    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in Scope.ARCHIVE_HOME.prefixes)):
+    for cells in _archived(tree, _CELL_FILES):
         rows = tree.lines(cells)
         renamed = [row for row in rows if row.get("role") == "parent"]
         for row in renamed:
@@ -1262,8 +1266,7 @@ def _cells_state_how_their_reply_was_asked(tree: StepTree) -> None:
     """Each archive cell that answered states the slot it was asked to answer in alone, else ``""``, read off the
     last call of the configuration it files (the chain's last, which scoring reads). An errored cell is never graded,
     so it states none, as at its birth."""
-    homes = Scope.ARCHIVE_HOME.prefixes
-    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in homes)):
+    for cells in _archived(tree, _CELL_FILES):
         rows = tree.lines(cells)
         slots: dict[str, str] = {}
         for row in rows:
@@ -1278,8 +1281,8 @@ def _cells_state_how_their_reply_was_asked(tree: StepTree) -> None:
 
 
 def _asked_slot(tree: StepTree, cells: Path, key: str) -> str:
-    config = cells.parent.parent / ArchiveFile.CONFIG.folder / f"{key}{ArchiveFile.CONFIG.suffix}"
-    if ArchiveFile.CONFIG.key_of(config.name) != key or not config.is_file():
+    config = cells.parent.parent / "configs" / f"{key}.json"
+    if _config_key_of(config.name) != key or not config.is_file():
         raise StepRefusedError(cells, f"a cell files under configuration {key!r}, which no config file describes")
     chain = tree.json(config)["node_configs"]
     # Raw, as `pipeline_schema.py::reply_slot` read the call at this key: one answer field, a reply not asked as text,
@@ -1324,11 +1327,8 @@ def _s2_holders(tree: StepTree) -> None:
             line["holder"] |= {"kind": "campaign_launch", "slot": slot}
             tree.did[f"box log {kind} holder(s) re-kinded onto the {slot}'s slot"] += 1
         tree.write_lines(box, lines)
-    # A cycle's hold is its job's claim: its producer and pass lock files go, never one a live process holds.
+    # A cycle's hold is its job's claim: its lock files go (each taker held a producer token, which `land` refuses on).
     for lock in _ledgers(tree, "producer.lock") + _ledgers(tree, "pass.lock"):
-        with probe_lock(lock) as held:
-            if held:
-                raise StepRefusedError(lock, "a live process holds it: pause or stop its run first")
         tree.remove(lock)
         tree.did[f"cycle {lock.name}(s) removed: a hold is its job's claim"] += 1
 
@@ -1603,7 +1603,7 @@ def _archive_locks_are_one_file(tree: StepTree) -> None:
     """Every lock file under an archive the key it leaves wrote (a `.name.lock` beside each archive file, the walks'
     `claims.lock`) goes, listed, removed and counted as one set: the archive's keys lock in one file, made at its
     first hold."""
-    for lock in tree.files(*(f"{home}/{MEASUREMENTS_DIR}/**/*.lock" for home in Scope.ARCHIVE_HOME.prefixes)):
+    for lock in _archived(tree, "measurements/**/*.lock"):
         tree.remove(lock)
         tree.did["archive lock file(s) removed: the archive's keys lock in one file"] += 1
 
@@ -2367,8 +2367,8 @@ def _wipe_campaigns(
     """Each workspace campaign of *campaigns* (its directory, and why) removed whole, as `delete_campaign` removes it in
     a step's terms: one tombstone banking every cycle's stops, stamped at the latest last line among them; a
     tombstone per inner campaign of each inner tree a cycle owns, then those trees; the active pointer where it names
-    one of its cycles; the directory, manifest included. The campaign ceiling's `hold` lines stay on the book, as
-    `delete_campaign` leaves them. Refused, before any write: a job in flight on one of its cycles, and a parent edge
+    one of its cycles; the directory, manifest included. The campaign ceiling's `hold` lines stay on the book, open,
+    as `delete_campaign` left them at this key. Refused, before any write: a job in flight on one of its cycles, and a parent edge
     crossing its edge either way (a cycle outside it standing on one inside, or one inside cut from one outside)."""
     owned = {
         campaign: [ledger for ledger, c in cycles.items() if c.dir.parent.parent == campaign] for campaign in campaigns
@@ -2646,12 +2646,11 @@ def _params_are_one_map(tree: StepTree) -> None:
         draft["basis"]["opened_from_origin"] = _opener_of(tree, path)
         tree.write_json(path, draft)
         tree.did["dataset draft(s) naming their opener"] += 1
-    homes = Scope.ARCHIVE_HOME.prefixes
-    for config in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CONFIG)}" for home in homes)):
-        if _keyed_as_derived(config, doc := tree.json(config), ArchiveFile.CONFIG.key_of(config.name)):
+    for config in _archived(tree, _CONFIG_FILES):
+        if _keyed_as_derived(config, doc := tree.json(config), _config_key_of(config.name)):
             tree.write_json(config, doc)
             tree.did["archive config(s) keyed by their chain"] += 1
-    for index in tree.files(*(f"{home}/{archive_glob(ArchiveFile.INDEX)}" for home in homes)):
+    for index in _archived(tree, _INDEX_FILE):
         rows = tree.lines(index)
         moved = [_keyed_as_derived(index, row, row["k"].partition("|")[0]) for row in rows]
         if any(moved):
@@ -2663,7 +2662,7 @@ def _params_are_one_map(tree: StepTree) -> None:
 
 # An inner tree's path in a stored line's text, and the campaign under it where the line names one.
 _INNER_PATH = re.compile(
-    rf"{re.escape(_INNER)}/(?P<tree>[^/\\\"]+)/(?P<tenant>[^/\\\"]+)(?:/{CAMPAIGNS_DIR}/(?P<campaign>[^/\\\"]+))?"
+    rf"{re.escape(_INNER)}/(?P<tree>[^/\\\"]+)/(?P<tenant>[^/\\\"]+)(?:/campaigns/(?P<campaign>[^/\\\"]+))?"
 )
 # The install and account kinds read for a moved place's spelling, each refusing on one, by name and patterns as
 # 818388667's kind table held them: every one but those the step translates (the box log, the charges, the fold
@@ -2688,7 +2687,7 @@ _SPELLINGS_READ: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("model rates", ("rates.json",)),
     ("model capabilities", ("model_capabilities.json",)),
     ("route ceilings", ("route_ceilings/*.json",)),
-    ("readout pointer", (READOUT_POINTER,)),
+    ("readout pointer", ("logs/latest-readout-path.txt",)),
     ("user", ("projects/*/user.json",)),
     ("consent trail", ("projects/*/consent.jsonl",)),
     ("grant", ("projects/*/grant.json",)),
@@ -2780,7 +2779,7 @@ def _spawns_name_no_cycle(tree: StepTree) -> None:
         return True
 
     _mend_lines(tree, _LEDGER, dropped)
-    for index in tree.files(*(f"{ws}/{CAMPAIGNS_DIR}/*/{CYCLES_DIR}/*/index.json" for ws in _WORKSPACES)):
+    for index in tree.files(*(f"{ws}/campaigns/*/cycles/*/index.json" for ws in _WORKSPACES)):
         if isinstance(by := (doc := tree.json(index)).get("spawned_by"), dict) and "cycle_id" in by:
             del by["cycle_id"]
             tree.write_json(index, doc)
@@ -2794,10 +2793,10 @@ def _borrowed(tree: StepTree, files: list[Path]) -> dict[_Lying, str]:
     lying: dict[_Lying, set[str]] = {}
     for path in files:
         parts = path.relative_to(tree.home).parts
-        if len(parts) < 6 or parts[3] != CAMPAIGNS_DIR:
+        if len(parts) < 6 or parts[3] != "campaigns":
             continue
         lying.setdefault(at := (parts[1], parts[2], parts[4]), set()).add(parts[5])
-        if len(parts) == 9 and parts[5] == CYCLES_DIR and parts[7:] == (_RUNTIME, _LEDGER):
+        if len(parts) == 9 and parts[5] == "cycles" and parts[7:] == (_RUNTIME, _LEDGER):
             spawns = (line for line in tree.lines(path) if line["record_type"] == "spawned")
             askers.setdefault(at, []).extend((line["timestamp"], _spawn_asker(path, line)) for line in spawns)
     moved: dict[_Lying, str] = {}
@@ -2811,7 +2810,7 @@ def _borrowed(tree: StepTree, files: list[Path]) -> dict[_Lying, str]:
             tree.did["inner campaign(s) left where they lie: their asker holds that id"] += 1
             continue
         if held:
-            at_target = tree.home / _INNER / target / tenant / CAMPAIGNS_DIR / campaign_id
+            at_target = tree.home / _INNER / target / tenant / "campaigns" / campaign_id
             raise StepRefusedError(at_target, f"holds files but no campaign of that id (a torn move); {_CLEARS}")
         moved[(name, tenant, campaign_id)] = last
         if len({asker for _, asker in asked if asker}) > 1:
@@ -2836,9 +2835,9 @@ def _campaigns_lie_with_their_asker(tree: StepTree) -> None:
     placing = _Placing(moved)
     emptied: set[Path] = set()
     # A subject's stamp first, which every write under it grows; then locks, since a file's move takes the one beside it.
-    for path in sorted(files, key=lambda path: (path.name != STAMP_FILE, not path.name.endswith(".lock"))):
+    for path in sorted(files, key=lambda path: (path.name != ".stamp", not path.name.endswith(".lock"))):
         name, tenant, *under = path.relative_to(tree.home / _INNER).parts
-        owns = len(under) > 2 and under[0] == CAMPAIGNS_DIR
+        owns = len(under) > 2 and under[0] == "campaigns"
         if (now := placing.campaign(name, tenant, under[1]) if owns else placing.tree_of(name, tenant)) == name:
             continue
         if (to := tree.home / _INNER / now / tenant / Path(*under)).exists():
@@ -2846,7 +2845,7 @@ def _campaigns_lie_with_their_asker(tree: StepTree) -> None:
         tree.move(path, to)
         tree.did["file(s) moved with their campaign or tree"] += 1
         tree_dir = tree.home / _INNER / name
-        emptied.add(tree_dir / tenant / CAMPAIGNS_DIR / under[1] if owns else tree_dir)
+        emptied.add(tree_dir / tenant / "campaigns" / under[1] if owns else tree_dir)
     for gone in sorted(emptied, reverse=True):
         prune_empty_dirs(gone)
         remove_bare_dir(gone)
@@ -2874,7 +2873,7 @@ def _place_spellings(tree: StepTree, placing: _Placing) -> None:
                 tree.did["box line(s) re-pointed to their campaign's tree"] += 1
         if lines != [line for _, line, _ in rows]:
             tree.write(box, "\n".join(lines).encode("utf-8"))
-    for book in tree.files(*CHARGES.patterns):
+    for book in tree.files("projects/*/money_book.jsonl"):
         lines = tree.read(book).decode("utf-8").split("\n")
         if (placed_lines := [placing.text(line) for line in lines]) != lines:
             tree.did["book line(s) re-pointed"] += sum(one != two for one, two in zip(lines, placed_lines, strict=True))
@@ -2889,7 +2888,7 @@ def _place_spellings(tree: StepTree, placing: _Placing) -> None:
         if lines != [line for _, line, _ in rows]:
             tree.write(log, "\n".join(lines).encode("utf-8"))
     spellings = [
-        f"{name}{sep}{tenant}{sep}{CAMPAIGNS_DIR}{sep}{campaign_id}".encode()
+        f"{name}{sep}{tenant}{sep}campaigns{sep}{campaign_id}".encode()
         for name, tenant, campaign_id in placing.moved
         for sep in ("/", "\\")
     ]
@@ -3720,8 +3719,8 @@ def _mend_pipelines(tree: StepTree, mend: Callable[[dict[str, Any], Path | None,
     """Every filed pipeline map handed to *mend* with its ledger (``None`` in the archive) and its tier: an archive
     cell row's `pipeline_data` ("archive"), a cold row's `pd` ("cold", the fields a compaction moved), a ledger's
     `sample_scored` line's `result.pipeline_data` ("ledger"). A file is written only where a mend moved a map of it."""
-    for tier, file, key in (("archive", ArchiveFile.CELLS, "pipeline_data"), ("cold", ArchiveFile.COLD, "pd")):
-        for path in tree.files(*(f"{home}/{archive_glob(file)}" for home in Scope.ARCHIVE_HOME.prefixes)):
+    for tier, files, key in (("archive", _CELL_FILES, "pipeline_data"), ("cold", _COLD_FILES, "pd")):
+        for path in _archived(tree, files):
             rows = tree.lines(path)
             if True in [mend(row[key] or {}, None, tier) for row in rows]:
                 tree.write_lines(path, rows)
@@ -3988,8 +3987,8 @@ def _unread_replays_drop_their_campaigns(tree: StepTree) -> None:
 def _reuse_caches_cleared(tree: StepTree) -> None:
     """A banked reply never counted its sends that closed unread (`LLMResponse.unread_sends`), and its ``None`` cost
     cannot say whether one did or our rate prices it: every entry of both reuse caches goes (the operator's word, D6)."""
-    for cache in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR):
-        for entry in tree.files(*(f"{home}/{cache}/*.json" for home in Scope.ARCHIVE_HOME.prefixes)):
+    for cache in _REUSE_CACHES:
+        for entry in _archived(tree, f"{cache}/*.json"):
             tree.remove(entry)
             tree.did[f"{cache} entr(ies) cleared"] += 1
 
@@ -4215,6 +4214,169 @@ def _arms_name_their_reply_items(tree: StepTree) -> None:
         return False
 
     _mend_lines(tree, _LEDGER, named)
+
+
+# ---- 32e6e594 → evd: a split holds a validation side --------------------------------------------------------------
+
+
+def _splits_hold_validation(tree: StepTree) -> None:
+    """A whole split states `validation`, 0 where the key it leaves cut none: on each `bank_partition` line (its split
+    and its `validation_ids`, []) and each kept `resolve-origin` answer (`draft.config.dataset_split`), the two filed
+    shapes that hold one whole. Matched by record and command kind; a patch or layer stating some keys is left as
+    written. A split already holding it stands, so a second walk counts nothing."""
+
+    def held(path: Path, split: dict[str, Any]) -> bool:
+        if "validation" in split:
+            return False
+        if "tolerance" not in split:
+            raise StepRefusedError(path, f"a whole dataset_split states no tolerance: {split}")
+        tolerance = split.pop("tolerance")
+        split["validation"], split["tolerance"] = 0, tolerance
+        return True
+
+    def partition(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "bank_partition" or not held(ledger, line["split"]):
+            return False
+        line["validation_ids"] = []
+        return True
+
+    _mend_lines(tree, _LEDGER, partition)
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows = list(_raw_rows(tree, log))
+        resolves = {row["command_id"] for _, _, row in rows if row and row.get("kind") == "resolve-origin"}
+        lines, moved = [], False
+        for at, line, row in rows:
+            answer = row and row["record_type"] == "command_ack" and row["command_id"] in resolves and row["answer"]
+            if answer:
+                try:
+                    split = answer["draft"]["config"]["dataset_split"]
+                except (KeyError, TypeError) as exc:
+                    raise StepRefusedError(log, f"line {at}: a kept resolve-origin answer holds no split") from exc
+                if held(log, split):
+                    line, moved = json.dumps(row, separators=(",", ":"), ensure_ascii=False), True
+                    tree.did["resolve-origin answer(s) carried"] += 1
+            lines.append(line)
+        if moved:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+
+
+# ---- 97b955c4 → (b1a): the read that closes the origin states its fold; a pending criterion files no objective ------
+
+
+def _declares_dials(manifest: Mapping[str, Any]) -> bool:
+    """A campaign's manifest lays a scoring mapping holding `dials` in either layer `authored.py::_effective_fold`
+    lays: the loop's, or the environment target's."""
+    spec = manifest["declaration"]["spec"]
+    layers = (spec.get("loop") or {}, (spec.get("environment") or {}).get("target") or {})
+    return any(isinstance(scoring := layer.get("scoring"), dict) and "dials" in scoring for layer in layers)
+
+
+class _ClosersFold:
+    """One ledger read in file order: every `arm` line files a `fold`, null but the old closer's (the origin's
+    concluded round-0 line filed before the lock, which takes round 0's last close's fold of it), and each
+    `sample_scored` line read while its criterion is pending (a dials root from its mint, until `scoring_locked`)
+    grades no `objective`."""
+
+    def __init__(self, tree: StepTree, ledger: Path, *, pending: bool) -> None:
+        self._tree, self._ledger, self._pending = tree, ledger, pending
+        self._closer: int | None = None
+        self._fold: dict[str, Any] | None = None
+        self._at = 0
+        lines = tree.lines(ledger)
+        locks = [at for at, line in enumerate(lines) if line["record_type"] == "scoring_locked"]
+        if not locks:
+            return
+        closers = [
+            at
+            for at, line in enumerate(lines[: locks[0]])
+            if line["record_type"] == "arm"
+            and line["round"] == 0
+            and line["state"]["role"] == "origin"
+            and line["state"]["state"] not in ("proposed", "measuring")
+        ]
+        if not closers:
+            return
+        self._closer = closers[-1]
+        arm = lines[self._closer]["arm"]
+        closes = [line for line in lines if line["record_type"] == "round_closed" and line["round"] == 0]
+        self._fold = closes[-1]["folds"].get(arm) if closes else None
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        at, self._at = self._at, self._at + 1
+        match line["record_type"]:
+            case "cycle_minted" if self._pending and line["parent"] is not None:
+                if ((line.get("start") or {}).get("config_overrides") or {}).get("scoring") is not None:
+                    raise StepRefusedError(self._ledger, "a fork cut while its criterion pends re-lays its scoring")
+                return False
+            case "scoring_locked":
+                self._pending = False
+                return False
+            case "arm" if "fold" not in line:
+                line["fold"] = None
+                if at == self._closer:
+                    line["fold"] = self._fold
+                    said = "old closer(s) given round 0's fold" if self._fold else "old closer fold(s) dropped"
+                    self._tree.did[said] += 1
+                return True
+            case "sample_scored" if self._pending and line["result"].get("objective") is not None:
+                line["result"]["objective"] = None
+                self._tree.did["pending objective(s) nulled"] += 1
+                return True
+            case _:
+                return False
+
+    def forked(self, ledger: Path, /) -> _ClosersFold:
+        return _ClosersFold(self._tree, ledger, pending=self._pending)
+
+
+def _closers_state_their_fold(tree: StepTree) -> None:
+    """b1a: the read that closes the origin states its fold, and a pending criterion files no objective."""
+    manifests = set(tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)))
+
+    def start(ledger: Path) -> _ClosersFold:
+        campaign, minted = ledger.parents[3] / "campaign.json", next(iter(tree.lines(ledger)), {})
+        root = minted.get("record_type") == "cycle_minted" and minted.get("parent") is None
+        pending = root and campaign in manifests and _declares_dials(tree.json(campaign))
+        return _ClosersFold(tree, ledger, pending=pending)
+
+    _mend_ledgers(tree, _LEDGER, start)
+    _connector_terms_are_bindings(tree)
+
+
+def _connector_terms_are_bindings(tree: StepTree) -> None:
+    """Each kept `resolve-origin` answer's pipeline (`draft.pipeline`) serves its connector's `cell_terms` as
+    `cell_bindings`: each term a row sourced `connector`, taking no value set and naming no suffix. An answer
+    already holding `cell_bindings` stands, so a second walk counts nothing."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows = list(_raw_rows(tree, log))
+        resolves = {row["command_id"] for _, _, row in rows if row and row.get("kind") == "resolve-origin"}
+        lines, moved = [], False
+        for at, line, row in rows:
+            answer = row and row["record_type"] == "command_ack" and row["command_id"] in resolves and row["answer"]
+            if answer:
+                try:
+                    pipeline = answer["draft"]["pipeline"]
+                except (KeyError, TypeError) as exc:
+                    raise StepRefusedError(log, f"line {at}: a kept resolve-origin answer holds no pipeline") from exc
+                if "cell_terms" in pipeline:
+                    pipeline["cell_bindings"] = [
+                        {
+                            "name": term["name"],
+                            "source": "connector",
+                            "description": term["description"],
+                            "direction": term["direction"],
+                            "value_set": None,
+                            "dial": term.get("dial"),
+                            "primary": term.get("primary", False),
+                            "suffix": False,
+                        }
+                        for term in pipeline.pop("cell_terms")
+                    ]
+                    line, moved = json.dumps(row, separators=(",", ":"), ensure_ascii=False), True
+                    tree.did["resolve-origin answer(s) given cell bindings"] += 1
+            lines.append(line)
+        if moved:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
 
 
 STEPS: tuple[Step, ...] = (
@@ -4517,5 +4679,23 @@ STEPS: tuple[Step, ...] = (
         "32e6e59479390a39",
         "queue: a promotion offers a job to one process; no command sets a run limit",
         _run_limits_are_not_set,
+    ),
+    Step("32e6e59479390a39", "bab7c413be88e943", "evd: a split holds a validation side", _splits_hold_validation),
+    Step(
+        "bab7c413be88e943",
+        "c3c26bea4b8f53e4",
+        "kinds: a definition, an origin and a cold row hash what their reader reads; no file's shape",
+    ),
+    Step(
+        "c3c26bea4b8f53e4",
+        "97b955c4ff64ee9a",
+        "r21d link 2: a catalogue row states a sampling key's range, and the run-wide clamp guesses no cap; "
+        "nothing re-filed: every stored catalogue and filed command payload reads as written.",
+    ),
+    Step(
+        "97b955c4ff64ee9a",
+        "b8f6f8fa3949f47b",
+        "b1a: the read that closes the origin states its fold; a pending criterion files no objective",
+        _closers_state_their_fold,
     ),
 )

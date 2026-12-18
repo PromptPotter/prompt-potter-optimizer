@@ -218,10 +218,14 @@ _SENDING: dict[tuple[str, str], _Sending] = {}
 
 
 class BackendClient[C: CellConnector]:
-    def __init__(self, connector: C, *, endpoint: str | None, workload: InProcessWorkload, jobs_dir: Path) -> None:
+    def __init__(
+        self, connector: C, *, endpoint: str | None, workload: InProcessWorkload, jobs_dir: Path, home: Path
+    ) -> None:
+        """*home* is the data root whose price lists and model cards bound the cells it sends."""
         if (unset := connector.unconfigured(endpoint)) is not None:
             raise BackendUnreachableError(connector.name, "", unset)
         self._connector = connector
+        self._home = home
         self._endpoint = endpoint
         self.base_url = connector.base_url(endpoint)
         self._machine = (connector.name, self.base_url)
@@ -274,14 +278,16 @@ class BackendClient[C: CellConnector]:
 
     def node_spend_bound(self, node: PipelineNode, cfg: NodeCall) -> NodeSpendBound | None:
         if (sent := self._connector.sent_spend_bound) is not None:
-            return sent(node.name, cfg, self._connector.priced_as(cfg), self.workload.experiment)
+            return sent(
+                node.name, cfg, self._connector.priced_as(cfg, self._home), self._home, self.workload.experiment
+            )
         return node.spend_bound
 
     def cells_paid_by(self, *params: PipelineParams) -> KeySource:
         """Who pays the cells *params* send (`wallet.py::cells_paid_by`), any keys read off the bound account."""
         return cells_paid_by(
             self._connector,
-            (self._connector.priced_as(cfg)[1] for p in params for cfg in p.nodes.values()),
+            (self._connector.priced_as(cfg, self._home)[1] for p in params for cfg in p.nodes.values()),
             stores=None,
         )
 

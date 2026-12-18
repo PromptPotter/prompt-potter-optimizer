@@ -244,7 +244,9 @@ def matcher_verdicts_document() -> dict[str, Any]:
     for name, now in read.items():
         before = filed.get(name)
         if before is not None and before["revision"] == now["revision"] and before["digest"] != now["digest"]:
-            raise SystemExit(f"matcher {name} reads otherwise under revision {now['revision']}: raise Matcher.revision")
+            raise SystemExit(
+                f"matcher {name} reads otherwise under revision {now['revision']}: raise Function.revision"
+            )
     return {"description": _REGENERATE, "matchers": read}
 
 

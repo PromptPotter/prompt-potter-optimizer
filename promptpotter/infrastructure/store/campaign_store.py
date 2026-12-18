@@ -2,7 +2,6 @@ import logging
 import os
 import secrets
 from collections.abc import Sequence
-from itertools import groupby
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, Unpack
 
@@ -35,7 +34,7 @@ from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
-from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_id
+from promptpotter.domain.records.money import Hold, StandingBudgetRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord, ScoringLockedRecord
@@ -280,11 +279,14 @@ class CampaignStore:
             raise NotFoundError(f"campaign not found: {campaign_id}")
         return campaign
 
-    def cycle_hops(self) -> list[CycleHop]:
+    def _campaign_dir_ids(self) -> list[str]:
+        """Each campaign directory it reaches, by id, a manifest's or not (`list_campaign_ids` reads manifested ones)."""
         root = campaigns_root_dir_for(self._base_dir)
         dirs = root.iterdir() if root.is_dir() else ()
-        ids = sorted(p.name for p in dirs if p.is_dir() and self._reached(p.name))
-        return [hop for campaign_id in ids for hop in self.campaign_cycle_hops(campaign_id)]
+        return sorted(p.name for p in dirs if p.is_dir() and self._reached(p.name))
+
+    def cycle_hops(self) -> list[CycleHop]:
+        return [hop for campaign_id in self._campaign_dir_ids() for hop in self.campaign_cycle_hops(campaign_id)]
 
     def iter_campaign_dirs(self) -> list[Path]:
         """Archived included: archiving must not free daily spend-cap budget."""
@@ -348,14 +350,15 @@ class CampaignStore:
         act is refused while another job's claim of it holds on the account's money (`ChargeBook.money`), before its
         first paid call. The hold's id."""
         group = self._charges.held_on(group_path(self._base_dir, group_id))
-        holder = self._charges.claimer_of(group)
-        if holder is not None and holder != job_id and claim_id(holder, group) in self._charges.money().open:
+        holder, money = self._charges.claimer_of(group), self._charges.money()
+        theirs = None if holder in (None, job_id) else money.of_subject("group", group, holder)
+        if theirs is not None and theirs.hold_id in money.open:
             raise ConflictError(
                 f"another act is minting arms of head-to-head {group_id}; nothing was minted, so retry once it ends",
                 code="head_to_head_busy",
                 details={"job_id": holder},
             )
-        held = Hold.group(job_id, group)
+        held = money.refiling(Hold.group(job_id, group))
         self._charges.file(held)
         return held.hold_id
 
@@ -415,9 +418,15 @@ class CampaignStore:
     def _bank(self, store: CampaignStore, hops: list[CycleHop], *, subject: Subject) -> None:
         bank_before_removal(workspace=self._base_dir, ledgers={hop: store.ledger(hop) for hop in hops}, subject=subject)
 
+    def _release_ceiling(self, store: CampaignStore, campaign_id: str) -> None:
+        """*store*'s campaign's ceiling released on the account's book, after its tombstone (`_bank`), so a torn
+        delete's retry finds it still filed; *store* is passed since inner campaign ids repeat across trees."""
+        if (ceiling := store.read_ceiling(campaign_id)) is not None:
+            self._charges.release(ceiling.hold_id)
+
     def delete_campaign(self, campaign_id: str, *, keep_results: bool) -> bool:
-        """Its spend banked, its inner trees gone, then its tree; a keepsake's tree stays
-        for its owner to strip (`data_root.py::strip_to_keepsake`)."""
+        """Its spend banked and its ceiling released, its inner trees gone, then its tree; a keepsake's tree stays
+        for its owner to strip (`data_root.py::strip_to_keepsake`), its ceiling released all the same."""
         campaign_dir = self.campaign_root_dir(campaign_id)
         if not campaign_dir.is_dir():
             return False
@@ -425,6 +434,7 @@ class CampaignStore:
         # With no manifest nothing lists it deleted, and its rows would count beside the bank.
         keepsake = keep_results and self.load_campaign(campaign_id) is not None
         self._bank(self, self.campaign_cycle_hops(campaign_id), subject=Subject(campaign_id))
+        self._release_ceiling(self, campaign_id)
         # Before the tree goes, each inner tree under it, read off the registry by the owner its name spells: a retry of
         # a delete torn anywhere finds them all. An inner tree's own campaigns are reclaimed with their owner's.
         if not self.inside:
@@ -436,14 +446,17 @@ class CampaignStore:
         return True
 
     def delete_inner_tree(self, owner: CyclePath) -> None:
-        """Each inner campaign of this account's part of *owner*'s inner tree banked (inner ids are content-addressed
-        and repeat across trees), then that part, then the tree once no account's part is left. What it metered of the
-        outer ceiling is on the account's book, filed on the outer's ledger (`Hold.spawned`)."""
+        """Each inner campaign of this account's part of *owner*'s inner tree, by its directory, banked where it holds a
+        cycle and its ceiling released, a cycleless one's too; then that part, then the tree once no account's part is
+        left. What it metered of the outer ceiling is on the account's book, filed on the outer's ledger
+        (`Hold.spawned`)."""
         inner = self.in_inner_tree(owner)
         if not inner.workspace.exists():
             return
-        for campaign_id, hops in groupby(inner.cycle_hops(), key=lambda hop: hop.campaign_id):
-            self._bank(inner, list(hops), subject=Subject(campaign_id, inside=owner))
+        for campaign_id in inner._campaign_dir_ids():
+            if hops := inner.campaign_cycle_hops(campaign_id):
+                self._bank(inner, hops, subject=Subject(campaign_id, inside=owner))
+            self._release_ceiling(inner, campaign_id)
         rmtree_robust(inner.workspace)
         remove_bare_dir(inner.workspace.parent)
 
@@ -629,14 +642,14 @@ class CampaignStore:
     def claim(self, hop: CycleHop, job_id: str) -> Hold | None:
         """*job_id*'s claim of *hop*'s cycle at its latest bound on the account's book, held or
         not: what its run's line claimed of its campaign's ceiling."""
-        claimed = claim_id(job_id, self._charges.held_on(self.ledger(hop)))
-        return money_on(self._charges.path).holds.get(claimed)
+        return money_on(self._charges.path).of_subject("cycle", self._charges.held_on(self.ledger(hop)), job_id)
 
     def read_ceiling(self, campaign_id: str) -> Hold | None:
-        """The campaign's ceiling, which every cycle of it reads, off the account's book: keyed by
+        """The campaign's ceiling, which every cycle of it reads, off the account's book: found by
         its directory, since an L4 inner tree's campaign ids repeat on its owner's book."""
-        root = self._charges.held_on(self.campaign_root_dir(campaign_id))
-        return money_on(self._charges.path).holds.get(root)
+        return money_on(self._charges.path).of_subject(
+            "campaign", self._charges.held_on(self.campaign_root_dir(campaign_id))
+        )
 
     def read_campaign_ceiling(self, campaign: Campaign) -> Budget:
         """The money axes its ceiling names; none names none."""

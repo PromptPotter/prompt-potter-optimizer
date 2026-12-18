@@ -137,15 +137,13 @@ InProcessRun = Callable[
 
 # The NUMBER only; the bound it puts in force is `scoring/sample_measurement.py::CellEnvelope`.
 CellEnvelopeSeconds = Callable[[InProcessWorkload, Sample, PipelineParams], float | None]
-# The cycle one cell in flight runs, in the asking cycle's inner tree; `None`: not yet one.
-CellHop = Callable[[InProcessWorkload, Sample, PipelineParams], CycleHop | None]
 # `(workload, the cycle that bought its answer, its pipeline) -> what the run it ran said`, read where the buyer
 # ran it: `None` buyer where no cycle of the account bought it, `None` said where the cell ran no run of its own.
 CellTranscript = Callable[[InProcessWorkload, CycleHop | None, PipelineData], str | None]
 
-# `(node name, node config, its priced pair, the run's experiment) -> what one run of that node can
-# bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.
-SentSpendBound = Callable[[str, NodeCall, PricedPair, Any], NodeSpendBound | None]
+# `(node name, node config, its priced pair, the data root pricing it, the run's experiment) -> what one
+# run of that node can bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.
+SentSpendBound = Callable[[str, NodeCall, PricedPair, Path, Any], NodeSpendBound | None]
 
 
 class CellConnector(Protocol):
@@ -177,7 +175,7 @@ class CellConnector(Protocol):
     def max_cells_in_flight(self) -> int: ...
     @property
     def cells_hold_the_machine(self) -> bool: ...
-    def priced_as(self, cfg: NodeCall, /) -> PricedPair: ...
+    def priced_as(self, cfg: NodeCall, home: Path, /) -> PricedPair: ...
     def base_url(self, endpoint: str | None, /) -> str: ...
     def unconfigured(self, endpoint: str | None, /) -> str | None: ...
     def credential_header(self) -> dict[str, str]: ...

@@ -2,6 +2,7 @@ import functools
 from collections.abc import Mapping
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, NamedTuple, Self, assert_never, get_args
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -30,20 +31,26 @@ from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.datasets.tabular_ingest import closed_label_set
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
-from promptpotter.application.scoring.evaluators import NameOwner, campaign_owners, refuse_unowned_terms
 from promptpotter.application.scoring.formula.compiler import (
-    campaign_terms,
+    EVAL_BUILTIN_NAMES,
+    campaign_bindings,
     compile_scorer,
     scoring_matcher,
     split_scoring_block,
 )
-from promptpotter.application.scoring.formula.matchers import MATCHERS, admits, refuse_gold_outside_contract, reply_form
-from promptpotter.application.scoring.judges.registry import judge_instrument, two_valued_terms
+from promptpotter.application.scoring.formula.matchers import (
+    FUNCTIONS,
+    admits,
+    refuse_gold_outside_contract,
+    reply_form,
+)
+from promptpotter.application.scoring.judges.registry import judge_bindings, judge_instrument
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, CycleConfig, LaidSpan, is_node_knob
+from promptpotter.domain.cell_bindings import CellBinding, bound
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
@@ -101,6 +108,7 @@ from promptpotter.domain.search_point import strip_rendered_prompt
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
+from promptpotter.infrastructure.llm.model_catalogue import stated_range_breaches
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import declared_pipelines, resolve_dataset
@@ -128,6 +136,8 @@ class ParamLayers:
     set is laid, the chain's steps ride the wire; the floors are read off the params laid before them."""
 
     schema: PipelineSchema
+    # The data root whose model cards answer a running model the schema's menu lacks (`_floors`).
+    home: Path
     # Each layer's node document; `model_floor` and `output_contract` read the params laid before them.
     laid: Mapping[ParamLayer, Mapping[str, Any]] = field(default_factory=dict)
 
@@ -154,7 +164,7 @@ class ParamLayers:
     def _floors(self, params: PipelineParams) -> dict[str, NodeCall]:
         if not params.nodes:
             return {}
-        answering = schema_as_run(self.schema, params)
+        answering = schema_as_run(self.home, self.schema, params)
         floors: dict[str, NodeCall] = {}
         for name in self.schema.running:
             node = answering.get_node(name)
@@ -169,7 +179,7 @@ class ParamLayers:
         return floors
 
 
-def schema_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> PipelineSchema:
+def schema_as_run(home: Path, schema: PipelineSchema, pipeline_params: PipelineParams) -> PipelineSchema:
     running = {
         name: route
         for name in schema.running
@@ -187,11 +197,12 @@ def schema_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> Pi
     )
     answered = schema.model_capabilities
     fresh = resolve_menu(
+        home,
         sorted(
             (n.provider, model)
             for n in routed.running_nodes
             if (model := n.current_config.model) is not None and model not in answered.get(n.provider, {})
-        )
+        ),
     )
     if not fresh:
         return routed
@@ -264,7 +275,9 @@ async def served_pipeline(
     """Read live at every moment that needs it; raises ``BackendUnreachableError``, never a stand-in."""
     served: Mapping[str, Any] | None = None
     if connector.serves_pipeline:
-        probe = BackendClient(connector, endpoint=endpoint, workload=PROBE_WORKLOAD, jobs_dir=stores.jobs_dir)
+        probe = BackendClient(
+            connector, endpoint=endpoint, workload=PROBE_WORKLOAD, jobs_dir=stores.jobs_dir, home=stores.root.home
+        )
         async with aclosing(probe) as client:
             served = await client.fetch_pipeline()
     elif connector.pipeline_declaration is not None:
@@ -347,11 +360,11 @@ def resolved_output_schemas(schema: PipelineSchema, params: PipelineParams) -> d
     return out
 
 
-def configured(point: OptSearchPoint, schema: PipelineSchema) -> OptSearchPoint:
+def configured(home: Path, point: OptSearchPoint, schema: PipelineSchema) -> OptSearchPoint:
     """The one resolution of a point's params: what it lays, less a rendered prompt, as the fold's
     `evolved` layer (`ParamLayers`), each node keyed as the host it gets."""
     stripped = strip_rendered_prompt(point.pipeline_params).laid_nodes
-    laid = ParamLayers(schema, {"evolved": stripped}).fold()
+    laid = ParamLayers(schema, home, {"evolved": stripped}).fold()
     return point.model_copy(update={"pipeline_params": pin_default_routes(laid.params, schema)})
 
 
@@ -372,15 +385,16 @@ def laid_config(
     then a free account's tier, bound to each node of *schema* (``None`` binds none), and what its mint lays of the read."""
     folded = layers.folded()
     config, selected = selected_config(folded.document, stores.root)
-    if layers.outer_arm:
-        # The fold beneath it selected, so what the arm breaks is the search's.
-        folded = fold_layers(CAMPAIGN_RULE, [Layer("outer_arm", layers.outer_arm)], under=folded)
-        config, selected = selected_config(folded.document, stores.root, author=InputAuthor.OPTIMIZER)
+    if (arm := layers.outer_arm) is not None:
+        # The fold beneath it selected, so what the arm breaks is its author's.
+        folded = fold_layers(CAMPAIGN_RULE, [Layer("outer_arm", arm.edit)], under=folded)
+        config, selected = selected_config(folded.document, stores.root, author=arm.author)
     # Asked of the declared nodes, before the tier's layer, which lays a model and its bounds on them.
     calls = None if schema is None else [declared_call(config, n) for n in schema.declared_nodes if n.is_llm]
     fence = free_fence(stores, connector, calls)
     if fence is not None and (tier := free_tier_layers(schema, fence)):
         folded = fold_layers(CAMPAIGN_RULE, tier, under=folded)
+        # The tier's layer is last and the operator's; any arm beneath it was judged above as its author's.
         config, selected = selected_config(folded.document, stores.root)
     # A key the call target lays is set by the layer that set `call_target`; a node's own wins.
     stamps = {
@@ -444,7 +458,11 @@ def graded_scorer(grading: Grading, *, verifier_graded: bool, two_valued_observa
         spec.per_cell,
         verifier_graded=verifier_graded,
         judge_instrument=judge_instrument(grading.judges),
-        two_valued_terms=two_valued_terms(grading.judges) | two_valued_observations,
+        two_valued_names=frozenset(
+            row.name for row in judge_bindings(grading.judges) if row.value_set and row.value_set <= {0.0, 1.0}
+        )
+        | two_valued_observations,
+        pending_dials=spec.pending_dials,
     )
 
 
@@ -483,18 +501,29 @@ class Resolution:
             self.grading, verifier_graded=self.verifier_graded, two_valued_observations=self.two_valued_observations
         )
 
-    @property
-    def owners(self) -> tuple[NameOwner, ...]:
-        """Who holds a name of this campaign's cells beside its judges: its connector, on the chain as run."""
-        return campaign_owners(self.connector, self.chain.observation_keys)
+    @functools.cached_property
+    def bindings(self) -> dict[str, CellBinding]:
+        """Every name this campaign's cells bind: its connector's, its observations on the chain as run, its judges'.
+        A name declared twice is refused here, naming both."""
+        try:
+            return campaign_bindings(
+                self.connector,
+                self.chain.observation_keys,
+                judge_bindings(self.cycle.config.judges),
+                self.two_valued_observations,
+            )
+        except ValueError as exc:
+            raise OperatorInputError(str(exc), code="pipeline_config_invalid") from exc
 
     def proven_scorer(self) -> Scorer:
-        """`scorer`, each term it names held by an owner of this campaign's cells (`owners`, its
-        judges beside them): asked where the resolution meets its connector (a launch's bind,
-        `session.py::Launch.on`; a draft's criterion patch), before an answer is filed under its
-        grading, so `open_cell` compiles a grading proven once."""
-        judges = NameOwner("a judge of this campaign", frozenset(self.cycle.config.judges))
-        refuse_unowned_terms(self.scorer.terms, (*self.owners, judges))
+        """`scorer`, each term it names held by a row of this campaign's table (`bindings`): asked where the
+        resolution meets its connector (a launch's bind, `session.py::Launch.on`; a draft's criterion patch),
+        before an answer is filed under its grading, so `open_cell` compiles a grading proven once."""
+        rows = self.bindings.values()
+        # A criterion's name no row holds would compile, then refuse at every cell it grades.
+        if unowned := sorted(t for t in self.scorer.terms if t not in EVAL_BUILTIN_NAMES and bound(rows, t) is None):
+            said = f"the criterion names {unowned}, which no cell of this campaign carries"
+            raise OperatorInputError(said, code="pipeline_config_invalid", details={"unowned_terms": unowned})
         refuse_gold_outside_contract(self.scorer.matcher, self.bank)
         return self.scorer
 
@@ -505,6 +534,18 @@ class Resolution:
         refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
         self.refuse_untaken_start()
         refuse_unowned_models(self.params, self.schema, dataset=dataset)
+        # Each llm node's laid call against its model's stated ranges: the operator's, who laid the
+        # layers or moved the row since an evolved value was judged at the arms gate.
+        breached: list[str] = []
+        for node in (n for n in self.schema.running_nodes if n.is_llm):
+            call = self.params.node(node.name)
+            sent, model = call.laid_keys(), str(call.model)
+            breached += [
+                f"node {node.name!r}: {key} {sent[key]} lies outside {s.low}..{s.high}, which model {model!r} states"
+                for key, s in stated_range_breaches(self.root.home, model, sent).items()
+            ]
+        if breached:
+            raise OperatorInputError(f"dataset {dataset!r}: " + "; ".join(breached), code="pipeline_config_invalid")
         self.connector.prompt_delivery(self.params)
 
     def refuse_untaken_start(self) -> None:
@@ -542,15 +583,19 @@ class Resolution:
         """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""
         config = self.cycle.config
         narrowed = running_only(self.declared, exclude=config.exclude_nodes).narrow(config.optimizer_narrowing)
-        held = narrowed.model_copy(update={"default_routes": default_routes()})
+        held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home)})
         # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
-        return held.model_copy(update={"model_capabilities": resolve_schema_menu(held)}) if self.reads_menu else held
+        return (
+            held.model_copy(update={"model_capabilities": resolve_schema_menu(self.root.home, held)})
+            if self.reads_menu
+            else held
+        )
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
-        """The bank's closed label set, where its scorer reads one (`Matcher.labels`)."""
+        """The bank's closed label set, where its scorer reads one (`Function.labels`)."""
         matcher = scoring_matcher(self.cycle.config)
-        if self.bank is None or matcher is None or not MATCHERS.get(matcher).labels:
+        if self.bank is None or matcher is None or not FUNCTIONS.get(matcher).labels:
             return None
         truths = [s.ground_truth or "" for s in self.bank.samples]
         return closed_label_set(truths, n_rows=len(truths))
@@ -565,7 +610,7 @@ class Resolution:
             "evolved": self.evolved,
             "origin_prompt": self.rendered_origin(),
         }
-        return ParamLayers(self.schema, laid).fold()
+        return ParamLayers(self.schema, self.root.home, laid).fold()
 
     def rendered_origin(self) -> dict[str, dict[str, str]]:
         """Its dataset's starting prompts, rendered on its own nodes: a field a node takes from no one and a
@@ -604,7 +649,7 @@ class Resolution:
     def chain(self) -> PipelineSchema:
         """The chain as run (`schema_as_run`): each node on its laid provider and model. A
         launch's starting prompts lay no route, so its chain is this one."""
-        return schema_as_run(self.schema, self.params)
+        return schema_as_run(self.root.home, self.schema, self.params)
 
     @functools.cached_property
     def optimizer(self) -> ManifestSelection:
@@ -629,7 +674,8 @@ class Resolution:
 
     @functools.cached_property
     def criterion(self) -> DraftCriterion:
-        return draft_criterion(self.cycle.config.scoring, campaign_terms(self.connector))
+        # A dial weighs only a core or connector row: read with no chain, as every dial reader's.
+        return draft_criterion(self.cycle.config.scoring, campaign_bindings(self.connector, (), (), frozenset()))
 
 
 def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:

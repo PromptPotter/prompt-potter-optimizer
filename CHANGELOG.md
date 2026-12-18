@@ -4,6 +4,36 @@ All notable changes to this project will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **A scoring formula can hold a list of constants, pass text to any function, and run one generator** of at most 256 items inside `average`, `min` or `max`. New functions `field`, `keys` and `same` read a JSON reply's and gold's fields, and `average` averages numbers; a field the reply lacks, read as a number, leaves the sample unscorable, never a 0.
+- **A dataset split can hold rows back for validation**: `dataset_split.validation` sets aside that many distinct samples beside the bench set and the demo pool, and no optimizer draws from them. Default 0, where nothing changes; a campaign that states only some of the split's keys takes the rest from the defaults.
+- **Validation rows come from the search side only**, so the bench set and demo pool of the same dataset and seed stay as they were. Nothing reads them yet: a campaign that sets the key gives up those search rows, and its partition record names them.
+- **A model's entry in your model catalogue can state the range a sampling setting takes** (`temperature`, `top_p`). Where it does, a value outside it is refused before any call, naming the model and the range: your own settings when you launch, an optimizer's mid-run change by stopping the run (fork before that round to go on), a candidate's at the arms gate. If a range you state is broken by a shipped optimizer's defaults, the server refuses to start and says which; a campaign launched before you stated it refuses its reads until the entry or the campaign's settings change. No shipped model states a range, so nothing changes until you add one.
+
+### Changed
+
+- **A candidate you write at a self-optimization run's arms gate stops the run if an inner optimizer later refuses it** (its settings changed since you wrote it), and says so, as any problem in your own settings does. It was recorded as a failed candidate before.
+- **A plugin that adds a scoring matcher registers under `promptpotter.functions`** (was `promptpotter.matchers`), and its object is a `Function` whose `call` scores (was a `Matcher` with `score`). A plugin still on the old group no longer loads.
+- **`field`, `keys`, `same` and `average` are reserved function names**: a connector or plugin that reports a key by one of these names is refused until it renames it.
+- **`f(**x)` in a scoring formula is refused.**
+- **A head-to-head opened before this release takes no new arm**, because the shipped defaults changed; its finished arms read as before.
+- **A campaign declared before this release notes a defaults drift** for `dataset_split.validation` on its next launch; a note, never a refusal.
+- **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.
+- **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
+- **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
+- **When a release reshapes a dataset's campaign settings, card or starting prompts, the upgrade migrates your datasets** instead of refusing them.
+- **A connector declares every key its cells bind in one table**: reported keys, pipeline fields and judge names share it, so a draft that names a judge the same as one of the connector's keys is refused (422), naming the clash.
+
+### Fixed
+
+- **A self-optimization candidate an inner optimizer refuses while reading its settings** is recorded as that candidate's failure and names the inner task it was set up for.
+- **A self-optimization cell still waiting for its turn to send** no longer names a previous inner run in its progress.
+- **A check of a data root** (the upgrade's dry run, or a tool handed a data root) reads that root's own model catalogue and price lists, never those of the one its process started in.
+- **An origin scored under dials shows its locked level from its first line**, instead of a level that changed once its scoring locked.
+
 ## [0.9.2] — 2026-12-18
 
 > **0.9.1 → 0.9.2.** Mostly cleanup: code debt was worked down so each fact is computed in one place and worded once by the server, and the webapp loads what a page shows, so it opens faster. New on top: scorers are registered members a plugin can add, NeMo Gym environments run as panels, a launch past its account's run limit waits in line instead of being refused, every winner is measured on the whole origin panel, and a box deploy builds the new release beside the running one. Upgrading resets run data; accounts, money and datasets are kept. Needs Python 3.14. 144 commits since `v0.9.1`; the commits carry the detail.

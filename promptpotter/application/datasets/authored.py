@@ -166,6 +166,13 @@ def _unbudgeted(config: CampaignConfig) -> dict[str, Any]:
     return config.model_dump(mode="json", exclude={"optimization": {"budget"}})
 
 
+class OuterArm(NamedTuple):
+    """An L4 seat's arm: the edit it lays over the seat's campaign, and who wrote it."""
+
+    edit: Mapping[str, Any]
+    author: InputAuthor
+
+
 class ConfigLayers(NamedTuple):
     """A run's config as a door hands it to the mint: its basis, the layers it is laid over (`defaults.yaml`'s, then the
     dataset's), the door's edit, the keys it SETS, and an L4 seat's arm over them (`pipeline_resolve.py::laid_config`
@@ -175,7 +182,7 @@ class ConfigLayers(NamedTuple):
 
     basis: tuple[Layer[ParamLayer], ...]
     campaign: Mapping[str, Any]
-    outer_arm: Mapping[str, Any] = {}
+    outer_arm: OuterArm | None = None
 
     @classmethod
     def of(cls, root: Root, dataset: DatasetDefinition, stated: CampaignLayer | None) -> ConfigLayers:
@@ -233,7 +240,7 @@ class DatasetDefinition(ResolvedDataset):
     # What ``pipeline.connector`` names (`connector_of`), read once where the definition is.
     owner: Connector | None
     # The side files, read with it: ``origin.yaml`` by node, ``task.md``, ``answer_terms.txt``.
-    origin: dict[str, dict[str, Any]]
+    origin: dict[str, dict[str, str]]
     framing: DatasetFraming
     answer_terms: tuple[str, ...]
 
@@ -306,13 +313,13 @@ def parse_definition(
     dataset: ResolvedDataset,
     layers: Sequence[tuple[Path, Mapping[str, Any]]],
     *,
-    origin: dict[str, dict[str, Any]],
+    origin: dict[str, dict[str, str]],
     framing: DatasetFraming,
     answer_terms: tuple[str, ...],
 ) -> DatasetDefinition:
     """Per section, root first: ``pipeline`` replaces its top-level keys and merges its nodes,
     ``campaign`` layers depth-first, ``source`` folds untyped, ``panel`` by ``panel_rule`` (the
-    ``card`` is the listing's, `dataset_card`); its connector's node templates lie under the nodes (`with_node_templates`).
+    ``card`` is the listing's, `listing_card`); its connector's node templates lie under the nodes (`with_node_templates`).
     A layer that is no definition layer raises ``FileUnreadableError`` by its path."""
     top: dict[str, Any] = {}
     nodes: dict[str, Any] = {}

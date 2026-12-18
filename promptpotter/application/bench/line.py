@@ -52,7 +52,8 @@ from promptpotter.domain.cycle_state import (
     wall_clock_of,
 )
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
-from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, ReadingState
+from promptpotter.domain.opt_search_point import OptSearchPoint
+from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, PassArm, ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
@@ -105,6 +106,7 @@ def one_pass(
     session: Session,
     kind: MeasurementRole,
     arm: ArmName,
+    measured: PassArm,
     point: JobSearchPoint,
     rows: Sequence[Sample],
     *,
@@ -113,7 +115,9 @@ def one_pass(
     times: int = 1,
 ) -> Iterator[OnePass]:
     """THE procedure of a one-point pass: opened in its bracket on the cycle's ledger, driven
-    *times* over *rows* inside it, filed by its kind (`file_graded`) before the bracket exits."""
+    *times* over *rows* inside it, filed by its kind (`file_graded`) before the bracket exits.
+    *measured* is the arm *arm* names, as its author wrote it."""
+    assert measured.key == arm.key, (measured.key, arm.key)
     enter = PassOpened(
         verification=kind,
         subject=subject,
@@ -124,7 +128,7 @@ def one_pass(
     )
     # No `round=` on the bracket: it would move the dashboard's round back to the one being graded.
     with pass_bracket(PhaseRecord(phase=PASSES[kind].bracket, step="enter", act=enter)):
-        yield OnePass(session, enter, WalkOpening(point, list(rows), arm.key))
+        yield OnePass(session, enter, WalkOpening(point, list(rows), measured))
 
 
 class _ReadPass(NamedTuple):
@@ -264,9 +268,14 @@ def line_spans(stores: Stores, scorer: Scorer, hop: CycleHop) -> list[LineSpan]:
     ]
 
 
+def line_rounds(spans: Sequence[LineSpan]) -> list[Round]:
+    """The rounds the line spent itself, oldest first, a rebase's discarded ones included."""
+    return [rr for span in spans for rr in span.own]
+
+
 def line_round_budget(spans: Sequence[LineSpan], cap: int | None) -> int:
     """The held-out area's width: uncapped, the rounds the line spent."""
-    spent = sum(len(span.own) for span in spans)
+    spent = len(line_rounds(spans))
     if cap is None:
         return spent
     # The cycle's cap holds what its line had left: the line's adds every round a rebase left.
@@ -457,12 +466,13 @@ async def _send_on_bench(
     search_point: JobSearchPoint,
     *,
     arm: ArmName,
+    measured: PassArm,
     subject: BenchSubject,
     reelection: Reelection | None,
 ) -> tuple[BenchPass, BaseException | None]:
     """The pass, and the run stop that cut it: a stopped pass is graded here, a whole one by its caller."""
     bench = session.drawn.bench
-    with one_pass(session, MeasurementRole.BENCH, arm, search_point, bench, subject=subject) as one:
+    with one_pass(session, MeasurementRole.BENCH, arm, measured, search_point, bench, subject=subject) as one:
         # Counted before the send, so the pass is never one of its own readers.
         reads_before = _reads_before(session)
         driven = await one.drive()
@@ -621,8 +631,10 @@ async def bench_selection(
         unsent = _bench_pass(session, head.sp_hash, arm, [], None, _reads_before(session))
         graded(session, unsent, subject="selected", reelection=reelection, refusal=why)
         banked = banked.with_selection(unsent, why)
-    for (arm, _, reelection), sp in sends:
-        taken, stop = await _send_on_bench(session, sp, arm=arm, subject="selected", reelection=reelection)
+    for (arm, head, reelection), sp in sends:
+        taken, stop = await _send_on_bench(
+            session, sp, arm=arm, measured=head.individual.pass_arm, subject="selected", reelection=reelection
+        )
         if stop is None:
             graded(session, taken, subject="selected", reelection=reelection)
         elif STOP_REASON_INFO[run_end(stop).reason].outcome is StopOutcome.PAUSED:
@@ -689,7 +701,7 @@ def _bench_counted(stores: Stores, hop: CycleHop) -> Budget:
     return Budget.amount(bench.incurred_usd, bench.input_tokens + bench.output_tokens)
 
 
-async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin_id: str) -> BenchPasses | None:
+async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:
     stores, hop = session.store, session.hop
     if _line(session) is None:
         return None
@@ -707,7 +719,8 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin_id
         origin_pass, stop = await _send_on_bench(
             session,
             origin_sp,
-            arm=ArmName(key=ArmKey(origin_id), round=0, label=candidate_label(0, 0)),
+            arm=ArmName(key=origin.pass_arm.key, round=0, label=candidate_label(0, 0)),
+            measured=origin.pass_arm,
             subject="origin",
             reelection=None,
         )

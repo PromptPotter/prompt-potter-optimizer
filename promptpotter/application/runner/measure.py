@@ -9,14 +9,13 @@ from typing import TYPE_CHECKING
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.node_context import BenchContext, measure_reference
 from promptpotter.application.optimizer_contract import MeasuredRound, Proposals, ReadArm, RoundSamples
-from promptpotter.application.origin import lock_criterion
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_cut
 from promptpotter.application.scoring.arm_states import conclude, cut_invalid, measuring
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows, fresh_cells
 from promptpotter.application.scoring.search_point_scorer import drive_pass, reread_cells
-from promptpotter.application.scoring.turns import CatchUps, Turn
+from promptpotter.application.scoring.turns import CatchUps, PriorPass, Turn
 from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, Walk, WalkOpening, filed_entry
 from promptpotter.domain.arms import (
     Concluded,
@@ -95,7 +94,7 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
 
     held = _topped_up(cycle)
     owed = {
-        ArmKey(step.opt_sp.id): WalkOpening(cycle.points.job(step.opt_sp), gaps, step.opt_sp.id)
+        ArmKey(step.opt_sp.id): WalkOpening(cycle.points.job(step.opt_sp), gaps, step.opt_sp.pass_arm)
         for step in ordered
         if (gaps := short(step, held))
     }
@@ -213,10 +212,7 @@ async def measure_population(
         # Nothing the cut left can be elected, so the round is unwound as an unkept cut is.
         if not cells or not any(readable(key, held) for key in rows):
             raise cut
-    # The criterion locks on the read where the config still declares dials: the seat's alone.
-    adopted = lock_criterion(
-        ctx, await measure_reference(ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role)
-    )
+    adopted = await measure_reference(ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role)
     if adopted.key not in arms and caught.get(adopted.key):
         # The cells its race caught the adopted up on are its round reading's rows, as an arm's are.
         adopted = _walked_arms(ctx)[adopted.key]
@@ -302,11 +298,21 @@ async def _walk_population(
             state = Proposed(
                 role=MeasurementRole.ADOPTED, position=at, individual=cycle.adopted.individual, built_from=[]
             )
-            append_record(ArmRecord(round=round_num, arm=adopted, state=state))
+            append_record(ArmRecord(round=round_num, arm=adopted, state=state, fold=None))
         catch_ups = CatchUps(
             race,
-            {adopted: (cycle.adopted_point, MeasurementRole.ADOPTED, standing.walk(round_num, adopted))}
-            | {key: (sp, MeasurementRole.PANEL, walks[key]) for key, sp in sps.items()},
+            {
+                adopted: PriorPass(
+                    cycle.adopted_point,
+                    cycle.adopted.individual.pass_arm,
+                    MeasurementRole.ADOPTED,
+                    standing.walk(round_num, adopted),
+                )
+            }
+            | {
+                key: PriorPass(sp, proposed[key].individual.pass_arm, MeasurementRole.PANEL, walks[key])
+                for key, sp in sps.items()
+            },
         )
     states = {
         key: measuring(
@@ -340,11 +346,11 @@ async def _walk_population(
                 },
             }
         )
-        append_record(ArmRecord(round=round_num, arm=key, state=states[key]))
+        append_record(ArmRecord(round=round_num, arm=key, state=states[key], fold=None))
 
     def on_decided(key: ArmKey, walk: Walk | None) -> None:
         concluded[key] = arm = _conclude_arm(ctx, states[key], walk, key, race, labels)
-        append_record(ArmRecord(round=round_num, arm=key, state=arm))
+        append_record(ArmRecord(round=round_num, arm=key, state=arm, fold=None))
 
     driven = await drive_pass(
         openings,
@@ -386,7 +392,7 @@ def _arm_opening(
     if arm.invalid:
         return None
     # Handed to the driver rather than bound here, so no re-entrant asker inherits it.
-    return WalkOpening(sp, panel.order, arm.individual.id, skip_at, walk)
+    return WalkOpening(sp, panel.order, arm.individual.pass_arm, skip_at, walk)
 
 
 def _conclude_arm(

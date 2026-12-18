@@ -17,7 +17,7 @@ SHORT_NAMES: dict[str, str] = {
 
 @dataclass(frozen=True)
 class _ShortAggregate:
-    """DISPLAY only: in the evaluator ``_REGISTRY`` it would be materialized and served as a term."""
+    """DISPLAY only: banked on a cell (``sample_measurement.py::measure_sample``) it would be served as a binding."""
 
     short_code: str
     members: tuple[str, ...]
@@ -77,35 +77,12 @@ def inline_short_formula_values(formula_short: str | None, evaluators: dict[str,
     return _SHORT_CODE_RE.sub(_sub, formula_short)
 
 
-# Mirrors ``compiler.py::SAFE_BUILTINS``.
-_FORMULA_BUILTINS = {
-    "min",
-    "max",
-    "float",
-    "int",
-    "bool",
-    "abs",
-    "round",
-    "log",
-    "sqrt",
-    "exp",
-    "pow",
-    "if",
-    "else",
-    "and",
-    "or",
-    "not",
-    "True",
-    "False",
-}
-
-
 def extract_evaluator_names(formula: str, available: set[str]) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
     for match in _NAME_RE.finditer(formula):
         name = match.group(0)
-        if name in seen or name in _FORMULA_BUILTINS or name not in available:
+        if name in seen or name not in available:
             continue
         seen.add(name)
         out.append(name)

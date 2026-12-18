@@ -16,7 +16,9 @@ from promptpotter.shared.measurement_context import MeasurementRole
 def test_a_reentered_rounds_arm_folds_only_its_new_walk() -> None:
     # A rewind re-enters round 1: every live fold reads the retraction off its record, so the arm a resume
     # re-announces folds none of the cells of the pass the rewind retracted.
-    walk = ArmRecord(round=1, arm=ArmKey("c1"), state=arm_state("c1", position=ArmPosition(round=1, idx=0, total=1)))
+    walk = ArmRecord(
+        round=1, arm=ArmKey("c1"), state=arm_state("c1", position=ArmPosition(round=1, idx=0, total=1)), fold=None
+    )
     cell = SampleScoredRecord(
         round=1,
         individual_id="c1",

@@ -6,7 +6,7 @@
 
 ```
 shared < domain < config < infrastructure/ (store) < llm/ < projections/, backend.py < data_root.py < connectors/
-  < G   grading: scoring/{formula,judges}/, scoring/{classification,evaluators,paired,race_protocol,row_diagnostics,round_analysis}.py,
+  < G   grading: scoring/{formula,judges}/, scoring/{classification,paired,race_protocol,row_diagnostics,round_analysis}.py,
         intelligence/{rasch,adaptive_queue_mechanism}.py
   < A0  optimizer_contract.py
   < A1  pipeline_resolve.py, optimizer_manifest.py, config_map.py, free_tier.py, the datasets/ readers
@@ -32,6 +32,8 @@ A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, 
 
 **A registry whose members import back up the stack completes in `maintenance/landing.py::complete_registries`, as that module imports**, so every process, landing first, reads complete registries; nothing declares a way around it. A layer below registers a member of the application's here, by its module (`plugin_registry.py::Registry.complete`), never by name; a table a domain parse reads sits at domain rank and is completed here from above (`domain/optimizer_state.py::STATE_KINDS`, `domain/dataset_source.py::PANEL_RECIPES`). A ledger reader no run imports joins `LedgerIndex`'s roster there, and the roster is checked at every entry.
 
+**A step (`maintenance/steps.py`) imports only `migration.py`'s closure** (`migration`, `store/io.py`'s file primitives, `shared/clock`, `shared/hashing`), <!-- probe: git grep -cE "^(from|import) promptpotter\." -- promptpotter/application/maintenance/steps.py == 4 --> <!-- probe: git grep -cE "^from promptpotter\.(application\.maintenance\.migration|infrastructure\.store\.io|shared\.clock|shared\.hashing) import" -- promptpotter/application/maintenance/steps.py == 4 --> **spells every place as the key it leaves held it, never a constant of today's** <!-- probe: git grep -cE "\b(STAMP_FILE|STAMP_EPOCH_FILE|CAMPAIGNS_DIR|CYCLES_DIR|DRAFTS_DIR|ARCHIVE_HOMES_DIR|WORKSPACE_STATE_DIR|WORKSPACE_SHAPES|ARCHIVE_LOCKS_FILE|PROJECTS_DIR|INNER_TREES_DIR|MEASUREMENTS_DIR|JOBS_DIR|FOLD_CHECKPOINTS_DIR|ADDRESS_HEX|ID_HEX)\b" -- promptpotter/application/maintenance/steps.py == 0 -->, **and asks no live process**: `landing.py::land` refuses a live writer before any step walks.
+
 ## Conventions
 
 - **A check-in's config is `pipeline_resolve.py::Resolution`'s `config`, an optimizer resolves through `optimizer_manifest.py::select_optimizer`**: never derive beside them.
@@ -51,7 +53,7 @@ A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, 
 ## L4's machinery (`inner/`)
 
 L4's law is `domain/l4/`; this package runs it, and the `promptpotter` connector's `in_process_run` delegates to `spawn.py::run_inner_cycle`.
-- **The spawn is the session's, never the run scope's**: `session.py::inner_spawn_of`, laid on its client's workload for its scope's block (`scoring_scope.py::session_scope`), so the bench and init reach an inner run only through the connector (`Connector.cell_hop`, `Connector.cell_transcript`).
+- **The spawn is the session's, never the run scope's**: `session.py::inner_spawn_of`, laid on its client's workload for its scope's block (`scoring_scope.py::session_scope`), so the bench reaches an inner run's transcript only through the connector (`Connector.cell_transcript`), and a cell's beat reads the campaign its seat's door laid on the cell's own scope (`RunScope.cell_line`).
 - **The inner campaign runs in its own `asyncio.Task`**, so the child's context copy carries the outer's pause inward. **The outer L1's mutations are laid into the cell's `optimization.nodes` at spawn**, reaching the inner optimizer only; a mutation no render can apply is banked as the cell's fault (`CellUnscoreableError`), never dropped.
 - **Inner trees are a FLAT per-cycle registry** (`<home>/.inner/<campaign>~<cycle>/<tenant>/`, named by the owner's whole path, `store/layout.py::inner_tree_dir`), never nested, so the recursion stays re-entrant and a path stays short, and reached only down one walk, `stores.py::inner_tree`. The spawn context (`session.py::InnerSpawnContext`) is the session's and constant over its line; WHICH cycle asks, and so which tree a cell runs and bills in, is the scope's control (`run_phase_control.py::RunControl.around_spawn`), read at the cell, so a fork moves it by re-arming.
 

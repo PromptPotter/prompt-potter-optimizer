@@ -38,9 +38,9 @@ stripped, and the hash covers that prompt — a recompute addresses no cell, and
 
 ## The bench headline
 
-At run init the bank splits into a **search split**, a held-out **bench set** and a **demo pool**, over
-DISTINCT samples. Every optimizer node sees the search split alone — the demo pool only as shot material — and
-no node ever sees the bench set, the check-in model included. The bench scores each optimizer's result on the
+At run init the bank splits into a **search split**, a held-out **bench set**, a **demo pool** and a
+**validation set**, over DISTINCT samples. Every optimizer node sees the search split alone — the demo pool only
+as shot material — and no node ever sees the bench set or the validation set, the check-in model included. The bench scores each optimizer's result on the
 bench set with ONE evaluator; that is the headline every surface serves.
 
 **Every reading carries two columns, `fitness` and `composite`, each with its own band and paired lift, and
@@ -152,6 +152,8 @@ overturned by length** — per arm the mean composite lies in `[(1 − λ)·E(a)
 **That shape is declared as DIALS, and the anchor is measured.** `scoring.dials: tokens=0.08,latency=0.05`
 beside `per_sample` (exclusive with `per_cell`) names a weight per term; once the origin is scored, it is
 realized — `B` is the origin's median of that term — and the resulting `per_cell` is appended to the ledger as a
-`ScoringLockedRecord` (`application/origin.py::lock_criterion`), once: a resume, a fork and every served read take the plain formula.
+`ScoringLockedRecord` by the read that closes the origin (`application/bench/node_context.py::measure_reference`), once,
+before its Measured line, which states the locked fold: a resume, a fork and every served read take the plain formula.
+Until then no cell grades an `objective`, so the origin's level is absent, never its correctness.
 **Fitness** displays alongside as the subset-relative correctness, so a win with hidden costs is visible
 as a gap between the two.

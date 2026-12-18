@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from promptpotter.domain.arms import ArmState
+from promptpotter.domain.cell_bindings import CELL_BINDINGS
 from promptpotter.domain.cell_fold import CellFold, ScoreSummary, field_accuracy, recall_at
-from promptpotter.domain.cell_terms import CELL_TERMS
 from promptpotter.domain.paired_reading import ArmKey, Estimate, MeasurandUnit
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
 from promptpotter.domain.results_health import is_degraded, is_deprecated
@@ -73,12 +73,15 @@ ROW_HEALTH: dict[str, Callable[[MeasuredCell], float]] = {
 }
 
 CELL_CHANNELS: tuple[str, ...] = tuple(
-    name for name in CELL_TERMS if name in _CHANNEL_READERS or name in _BORROWED_CHANNELS
+    name for name in CELL_BINDINGS if name in _CHANNEL_READERS or name in _BORROWED_CHANNELS
 )
-assert set(CELL_TERMS) == {*CELL_CHANNELS, *ROW_HEALTH}, "a per-cell term went untaught"
-# The core terms its readers answer; a health term is the row's own. No report answers either.
-CORE_CHANNEL_TERMS: frozenset[str] = frozenset(_CHANNEL_READERS)
-ROW_HEALTH_TERMS: frozenset[str] = frozenset(ROW_HEALTH)
+# Each reader answers its rows (`domain/cell_bindings.py`); no report answers either.
+assert {n for n, row in CELL_BINDINGS.items() if row.source in ("grade", "channel")} == set(_CHANNEL_READERS), (
+    "a channel row went untaught"
+)
+assert {n for n, row in CELL_BINDINGS.items() if row.source == "row health"} == set(ROW_HEALTH), (
+    "a row-health row went untaught"
+)
 
 
 def cell_channels_of(facts: MeasuredCell, grade: Grade | None) -> dict[str, float]:
@@ -167,19 +170,15 @@ def compute_mean_retrieval_shortfall(*, results: Sequence[GradedCell], **_: Any)
 
 # Unenforced: no per-candidate constant (on the logistic link its θ shift varies with δ), no channel-map quantity.
 @dataclass(frozen=True, kw_only=True)
-class Evaluator:
+class RoundEvaluator:
     name: str
     description: str
+    # Sync: a round materializer re-derives over archived rows, so an awaiting one re-bills every refresh.
+    compute: Callable[..., float | None]
     direction: Literal["high", "low"] = "high"
     # True ⇒ a comparison AGAINST A LABEL: undefined, not 0.0, on a verifier-graded backend.
     needs_labels: bool = False
     requires: Callable[[PipelineSchema], bool] = field(default=lambda _schema: True)
-
-
-@dataclass(frozen=True, kw_only=True)
-class RoundEvaluator(Evaluator):
-    # Sync: a round materializer re-derives over archived rows, so an awaiting one re-bills every refresh.
-    compute: Callable[..., float | None]
     node_role: NodeRole | None = None
 
 
@@ -273,9 +272,12 @@ def pooled_band(sheets: Iterable[CellSheet], grade: CellGrade) -> Estimate | Non
 
 def _graded(held: tuple[CellSheet, ...], grade: CellGrade) -> Sequence[float]:
     """The standing scored cells' *grade*, pooled; a grade the scorer declares two-valued that holds another value
-    refuses (`declared_two_valued`), whether its band is solved or only its mean read."""
+    refuses (`declared_two_valued`), whether its band is solved or only its mean read. A grade no scored cell
+    holds (a pending criterion's) has no level; one some hold and others lack raises."""
     if len({(s.scorer_id, s.two_valued) for s in held}) > 1:
         raise ValueError("a level pools only sheets graded under one scorer")
+    if all(getattr(cell.grade, grade) is None for s in held for cell in s.scoreable):
+        return []
     values = [v for s in held for v in s.column(ROW_GRADES[grade]).values()]
     return declared_two_valued(values) if held and grade in held[0].two_valued else values
 

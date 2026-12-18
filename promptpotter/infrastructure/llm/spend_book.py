@@ -47,15 +47,9 @@ from promptpotter.domain.spend import (
     usd_room,
     usd_sum,
 )
-from promptpotter.infrastructure.ledger import CycleEventLog, append_record
+from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.send_pacing import _held
-from promptpotter.infrastructure.llm.telemetry import (
-    billing_ledger,
-    call_price,
-    campaign_priced,
-    filed_kind,
-    token_usage_record,
-)
+from promptpotter.infrastructure.llm.telemetry import call_price, campaign_priced, filed_kind, token_usage_record
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
 from promptpotter.infrastructure.store.io import rung_until
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
@@ -636,9 +630,7 @@ class SpendBook:
             return None
         host = self.root_pass
         return RootFiling(
-            round=self.root_round,
-            role=None if host is None else host.role,
-            arm=None if host is None else host.individual_id,
+            round=self.root_round, role=None if host is None else host.role, arm=None if host is None else host.arm.key
         )
 
     def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice, bound: Budget | None) -> None:
@@ -804,7 +796,7 @@ def reserved(label: CallLabel, bound: SendBound, *, paid_by: KeySource) -> Itera
     released at its exit."""
     label = filed(label)
     book = require_spend_book(label.node)
-    billing_ledger(label.node)
+    bound_ledger(label.node)
     cell = book.hold(bound, label, what=label.node, paid_by=paid_by, ledger=None)
     try:
         with scoped(reservation=cell):
@@ -850,7 +842,7 @@ class Admission:
         self._sent_at = utcnow_iso()
         self._charges = book.charges
         # Its usage lands where the ledger was bound at admission, whatever a probe mutes after.
-        self._ledger = billing_ledger(label.node)
+        self._ledger = bound_ledger(label.node)
         self.closed = False
         # What the close booked (`close`).
         self.booked = Booked()
