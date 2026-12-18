@@ -85,22 +85,15 @@ def _as_r05_found_it(stores: Stores, hop: CycleHop, span: LaidSpan) -> None:
 
 @pytest.fixture(scope="module")
 def forked(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
-    # `line` forked once per class the step tells apart, then every mint rewritten into the shape the step leaves.
-    # Run once for the module (~2.5 s on `line`'s: the forks walk no round past the one they keep), ~30 ms a fact.
+    # `line` forked once at the drawn start the step wipes, its mint rewritten into the shape the step leaves.
+    # Run once for the module (~0.8 s on `line`'s, the desk's median of three: the fork walks no round past the one
+    # it keeps), ~30 ms a fact.
     async def act(world: World) -> _R05Forked:
         (root, _), stores = line.made, world.stores
-        key, none = str(stores.campaigns.standing_rounds(root, moment=None).crowns[1]), Budget(rounds=0)
+        key = str(stores.campaigns.standing_rounds(root, moment=None).crowns[1])
         drawn = CycleStart.model_validate({"node_narrowing": _R05_DRAWN})
         hops = {"root": root}
-        hops["pick"] = (await world.fork(root, 1, candidate_id=key, budget=none)).hop
-        valued = CycleStart(pipeline_overlay={"llm_only": {"temperature": "0.3"}})
-        hops["valued"] = (await world.fork(root, 1, candidate_id=key, start=valued, budget=none)).hop
-        hops["drawn"] = (await world.fork(root, 1, candidate_id=key, start=drawn, budget=none)).hop
-        hops["on_drawn"] = (await world.fork(hops["drawn"], 0, budget=none)).hop
-        cleared = CycleStart(pipeline_overlay={"llm_only": {"temperature": None}})
-        hops["cleared"] = (await world.fork(root, 1, start=cleared, budget=none)).hop
-        hops["took"] = (await world.fork(root, 2, keep_rounds=True, start=drawn, budget=none)).hop
-        hops["rewind"] = (await world.fork(root, 2, keep_rounds=True, budget=none)).hop
+        hops["drawn"] = (await world.fork(root, 1, candidate_id=key, start=drawn, budget=Budget(rounds=0))).hop
         # Each span read before any mint is rewritten: a fork's is laid over its parent's.
         spans = [(hop, stores.campaigns.read_laid_spans(hop)[-1]) for hop in hops.values()]
         for hop, span in spans:

@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,742 · `test_facts` 224 · 2 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,541 · `test_facts` 223 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decision: the served-unread fields |
@@ -679,10 +679,7 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
   - **Numbers and words:**
-    - `::armAt`: the resolved address.
     - `candidates/series.ts::partialPanel`.
-    - `candidates/lineage-tree.ts::pairedRow`: the fate word.
-    - `derivations/candidate-views.ts::cycleLevel`.
     - The `lib/ids.ts` parsers.
     - `node-surface/L1Variants.tsx`'s quote join.
   - **Command bodies (R01's served bodies):**
@@ -691,7 +688,7 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
       unsent and unsaid.
   - **Re-test:** each one served, and its webapp fact gone.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
-  first landing (`rests_on`). `webapp/lib/derivations` has 25 files: 23 sources, 1,794 lines, and 2 test files, 136
+  last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
   `origin`, `rests_on`, `RUN_PHASE_INFO.walks`) and recompute none. 19 are presentation (`compare-items.ts` went,
   `plot-axis.ts` came) and 4 are mixed, and the mixed share is a surface's own:

@@ -11,21 +11,13 @@ import type { ViewKeys } from "@/lib/address";
 import type { CandidateBar } from "@/lib/types";
 import { fmtUnit } from "@/lib/format";
 import { metricLevel } from "./headline-stats";
-import { readPaired } from "./paired-reading";
 import { candidateAt, childNodes, type LineageIndex } from "./lineage-candidates";
 
-// An inner run's served standing rate against its origin; `null` renders BLANK, never 0.
-function cycleLevel(node: InnerCycleOutline): number | null {
-  const served = node.facts.standing;
-  const standing = served ? readPaired(served.vs_origin) : null;
-  return standing?.read ? standing.lift.rate_b : null;
-}
-
-// A cycle bar's standing rate is a fitness, so it is blank under the other metrics.
+// A cycle bar's served standing rate is a fitness, so it is blank under the other metrics.
 export function barLevel(metric: DisplayMetric, bar: CandidateBar): number | null {
   if (bar.withdrawn) return null;
   if (bar.reading) return metricLevel(metric, bar.reading);
-  return metric === "fitness" ? cycleLevel(bar.node) : null;
+  return metric === "fitness" ? bar.node.facts.standing_rate : null;
 }
 
 export function barValueLabel(metric: DisplayMetric, bar: CandidateBar): string {

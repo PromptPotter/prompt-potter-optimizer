@@ -83,6 +83,24 @@ def _silence(epoch: float, heard: list[float]) -> float:
     return epoch - heard[at - 1] if at else 0.0
 
 
+def _step(key: str, path: CyclePath, row: RayRow, gap_before_s: float) -> HierarchyStep:
+    subject = Subject.of(path)
+    rnd, arm = row.row.round, row.row.arm
+    return HierarchyStep(
+        address=subject._replace(at=row.offset).address,
+        parent=key,
+        facts=StepFacts(
+            offset=row.offset,
+            ts=row.ts,
+            gap_before_s=gap_before_s,
+            activity=row.row.said,
+            round=rnd,
+            arm=arm,
+            candidate=None if rnd is None or arm is None else subject._replace(round=rnd, candidate_id=arm).address,
+        ),
+    )
+
+
 def build_family_ray(cycles: list[FamilyCycle], *, limit: int, before: RayCursor | None) -> HierarchySteps:
     pool: list[tuple[RayCursor, CyclePath, RayRow]] = []
     truncated = False
@@ -103,19 +121,5 @@ def build_family_ray(cycles: list[FamilyCycle], *, limit: int, before: RayCursor
     heard = sorted(
         {row.epoch for _key, _path, row in pool} | {row.heard for _key, _path, row in pool if row.heard is not None}
     )
-    steps = [
-        HierarchyStep(
-            address=Subject.of(path)._replace(at=row.offset).address,
-            parent=key,
-            facts=StepFacts(
-                offset=row.offset,
-                ts=row.ts,
-                gap_before_s=_silence(row.epoch, heard),
-                activity=row.row.said,
-                round=row.row.round,
-                arm=row.row.arm,
-            ),
-        )
-        for (_epoch, key, _offset), path, row in pool
-    ]
+    steps = [_step(key, path, row, _silence(row.epoch, heard)) for (_epoch, key, _offset), path, row in pool]
     return HierarchySteps(steps=steps, cursor_prev=_encode_ray_cursor(pool[0][0]) if truncated and pool else None)
