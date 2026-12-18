@@ -20,7 +20,7 @@ from offline_run import (
     paused_after,
 )
 
-from journeys.served_leg import filed_arms, rows_opened
+from journeys.served_leg import filed_arms, rows_opened, stops
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
@@ -283,14 +283,8 @@ class PressBill:
 
 def stopped_at(workspace: Path, reason: StopReason) -> tuple[int, bool]:
     """The round its campaign stood in as it first stopped on *reason*, off its cycle's own ledger,
-    and whether the stop lay inside it: entered and not yet closed when the stop was declared."""
-    entered = closed = 0
-    for record in leg_ledger(workspace):
-        match record.get("record_type"):
-            case "round_entered":
-                entered = record["round"]
-            case "round_closed":
-                closed = record["round"]
-            case "run_phase" if record["state"].get("stop_reason") == reason:
-                return entered, closed != entered
+    and whether the stop lay inside it (`served_leg.py::stops`)."""
+    for _, declared, at, inside in stops(leg_ledger(workspace)):
+        if declared == reason:
+            return at, inside
     raise SystemExit(f"offline run: {workspace} declares no {reason}")

@@ -1,6 +1,6 @@
 pipeline:
   description: >-
-    REFUSED by resolve at the family's geometry (five 120-row draws past a 100-row bench, 700 rows a seat): bbh-word-sorting-8b holds 250 rows (`inner/tasks.py::_overrun_split`).
+    REFUSED by resolve at the family's geometry (five 120-row draws past a 100-row bench, 700 rows a seat): bbh-word-sorting-8b holds 250 rows (`inner/tasks.py::overrun_split`).
     Seats with reach: the family geometry on `bbh-word-sorting-8b` (llama-3.1-8b), the one banked
     seat where potter delivered held out (+28 on 100 rows at a 20-row race, origin 0.44). Round 0
     reads whether the pinned inner search reaches it and then delivers it on the sealed bench.

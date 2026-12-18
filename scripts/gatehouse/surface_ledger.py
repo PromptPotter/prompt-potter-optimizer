@@ -14,7 +14,7 @@ SURFACE_LEDGER_READS = (
     "scripts/",
     "tests/",
     "docs/specs/",
-    *(f"webapp/{root}/" for root in ("app", "components", "lib")),
+    *(f"webapp/{root}/" for root in ("app", "components", "lib", "e2e")),
     f"{EXAMPLE_PLUGIN_DIR}/",
     "pyproject.toml",
 )

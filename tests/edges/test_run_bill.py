@@ -18,7 +18,6 @@ from factories import (
     filed,
     filed_under,
     inner_cells,
-    measurement,
     samples,
     workspace,
 )
@@ -28,18 +27,13 @@ from edges.spend_world import _billed, _billing_on, _inner_seat, _sent_on
 from promptpotter.application.inner import spawn
 from promptpotter.application.maintenance.archive_maintenance import purge_cold_store
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.run_stop import panel_gate_tripped
 from promptpotter.application.runner import entry as run_entry
-from promptpotter.application.runner import loop
-from promptpotter.application.runner import round as round_walk
 from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_budget_s, emit_replayed_step_tokens
 from promptpotter.config.settings import settings
 from promptpotter.domain.arms import CutKind, Measuring
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_state import LEDGER_SPEND, STANDING_ROUNDS, StandingRounds, spans_spend
-from promptpotter.domain.fork import ForkSpec, ForkTrigger, RebaseRequest
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import PricedKeyRecord
@@ -47,7 +41,6 @@ from promptpotter.domain.records.passes import Draw
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord
 from promptpotter.domain.scoring import MeasuredCell
 from promptpotter.domain.spend import CeilingMeter, TokenAccount, TokenUsageKind
-from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, SendBound, admitted
 from promptpotter.infrastructure.llm.wallet import account_stores
@@ -58,7 +51,6 @@ from promptpotter.infrastructure.store.read_model import money_on, read_line
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import (
     CellHaltedError,
-    CellSendRefusedError,
     CellUnscoreableError,
     ConflictError,
     ErrorCategory,
@@ -66,7 +58,7 @@ from promptpotter.shared.errors import (
     PotterError,
     SendRefusedError,
 )
-from promptpotter.shared.identity import SYSTEM_PRINCIPAL, IdentityContext, TenantId, UserId, default_identity
+from promptpotter.shared.identity import IdentityContext, TenantId, UserId, default_identity
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -182,52 +174,6 @@ def test_an_arms_walk_read_past_a_resume_is_what_its_lines_file(tmp_path: Path) 
         for ordinal, ids, draw in walks:
             walk(ordinal, ids, draw)
     assert walked() == filed, "a resumed walk reads otherwise than its lines file"
-
-
-@pytest.mark.usefixtures("run_bound")
-async def test_an_inner_runs_stop_reaches_its_outer_cell_off_the_cycle_it_ended_on(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, built_stores: Stores, offline: Any
-) -> None:
-    # A journey: the backend's hole is re-asked, and the re-ask rebases before the provider refuses.
-    launched_bank(built_stores, offline, samples(40, "TRUE"))
-    laid = defaulted_config({"optimization": {"optimizer": "potter", "degradation_threshold": 0.0}})
-    workload, cell = _inner_seat(built_stores, inner_cells("potter", dataset=LAUNCHED_DATASET, campaign=laid))
-    rounds: list[str] = []
-    walked = round_walk.execute_round
-
-    async def _round(cycle: Any, round_num: int, **_final: bool) -> Any:
-        """Ask 1's round holed by the backend's 504; ask 2's rebases; its fork's, refused."""
-        if not round_num:
-            return await walked(cycle, round_num)
-        rounds.append(cycle.session.hop.cycle_id)
-        if len(rounds) == 1:
-            hole = measurement(0, None, error="504: no reply in 164s", error_category="SERVER")
-            stop = panel_gate_tripped([hole], None, "strict")
-            assert stop is not None
-            raise stop
-        if len(rounds) == 2:
-            raise StopLoop(
-                StopReason.REBASED,
-                fork=RebaseRequest(
-                    fork_from_round=round_num,
-                    ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason="rebased", issued_by=SYSTEM_PRINCIPAL),
-                ),
-            )
-        raise SendRefusedError("Insufficient credits", category=ErrorCategory.PROVIDER_CREDIT)
-
-    monkeypatch.setattr(loop, "execute_round", _round)
-    with (
-        scoped(account=built_stores),
-        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
-        scoped(book=spend_book(1000.0), round=0),
-        pytest.raises(CellSendRefusedError) as refused,
-    ):
-        await spawn.run_inner_cycle(workload, cell, {})
-    assert len(rounds) == 3 and rounds[1] != rounds[2], f"no fork re-asked: {rounds}, {refused.value}"
-    assert refused.value.category is ErrorCategory.PROVIDER_CREDIT, (
-        "the outer cell read the stop off the cycle its run rebased from, not the one it ended on"
-    )
-    assert "Insufficient credits" not in str(refused.value), "the cell's fault banked a sentence said to an operator"
 
 
 @pytest.mark.usefixtures("run_bound")

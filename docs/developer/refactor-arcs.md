@@ -41,16 +41,28 @@ order of [`../specs/roadmap.md`](../specs/roadmap.md), whether run by a person o
 - **Every changed capability gets a five-door row** (CLI, `/potter-run`, `embedded_run`, REST, webapp),
   each reached or named a carve-out.
 - **It finds, ranked:** behaviour the brief did not name; transition code (a shim, a bridge, a reader
-  of two shapes); incomplete excision; edits outside the owned files; stale docs and colliding names;
-  a shallow module (a seam needs something that actually varies).
+  of two shapes); incomplete excision, a superseded mechanism's facts included; a test the charter does not
+  admit; edits outside the owned files; stale docs and colliding names; a shallow module (a seam needs
+  something that actually varies).
 - **Each finding gives** file:line, the defect, a concrete failure scenario, INTRODUCED or PRE-EXISTING
-  (`git show origin/main:<path>`), and for INTRODUCED the invariant it breaks and what would hold it.
+  (`git show origin/main:<path>`), and for INTRODUCED the invariant it breaks and the code shape that would hold
+  it. A fact "green with its code deleted" is a finding only where the charter admits the fact at all; otherwise
+  it is a deletion.
 
 ## Fix passes and stopping
 
-- **A fix names each finding's invariant and adds what holds it** — reverting the fix fails it: a test
-  only where [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md)'s charter admits one, else a check in the
-  owning module or the code's shape.
+- **A fix names each finding's invariant and holds it by the code's shape**: the wrong state made
+  unrepresentable, or a check at its one choke point. A test is added only where
+  [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists admits one; "reverting the fix
+  fails it" is no reason.
+- **A link that replaces a mechanism deletes the facts that pinned it.** Its census lists them beside the holders,
+  and the link's test lines and facts (`complexity_ledger.py` rows `test_lines`, `test_facts`) fall with the code
+  they pinned.
+- **The holdout is never the chain's** ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § The holdout). A
+  code chain never edits what a journey asserts, a `Leg` row or knob in `scripts/offline_run.py`, or
+  `equals-main`; it re-points a call there only in a hunk its commit body names. A chain that needs a new
+  scenario stops and reports, and the orchestrator briefs the scenario apart, to land first. A review flags any
+  other hunk there, and the lander refuses the arc.
 - **One fix pass per batch, and one on the merge of arcs that conflict** (`git merge-tree` names the
   conflicts), never parallel passes that collide again at assembly.
 - **A build that fails its proof twice stops the arc**; the operator cuts or re-scopes it. A mechanism
