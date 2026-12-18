@@ -2,6 +2,7 @@
 a cycle at its share of it, which names the cycle's holder) and the book's other lines; on a
 ledger, one answered send and a cycle's standing budget."""
 
+import uuid
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
@@ -154,25 +155,26 @@ class Hold(FrozenModel):
     @classmethod
     def ceiling(cls, campaign: str, bound: Budget, asked: Budget) -> Hold:
         """The ceiling of the campaign whose directory is *campaign*, relative to the account."""
-        return cls._drawing_none(campaign, "campaign", bound, campaign, None, asked)
+        return cls._drawing_none("campaign", bound, campaign, None, asked)
 
     @classmethod
     def claim(cls, job_id: str, ledger: str, bound: Budget) -> Hold:
         """*job_id*'s claim of the cycle whose ledger is *ledger*, at its share."""
-        return cls._drawing_none(claim_id(job_id, ledger), "cycle", bound, ledger, job_id, Budget())
+        return cls._drawing_none("cycle", bound, ledger, job_id, Budget())
 
     @classmethod
     def group(cls, job_id: str, group: str) -> Hold:
         """*job_id*'s hold of the head-to-head whose group file is *group*, relative to the account: the act minting
         its arms, which no other act passes while it holds."""
-        return cls._drawing_none(claim_id(job_id, group), "group", Budget(), group, job_id, Budget())
+        return cls._drawing_none("group", Budget(), group, job_id, Budget())
 
     @classmethod
-    def _drawing_none(
-        cls, hold_id: str, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget
-    ) -> Hold:
+    def _drawing_none(cls, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget) -> Hold:
+        """A hold on its subject (*on*, *ledger*, *job*) drawing on nothing, its id minted once and naming nothing:
+        the book finds it by that subject (`money_fold.py::Money.of_subject`) and refiles it under its id
+        (`Money.refiling`)."""
         return cls(
-            hold_id=hold_id,
+            hold_id=uuid.uuid4().hex,
             on=on,
             parent=None,
             key_source="host",
@@ -187,11 +189,6 @@ class Hold(FrozenModel):
     def restated(self, bound: Budget) -> Hold:
         """This hold at *bound*, every other field its own: a set-limits' move of it."""
         return self.model_copy(update={"bound": bound, "timestamp": utcnow_iso()})
-
-
-def claim_id(job_id: str, ledger: str) -> str:
-    """One claim per job and cycle, so a fork's parent keeps what its run claimed of it."""
-    return f"{job_id}@{ledger}"
 
 
 class Bill(FrozenModel):

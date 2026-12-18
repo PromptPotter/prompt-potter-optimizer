@@ -12,7 +12,7 @@ from promptpotter.domain.job import Job
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, usd_text
-from promptpotter.domain.records.money import Hold, claim_id
+from promptpotter.domain.records.money import Hold
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import (
@@ -408,7 +408,7 @@ def _lowest(*values: float | None) -> float | None:
 
 
 class Landed(NamedTuple):
-    """A job in flight on a campaign, the cycle it landed on, and that cycle's ledger (`claim_id`)."""
+    """A job in flight on a campaign, the cycle it landed on, and that cycle's ledger (its claim's subject)."""
 
     job: Job
     hop: CycleHop
@@ -416,16 +416,17 @@ class Landed(NamedTuple):
 
 
 class CampaignShare(NamedTuple):
-    """A campaign's ceiling as an admission shares it: the hold it stands as (its directory), the meter it binds, and
-    each job in flight landed on one of its cycles, oldest first. What each meters is the book's (`Money.filed`)."""
+    """A campaign's ceiling as an admission shares it: the campaign's directory (its ceiling's subject), the meter it
+    binds, and each job in flight landed on one of its cycles, oldest first. What each meters is the book's
+    (`Money.filed`)."""
 
-    ceiling: str
+    directory: str
     meter: CeilingMeter
     landed: tuple[Landed, ...]
 
     def spent(self, money: Money) -> Budget:
         """What every send and replay filed under the campaign meters, a deleted cycle's included."""
-        return money.filings_under(self.ceiling).metered[self.meter]
+        return money.filings_under(self.directory).metered[self.meter]
 
     def metered(self, money: Money, on: Landed) -> Budget:
         return money.filings_under(on.ledger).metered[self.meter]
@@ -437,7 +438,7 @@ def _live(money: Money, landed: Landed) -> bool:
 
 def _claimed(money: Money, landed: Landed) -> Hold:
     """A live job's claim of the cycle it landed on: admission files it with the job's hold."""
-    claim = money.holds.get(claim_id(landed.job.job_id, landed.ledger))
+    claim = money.of_subject("cycle", landed.ledger, landed.job.job_id)
     if claim is None:
         raise RuntimeError(f"job {landed.job.job_id} holds spend on {landed.hop} with no claim of it filed")
     return claim
@@ -509,12 +510,12 @@ def reshare(
     moved = moved.only(MONEY_AXES)
     if not moved.named:
         return []
-    filed = money.holds.get(campaign.ceiling)
+    filed = money.of_subject("campaign", campaign.directory)
     prior, was_asked = (Budget(), Budget()) if filed is None else (filed.bound, filed.asked)
     ceiling, now_asked = prior.over(moved), was_asked.over(asked.only(moved.named))
     if (ceiling, now_asked) == (prior, was_asked):
         return []
-    lines = [Hold.ceiling(campaign.ceiling, ceiling, now_asked)]
+    lines = [money.refiling(Hold.ceiling(campaign.directory, ceiling, now_asked))]
     spent = campaign.spent(money)
     # Read before any moves.
     held = {
@@ -595,7 +596,7 @@ def admit(
             drawn.terms,
             drawn.running,
             excluding=job.job_id,
-            campaign=None if campaign is None else campaign.ceiling,
+            campaign=None if campaign is None else campaign.directory,
         )
         admitted, reserve = launch_admitted(wallet, declared, ask.sends, tier=drawn.tier, refusing=job)
         # The campaign's ceiling as composed, never as a delegate's claim clamped it: the
@@ -621,7 +622,7 @@ def admit(
     lines = [job_hold(job.job_id, reserve, spawned)]
     pending = None
     if on is not None:
-        lines.append(claim := Hold.claim(job.job_id, on.ledger, share))
+        lines.append(claim := money.refiling(Hold.claim(job.job_id, on.ledger, share)))
         pending = (claim, on)
     if campaign is not None:
         lines += reshare(money, campaign, asked, asked=asked, pending=pending)

@@ -18,7 +18,7 @@ from promptpotter.domain.command_payloads import ChangeRunLimitsPayload
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.records.money import Hold, StandingBudgetRecord
+from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
@@ -79,7 +79,10 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(built_stores: S
     assert budget_stop(book) is None, "a lifted ceiling still governed the run"
     # Another PROCESS's reshare lands on the account's book, behind this process's own write of it.
     on = built_stores.charges.held_on(campaigns.ledger(hop))
-    ChargeBook(built_stores.charges.account_dir).file(Hold.claim(declared.job_id, on, Budget(usd=0.50)))
+    other = ChargeBook(built_stores.charges.account_dir)
+    filed = other.money().of_subject("cycle", on, declared.job_id)
+    assert filed is not None, "the running job's claim is filed"
+    other.file(filed.restated(Budget(usd=0.50)))
     assert _stopped_on(book) is StopReason.SPEND_BUDGET, (
         "a share another process moved was hidden from the running book"
     )

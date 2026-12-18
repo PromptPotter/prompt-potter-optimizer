@@ -12,6 +12,7 @@ from promptpotter.domain.records.money import (
     Bill,
     CallPrice,
     Granted,
+    HeldOn,
     Hold,
     Refund,
     Release,
@@ -125,6 +126,8 @@ class Money(NamedTuple):
     # Each hold at its latest bound, while open or while a kept hold or an unreported send names
     # it; a claim for good, so a stop reads what its run's line claimed.
     holds: dict[str, Hold]
+    # Each claim, group hold and ceiling `holds` keeps, by its subject (`on`, `ledger`, `job`): its id.
+    by_subject: dict[tuple[HeldOn, str | None, str | None], str]
     # What was drawn under each kept hold, by every call beneath it: its bills and an unpriced bill's bound money.
     drawn: dict[str, PaidSpend]
     # The holds a bill closed in tokens alone, naming neither a provider's figure nor a rate's
@@ -180,6 +183,18 @@ class Money(NamedTuple):
             return hold.hold_id not in gone
 
         return self._replace(open={h: o for h, o in self.open.items() if held(o)})
+
+    def of_subject(self, on: HeldOn, ledger: str, job: str | None = None) -> Hold | None:
+        """The claim (*on* a cycle), group hold or ceiling (*job* ``None``) the book keeps on *ledger*, closed or
+        not; ``None`` where it keeps none."""
+        hold_id = self.by_subject.get((on, ledger, job))
+        return None if hold_id is None else self.holds[hold_id]
+
+    def refiling(self, hold: Hold) -> Hold:
+        """*hold* under the id the book filed for its subject (`of_subject`), else as minted: THE door a claim, a
+        group's hold or a ceiling is filed through, so a subject keeps one id however its ledger is spelled."""
+        filed = self.by_subject.get((hold.on, hold.ledger, hold.job))
+        return hold if filed is None else hold.model_copy(update={"hold_id": filed})
 
     def filings_under(self, under: str) -> Filed:
         """What the bills filed on each ledger under *under* (relative to the account: a ledger,
@@ -291,6 +306,7 @@ class MoneyFold:
         self._open: dict[str, Hold] = {}
         self._drawn: dict[str, PaidSpend] = {}
         self._holds: dict[str, Hold] = {}
+        self._by_subject: dict[tuple[HeldOn, str | None, str | None], str] = {}
         # How many kept holds name each hold as their parent, kept or not: a restate keeps them.
         self._children: dict[str, int] = {}
         # Each job's claims, which close with its hold.
@@ -354,6 +370,8 @@ class MoneyFold:
             self._children[hold.parent] = self._children.get(hold.parent, 0) + 1
         self._holds[hold.hold_id] = hold
         self._open[hold.hold_id] = hold
+        if hold.on != "account":
+            self._by_subject[(hold.on, hold.ledger, hold.job)] = hold.hold_id
         if hold.job is not None and hold.ledger is not None:
             self._claims.setdefault(hold.job, set()).add(hold.hold_id)
         if hold.ledger is not None and hold.ledger not in self._ledgers:
@@ -385,6 +403,8 @@ class MoneyFold:
             self._drawn.pop(hold_id, None)
             self._cost.pop(hold_id, None)
             self._children.pop(hold_id, None)
+            if self._by_subject.get(subject := (held.on, held.ledger, held.job)) == hold_id:
+                del self._by_subject[subject]
             if held.node is None:
                 self._by_node = {k: v for k, v in self._by_node.items() if k[0] != hold_id}
             hold_id = held.parent
@@ -515,6 +535,7 @@ class MoneyFold:
                 self._spent,
                 dict(self._open),
                 dict(self._holds),
+                dict(self._by_subject),
                 dict(self._drawn),
                 self._unpriced,
                 self._ledgers,
