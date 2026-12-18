@@ -4413,6 +4413,14 @@
                 "default": null,
                 "title": "Context Length"
               },
+              "ranges": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/StatedRange"
+                },
+                "default": {},
+                "title": "Ranges",
+                "type": "object"
+              },
               "reasoning_efforts": {
                 "anyOf": [
                   {
@@ -4439,6 +4447,7 @@
                 "$ref": "#/$defs/Accepts",
                 "default": {
                   "context_length": null,
+                  "ranges": {},
                   "reasoning_efforts": null
                 }
               },
@@ -4533,6 +4542,26 @@
               "output_usd_per_mtok"
             ],
             "title": "RowRate",
+            "type": "object"
+          },
+          "StatedRange": {
+            "additionalProperties": false,
+            "description": "The closed interval a model's row states a sampling key's value lies in.",
+            "properties": {
+              "high": {
+                "title": "High",
+                "type": "number"
+              },
+              "low": {
+                "title": "Low",
+                "type": "number"
+              }
+            },
+            "required": [
+              "low",
+              "high"
+            ],
+            "title": "StatedRange",
             "type": "object"
           }
         },

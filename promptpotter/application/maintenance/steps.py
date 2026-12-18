@@ -4518,4 +4518,10 @@ STEPS: tuple[Step, ...] = (
         "queue: a promotion offers a job to one process; no command sets a run limit",
         _run_limits_are_not_set,
     ),
+    Step(
+        "32e6e59479390a39",
+        "7773c4e420f3b89e",
+        "r21c link 4: a catalogue row states a sampling key's range, and the run-wide clamp guesses no cap; "
+        "nothing re-filed: every stored catalogue and filed command payload reads as written.",
+    ),
 )

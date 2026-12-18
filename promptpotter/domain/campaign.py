@@ -66,7 +66,6 @@ class DeterminismClamp(StrictModel):
     temperature: float | None = Field(
         None,
         ge=0.0,
-        le=2.0,
         description=(
             "Sampling temperature EVERY optimizer node runs at, overriding its own — including "
             "`l1_generate`'s `temperature`, the dominant run-to-run noise source. "
