@@ -14,6 +14,7 @@ from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.worded import Worded
@@ -197,10 +198,17 @@ def interval_side(value: float, p_value: float, alpha: float) -> LiftSide:
 ArmKey = NewType("ArmKey", str)
 
 
+class PassArm(FrozenModel):
+    """The arm a pass measures: its key, and who wrote it last."""
+
+    key: ArmKey
+    author: InputAuthor
+
+
 class MeasuredPass(FrozenModel):
     """The scoring pass a run scope measures in: the arm it reads and why it ran."""
 
-    individual_id: ArmKey
+    arm: PassArm
     role: MeasurementRole
 
 

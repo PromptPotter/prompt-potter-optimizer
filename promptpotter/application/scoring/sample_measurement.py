@@ -1,6 +1,5 @@
 import asyncio
 import contextlib
-import functools
 import json
 import re
 from collections.abc import Callable, Mapping
@@ -15,6 +14,7 @@ from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import PricedPair
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import (
@@ -59,6 +59,7 @@ from promptpotter.infrastructure.llm.telemetry import (
     replay_price,
 )
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     CellHaltedError,
@@ -542,6 +543,28 @@ def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
     return left if own_s is None else min(own_s, left)
 
 
+class CellLine:
+    """The inner campaign one in-process cell runs, laid once by its seat's door (`inner/spawn.py`) the moment
+    the door resolves it; its beat names that campaign's live cycle, so a rebase moves it."""
+
+    def __init__(self) -> None:
+        self._laid: tuple[CampaignStore, str] | None = None
+
+    def lay(self, store: CampaignStore, campaign_id: str) -> None:
+        """A throttled resend re-runs the door: the same campaign again is no news, another a misbinding."""
+        if self._laid is not None and self._laid[1] != campaign_id:
+            raise RuntimeError(f"a cell's line runs {self._laid[1]!r}; its door laid {campaign_id!r}")
+        self._laid = (store, campaign_id)
+
+    def hop(self) -> CycleHop | None:
+        """``None`` until laid, and while its campaign is not yet minted."""
+        if self._laid is None:
+            return None
+        store, campaign_id = self._laid
+        campaign = store.load_campaign(campaign_id)
+        return None if campaign is None else store.live_cycle(campaign.root_hop)
+
+
 async def _send_cell(
     sample: Sample, session: Session, wire_params: PipelineParams, pairs: Mapping[str, PricedPair]
 ) -> tuple[dict[str, Any], PipelineData, int | None, CellEnvelope]:
@@ -554,25 +577,22 @@ async def _send_cell(
         attempts=client.connector.cell_attempts,
         label=f"{sample.id}:{sample.query[:40]}",
     )
-    cell_hop = client.connector.cell_hop
+    # Only a seat's door lays it, so any other connector's cell beats naming no inner run.
+    line = CellLine()
     # Unconditional and OUTSIDE the envelope scope: the envelope's only sighting of a machine sleep rides it.
     async with (
-        heartbeat(
-            CellBeat(sample.id),
-            round_num=current_round(),
-            inner_fn=None if cell_hop is None else functools.partial(cell_hop, client.workload, sample, wire_params),
-            on_suspend=envelope.on_suspend,
-        ),
+        heartbeat(CellBeat(sample.id), round_num=current_round(), inner_fn=line.hop, on_suspend=envelope.on_suspend),
         envelope,
     ):
         try:
-            data, spent, unread_sends = await client.run_query(
-                sample,
-                pipeline_params=wire_params,
-                bound=bound,
-                pairs=pairs,
-                billed=cell_billing(session.bound_resolution.chain, pairs),
-            )
+            with scoped(cell_line=line):
+                data, spent, unread_sends = await client.run_query(
+                    sample,
+                    pipeline_params=wire_params,
+                    bound=bound,
+                    pairs=pairs,
+                    billed=cell_billing(session.bound_resolution.chain, pairs),
+                )
         except FailedSendError as exc:
             if (answered := _answered_nothing(exc.outcome.detail)) is None:
                 raise

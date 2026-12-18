@@ -8,7 +8,7 @@ from factories import fact_root, pipeline_schema
 
 from promptpotter.application.optimizer_manifest import ManifestSelection, bench_choice, select_optimizer
 from promptpotter.application.scoring.formula.matchers import admits
-from promptpotter.domain.campaign_config import OptimizerChoice
+from promptpotter.domain.campaign_config import OptimizationConfig
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import (
     ManifestNodeOverlay,
@@ -56,15 +56,9 @@ class _Packs:
 
     def drawing(self, names: list[str], active: list[str]) -> ManifestSelection:
         overlay = ManifestNodeOverlay(config={"packs": names, "active": active})
-        return select_optimizer(
-            OptimizerChoice(
-                arm_gate="off",
-                call_target=bench_choice(fact_root(), "potter").call_target,
-                optimizer="potter",
-                nodes={"block_pool": overlay},
-            ),
-            fact_root(),
-        )
+        laid = {"arm_gate": "off", "nodes": {"block_pool": overlay.model_dump()}}
+        choice = OptimizationConfig.model_validate({**bench_choice(fact_root(), "potter").model_dump(), **laid})
+        return select_optimizer(choice, fact_root())
 
     def treated(self, names: list[str], active: list[str], admitted: Any = None) -> Any:
         return self.drawing(names, active).treatment(admitted or self.every, self.stores.block_packs)

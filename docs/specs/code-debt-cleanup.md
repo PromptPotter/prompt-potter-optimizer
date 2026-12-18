@@ -30,18 +30,18 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
-| A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 2 rows | none | the operator: where a launch past its own limit waits; `ring`'s bells beside their subject |
+| A | R03 | every holder is a job; one gate per jobs dir | PARTLY (a launch past its limit queues, ded477040, 12-18) | `hold_cycle`, `hold_pass` 0 · 1 row | none | `ring`'s bells beside their subject |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | DONE (r13g, 12-17) | `not phase.cancels` 0 · 0 rows | L | — |
+| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13g, 12-17; reopened by r21c's report, 12-18) | `not phase.cancels` 0 · 1 row | L | next r13h: a call beat's `inner`, a field no writer sets |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 20 rows | B unv. | R15; next r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 2 rows (two kinds hash a shape they do not store; a step reads today's path constants) | L (moved r18c, r18d, r16c, r18e) | next r18f |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
-| C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
+| C 2 | R21 | one typed node document | PARTLY (r21b, 12-17; r21c links 1–3, 12-18) | `dict[str, Any]` 606/125 · 2 rows | L, P | next r21d, from `wip/r21c`: the model catalogue read keyed by the selection's `Root`, then a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | PARTLY (r19c, 12-16; a row by r30k, 12-17) | shuffle, mtime, module digest 0 · 1 row (a cycle's export names its campaign's treatment) | T (moved by r19, r19b, r19c), L (r19c) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
@@ -128,15 +128,9 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
 ## R03 · Every holder is a job; one admission gate per jobs dir
 
 Lane A, its rest rides the link that moves `ring`'s bells beside their subject · **PARTLY** (mostly done) · probe:
-`git grep -cE "hold_cycle|hold_pass" -- promptpotter` 0; 2 rows stand · keys: none · files: `jobs/interlock.py`,
-`jobs/registry.py`, `jobs/quota.py`, `store/io.py::ring`.
-
-- **One account never queues, while machine-status says its launch will** (desk test, 12-17):
-  `jobs/quota.py::check_launch_quotas` counts an account's queued launches against its concurrency limit, which may
-  not pass the machine's ceiling, so its launch past the limit is refused `quota_exceeded`; the host's default limit
-  (2) also sits below the preview's capacity (3). Root: one admission rule says where a launch waits, and every
-  surface words that rule. Blocked on the operator ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-  **Re-test:** one account's launch past its limit queues or is refused in words that say so, as machine-status says.
+`git grep -cE "hold_cycle|hold_pass" -- promptpotter` 0; 1 row stands (ded477040, 12-18: a launch past its
+account's limit waits in line, one admission rule, `JobRegistry.starts_now`) · keys: none · files:
+`jobs/interlock.py`, `jobs/registry.py`, `store/io.py::ring`.
 
 - **A doorbell rings only the tmp namespace it shares** (s0b-wake, 12-09, symptom): `store/io.py::ring` puts its bells
   in the machine tempdir, so under `PrivateTmp=true` (`deploy-linux/hardening.sh`) another unit's waiter is not rung.
@@ -194,16 +188,23 @@ two rows.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
-Lane B, first · **DONE** (the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
+Lane B, first · **PARTLY** (reopened by r21c's report, 12-18; done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
 pair and gene sources at proposal; r13c: an arm whose whole walk replayed serves the empty bill, and `run_walks`
 has one exit, so no call outlives its phase; r13e: a walk ended ahead of its turn files its launch lines; r13f,
 12-16: a launch displaces no round; r13g, 12-17: the live table reads the run's one record of its walk, a seat's
 launch line names its asker, the latest launch is the box log's fold (no session pointer), a relaunch files its own
 roster, a fork's wiring is checked against its own launch, a round never read serves an unknown bill, a campaign's
 name is not a dataset's, a verify files the cells it measured) · probe: `git grep -c "not phase.cancels" --
-promptpotter/application/scoring/turns.py` 0; 0 rows stand · keys: L moved by r13g (two steps) · files:
+promptpotter/application/scoring/turns.py` 0; 1 row stands · keys: L moved by r13g (two steps) · files:
 `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`, `bench/node_context.py`,
-`inner/spawn.py`. The heading stands while another root cites it.
+`inner/spawn.py` · next: r13h.
+
+- **A call beat files an `inner` no writer sets** (r21c's Symptom 10, 12-18):
+  `domain/records/llm_calls.py::LLMCallProgressRecord.inner` (`:132`) is filed on every call beat, but no call beat
+  is handed an `inner_fn` (`bench/llm_call.py`, `runner/round.py`, `scoring/judges/call.py`): a field no writer
+  sets. Its readers are `domain/dashboard_fold.py:448` and `domain/narration.py:526`. Deleting it moves L (the
+  ledger kinds) and owes a translating step with its step home. Chain r13h. **Re-test:** no `heartbeat(` over a
+  `CallBeat` passes `inner_fn`, while `LLMCallProgressRecord` still declares `inner`.
 
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
@@ -452,29 +453,28 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
 Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node document, r21) · probe:
-`git grep -c "dict\[str, Any\]" -- promptpotter` 540 / 125 files, the nested bags at 77 · keys: L + P · files:
-`inner/spawn.py`, `optimizer_manifest.py`, `initialization/mint.py` · r21b (12-17): an arm is its own layer
-(`outer_arm`), the selection refuses it as the optimizer's, an operator's refusal at a seat stops the outer and
-its job's END line files it · next: r21c, 3 rows.
+`git grep -c "dict\[str, Any\]" -- promptpotter` 606 / 125 files; the nested bags (`git grep -hE
+"(dict|Mapping)\[str, (dict|Mapping)\[str, (Any|object)\]\]"`, less `maintenance/steps.py`) 85 lines · keys: L + P ·
+files: `optimizer_manifest.py`, `llm/model_catalogue.py`, `potter/dispatch/schemas.py` · r21b (12-17): an arm is
+its own layer (`outer_arm`), the selection refuses it as the optimizer's, an operator's refusal at a seat stops the
+outer and its job's END line files it · r21c (12-18): a measured pass carries its arm's author to the seat, a seat's
+door judges and resolves its arm once and its beat reads the line the door laid, `select_optimizer` reads
+`OptimizationConfig` whole · next: r21d, 2 rows.
 
-- **A seat's arm is resolved outside its door** (r21b, 12-17): `inner/spawn.py::_resolve_inner_cell` selects the
-  unarmed inner and resolves the arm (`inner_campaign_id` → `resolved_overrides`) in the outer task, read by the
-  read doors `cell_hop` and `_seated` too, so a raising `resolved_levers` goes unbanked there. Root: the seat's
-  door resolves its arm once, and the read doors read what it filed. Chain r21c. **Re-test:** a `resolved_levers`
-  that raises on a read door is a filed fault naming the seat.
-- **An operator's arm is typed the optimizer's at the seat** (r21b, 12-17): the door marks the author
-  (`runner/round.py::author_arm`, `variation_mode = "operator"` on the child's lineage), but the seat holds the measured
-  arm by id alone (`run_scope().measured: MeasuredPass(individual_id, role)`, built at `scoring/walk.py::open_walk`
-  from `WalkOpening.measured: str` at four openers: `runner/measure.py`, `bench/line.py`, `bench/node_context.py`,
-  `scoring/turns.py`), so `arm_edit` selects with the optimizer as author. Root: the measured pass carries its
-  arm's author from its door, never a join back off the ledger by id. Chain r21c, WAITS-ON r16c landed (it owns
-  `walk.py` and `turns.py`). **Re-test:** an operator-authored arm a seat refuses is typed `OperatorInputError`.
+- **The model catalogue is read off the process's home, never the selection's** (r21c's report, 12-18):
+  `infrastructure/llm/model_catalogue.py::host_catalogue` reads the process's `entered_home()`, a global standing in
+  for the selection's keyed `Root`. It blocks a judge at the one selection: r21c's link 4 (`d9dfc1b92` on
+  `wip/r21c`) reads `model_row` there, and a landing's `plan_landing` → `check_treatment` → `select_optimizer`, on a
+  home its process never entered, raises `RuntimeError`. Root: the catalogue is read under the selection's `Root`.
+  Chain r21d. **Re-test:** with link 4's judge laid,
+  `tests/journeys/test_landing.py::test_a_landing_plans_every_file_each_leg_wrote_and_drops_none` passes.
 - **L2's `temperature` steer is bounded by nothing its model declares** (h21b's report, 12-17):
   `potter/dispatch/schemas.py::L1Overrides.temperature` checks `ge=0` alone, `bounded_steer` caps `n_variants` alone
   and `NodeCall.temperature` states no range, so `steered_selection` admits `1e300` and a provider's refusal is the
   only check. Root: a steer onto a call key is judged against the range the steered node's model declares (the
   catalogue's fact for that model and key), where the selection already judges it; a model declaring none leaves
-  the bound unknown, never a guessed cap. Chain r21c, WAITS-ON r21b landed. **Re-test:** `steered_selection` with
+  the bound unknown, never a guessed cap. Chain r21d, from `wip/r21c`'s links 4–5 (`d9dfc1b92`, `0fccc6a92`), after
+  the row above. **Re-test:** `steered_selection` with
   `temperature: 1e300` on a model whose catalogue row states a range is refused, named.
 
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
@@ -827,8 +827,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - `promptpotter/infrastructure/store/ruler_store.py` · `fold` files its delta outside the lock → the delta is computed
   under the write, `Log.append` taking rows made under its lock; two concurrent folds on one tenant file
   consecutive versions
-- `promptpotter/application/bench/line.py`, `runner/entry.py`, `inner/spawn.py` · `git grep -c "span.own" --
-  promptpotter` 3 → 1: one function of the line's spans (`line_round_budget`)
 - `promptpotter/domain/fitness_fold.py`, `promptpotter/application/scoring/paired.py` · `pooled_band` and
   `grade_measurands` each resolve `column.unit` → one def reads `GradeColumn.unit`, resolved under a fitness unit
 - `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
@@ -841,8 +839,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   owns an `llm_nodes` read (`optimizer_contract.py` ×2, `optimizer_manifest.py`) (R10; r10f took one)
 - `promptpotter/domain/pipeline_schema.py` · `git grep -c "def token_bound_of_bytes" --
   promptpotter/domain/pipeline_schema.py` 1 → gone, or it bounds (R16, chain r16f)
-- `promptpotter/application/pipeline_resolve.py` · `git grep -c "_folded\[" --
-  promptpotter/application/pipeline_resolve.py` 2 → 0: `ParamLayers.fold` returns a named pair (R23)
 - `promptpotter/application/optimizer_manifest.py` · `_walk` counts `selected.member_nodes` as reached → the round's
   walk (`_round_plan`); under `arm_gate: author` it holds no escalation layer (a row in
   `tests/rules/test_optimizer_manifest.py`'s author table)

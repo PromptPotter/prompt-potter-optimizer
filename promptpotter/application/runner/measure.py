@@ -16,7 +16,7 @@ from promptpotter.application.scoring.arm_states import conclude, cut_invalid, m
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows, fresh_cells
 from promptpotter.application.scoring.search_point_scorer import drive_pass, reread_cells
-from promptpotter.application.scoring.turns import CatchUps, Turn
+from promptpotter.application.scoring.turns import CatchUps, PriorPass, Turn
 from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, Walk, WalkOpening, filed_entry
 from promptpotter.domain.arms import (
     Concluded,
@@ -95,7 +95,7 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
 
     held = _topped_up(cycle)
     owed = {
-        ArmKey(step.opt_sp.id): WalkOpening(cycle.points.job(step.opt_sp), gaps, step.opt_sp.id)
+        ArmKey(step.opt_sp.id): WalkOpening(cycle.points.job(step.opt_sp), gaps, step.opt_sp.pass_arm)
         for step in ordered
         if (gaps := short(step, held))
     }
@@ -305,8 +305,18 @@ async def _walk_population(
             append_record(ArmRecord(round=round_num, arm=adopted, state=state))
         catch_ups = CatchUps(
             race,
-            {adopted: (cycle.adopted_point, MeasurementRole.ADOPTED, standing.walk(round_num, adopted))}
-            | {key: (sp, MeasurementRole.PANEL, walks[key]) for key, sp in sps.items()},
+            {
+                adopted: PriorPass(
+                    cycle.adopted_point,
+                    cycle.adopted.individual.pass_arm,
+                    MeasurementRole.ADOPTED,
+                    standing.walk(round_num, adopted),
+                )
+            }
+            | {
+                key: PriorPass(sp, proposed[key].individual.pass_arm, MeasurementRole.PANEL, walks[key])
+                for key, sp in sps.items()
+            },
         )
     states = {
         key: measuring(
@@ -386,7 +396,7 @@ def _arm_opening(
     if arm.invalid:
         return None
     # Handed to the driver rather than bound here, so no re-entrant asker inherits it.
-    return WalkOpening(sp, panel.order, arm.individual.id, skip_at, walk)
+    return WalkOpening(sp, panel.order, arm.individual.pass_arm, skip_at, walk)
 
 
 def _conclude_arm(

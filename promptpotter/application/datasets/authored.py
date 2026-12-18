@@ -166,6 +166,13 @@ def _unbudgeted(config: CampaignConfig) -> dict[str, Any]:
     return config.model_dump(mode="json", exclude={"optimization": {"budget"}})
 
 
+class OuterArm(NamedTuple):
+    """An L4 seat's arm: the edit it lays over the seat's campaign, and who wrote it."""
+
+    edit: Mapping[str, Any]
+    author: InputAuthor
+
+
 class ConfigLayers(NamedTuple):
     """A run's config as a door hands it to the mint: its basis, the layers it is laid over (`defaults.yaml`'s, then the
     dataset's), the door's edit, the keys it SETS, and an L4 seat's arm over them (`pipeline_resolve.py::laid_config`
@@ -175,7 +182,7 @@ class ConfigLayers(NamedTuple):
 
     basis: tuple[Layer[ParamLayer], ...]
     campaign: Mapping[str, Any]
-    outer_arm: Mapping[str, Any] = {}
+    outer_arm: OuterArm | None = None
 
     @classmethod
     def of(cls, root: Root, dataset: DatasetDefinition, stated: CampaignLayer | None) -> ConfigLayers:

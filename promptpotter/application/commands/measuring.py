@@ -117,7 +117,7 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
                 projecting.add(ExportProjection(stores, at, session.dataset))
                 try:
                     try:
-                        banked = await bench_origin(session, origin_sp, origin_id=rounds[0].origin.individual.id)
+                        banked = await bench_origin(session, origin_sp, origin=rounds[0].origin.individual)
                         assert banked is not None, "the line holder holds its origin's pass"
                         trigger = session.bound_resolution.cycle.config.bench_trigger
                         banked = await bench_selection(
