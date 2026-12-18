@@ -138,7 +138,8 @@ def effective_config(declaration: RunSpec, root: Root) -> CampaignConfig:
 
 def default_laid(declaration: RunSpec, root: Root) -> dict[str, Any]:
     """By dotted path, the value of each leaf of what *declaration* runs that today's defaults lay:
-    what a resume's drift compares (`pipeline_resolve.py::defaults_drift`)."""
+    what a launch files (`RunWiringRecord.default_laid`) and the next one's drift compares
+    (`pipeline_resolve.py::defaults_drift`)."""
     folded = _effective_fold(declaration, root)
 
     def leaves(at: tuple[str, ...], held: Mapping[str, Any]) -> Iterator[tuple[tuple[str, ...], Any]]:

@@ -12,6 +12,7 @@ from journeys.served_leg import (
     a_cost_no_bill_can_be_is_kept_unread,
     a_cut_reply_is_asked_again,
     a_drifted_fork_resume_is_refused,
+    a_fork_leaves_its_parent_and_replays_its_cells,
     a_fork_origin_reads_or_rescores,
     a_refused_arm_reads_by_its_key,
     a_renamed_row_runs_its_member,
@@ -177,3 +178,9 @@ def test_a_renamed_row_runs_its_member_on_its_own_levers(otherwise_than_filed: d
 
 def test_a_waiting_send_names_holds_that_were_open(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_waiting_send_names_holds_that_were_open)
+
+
+def test_an_l4_fork_leaves_its_parents_inner_tree_and_replays_what_it_scored(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, a_fork_leaves_its_parent_and_replays_its_cells)

@@ -200,10 +200,28 @@ class ResolvedInnerPanel(FrozenModel):
         return read
 
     def resolved(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
-        """Resolved once per read; a pinned panel (`Connector.pinned`) resolves on its first ask."""
+        """Resolved once per read; a standing roster read back (`Connector.pinned`, at a relaunch's
+        compare) resolves on its first ask."""
         if self._resolved is None:
             self._resolved = self.inner_panel.resolve_cells(stores)
         return self._resolved
+
+    def measured_values(self, stores: Stores) -> dict[str, Any]:
+        """What this panel measures, each value resolved: each seat whole with the dataset it measures,
+        and per seat dataset its laid campaign less its nodes, its optimizer's prompt hashes and what
+        its treatment hashes (`ManifestSelection.manifest_values`). Two panels that differ only in a
+        key stated at the value every seat resolves to answer alike, so neither is a moved panel."""
+        cells, _ = self.resolved(stores)
+        datasets: dict[str, Any] = {}
+        for name, cell in cells.by_dataset.items():
+            selected = select_optimizer(cell.campaign.optimization, stores.root)
+            datasets[name] = [
+                cell.campaign.model_dump(mode="json", exclude={"optimization": {"nodes"}}),
+                selected.prompt_hashes(),
+                selected.manifest_values(),
+            ]
+        seats = [[seat.model_dump(mode="json"), cells.dataset(seat)] for seat in cells.cells]
+        return {"seats": seats, "datasets": datasets}
 
     def samples(self, keys: Mapping[str, str]) -> list[dict[str, Any]]:
         """*keys* by seat id (`cell_key`). ``held_out`` stays out of the pin: the seat is where the

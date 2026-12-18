@@ -12,6 +12,7 @@ from promptpotter.application.datasets.authored import (
     RunnableDefinition,
     campaign_framing,
     declare_run,
+    default_laid,
     draft_definition,
     effective_config,
 )
@@ -295,7 +296,12 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
     drift = ConfigDriftError(
         campaign,
         current_hash=checked.origin_hash,
-        drift=defaults_drift(session.store, campaign, running=checked.treatment),
+        drift=defaults_drift(
+            wired,
+            checked.treatment,
+            default_laid(declared.spec, session.store.root),
+            checked.session.bound_resolution.optimizer.manifest_laid(),
+        ),
         floors_moved=[]
         if recorded is None
         else moved_leaves(laid_calls(recorded.model_floors), laid_calls(checked.session.bound_resolution.model_floors)),

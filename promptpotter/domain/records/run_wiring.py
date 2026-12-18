@@ -19,7 +19,7 @@ from promptpotter.domain.treatment import Treatment
 
 
 class MovedDefault(FrozenModel):
-    """One leaf today's defaults lay other than the mint filed it; ``None`` where a side lays none."""
+    """One leaf this launch lays other than the launch before filed it; ``None`` where a side lays none."""
 
     path: str
     filed: Any
@@ -27,25 +27,25 @@ class MovedDefault(FrozenModel):
 
 
 class DefaultsDrift(FrozenModel):
-    """Something the run's declaration is a delta over moved since it was declared, so the launch
-    runs today's value under the same declaration."""
+    """What the run's declaration is a delta over that moved since the launch before, so this launch
+    runs today's value under the same declaration; filed at that launch alone."""
 
-    # The bench's defaults, leaf by leaf (`ResolvedRunRecord.default_laid` against today's); ``None``:
-    # the mint filed no value, so what moved is unknown, never nothing.
+    # Each leaf of the bench's defaults (`RunWiringRecord.default_laid`) and of the optimizer's manifest
+    # (`.manifest_laid`) that moved; ``None``: the launch before filed none, so what moved is unknown.
     bench: list[MovedDefault] | None
-    # The optimizer's whole treatment, which differs by arm by design.
-    declared: Treatment
-    running: Treatment
+    manifest: list[MovedDefault] | None
+    # Each other part of the treatment that differs, of which no value is filed: a prompt hash, `behaviour`.
+    parts: list[str]
 
     def moved(self) -> list[str]:
-        """Each bench leaf that moved, filed → now, and each part of the treatment that did."""
-        bench = (
-            ["bench defaults unknown (minted before a mint filed them)"]
-            if self.bench is None
-            else [f"{leaf.path}: {leaf.filed!r} → {leaf.now!r}" for leaf in self.bench]
-        )
-        parts = [p for p in Treatment.model_fields if getattr(self.declared, p) != getattr(self.running, p)]
-        return [*bench, *parts]
+        """Each leaf that moved, filed → now, and each other part of the treatment that did."""
+        bench = _said(self.bench, "bench defaults unknown (minted before a mint filed them)")
+        manifest = _said(self.manifest, "optimizer manifest unknown (launched before a launch filed it)")
+        return [*bench, *manifest, *self.parts]
+
+
+def _said(leaves: list[MovedDefault] | None, unknown: str) -> list[str]:
+    return [unknown] if leaves is None else [f"{leaf.path}: {leaf.filed!r} → {leaf.now!r}" for leaf in leaves]
 
 
 class BackendRevision(FrozenModel):
@@ -83,7 +83,13 @@ class RunWiringRecord(CycleRecord):
     # The launch's declared budget and its optimizer's own bounds; the standing patches lay over them.
     budget: Budget
     optimizer_limits: list[OptimizerLimit]
-    # `None` on a mint's record: nothing has moved since the declaration was made.
+    # What the launch ran that its declaration did not state: its treatment, and by dotted path the
+    # leaves the bench's defaults laid (`authored.py::default_laid`) and its optimizer's manifest
+    # (`ManifestSelection.manifest_laid`); ``None``: filed before a launch filed them.
+    treatment: Treatment
+    default_laid: dict[str, Any] | None
+    manifest_laid: dict[str, Any] | None
+    # `None`: nothing moved since the launch before (a mint has none).
     defaults_drift: DefaultsDrift | None
     # `None` where the connector checks no revision; a drift is served, never refused (`wiring.py`).
     backend_revision: BackendRevision | None
@@ -147,13 +153,12 @@ class ResolvedRunRecord(CycleRecord):
 
     record_type: Literal["resolved_run"] = "resolved_run"
     read: PipelineRead
-    # The roster a connector only NAMES can move under its name; the one every round measured stands.
+    # The roster a connector only NAMES can move under its name; the one every round measured stands,
+    # filed whole (its panel model's every default), so a key stated at its default is one left unsaid.
     experiment: dict[str, Any] | None
     # What the resolution read of a model card: the floor it laid per node (`Resolution.model_floors`).
     model_floors: dict[str, NodeCall]
-    # By dotted path, the value of each leaf the defaults laid at the mint (`authored.py::default_laid`),
-    # FIRST wins; ``None``: minted before a mint filed them, so a resume's bench drift reads unknown.
-    default_laid: dict[str, Any] | None
     # The roster this launch resolved where it differs from the one standing, which still stands:
-    # its rows are not comparable to the earlier ones. ``None``: the launch resolved the standing one.
+    # its rows are not comparable to the earlier ones; an L4 panel's as its seats resolve
+    # (`Session.record_resolved_run`). ``None``: the launch resolved the standing one.
     moved_panel: dict[str, Any] | None = None
