@@ -101,6 +101,7 @@ from promptpotter.domain.search_point import strip_rendered_prompt
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
+from promptpotter.infrastructure.llm.model_catalogue import stated_range_breaches
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import declared_pipelines, resolve_dataset
@@ -506,6 +507,18 @@ class Resolution:
         refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
         self.refuse_untaken_start()
         refuse_unowned_models(self.params, self.schema, dataset=dataset)
+        # Each llm node's laid call against its model's stated ranges: the operator's, who laid the
+        # layers or moved the row since an evolved value was judged at the arms gate.
+        breached: list[str] = []
+        for node in (n for n in self.schema.running_nodes if n.is_llm):
+            call = self.params.node(node.name)
+            sent, model = call.laid_keys(), str(call.model)
+            breached += [
+                f"node {node.name!r}: {key} {sent[key]} lies outside {s.low}..{s.high}, which model {model!r} states"
+                for key, s in stated_range_breaches(model, sent).items()
+            ]
+        if breached:
+            raise OperatorInputError(f"dataset {dataset!r}: " + "; ".join(breached), code="pipeline_config_invalid")
         self.connector.prompt_delivery(self.params)
 
     def refuse_untaken_start(self) -> None:

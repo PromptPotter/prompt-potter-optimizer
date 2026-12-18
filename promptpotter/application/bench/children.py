@@ -7,6 +7,7 @@ from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS, PipelinePa
 from promptpotter.domain.pipeline_schema import SCHEMA_OWNED_FIELDS, PipelineSchema, json_type_admits
 from promptpotter.domain.search_point import SHOTS_KEY, missing_template_vars
 from promptpotter.domain.value_tree import Delivery, visibility_of
+from promptpotter.infrastructure.llm.model_catalogue import stated_range_breaches
 
 
 def _off_carrier(locus: Locus, value: object, allowed: list[str]) -> ValidationFailure:
@@ -131,6 +132,17 @@ def overlay_failures(
             else:
                 continue
             failures.append(ValidationFailure(axis=f"{node_name}.{param}", value=shown, allowed=allowed, reason=reason))
+        # The running node's sent call against its running model's stated ranges: a model move is judged too.
+        sent = running.node(node_name).laid_keys()
+        for key, stated in (stated_range_breaches(proposed, sent) if isinstance(proposed, str) else {}).items():
+            failures.append(
+                ValidationFailure(
+                    axis=f"{node_name}.{key}",
+                    value=str(sent[key]),
+                    allowed=[f"{stated.low:g}..{stated.high:g}"],
+                    reason=ValidationReason.NOT_ACCEPTED_BY_MODEL,
+                )
+            )
     return failures
 
 
