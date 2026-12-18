@@ -455,7 +455,7 @@ async def _send_on_bench(
         # Counted before the send, so the pass is never one of its own readers.
         reads_before = _reads_before(session)
         driven = await one.drive()
-        walk, halt = driven.only, driven.halt
+        walk, halt = driven.only, driven.stop
         signal = walk.signal
         stop = (
             # Every run stop banks the pass as stopped, on the cells its walk took before it (bl3.B4).

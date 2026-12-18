@@ -1,6 +1,7 @@
 """Install content carries NO capability check: gating bytes that ship protects nothing."""
 
 import copy
+import functools
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -11,7 +12,6 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 import yaml
 from pydantic import Field, TypeAdapter, ValidationError
 
-from promptpotter.config.paths import install_datasets_root, research_datasets_root
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE
@@ -25,6 +25,7 @@ from promptpotter.infrastructure.store.io import (
     write_yaml,
 )
 from promptpotter.infrastructure.store.read_model import derived, file_sig, read_file
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.errors import (
     DatasetAccessError,
     FileKind,
@@ -64,14 +65,16 @@ class ResolvedDataset:
     # The tier's root, below which a `family.yaml` is a layer; `None` on an account's own, which
     # no tenant can lay a family under.
     tier_root: Path | None
+    # The install's tier, whose ``defaults.yaml`` every definition is laid over, whatever tier holds it.
+    install_root: Path
 
 
-def tenant_dataset(name: str, directory: Path) -> ResolvedDataset:
-    return ResolvedDataset(name, directory, "yours", None)
+def tenant_dataset(name: str, directory: Path, install_root: Path) -> ResolvedDataset:
+    return ResolvedDataset(name, directory, "yours", None, install_root)
 
 
 def install_dataset(install_root: Path, name: str) -> ResolvedDataset:
-    return ResolvedDataset(name, install_root / name, "install", install_root)
+    return ResolvedDataset(name, install_root / name, "install", install_root, install_root)
 
 
 def is_dataset_dir(dataset_dir: Path) -> bool:
@@ -83,13 +86,13 @@ def _holds_definition(directory: Path) -> bool:
 
 
 def definition_chain(dataset: ResolvedDataset) -> list[Path]:
-    """The directories a definition is laid from, root first: the wheel's install root (its ``defaults.yaml``,
+    """The directories a definition is laid from, root first: the install's tier (its ``defaults.yaml``,
     `campaign_defaults`'s one home), every directory strictly between the tier root and the leaf holding ``family.yaml``
     or a ``dataset.yaml``, then the leaf; a plain directory between them is a path segment, never a layer. An account's
     own has no tier root, so it is its leaf over the defaults alone: no family lies under it."""
     leaf, root = dataset.directory, dataset.tier_root
     between = [d for d in reversed(leaf.parents) if root and d.is_relative_to(root) and d != root]
-    return [install_datasets_root(), *(d for d in between if _holds_definition(d)), leaf]
+    return [dataset.install_root, *(d for d in between if _holds_definition(d)), leaf]
 
 
 def _layer_file(directory: Path, leaf: Path) -> Path:
@@ -173,9 +176,9 @@ def dataset_card(dataset: ResolvedDataset) -> DatasetCard | None:
     return _card(cards[-1] if cards else {})
 
 
-def campaign_defaults() -> dict[str, Any]:
+def campaign_defaults(root: Root) -> dict[str, Any]:
     """The shipped ``campaign`` defaults every upload's draft is laid over, as every install definition is."""
-    layer = _read_layer(install_datasets_root() / DEFAULTS_FILE)
+    layer = _read_layer(root.install_datasets_root / DEFAULTS_FILE)
     assert layer is not None, "the wheel ships `defaults.yaml`"
     return definition_section(layer, "campaign")
 
@@ -230,12 +233,20 @@ def read_dataset_framing(dataset: ResolvedDataset) -> DatasetFraming:
     return read_framing_file(next((path for path in held if path.is_file()), None))
 
 
-def check_shipped_framings() -> None:
-    """Every shipped tier's committed ``task.md`` within its budget, checked where the registries
-    complete: one over it refuses every process, never a launch on its dataset at mint."""
-    for root in filter(None, (install_datasets_root(), research_datasets_root())):
-        for path in sorted(root.rglob(FRAMING_FILE)):
-            read_framing_file(path).framing.check_budget(source=path.relative_to(root).as_posix())
+def check_shipped_framings(root: Root) -> None:
+    """Every shipped tier's committed ``task.md`` within its budget, checked where a process door opens
+    its root (`landing.py::entry_root`): one over it refuses every process, never a launch on its dataset
+    at mint."""
+    for tier in filter(None, (root.install_datasets_root, root.research_datasets_root)):
+        _check_tier_framings(tier)
+
+
+@functools.cache
+def _check_tier_framings(tier: Path) -> None:
+    """Once per process per tier: shipped files do not change under a running process, and L4's inner
+    runs enter in-process."""
+    for path in sorted(tier.rglob(FRAMING_FILE)):
+        read_framing_file(path).framing.check_budget(source=path.relative_to(tier).as_posix())
 
 
 def render_framing_file(description: str, framing: TaskDecomposition) -> str:
@@ -270,13 +281,13 @@ def read_dataset_origin(dataset: ResolvedDataset) -> dict[str, dict[str, Any]]:
 def _holders(stores: Stores, name: str) -> list[ResolvedDataset]:
     """Each tier holding a definition *name*, in reading order: tenant, then install, then
     research; raises ``ValueError`` on a name no tier could hold."""
-    research = stores.research_datasets_root
+    research = stores.root.research_datasets_root
     tiers = [
-        tenant_dataset(name, stores.tenant_datasets.dataset_dir(name)),
-        install_dataset(stores.install_datasets_root, name),
+        tenant_dataset(name, stores.tenant_datasets.dataset_dir(name), stores.root.install_datasets_root),
+        install_dataset(stores.root.install_datasets_root, name),
     ]
     if research is not None:
-        tiers.append(ResolvedDataset(name, research / name, "research", research))
+        tiers.append(ResolvedDataset(name, research / name, "research", research, stores.root.install_datasets_root))
     return [dataset for dataset in tiers if is_dataset_dir(dataset.directory)]
 
 
@@ -355,7 +366,7 @@ def complete_definition_swap(swap: Path) -> None:
 def dataset_not_found(stores: Stores, name: str) -> DatasetAccessError:
     """The one 404 for a dataset *name* this caller may not start: an unoffered name reads
     exactly as an absent one, so the answer never says which."""
-    return DatasetAccessError(name, research_tier=stores.research_datasets_root is not None)
+    return DatasetAccessError(name, research_tier=stores.root.research_datasets_root is not None)
 
 
 def resolve_dataset(stores: Stores, name: str) -> ResolvedDataset:
@@ -411,12 +422,16 @@ def list_readable_datasets(stores: Stores) -> list[DatasetRef]:
     own: set[str] = set()
     for slug in stores.tenant_datasets.list_slugs():
         own.add(slug)
-        refs.append(_dataset_ref(tenant_dataset(slug, stores.tenant_datasets.dataset_dir(slug))))
+        refs.append(
+            _dataset_ref(
+                tenant_dataset(slug, stores.tenant_datasets.dataset_dir(slug), stores.root.install_datasets_root)
+            )
+        )
 
-    if stores.install_datasets_root.is_dir():
-        for name in definition_names(stores.install_datasets_root):
+    if stores.root.install_datasets_root.is_dir():
+        for name in definition_names(stores.root.install_datasets_root):
             if name not in own:
-                refs.append(_dataset_ref(install_dataset(stores.install_datasets_root, name)))
+                refs.append(_dataset_ref(install_dataset(stores.root.install_datasets_root, name)))
     return refs
 
 

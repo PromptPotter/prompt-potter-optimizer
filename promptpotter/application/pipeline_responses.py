@@ -335,10 +335,10 @@ def optimizer_setup(
 
 
 def optimizer_roster(root: Root) -> OptimizerRoster:
-    default = campaign_defaults()["optimization"]["optimizer"]
+    default = campaign_defaults(root)["optimization"]["optimizer"]
     entries = []
     for name in sorted(optimizer_names(root), key=lambda n: (n != default, n)):
-        selected = select_optimizer(bench_choice(name), root)
+        selected = select_optimizer(bench_choice(root, name), root)
         shipped = optimizer_directory(root, name).is_relative_to(optimizers_root())
         origin = None if shipped else f"this install's optimizers/{name}/"
         entries.append(

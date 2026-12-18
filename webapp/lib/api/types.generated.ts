@@ -367,9 +367,9 @@ export interface ArmsHold {
   drafts: number;
 }
 
-/** One launched job as its lines stand: whether its run STARTed, and where it
- * ended on no stop of its cycle, the refusal its END line filed, whole
- * (`JobEnded.refusal`). */
+/** One launched job as its lines stand: whether its run STARTed, and the refusal
+ * its END line filed, whole (`JobEnded.refusal`), where it was one: a stop of
+ * its cycle files its words only. */
 export interface LaunchStanding {
   job_id: string;
   started: boolean;
@@ -2213,7 +2213,7 @@ export interface CapReading {
   axis: 'usd' | 'tokens' | 'rounds' | 'wall_clock_s';
   /** What the operator asked; null asked no cap. */
   asked: number | null;
-  /** The cap that binds; null is no cap. */
+  /** The cap the next launch binds at; null is no cap. */
   armed: number | null;
   /** What the axis's book has used; null where it reads nothing now. */
   used: number | null;
@@ -5491,7 +5491,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c2cefd7159798280";
+export const SERVED_CONTRACT = "4ee2748c1a8b1294";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

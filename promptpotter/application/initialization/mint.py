@@ -183,9 +183,10 @@ def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose 
     assert session.dataset is not None, "a declaration names the dataset the session opened"
     return declare_run(
         campaign_config,
+        root=session.store.root,
         dataset_hash=session.bank.dataset_hash,
         connector=session.dataset.connector,
-        bench_defaults_pin=bench_defaults_pin(),
+        bench_defaults_pin=bench_defaults_pin(session.store.root),
     )
 
 
@@ -200,7 +201,7 @@ def resolve_cycle_plan(
     spec = run_spec(session, config, purpose)
     # The one span the mint writes, so the cycle is what it reads back as.
     start = CycleStart(origin_prompts=origin_override) if origin_override else None
-    cycle = CycleConfig.laid(effective_config(spec), [LaidSpan(start=start, scoring_lock=None)])
+    cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start, scoring_lock=None)])
     return _planned(session, spec, purpose, dataset, cycle)
 
 

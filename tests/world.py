@@ -177,8 +177,8 @@ class World:
     def family(self) -> Iterator[dict[str, Any]]:
         """The world's dataset family as its install tier holds it, edited as an operator edits a
         definition: written back as the block exits, for every later opening to read."""
-        assert self.stores.install_datasets_root != install_datasets_root(), "the wheel's tier"
-        path = self.stores.install_datasets_root / DATASET.split("/")[0] / FAMILY_FILE
+        assert self.stores.root.install_datasets_root != install_datasets_root(), "the wheel's tier"
+        path = self.stores.root.install_datasets_root / DATASET.split("/")[0] / FAMILY_FILE
         held = read_yaml(path)
         yield held
         write_yaml(path, held)
@@ -272,7 +272,7 @@ class World:
             runnable_definition(resolve_dataset(self.stores, DATASET)), stores=self.stores
         ) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
-            laid, config = laid_session(session, ConfigLayers.of(session.dataset, stated(config)))
+            laid, config = laid_session(session, ConfigLayers.of(self.stores.root, session.dataset, stated(config)))
             (running,) = await minted_now(laid, config)
         return running.hop
 
@@ -324,7 +324,7 @@ class World:
             async with init_services(
                 runnable_definition(resolve_dataset(self.stores, DATASET)), stores=self.stores
             ) as session:
-                laid, config = laid_session(session, ConfigLayers.stating(stated(config)))
+                laid, config = laid_session(session, ConfigLayers.stating(self.stores.root, stated(config)))
                 (minted,) = await minted_now(laid, config)
                 with arm_diagnostic_scoring(minted):
                     yield minted
@@ -344,7 +344,7 @@ class World:
                     # A node the family never declared runs on the family's task model.
                     owned = {"config": {"model": declared["llm_only"]["config"]["model"]}}
                     held["pipeline"]["nodes"] = {n: declared.get(n, owned) for n in graph}
-                    origin = self.stores.install_datasets_root / DATASET / ORIGIN_FILE
+                    origin = self.stores.root.install_datasets_root / DATASET / ORIGIN_FILE
                     origin.unlink()
                 held["pipeline"]["connector"] = connector.name
             yield

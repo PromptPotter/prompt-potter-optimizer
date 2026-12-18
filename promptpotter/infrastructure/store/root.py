@@ -38,10 +38,13 @@ class SendPacings:
 @dataclass(frozen=True)
 class Root:
     """The home an install lives in, in its long form, the paths derived from it and the pacing its
-    sends share: read from the environment once, at a process door (`from_env`), and handed down."""
+    sends share, and the install's dataset tiers: read from the environment once, at a process door
+    (`from_env`), and handed down. ``research_datasets_root`` is ``None`` where this deployment holds none."""
 
     home: Path
-    pacings: SendPacings = field(default_factory=lambda: SendPacings({}), compare=False, repr=False)
+    pacings: SendPacings = field(compare=False, repr=False)
+    install_datasets_root: Path
+    research_datasets_root: Path | None
 
     def __post_init__(self) -> None:
         # Opened in this process, so a write under it is placed in it (`io.py::open_home`).
@@ -49,11 +52,12 @@ class Root:
 
     @classmethod
     def from_env(cls) -> Root:
-        return cls(paths.home_from_env(), SendPacings(settings.RATE_LIMITS))
-
-    @classmethod
-    def at(cls, home: Path) -> Root:
-        return cls(Path(paths.long_form(home.expanduser().resolve())))
+        return cls(
+            paths.home_from_env(),
+            SendPacings(settings.RATE_LIMITS),
+            paths.install_datasets_root(),
+            paths.research_datasets_root(),
+        )
 
     @property
     def projects_root(self) -> Path:

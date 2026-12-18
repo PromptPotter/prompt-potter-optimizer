@@ -36,7 +36,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
-| B 2 | R15 | a stop is declared at one door | OPEN | none yet · 6 rows | L, B unv. | decided 12-11: a budget raise binds at once |
+| B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
@@ -49,7 +49,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
-| D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
+| D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 | D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 4 rows | `charges` (the claims fold) | — |
@@ -77,7 +77,9 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
   typed by `domain/refusal.py`, a Control module that imports Accounts' `account_words` and Control's
   `command_kinds`, so Host imports against the piece order (3 of `piece_edges`). Moving `refusal.py` into Host drags
   those two in. Root: the box line files the refusal's code (`shared/errors.py::FiledCode`, Host), and its words and
-  next act are read from the catalogue where it is served. **Rides with:** R01's next chain. **Re-test:**
+  next act are read from the catalogue where it is served. The stop keeps the words that serve the cycle's readers;
+  the refusal's code is the END line's alone (no stop line carries a job or command id, so the stop cannot own the
+  code without a time join); this root removes the doubled words. **Rides with:** R01's next chain. **Re-test:**
   `git grep -l "promptpotter.domain.refusal" -- promptpotter/domain/job.py promptpotter/domain/records/box.py
   promptpotter/infrastructure/holders.py` prints nothing.
 
@@ -227,22 +229,22 @@ probe: none yet; no row stands · keys: L unv. · files: `campaign_store.py`,
 
 ## R15 · A stop is declared at one door and owns its cut
 
-Lane B, after R13 · **OPEN** · probe: none yet; 6 rows stand · keys: L; B unv. (a stop is a traced decision) ·
+Lane B, after R13 · **PARTLY** (r15a) · probe: none yet; 3 rows stand · keys: L; B unv. (a stop is a traced decision) ·
 files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · decided 12-11: a budget raised
 mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
-- **A pass's kept cut is said in two places and can be dropped** (x19-endings, 12-03, a symptom):
-  `turns.py::run_walks`' keep reads `keep_cut` OR'd with the pass kind's `keeps` in `drive_pass`, and
-  `bench/node_context.py` and `bench/held_out.py` drop `DrivenPass.end`, leaning on the boundary's `budget_stop` or
-  the next send's refusal. Root: the pass kind owns "keeps a cut" whole, and `DrivenPass` makes a dropped stop
-  unrepresentable. **Re-test:** one keep input; no caller discards `.end`.
 - **A spend halt after a round's arms are measured closes no election** (EP 08, 12-02): a levi run halted on its
   cap after all of round 2's arms were measured; no SELECTED or HELD line was filed, and the stop's hard samples
   named only round 1's cells, so round 2's spend appears nowhere in the stop. x19-endings swept levi over 17 caps
   and gepa over 14 on the offline world: every cut inside a pass left a walk short, and a cut just past the last
   arm's last cell already closes the round at base (`loop.py`'s boundary reads `budget_stop`). So its fix
-  (`turns.py::run_walks` keeping a cut once every walk is decided) is held, unproven. Owner [U]. **Re-test:** a
-  real capped levi or gepa run's `rounds/round_NNNN.json` against its `round_entered` records.
+  (`turns.py::run_walks` keeping a cut once every walk is decided) is held, unproven; since r15b a PANEL pass keeps
+  its cut, so a cut with every walk decided closes its round for a strict elector too (the held fix's effect, by the
+  pass kind). Owner [U]. h15b (12-13) tried a
+  leg landing the cap there and found no moment for it offline: a round's last panel arm files `measured` after its
+  final answer, and the next answer is round 3's, so the world's `before_answer` never sees round 2's arms all
+  decided before its election. **Re-test:** a real capped levi or gepa run's `rounds/round_NNNN.json` against its
+  `round_entered` records.
 - **`StopOutcome.SUCCESS` names two facts** (x19-endings, 12-03): "concluded on its own terms", which seven
   readers read (`l4/proxies.py`, `bench/cycle.py`, `command_reading.py`, the teleprompter, `domain/bench.py`,
   `account_trail.py`, `views/readout.py`), and "found something". `NOTHING_KEPT` is the first and not the second,
@@ -255,14 +257,6 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
   its first cell is bounded by no one hold, and the filed `StopSpend` carries no set-aside (the bench released
   it). Root: the stop files what a resumed round's sends hold before a cell. **Re-test:** a resume raised by the
   amount a stop names runs another cell, on either axis.
-- **"Rounds budget reached" beside "2 of 8"** (EP 08): the stop's words and the served round count disagree on one
-  card. **Rides with:** K1, the fork's round cap. **Re-test:** the card's count and its stop reason read one cap.
-- **A declared stop's refusal is filed twice** (r01e critique, 12-13): a run that declared its stop on a refusal
-  files its words on the cycle's stop and its code and details again on the job's END line
-  (`jobs/registry.py::JobRegistry._end`'s `elif isinstance(ended, PotterError)` branch), and `command_reading.py`
-  reads the END line's copy. Root: the stop owns its refusal whole, and the END line names only what no stop
-  declared (moves the cycle ledger's key and the hashed `JobEnded.refusal`: one step). **Re-test:** `_end` has no
-  branch filing a refusal for a job whose cycle declared its stop.
 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 
@@ -494,13 +488,14 @@ r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per l
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
-- **An L4 cell's latency is the wall's** (r30f lander, 12-13): an L4 outer cell's `latency` channel is its inner
-  run's step seconds (`fitness_fold.py:53`, `facts.cost_s`), and in the offline world that inner run is in-process,
-  timed by the wall clock. So `potter/l4-pin`'s and `nested/potter/l4`'s `readout.log` read `lat=9.496` on one build
-  and `lat=9.737` on the next of the same tree, and a fitness that weights latency could move a decision with the
-  machine's load. r29d parked the beat; this is the clock's other reader. Root: the world times a cell, as it parks
-  the beat, so a world cell's seconds are the world's. **Re-test:** two builds of `potter/l4-pin` on one tree, one
-  beside load, file equal `derived.json`.
+- **An L4 cell's latency is the wall's** (r30f lander, 12-13): an in-process cell (an L4 outer's inner run) is
+  stamped by `time.monotonic()` (`backend.py`), and its `latency` channel is that stamp (`fitness_fold.py:53`,
+  `facts.cost_s`). `potter/l4-pin`'s readout read `lat=9.496` on one build and `lat=9.737` on the next of the same
+  tree. The comparator hides it: `offline_run.py::_UNSHARED_KEYS` drops `cost_s` and `latency`, and `_PROSE_CLOCK`
+  masks `lat=`, so a fitness weighting latency could move a decision with the machine's load while every derived file
+  reads equal. r29d parked the beat; this is the clock's other reader. Root: the world times a cell, as it parks the
+  beat; then those three maskings go (the judge's edit, after). **Re-test:** two builds of `potter/l4-pin` on one
+  tree, one beside load, read equal raw `lat=` values.
 
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
@@ -578,23 +573,22 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   and requests and reads its derived files only on request. Root: the landing proof always reads them, `--derived`
   and `Selection.derived` deleted (`gate.py`, `gatehouse/selection.py`, `gatehouse/offline_legs.py::equals_main`,
   `offline-run.md` § Proving parity). Applied and backed out at r30f's landing (12-13): against `ffcb2e14a` the two
-  L4 legs' `readout.log` moved by their inner cells' wall-clock latency alone. **Waits on:** R29's "An L4 cell's
-  latency is the wall's". **Re-test:** `git grep -n "\-\-derived" -- scripts docs` prints nothing, and a landing's
+  L4 legs' `readout.log` moved. Not by latency (`lat=` is masked). It moved again at r15b's landing (12-13) and not
+  at the two between, so it is intermittent. That time both homes were copied out: their raw readouts match line for
+  line apart from ids and clocks (no `📖`), and `_inner_ids` walks a sorted, equal set of inner campaigns. So the
+  move is in the labels `Canon` gives (`_inner_ids`, `_id_map`), and `derived.json` keeps only each file's digest
+  while the kept home drops the inner `.runtime` it was built from. A derived move cannot be named. **Root:** the leg
+  keeps each derived file's canonical lines beside its digest, and `equals-main` prints the first moved line; then
+  this bullet's edit lands. **Re-test:** `git grep -n "\-\-derived" -- scripts docs` prints nothing, and a landing's
   `--against` reads every leg's derived files `UNMOVED` twice running on one tree.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
-Lane D · **PARTLY** (`e8feb5f63`) · probe: `git grep -cE 'install_datasets_root\(\)|research_datasets_root\(\)|[^.A-Za-z_]Root\([a-z]|Root\.from_env\(\)|os\.environ\.get\(|allowed_hosts=\[urlsplit|landing\.entry_root\(\)' -- promptpotter ':!promptpotter/config' ':!promptpotter/infrastructure/store/root.py' ':!promptpotter/application/maintenance/landing.py'`
-11 lines / 6 files; 1 row stands · keys: none · files: `datasets/authored.py`, `datasets/startability.py`,
-`store/dataset_access.py`, `store/stores.py`, `application/worker.py`, `cli/main.py`. Counted by the probe with
-no row of their own, and closed with the row once R18 lands: a `Root` built past its door (`Root.at`, the default
-pacing book), the worker's second `Root.from_env()` and § Nits' `cli/main.py` line.
-
-- **A relocated dataset tier still reads the wheel's `defaults.yaml`** (recon 8, 11-30): `Stores.install_datasets_root`
-  is relocatable (`world.py:176` asserts it differs), but `datasets/authored.py:97,300` and
-  `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are
-  read off the tier the `Stores` names. **Re-test:** `git grep -n "install_datasets_root()" --
-  promptpotter/application/datasets/authored.py promptpotter/infrastructure/store/dataset_access.py` reads 0.
+Lane D · **DONE** · probe: `git grep -cE 'install_datasets_root\(\)|research_datasets_root\(\)|[^.A-Za-z_]Root\([a-z]|Root\.from_env\(\)|os\.environ\.get\(|allowed_hosts=\[urlsplit' -- promptpotter ':!promptpotter/config' ':!promptpotter/infrastructure/store/root.py' ':!promptpotter/application/maintenance/landing.py'`
+0 lines; 0 rows stand · keys: none · files: `store/root.py`, `store/stores.py`, `store/dataset_access.py`,
+`datasets/authored.py`, `application/worker.py`, `cli/main.py`. Each process door opens its `Root` once
+(`landing.py::entry_root`), which carries the install's tiers. The heading stands while
+[`gate-readings.md`](../operations/gate-readings.md) cites it.
 
 ## R25 · A served value is its aggregate plus the live round; a checkpoint is written by a writer
 
@@ -786,8 +780,6 @@ subject's claimant is `money_fold.py::Claimants`; a fold catches up outside its 
   grammar; a `capo-b5` arm is priced
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
   `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
-- `promptpotter/presentation/cli/main.py` · `git grep -c "entry_root()" -- promptpotter/presentation/cli/main.py`
-  2 → 1: `land_at_entry` takes the `Root` its caller entered (R20)
 - `tests/edges/test_reset.py` · `git grep -c "def _pass_started" -- tests` 1 → 0: named for the asked pass it builds
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:
   each fact asks for what it needs (R29)

@@ -21,7 +21,6 @@ from promptpotter.application.datasets.origin_readiness import columns_confirmed
 from promptpotter.application.datasets.tabular_ingest import read_kept_table
 from promptpotter.application.scoring.formula.compiler import scoring_matcher
 from promptpotter.application.scoring.formula.matchers import refuse_gold_outside_contract
-from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import settings
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import Campaign
@@ -36,6 +35,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     own_definition,
     resolve_dataset,
 )
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     ConflictError,
@@ -166,11 +166,10 @@ def checkin_rows(stores: Stores, draft: DraftFile) -> list[dict[str, str]]:
             assert_never(draft.basis)
 
 
-def _offer() -> dict[str, RunnableDefinition]:
+def _offer(root: Root) -> dict[str, RunnableDefinition]:
     """The install dataset each offered name names, read, the offer whole or refused: boot and
     deploy both. Only the install's: a research definition is never offered."""
-    root = install_datasets_root()
-    offer = {name: install_dataset(root, name) for name in sorted(settings.dataset_offer or ())}
+    offer = {name: install_dataset(root.install_datasets_root, name) for name in sorted(settings.dataset_offer or ())}
     if absent := [name for name, d in offer.items() if not is_dataset_dir(d.directory)]:
         raise NotFoundError(f"DATASET_OFFER names no dataset in this install: {', '.join(absent)}")
     return {name: runnable_definition(d) for name, d in offer.items()}
@@ -181,19 +180,19 @@ def _extra(dataset: RunnableDefinition) -> Extra | None:
     return dataset.owner.extra or source_extra(dataset)
 
 
-def offer_extras() -> set[Extra]:
-    return {extra for dataset in _offer().values() if (extra := _extra(dataset))}
+def offer_extras(root: Root) -> set[Extra]:
+    return {extra for dataset in _offer(root).values() if (extra := _extra(dataset))}
 
 
-def offer_connectors() -> set[str] | None:
+def offer_connectors(root: Root) -> set[str] | None:
     """The connectors the offer reaches; ``None`` where it is unset and every install dataset runs."""
-    return None if settings.dataset_offer is None else {d.owner.name for d in _offer().values()}
+    return None if settings.dataset_offer is None else {d.owner.name for d in _offer(root).values()}
 
 
-def offer_faults() -> list[str]:
+def offer_faults(root: Root) -> list[str]:
     """Each offered dataset whose extra this install lacks, as a line for the boot banner."""
     return [
         f"{name}: needs the `{extra}` extra — {install_hint(extra)}"
-        for name, dataset in _offer().items()
+        for name, dataset in _offer(root).items()
         if (extra := _absent(_extra(dataset))) is not None
     ]

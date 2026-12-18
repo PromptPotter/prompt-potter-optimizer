@@ -106,7 +106,7 @@ def _opened(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> 
             if rows is not None:
                 stores.tenant_datasets.put_bank(bank := Bank.of(rows))
                 session = replace(session, bank=bank)
-            return laid_session(session, ConfigLayers.of(dataset, None))
+            return laid_session(session, ConfigLayers.of(stores.root, dataset, None))
 
     return asyncio.run(opening())
 

@@ -27,7 +27,9 @@ from rules.scoring_values import _PAIRS
 
 
 def election_knobs() -> ElectionKnobs:
-    return cast("ElectionKnobs", select_optimizer(bench_choice("potter"), fact_root()).knobs("paired_election"))
+    return cast(
+        "ElectionKnobs", select_optimizer(bench_choice(fact_root(), "potter"), fact_root()).knobs("paired_election")
+    )
 
 
 def _winner(
@@ -148,7 +150,6 @@ class _Ranked(RankingSelector):
 
     name: ClassVar[str] = "ranked"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
-    elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
     def __init__(self, ranking: Ranking) -> None:

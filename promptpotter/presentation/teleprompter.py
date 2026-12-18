@@ -38,7 +38,8 @@ from promptpotter.domain.spend import Budget
 def compile_loop(**knobs: Any) -> OptimizationLayer:
     """The knobs a compile sets, laid over `defaults.yaml` as its definition will be: refused here."""
     loop: OptimizationLayer = OptimizationLayer.model_validate(knobs)
-    ConfigLayers.stating(CampaignLayer(optimization=loop)).config(entry_root())
+    root = entry_root()
+    ConfigLayers.stating(root, CampaignLayer(optimization=loop)).config(root)
     return loop
 
 

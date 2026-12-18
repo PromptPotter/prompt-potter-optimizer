@@ -333,7 +333,6 @@ class MapElites(optimizer_contract.RankingSelector):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
     consults: ClassVar[frozenset[type]] = frozenset({ProxyCss})
-    elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
     def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:

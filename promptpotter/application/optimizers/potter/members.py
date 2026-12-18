@@ -330,7 +330,6 @@ class PairedElection(optimizer_contract.Selector):
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = ElectionKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    elects_partial: ClassVar[bool] = True
     # Every crown reads the paired fitness verdicts.
     elects_on: ClassVar[DisplayMetric] = "fitness"
 

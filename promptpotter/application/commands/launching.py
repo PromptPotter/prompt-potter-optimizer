@@ -473,7 +473,7 @@ def _mint_ask(stores: Stores, payload: MintCampaignPayload) -> tuple[RunnableDef
     """A mint's definition, the layers it lays and what its money admission asks, bound to no node: what the mint
     admits and sends reads no pipeline."""
     dataset = offered_dataset(stores, payload.dataset_name)
-    layers = ConfigLayers.of(dataset, payload.campaign_config).over(sent(payload.optimization))
+    layers = ConfigLayers.of(stores.root, dataset, payload.campaign_config).over(sent(payload.optimization))
     config = laid_config(stores, layers, connector=dataset.owner, schema=None)[0]
     sends = sends_on(stores, config, dataset.owner)
     ask = LaunchAsk(None, None, config.optimization.budget, sends, Budget(), payload.budget, payload.step_rounds)
@@ -511,7 +511,7 @@ async def _arms_asked[P: CommandPayload](
         session, override = opened.session, opened.origin_override
         plans = await arm_plans(session, opened.layers, arms, session.bank.samples, origin_override=override)
         await asyncio.to_thread(opened.land)
-        configs = [(effective_config(p.spec), p.session.backend_client.connector) for p in plans]
+        configs = [(effective_config(p.spec, stores.root), p.session.backend_client.connector) for p in plans]
         asks = [LaunchAsk(None, None, c.optimization.budget, sends_on(stores, c, on)) for c, on in configs]
         seats = [replace(holder, arm=arm.arm_key) for arm in arms.arms]
         return await _asked(dispatched, seats, asks=asks)
@@ -545,7 +545,7 @@ async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> La
     stores, payload = dispatched.dispatcher.stores, dispatched.payload
     dataset = offered_dataset(stores, payload.dataset_name)
     await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
-    source = open_source(stores, dataset, ConfigLayers.of(dataset, payload.campaign_config))
+    source = open_source(stores, dataset, ConfigLayers.of(stores.root, dataset, payload.campaign_config))
     holder = CampaignLaunch(dataset.name, slot=dispatched.call.slot)
     return _answered(dispatched, await _arms_asked(dispatched, holder, payload.head_to_head, source))
 
@@ -555,7 +555,7 @@ async def _arm_act(acting: _Acting[MintHeadToHeadPayload]) -> CycleHop:
     stores, payload = acting.stores, acting.payload
     await _arm_turn(acting, payload.head_to_head)
     dataset = offered_dataset(stores, payload.dataset_name)
-    source = open_source(stores, dataset, ConfigLayers.of(dataset, payload.campaign_config))
+    source = open_source(stores, dataset, ConfigLayers.of(stores.root, dataset, payload.campaign_config))
     return await acting.minted(source, arms=payload.head_to_head)
 
 

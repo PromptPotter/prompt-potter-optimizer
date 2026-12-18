@@ -1124,7 +1124,9 @@ def _origins_leave_the_form_to_the_scorer(tree: StepTree) -> None:
         if not any(REPLY_FORM_FIELD in fields for fields in origin.values()):
             continue
         try:
-            definition = read_dataset_definition(tenant_dataset(path.parent.name, path.parent))
+            definition = read_dataset_definition(
+                tenant_dataset(path.parent.name, path.parent, tree.install_datasets_root)
+            )
             held = None if definition is None else held_form(definition)
         except (PotterError, ValueError) as unread:
             raise StepRefusedError(path, f"its definition does not read: {unread}") from unread

@@ -8,7 +8,6 @@ from pydantic import BaseModel, ValidationError
 from promptpotter import connectors
 from promptpotter.application.datasets.tabular_ingest import _dedup_terms, read_answer_terms_file
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
-from promptpotter.config.paths import install_datasets_root
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Environment, RunSpec
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
@@ -84,18 +83,20 @@ def load_dataset_campaign_config(dataset: DatasetDefinition) -> CampaignConfig:
     return validated_campaign_config(dataset_campaign_block(dataset), path=dataset.directory / DEFINITION_FILE)
 
 
-def defaults_config() -> CampaignConfig:
+def defaults_config(root: Root) -> CampaignConfig:
     """`defaults.yaml`'s campaign, whole: the value of every knob no layer above it sets."""
-    return validated_campaign_config(campaign_defaults(), path=install_datasets_root() / DEFAULTS_FILE)
+    return validated_campaign_config(campaign_defaults(root), path=root.install_datasets_root / DEFAULTS_FILE)
 
 
 # What the target runs on and is graded by: the declaration's environment, every other key its loop.
 _ENVIRONMENT_KEYS = frozenset({"pipeline_overlay", "exclude_nodes", "task_framing", "scoring", "judges"})
 
 
-def declare_run(config: CampaignConfig, *, dataset_hash: str, connector: str, bench_defaults_pin: str) -> RunSpec:
+def declare_run(
+    config: CampaignConfig, *, root: Root, dataset_hash: str, connector: str, bench_defaults_pin: str
+) -> RunSpec:
     """Every door's config becomes ONE spec: the fold patch it lays over today's defaults."""
-    defaults = defaults_config()
+    defaults = defaults_config(root)
     named = patch_between(CAMPAIGN_RULE, _unbudgeted(defaults), _unbudgeted(config))
     budget, standing = config.optimization.budget, defaults.optimization.budget
     return RunSpec(
@@ -113,8 +114,8 @@ def declare_run(config: CampaignConfig, *, dataset_hash: str, connector: str, be
     )
 
 
-def _effective_fold(declaration: RunSpec) -> Folded[ParamLayer]:
-    defaults = defaults_config()
+def _effective_fold(declaration: RunSpec, root: Root) -> Folded[ParamLayer]:
+    defaults = defaults_config(root)
     seed = {} if declaration.run_seed is None else {"run_seed": declaration.run_seed}
     sent = {**declaration.loop, **declaration.environment.target, **seed}
     # A lift over the defaults leaves no bound beneath it: the run's budget names its bounds alone.
@@ -130,15 +131,15 @@ def _effective_fold(declaration: RunSpec) -> Folded[ParamLayer]:
     )
 
 
-def effective_config(declaration: RunSpec) -> CampaignConfig:
+def effective_config(declaration: RunSpec, root: Root) -> CampaignConfig:
     """The ONE derivation of what a declaration runs: its patch laid over today's defaults."""
-    return CampaignConfig.model_validate(_effective_fold(declaration).document)
+    return CampaignConfig.model_validate(_effective_fold(declaration, root).document)
 
 
-def default_laid(declaration: RunSpec) -> dict[str, Any]:
+def default_laid(declaration: RunSpec, root: Root) -> dict[str, Any]:
     """By dotted path, the value of each leaf of what *declaration* runs that today's defaults lay:
     what a resume's drift compares (`pipeline_resolve.py::defaults_drift`)."""
-    folded = _effective_fold(declaration)
+    folded = _effective_fold(declaration, root)
 
     def leaves(at: tuple[str, ...], held: Mapping[str, Any]) -> Iterator[tuple[tuple[str, ...], Any]]:
         for key, value in held.items():
@@ -165,17 +166,17 @@ class ConfigLayers(NamedTuple):
     campaign: Mapping[str, Any]
 
     @classmethod
-    def of(cls, dataset: DatasetDefinition, stated: CampaignLayer | None) -> ConfigLayers:
-        return cls(dataset.campaign_layers, {}) if stated is None else cls.stating(stated)
+    def of(cls, root: Root, dataset: DatasetDefinition, stated: CampaignLayer | None) -> ConfigLayers:
+        return cls(dataset.campaign_layers, {}) if stated is None else cls.stating(root, stated)
 
     @classmethod
-    def stating(cls, stated: CampaignLayer) -> ConfigLayers:
-        return cls.over_defaults(stated.model_dump(mode="json", exclude_unset=True))
+    def stating(cls, root: Root, stated: CampaignLayer) -> ConfigLayers:
+        return cls.over_defaults(root, stated.model_dump(mode="json", exclude_unset=True))
 
     @classmethod
-    def over_defaults(cls, edit: Mapping[str, Any]) -> ConfigLayers:
+    def over_defaults(cls, root: Root, edit: Mapping[str, Any]) -> ConfigLayers:
         """*edit* laid over `defaults.yaml` alone, as a definition is."""
-        return cls((Layer("default", campaign_defaults()),), edit)
+        return cls((Layer("default", campaign_defaults(root)),), edit)
 
     def over(self, optimization: Mapping[str, Any]) -> ConfigLayers:
         """*optimization*, as a door sent it, laid into the edit, last."""
@@ -301,7 +302,7 @@ def parse_definition(
     top: dict[str, Any] = {}
     nodes: dict[str, Any] = {}
     campaign: list[Layer[ParamLayer]] = []
-    defaults = install_datasets_root() / DEFAULTS_FILE
+    defaults = dataset.install_root / DEFAULTS_FILE
     sources: list[Layer[str]] = []
     panels: list[Layer[str]] = []
     panel_dir: Path | None = None
@@ -324,6 +325,7 @@ def parse_definition(
         dataset.directory,
         dataset.tier,
         dataset.tier_root,
+        dataset.install_root,
         with_node_templates(top),
         tuple(campaign),
         Source.of(fold_layers(untyped_rule, sources).document),
@@ -372,7 +374,9 @@ def draft_definition(stores: Stores, draft: DraftFile, documents: DefinitionDocu
     held = None if own is None else read_dataset_definition(own)
     new = held is not None and held.source != Source.of(documents.source)
     claim_own_definition(stores, draft.slug, new=new)
-    dataset = tenant_dataset(draft.slug, stores.tenant_datasets.dataset_dir(draft.slug))
+    dataset = tenant_dataset(
+        draft.slug, stores.tenant_datasets.dataset_dir(draft.slug), stores.root.install_datasets_root
+    )
     leaf = dataset.directory / DEFINITION_FILE
     framing = render_framing_file(documents.description, documents.framing)
     parsed = parse_definition(

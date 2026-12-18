@@ -11,6 +11,7 @@ from promptpotter.application.bench.node_context import BenchContext, measure_re
 from promptpotter.application.optimizer_contract import MeasuredRound, Proposals, ReadArm, RoundSamples
 from promptpotter.application.origin import lock_criterion
 from promptpotter.application.run_phase_control import run_control
+from promptpotter.application.run_stop import budget_cut
 from promptpotter.application.scoring.arm_states import conclude, cut_invalid, measuring
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows
@@ -167,9 +168,7 @@ async def measure_population(
 ) -> MeasuredRound:
     cycle, selector, role = ctx.cycle, plan.selector, plan.reference.role
     panel = ctx.panel
-    arms, rows, cut, caught = await _walk_population(
-        ctx, population, eliminator, race, keep_cut=selector.elects_partial
-    )
+    arms, rows, cut, caught = await _walk_population(ctx, population, eliminator, race)
     # Clamped so a tiny dataset stays electable.
     coverage_floor = min(cycle.config.optimization.elimination_n_min, len(panel.cells))
     seat = BenchContext(ctx, selector)
@@ -256,7 +255,7 @@ async def measure_population(
 
 
 async def _walk_population(
-    ctx: RoundContext, population: Proposals, eliminator: Eliminator | None, race: RoundRace | None, *, keep_cut: bool
+    ctx: RoundContext, population: Proposals, eliminator: Eliminator | None, race: RoundRace | None
 ) -> tuple[dict[ArmKey, Concluded], dict[ArmKey, CellSheet], StopLoop | None, Mapping[ArmKey, Sequence[GradedCell]]]:
     cycle = ctx.cycle
     round_num = ctx.round_num
@@ -320,18 +319,19 @@ async def _walk_population(
         concluded[key] = arm = _conclude_arm(ctx, states[key], walk, key, race, labels)
         append_record(ArmRecord(round=round_num, arm=key, state=arm))
 
-    cut, caught = (
-        await drive_pass(
-            openings,
-            session,
-            kind=MeasurementRole.PANEL,
-            keep_cut=keep_cut,
-            catch_ups=catch_ups,
-            race=race,
-            on_turn=on_turn,
-            on_decided=on_decided,
-        )
-    ).end
+    driven = await drive_pass(
+        openings,
+        session,
+        kind=MeasurementRole.PANEL,
+        catch_ups=catch_ups,
+        race=race,
+        on_turn=on_turn,
+        on_decided=on_decided,
+    )
+    caught = driven.caught
+    cut = None if driven.stop is None else budget_cut(driven.stop)
+    if driven.stop is not None and cut is None:
+        raise driven.stop
     # An arm's round reading is what its lines file, the cells its race caught it up on included,
     # so the race and the election read one sheet.
     walked = _walked_arms(ctx)

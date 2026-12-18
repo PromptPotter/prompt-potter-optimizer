@@ -84,7 +84,6 @@ class Keep(optimizer_contract.RankingSelector):
     name: ClassVar[str] = "example_keep"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     sees = frozenset({Lineage, Replay})
-    elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
