@@ -14,7 +14,6 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
-from promptpotter.application.pipeline_responses import node_rows
 from promptpotter.application.scoring.formula.compiler import (
     DIALS_KEY,
     MATCHER_KEY,
@@ -29,7 +28,7 @@ from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit
-from promptpotter.domain.layer_fold import Layer, fold_layers
+from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import (
@@ -99,10 +98,10 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         config = _authored_contract(config, was.params, patch.node_output, declared)
     if patch.node_narrowing is not None:
         narrowed = _block(config.get("optimizer_narrowing"))
-        rows = node_rows(stores, was)
+        declared_rows = was.declared.node_config_schema(steer_bound=False, laid=Folded())
         for node, intents in patch.node_narrowing.items():
             try:
-                narrowed[node] = narrowing_of(rows.get(node, []), intents).model_dump()
+                narrowed[node] = narrowing_of(declared_rows.get(node, []), intents).model_dump()
             except ValueError as exc:
                 raise OperatorInputError(f"patch.node_narrowing.{node}: {exc}") from exc
         config["optimizer_narrowing"] = narrowed

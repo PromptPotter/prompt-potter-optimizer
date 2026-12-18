@@ -1,6 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { libraryRead } from "@/lib/api";
-import type { LibraryResponse, LibrarySnippet } from "@/lib/api/types";
+import {
+  SNIPPET_FACET_WORDS,
+  type LibraryResponse,
+  type LibrarySnippet,
+  type SnippetFacet as Facet,
+} from "@/lib/api/types";
+import { wordRows } from "@/lib/api/words";
 import { snippetSource, snippetSupersedes, promptFieldLabel } from "@/lib/derivations";
 import { useRead } from "@/lib/hooks/useRead";
 import { endSnippetDrag, startSnippetDrag } from "@/lib/state/snippet-drag";
@@ -15,8 +21,6 @@ import {
   Term,
 } from "@/components/ui";
 import { cx } from "@/lib/cx";
-
-type Facet = "source" | "method" | "pack" | "tag";
 
 // Within a facet any picked value admits a snippet; across facets every facet must.
 type Picked = Record<Facet, readonly string[]>;
@@ -36,13 +40,6 @@ function facetValues(
 ): string[] {
   return [...new Set(snippets.flatMap((s) => valuesOf(s, facet)))];
 }
-
-const FACET_LABEL: Record<Facet, string> = {
-  source: "Source",
-  method: "Method",
-  pack: "Pack",
-  tag: "Tags",
-};
 
 // The library docked under one node's prompt: a tap lands a snippet in `field`; with no `onPick`
 // (a banked prompt) it is browsed only.
@@ -169,10 +166,10 @@ export function SnippetLibrary({
                       </MenuCheck>
                     ))}
                   </FacetMenu>
-                  {(["source", "method", "pack", "tag"] as const).map((f) => (
+                  {wordRows(SNIPPET_FACET_WORDS).map(([f, word]) => (
                     <FacetMenu
                       key={f}
-                      label={FACET_LABEL[f]}
+                      label={word}
                       count={picked[f].length}
                     >
                       {facetValues(library.snippets, f).map((v) => (

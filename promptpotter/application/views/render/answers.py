@@ -35,7 +35,7 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
 from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
 from promptpotter.domain.layer_fold import UNBOUNDED, wire_value
-from promptpotter.domain.money_text import RATE_PRICED_LABEL, bill_text, usd_text
+from promptpotter.domain.money_text import METERED_FIGURE_WORDS, bill_text, usd_text
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.shared.command_result import CommandResult
@@ -200,7 +200,8 @@ def install_spend(spend: InstallSpend) -> str:
     lines = [
         f"{len(rows)} account{'' if len(rows) == 1 else 's'}, "
         f"{usd_text(total.used_usd)} billed + {usd_text(total.rate_priced_usd)} "
-        f"{RATE_PRICED_LABEL} / {total.used_tokens:,} tokens" + (f" (excludes {torn} unreadable)" if torn else "")
+        f"{METERED_FIGURE_WORDS['rate_priced']} / {total.used_tokens:,} tokens"
+        + (f" (excludes {torn} unreadable)" if torn else "")
     ]
     for r in rows:
         who = r.email or r.user_id
@@ -219,7 +220,7 @@ def install_spend(spend: InstallSpend) -> str:
             flags.append(f"⚠ {usd_text(r.over.usd_amount)}/{r.over.token_amount:,} past its coupon")
         lines.append(
             f"{who}: {usd_text(spent.used_usd)} billed + {usd_text(spent.rate_priced_usd)} "
-            f"{RATE_PRICED_LABEL} / {spent.used_tokens:,} tok · "
+            f"{METERED_FIGURE_WORDS['rate_priced']} / {spent.used_tokens:,} tok · "
             f"{r.campaigns} campaigns / {r.cycles} cycles" + (f" · {'; '.join(flags)}" if flags else "")
         )
     return "\n".join(lines)

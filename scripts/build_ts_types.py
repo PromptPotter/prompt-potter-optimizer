@@ -31,7 +31,6 @@ from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_paths import HOP_SEP, ID_COMPONENT_PATTERN, UNIT_SEP
 from promptpotter.domain.dashboard_rows import ARM_BILL_UNKNOWN
 from promptpotter.domain.layer_fold import UNBOUNDED
-from promptpotter.domain.money_text import RATE_PRICED_LABEL
 from promptpotter.domain.phases import ProducerState, RunPhase
 from promptpotter.domain.pipeline_schema import SCHEMA_DESCRIPTION_PREFIX
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply
@@ -475,8 +474,6 @@ def _emit_served_words() -> str:
     return (
         "// domain/pipeline_schema.py::SCHEMA_DESCRIPTION_PREFIX.\n"
         f"export const SCHEMA_DESCRIPTION_PREFIX = {json.dumps(SCHEMA_DESCRIPTION_PREFIX)};\n"
-        "// The word beside a figure our rate table priced (domain/money_text.py::RATE_PRICED_LABEL).\n"
-        f"export const RATE_PRICED_LABEL = {json.dumps(RATE_PRICED_LABEL)};\n"
         "// How wide a row's slot is printed (domain/bank.py::sample_tag).\n"
         f"export const SAMPLE_TAG_DIGITS = {SAMPLE_TAG_DIGITS};\n"
         "// An arm's bill no call names, where it may have paid (domain/dashboard_rows.py::ARM_BILL_UNKNOWN).\n"
