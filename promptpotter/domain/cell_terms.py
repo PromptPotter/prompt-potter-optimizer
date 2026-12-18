@@ -77,7 +77,7 @@ CELL_TERMS: dict[str, CellTerm] = {
 }
 
 # What the formula namespace binds off the cell itself, beside the matchers
-# (`compiler.py::CELL_INTRINSIC_NAMES`): a report key named like one is refused at registration.
+# (`compiler.py::cell_namespace`; its eval binds the functions): a report key named like one is refused at registration.
 CELL_BOUND_NAMES: frozenset[str] = frozenset(
     {"ground_truth_rank", "error", "predicted", "ground_truth", "n_candidates", "input_tokens", "output_tokens"}
 )

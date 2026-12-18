@@ -5,11 +5,12 @@ import functools
 import math
 import statistics
 from collections.abc import Callable, Iterable, Mapping
-from types import SimpleNamespace
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, NoReturn
 
+from promptpotter.application.scoring.formula.functions import bounded, numeric
 from promptpotter.application.scoring.formula.matchers import (
-    MATCHERS,
+    FUNCTIONS,
+    _matcher,
     backend_rank,
     contract_revisions,
     fitness_scale_of,
@@ -36,42 +37,14 @@ from promptpotter.domain.spend import TokenAccount
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.hashing import stable_hash
 
-# Every arithmetic operand passes through here: an int never grows past a float, so `9**9**9`
-# raises OverflowError at once, and a string or list can never be repeated.
-_NUMERIC = "__numeric__"
-
-
-def _numeric(value: object) -> float:
-    if isinstance(value, int | float):
-        return float(value)
-    raise TypeError(f"arithmetic takes numbers, not {type(value).__name__}")
-
-
-def _pow(base: object, exponent: object) -> float:
-    return float(_numeric(base) ** _numeric(exponent))
-
-
-SAFE_BUILTINS = {
-    "__builtins__": {
-        "min": min,
-        "max": max,
-        "float": float,
-        "int": int,
-        "bool": bool,
-        "abs": abs,
-        "round": round,
-        "log": math.log,
-        "sqrt": math.sqrt,
-        "exp": math.exp,
-        "pow": _pow,
-    }
-}
-_EVAL_BUILTINS = {"__builtins__": {**SAFE_BUILTINS["__builtins__"], _NUMERIC: _numeric}}
+# The eval's own helpers beside the rows; no formula writes one (the compiler's rewrite does).
+_NUMERIC, _BOUNDED = "__numeric__", "__bounded__"
+_HELPERS: dict[str, Any] = {_NUMERIC: numeric, _BOUNDED: bounded}
 # Every name the eval binds beneath the namespace: a term named like one is never read.
-EVAL_BUILTIN_NAMES: frozenset[str] = frozenset(_EVAL_BUILTINS["__builtins__"])
+EVAL_BUILTIN_NAMES: frozenset[str] = frozenset(FUNCTIONS.table) | frozenset(_HELPERS)
 
 
-# No Attribute (kills ``().__class__...``), comprehension, lambda, walrus or subscript.
+# No Attribute (kills ``().__class__...``), dict, lambda, walrus, subscript, starred or f-string; one generator.
 _ALLOWED_AST_NODES: frozenset[type[ast.AST]] = frozenset(
     {
         ast.Expression,
@@ -103,59 +76,110 @@ _ALLOWED_AST_NODES: frozenset[type[ast.AST]] = frozenset(
         ast.LtE,
         ast.Gt,
         ast.GtE,
+        ast.List,
+        ast.GeneratorExp,
+        ast.comprehension,
+        ast.Store,
     }
 )
 
 
-_CALLABLE_NAMES: frozenset[str] = frozenset(SAFE_BUILTINS["__builtins__"]) | frozenset(MATCHERS.table)
-
-
-def _helper_arguments(tree: ast.AST) -> set[int]:
-    return {
-        id(arg)
+def _arguments(tree: ast.AST) -> set[int]:
+    """Each direct argument of a call, and each element of a list that is one: where a string may sit."""
+    direct = [
+        arg
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in MATCHERS.table
-        for arg in (*node.args, *(kw.value for kw in node.keywords))
+        if isinstance(node, ast.Call)
+        for arg in (*node.args, *(k.value for k in node.keywords))
+    ]
+    return {id(arg) for arg in direct} | {id(e) for arg in direct if isinstance(arg, ast.List) for e in arg.elts}
+
+
+def _series_runs(tree: ast.AST) -> set[int]:
+    """The sole argument of each call of a row that folds a run (`Function.series`): where a generator may sit."""
+    return {
+        id(node.args[0])
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1 and not node.keywords
+        if (row := FUNCTIONS.table.get(node.func.id)) is not None and row.series
     }
 
 
+def _refuse_generator(node: ast.GeneratorExp, runs: set[int], *, source: str) -> None:
+    loop = node.generators[0]
+    if id(node) not in runs:
+        folds = sorted(name for name, row in FUNCTIONS.table.items() if row.series)
+        _refused(f"the generator in {source} is no sole argument of {folds}")
+    if len(node.generators) > 1 or loop.ifs or loop.is_async:
+        _refused(f"the generator in {source} takes one plain `for`")
+    if not isinstance(loop.target, ast.Name) or loop.target.id in EVAL_BUILTIN_NAMES | CELL_BOUND_NAMES:
+        _refused(f"the generator in {source} loops over {ast.unparse(loop.target)!r}, a name already bound")
+
+
+def _refused(said: str) -> NoReturn:
+    raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
+
+
 def validate_ast(tree: ast.AST, *, source: str) -> None:
-    helper_arguments = _helper_arguments(tree)
+    arguments, runs = _arguments(tree), _series_runs(tree)
+    if sum(isinstance(node, ast.GeneratorExp) for node in ast.walk(tree)) > 1:
+        _refused(f"{source} holds more than one generator")
     for node in ast.walk(tree):
         kind = type(node)
         if isinstance(node, ast.Constant) and not (
             node.value is None
             or isinstance(node.value, int | float)
-            or (isinstance(node.value, str) and id(node) in helper_arguments)
+            or (isinstance(node.value, str) and id(node) in arguments)
         ):
-            said = f"the constant {node.value!r} in {source}; a string only argues a helper"
-            raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
+            _refused(f"the constant {node.value!r} in {source}; a string only argues a function")
         if kind not in _ALLOWED_AST_NODES:
-            said = f"disallowed syntax {kind.__name__!r} in {source}; arithmetic and helpers only"
-            raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
+            _refused(f"disallowed syntax {kind.__name__!r} in {source}; arithmetic and functions only")
+        if isinstance(node, ast.List) and (
+            id(node) not in arguments or not all(isinstance(e, ast.Constant) for e in node.elts)
+        ):
+            _refused(f"the list {ast.unparse(node)!r} in {source}; a list of constants only argues a function")
+        if isinstance(node, ast.GeneratorExp):
+            _refuse_generator(node, runs, source=source)
+        if isinstance(node, ast.keyword) and node.arg is None:
+            _refused(f"`**{ast.unparse(node.value)}` in {source}; a keyword is named")
+        if isinstance(node, ast.Name) and node.id in _HELPERS:
+            _refused(f"{node.id!r} in {source} is the evaluator's own")
         # Refused here: at eval a mistyped function reads as a term the record lacks.
-        if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in _CALLABLE_NAMES):
-            called = ast.unparse(node.func)
-            said = f"{called!r} in {source} is none of {sorted(_CALLABLE_NAMES)}"
-            raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
+        if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS.table):
+            _refused(f"{ast.unparse(node.func)!r} in {source} is none of {sorted(FUNCTIONS.table)}")
 
 
-def _as_number(operand: ast.expr) -> ast.expr:
-    call = ast.Call(func=ast.Name(id=_NUMERIC, ctx=ast.Load()), args=[operand], keywords=[])
+def _through(operand: ast.expr, helper: str = _NUMERIC) -> ast.expr:
+    """*operand* handed through one of the eval's helpers."""
+    call = ast.Call(func=ast.Name(id=helper, ctx=ast.Load()), args=[operand], keywords=[])
     return ast.copy_location(call, operand)
 
 
 class _NumericOperands(ast.NodeTransformer):
     def visit_BinOp(self, node: ast.BinOp) -> ast.BinOp:
         self.generic_visit(node)
-        node.left, node.right = _as_number(node.left), _as_number(node.right)
+        node.left, node.right = _through(node.left), _through(node.right)
         return node
 
     def visit_UnaryOp(self, node: ast.UnaryOp) -> ast.UnaryOp:
         self.generic_visit(node)
         if not isinstance(node.op, ast.Not):
-            node.operand = _as_number(node.operand)
+            node.operand = _through(node.operand)
         return node
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> ast.GeneratorExp:
+        self.generic_visit(node)
+        node.generators[0].iter = _through(node.generators[0].iter, _BOUNDED)
+        return node
+
+
+def _terms(tree: ast.AST) -> frozenset[str]:
+    """Every name a formula reads off the record: a generator's loop name, read inside its body, is none."""
+    loops = [(ast.unparse(g.generators[0].target), g.elt) for g in ast.walk(tree) if isinstance(g, ast.GeneratorExp)]
+    looped = {id(n) for target, body in loops for n in ast.walk(body) if isinstance(n, ast.Name) and n.id == target}
+    return frozenset(
+        n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looped
+    )
 
 
 class CompiledExpression(NamedTuple):
@@ -172,7 +196,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
     try:
         tree = ast.parse(formula, f"<{source}>", "eval")
         validate_ast(tree, source=source)
-        names = frozenset(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
+        names = _terms(tree)
         numeric = ast.fix_missing_locations(_NumericOperands().visit(tree))
         code = compile(numeric, f"<{source}>", "eval")
     except (SyntaxError, ValueError) as exc:  # ValueError: a null byte
@@ -185,9 +209,13 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
 
     def _evaluate(namespace: dict[str, Any], subject: str) -> float:
         try:
-            raw = eval(code, _EVAL_BUILTINS, namespace)
+            # One globals dict, its rows read at each call, so a swapped row is the one called.
+            rows = {name: row.call for name, row in FUNCTIONS.table.items()}
+            raw = eval(code, {**namespace, "__builtins__": rows | _HELPERS})
+        except ScoringTermMissingError:
+            raise
         except NameError as exc:
-            carried = sorted(k for k, v in namespace.items() if not callable(v))
+            carried = sorted(namespace)
             raise ScoringTermMissingError(
                 f"The {source} names a term {subject} does not carry: {exc}. {subject} carries {carried}.", details=said
             ) from exc
@@ -225,12 +253,7 @@ def campaign_terms(connector: Connector) -> dict[str, CellTerm]:
 
 def cell_namespace(facts: MeasuredCell, grade: Grade) -> dict[str, Any]:
     """An absent term stays unbound: a bound 0 would score a measurement nobody took."""
-    ns: dict[str, Any] = {
-        "error": facts.error,
-        "predicted": facts.predicted,
-        "ground_truth": facts.ground_truth,
-        **{name: m.score for name, m in MATCHERS.table.items()},
-    }
+    ns: dict[str, Any] = {"error": facts.error, "predicted": facts.predicted, "ground_truth": facts.ground_truth}
     # Inside a ranking the rank is bound even at ``None``, which ``rr`` scores as a miss.
     if grade.n_candidates is not None:
         ns["ground_truth_rank"] = grade.ground_truth_rank
@@ -243,30 +266,24 @@ def cell_namespace(facts: MeasuredCell, grade: Grade) -> dict[str, Any]:
     terms.pop("cell_report", None)
     # The connector's report is bound key by key.
     for key, val in {**facts.pipeline.cell_report, **terms}.items():
-        if isinstance(val, Mapping):
-            ns[key] = SimpleNamespace(**val)
-        elif key not in ns:
+        if isinstance(val, Mapping) or key not in ns:
             ns[key] = val
 
     return ns
 
 
-CELL_INTRINSIC_NAMES: frozenset[str] = CELL_BOUND_NAMES | frozenset(MATCHERS.table)
-"""A ``pipeline_data`` key colliding with one of these is SILENTLY dropped by ``cell_namespace``'s splat."""
-
 # What the namespace binds off `PipelineData`: its keys the cell's own binding does not take
 # (`error` is the cell's message; the backend's `PipelineData.error` reaches no formula).
-PIPELINE_BOUND_NAMES: frozenset[str] = PIPELINE_KEYS - CELL_INTRINSIC_NAMES
+PIPELINE_BOUND_NAMES: frozenset[str] = PIPELINE_KEYS - CELL_BOUND_NAMES
 
 # Maximal: a thinner probe would under-report and let a real collision through.
 _INTRINSIC_PROBE = MeasuredCell.from_wire({"sample_key": "_", "pipeline_data": {"step_tokens": {"_": {}}}})
 _RANKED_PROBE = Grade(None, None, None, None, None, None, 0)
 
 assert (
-    set(cell_namespace(_INTRINSIC_PROBE, _RANKED_PROBE)) - set(_INTRINSIC_PROBE.pipeline.terms())
-    == CELL_INTRINSIC_NAMES
-), "CELL_INTRINSIC_NAMES drifted from what cell_namespace binds"
-assert not (TURN_SCALAR_KEYS & CELL_INTRINSIC_NAMES), (
+    set(cell_namespace(_INTRINSIC_PROBE, _RANKED_PROBE)) - set(_INTRINSIC_PROBE.pipeline.terms()) == CELL_BOUND_NAMES
+), "CELL_BOUND_NAMES drifted from what cell_namespace binds: a `pipeline_data` key colliding is dropped silently"
+assert not (TURN_SCALAR_KEYS & CELL_BOUND_NAMES), (
     "a projected turn scalar colliding with an intrinsic is dropped by cell_namespace's splat, "
     "silently, leaving a key no formula can reach"
 )
@@ -314,7 +331,7 @@ def compile_scorer(
 
     scorer_id = auto_scorer_id(per_sample, per_cell, judge_instrument=judge_instrument)
     matcher = matcher_of(per_sample)
-    member = None if matcher is None else MATCHERS.get(matcher)
+    member = None if matcher is None else FUNCTIONS.get(matcher)
     span, own, fields = (None, None, None) if member is None else (member.answer, member.ranking, member.fields)
     # A rank is a position against a LABEL: a labelless cell sits in no ranking.
     ranking = None if verifier_graded else backend_rank if own is None else own
@@ -453,8 +470,8 @@ def split_scoring_block(block: str | dict[str, str] | None, *, judge_instrument:
             said = f"the scoring block carries both '{DIALS_KEY}' and 'per_cell'"
             raise ScoringFormulaError(f"{said}: dials declare the composite, so two criteria.")
         if (matcher := block.get(MATCHER_KEY)) is not None:
-            if "per_sample" in block or matcher not in MATCHERS.table:
-                said = f"campaign scoring block's matcher {matcher!r} is none of {sorted(MATCHERS.table)}"
+            if "per_sample" in block or not _matcher(matcher):
+                said = f"campaign scoring block's matcher {matcher!r} is none of {sorted(filter(_matcher, FUNCTIONS.table))}"
                 raise ScoringFormulaError(f"{said}, beside no 'per_sample'.")
             block = {**block, "per_sample": f"{matcher}(predicted, ground_truth)"}
         per_sample = block.get("per_sample")
