@@ -222,9 +222,10 @@ CORES = os.cpu_count() or 1
 def _leg_pool_slots(sel: Selection) -> float:
     """The cores `offline-run` keeps busy under *sel*, off the plan it would build: 0.84 of one
     (3.34 measured at four children) per process its pool runs at once (`leg_store.py::at_once`), so
-    none where every entry stands, and the widest pool's where the tree's plan is unknown."""
+    none where every entry stands, and the widest pool's where the tree's plan is unknown, as the
+    base's is under `--against`: its worktree is read only once built."""
     tree = LastGreen.of_tree()
-    if tree is None or (reach := read_reach(tree)) is None:
+    if sel.against is not None or tree is None or (reach := read_reach(tree)) is None:
         return 0.84 * OFFLINE_RUN_WIDEST
     plan = planned(tree, entries_asked(sel), reach)
     due = {entry for entry in needed(plan).values() if not entry.built()}
@@ -353,6 +354,7 @@ CHECKS: tuple[Check, ...] = (
             "webapp/assets/vendor-marks/",
             _GENERATED_MARKS,
             "webapp/package-lock.json",
+            *(f"*{rel}" for rel in LastGreen.INSTALLED),  # the generator reads the icons `npm ci` installed
         ),
         writes=(_GENERATED_MARKS,),
     ),
@@ -826,11 +828,12 @@ def query(args: argparse.Namespace, sel: Selection) -> list[Check]:
     if sel.changed is not None and not asked:
         # A check is kept by a changed path it reads; a landing check only by one under its
         # `Check.changed_paths`. `--staged` asks only commit checks, so it keeps each that reads a
-        # staged path.
+        # staged path. The parity kind is asked by naming its revision, so a change never narrows it.
         checks = [
             c
             for c in checks
-            if any(
+            if c.kind == "parity"
+            or any(
                 reads(path, c.inputs() or ()) and (c.tier != "landing" or path.startswith(c.changed_paths))
                 for path in sel.changed
             )
