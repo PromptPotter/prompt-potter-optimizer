@@ -26,6 +26,10 @@ def npm_audit(_: Selection) -> Outcome:
 # No fixed release exists to bump to; each goes the day its fix ships.
 _PIP_AUDIT_UNPATCHED = (
     "PYSEC-2026-2447",  # diskcache — reached only through the `dspy` extra
+    # orjson 3.11.9 — reached only through the `dspy` extra
+    "PYSEC-2026-4403",
+    "PYSEC-2026-4405",
+    "PYSEC-2026-4406",
 )
 _PIP_AUDIT = "pip-audit@2.10.1"
 
