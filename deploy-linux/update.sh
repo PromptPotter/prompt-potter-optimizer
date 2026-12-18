@@ -251,15 +251,21 @@ if wait_healthy "http://127.0.0.1:$BIND_PORT$HEALTH_PATH"; then ok "app up ($BIN
 if systemctl cat "$BOT_SERVICE_NAME.service" >/dev/null 2>&1; then
   if systemctl is-active --quiet "$BOT_SERVICE_NAME"; then ok "admin bot up"; else bad "admin bot down — journalctl -u $BOT_SERVICE_NAME -e"; down=1; fi
 fi
+# The backend, before the verb below reads it: one still binding would be told broken, then fine. It
+# answers the app's own token, so up means the app gets in, not only that something listens.
+if [[ -n "$BACKEND_DIR" ]]; then
+  if wait_healthy "http://127.0.0.1:$BACKEND_PORT/status" 30 "Authorization: Bearer $(read_env_kv "$ENV_FILE" TERMNORM_TOKEN)"; then
+    ok "backend up ($BACKEND_PORT), the app's token admitted"
+  else
+    bad "backend down or refusing the app's token — journalctl -u ${BACKEND_SERVICE:-?} -e"; down=1
+  fi
+fi
 # Everything the box answers for that /health cannot see (a backend, a sign-in provider's view of
 # oidc.json): the verb exits 1 on a broken one, and records and tells it as the bot would.
 health_out="$(as_unit health)" || down=1
 while read -r state row; do
   if [[ "$state" == held ]]; then ok "$row"; elif [[ -n "$state" ]]; then bad "$row"; fi
 done <<< "$health_out"
-if [[ -n "$BACKEND_DIR" ]]; then
-  if wait_healthy "http://127.0.0.1:$BACKEND_PORT/status"; then ok "backend up ($BACKEND_PORT)"; else bad "backend down — journalctl -u ${BACKEND_SERVICE:-?} -e"; down=1; fi
-fi
 if (( down == 0 )); then
   prune_releases
 else

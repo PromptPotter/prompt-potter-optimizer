@@ -5,7 +5,7 @@ description: >-
   backend. Use on the linux / fedora box, the server, "start termnorm", "termnorm isn't reachable",
   restarting the app, the box's .env, what runs in production, or a local change that must reach
   the deployed instance. Reading the box is free; pulling, starting, restarting or editing asks.
-compatibility: OpenSSH client with a `potter-box` Host alias in `~/.ssh/config`; tmux on the box; a Wayland desktop session for the GUI-terminal recipe.
+compatibility: OpenSSH client with a `potter-box` Host alias in `~/.ssh/config`; a Wayland desktop session for TermNorm's log window.
 ---
 
 # potter-box
@@ -49,16 +49,21 @@ ssh -t potter-box '~/potter/preview/prompt-potter-optimizer/current/deploy-linux
 ssh -t potter-box '~/potter/prompt-potter-optimizer/current/deploy-linux/update.sh v0.8.17'    # live: a release branch or tag, never a bare update.sh
 ```
 
-## TermNorm runs in a window on the box's own display — open it first, every time
+## TermNorm is `termnorm.service`; its log stays in a window on the box's own display
+
+TermNorm runs as `termnorm.service` on `127.0.0.1:8000`, started at boot and restarted on a crash; nothing off
+the box reaches it (the firewall holds no `8000`). Its live log is a window on the box's display, opened at every
+login, so whoever is at the box sees it run; it outlives a restart of the unit, and closing it stops nothing.
 
 ```bash
-ssh potter-box 'bash -s' < .claude/skills/potter-box/open-termnorm.sh                # open: attach, report commit, change nothing
-ssh potter-box 'bash -s -- start' < .claude/skills/potter-box/open-termnorm.sh       # pull, then start — after the operator's yes
-ssh potter-box 'bash -s -- restart' < .claude/skills/potter-box/open-termnorm.sh     # stop, pull, start — after the operator's yes
+ssh potter-box 'bash -s' < .claude/skills/potter-box/open-termnorm.sh   # the log window back where none is open; reports unit and commit
+ssh -t potter-box sudo systemctl restart termnorm                         # the operator's: a restart, a new checkout taking effect
 ```
 
-- **A deploy ends with `restart`**: `update.sh` restarts the app only (`BACKEND_DIR` is unset on this box).
-- **`termnorm.service` is disabled on purpose.**
-- **Stopping: parent first** — the launcher respawns uvicorn:
-  `pkill -f start-server-py-LLMs.sh && sleep 1 && pkill -f "uvicorn main:app"`
+- **Never the launcher** (`start-server-py-LLMs.sh`): it binds `0.0.0.0:8000` and does not come back after a reboot.
+- **A live deploy carries TermNorm** (`BACKEND_DIR` / `BACKEND_SERVICE` in live's `deploy.config`): `update.sh`
+  mirrors its checkout to its tracked tip, reinstalls its requirements and restarts the unit; the preview never
+  touches it. Between deploys, new TermNorm code is a pull of the checkout, then the restart.
+- **The unit runs off a `bin_t` label on `backend-api/.venv/bin`** (as `release-tree.sh` labels the app's venv): a
+  venv rebuilt by hand needs `sudo restorecon -RF` on it, or the unit crash-loops on 203/EXEC.
 - **401 is the gate working**, `/health` included: send `Authorization: Bearer $TERMNORM_TOKEN` from the backend's `.env`.
