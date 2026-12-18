@@ -20,7 +20,6 @@ from processes import LEG_STORE, REPO, Outcome, clone_cache, git, long_path, run
 
 from gatehouse.kit import rewrote
 from gatehouse.selection import Selection
-from promptpotter.shared.hashing import stable_hash
 
 LEGS = Path(long_path(clone_cache() / LEG_STORE))
 # The entries `offline-run` builds, each kind its own directory, so a reader names the product it
@@ -263,6 +262,9 @@ def moved_entries(now: dict[str, dict[str, str]], then: dict[str, dict[str, str]
     """Per derived file whose digest moved in a cycle both sides hold, read off each side's
     `DERIVED_VALUES` (*mine* this tree's leg, *base* the base's): a side whose values disagree with
     its digest, then how many entries only one side holds and the first of each (`entries`)."""
+    # A check runs in the pinned venv; this module's own imports also run under the bare one.
+    from promptpotter.shared.hashing import stable_hash
+
     sides = {"the base": (then, _values(base)), "this tree": (now, _values(mine))}
     told = [f"  ({side} kept no values)" for side, (_, values) in sides.items() if values is None]
     for label in sorted(now.keys() & then.keys()):
