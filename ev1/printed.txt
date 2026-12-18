@@ -269,3 +269,192 @@ today's path: registry._compute -> Judge.grade -> call.graded -> ask; call.accou
     graded-fitness-resumed   ok / order DIFFERS
     capped-graded            ok / order DIFFERS
   sends: 0
+
+##### ev1/proof.py b
+=== CHECK B: each shipped judge is one part, re-deriving its filed verdicts ===
+generic rows added beyond eva's table:
+  render(template: str, **values: str) -> str
+  score_of(reply: str, table: {str: number}, pick: "first" | "last" = "first") -> number | ABSENT
+  strip(text: str) -> str
+  absent_if(value: str, among: [str]) -> str | ABSENT
+  first_of(*values: str | ABSENT) -> str | ABSENT  # the first present, non-empty value
+  otherwise(value: T | ABSENT, default: T) -> T
+  tail(text: str, n: int) -> str  # the last n characters
+  turns_text(turns: [turn]) -> str  # the turn rendering grounding.py::_render_turns writes
+  model(name: str, prompt: str, *, provider: str, temperature: number, max_tokens: int | None) -> str | ABSENT
+record fields read: predicted, query, ground_truth (cell); question, turns, reasoning_trace (pipeline)
+AST node types added to compiler._ALLOWED_AST_NODES: ['List', 'Dict']
+bindings: answer = absent_if(strip(predicted), ["", "NO_RESULT"])
+          question = first_of(question, query)
+          trace = absent_if(tail(strip(first_of(turns_text(turns), reasoning_trace)), 6000), [""])
+each part's text (stage as every judged row files it: model openai/gpt-oss-120b, provider groq, temperature 0.0, max_tokens 16); its rubric text part is the Judge's own `.rubric`, never copied:
+  simpleqa := score_of(model("openai/gpt-oss-120b", render(simpleqa_rubric, question=first_of(question, query), target=ground_truth, predicted_answer=absent_if(strip(predicted), ["", "NO_RESULT"])), provider="groq", temperature=0.0, max_tokens=16), {"A": 1.0, "B": 0.0, "C": 0.0})
+    calls ['absent_if', 'first_of', 'model', 'render', 'score_of', 'strip']; simpleqa_rubric = `simpleqa.rubric` (5959 chars)
+  sealqa := score_of(model("openai/gpt-oss-120b", render(sealqa_rubric, question=first_of(question, query), target=ground_truth, predicted_answer=absent_if(strip(predicted), ["", "NO_RESULT"])), provider="groq", temperature=0.0, max_tokens=16), {"A": 1.0, "B": 0.0, "C": 0.0})
+    calls ['absent_if', 'first_of', 'model', 'render', 'score_of', 'strip']; sealqa_rubric = `sealqa.rubric` (5153 chars)
+  evidence_retrieval := score_of(model("openai/gpt-oss-120b", render(evidence_retrieval_rubric, question=first_of(question, query), predicted_answer=otherwise(absent_if(strip(predicted), ["", "NO_RESULT"]), ""), trace=absent_if(tail(strip(first_of(turns_text(turns), reasoning_trace)), 6000), [""])), provider="groq", temperature=0.0, max_tokens=16), {"A": 1.0, "B": 0.5, "C": 0.0}, pick="last")
+    calls ['absent_if', 'first_of', 'model', 'otherwise', 'render', 'score_of', 'strip', 'tail', 'turns_text']; evidence_retrieval_rubric = `evidence_retrieval.rubric` (1361 chars)
+  answer_grounding := score_of(model("openai/gpt-oss-120b", render(answer_grounding_rubric, question=first_of(question, query), predicted_answer=absent_if(strip(predicted), ["", "NO_RESULT"]), trace=absent_if(tail(strip(first_of(turns_text(turns), reasoning_trace)), 6000), [""])), provider="groq", temperature=0.0, max_tokens=16), {"A": 1.0, "B": 0.5, "C": 0.0}, pick="last")
+    calls ['absent_if', 'first_of', 'model', 'render', 'score_of', 'strip', 'tail', 'turns_text']; answer_grounding_rubric = `answer_grounding.rubric` (1038 chars)
+
+--- every-judge: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/judge_reuse (the only one)
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/measurements/cells
+
+--- graded-fitness-resumed: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/judge_reuse (the only one)
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/measurements/cells
+
+--- capped-graded: reply source /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/judge_reuse (the only one)
+  read 5 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/measurements/cells
+
+  simpleqa:
+    capped-graded: answer as is: 121
+    capped-graded: called: 121
+    capped-graded: cells: 121
+    capped-graded: errored row (row rule), filed ABSENT: 2
+    capped-graded: trace reasoning_trace: 121
+    every-judge: absent, no call: 70
+    every-judge: answer as is: 232
+    every-judge: answer blank: 36
+    every-judge: answer empty: 34
+    every-judge: answer padded: 24
+    every-judge: called: 256
+    every-judge: cells: 326
+    every-judge: padded, prompt carries stripped answer: 24
+    every-judge: reply 'not A, so C' -> CORRECT: 69
+    every-judge: trace none: 46
+    every-judge: trace reasoning_trace: 158
+    every-judge: trace turns: 122
+    graded-fitness-resumed: answer as is: 362
+    graded-fitness-resumed: called: 362
+    graded-fitness-resumed: cells: 362
+    graded-fitness-resumed: reply 'not A, so C' -> CORRECT: 117
+    graded-fitness-resumed: trace reasoning_trace: 362
+    first disagreement: none
+
+  sealqa:
+    every-judge: absent, no call: 70
+    every-judge: answer as is: 232
+    every-judge: answer blank: 36
+    every-judge: answer empty: 34
+    every-judge: answer padded: 24
+    every-judge: called: 256
+    every-judge: cells: 326
+    every-judge: padded, prompt carries stripped answer: 24
+    every-judge: reply 'not A, so C' -> CORRECT: 59
+    every-judge: trace none: 46
+    every-judge: trace reasoning_trace: 158
+    every-judge: trace turns: 122
+    first disagreement: none
+
+  evidence_retrieval:
+    every-judge: absent, no call: 46
+    every-judge: answer as is: 232
+    every-judge: answer blank: 36
+    every-judge: answer empty: 34
+    every-judge: answer padded: 24
+    every-judge: called: 280
+    every-judge: cells: 326
+    every-judge: padded, prompt carries stripped answer: 20
+    every-judge: reply 'not A, so C' -> MISSING: 63
+    every-judge: trace in prompt cut to 6000: 32
+    every-judge: trace none: 46
+    every-judge: trace reasoning_trace: 158
+    every-judge: trace turns: 122
+    first disagreement: none
+
+  answer_grounding:
+    every-judge: absent, no call: 108
+    every-judge: answer as is: 232
+    every-judge: answer blank: 36
+    every-judge: answer empty: 34
+    every-judge: answer padded: 24
+    every-judge: called: 218
+    every-judge: cells: 326
+    every-judge: padded, prompt carries stripped answer: 20
+    every-judge: reply 'not A, so C' -> UNGROUNDED: 54
+    every-judge: trace in prompt cut to 6000: 23
+    every-judge: trace none: 46
+    every-judge: trace reasoning_trace: 158
+    every-judge: trace turns: 122
+    first disagreement: none
+
+  letter-map tables: score_of(reply, map[, pick]) beside today's to_score[parse(reply)] (or absent, with its error)
+   simpleqa (pick first; map {'A': 1.0, 'B': 0.0, 'C': 0.0}):
+     'A'                score_of=1.0     today=1.0     == label CORRECT
+     'a'                score_of=1.0     today=1.0     == label CORRECT
+     ' B\n'             score_of=0.0     today=0.0     == label INCORRECT
+     'A.'               score_of=1.0     today=1.0     == label CORRECT
+     'The answer is A'  score_of=1.0     today=1.0     == label CORRECT
+     'C, because B'     score_of=0.0     today=0.0     == label NOT_ATTEMPTED
+     ''                 score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['CORRECT', 'INCORRECT', 'NOT_ATTEMPTED']: ''"
+     'D'                score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['CORRECT', 'INCORRECT', 'NOT_ATTEMPTED']: 'D'"
+     'AB'               score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['CORRECT', 'INCORRECT', 'NOT_ATTEMPTED']: 'AB'"
+     'CORRECT'          score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['CORRECT', 'INCORRECT', 'NOT_ATTEMPTED']: 'CORRECT'"
+     '(B)'              score_of=0.0     today=0.0     == label INCORRECT
+     'not A, so C'      score_of=1.0     today=1.0     == label CORRECT
+     'A or B? B'        score_of=1.0     today=1.0     == label CORRECT
+     'A\nC'             score_of=1.0     today=1.0     == label CORRECT
+     'C. A'             score_of=0.0     today=0.0     == label NOT_ATTEMPTED
+   sealqa (pick first; map {'A': 1.0, 'B': 0.0, 'C': 0.0}):
+     'A'                score_of=1.0     today=1.0     == label CORRECT
+     'a'                score_of=1.0     today=1.0     == label CORRECT
+     ' B\n'             score_of=0.0     today=0.0     == label INCORRECT
+     'A.'               score_of=1.0     today=1.0     == label CORRECT
+     'The answer is A'  score_of=1.0     today=1.0     == label CORRECT
+     'C, because B'     score_of=0.0     today=0.0     == label NOT_ATTEMPTED
+     ''                 score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['CORRECT', 'INCORRECT', 'NOT_ATTEMPTED']: ''"
+     'D'                score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['CORRECT', 'INCORRECT', 'NOT_ATTEMPTED']: 'D'"
+     'AB'               score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['CORRECT', 'INCORRECT', 'NOT_ATTEMPTED']: 'AB'"
+     'CORRECT'          score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['CORRECT', 'INCORRECT', 'NOT_ATTEMPTED']: 'CORRECT'"
+     '(B)'              score_of=0.0     today=0.0     == label INCORRECT
+     'not A, so C'      score_of=1.0     today=1.0     == label CORRECT
+     'A or B? B'        score_of=1.0     today=1.0     == label CORRECT
+     'A\nC'             score_of=1.0     today=1.0     == label CORRECT
+     'C. A'             score_of=0.0     today=0.0     == label NOT_ATTEMPTED
+   evidence_retrieval (pick last; map {'A': 1.0, 'B': 0.5, 'C': 0.0}):
+     'A'                score_of=1.0     today=1.0     == label SETTLED
+     'a'                score_of=1.0     today=1.0     == label SETTLED
+     ' B\n'             score_of=0.5     today=0.5     == label PARTIAL
+     'A.'               score_of=1.0     today=1.0     == label SETTLED
+     'The answer is A'  score_of=1.0     today=1.0     == label SETTLED
+     'C, because B'     score_of=0.5     today=0.5     == label PARTIAL
+     ''                 score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['MISSING', 'PARTIAL', 'SETTLED']: ''"
+     'D'                score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['MISSING', 'PARTIAL', 'SETTLED']: 'D'"
+     'AB'               score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['MISSING', 'PARTIAL', 'SETTLED']: 'AB'"
+     'CORRECT'          score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['MISSING', 'PARTIAL', 'SETTLED']: 'CORRECT'"
+     '(B)'              score_of=0.5     today=0.5     == label PARTIAL
+     'not A, so C'      score_of=0.0     today=0.0     == label MISSING
+     'A or B? B'        score_of=0.5     today=0.5     == label PARTIAL
+     'A\nC'             score_of=0.0     today=0.0     == label MISSING
+     'C. A'             score_of=1.0     today=1.0     == label SETTLED
+   answer_grounding (pick last; map {'A': 1.0, 'B': 0.5, 'C': 0.0}):
+     'A'                score_of=1.0     today=1.0     == label GROUNDED
+     'a'                score_of=1.0     today=1.0     == label GROUNDED
+     ' B\n'             score_of=0.5     today=0.5     == label PARTIAL
+     'A.'               score_of=1.0     today=1.0     == label GROUNDED
+     'The answer is A'  score_of=1.0     today=1.0     == label GROUNDED
+     'C, because B'     score_of=0.5     today=0.5     == label PARTIAL
+     ''                 score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['GROUNDED', 'PARTIAL', 'UNGROUNDED']: ''"
+     'D'                score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['GROUNDED', 'PARTIAL', 'UNGROUNDED']: 'D'"
+     'AB'               score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['GROUNDED', 'PARTIAL', 'UNGROUNDED']: 'AB'"
+     'CORRECT'          score_of=ABSENT  today=ABSENT  == error "grader returned no verdict in ['GROUNDED', 'PARTIAL', 'UNGROUNDED']: 'CORRECT'"
+     '(B)'              score_of=0.5     today=0.5     == label PARTIAL
+     'not A, so C'      score_of=0.0     today=0.0     == label UNGROUNDED
+     'A or B? B'        score_of=0.5     today=0.5     == label PARTIAL
+     'A\nC'             score_of=0.0     today=0.0     == label UNGROUNDED
+     'C. A'             score_of=1.0     today=1.0     == label GROUNDED
+
+  answer table: judge_answer(cell) beside the part's binding absent_if(strip(predicted), ["", "NO_RESULT"])
+    'x'             judge_answer='x'          part='x'          ==
+    ' x '           judge_answer='x'          part='x'          ==
+    '  '            judge_answer=None         part=ABSENT       ==
+    ''              judge_answer=None         part=ABSENT       ==
+    'NO_RESULT'     judge_answer=None         part=ABSENT       ==
+    ' NO_RESULT '   judge_answer=None         part=ABSENT       ==
+
+  question rule: judge_question beside first_of(question, query)
+    pipeline.question=None             judge_question='the query'      part='the query' == (constructed record, no reply)
+    pipeline.question=''               judge_question='the query'      part='the query' == (constructed record, no reply)
+    pipeline.question='the question'   judge_question='the question'   part='the question' == (constructed record, no reply)
+
+  totals: cells differing 0; misses 0; letter tables equal True; answer table equal True; question rule equal True; sends 0

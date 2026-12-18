@@ -914,8 +914,147 @@ def check_a() -> None:
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# CHECK B
+# ---------------------------------------------------------------------------------------------------------------
 
-SUBS: dict[str, Callable[..., Any]] = {"census": census, "a": check_a}
+LETTER_TABLE = ("A", "a", " B\n", "A.", "The answer is A", "C, because B", "", "D", "AB", "CORRECT", "(B)",
+                "not A, so C", "A or B? B", "A\nC", "C. A")
+ANSWER_TABLE = ("x", " x ", "  ", "", "NO_RESULT", " NO_RESULT ")
+def _drive_reply(name: str, cell: MeasuredCell, reply: str) -> Any:
+    """Today's `Judge.grade` on *cell* with its one send answered *reply* (no file, no client)."""
+
+    class One:
+        async def answer(self, send: Any, *, node: str, kind: str, provider: str, request: ChatRequest) -> Any:
+            return SimpleNamespace(response=SimpleNamespace(content=reply))
+
+    saved = judge_call.account_stores, judge_call.keyed_client
+    judge_call.account_stores = lambda *_a, **_k: SimpleNamespace(judge_reuse=One())  # type: ignore[assignment]
+    judge_call.keyed_client = _no_client  # type: ignore[assignment]
+    try:
+        spec = JudgeSpec(name=name, stages=[{"role": "grade", "model": "m", "provider": "p", "temperature": 0.0}])  # type: ignore[list-item]
+        return asyncio.run(JUDGES.get(name).grade(spec, cell))
+    finally:
+        judge_call.account_stores, judge_call.keyed_client = saved
+
+
+def check_b_home(leg: str, firsts: dict[str, str], counts: dict[str, Counter[str]]) -> None:
+    global BANK
+    hm = home(leg)
+    data = hm / "data"
+    reuse = proj(data) / "judge_reuse"
+    say(f"\n--- {leg}: reply source {reuse} (the only one)")
+    rows = archive_rows(data)
+    for d in rows.values():
+        cell = MeasuredCell.from_wire(d)
+        pd = d.get("pipeline_data") or {}
+        branch = "turns" if pd.get("turns") else "reasoning_trace" if pd.get("reasoning_trace") else "none"
+        for term, spec in judged(d).items():
+            name, stage = spec["name"], spec["stages"][0]
+            c = counts.setdefault(name, Counter())
+            filed = filed_value(d, term)
+            flabel, why = filed_label(d, term)
+            if cell.errored:
+                c[f"{leg}: errored row (row rule), filed {filed!r}"] += 1
+                continue
+            BANK = ReplyBank(reuse)
+            pr = run_part(name, stage, cell)
+            _, recorded, err = today(name, spec, cell, reuse)
+            score = pr.score
+            same_key = [key_of(q) for q in pr.requests] == [key_of(q) for q in recorded]
+            if score is ABSENT:
+                same = filed is ABSENT or filed is None
+            else:
+                same = type(score) is type(filed) and score == filed
+            same_label = (pr.label or None) == (flabel or None)
+            c[f"{leg}: cells"] += 1
+            c[f"{leg}: answer {answer_class(cell.predicted)}"] += 1
+            c[f"{leg}: trace {branch}"] += 1
+            c[f"{leg}: {'absent, no call' if not pr.requests else 'called'}"] += 1
+            if pr.reply == "not A, so C":
+                c[f"{leg}: reply 'not A, so C' -> {pr.label}"] += 1
+            if pr.requests and len(pr.requests[0][0].messages[0]["content"]) and branch != "none" and name in ("evidence_retrieval", "answer_grounding"):
+                tr = pr.requests[0][0].messages[0]["content"]
+                c[f"{leg}: trace in prompt cut to 6000"] += len(grounding._trace(cell)) == 6000
+            if answer_class(cell.predicted) == "padded" and pr.requests:
+                c[f"{leg}: padded, prompt carries stripped answer"] += cell.predicted.strip() in pr.requests[0][0].messages[0]["content"] and cell.predicted not in pr.requests[0][0].messages[0]["content"]
+            if BANK.misses:
+                c[f"{leg}: misses"] += BANK.misses
+            if not (same and same_label and same_key):
+                c[f"{leg}: DIFFER"] += 1
+                firsts.setdefault(name, f"{leg} cell {d['sample_key']} term {term}: filed {filed!r}/{flabel} vs part "
+                                        f"{score!r}/{pr.label}; keys equal {same_key}")
+
+
+def check_b() -> None:
+    global BANK
+    say("=== CHECK B: each shipped judge is one part, re-deriving its filed verdicts ===")
+    say("generic rows added beyond eva's table:")
+    for r in FUNCTIONS.values():
+        if r.origin == "added":
+            say(f"  {r.signature}")
+    say("record fields read: predicted, query, ground_truth (cell); question, turns, reasoning_trace (pipeline)")
+    say(f"AST node types added to compiler._ALLOWED_AST_NODES: {[t.__name__ for t in ADDED_NODES]}")
+    say("bindings: answer = " + ANSWER + "\n          question = " + QUESTION + "\n          trace = " + TRACE)
+    say("each part's text (stage as every judged row files it: model openai/gpt-oss-120b, provider groq, temperature "
+        "0.0, max_tokens 16); its rubric text part is the Judge's own `.rubric`, never copied:")
+    stage = {"model": "openai/gpt-oss-120b", "provider": "groq", "temperature": 0.0, "max_tokens": 16}
+    for name in SHIPPED:
+        say(f"  {name} := {part_text(name, stage)}")
+        say(f"    calls {Evaluator({name: part_text(name, stage)}, RUBRICS).called(name)}; {name}_rubric = "
+            f"`{JUDGES.get(name).name}.rubric` ({len(JUDGES.get(name).rubric)} chars)")
+    firsts: dict[str, str] = {}
+    counts: dict[str, Counter[str]] = {}
+    for leg in JUDGED_LEGS:
+        check_b_home(leg, firsts, counts)
+    for name in SHIPPED:
+        say(f"\n  {name}:")
+        for k, v in sorted(counts.get(name, Counter()).items()):
+            say(f"    {k}: {v}")
+        say(f"    first disagreement: {firsts.get(name, 'none')}")
+    # the letter-map tables
+    say("\n  letter-map tables: score_of(reply, map[, pick]) beside today's to_score[parse(reply)] (or absent, with its error)")
+    tables_ok = True
+    probe = MeasuredCell.from_wire({"sample_key": "t", "query": "q", "ground_truth": "g", "predicted": "p",
+                                    "pipeline_data": {"reasoning_trace": "t"}})
+    for name in SHIPPED:
+        say(f"   {name} (pick {PICK[name]}; map {LETTERS[name]}):")
+        for reply in LETTER_TABLE:
+            mine = _score_of(reply, LETTERS[name], PICK[name])
+            v = _drive_reply(name, probe, reply)
+            today_v = ABSENT if v.score is None else v.score
+            same = (mine is ABSENT and today_v is ABSENT) or (mine is not ABSENT and today_v is not ABSENT and mine == today_v)
+            tables_ok &= same
+            extra = f" error {v.error!r}" if v.score is None else f" label {v.label}"
+            say(f"     {reply!r:18} score_of={mine!r:7} today={today_v!r:7} {'==' if same else 'DIFFERS'}{extra}")
+    say("\n  answer table: judge_answer(cell) beside the part's binding " + ANSWER)
+    answers_ok = True
+    for text in ANSWER_TABLE:
+        cell = MeasuredCell.from_wire({"sample_key": "t", "query": "q", "predicted": text})
+        today_a = judge_call.judge_answer(cell)
+        ev = Evaluator({"answer": ANSWER}, {})
+        mine = ev.cell(fields_of(cell))("answer")
+        same = (today_a is None and mine is ABSENT) or today_a == mine
+        answers_ok &= same
+        say(f"    {text!r:15} judge_answer={today_a!r:12} part={mine!r:12} {'==' if same else 'DIFFERS'}")
+    say("\n  question rule: judge_question beside " + QUESTION)
+    q_ok = True
+    for qv in (None, "", "the question"):
+        cell = MeasuredCell.from_wire({"sample_key": "t", "query": "the query", "predicted": "x",
+                                       "pipeline_data": {} if qv is None else {"question": qv}})
+        mine = Evaluator({"q": QUESTION}, {}).cell(fields_of(cell))("q")
+        same = mine == judge_call.judge_question(cell)
+        q_ok &= same
+        say(f"    pipeline.question={qv!r:16} judge_question={judge_call.judge_question(cell)!r:16} part={mine!r} "
+            f"{'==' if same else 'DIFFERS'} (constructed record, no reply)")
+    differ = sum(v for c in counts.values() for k, v in c.items() if k.endswith("DIFFER"))
+    misses = sum(v for c in counts.values() for k, v in c.items() if k.endswith("misses"))
+    say(f"\n  totals: cells differing {differ}; misses {misses}; letter tables equal {tables_ok}; answer table equal "
+        f"{answers_ok}; question rule equal {q_ok}; sends 0")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+
+SUBS: dict[str, Callable[..., Any]] = {"census": census, "a": check_a, "b": check_b}
 
 
 def main() -> None:
