@@ -516,9 +516,12 @@ def _stop_declared(stores: Stores, job: Job, on: CycleHop) -> bool:
 
 
 def _campaign_directory(stores: Stores, campaign_id: str) -> str:
-    """The directory, relative to the account, of a campaign that still stands (a mint's before its manifest): its
-    ceiling's subject on the book (`Hold.ceiling`), read under the admission gate every destroyer takes."""
-    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir():
+    """The directory, relative to the account, of a campaign that still stands (a mint's before its manifest; never a
+    deleted one, whose delete released its ceiling): its ceiling's subject on the book (`Hold.ceiling`), read under
+    the admission gate every destroyer takes."""
+    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir() or (
+        (manifest := stores.campaigns.load_campaign(campaign_id)) is not None and manifest.lifecycle_status == "deleted"
+    ):
         raise NotFoundError(f"campaign not found: {campaign_id}")
     return stores.charges.held_on(root)
 
