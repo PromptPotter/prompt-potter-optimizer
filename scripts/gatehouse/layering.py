@@ -195,7 +195,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "shared/",
             "__init__.py",
             "config/",
-            *_modules("domain/", "strict_model", "job", "run_handles", "cycle_paths", "records/box"),
+            *_modules("domain/", "strict_model", "job", "run_handles", "cycle_paths", "records/box", "refusal"),
             *_modules("infrastructure/", "heartbeat", "holders", "producer_lock", "power", "docker_host", "outbound"),
             *_modules("infrastructure/", "data_root", "landed"),
             *_modules(_STORE, "io", "doc", "root", "private_root", "file_kinds", "layout"),
@@ -284,7 +284,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
         # The catalogue of commands, reads and refusals, and every door that puts it into words.
         "Control",
         (
-            *_modules("domain/", "command_effects", "command_events", "command_kinds", "command_payloads", "refusal"),
+            *_modules("domain/", "command_effects", "command_events", "command_kinds", "command_payloads"),
             *_modules("domain/", "said", "narration", "dashboard_fold", "dashboard_rows", "projection_envelope"),
             *_modules("domain/", "read_inputs", "candidate_diff", "head_to_head_plan", "export"),
             # Views are projections.

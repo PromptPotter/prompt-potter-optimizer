@@ -13,6 +13,7 @@ from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import ParamLayer, PipelineSchema
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.treatment import Treatment
@@ -159,6 +160,9 @@ class ResolvedRunRecord(CycleRecord):
     # What the resolution read of a model card: the floor it laid per node (`Resolution.model_floors`).
     model_floors: dict[str, NodeCall]
     # The roster this launch resolved where it differs from the one standing, which still stands:
-    # its rows are not comparable to the earlier ones; an L4 panel's as its seats resolve
-    # (`Session.record_resolved_run`). ``None``: the launch resolved the standing one.
+    # its rows are not comparable to the earlier ones; an L4 panel's as its seats resolve or, where `standing_refusal`
+    # stands, as its document differs (`Session.record_resolved_run`). ``None``: it resolved the standing one.
     moved_panel: dict[str, Any] | None = None
+    # What the standing roster answered when this launch asked it to resolve for the compare `moved_panel` reads: a
+    # fault the launch files and its readout says, the compare unknown. ``None``: unasked, or it resolved.
+    standing_refusal: Refusal | None = None
