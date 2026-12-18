@@ -4328,7 +4328,7 @@ export interface Coupling {
 /** One campaign tree on disk, every byte in exactly one leaf;
  * `file_kinds.py::LEAF_INFO` words them. */
 export interface LeafBytes {
-  /** The whole campaign dir: the sum of `leaves`. */
+  /** The campaign dir and its part of each inner tree it owns: the sum of `leaves`. */
   total: number;
   /** What the loop wrote: the leaves `LEAF_INFO` marks `loop`. */
   loop: number;
@@ -4343,8 +4343,8 @@ export interface LeafShare {
 }
 
 export interface WorkspaceStorageResponse {
-  /** What this account holds on disk — campaigns + other, + the archive home when
-   * the account owns it */
+  /** What this account holds on disk — campaigns (each with the inner trees it
+   * owns) + other, + the archive home when the account owns it */
   total_bytes: number;
   /** The archive home this account files into and replays from: its own tenant id,
    * or the install's shared archive */
@@ -4357,7 +4357,8 @@ export interface WorkspaceStorageResponse {
    * account's */
   archive_home_bytes: number;
   /** Everything else under the tenant: sessions, workspace ledger, dataset/backend
-   * stores */
+   * stores, and its part of an inner tree whose root campaign it does not
+   * list */
   other_bytes: number;
   /** Fattest-first per-campaign totals (active + archived) */
   campaigns: WorkspaceStorageEntry[];
@@ -5408,7 +5409,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "b979041b414e63df";
+export const SERVED_CONTRACT = "b4c3853f014b1de0";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
