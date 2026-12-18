@@ -15,9 +15,9 @@ import {
   STEER_OUTSIDE_INFO,
 } from "@/lib/api/types";
 import { useRound } from "@/lib/hooks/useRound";
-import { campaignAddressOf, encodeCyclePath, pathRoot, type CyclePath } from "@/lib/ids";
+import { encodeCyclePath, pathRoot, type CyclePath } from "@/lib/ids";
 import { pickedAddressOf } from "@/lib/address";
-import { setViewState } from "@/lib/state/view-state";
+import { setViewState, viewStateOf } from "@/lib/state/view-state";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { configRows, phaseWalks, refusalText, rowIntents, searchPoint } from "@/lib/derivations";
 import type { SelectedCandidate } from "@/lib/types";
@@ -99,8 +99,14 @@ export function SteerForkPanel({
   const pending = launch.sending !== null || launch.waiting;
   // An edit is a setup nothing ran: the lineage reads `?` at and under this point while the draft stands.
   const address = pickedAddressOf(encodeCyclePath(path), { round: candidate.round, arm: candidate.arm });
-  const tree = campaignAddressOf(path);
-  useEffect(() => () => setViewState(tree, { steerEdited: null }), [tree]);
+  const own = encodeCyclePath(path);
+  const steered = { cycle: own, candidate: address };
+  useEffect(
+    () => () => {
+      if (viewStateOf(root.campaignId).steerEdited?.cycle === own) setViewState(root.campaignId, { steerEdited: null });
+    },
+    [root.campaignId, own],
+  );
 
   const confirm = () => {
     const { budget, nodes } = limits.current;
@@ -185,13 +191,13 @@ export function SteerForkPanel({
           }
           editedPrompts.current = next;
           setPrompts(next);
-          setViewState(tree, { steerEdited: address });
+          setViewState(root.campaignId, { steerEdited: steered });
         }}
         onConfigChange={(o) => {
           const edit = editOf(o, overlay);
           editedOverlay.current = edit;
           setPickedOverlay(edit);
-          if (Object.keys(edit).length > 0) setViewState(tree, { steerEdited: address });
+          if (Object.keys(edit).length > 0) setViewState(root.campaignId, { steerEdited: steered });
         }}
         onNarrowing={(nodeId, n) => {
           const { [nodeId]: _was, ...others } = editedNarrowing.current;

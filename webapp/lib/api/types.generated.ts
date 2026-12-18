@@ -1094,6 +1094,12 @@ export interface CycleDeep {
   origin: string | null;
   /** The candidate a fork hangs from, if its line ran it, or null. */
   from_candidate: string | null;
+  /** The closure, by address, of the candidate the run hangs from (a fork's from-
+   * candidate, an inner run's host): an edit to any of them leaves its
+   * numbers describing a setup nothing would run. Empty on a root no
+   * candidate produced; null where its record names a producer this read does
+   * not hold: unknown. */
+  rests_on: string[] | null;
   /** Inner campaigns under it whose manifest is unreadable. */
   unreadable_inner: UnreadableEntry[];
 }
@@ -1319,6 +1325,11 @@ export interface CandidateFacts {
   descends_from: string | null;
   /** Its crossover donor, last measured before it; null without one. */
   donor: string | null;
+  /** Every candidate its numbers rest on, by address: itself, then its main
+   * parent's closure, its donor's and its cycle's. An edit to any of them
+   * leaves its numbers describing a setup nothing would run; null is unknown
+   * (a producer this read does not hold). */
+  rests_on: string[] | null;
   /** The loci the donor gave and none later rewrote. */
   donated_loci: string[];
   /** Per other moved locus, the earlier candidate closest to it, as its proposal
@@ -5443,7 +5454,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "78d6fa2cddfad041";
+export const SERVED_CONTRACT = "956c1f4d799a0855";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

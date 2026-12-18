@@ -24,6 +24,7 @@ function bar(
     key: "k",
     idx: 0,
     label: node.label,
+    withdrawn: false,
     node,
     reading: node.facts.reading,
     inFlight: false,

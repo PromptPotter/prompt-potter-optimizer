@@ -22,12 +22,15 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
   // key, fixed while it stays open so an applied mask never remounts what is being typed.
   const [masking, setMasking] = useState<{ pin: string; form: string } | null>(null);
   const originKey = leader.roster[0]?.subject ?? null;
-  const rows: Row[] = leader.roster.map((r, i) => ({
-    ...r,
-    reading: evidence?.subjects.find((s) => s.key === r.subject) ?? null,
-    withdrawn: withdrawn.has(r.pin.address),
-    lead: i === 0 && !r.pinned ? "origin" : i === 1 && !r.pinned ? "this searchpoint" : "pinned",
-  }));
+  const rows: Row[] = leader.roster.map((r, i) => {
+    const reading = evidence?.subjects.find((s) => s.key === r.subject) ?? null;
+    return {
+      ...r,
+      reading,
+      withdrawn: reading !== null && withdrawn.has(reading.address),
+      lead: i === 0 && !r.pinned ? "origin" : i === 1 && !r.pinned ? "this searchpoint" : "pinned",
+    };
+  });
   if (rows.length === 0) return null;
   const vsOrigin = (key: string | null) =>
     evidence?.metric.pairwise.find((p) => p.subject_a === originKey && p.subject_b === key)?.reading ?? null;

@@ -8,6 +8,7 @@ import {
   cycleAt,
   type LineageIndex,
 } from "@/lib/derivations";
+import { useWithdrawn } from "@/lib/state/lineage";
 import { usePick, useViewed } from "@/lib/state/workspace";
 import { useDevice } from "@/lib/state/view-state";
 import type { CandidateBar } from "@/lib/types";
@@ -18,6 +19,7 @@ export function useCandidateBars(index: LineageIndex) {
   const { dash } = useViewedDashboard();
   const viewedPath = useViewed()?.path ?? null;
   const pickedAddress = usePick()?.address ?? null;
+  const withdrawn = useWithdrawn();
 
   const history: ServedRound[] = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);
 
@@ -45,8 +47,9 @@ export function useCandidateBars(index: LineageIndex) {
         viewedNode,
         line,
         every,
+        withdrawn,
       }),
-    [index, viewedNode, line, every],
+    [index, viewedNode, line, every, withdrawn],
   );
 
   return {
