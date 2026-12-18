@@ -1,0 +1,111 @@
+diff --git a/scripts/offline_run.py b/scripts/offline_run.py
+index ed85695..b358484 100644
+--- a/scripts/offline_run.py
++++ b/scripts/offline_run.py
+@@ -520,11 +520,27 @@ UNREAD_ARMS = ("potter", "capo")
+ # sent again, then a second campaign replaying what the first's sends bought (`run_dropped_replayed`).
+ DROPPED_REPLAYED = "dropped-replayed"
+ # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
+-# a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
+-# so each buys its own.
++# a cell under the campaign that bought it. Each is a (parts, temperature) pair, its parts laid by name over the
++# config's map; the temperature keys its cells, so each buys its own.
+ CRITERIA = "criteria"
+-CRITERION_DIALS = ({"per_sample": "1 - label_match(predicted, ground_truth)", "dials": "tokens=0.5"}, 0.1)
+-CRITERION_HALVED = ({"per_sample": "label_match(predicted, ground_truth)", "per_cell": "fitness / 2"}, 0.2)
++_KEEP_TOKENS = "keep(tokens, 0.5, median(tokens, rows=origin))"
++CRITERION_DIALS = (
++    {
++        "fitness": "clamp(1 - label_match(predicted, ground_truth))",
++        "objective": (
++            f"clamp(clamp(fitness * {_KEEP_TOKENS})"
++            f" + 0.2 * (clamp(1.0 * {_KEEP_TOKENS}) - clamp(fitness * {_KEEP_TOKENS})))"
++        ),
++    },
++    0.1,
++)
++CRITERION_HALVED = (
++    {
++        "fitness": "clamp(label_match(predicted, ground_truth))",
++        "objective": "clamp(clamp(fitness / 2) + 0.2 * (clamp(1.0 / 2) - clamp(fitness / 2)))",
++    },
++    0.2,
++)
+ # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
+ # one of its two straight draws must settle one, so the catch-up a locked arm owes is walked by the real loop.
+ LOCKS_IN = ("capo",)
+@@ -930,14 +946,13 @@ class Knobs:
+         grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
+         judges = {"graded": SIMPLEQA} if self.graded else {}
+         judges |= {judge.name: judge for judge in SHIPPED_JUDGES} if self.every_judge else {}
+-        # A scalar formula is its `per_sample` alone (`CampaignConfig.scoring`).
+-        scoring = config.scoring if isinstance(config.scoring, dict) else {}
+         laid = {
+             "task_framing": None if self.framing else "off",
+             "origin_replicates": self.origin_replicates,
+             "run_seed": self.run_seed,
+             "judges": {term: JudgeSpec(name=j.name, stages=[grade]) for term, j in judges.items()} or None,
+-            "scoring": {**scoring, "per_sample": "graded"} if self.graded_fitness else None,
++            # One name laid: every other part of the config's map, a composite among them, stands.
++            "evaluator": {**config.evaluator, "fitness": "clamp(graded)"} if self.graded_fitness else None,
+         }
+         return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
+ 
+@@ -1859,9 +1874,10 @@ async def run_criteria(workspace: Path, *, rows: int) -> None:
+     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+     stores = build_stores(default_identity(), root=Root.from_env())
+     stand_in_fetch(stores, samples)
+-    for out, (scoring, temperature) in ((workspace, CRITERION_DIALS), (workspace / "halved", CRITERION_HALVED)):
++    for out, (parts, temperature) in ((workspace, CRITERION_DIALS), (workspace / "halved", CRITERION_HALVED)):
++        evaluator = {**config.evaluator, **parts}
+         locked = config.model_copy(
+-            update={"scoring": scoring, "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)}}
++            update={"evaluator": evaluator, "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)}}
+         )
+         session, result = await run_campaign(
+             DATASET,
+diff --git a/tests/journeys/served_leg.py b/tests/journeys/served_leg.py
+index e592378..6d18c46 100644
+--- a/tests/journeys/served_leg.py
++++ b/tests/journeys/served_leg.py
+@@ -826,8 +826,8 @@ def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
+     groups: defaultdict[str, defaultdict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+     for held in leg.stores.campaigns.list_campaigns(lifecycle="all"):
+         target = leg.stores.campaigns.campaign(held.campaign_id).model_dump(mode="json")
+-        scoring = target["declaration"]["spec"]["environment"]["target"].get("scoring")
+-        groups[held.dataset_name][json.dumps(scoring, sort_keys=True)].append(held.campaign_id)
++        evaluator = target["declaration"]["spec"]["environment"]["target"].get("evaluator")
++        groups[held.dataset_name][json.dumps(evaluator, sort_keys=True)].append(held.campaign_id)
+     split = False
+     for dataset, by_criterion in groups.items():
+         asked = DatasetCellsParams(name=dataset, limit=1000)
+@@ -842,7 +842,9 @@ def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
+             continue
+         split = True
+         named = (
+-            None if refused is None or refused.code != "log_criteria_differ" else refused.details["campaigns_by_scorer"]
++            None
++            if refused is None or refused.code != "log_criteria_differ"
++            else refused.details["campaigns_by_evaluator"]
+         )
+         if named is None or sorted(named.values()) != sorted(by_criterion.values()):
+             yield f"{dataset}: {sorted(by_criterion.values())} locked apart, its log served {named or refused}"
+@@ -1198,9 +1200,15 @@ def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutlin
+     return kind.model_validate(fields)
+ 
+ 
+-# A lens of each kind on terms an L4 outer and its inner targets both carry; each dial's term is one every offline
+-# origin measures above 0 (no call is billed, and an outer's cell has no target prompt).
+-NESTED_LENSES = ("abort:all_off", "score:fitness / 2", "dials:tokens=0.5,latency=0.25")
++# A lens of each kind on terms an L4 outer and its inner targets both carry: a composite laid as a part, and one
++# anchored on the origin, each of whose terms every offline origin measures above 0 (no call is billed, and an
++# outer's cell has no target prompt).
++_KEPT = "keep(tokens, 0.5, median(tokens, rows=origin)) * keep(latency, 0.25, median(latency, rows=origin))"
++NESTED_LENSES = (
++    "abort:all_off",
++    "evaluator:objective=clamp(clamp(fitness / 2) + 0.2 * (clamp(1.0 / 2) - clamp(fitness / 2)))",
++    f"evaluator:objective=clamp(clamp(fitness * {_KEPT}) + 0.2 * (clamp(1.0 * {_KEPT}) - clamp(fitness * {_KEPT})))",
++)
+ 
+ 
+ def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
