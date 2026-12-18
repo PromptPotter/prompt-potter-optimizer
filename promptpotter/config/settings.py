@@ -2,13 +2,16 @@ import codecs
 import locale
 import re
 import tomllib
+from functools import cache
 from importlib.metadata import version
+from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, PositiveFloat, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, PositiveFloat, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from promptpotter.config.paths import env_file_path, source_checkout_root
+from promptpotter.config.paths import env_file_path, os_user_dir, source_checkout_root
 
 # Carries `N8N_WEBHOOK_SECRET` to every n8n webhook this app calls: one Header Auth credential.
 N8N_WEBHOOK_HEADER = "X-Webhook-Secret"
@@ -66,9 +69,18 @@ TERMS_VERSION: str = "2026-10-11"
 LOCK_TIMEOUT: float = 5.0
 
 _ORIGIN = re.compile(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?")
+# A client sends `Host: host` and `Origin: scheme://host` at its scheme's own port: an origin naming it matches neither.
+_DEFAULT_PORT = {"http": 80, "https": 443}
 
 # The install's env file, read once as this module imports; first-run setup writes it here.
 ENV_FILE = env_file_path()
+
+
+@cache
+def desk_key_file() -> Path:
+    """The per-user key file an install naming no `BOX_KEY_FILE` seals under (`sealing.py::key_path`):
+    read once, at first use, so the import never fails under a unit whose environment names no home."""
+    return os_user_dir("config") / "box.key"
 
 
 class EnvBlock(BaseSettings):
@@ -93,20 +105,33 @@ class Settings(EnvBlock):
     BRAND_SERVICE_NAME: str = "PromptPotter Optimizer"
     BRAND_DOCS_URL: str = "https://github.com/PromptPotter/prompt-potter-optimizer"
 
-    # Comma-separated exact origins: a credentialed app answers no `*`, path or pattern.
+    # The install's own public origin, ONE `scheme://host[:port]`, lowercased as a `Host` header arrives: the one
+    # host the MCP door admits and an origin CORS answers. A box's `brand-env.sh` writes it from `PUBLIC_HOSTNAME`.
+    PUBLIC_ORIGIN: str = ""
+    # Comma-separated exact OTHER origins CORS answers: a credentialed app answers no `*`, path or pattern.
     ALLOWED_ORIGINS: str = ""
 
-    @field_validator("ALLOWED_ORIGINS")
+    @field_validator("PUBLIC_ORIGIN", "ALLOWED_ORIGINS")
     @classmethod
-    def _exact_origins(cls, value: str) -> str:
-        loose = [o for o in map(str.strip, value.split(",")) if o and not _ORIGIN.fullmatch(o)]
-        if loose:
-            raise ValueError(f"ALLOWED_ORIGINS takes scheme://host[:port] origins only, not {loose}")
-        return value
+    def _exact_origins(cls, value: str, info: ValidationInfo) -> str:
+        one = info.field_name == "PUBLIC_ORIGIN"
+        origins = [o for o in map(str.strip, [value] if one else value.split(",")) if o]
+        if loose := [o for o in origins if not _ORIGIN.fullmatch(o)]:
+            said = "one scheme://host[:port] origin" if one else "scheme://host[:port] origins only"
+            raise ValueError(f"{info.field_name} takes {said}, not {loose}")
+        if defaulted := [o for o in origins if (at := urlsplit(o.lower())).port == _DEFAULT_PORT[at.scheme]]:
+            raise ValueError(f"{info.field_name} names its scheme's default port, which no client sends: {defaulted}")
+        return value.strip().lower() if one else value
 
     @property
-    def allowed_origins_list(self) -> list[str]:
-        return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
+    def public_host(self) -> str | None:
+        """As a `Host` header names it: the port included."""
+        return urlsplit(self.PUBLIC_ORIGIN).netloc or None
+
+    @property
+    def cors_origins(self) -> list[str]:
+        others = (origin.strip() for origin in self.ALLOWED_ORIGINS.split(","))
+        return [*filter(None, [self.PUBLIC_ORIGIN]), *(o for o in others if o and o != self.PUBLIC_ORIGIN)]
 
     # `SecretStr` IS the secrecy: the log redactor scrubs every such field whatever its name, and no repr shows one.
     OPENAI_API_KEY: SecretStr = SecretStr("")
