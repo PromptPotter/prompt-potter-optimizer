@@ -702,7 +702,7 @@ class CycleState:
         if rnd not in self._answers or rnd not in self._opened:
             self._opened[rnd] = at
         self.narration.enter(rnd, self.live)
-        self._dashboard.enter()
+        self._dashboard.enter(rnd)
         self._benched = _before(self._benched, rnd)
         held = self.standing
         self.standing = held.displaced(rnd, rnd if rewound else None)._replace(entered=_earliest(held.entered, rnd))

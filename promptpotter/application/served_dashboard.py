@@ -20,7 +20,15 @@ from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, Look
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import DASHBOARD, LEDGER_SPEND, VERIFY_LEDGER, LedgerSpend, VerifyLedger
 from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
-from promptpotter.domain.dashboard_rows import ArmedCaps, CapReading, LineArm, RunLimits, SampleCoverage, run_said
+from promptpotter.domain.dashboard_rows import (
+    AheadArm,
+    ArmedCaps,
+    CapReading,
+    LineArm,
+    RunLimits,
+    SampleCoverage,
+    run_said,
+)
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
 from promptpotter.domain.money_text import metered_line, usd_text
@@ -61,6 +69,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
+from promptpotter.shared.worded import Worded
 
 
 class WarmingDashboard(StrictModel):
@@ -74,12 +83,36 @@ class WarmingDashboard(StrictModel):
     stop: StopReading | None
 
 
+#: A row's place in the walk, around its cursor.
+type WalkPlace = Literal["measured", "just_measured", "now", "next", "queued"]
+
+WALK_PLACE_LABELS: Worded[WalkPlace, str] = Worded(
+    {
+        "measured": "measured",
+        "just_measured": "just measured",
+        "now": "scoring now",
+        "next": "next in line",
+        "queued": "queued",
+    }
+)
+
+
 class SampleWalk(StrictModel):
     """The measured arm's walk: the cells it took, then those out; nothing past them is promised."""
 
     ids: list[int] = Field(description="The arm's rows it took, in the order it took them, then those out now.")
     cursor: int = Field(description="The cell in flight in `ids`, else the one after the last taken.")
+    places: list[WalkPlace] = Field(description="Each `ids` row's place around `cursor`, as `ids`.")
     key: str = Field(description="Changes when the walk does — a new arm is a new axis.")
+
+
+def walk_place(at: int, cursor: int) -> WalkPlace:
+    """The place of the walk's *at*-th row, its cell in flight at *cursor*."""
+    if at == cursor:
+        return "now"
+    if at < cursor:
+        return "just_measured" if at == cursor - 1 else "measured"
+    return "next" if at == cursor + 1 else "queued"
 
 
 LookaheadShut = Literal["one_at_a_time", "settled", "followed"]
@@ -198,10 +231,16 @@ def _walk(state: LiveDashboard, hop: CycleHop, *, live: bool) -> SampleWalk | No
     if not live or state.round_closed() or not walking:
         return None
     row = walking[-1]
-    taken = [s.position for s in row.samples]
-    ids = taken + [c for c in row.open_cells if c not in taken]
     key = f"{hop.cycle_id}:{current.round}:{row.reading.arm.key}"
-    return SampleWalk(ids=ids, cursor=ids.index(row.open_cells[0]), key=key)
+    return sample_walk([s.position for s in row.samples], row.open_cells, key)
+
+
+def sample_walk(taken: list[int], out: list[int], key: str) -> SampleWalk:
+    """The walk over the cells *taken*, then those *out* it has not taken, its cursor on the first out:
+    one place per row."""
+    ids = taken + [c for c in out if c not in taken]
+    cursor = ids.index(out[0])
+    return SampleWalk(ids=ids, cursor=cursor, places=[walk_place(at, cursor) for at in range(len(ids))], key=key)
 
 
 class ServedDashboard(DashboardFacts):
@@ -236,6 +275,9 @@ class ServedDashboard(DashboardFacts):
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
     successor: Said | None = Field(description="The fork a supersede moved this line to; null where it is its own.")
     line: list[LineArm] = Field(description="The cycle's candidate line, read across its fork chain.")
+    ahead: list[AheadArm] = Field(
+        description="At a moment, the head's candidates it does not yet hold; empty at the head."
+    )
     line_count: Figure = Field(description="The masthead's CANDIDATES figure over the whole line.")
     line_replayed: Figure = Field(description="The arms of `line` carrying a replayed cell, as N of its M.")
     series_version: str = Field(description="The closed series' version, never the rates read on it.")
@@ -286,6 +328,26 @@ def _addresser(stores: Stores, hop: CycleHop) -> Callable[[int, ArmKey], str]:
         ._replace(round=r, candidate_id=arm)
         .address
     )
+
+
+def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[AheadArm]:
+    """The head's arms the moment *state* holds none of, in the head's order: its closed rounds, then its round in
+    flight. Off the fold, never the served line, which a held series empties; a tail the head retired is no arm."""
+    head = stores.campaigns.read(hop, DASHBOARD)
+    assert head is not None, "a moment folds off a head"
+    owners = _addresser(stores, hop)
+
+    def arms(fold: LiveDashboard, live: bool) -> list[ArmName]:
+        closed = [c.reading.arm for r in fold.rounds for c in r.candidates]
+        return closed + ([c.reading.arm for c in fold.current_round.candidates] if live else [])
+
+    held = {owners(arm.round, arm.key) for arm in arms(state, live=True)}
+    skipped = held | line_retired(stores, hop, None)
+    return [
+        AheadArm(address=address, arm=arm)
+        for arm in arms(head, live=head.unfiled() is not None)
+        if (address := owners(arm.round, arm.key)) not in skipped
+    ]
 
 
 def _subset_readings(stores: Stores, hop: CycleHop, samples: frozenset[int]) -> Mapping[str, MaskReading | None]:
@@ -507,6 +569,7 @@ def _serve(
     held_series: str | None,
     samples: frozenset[int] | None,
     spend: LedgerSpend,
+    ahead: list[AheadArm],
 ) -> ServedDashboard:
     """*standing* is ``None`` for a replay: the moment it folded, and nothing armed since;
     *held_series* is the closed series' version its asker holds, which is not re-sent; *samples*
@@ -646,6 +709,7 @@ def _serve(
         series_version=stamp,
         series_held=elided,
         line=[*closed_line, *in_flight_line],
+        ahead=ahead,
         line_count=Figure(key="candidates", tone="quiet", label="Candidates", value=str(scored)),
         line_replayed=Figure(
             key="replayed",
@@ -714,6 +778,7 @@ def served_dashboard(
             held_series=series,
             samples=samples or None,
             spend=spend,
+            ahead=_ahead(stores, hop, state),
         )
     config = cycle_config(stores, seat).config
     limits = next_launch_limits(stores, seat, config, run, folded)
@@ -746,4 +811,5 @@ def served_dashboard(
         held_series=series,
         samples=samples or None,
         spend=spend,
+        ahead=[],
     )

@@ -17,6 +17,7 @@ from journeys.served_leg import (
     ranked_crown,
     read_within_draw,
     round_bills_as_filed,
+    rows_ran_as_opened,
     sends_name_their_arm,
     stop_as_declared,
     walked_once,
@@ -80,6 +81,10 @@ def test_an_arms_served_counts_are_the_rows_its_round_filed(otherwise_than_filed
 
 def test_a_cycle_is_served_stopped_as_its_ledger_last_declared(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, stop_as_declared)
+
+
+def test_a_rounds_rows_ran_is_what_its_last_measure_opened_on(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, rows_ran_as_opened)
 
 
 def test_a_head_to_head_counts_the_bench_rows_its_archive_files_a_verdict_of(

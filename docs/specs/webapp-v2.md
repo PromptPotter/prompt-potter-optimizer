@@ -191,8 +191,6 @@ Central pieces come first. Each served field lands in the step whose client-side
    landed (§ Already standing); the reading and the arrangement on the address are owed.
 2. **Plot**: the axis, the series registry, the arrangement and the cursor. The cost lane lands here, and chart.js
    leaves.
-   - Served here: the trajectory objective's word on the served round.
-   - Served here: the folded read's rows ahead of `at`, without values.
    - Drawn here: each arm's billed spend, by kind, as the round bill is (the operator's word, 2026-12-04).
      - It is recorded and served ahead of this step, with the terminal door as its first reader.
      - The arm goes on each call's record, and the host arm on an L4 inner run's filing. That is a landing-key

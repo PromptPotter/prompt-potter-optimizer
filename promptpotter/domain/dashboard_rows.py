@@ -14,6 +14,7 @@ from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, line_by_individual, newest_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
+from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.records.run_phase import ErrorRecord
@@ -165,6 +166,16 @@ class LineArm(DashboardCandidate):
     verify: VerificationMark | None = Field(description="This arm's latest verify pass, in flight or ended.")
     bench: VerificationMark | None = Field(description="The same, of its held-out bench pass.")
     overlap: LineRate | None = Field(description="Overlap on the pinned subset, else the origin panel, or null.")
+
+
+class AheadArm(FrozenModel):
+    """A candidate the head holds that a past moment does not: where it sits on the axis, and no value."""
+
+    address: str = Field(description="The candidate's address on the cycle that ran it, as its `LineArm`'s.")
+    arm: ArmName
+
+
+AHEAD_LABELS: Worded[Literal["ahead"], str] = Worded({"ahead": "not yet measured at this moment"})
 
 
 # A series the Candidates chart draws beside a metric's own bar, each named by its legend.
@@ -399,6 +410,7 @@ class ServedRound(FrozenModel):
         description="What it billed beyond its arms' own; null where its ledger filed no call in it, and off the "
         "dashboard."
     )
+    rows_ran: RowsRan | None = Field(description="How its last measure's rows ran; null where it recorded none.")
 
     def served(self, verify: Mapping[ArmKey, VerifyReading], spent: SpendRollup | None) -> ServedRound:
         """Each candidate with its arm's verify reading and its own calls' bill, the round with the rest of
@@ -482,10 +494,11 @@ def served_rounds(
     series: LevelSeries | None,
     bench: Mapping[int, BenchReading],
     outer: Mapping[tuple[int, ArmKey], Sequence[GradedCell]],
+    rows_ran: Mapping[int, RowsRan],
 ) -> list[ServedRound]:
     """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
-    *bench* reading of its round where its point is the one benched, and its leader's precision
-    on the *outer* cells it and the origin hold (`narration.py::Narration.outer`)."""
+    *bench* reading of its round where its point is the one benched, its leader's precision
+    on the *outer* cells it and the origin hold (`narration.py::Narration.outer`), and how its rows ran."""
     ordered = sorted(closes, key=lambda r: r.round)
     head = ordered[0].election if ordered and ordered[0].round == 0 else None
     origin = () if head is None else outer.get((0, head.ended_on), ())
@@ -535,6 +548,7 @@ def served_rounds(
                 hold_up=None if series is None or held is None else series.hold(close.round, held.round),
                 hold_withheld=None if series is None or held is None else series.withholding(close.round, held.round),
                 remainder=None,
+                rows_ran=rows_ran.get(close.round),
             )
         )
     return served

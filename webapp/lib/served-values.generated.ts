@@ -4049,7 +4049,8 @@ export const SERVED: ServedValues = {
        "reading": "$0.00"
       },
       "unknown": null
-     }
+     },
+     "rows_ran": "random"
     }
    ],
    "composite_fitness_formula": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))",
@@ -4931,6 +4932,7 @@ export const SERVED: ServedValues = {
      "overlap": null
     }
    ],
+   "ahead": [],
    "line_count": {
     "key": "candidates",
     "tone": "quiet",
@@ -5209,7 +5211,8 @@ export const SERVED: ServedValues = {
      "reading": "$0.00"
     },
     "unknown": null
-   }
+   },
+   "rows_ran": "random"
   },
   VerificationMark: {
    "kind": "bench",

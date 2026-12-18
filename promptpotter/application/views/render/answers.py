@@ -27,9 +27,11 @@ from promptpotter.application.views.render.primitives import _table, said_text
 from promptpotter.domain.cell_rows import CellsResponse
 from promptpotter.domain.command_payloads import CommandPayload, HeadToHeadRequest, MintHeadToHeadPayload
 from promptpotter.domain.cycle_paths import Subject
+from promptpotter.domain.dashboard_rows import AHEAD_LABELS
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, HierarchyResponse
 from promptpotter.domain.layer_fold import UNBOUNDED, wire_value
 from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
+from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError
@@ -127,7 +129,14 @@ def dashboard(
         lines.append(dash.caps.said)
         lines += [f"parallel calls: {line}" for line in dash.lookahead.lines()]
         lines += dash.rounds[-1].spend_lines() if dash.rounds else []
+        if dash.rounds and (ran := dash.rounds[-1].rows_ran) is not None:
+            lines.append(f"round {dash.rounds[-1].round} rows {ROWS_RAN_LABELS[ran]}")
         lines += [] if dash.round_axis.live is None else dash.current_round.spend_lines()
+        if dash.ahead:
+            rounds = [a.arm.round for a in dash.ahead]
+            first, last = min(rounds), max(rounds)
+            spans = f"round {first}" if first == last else f"rounds {first}-{last}"
+            lines.append(f"{len(dash.ahead)} {AHEAD_LABELS['ahead']} ({spans})")
     if dash.stop is not None:
         lines.append(dash.stop.said)
     if (refused := admission.refused_with) is not None:
