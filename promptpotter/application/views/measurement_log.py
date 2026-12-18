@@ -105,6 +105,7 @@ def _span(
     output_keys: list[str],
 ) -> CellSpan:
     usage = pd.step_tokens.get(node)
+    counted = usage if usage is not None and not usage.reported_no_count else None
     prompt, config = split_rendered_prompt(call.laid_keys())
     return CellSpan(
         node=node,
@@ -114,11 +115,11 @@ def _span(
         config=config,
         outputs={k: recorded[k] for k in output_keys if k in recorded},
         seconds=pd.step_timings.get(node),
-        input_tokens=usage.tokens.input if usage else None,
-        output_tokens=usage.tokens.output if usage else None,
-        cache_read_tokens=usage.tokens.cache_read if usage else None,
+        input_tokens=counted.tokens.input if counted else None,
+        output_tokens=counted.tokens.output if counted else None,
+        cache_read_tokens=counted.tokens.cache_read if counted else None,
         cost_usd=usage.cost_usd if usage else None,
-        rate_priced_usd=usage.rate_priced_usd if usage else None,
+        rate_priced_usd=counted.rate_priced_usd if counted else None,
         estimated=usage.estimated if usage else False,
     )
 

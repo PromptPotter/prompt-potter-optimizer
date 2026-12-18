@@ -241,9 +241,8 @@ def cell_namespace(facts: MeasuredCell, grade: Grade) -> dict[str, Any]:
 
     terms = facts.pipeline.terms()
     terms.pop("cell_report", None)
-    # The connector's report is bound key by key; a key naming a core term answers that channel alone.
-    report = {k: v for k, v in facts.pipeline.cell_report.items() if k not in CELL_TERMS}
-    for key, val in {**report, **terms}.items():
+    # The connector's report is bound key by key.
+    for key, val in {**facts.pipeline.cell_report, **terms}.items():
         if isinstance(val, Mapping):
             ns[key] = SimpleNamespace(**val)
         elif key not in ns:

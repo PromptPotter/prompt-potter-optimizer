@@ -49,8 +49,9 @@ def _uploaded_as_v09x(stores: Stores, slug: str) -> Path:
 
 def _as_v091_wrote_it(stores: Stores, ledger: Path) -> Path:
     """The run's files in v0.9.1's names and shapes: its book, its ledger (a replay's price on its line, the holder
-    line its run filed, a send naming no arm, an inner send's root filing naming its round alone), each job a
-    file of its own, and an account dataset its upload writes (`_uploaded_as_v09x`), whose origin it returns."""
+    line its run filed, a send naming no arm, an inner send's root filing naming its round alone), its export at 9
+    counting no part at no price, each job a file of its own, and an account dataset its upload writes
+    (`_uploaded_as_v09x`), whose origin it returns."""
     root, book = stores.root, stores.charges
     lines = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
     for line in lines:
@@ -67,6 +68,11 @@ def _as_v091_wrote_it(stores: Stores, ledger: Path) -> Path:
         {"record_type": "hold", "job": "j"},
     ]
     ledger.with_name("ledger.jsonl").write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
+    export = json.loads((exported := ledger.parent.parent / "export.json").read_text(encoding="utf-8"))
+    for spent in (export["spend"], *export["spend"]["by_kind"].values()):
+        for count in ("unpriced_parts", "incurred_unpriced_parts"):
+            spent.pop(count, None)
+    exported.write_text(json.dumps({**export, "artifact_version": 9}), encoding="utf-8")
     old_book = book.path.read_text(encoding="utf-8").replace("/cycle_events.jsonl", "/ledger.jsonl")
     book.path.with_name("charges.jsonl").write_text(old_book, encoding="utf-8")
     jobs = jobs_dir(root.projects_root)

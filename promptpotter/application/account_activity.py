@@ -6,7 +6,7 @@ from pydantic import Field
 
 from promptpotter.domain.money_text import bill_text, rate_priced_text
 from promptpotter.domain.records.money import Bill
-from promptpotter.domain.spend import KEY_SOURCE_LABELS, bill_is_floor, calls_rate_priced, usd_sum
+from promptpotter.domain.spend import KEY_SOURCE_LABELS, bill_is_floor, usd_sum
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_spend import account_usage
 from promptpotter.infrastructure.store.stores import Stores
@@ -104,7 +104,7 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
     spent = [sum(s.values()) for s in spend]
     used = [sum(t.values()) for t in tokens]
     asked = [sum(r.values()) for r in requests]
-    priced = rate_priced_text(sum(rate_priced), priced=calls_rate_priced(sum(rate_priced)))
+    priced = rate_priced_text(sum(rate_priced))
     return ActivityResponse(
         window=window,
         buckets=[

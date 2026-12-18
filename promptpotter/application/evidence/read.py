@@ -60,6 +60,7 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.candidate_diff import loci_text
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, parse_pool, validate_path_component
 from promptpotter.domain.cycle_state import LEDGER_SPEND, STANDING_ROUNDS, StandingArm, StandingRounds
+from promptpotter.domain.money_text import bill_text
 from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
@@ -319,7 +320,8 @@ class _SubjectRead(NamedTuple):
     cycle: SubjectCycle
     # The fit the last close read its series on, so every subject of the cycle levels on one scale.
     scale: JudgingRuler | None
-    spend_to_round: float | None
+    # The bill through the point's round and whether it is a floor.
+    spend_to_round: tuple[float, bool] | None
 
 
 def subject_evidence(
@@ -670,15 +672,17 @@ def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
     return means
 
 
-def _spend_to_round(by_round: Mapping[int, SpendRollup], rnd: int) -> float | None:
-    """The bill through round *rnd*; null past the last round billed."""
+def _spend_to_round(by_round: Mapping[int, SpendRollup], rnd: int) -> tuple[float, bool] | None:
+    """The bill through round *rnd* and whether it is a floor (a round's is); null past the last round billed."""
     if rnd > max(by_round, default=-1):
         return None
     *_, total = accumulate((by_round[r].total_used_usd if r in by_round else 0.0 for r in range(rnd + 1)), usd_sum)
-    return total
+    return total, any(by_round[r].bill_floor for r in range(rnd + 1) if r in by_round)
 
 
-def _cycle_basis(stores: Stores, at: CampaignCycle, rnd: int) -> tuple[SubjectCycle, JudgingRuler | None, float | None]:
+def _cycle_basis(
+    stores: Stores, at: CampaignCycle, rnd: int
+) -> tuple[SubjectCycle, JudgingRuler | None, tuple[float, bool] | None]:
     campaign, hop = at.campaign, at.hop
     scanned = stores.campaigns.read(hop, STANDING_ROUNDS)
     standing, series = scanned.rounds, scanned.level_series
@@ -744,7 +748,8 @@ def _reading_row(
         cached_samples=None if head.point.concluded is None or (fold := head.point.arm.fold) is None else fold.cached,
         ability=None if read.scale is None else read.scale.frontier(head.point.sheet),
         round=head.point.round,
-        spend_to_round=read.spend_to_round,
+        spend_to_round=None if (spent := read.spend_to_round) is None else spent[0],
+        spend_to_round_text=None if spent is None else bill_text(spent[0], floor=spent[1]),
         cell_means=_cell_means(channels),
         values=values,
         estimate=merge_cells(values, metric),

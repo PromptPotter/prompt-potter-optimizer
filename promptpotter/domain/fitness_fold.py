@@ -32,7 +32,11 @@ def _number(value: float | None) -> float | None:
 
 
 def _step_cost(steps: Mapping[str, StepUsage]) -> float | None:
-    costs = [bill_or_rate_usd(usage.cost_usd, usage.rate_priced_usd) for usage in steps.values()]
+    """A step that reported no count is a part at an unknown price: the row's cost is unknown (`usd_sum`)."""
+    costs = [
+        None if usage.reported_no_count else bill_or_rate_usd(usage.cost_usd, usage.rate_priced_usd)
+        for usage in steps.values()
+    ]
     return usd_sum(*costs) if costs else None
 
 
@@ -43,7 +47,7 @@ def _step_tokens(steps: Mapping[str, StepUsage]) -> float | None:
 
 ChannelReader = Callable[[MeasuredCell, Grade | None], float | None]
 
-# The core's own channels: where its reader cannot answer, a connector's report does.
+# The core's own channels, each answered by its reader alone.
 _CHANNEL_READERS: dict[str, ChannelReader] = {
     "fitness": lambda _facts, grade: None if grade is None else _number(grade.fitness),
     # `cost_s`, never `total_time`: a replayed row's `total_time` is zeroed.
@@ -72,8 +76,8 @@ CELL_CHANNELS: tuple[str, ...] = tuple(
     name for name in CELL_TERMS if name in _CHANNEL_READERS or name in _BORROWED_CHANNELS
 )
 assert set(CELL_TERMS) == {*CELL_CHANNELS, *ROW_HEALTH}, "a per-cell term went untaught"
-# The core terms a report may answer; a health term is the row's own, never a report's.
-REPORTABLE_CORE_TERMS: frozenset[str] = frozenset(_CHANNEL_READERS)
+# The core terms its readers answer; a health term is the row's own. No report answers either.
+CORE_CHANNEL_TERMS: frozenset[str] = frozenset(_CHANNEL_READERS)
 ROW_HEALTH_TERMS: frozenset[str] = frozenset(ROW_HEALTH)
 
 
@@ -86,7 +90,7 @@ def cell_channels_of(facts: MeasuredCell, grade: Grade | None) -> dict[str, floa
             out[name] = value
     for name, value in facts.pipeline.cell_report.items():
         if isinstance(value, int | float) and not isinstance(value, bool):
-            out.setdefault(name, float(value))
+            out[name] = float(value)
     return out
 
 

@@ -253,7 +253,7 @@ def render_completion(
     fields = [
         *stop_lines(end.reason, detail=end.detail, bench=result.bench, error=end.error),
         headline,
-        f"Spend        {result.spend.billed_beside_incurred()}",
+        f"Spend        {result.spend.billed_beside_incurred}",
     ]
     if dataset_name:
         fields.append(f"Dataset      {dataset_name}")

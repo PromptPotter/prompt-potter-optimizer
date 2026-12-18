@@ -39,6 +39,7 @@ from offline_run import (
     L4,
     L4_FORKED_IN_WALK,
     L4_FORKED_RESUMED,
+    L4_RENAMED_ROWS,
     PRESSED,
     PRESSED_RESUMED,
     READ,
@@ -53,6 +54,7 @@ from offline_run import (
     SERVED,
     SKIPPED,
     STEPPED,
+    TWICE_PLACED,
     UNPRICED,
     WARM,
     WEB_PRICED,
@@ -67,12 +69,14 @@ from promptpotter.application.embedded_run import CycleDashboardParams, answer_r
 from promptpotter.application.evidence.read import select_evidence, subject_evidence
 from promptpotter.application.initialization.mint import standing_arms
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.config.paths import BOX_LOG_FILE, MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.command_payloads import MintHeadToHeadPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.dashboard_rows import DashboardCandidate
 from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
@@ -83,6 +87,7 @@ from promptpotter.domain.hierarchy import (
     InnerCycleOutline,
     entries_under,
 )
+from promptpotter.domain.l4.proxies import INNER_CAMPAIGN_KEY
 from promptpotter.domain.money_text import bill_text
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason, stop_reason_outcome
@@ -399,7 +404,7 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
                 price, sent = bill["price"], send["input_tokens"] + send["output_tokens"]
                 billed[n, kind] += price["usd"] if price["read"] == "reported" else 0.0
                 tokens += sent
-                unpriced |= sent > 0 and price["read"] == "unread"
+                unpriced |= price["read"] == "unread"
         by_round, metered = cycle.dashboard.spend_by_round, cycle.dashboard.spend_metered
         served: dict[tuple[int, str], float] = {
             (n, kind): usd
@@ -415,8 +420,8 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             yield f"{where} billed {total} in all, served {metered.billed_usd}"
         if metered.billed_tokens != tokens:
             yield f"{where} was billed {tokens} tokens, served {metered.billed_tokens}"
-        if metered.bill.startswith("≥") is not unpriced:
-            yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.bill}"
+        if metered.billed_usd_text.startswith("≥") is not unpriced:
+            yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.billed_usd_text}"
 
 
 def row_spend_is_its_own_filed_bill(leg: ServedLeg) -> Iterator[str]:
@@ -700,6 +705,57 @@ def a_drifted_fork_resume_is_refused(leg: ServedLeg) -> Iterator[str]:
     index = None if job is None or job.hop is None else leg.stores.campaigns.load(job.hop, moment=None)
     if index is None or index.parent_cycle_id is None:
         yield f"the refused job {line['job_id']} held {job and job.hop}, no fork's cycle"
+
+
+def a_replayed_outer_cell_is_metered(leg: ServedLeg) -> Iterator[str]:
+    """A second L4 campaign replaying the first's outer cells files a `replayed` part for each, each metered on the
+    account book, and its incurred spend is what those meters priced: the bills of the inner campaigns its replayed
+    rows name, at their prices (D3). Judged on `l4-replayed` alone, whose cached cells are its vacuity guard."""
+    if leg.stores.root.projects_root.parent.parent.name != f"{L4}-replayed":
+        return
+    first, later = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
+    scored = {
+        c.campaign_id: [
+            line["result"]
+            for line in _jsonl(leg.stores.campaigns.layout(c.root_hop).ledger)
+            if line["record_type"] == "sample_scored"
+        ]
+        for c in (first, later)
+    }
+    if any(cell["cached"] for cell in scored[first.campaign_id]):
+        yield f"{first.campaign_id}, the first, replayed a cell"
+    cached = [cell for cell in scored[later.campaign_id] if cell["cached"]]
+    if not cached:
+        yield f"held vacuously: {later.campaign_id} replayed no cell"
+        return
+    lines = _jsonl(leg.stores.campaigns.layout(later.root_hop).ledger)
+    parts = [line["money"] for line in lines if line["record_type"] == "token_usage"]
+    replays = [part["replay_id"] for part in parts if part["record_type"] == "replayed"]
+    book = _jsonl(leg.stores.charges.path)
+    meters = {line["replay_id"]: line for line in book if line["record_type"] == "replay_metered"}
+    keys = {cell["sample_key"] for cell in cached}
+    if len(replays) < len(keys) or not set(replays) <= set(meters):
+        yield (
+            f"{later.campaign_id} replayed {len(keys)} cells, filed {len(replays)} replayed parts, "
+            f"{len(set(replays) & set(meters))} of them metered on the book"
+        )
+    priced = sum(meters[r]["price"]["usd"] for r in replays if r in meters and meters[r]["price"]["usd"] is not None)
+    spent = leg.stores.campaigns.spend(later.root_hop, LEDGER_SPEND).spend
+    incurred = sum(kind.incurred_usd for kind in spent.by_kind.values())
+    if incurred <= 0 or not isclose(incurred, priced, abs_tol=1e-9):
+        yield f"{later.campaign_id} serves ${incurred} incurred, its replays metered ${priced}"
+    # What the cells it replayed cost at their prices: the bills of the inner campaigns its rows name.
+    inner = {cell["pipeline_data"]["cell_report"][INNER_CAMPAIGN_KEY] for cell in cached}
+    holds = {line["hold_id"]: line["ledger"] or "" for line in book if line["record_type"] == "hold"}
+    billed = sum(
+        line["price"]["usd"]
+        for line in book
+        if line["record_type"] == "bill"
+        and line["price"]["read"] in ("reported", "rate_priced")
+        and any(f"/campaigns/{c}/" in holds[line["hold_id"]] for c in inner)
+    )
+    if not isclose(priced, billed, abs_tol=1e-9):
+        yield f"{later.campaign_id}'s replays metered ${priced}, the inner campaigns its rows name billed ${billed}"
 
 
 def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
@@ -1422,6 +1478,75 @@ def _inner_scored(stores: Stores, outer: CycleHop) -> Iterator[tuple[str, str | 
         yield hop.campaign_id, stops[-1] if stops else None, scored
 
 
+def _offered(schema: Any, *keys: str) -> Any:
+    """The JSON Schema *schema* offers down *keys* (`items` steps into an array), through each nullable `anyOf`."""
+    for key in keys:
+        held = [schema, *(schema.get("anyOf") or ())] if isinstance(schema, dict) else []
+        found = [s.get(key) if key == "items" else s.get("properties", {}).get(key) for s in held]
+        found = [s for s in found if s is not None]
+        if not found:
+            return None
+        schema = found[0]
+    return schema
+
+
+def an_outer_reads_a_renamed_rows_lever(leg: ServedLeg) -> Iterator[str]:
+    """The loss: an outer steering an inner optimizer whose rows an operator renamed is offered none of its levers and
+    searches a smaller space than it reports, and an edit laid on such a row is paid for as a broken arm, never
+    convicted. On `L4_RENAMED_ROWS`'s outer (`offline_run.py::run_l4_renamed_rows`): the run ends with an exit code;
+    its inner runs file `gen` and `crit` and no library name; each `l1_generate` call past the origin renders a
+    PIPELINE PARAM CATALOGUE line for `crit` listing `layout` (none for `l1_critique`) and its reply schema offers
+    `pipeline_overlay.crit.layout` over the panels `crit`'s member may place; and the operator's arm laying
+    `TWICE_PLACED` there files a `crit.layout` validation failure on each of its lines and no cell."""
+    if leg.stores.root.projects_root.parent.parent.name != L4_RENAMED_ROWS:
+        return
+    member = next(name for name, row in ROW_RENAMES.items() if row == "crit")
+    may_place = sorted(llm_nodes()[member].layout_spec.possible)  # type: ignore[attr-defined]
+    for cycle in leg.cycles:
+        if len(Subject.parse_address(where := cycle.entry.address).path) != 1:
+            continue
+        phases = [line["state"] for line in cycle.own if line["record_type"] == "run_phase"]
+        ended = next((s for s in reversed(phases) if s.get("stop_reason") is not None), None)
+        if ended is None or stop_reason_outcome(StopReason(ended["stop_reason"])).exit_code:
+            yield f"{where} ended {(ended or {}).get('stop_reason')}: {(ended or {}).get('detail')}"
+            continue
+        inner = {line["node"] for line in cycle.own_nested if line.get("node")}
+        if not {"gen", "crit"} <= inner or inner & ROW_RENAMES.keys():
+            yield f"{where}'s inner runs filed nodes {sorted(inner)}, not `gen` and `crit` alone of their renames"
+        for line in cycle.own:
+            if line["record_type"] != "llm_call" or line["node"] != "l1_generate" or not (line.get("round") or 0):
+                continue
+            at = f"{where} l1_generate r{line['round']} at {line['timestamp']}"
+            shown = line["payload"]["template_fields"]["problem_description"].partition("PIPELINE PARAM CATALOGUE")
+            rows = shown[2].splitlines() if shown[1] else []
+            lever = _offered(line["payload"]["response_schema"], "variants", "items", "pipeline_overlay", "crit")
+            enum = _offered(lever, "layout", "problem_description", "items") or {}
+            listed = any(r.startswith("  crit:") and "layout" in r for r in rows)
+            listed &= not any(r.startswith("  l1_critique:") for r in rows)
+            if not listed or sorted(enum.get("enum") or ()) != may_place:
+                yield (
+                    f"{at}: catalogue {'lists' if listed else 'renders no'} `  crit: layout` (panel shown:"
+                    f" {bool(shown[1])}); reply schema offers `pipeline_overlay.crit.layout` as"
+                    f" {enum.get('enum') or lever}, not {member}'s panels {may_place}"
+                )
+        arms = [
+            line for line in cycle.own if line["record_type"] == "arm" and "crit" in (line["state"]["overlay"] or {})
+        ]
+        stand, displaced = filed_arms(cycle.own)
+        for key in sorted({line["arm"] for line in arms if "layout" in line["state"]["overlay"]["crit"]}) or [None]:
+            if key is None:
+                yield f"{where} files no arm laying {TWICE_PLACED} on `crit.layout`"
+                continue
+            for line in (held := [line for line in arms if line["arm"] == key]):
+                if not any(vf.get("axis") == "crit.layout" for vf in line["state"]["validation_failures"]):
+                    yield f"{where} arm {key} r{line['round']} {line['state']['state']} files no `crit.layout` failure"
+            if not any(line["state"]["state"] == "proposed" for line in held):
+                yield f"{where} arm {key} files no `proposed` line"
+            filed = [arm for at, arm in (*stand.items(), *displaced.items()) if at[1] == key]
+            if cells := sum(len(arm.cells) for arm in filed):
+                yield f"{where} arm {key} laying `crit.layout` files {cells} cells: paid before it was judged"
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1463,6 +1588,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(authored_arm_applied, ((FULL, AUTHORED_ARM),)),
     Invariant(authored_arm_measured_inner, ((FULL, f"{L4}-authored"),)),
+    Invariant(a_replayed_outer_cell_is_metered, ((FULL, f"{L4}-replayed"),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
     Invariant(a_cut_reply_is_asked_again, ((FULL, HEALED_CUT),)),
     Invariant(an_unread_band_is_filed_unread, ((FULL, REPLICATED_UNREAD),)),
@@ -1479,4 +1605,5 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_renamed_row_runs_its_member, ((FULL, RENAMED_ROWS),)),
     Invariant(a_waiting_send_names_holds_that_were_open, ((FULL, CAPPED_GRADED),)),
     Invariant(a_fork_leaves_its_parent_and_replays_its_cells, ((FULL, L4_FORKED_RESUMED), (FULL, L4_FORKED_IN_WALK))),
+    Invariant(an_outer_reads_a_renamed_rows_lever, ((FULL, L4_RENAMED_ROWS),)),
 )

@@ -32,7 +32,7 @@ from promptpotter.domain.dashboard_rows import (
 )
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
-from promptpotter.domain.money_text import metered_line, usd_text
+from promptpotter.domain.money_text import bill_text, metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
 from promptpotter.domain.origin_panel import OverlapReading, newest_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName
@@ -199,9 +199,10 @@ class SpendByRound(StrictModel):
             readings=[
                 f"round {key} · "
                 + " · ".join(
-                    f"{label.lower()} {usd_text(billed[kind][at])}" for kind, label in SPEND_KIND_LABELS.items()
+                    f"{label.lower()} {bill_text(billed[kind][at], floor=spent.by_kind[kind].bill_floor)}"
+                    for kind, label in SPEND_KIND_LABELS.items()
                 )
-                for at, (key, _) in enumerate(ordered)
+                for at, (key, spent) in enumerate(ordered)
             ],
         )
 

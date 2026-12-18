@@ -154,6 +154,7 @@ from promptpotter.application.optimizer_contract import (
     ESTIMATOR_CORPUS_MAX_BYTES,
     NODE_MEMBERS,
     BehaviourKeys,
+    llm_nodes,
 )
 from promptpotter.application.optimizer_manifest import (
     bench_choice,
@@ -467,6 +468,10 @@ ROWS_LAID_LAYOUT = {
         "sample_transcripts",
     ]
 }
+# The L4 fixture's outer over seats running `RENAMED_OPTIMIZER` (`run_l4_renamed_rows`): at round 1's arms gate the
+# operator lays `TWICE_PLACED` on the inner row `crit`, one panel its member may place, in two of its regions.
+L4_RENAMED_ROWS = f"{L4}-renamed-rows"
+TWICE_PLACED = {"problem_description": ["task_context"], "persona": ["task_context"]}
 # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
 # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
 # so each buys its own.
@@ -1851,9 +1856,11 @@ def mixed_panel(stores: Stores, dataset: str) -> None:
     write_yaml(materialized / MATERIALIZED_PANEL_FILE, panel)
 
 
-def l4_world(workspace: Path, member: str, *, rows: int, gated: bool) -> tuple[str, CampaignConfig, Harness, Stores]:
+def l4_world(
+    workspace: Path, member: str, *, rows: int, gated: bool, origin_only: bool
+) -> tuple[str, CampaignConfig, Harness, Stores]:
     """*member*'s dataset, its knobs, its spend cap lifted and its draws seeded, and the world answering its outer and
-    inner runs; the outer holds its arms gate for review where *gated*."""
+    inner runs; the outer holds its arms gate for review where *gated*, and runs its origin alone where *origin_only*."""
     dataset = f"{L4_FAMILY}/{member}"
     stores = build_stores(default_identity(), root=Root.from_env())
     samples = synthetic_rows(rows)
@@ -1864,6 +1871,8 @@ def l4_world(workspace: Path, member: str, *, rows: int, gated: bool) -> tuple[s
     opt.update(budget={**opt["budget"], "usd": 1000.0}, determinism={"seed": 0})
     if gated:
         opt["arm_gate"] = "review"
+    if origin_only:
+        opt["budget"]["rounds"] = 0
     # A round draws all four search seats, spread by benchmark: its walk interleaves them.
     opt["nodes"]["adaptive_queue"]["config"].update(sp_budget_round=4, strata="dataset")
     config = CampaignConfig.model_validate(raw)
@@ -1871,11 +1880,14 @@ def l4_world(workspace: Path, member: str, *, rows: int, gated: bool) -> tuple[s
     return dataset, config, harness, stores
 
 
-async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = False) -> None:
+async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = False, replayed: bool = False) -> None:
     """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
     optimizer code a change touches, and the outer trace reads what they measured. Where *authored*, the outer holds
-    round 1's arms gate and the operator files an arm of their own that edits `l1_generate`'s `answer_format`."""
-    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=authored)
+    round 1's arms gate and the operator files an arm of their own that edits `l1_generate`'s `answer_format`. Where
+    *replayed*, its origin alone, then a second campaign on the same dataset and config replaying its outer cells."""
+    if authored and replayed:
+        raise SystemExit("offline run: --authored-outer and --replayed-outer run different outers")
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=authored, origin_only=replayed)
     throttled: list[str] = []
     harness.router.llm.says = throttled_once(harness.router.llm.says, throttled)
     if authored:
@@ -1885,6 +1897,13 @@ async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = Fa
             dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
         )
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
+    if replayed:
+        # It bills no cell, which `banked` reads as a wrong world: its end is checked alone.
+        _, again = await run_campaign(
+            dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+        )
+        if stop_reason_outcome(again.end.reason).exit_code:
+            raise SystemExit(f"offline run: the replaying L4 campaign ended {again.end.reason}")
     # Each ledger by its sender (`offline_world.py::_asker`: the outer's own, then each inner cell's).
     ledgers = {"": stores.campaigns.layout(session.hop).ledger}
     ledgers |= {cell: cycle / ".runtime" / "cycle_events.jsonl" for cell, cycle in _inner_runs(stores)}
@@ -1967,7 +1986,7 @@ async def run_l4_forked(workspace: Path, member: str, *, rows: int, pause_in_wal
     run init; the fork pauses after its first round of its own and a second call, a new session, resumes it. Its read
     files both cycles and the parent's inner tree as the fork found it. *pause_in_walk* (`L4_FORKED_IN_WALK`) pauses the
     outer inside that round instead, an inner run of it left unfinished."""
-    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=False)
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=False, origin_only=False)
     raw = config.model_dump(mode="json", exclude_unset=True)
     raw["optimization"]["budget"]["rounds"] = L4_FORKED_ROUNDS
     config = CampaignConfig.model_validate(raw)
@@ -2018,6 +2037,44 @@ async def run_l4_forked(workspace: Path, member: str, *, rows: int, pause_in_wal
     )
     if strayed := harness.llm.off_script():
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+
+
+def renamed_inner_panel(stores: Stores, dataset: str, config: CampaignConfig) -> CampaignConfig:
+    """*dataset*'s materialized panel (`mixed_panel`) run on `RENAMED_OPTIMIZER`, laid at the data root by
+    `lay_renamed_rows`: its inner campaign names that manifest and potter's `inner_nodes` are re-keyed by `ROW_RENAMES`,
+    no other value moved; then *config*, the outer's, with its `optimizer_narrowing` re-keyed by the same map (a name
+    the map lacks, `checkin`, stays). The outer stays potter: the config `lay_renamed_rows` answers is dropped."""
+    lay_renamed_rows(config)
+    path = stores.tenant_datasets.materialized_panel_dir(dataset) / MATERIALIZED_PANEL_FILE
+    panel = read_yaml(path)
+    inner = panel.setdefault("inner_campaign", {})
+    inner.setdefault("optimization", {})["optimizer"] = RENAMED_OPTIMIZER
+    nodes = panel.get("inner_nodes", {}).get("potter", {})
+    panel["inner_nodes"] = {RENAMED_OPTIMIZER: {ROW_RENAMES[row]: block for row, block in nodes.items()}}
+    write_yaml(path, panel)
+    narrowing = {ROW_RENAMES.get(node, node): held for node, held in config.optimizer_narrowing.items()}
+    print(f"renamed inner panel: inner_nodes {sorted(panel['inner_nodes'][RENAMED_OPTIMIZER])}")
+    print(f"renamed inner panel: optimizer_narrowing {sorted(narrowing)}")
+    return config.model_copy(update={"optimizer_narrowing": narrowing})
+
+
+async def run_l4_renamed_rows(workspace: Path, *, rows: int) -> None:
+    """`L4_RENAMED_ROWS`: the `L4_SMOKE` outer, gated, over seats running potter's rows renamed
+    (`renamed_inner_panel`), paused after its origin and resumed once: at round 1's arms gate the operator files an arm
+    laying `TWICE_PLACED` on row `crit`. Each name is legal alone, so only its member's own validator refuses it."""
+    member = next(name for name, row in ROW_RENAMES.items() if row == "crit")
+    spec = llm_nodes()[member].layout_spec  # type: ignore[attr-defined]
+    regions = [region for region in TWICE_PLACED if region in spec.regions]
+    panels = {panel for placed in TWICE_PLACED.values() for panel in placed} & spec.possible
+    print(f"{member}'s layout_spec: regions {regions} of {sorted(TWICE_PLACED)}, panels {sorted(panels)}")
+    if len(regions) != len(TWICE_PLACED) or not panels:
+        raise SystemExit(f"offline run: {member}'s layout_spec does not hold both regions and the panel")
+    dataset, config, harness, stores = l4_world(workspace, L4_SMOKE, rows=rows, gated=True, origin_only=False)
+    config = renamed_inner_panel(stores, dataset, config)
+    origin = await paused_origin(dataset, config, stores)
+    arm = SubmittedArm(pipeline_overlay={"crit": {"layout": TWICE_PLACED}}, changes_description="the operator's arm")
+    session, result = await answer_gate(stores, workspace, origin, arm)
+    await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
 
 
 def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
@@ -3494,6 +3551,12 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         # The L4 fixture's outer and inner optimizer are potter's.
         Leg("potter", f"{L4}-{L4_PIN}", (f"--l4={L4_PIN}",), "an L4 campaign"),
         Leg("potter", f"{L4}-authored", (f"--l4={L4_PIN}", "--authored-outer"), "an L4 outer's authored arm"),
+        Leg(
+            "potter",
+            f"{L4}-replayed",
+            (f"--l4={L4_PIN}", "--replayed-outer"),
+            "a second L4 campaign replaying the first's outer cells",
+        ),
         Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
         Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
         # On a warm ruler, whose block race catches an early arm up past its own walk.
@@ -3536,6 +3599,12 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
             L4_FORKED_IN_WALK,
             (f"--l4-forked={L4_SMOKE}", "--pause-in-walk=1"),
             "an L4 outer paused inside a round, its fork resumed",
+        ),
+        Leg(
+            "potter",
+            L4_RENAMED_ROWS,
+            ("--l4-renamed-rows",),
+            "an L4 outer over inner rows named apart from their members",
         ),
     ]
 
@@ -3659,12 +3728,14 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--banked-arms", {"action": "store_true"}),
         ("--authored-arm", {"action": "store_true"}),
         ("--authored-outer", {"action": "store_true"}),
+        ("--replayed-outer", {"action": "store_true"}),
         ("--criteria", {"action": "store_true"}),
         ("--forked-origins", {"action": "store_true"}),
         ("--forked-drifted", {"action": "store_true"}),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
+        ("--l4-renamed-rows", {"action": "store_true"}),
     ]
 
 
@@ -3709,7 +3780,11 @@ def run_child_leg(args: argparse.Namespace) -> None:
         elif args.forked_drifted:
             asyncio.run(run_forked_drifted(workspace, rows=args.rows))
         elif args.l4:
-            asyncio.run(run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer))
+            asyncio.run(
+                run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer, replayed=args.replayed_outer)
+            )
+        elif args.l4_renamed_rows:
+            asyncio.run(run_l4_renamed_rows(workspace, rows=args.rows))
         else:
             knobs = {knob: getattr(args, knob) for knob in RUN_KNOBS}
             print(asyncio.run(run_one(args.child, workspace, **knobs))[0])

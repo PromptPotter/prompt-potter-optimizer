@@ -594,8 +594,12 @@ class LlmNode(NodeMember):
     # The steer's roster: the config keys it lays mid-run (`Steer`), by the class of the member it lays them on,
     # whose ONE row the roster holds (`NodeContext.row`).
     steers: ClassVar[Mapping[type, frozenset[str]]] = {}
-    # Config keys beyond the call keys and prompt fields an overlay of this node may lay, by JSON type.
-    outer_levers: ClassVar[Mapping[str, str]] = {}
+
+    @property
+    def outer_levers(self) -> Mapping[str, dict[str, Any]]:
+        """Config keys beyond the call keys and prompt fields an outer may lay on this node, each by its wire schema
+        (a JSON Schema whose `type` is the key's), served on the cell's declaration (`InnerCells.pipeline`)."""
+        return {}
 
     def resolved_levers(self, _declared: Mapping[str, Any]) -> dict[str, Any]:
         """Its laid levers as they RESOLVE, the one form its render and the inner cell's identity read."""

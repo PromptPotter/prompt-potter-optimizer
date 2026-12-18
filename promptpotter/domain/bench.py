@@ -355,7 +355,7 @@ class CostAbsence(StrEnum):
 COST_ABSENCE_WORDS: Worded[CostAbsence, str] = Worded(
     {
         CostAbsence.NO_LIFT: "no lift to price",
-        CostAbsence.UNPRICED_TOKENS: "search tokens unpriced",
+        CostAbsence.UNPRICED_TOKENS: "search parts unpriced",
         CostAbsence.ZERO_SPEND: "no search spend",
     }
 )
@@ -375,8 +375,8 @@ class LiftCost(FrozenModel):
 
     @classmethod
     def of(cls, lift: float | None, usd: float | None) -> LiftCost:
-        """*lift* is the headline lift, `None` where none was read; *usd* is what the search incurred, `None` on
-        unpriced search tokens."""
+        """*lift* is the headline lift, `None` where none was read; *usd* is what the search incurred, `None` where
+        a search part went at no price."""
         if lift is None:
             return cls(lift_per_usd=None, absent=CostAbsence.NO_LIFT)
         if usd is None or usd <= 0.0:

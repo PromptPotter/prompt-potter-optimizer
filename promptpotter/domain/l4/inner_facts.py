@@ -55,10 +55,6 @@ class InnerCellFacts(FrozenModel):
     bench_final_lift: float | None = Field(
         description="The last standing selection's held-out headline less the origin's"
     )
-    sent_usd: float | None = Field(
-        description="Dollars sent, cumulative across attempts; reporting only, billed per call and entering no ledger"
-    )
-    tokens: int | None = Field(description="Tokens used, cumulative across attempts; reporting only, as `sent_usd`")
     calibration_model: CalibrationModel | None = Field(
         description="The model its level series' scale was fitted under; null where the series is "
         "absent or its ruler is cold"

@@ -225,6 +225,25 @@ class _BenchRead:
             individual, schema, self.prompt_delivery(individual), max_lines=connector.prompt_body_max_lines
         )
 
+    def _refused_overlay(
+        self, config: dict[str, dict[str, Any]], convicted: Sequence[ValidationFailure]
+    ) -> list[ValidationFailure]:
+        """Each key of *config* its backend refuses before a cell (`Connector.overlay_refusals`), in its words: a
+        key set off its declared shape, judged alike for every proposer and an operator's arm; an axis already
+        *convicted* is not judged twice."""
+        client = self._cycle.session.backend_client
+        held = {vf.axis for vf in convicted}
+        asked = {
+            n: kept for n, keys in config.items() if (kept := {k: v for k, v in keys.items() if f"{n}.{k}" not in held})
+        }
+        if (judge := client.connector.overlay_refusals) is None or not asked:
+            return []
+        refused = judge(self._cycle.session.store, client.workload.experiment, asked)
+        return [
+            ValidationFailure(axis=f"{node}.{key}", value=why[:300], reason=ValidationReason.TYPE_MISMATCH)
+            for (node, key), why in refused.items()
+        ]
+
 
 class BenchLineage(_BenchRead, Lineage):
     @property
@@ -542,6 +561,7 @@ class BenchChildren(_BenchRead, Children):
             *admission_failures(individual, config, schema, carried=carried),
             *self._body_failures(individual, schema),
         ]
+        admitted += self._refused_overlay(config, [*failures, *admitted])
         bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
         return Proposal(individual=individual, overlay=config, validation_failures=[*bounded, *failures, *admitted])
 
@@ -583,6 +603,7 @@ class BenchChildren(_BenchRead, Children):
             *carried,
             *overlay_failures(config, schema, running=individual.pipeline_params),
         ]
+        failures += self._refused_overlay(config, failures)
         if individual.prompts != proposal.individual.prompts:
             # The verdicts its prompts were read for are replaced, never stacked.
             body = self._body_failures(proposal.individual, schema)

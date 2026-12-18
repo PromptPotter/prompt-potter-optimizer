@@ -2353,8 +2353,7 @@
             "type": "number"
           },
           "billed_usd_text": {
-            "description": "SERVED: `billed_usd` in dollars.",
-            "readOnly": true,
+            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
             "title": "Billed Usd Text",
             "type": "string"
           },
@@ -2367,8 +2366,7 @@
             "type": "number"
           },
           "incurred_usd_text": {
-            "description": "SERVED: `incurred_usd` in dollars.",
-            "readOnly": true,
+            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
             "title": "Incurred Usd Text",
             "type": "string"
           },
@@ -2413,10 +2411,10 @@
           "incurred_usd",
           "tokens",
           "prefix",
-          "metered_usd_text",
           "billed_usd_text",
-          "rate_priced_usd_text",
-          "incurred_usd_text"
+          "incurred_usd_text",
+          "metered_usd_text",
+          "rate_priced_usd_text"
         ],
         "title": "KindSpend",
         "type": "object"
@@ -3092,9 +3090,9 @@
         "additionalProperties": false,
         "description": "What a run's spend caps have counted, in the units they meter, by kind, and its words.",
         "properties": {
-          "bill": {
-            "description": "The bill as a person reads it: `≥` where it is a floor.",
-            "title": "Bill",
+          "billed_beside_incurred": {
+            "description": "THE spend sentence, as `SpendRollup` words it.",
+            "title": "Billed Beside Incurred",
             "type": "string"
           },
           "billed_tokens": {
@@ -3106,8 +3104,7 @@
             "type": "number"
           },
           "billed_usd_text": {
-            "description": "SERVED: `billed_usd` in dollars.",
-            "readOnly": true,
+            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
             "title": "Billed Usd Text",
             "type": "string"
           },
@@ -3121,8 +3118,7 @@
             "type": "number"
           },
           "incurred_usd_text": {
-            "description": "SERVED: `incurred_usd` in dollars.",
-            "readOnly": true,
+            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
             "title": "Incurred Usd Text",
             "type": "string"
           },
@@ -3154,18 +3150,6 @@
             "title": "Metered Usd Text",
             "type": "string"
           },
-          "rate_priced_line": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What our rate priced, said beside the bill; null where no call was.",
-            "title": "Rate Priced Line"
-          },
           "rate_priced_usd": {
             "title": "Rate Priced Usd",
             "type": "number"
@@ -3190,14 +3174,13 @@
           "incurred_usd",
           "billed_tokens",
           "kinds",
-          "bill",
-          "rate_priced_line",
+          "billed_beside_incurred",
           "replay_line",
           "buckets_line",
-          "metered_usd_text",
           "billed_usd_text",
-          "rate_priced_usd_text",
-          "incurred_usd_text"
+          "incurred_usd_text",
+          "metered_usd_text",
+          "rate_priced_usd_text"
         ],
         "title": "MeteredSpend",
         "type": "object"
@@ -6175,12 +6158,6 @@
           "edit_anchor_not_one_span",
           "optimizer_prompt_parse_failure",
           "l1_provider_empty_response",
-          "layout_node_not_l4_editable",
-          "l1_layout_unparseable",
-          "l1_layout_missing_mandatory",
-          "l1_layout_unknown_placeholder",
-          "l1_layout_voids_prefix",
-          "l1_layout_unchanged_from_prior",
           "no_op_variant",
           "duplicate_variant",
           "repeat_variant"

@@ -266,7 +266,7 @@ def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int
 
 
 def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
-    llm = [node.name for node in inner.schema.declared_nodes if node.kind is NodeKind.LLM]
+    llm = inner.schema.llm_node_names
     return CellOptimizer(
         name=inner.name,
         declared=tuple(inner.schema.declared_nodes),

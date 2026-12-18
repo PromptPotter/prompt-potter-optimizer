@@ -30,6 +30,7 @@ from promptpotter.application.optimizers.potter.dispatch.injections.registry imp
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
     build_l1_response_schema,
     effective_l1_field_names,
+    param_offers,
 )
 from promptpotter.application.optimizers.potter.dispatch.layout import NodeLayoutSpec
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
@@ -44,7 +45,6 @@ from promptpotter.application.optimizers.potter.validators import (
     detect_invariants,
     l1_config_not_in_runtime_failures,
     l1_evidence_grounding,
-    l1_inner_layout_applies,
     l1_prompt_fields_open,
     l1_prose_within_ceiling,
     l1_shots_in_demo_pool,
@@ -257,8 +257,15 @@ def parse_population(
     schema: PipelineSchema,
     *,
     runtime_failures: Sequence[RuntimeFailure],
+    schema_field_rename: bool,
 ) -> list[Proposal]:
-    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged on the wire (``l1.py``), where demo ids still exist."""
+    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged on the wire (``l1.py``), where demo ids still exist.
+    A key the wire did not offer (`param_offers`, under the run's *schema_field_rename*) is convicted here: the
+    wire is L1's offer, so its parse admits nothing beyond it."""
+    offered = {
+        node: [o.row.key for o in offers]
+        for node, offers in param_offers(schema, schema_field_rename=schema_field_rename).items()
+    }
     parsed: list[Proposal] = []
     for cp in proposals:
         pipeline_overlay = cp.overlay
@@ -270,13 +277,26 @@ def parse_population(
             *l1_prompt_fields_open(prompt_edit, pipeline_schema=schema),
             *l1_text_free_of_markup(prompt_edit, parent.loci()),
         ]
+        convicted = {vf.axis for vf in cp.validation_failures if vf.reason is ValidationReason.UNKNOWN_PARAM}
         if pipeline_overlay:
             # The DELTA, unlike the placeholder check below: these convict what was PROPOSED.
             failures += [
                 *l1_config_not_in_runtime_failures(
                     pipeline_overlay, runtime_failures=runtime_failures, pipeline_params=merged_pp
                 ),
-                *l1_inner_layout_applies(pipeline_overlay),
+                *(
+                    ValidationFailure(
+                        axis=f"{node}.{key}",
+                        value=str(value)[:80],
+                        allowed=offered.get(node, []),
+                        reason=ValidationReason.UNKNOWN_PARAM,
+                    )
+                    for node, params in pipeline_overlay.items()
+                    if schema.get_node(node) is not None and isinstance(params, Mapping)
+                    for key, value in params.items()
+                    # A key the bench already found undeclared (`Children.child`) is not convicted twice.
+                    if key not in offered.get(node, ()) and f"{node}.{key}" not in convicted
+                ),
                 *l1_prose_within_ceiling(pipeline_overlay, schema=schema),
             ]
         # A replayed proposal already carries them: the bench banks the walk's arms validated.
@@ -309,7 +329,13 @@ async def propose_l1_population(ctx: NodeContext, layout_spec: NodeLayoutSpec) -
     lineage, target = view.lineage, view.target
     generation = await l1_generate(view)
     checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
-    parsed = parse_population(checked, lineage.parent, view.pipeline_schema, runtime_failures=target.runtime_failures())
+    parsed = parse_population(
+        checked,
+        lineage.parent,
+        view.pipeline_schema,
+        runtime_failures=target.runtime_failures(),
+        schema_field_rename=ctx.knobs(L1GenerateKnobs).schema_field_rename,
+    )
     generation = replace(generation, proposals=parsed)
     ctx.emit(l1_readout(ctx, generation))
     return Proposals(proposals=generation.proposals)

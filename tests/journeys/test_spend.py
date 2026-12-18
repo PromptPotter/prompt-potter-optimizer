@@ -140,8 +140,8 @@ def test_a_send_held_out_by_holds_out_waits_for_them_and_never_stops_the_run(leg
 def test_a_metered_accounts_sends_are_priced_off_their_hosts_listed_row_never_billed(legs: Legs) -> None:
     """Its OpenRouter sends report no cost, so each is priced at the row of the host that served it
     on the route's listing, labelled so (`CallPrice.priced_by`), never billed: none stays held at its
-    bound, its stop counts nothing unreported and bills plain, never `≥`, and its readout names no
-    unreported sum. Its dashboard's bill is `served_leg.py::round_bills_as_filed`'s."""
+    bound, its stop counts nothing unreported, and its readout names no unreported sum. Its bill, plain and
+    never `≥`, is its dashboard's: `served_leg.py::round_bills_as_filed` reads it on this leg."""
     workspace = legs("potter", UNPRICED)
     ended = [r for r in leg_ledger(workspace) if r.get("record_type") == "run_phase"][-1]
     stop = StopSpend.model_validate(ended["spend"])
@@ -159,13 +159,13 @@ def test_a_metered_accounts_sends_are_priced_off_their_hosts_listed_row_never_bi
         for price in routed
         if price["read"] == "rate_priced" and str(price["priced_by"]).endswith("on OpenRouter's listing")
     ]
-    unreported, bill = stop.cycle.unreported.usd_amount, stop.metered.bill
+    unreported = stop.cycle.unreported.usd_amount
     (readout,) = data_root(workspace).glob(f"{PROJECTS_DIR}/*/campaigns/*/cycles/*/readout.log")
     said = re.search(r"\$[\d.]+ unreported", readout.read_text("utf-8")) is not None
     reading = (
         f"potter: a metered account, {len(listed)} of {len(routed)} OpenRouter sends that reported no cost "
         f"priced ${sum(listed):.4f} off their host's listed row, its stop counting ${unreported:.4f} "
-        f"unreported and billing {bill}, its readout {'NAMING' if said else 'naming no'} unreported sum"
+        f"unreported, its readout {'NAMING' if said else 'naming no'} unreported sum"
     )
     assert routed and len(listed) == len(routed), f"{reading} -- NOT PRICED OFF THE LISTING"
-    assert not unreported and not bill.startswith("≥") and not said, f"{reading} -- NOT PRICED OFF THE LISTING"
+    assert not unreported and not said, f"{reading} -- NOT PRICED OFF THE LISTING"

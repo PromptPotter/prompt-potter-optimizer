@@ -64,7 +64,7 @@ from promptpotter.domain.ruler import AbilityReading, LevelSeries, RulerScope, R
 from promptpotter.domain.run_standing import LiftLevels, RoundClocks
 from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell, Scorer, WalkedCell
 from promptpotter.domain.spend import TokenUsageKind
-from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup
+from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE
@@ -601,7 +601,6 @@ def cycle_result(
     *,
     cost: float = 0.03,
     stop_reason: StopReason = StopReason.ROUNDS_BUDGET,
-    unpriced_tokens: int = 0,
     billed: float | None = None,
     bench_origin: float | None = 0.5,
     bench_levels: list[float | None] | None = None,
@@ -662,9 +661,5 @@ def cycle_result(
         bench=bench,
         level_series=level_series(origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat),
         lift_levels=None if picks is None else LiftLevels({}, picks),
-        spend=SpendRollup(
-            total_used_usd=cost if billed is None else billed,
-            total_incurred_usd=cost,
-            by_kind={"optimizer": SpendBucket(incurred_unpriced_tokens=unpriced_tokens)},
-        ),
+        spend=SpendRollup(total_used_usd=cost if billed is None else billed, total_incurred_usd=cost),
     )
