@@ -8,8 +8,8 @@ import s from "./HoverCard.module.css";
 
 const GAP = 8;
 // Narrower than this beside its trigger on both sides (a phone), the card spans the viewport under
-// or over the trigger instead.
-const BESIDE_MIN = 240;
+// or over the trigger instead: a phone's card beside a trigger cuts a four-column table (`SpendBuckets`).
+const BESIDE_MIN = 360;
 
 // Trigger geometry only — nothing measures the card, so late-arriving content can't strand it.
 const anchor = (r: DOMRect): CSSProperties => {
