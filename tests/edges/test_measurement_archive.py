@@ -205,7 +205,7 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     )
     grading = stores.archive.answer(answered)
     assert grading is not None
-    revise_matcher(monkeypatch, "label_match", revision=2, score=lambda *_: 0.0)
+    revise_matcher(monkeypatch, "label_match", revision=2, call=lambda *_: 0.0)
     now = graded_scorer(grading.grading, verifier_graded=False, two_valued_observations=frozenset())
     assert now.id != banked_by.id, "a matcher's changed contract kept its grader's id"
     bank = stores.tenant_datasets.labelled(DATASET)

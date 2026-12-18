@@ -5,7 +5,7 @@ reads otherwise under the revision it declared; `tests/rules/test_scoring_formul
 
 from typing import Any
 
-from promptpotter.application.scoring.formula.matchers import MATCHERS
+from promptpotter.application.scoring.formula.matchers import FUNCTIONS
 from promptpotter.shared.hashing import stable_hash
 
 # Golds a matcher has read as another answer: a choice letter, an article, bare punctuation, a fraction.
@@ -24,10 +24,10 @@ STATED = {
 def matcher_verdicts() -> dict[str, dict[str, Any]]:
     read: dict[str, dict[str, Any]] = {}
     for name, form in STATED.items():
-        matcher = MATCHERS.get(name)
+        matcher = FUNCTIONS.get(name)
         assert matcher.answer is not None
         replies = [*(form.format(gold) for gold in HOSTILE_GOLDS), ""]
-        scores = [[matcher.score(reply, gold) for reply in replies] for gold in HOSTILE_GOLDS]
+        scores = [[matcher.call(reply, gold) for reply in replies] for gold in HOSTILE_GOLDS]
         spans = [matcher.answer(reply).text for reply in replies]
         read[name] = {"revision": matcher.revision, "digest": stable_hash([*scores, spans], length=8)}
     return read

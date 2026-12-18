@@ -5,8 +5,9 @@ import json
 import re
 import string
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import fields
 
+from promptpotter.application.scoring.formula.functions import ARITHMETIC, Function
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.pipeline_schema import PipelineSchema, ReplyForm
@@ -326,48 +327,6 @@ def _math_answer(text: str) -> AnswerSpan:
     return bold if bold.form == "none" else bold._replace(form="fell_back")
 
 
-@dataclass(frozen=True, kw_only=True)
-class Matcher:
-    """A scorer a formula calls by ``name``: a registered member declaring its whole contract, which
-    every reader asks. Its own readings are the spans ``answer`` tags ``in_form``; a ``fell_back``
-    span is a departure ``ports`` names."""
-
-    name: str
-    score: Callable[..., float]
-    # The gold it grades, said to an operator; `grades` decides whether one row's gold is of it,
-    # `None` where it reads no gold text (a rank), so no bank drafts it.
-    gold: str
-    grades: Callable[[str], bool] | None
-    # The span `score` reads off a reply and how it found it (`AnswerSpan.form`); `None` where it reads no answer text.
-    answer: Callable[[str], AnswerSpan] | None = None
-    # What scoring reads; `""` where it compares the raw text.
-    reads: str
-    # The sentence a text-mode target prompt carries so scoring reads its reply (`reply_form`);
-    # `""` where scoring declares no form.
-    form: str = ""
-    # It reads one of a closed label set, so a bank's labels are enumerated under its form.
-    labels: bool = False
-    # What a prompt block may presume of a reply this matcher reads.
-    admits: frozenset[Presumption] = frozenset()
-    # Where the truth sits in a ranking `score` reads of its own, and its width; `None` where it
-    # reads none, so its cells carry the backend's (`backend_rank`).
-    ranking: Callable[[MeasuredCell], tuple[int | None, int]] | None = None
-    # DECLARED: `score` answers 0 or 1, never between, so its mean is a share of hits.
-    two_valued: bool
-    # Each graded field's verdict, by name; `None` where `score` grades one answer.
-    fields: Callable[[str, str], dict[str, bool]] | None = None
-    # The grader it ports and each departure from it.
-    ports: str
-    # Which contract this is, from 1: it rises when `score` or `answer` would read some gold and reply
-    # otherwise, so a reading keyed under another revision is another grader's (`contract_revisions`).
-    revision: int
-
-    @property
-    def note(self) -> str:
-        """What scoring reads and the form it asks, told to an optimizer."""
-        return f"{self.reads} {self.form}".strip()
-
-
 def _scalar(gold: str) -> bool:
     """One answer, never a JSON object or list: what a label, a span or an expression is."""
     return bool(gold.strip()) and not isinstance(_json(gold), dict | list)
@@ -381,15 +340,15 @@ def _object_of(*keys: str) -> Callable[[str], bool]:
 
 
 _LAST_LINE = frozenset({Presumption.LAST_LINE_ANSWER})
-ENTRY_POINT_GROUP = "promptpotter.matchers"
-"""Published: renaming it un-registers every third-party matcher at once."""
+ENTRY_POINT_GROUP = "promptpotter.functions"
+"""Published: renaming it un-registers every third-party function at once."""
 
 # Declaration order is the draft's: the first member whose gold fits a bank is drafted (`drafted_matcher`).
-_BUILTIN: tuple[Matcher, ...] = (
-    Matcher(
+_BUILTIN: tuple[Function, ...] = (
+    Function(
         name="label_match",
         revision=1,
-        score=_label_match,
+        call=_label_match,
         gold="one label or short answer its own last bold span reads back: one line, no closing full stop",
         grades=lambda gold: _scalar(gold) and _label_match(f"**{gold}**", gold) == 1.0,
         answer=extract_last_bold,
@@ -402,10 +361,10 @@ _BUILTIN: tuple[Matcher, ...] = (
         ports="google-deepmind/bbeh evaluate.py (preprocess_sample, fuzzy_match) on the last bold span; "
         "departs: an unbolded reply falls back to its last line",
     ),
-    Matcher(
+    Function(
         name="fields_match",
         revision=1,
-        score=_fields_match,
+        call=_fields_match,
         gold="a JSON object listing each graded field's accepted values",
         grades=lambda gold: _graded_fields(_json(gold)) is not None,
         reads="Scoring reads the reply as one JSON object and compares each graded field to its gold "
@@ -416,10 +375,10 @@ _BUILTIN: tuple[Matcher, ...] = (
         fields=_field_hits,
         ports="none: PromptPotter's own share of graded fields right",
     ),
-    Matcher(
+    Function(
         name="em_match",
         revision=2,
-        score=_em_match,
+        call=_em_match,
         gold="one answer span holding a word or a number, never a bare article (a, an, the) or punctuation alone",
         grades=lambda gold: _scalar(gold) and bool(_squad_normalize(gold)),
         answer=extract_last_bold,
@@ -435,10 +394,10 @@ _BUILTIN: tuple[Matcher, ...] = (
         ports="SQuAD normalize_answer exact match; departs: a number keeps its point and sign, read off "
         "the last bold span, else the last line; a gold SQuAD normalization empties is not graded",
     ),
-    Matcher(
+    Function(
         name="math_match",
         revision=1,
-        score=_math_match,
+        call=_math_match,
         gold="one LaTeX answer",
         grades=_scalar,
         answer=_math_answer,
@@ -451,10 +410,10 @@ _BUILTIN: tuple[Matcher, ...] = (
         ports="hendrycks/math is_equiv's string rules; departs: no decimal-to-fraction rewrite, and an "
         "unboxed reply falls back to its last bold span, else its last line",
     ),
-    Matcher(
+    Function(
         name="gsm8k_match",
         revision=2,
-        score=_number_match(extract_gsm8k_number),
+        call=_number_match(extract_gsm8k_number),
         gold="a solution ending '#### N', or the number N alone: an integer, a decimal or a fraction p/q",
         grades=lambda gold: gold_number(gold).form != "none",
         answer=_number_answer(extract_gsm8k_number),
@@ -465,10 +424,10 @@ _BUILTIN: tuple[Matcher, ...] = (
         ports="openai/grade-school-math's '#### N' answer; departs: a reply without one falls back to its last "
         "number, and a fraction p/q is the rational it denotes on both sides",
     ),
-    Matcher(
+    Function(
         name="aime_match",
         revision=2,
-        score=_number_match(extract_boxed_number),
+        call=_number_match(extract_boxed_number),
         gold="one integer",
         grades=lambda gold: gold.strip().removeprefix("-").isdigit(),
         answer=_number_answer(extract_boxed_number),
@@ -479,10 +438,10 @@ _BUILTIN: tuple[Matcher, ...] = (
         ports="the AIME integer read off the last box; departs: an unboxed reply falls back to its last number, "
         "and a boxed decimal or fraction is read whole, never truncated to an integer",
     ),
-    Matcher(
+    Function(
         name="list_rr",
         revision=1,
-        score=_list_rr,
+        call=_list_rr,
         gold="the one item an ordered list should hold: one line that opens on no bullet and closes on no full stop",
         grades=lambda gold: _scalar(gold) and _list_rr(gold, gold) == 1.0,
         answer=_list_answer,
@@ -493,10 +452,10 @@ _BUILTIN: tuple[Matcher, ...] = (
         two_valued=False,
         ports="reciprocal rank (1/k) of the held-out item among the reply's lines",
     ),
-    Matcher(
+    Function(
         name="meeting_plan_match",
         revision=1,
-        score=_meeting_plan_match,
+        call=_meeting_plan_match,
         gold="a NaturalPlan meeting instance (constraints, dist_matrix, golden_plan)",
         grades=_object_of("constraints", "dist_matrix", "golden_plan"),
         answer=extract_solution,
@@ -510,10 +469,10 @@ _BUILTIN: tuple[Matcher, ...] = (
         two_valued=True,
         ports="google-deepmind/natural-plan evaluate_meeting_planning.py::validator_from_text, as is",
     ),
-    Matcher(
+    Function(
         name="blocksworld_plan_match",
         revision=1,
-        score=_blocksworld_plan_match,
+        call=_blocksworld_plan_match,
         gold="a Blocksworld instance (below, goal)",
         grades=_object_of("below", "goal"),
         answer=extract_plan_block,
@@ -525,10 +484,10 @@ _BUILTIN: tuple[Matcher, ...] = (
         two_valued=True,
         ports="PlanBench task 1 as VAL grades it",
     ),
-    Matcher(
+    Function(
         name="rr",
         revision=1,
-        score=_rr,
+        call=_rr,
         gold="no gold text: the truth's rank among the backend's candidates",
         grades=None,
         reads="",
@@ -539,35 +498,57 @@ _BUILTIN: tuple[Matcher, ...] = (
 )
 
 
-def _validate(m: object, origin: str) -> Matcher:
-    if not isinstance(m, Matcher):
-        raise TypeError(f"[{origin}] resolved to {type(m).__name__}, not a Matcher.")
-    where = f"matcher {m.name!r} [{origin}]"
-    if not m.name.isidentifier():
+# What only a matcher states, each at its "reads none".
+_GOLD_CONTRACT = {
+    f.name: f.default
+    for f in fields(Function)
+    if f.name in {"grades", "answer", "form", "labels", "admits", "ranking", "fields", "ports"}
+}
+
+
+def _validate(f: object, origin: str) -> Function:
+    if not isinstance(f, Function):
+        raise TypeError(f"[{origin}] resolved to {type(f).__name__}, not a Function.")
+    where = f"function {f.name!r} [{origin}]"
+    if not f.name.isidentifier():
         raise ValueError(f"{where}: its name is no Python identifier, so no formula can call it.")
-    if not m.ports:
+    if not f.gold:
+        if stated := [name for name, none in _GOLD_CONTRACT.items() if getattr(f, name) != none]:
+            raise ValueError(f"{where}: states {stated}, which only a row stating a gold may.")
+        return f
+    if not f.ports:
         raise ValueError(f"{where}: names no grader it ports, so its departures cannot be read.")
-    if m.labels and not m.form:
+    if f.labels and not f.form:
         raise ValueError(f"{where}: reads a closed label set but declares no form to enumerate it under.")
-    if m.fields is not None and m.two_valued:
+    if f.fields is not None and f.two_valued:
         raise ValueError(f"{where}: grades fields, so its score is a share, never two-valued.")
-    return m
+    return f
 
 
-MATCHERS = Registry(ENTRY_POINT_GROUP, lambda: ((__name__, m) for m in _BUILTIN), _validate)
+FUNCTIONS = Registry(
+    ENTRY_POINT_GROUP,
+    lambda: (*((Function.__module__, f) for f in ARITHMETIC), *((__name__, f) for f in _BUILTIN)),
+    _validate,
+)
+
+
+def _matcher(name: str) -> Function | None:
+    """THE question "is *name* a matcher": a row of `FUNCTIONS` stating a gold, else ``None``."""
+    row = FUNCTIONS.table.get(name)
+    return row if row is not None and row.gold else None
 
 
 def fitting_matchers(truths: Sequence[str]) -> list[str]:
-    """The members a bank of *truths* may be scored by, in declaration order: each whose gold every
-    truth is, and each reading no gold text (`Matcher.grades`)."""
-    table = MATCHERS.table.items()
-    return [name for name, m in table if m.grades is None or all(m.grades(truth) for truth in truths)]
+    """The matchers a bank of *truths* may be scored by, in declaration order: each whose gold every
+    truth is, and each reading no gold text (`Function.grades`)."""
+    fit = (m for name in FUNCTIONS.table if (m := _matcher(name)) is not None)
+    return [m.name for m in fit if m.grades is None or all(m.grades(truth) for truth in truths)]
 
 
 def refuse_gold_outside_contract(matcher: str | None, bank: Bank | None) -> None:
-    """RAISES where a row of *bank* holds a gold *matcher* does not grade (`Matcher.grades`), named by row:
+    """RAISES where a row of *bank* holds a gold *matcher* does not grade (`Function.grades`), named by row:
     asked where a run is bound and where a dataset is listed, so no such gold is ever compared."""
-    member = MATCHERS.table.get(matcher or "")
+    member = FUNCTIONS.table.get(matcher or "")
     if member is None or member.grades is None or bank is None:
         return
     outside = [s.id for s in bank.samples if s.ground_truth is not None and not member.grades(s.ground_truth)]
@@ -586,7 +567,7 @@ def drafted_matcher(running: str, truths: Sequence[str]) -> str:
     or no member's does, else the first member whose gold does."""
     if running in (fit := fitting_matchers(truths)):
         return running
-    return next((name for name in fit if MATCHERS.get(name).grades is not None), running)
+    return next((name for name in fit if FUNCTIONS.get(name).grades is not None), running)
 
 
 def _emits_two_valued(node: ast.expr, emitters: frozenset[str]) -> bool:
@@ -602,8 +583,8 @@ def _emits_two_valued(node: ast.expr, emitters: frozenset[str]) -> bool:
         return _emits_two_valued(node.body, emitters) and _emits_two_valued(node.orelse, emitters)
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
         return False
-    if (matcher := MATCHERS.table.get(node.func.id)) is not None:
-        return matcher.two_valued
+    if (row := FUNCTIONS.table.get(node.func.id)) is not None and row.two_valued:
+        return True
     clamp = node.func.id in ("min", "max") and not node.keywords
     return clamp and all(_emits_two_valued(arg, emitters) for arg in node.args)
 
@@ -613,14 +594,14 @@ def fitness_scale_of(per_sample: str, emitters: frozenset[str]) -> tuple[Measura
     expression over what emits (the matchers, and ``emitters``: the terms a judge or connector declares 0/1) is."""
     body = _parsed(per_sample).body
     called = body.func.id if isinstance(body, ast.Call) and isinstance(body.func, ast.Name) else ""
-    return ("rate" if called in MATCHERS.table else "score"), _emits_two_valued(body, emitters)
+    return ("rate" if _matcher(called) else "score"), _emits_two_valued(body, emitters)
 
 
 def _called(per_sample: str | None) -> set[str]:
     return {
         node.func.id
         for node in (ast.walk(_parsed(per_sample)) if per_sample else ())
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in MATCHERS.table
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and _matcher(node.func.id)
     }
 
 
@@ -632,7 +613,7 @@ def matcher_of(per_sample: str | None) -> str | None:
 def contract_revisions(per_sample: str | None) -> dict[str, int]:
     """Each matcher *per_sample* calls whose contract is past its first, by name: what a grader's id and an
     L4 cell's key say beside the formula's text. A first contract is no entry, the id's one canonical form."""
-    return {name: held for name in sorted(_called(per_sample)) if (held := MATCHERS.get(name).revision) > 1}
+    return {name: held for name in sorted(_called(per_sample)) if (held := FUNCTIONS.get(name).revision) > 1}
 
 
 def _parsed(per_sample: str) -> ast.Expression:
@@ -647,7 +628,7 @@ def reply_form(matcher: str | None, labels: tuple[str, ...] | None) -> ReplyForm
     """THE form a reply takes for *matcher* (`matcher_of`) to read it, its bank's closed *labels*
     (`tabular_ingest.py::closed_label_set`) enumerated under it; ``None`` where scoring declares
     none (no matcher, several, or one stating no form), so the field stays authored."""
-    read = MATCHERS.table.get(matcher or "")
+    read = FUNCTIONS.table.get(matcher or "")
     if read is None or not read.form:
         return None
     return ReplyForm(text=read.form, spans=read.answer is not None, labels=labels or ())
@@ -656,4 +637,4 @@ def reply_form(matcher: str | None, labels: tuple[str, ...] | None) -> ReplyForm
 def admits(schema: PipelineSchema, matcher: str | None) -> frozenset[Presumption]:
     """The one admission rule: what a run's chain and its cell's matcher (`matchers.py::matcher_of`) let a block presume."""
     ranking = {Presumption.RANKING} if schema.emits_ranking else set()
-    return frozenset(ranking) | (frozenset() if matcher is None else MATCHERS.get(matcher).admits)
+    return frozenset(ranking) | (frozenset() if matcher is None else FUNCTIONS.get(matcher).admits)

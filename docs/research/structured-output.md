@@ -53,7 +53,7 @@ output" view renders and a check-in authors field by field.
 **Whether the node uses a schema AT ALL is ours.** `response_format` is synthesized onto every LLM node at
 parse time (`SCHEMA_TOGGLE_PARAM`), because PromptPotter puts the schema on the wire: `json` sends
 `output_schema` + `answer_fields`; `text` sends neither, and the answer is found by the matcher's own contract
-(its `formula/matchers.py::MATCHERS` entry's `form`). Three pins ride the value space: a node declaring no
+(its `formula/matchers.py::FUNCTIONS` row's `form`). Three pins ride the value space: a node declaring no
 schema, a node graded on several slots (pinned to `json`), a model that does not accept the key
 (`PipelineSchema._refused`). Why a connector must not declare it too —
 [`../developer/node-standard.md`](../developer/node-standard.md) § The shape, and what PromptPotter reads of it.
