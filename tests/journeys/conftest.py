@@ -45,6 +45,15 @@ class Legs:
                 for depth in ("", "*/", "*/*/"):
                     yield from sorted(d for d in (home / name).glob(f"{depth}data") if (d / "projects").is_dir())
 
+    def leg_of(self, root: Path) -> tuple[str, str]:
+        """The leg a data root of `roots` is, as an invariant names its legs (`served_leg.py::Invariant`):
+        its entry's kind and its directory under its workspace, `""` the run its legs stand beside."""
+        for kind, entries in self.homes.items():
+            for name, home in entries.items():
+                if root.is_relative_to(home / name):
+                    return kind, "/".join(root.parent.relative_to(home / name).parts)
+        raise LookupError(f"{root}: no entry holds this data root")
+
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     # Registered because the tier is run by path, so this conftest loads at startup; a bare `pytest`
@@ -73,6 +82,12 @@ def legs_over(handed: Sequence[str]) -> Legs:
     return Legs(homes)
 
 
+def _handed(legs: Legs) -> list[str]:
+    """The straight entries handed by path (`--entry NAME=HOME`), each judged as it filed: no plan
+    is read, so none is the leg an invariant names."""
+    return list(legs.homes.get(STRAIGHT, {}))
+
+
 @pytest.fixture(scope="session")
 def legs(request: pytest.FixtureRequest) -> Legs:
     return legs_over(request.config.getoption("entry"))
@@ -82,9 +97,12 @@ def legs(request: pytest.FixtureRequest) -> Legs:
 def otherwise_than_filed(legs: Legs) -> dict[str, list[str]]:
     """Per invariant (`served_leg.py::INVARIANTS`), what each leg's stores serve at the tree, the
     dashboard and the head-to-head that its ledger lines and archive rows do not say: every data
-    root read once, in place, as its process's stores read it (~60 s once, none a fact)."""
-    found: dict[str, list[str]] = {rule.__name__: [] for rule in INVARIANTS}
+    root read once, in place, as its process's stores read it (~60 s once, none a fact). Under the
+    plan, an invariant none of whose legs the store holds is found too, named: it held vacuously."""
+    found: dict[str, list[str]] = {rule.__name__: [] for rule, _ in INVARIANTS}
+    held: set[tuple[str, str]] = set()
     for root in legs.roots():
+        held.add(legs.leg_of(root))
         before = _records(root)
         with pytest.MonkeyPatch.context() as home:
             home.setenv("PROMPTPOTTER_HOME", str(root))
@@ -92,8 +110,11 @@ def otherwise_than_filed(legs: Legs) -> dict[str, list[str]]:
         after = _records(root)
         moved = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
         assert not moved, f"{root}: a read in place wrote its records: {sorted(moved)[:5]}"
-        for rule in INVARIANTS:
+        for rule, _ in INVARIANTS:
             found[rule.__name__] += [f"{root}: {said}" for said in rule(leg)]
+    for rule, fed_by in [] if _handed(legs) else INVARIANTS:
+        if not held.intersection(fed_by):
+            found[rule.__name__].append(f"no stored leg feeds it: the store holds none of {sorted(fed_by)}")
     return found
 
 

@@ -12,7 +12,7 @@ _API = "/api/v1/"
 _CONTENT_NAMED = "/assets/"
 _API_CSP = "default-src 'none'; frame-ancestors 'none'"
 # No inline script or style: the theme stamp is a file, and React's `style=` props set the CSSOM,
-# which `style-src` does not govern. The browser walk fails on any violation (`e2e/harness.ts`).
+# which `style-src` does not govern. The one fence against an injected script or style: held by an edges fact.
 _WEBAPP_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri "
     "'self'; frame-ancestors 'none'; form-action 'self'"

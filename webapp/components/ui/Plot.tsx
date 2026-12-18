@@ -134,7 +134,7 @@ const rect = (x0: number, x1: number, y0: number, y1: number) =>
 
 // Each of a unit's bar series, side by side in its slot; each stack series, on the ones before it.
 // `zero` holds a stack measured at nothing: a dash on the baseline, never a blank and never a bar.
-function barPaths(f: Frame, series: readonly PlotSeries[]): Map<string, string> & { zero: string } {
+export function barPaths(f: Frame, series: readonly PlotSeries[]): Map<string, string> & { zero: string } {
   const out = Object.assign(new Map<string, string>(), { zero: "" });
   const base = yOf(f, Math.max(f.domain[0], 0));
   const minLen = 2 / NOMINAL_H_PX;

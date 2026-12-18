@@ -20,9 +20,8 @@ from gatehouse.selection import Selection
 
 LEGS = Path(long_path(clone_cache() / LEG_STORE))
 # The entries `offline-run` builds, each kind its own directory, so a reader names the product it
-# reads: the default entries, and the walk entry. The walk tier serves a copy of a walk entry's data
-# root (`webapp/e2e/walk_world.py`): potter's straight run with an L4 campaign over inner runs nested
-# in it, its straight run copied from potter's straight entry.
+# reads: the default entries, and the walk entry: potter's straight run with an L4 campaign over inner
+# runs nested in it, its straight run copied from potter's straight entry.
 DEFAULT_ENTRIES = tuple(LEGS / kind for kind in (FULL, CONTROLLED_KIND))
 WALK_WORLDS = LEGS / WALK
 
@@ -37,13 +36,6 @@ def stored(out: str) -> dict[str, Path]:
         name: Path(home)
         for name, _, home in (line[4:].partition(" ") for line in out.splitlines() if line.startswith("leg "))
     }
-
-
-def walk_world_of() -> Path:
-    """The walk world this tree's leg store holds, keyed as the tree reads when asked, never a
-    build: `playwright` asks after `offline-run` built it, so an edit between them leaves it nothing
-    to walk, as every check's key is its tree at its own start."""
-    return workspace_of(WALK, where(WALK_ASKED)[WALK]) / "data"
 
 
 def offline_run(sel: Selection) -> Outcome:

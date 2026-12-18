@@ -2,7 +2,6 @@
 (`promptpotter/infrastructure/identity/grants.py`)."""
 
 import asyncio
-import functools
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple, cast
@@ -15,7 +14,7 @@ from offline_world import Router
 from world import World
 
 from edges.factories import box_workspace
-from edges.security_world import _bearer, _minted, _promoted, _sent, _SignUp, _TokenBox
+from edges.security_world import _promoted, _sent, _SignUp, _TokenBox
 from promptpotter.application import account, worker
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config import settings as settings_mod
@@ -24,7 +23,6 @@ from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.infrastructure.identity.accounts import (
     IdentityBundle,
-    account_identity,
     derive_user_id,
     identity_of_asker,
     identity_of_carrier,
@@ -34,7 +32,6 @@ from promptpotter.infrastructure.identity.tokens import mint_token, revoke_token
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.io import write_bytes, write_json
 from promptpotter.infrastructure.store.layout import tenant_workspace
-from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.main import app
 from promptpotter.shared.errors import UnauthorizedError
@@ -144,34 +141,9 @@ async def test_a_delegates_queued_launch_is_refused_once_its_grant_no_longer_hol
         assert acted == (StopOutcome.FAILED, code, False), f"its grant {became}, it ended {acted}"
 
 
-async def test_a_delegates_queued_launch_whose_grant_grew_while_it_waited_runs(full_box: _FullBox) -> None:
-    _granted(full_box.box.paths, CAMPAIGN_CREATE_CAP)
-    acted = await full_box.acts("owner-9", lambda paths: _granted(paths, CAMPAIGN_CREATE_CAP, CAMPAIGN_RUN_CAP))
-    assert acted == (StopOutcome.SUCCESS, None, True), f"a delegate still granted ended {acted}"
-
-
-async def test_a_queued_launch_is_refused_once_its_account_or_token_no_longer_holds_it(full_box: _FullBox) -> None:
-    # A row is the tenant it queued in, by which door, and what befell its account there; a
-    # blocklist that does not load blocks everyone.
-    paths, browser = full_box.box.paths, full_box.box.browser
-    token = _minted(browser, "create", "run")
-    revoked = functools.partial(revoke_token, user_id="writer-1", token_id=token["token"]["id"])
-    for tenant, by, befell, cut, code in (
-        ("writer-1", browser, "blocked", lambda paths: _blocked(paths, "writer@x.com"), "not_found"),
-        ("writer-1", browser, "the list torn", lambda paths: write_bytes(paths.blocklist, b""), "not_found"),
-        ("writer-1", browser, "a delegate now", lambda paths: _granted(paths, CAMPAIGN_CREATE_CAP), "not_found"),
-        ("owner-9", browser, "its owner blocked", lambda paths: _blocked(paths, "owner-9@x.com"), "not_found"),
-        ("writer-1", _bearer(token["secret"]), "its token revoked", lambda paths: revoked(paths.tokens), "token_revoked"),
-    ):  # fmt: skip
-        paths.blocklist.unlink(missing_ok=True)
-        _ungranted(paths)
-        if tenant == "owner-9":
-            _granted(paths, CAMPAIGN_CREATE_CAP)
-        acted = await full_box.acts(tenant, cut, by)
-        assert acted == (StopOutcome.FAILED, code, False), f"{befell}, it ended {acted}"
-
-
-async def test_an_asker_reads_at_its_turn_as_its_door_reads_it(sign_up: _SignUp, token_box: _TokenBox) -> None:
+async def test_an_asker_reads_at_its_turn_as_its_door_reads_it(
+    sign_up: _SignUp, token_box: _TokenBox, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # The host, an owner and a delegate granted before its first sign-in (which opens no row of its
     # own) read as their sessions do; then a right granted since applies, a token revoked since
     # refuses, and the terminal's reads no grant or block.
@@ -207,44 +179,37 @@ async def test_an_asker_reads_at_its_turn_as_its_door_reads_it(sign_up: _SignUp,
     with pytest.raises(UnauthorizedError) as refused:
         identity_of_asker(bearer, Door.API, paths)
     assert refused.value.code == "token_revoked", "a token revoked since still acted"
+
+    def turn(asker: Asker, door: Door) -> tuple[str, str] | str:
+        """What *asker*'s act reads at its turn through *door*: its tenant and access, or its refusal's code."""
+        try:
+            came = identity_of_asker(asker, door, paths)
+        except UnauthorizedError as refusal:
+            return refusal.code
+        return came.tenant_id, came.access_state
+
+    def auth(signing: str) -> Callable[[], None]:
+        return lambda: monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", signing)
+
+    # A row is who asked, through which door, what befell before its turn, and what its turn reads: a blocklist that
+    # does not load blocks everyone, a delegate stands on its owner's access, and an asker with no sign-in acts
+    # through the API only while its auth is off (the terminal and the host are the box's own).
+    _owned(paths, "writer-1", token_box.writer.email)
+    unsigned, writer = Asker("eve-id", None, None), Asker("writer-1", "cookie", None)
+    for befell, asker, door, cut, reads in (
+        ("blocked", Asker.of(owner), Door.API, lambda: _blocked(paths, "owner@x.com"), (owner.tenant_id, "blocked")),
+        ("the list torn", Asker.of(owner), Door.API, lambda: write_bytes(paths.blocklist, b""), (owner.tenant_id, "blocked")),
+        ("its owner blocked", Asker.of(delegate), Door.API, lambda: _blocked(paths, "owner@x.com"), (owner.tenant_id, "blocked")),
+        ("a delegate now", writer, Door.API, lambda: _granted(paths, CAMPAIGN_CREATE_CAP, by=owner.user_id), (owner.tenant_id, "active")),
+        ("auth on", unsigned, Door.API, auth("on"), "sign_in_required"),
+        ("auth off", unsigned, Door.API, auth("off"), ("eve-id", "active")),
+        ("auth on", unsigned, Door.TERMINAL, auth("on"), ("eve-id", "active")),
+        ("auth on", unsigned, Door.HOST, auth("on"), ("eve-id", "active")),
+    ):  # fmt: skip
+        paths.blocklist.unlink(missing_ok=True)
+        cut()
+        assert turn(asker, door) == reads, f"{befell} through {door}: its turn read {turn(asker, door)}"
     for torn in (paths.grants, paths.blocklist):
         write_bytes(torn, b"")
     terminal = default_identity("writer-1")
     assert identity_of_asker(Asker.of(terminal), Door.TERMINAL, paths) == terminal, "a grant was read for it"
-
-
-def test_a_launch_asked_with_no_sign_in_acts_at_its_turn_only_where_its_door_still_admits_one(
-    token_box: _TokenBox, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # A row is the door it was asked through, whether the API's auth is off at its turn, and
-    # whether it acts there as the tenant it names (the terminal is the box's own).
-    unsigned = Asker("eve-id", None, None)
-    for door, signing, acts in (
-        (Door.API, "on", False),
-        (Door.API, "off", True),
-        (Door.TERMINAL, "on", True),
-        (Door.HOST, "on", True),
-    ):
-        monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", signing)
-        try:
-            acted = identity_of_asker(unsigned, door, token_box.paths) == default_identity("eve-id")
-        except UnauthorizedError:
-            acted = False
-        assert acted is acts, f"asked through {door} with auth {signing}, it acted: {acted}"
-
-
-def test_a_delegates_token_dies_with_its_grant(token_box: _TokenBox) -> None:
-    paths = token_box.paths
-    _owned(paths, "owner-9")
-    _granted(paths, CAMPAIGN_STEP_CAP)
-    delegate = account_identity(token_box.writer, paths)
-    assert acting_principal(delegate).id != delegate.user_id, "guard: not a delegate"
-    secret = account.mint_token(build_stores(delegate, root=fact_root()), "ci", ["step"]).secret
-
-    def tenant() -> object:
-        me = _bearer(secret).get("/api/v1/auth/me")
-        return me.json().get("tenant_id") if me.status_code == 200 else me.status_code
-
-    assert tenant() == "owner-9", "a delegate's token did not act in its delegator's account"
-    _ungranted(paths)
-    assert tenant() != "owner-9", "a delegate's token outlived its grant in its delegator's account"

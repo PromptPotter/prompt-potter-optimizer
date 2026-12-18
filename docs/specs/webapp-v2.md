@@ -204,9 +204,8 @@ Rows, Compare into Leader and the one searchpoint Document have landed (§ Alrea
   - No CSS anchor positioning.
 - **The `?` rule.** No number stays alive under a changed setup (`lineage-candidates.ts::withdrawnUnder`). When
   config-edit goes, the Steer & fork draft becomes what feeds it.
-- **Tests.**
-  - The Leader + pins walk runs at phone width first.
-  - The net test count falls.
+- **Tests.** Only facts [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists admits, and their count
+  falls. The Leader + pins pane is looked at by eye at phone width first, on the private screenshot harness.
 - **The rest.**
   - The feed-driven re-ask stays untouched, and I1–I12 hold.
   - An old deep link goes through the `retired` refusal, never a second reader.

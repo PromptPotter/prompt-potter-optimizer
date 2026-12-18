@@ -1,7 +1,6 @@
 """A bare-answer backend, the n8n eval harness (`connectors/n8n.py::n8n_wire_adapter`)."""
 
 import asyncio
-import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -21,7 +20,6 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.scoring import NO_RESULT, MeasuredCell
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.shared.errors import SendRefusedError
 
 _HARNESS_GOLD = '{"requires_action": ["true"]}'
 
@@ -58,42 +56,6 @@ def harness_cell(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, world: World) 
     return cell
 
 
-def test_an_n8n_cell_delivers_the_candidate_and_reads_the_harnesss_answer(
-    harness_cell: Callable[..., MeasuredCell], offline: Router
-) -> None:
-    read = harness_cell({"harness": {**_HARNESS_CANDIDATE, "model": "another/model"}})
-    headers, sent = offline.harness.asked[-1]
-    rode = (headers.get("x-webhook-secret"), headers.get("authorization"))
-    assert rode == ("harness-secret", None), "the secret rode another header than every n8n webhook checks"
-    assert sent == {
-        "case_id": _HARNESS_ROW.key,
-        "input": json.loads(_HARNESS_ROW.query),
-        "expected": json.loads(_HARNESS_GOLD),
-        "prompt": _HARNESS_CANDIDATE["prompt"],
-        "params": _HARNESS_CONTRACT,
-    }, "the harness was sent another candidate, or a model a dataset aimed it at"
-    assert (read.predicted, read.error_category) == ("true", None), "the harness's answer was not what the cell read"
-    assert read.cost_s is not None, "a harness cell's round trip went unclocked"
-
-
-def test_an_n8n_object_answer_is_graded_as_its_fields(
-    harness_cell: Callable[..., MeasuredCell], offline: Router
-) -> None:
-    offline.harness.says = lambda body: {"case_id": body["case_id"], "answer": {"a": "x"}}
-    assert json.loads(harness_cell({"harness": _HARNESS_CANDIDATE}).predicted) == {"a": "x"}, (
-        "an object answer was graded as anything but its fields"
-    )
-
-
-def test_an_unprompted_n8n_cell_asks_the_harness_for_its_production_text(
-    harness_cell: Callable[..., MeasuredCell], offline: Router
-) -> None:
-    harness_cell({"harness": {}})
-    assert offline.harness.asked[-1][1]["prompt"] == "", (
-        "an unprompted cell asked the harness for anything but its production text"
-    )
-
-
 def test_an_n8n_harness_that_answered_nothing_is_a_hole_never_a_wrong_answer(
     harness_cell: Callable[..., MeasuredCell], offline: Router
 ) -> None:
@@ -107,14 +69,3 @@ def test_an_n8n_harness_that_answered_nothing_is_a_hole_never_a_wrong_answer(
         assert hole.errored and hole.predicted != NO_RESULT, (
             "a harness that answered nothing was graded as a wrong answer"
         )
-
-
-def test_an_n8n_cell_no_rate_prices_is_refused_under_a_dollar_ceiling(
-    harness_cell: Callable[..., MeasuredCell], offline: Router
-) -> None:
-    asked = len(offline.harness.asked)
-    with pytest.raises(SendRefusedError):
-        harness_cell({"harness": _HARNESS_CANDIDATE}, book_usd=0.5)
-    assert len(offline.harness.asked) == asked, (
-        "a cell no rate prices was sent under a dollar ceiling it cannot be held to"
-    )

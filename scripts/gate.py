@@ -27,9 +27,8 @@ from gate_upkeep import Walls, prune_caches, queue_behind_siblings
 from gatehouse.doors import prove_index, prove_subject, prove_tips, tree_is_index
 from gatehouse.environment import reexec_pinned
 from gatehouse.kit import PLATFORM_JOBS
-from gatehouse.offline_legs import WALK_WORLDS, walk_world_of
 from gatehouse.selection import Selection
-from last_green import OFFLINE_RUN, WALLS, LastGreen
+from last_green import WALLS, LastGreen
 from leg_store import unvouched
 from metering import free_mb, on_battery
 from processes import LEG_STORE, branch_base, clone_cache, end_children_with_this_process, git
@@ -79,11 +78,6 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--derived", action="store_true", help="under --against: `equals-main` fails on a moved derived file too"
     )
-    parser.add_argument(
-        "--walk-world",
-        action="store_true",
-        help="answer this tree's walk world on stdout, `offline-run` building it alone when absent (`npm run e2e` asks)",
-    )
     parser.add_argument("--commit-msg", metavar="FILE", help="the commit-msg hook: a subject opening on ASCII")
     return parser
 
@@ -126,11 +120,6 @@ def main() -> int:
     # Past the hook doors: building the check graph reads every check's code, which no hook pays.
     from gatehouse.graph import CORES, NAMED, asked_checks, asked_kinds, file_walls, owed_readings, query, schedule
 
-    answer = sys.stdout
-    if args.walk_world:
-        # The path alone on stdout, which `playwright.config.ts` reads; the check reports on stderr.
-        args.only = [OFFLINE_RUN]
-        sys.stdout = sys.stderr
     asked = asked_checks(args)
     if unknown := sorted(asked - NAMED.keys()):
         parser.error(f"no such check: {', '.join(unknown)} (have: {', '.join(NAMED)})")
@@ -144,8 +133,6 @@ def main() -> int:
         parser.error("--derived judges equals-main, which reads the revision `--against` names")
 
     sel = selected(args.staged, args.changed)
-    if args.walk_world:
-        sel = dataclasses.replace(sel, products=(str(WALK_WORLDS),))
     checks = query(args, sel)
     # Over the very checks the run executes, builders included: `--web` runs offline-run, an engine run.
     if any(c.pinned for c in checks):
@@ -216,8 +203,6 @@ def main() -> int:
         print(f"\ngate[{label}]: {len(results)} checks, {len(failed)} failed{unchanged}, {timed}")
         return 1
     print(f"gate[{label}]: {len(results)} checks green in {timed}{unchanged}")
-    if args.walk_world:
-        print(walk_world_of(), file=answer)
     return 0
 
 

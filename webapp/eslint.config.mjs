@@ -96,8 +96,6 @@ const eslintConfig = defineConfig([
   },
   globalIgnores([
     "out/**",
-    // Playwright writes and removes it while the gate's lint walks the tree.
-    "test-results/**",
   ]),
   // Siblings INSIDE a barrel dir use relative imports, which these patterns do not match.
   {

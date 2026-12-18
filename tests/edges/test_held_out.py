@@ -1,30 +1,23 @@
-"""A noise floor's band and a rescore's bracket (`application/bench/held_out.py::verify_reading`)."""
+"""A noise floor's band (`application/bench/held_out.py::verify_reading`)."""
 
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, NoReturn
+from typing import Any
 
 import pytest
-from factories import ledger_records, samples, workspace
+from factories import samples, workspace
 from offline_world import Router
 
-from edges.factories import on_jumping_clock, run_wiring
+from edges.factories import on_jumping_clock
 from edges.scoring_world import _asked, _peer_round
 from promptpotter.application.bench import held_out
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.walk import WalkOutcome
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cycle_paths import CycleDir
-from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phases import WalkEnd
-from promptpotter.infrastructure.ledger import CycleEventLog
-
-
-def cycle_ledger(cycle: Cycle) -> CycleEventLog:
-    return CycleEventLog.open(CycleDir(cycle.session.store.campaigns.cycle_dir(cycle.session.hop)))
 
 
 def _bench_says(body: dict[str, Any]) -> str:
@@ -86,32 +79,3 @@ async def test_a_noise_floor_that_scored_cells_and_read_no_band_files_them_unrea
             band = await held_out.measure_noise_floor(session, origin_sp, 2)
     assert band.verification.cells and band.reading is None, "the scored cells were not kept"
     assert band.state is ReadingState.MEMBER_UNSCOREABLE, "a band read from one replicate"
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_a_rescore_that_raises_ends_the_bands_mark_at_its_brackets_exit(
-    monkeypatch: pytest.MonkeyPatch, offline: Router
-) -> None:
-    async with _peer_bench(offline) as bench:
-        ledger = cycle_ledger(bench)
-        session, origin_sp = bench.session, bench.points.job(bench.rounds[0].origin.individual)
-
-        async def _outage(*_: object, **__: object) -> NoReturn:
-            raise RuntimeError("the rescore raised")
-
-        failed_from = ledger.next_offset
-        with monkeypatch.context() as patched:
-            patched.setattr("promptpotter.application.bench.line.drive_pass", _outage)
-            with pytest.raises(RuntimeError):
-                await held_out.measure_noise_floor(session, origin_sp, 2)
-        state = CycleState()
-        state.feed(run_wiring("llm_only"))
-        for at, record in enumerate(ledger_records(ledger)):
-            if at >= failed_from:
-                state.feed(record)
-        served = state.dashboard()
-        assert served is not None
-        assert [(m.state, m.failed_as) for m in served.verification if m.kind == "noise_floor"] == [
-            ("failed", ReadingState.PASS_STOPPED)
-        ], "a noise floor that raised left its mark running"

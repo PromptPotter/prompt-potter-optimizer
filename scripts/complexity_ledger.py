@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 106211,
+    "package_lines": 106210,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 129,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -100,11 +100,11 @@ BASELINE = {
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
     "p_reads": 271,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
-    "test_files": 168,
-    # Every line of test code (the suite with its helpers, vitest, the browser walk) and every fact it states:
+    "test_files": 93,
+    # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 53528,
-    "test_facts": 1719,
+    "test_lines": 17742,
+    "test_facts": 224,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.
@@ -120,9 +120,7 @@ _ASSETS = f"{_PACKAGE}assets/"
 
 # The suite's shape (`tests/CLAUDE.md`): prose alone let four files land in one arc against it.
 _TESTS = "tests/"
-# The browser walk: test code, never the webapp's production source.
-_BROWSER_WALK = "webapp/e2e/"
-# A vitest or walk fact: `it(`, `test(`, or a table's `it.each`.
+# A vitest fact: `it(`, `test(`, or a table's `it.each`.
 _TS_FACT = re.compile(r"^\s*(?:it|test)(?:\.each)?[(`]", re.MULTILINE)
 
 # What the browser is OFFERED — every property of every schema in the generated contract, so the
@@ -159,20 +157,19 @@ def _listed(root: Path) -> dict[str, list[str]]:
         "browser": named(
             p
             for counted in SURFACE_LEDGER_READS
-            if counted.startswith("webapp/") and counted != _BROWSER_WALK
+            if counted.startswith("webapp/")
             for p in (root / counted).rglob("*")
             if p.suffix in (".ts", ".tsx")
             and ".generated." not in p.name
             and not any("test" in part for part in p.relative_to(webapp).parts)
         ),
         "tests": named(sorted((root / _TESTS).rglob("test_*.py"))),
-        # Every line a test costs, its helpers included: the suite's own files and the webapp's vitest and walk.
+        # Every line a test costs, its helpers included: the suite's own files and the webapp's vitest.
         "test_code": named(
             sorted(
                 [
                     *(root / _TESTS).rglob("*.py"),
                     *(p for counted in ("lib", "components", "app") for p in (webapp / counted).rglob("*.test.ts*")),
-                    *(root / _BROWSER_WALK).rglob("*.ts"),
                 ]
             )
         ),
