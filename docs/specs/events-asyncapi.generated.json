@@ -3675,7 +3675,7 @@
       },
       "OverlapReading": {
         "additionalProperties": false,
-        "description": "The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, off\nwhat the archive holds (it buys none). A monitor: a round's advance is its election's (`Election.advance`).",
+        "description": "The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, every\nmember topped up to the whole set. A monitor: a round's advance is its election's (`Election.advance`).",
         "properties": {
           "earlier": {
             "description": "Each earlier pick over C0 on the panel, oldest first.",
@@ -5121,6 +5121,17 @@
             "title": "Metered Line",
             "type": "string"
           },
+          "newest_origin_panel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlapReading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest closed round's `origin_panel`, whatever its state; null before a round closes."
+          },
           "observed": {
             "anyOf": [
               {
@@ -5131,17 +5142,6 @@
               }
             ],
             "description": "The arm a surface following the run shows (`_observed`)."
-          },
-          "overlap_line": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OverlapReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The newest overlap line that was read, served whole."
           },
           "overshot": {
             "anyOf": [
@@ -5282,7 +5282,7 @@
           "pausing_note",
           "skip_refusal",
           "stop",
-          "overlap_line",
+          "newest_origin_panel",
           "bench_line_n",
           "composite_fitness_weights",
           "composite_fitness_anchors",

@@ -460,12 +460,13 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     result = await _crowned(ctx, measured, selection)
     # δ folds after the election, which read the race's ruler: the round's cells reach the next draw.
     cycle.difficulty.fold(result)
-    result = cycle.lay(result.model_copy(update={"origin_panel": measure_overlap(ctx, pool)}))
+    overlap, overlap_cut = await measure_overlap(ctx, pool)
+    result = cycle.lay(result.model_copy(update={"origin_panel": overlap}))
     if (controller := plan.controller) is not None:
         rule = controller.bank_round(BenchContext(ctx, controller), result)
         result = result.model_copy(update={"controller_rule": rule})
     closed = await close_round(cycle, result, round_num, cycle.session)
-    return RoundWalked(ctx, closed, measured.cut)
+    return RoundWalked(ctx, closed, measured.cut or overlap_cut)
 
 
 async def _verify_saturation(cycle: Cycle, closed: Round) -> None:

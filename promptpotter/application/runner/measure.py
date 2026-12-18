@@ -1,12 +1,12 @@
 """The round's MEASURE phase: its population walked on the round's cells beside the adopted pick's
-re-read, and the origin panel's overlap read after it off the archive (`measure_overlap`).
+re-read, and after the election the line topped up and read on the origin panel (`measure_overlap`).
 
 Why the origin panel is fixed at C0 rather than re-chosen: ``domain/origin_panel.py::origin_panel``."""
 
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from promptpotter.application.bench.cycle import RoundContext
+from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.node_context import BenchContext, measure_reference
 from promptpotter.application.optimizer_contract import MeasuredRound, Proposals, ReadArm, RoundSamples
 from promptpotter.application.origin import lock_criterion
@@ -14,7 +14,7 @@ from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_cut
 from promptpotter.application.scoring.arm_states import conclude, cut_invalid, measuring
 from promptpotter.application.scoring.closed_rounds import walked_rows
-from promptpotter.application.scoring.paired import MemberRows
+from promptpotter.application.scoring.paired import MemberRows, fresh_cells
 from promptpotter.application.scoring.search_point_scorer import drive_pass, reread_cells
 from promptpotter.application.scoring.turns import CatchUps, Turn
 from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, Walk, WalkOpening, filed_entry
@@ -36,7 +36,7 @@ from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReadin
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.round import InRunCells, Round
 from promptpotter.domain.run_standing import LineStep, best_line, walked_position
-from promptpotter.domain.scoring import CellSheet, GradedCell
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
@@ -66,79 +66,104 @@ def round_origin_panel(ctx: RoundContext, scoring_pool: list[Sample]) -> list[in
     )
 
 
-def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> OverlapReading:
-    """After the election, off the cells the line's own walks filed: it buys no cell and reads no
-    archive row a walk did not take (a press's look-ahead, another campaign's), so what anyone else
-    paid never moves it. A monitor: the round's advance is its election's (`Election.advance`)."""
+async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tuple[OverlapReading, StopLoop | None]:
+    """After the election, one `overlap` pass buys each line member (C0 and every pick) the panel cells
+    no walk of it filed, so every pick reads over C0 on the WHOLE panel. No election, crown or stop reads
+    the reading; the cells it bought are the member's own, which a later round's walks reuse as they reuse
+    any banked cell. A kept budget cut reads `pass_stopped` and is handed back; an arm off the line buys
+    nothing and reads where its walks hold the whole panel, else `pass_stopped`."""
     cycle = ctx.cycle
+    session = cycle.session
     panel = round_origin_panel(ctx, scoring_pool)
     pairs = cycle.pairs
-    position_of = cycle.session.bank.position_of
-    key_of = {int(s.id): s.key for s in scoring_pool}
+    by_slot = {int(s.id): s for s in scoring_pool}
     # The line INCLUDING this round, which may have made its own result the new best.
     ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
-    held = cycle.in_run_cells
-    origin = ordered[0]
-    keep = set(panel)
-
-    def measured(step: LineStep, cells: InRunCells) -> set[int]:
-        return set(_slots(_report_rows(step, cells), position_of))
-
-    def read(a: LineStep, b: LineStep, cells: InRunCells, unread: UnreadState | None = None) -> PairedReading:
-        def member(step: LineStep) -> MemberRows:
-            return pairs.member(
-                ArmKey(step.opt_sp.id),
-                _report_rows(step, cells),
-                name=step.arm,
-                # A fold over every pass report scope may see, so no one pass names it.
-                role=None,
-                # The archive held it short of the panel.
-                cut=bool(keep - measured(step, cells)),
-                report=0,
-            )
-
-        return pairs.read(
-            member(a),
-            member(b),
-            cell_set=CellSetName.ORIGIN_PANEL,
-            cells=[key_of[sid] for sid in keep],
-            measurands=pairs.measurands,
-            unread=unread,
-        )
-
-    def reading_of(
-        lead: PairedReading, earlier: Sequence[PairedReading] = (), triggered: Sequence[TriggeredReading] = ()
-    ) -> OverlapReading:
-        return OverlapReading(positions=tuple(panel), lead=lead, earlier=tuple(earlier), triggered=tuple(triggered))
-
     on_line = {s.opt_sp.id for s in ordered}
     fired = [
         (step, trigger)
         for step, trigger in panel_triggers(cycle.rounds, cycle.config.optimization.elimination_n_min)
         if step.opt_sp.id not in on_line
     ]
-    if len(ordered) < 2 and not fired:
-        return reading_of(read(origin, ordered[-1], held, ReadingState.SAME_INDIVIDUAL))
-    if not panel:
-        return reading_of(read(origin, ordered[-1], held, ReadingState.NOT_HELD))
-    if any(keep - measured(step, held) for step in ordered):
-        return reading_of(read(origin, ordered[-1], held, ReadingState.PASS_STOPPED))
-    c0, *picks = ordered
-    readings = [read(c0, pick, held) for pick in picks]
-    # Monitoring, never the line's claim: an arm short of the set reads as stopped, the line stands.
-    return reading_of(
-        readings[-1] if readings else read(c0, c0, held, ReadingState.SAME_INDIVIDUAL),
-        readings[:-1],
-        [
-            TriggeredReading(
-                trigger=trigger,
-                reading=read(c0, step, held)
-                if not keep - measured(step, held)
-                else read(c0, step, held, ReadingState.PASS_STOPPED),
+
+    def rows(step: LineStep, topped: Mapping[str, CellSheet]) -> CellSheet:
+        return _report_rows(step, cycle.in_run_cells).filled_from(topped.get(step.opt_sp.id, NO_CELLS))
+
+    def short(step: LineStep, topped: Mapping[str, CellSheet]) -> list[Sample]:
+        held = rows(step, topped).by_key()
+        return [by_slot[sid] for sid in panel if by_slot[sid].key not in held]
+
+    held = _topped_up(cycle)
+    owed = {
+        ArmKey(step.opt_sp.id): WalkOpening(cycle.points.job(step.opt_sp), gaps, step.opt_sp.id)
+        for step in ordered
+        if (gaps := short(step, held))
+    }
+    bought: dict[str, int] = {}
+    cut = None
+    if owed:
+        driven = await drive_pass(owed, session, kind=MeasurementRole.OVERLAP)
+        if driven.stop is not None and (cut := budget_cut(driven.stop)) is None:
+            raise driven.stop
+        bought = {key: fresh_cells(walk.sheet) for key, walk in driven.walks.items() if walk is not None}
+    topped = _topped_up(cycle)
+
+    def read(a: LineStep, b: LineStep, unread: UnreadState | None) -> PairedReading:
+        def member(step: LineStep) -> MemberRows:
+            return pairs.member(
+                ArmKey(step.opt_sp.id),
+                rows(step, topped),
+                name=step.arm,
+                # A fold over every pass report scope may see, so no one pass names it.
+                role=None,
+                cut=bool(short(step, topped)),
+                report=bought.get(step.opt_sp.id, 0),
             )
-            for step, trigger in fired
-        ],
+
+        return pairs.read(
+            member(a),
+            member(b),
+            cell_set=CellSetName.ORIGIN_PANEL,
+            cells=[by_slot[sid].key for sid in panel],
+            measurands=pairs.measurands,
+            unread=unread,
+        )
+
+    stopped: UnreadState | None = (
+        ReadingState.NOT_HELD
+        if not panel
+        else ReadingState.PASS_STOPPED
+        if any(short(step, topped) for step in ordered)
+        else None
     )
+
+    def off_line(step: LineStep) -> UnreadState | None:
+        return stopped or (ReadingState.PASS_STOPPED if short(step, topped) else None)
+
+    c0, *picks = ordered
+    readings = [read(c0, pick, stopped) for pick in picks]
+    reading = OverlapReading(
+        positions=tuple(panel),
+        lead=readings[-1] if readings else read(c0, c0, ReadingState.SAME_INDIVIDUAL),
+        earlier=tuple(readings[:-1]),
+        triggered=tuple(
+            TriggeredReading(trigger=trigger, reading=read(c0, step, off_line(step))) for step, trigger in fired
+        ),
+    )
+    return reading, cut
+
+
+def _topped_up(cycle: Cycle) -> dict[str, CellSheet]:
+    """Each individual's overlap passes on the line's ledger, graded by the scorer that reads the round."""
+    session = cycle.session
+    walked: dict[str, list[WalkedCell]] = {}
+    for (_, individual_id, role), sheet in cycle.closes.passes.items():
+        if role is MeasurementRole.OVERLAP:
+            walked.setdefault(individual_id, []).extend(sheet.addresses())
+    return {
+        individual_id: walked_rows(session.store, cells, session.scoring.scorer).standing()
+        for individual_id, cells in walked.items()
+    }
 
 
 def panel_triggers(rounds: Sequence[Round], n_min: int) -> list[tuple[LineStep, PanelTrigger]]:

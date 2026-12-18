@@ -30,21 +30,21 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
-| A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
+| A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 2 rows | none | the operator: where a launch past its own limit waits; `ring`'s bells beside their subject |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (r13g, 12-17) | `not phase.cancels` 0 · 0 rows | L | — |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 19 rows | B unv. | R15; next r16f |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 20 rows | B unv. | R15; next r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 2 rows (two kinds hash a shape they do not store; a step reads today's path constants) | L (moved r18c, r18d, r16c, r18e) | next r18f |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 3 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | PARTLY (r19c, 12-16; a row by r30k, 12-17) | shuffle, mtime, module digest 0 · 1 row (a cycle's export names its campaign's treatment) | T (moved by r19, r19b, r19c), L (r19c) | — |
-| C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
+| C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
@@ -128,8 +128,15 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
 ## R03 · Every holder is a job; one admission gate per jobs dir
 
 Lane A, its rest rides the link that moves `ring`'s bells beside their subject · **PARTLY** (mostly done) · probe:
-`git grep -cE "hold_cycle|hold_pass" -- promptpotter` 0; 1 row stands · keys: none · files: `jobs/interlock.py`,
-`jobs/registry.py`, `store/io.py::ring`.
+`git grep -cE "hold_cycle|hold_pass" -- promptpotter` 0; 2 rows stand · keys: none · files: `jobs/interlock.py`,
+`jobs/registry.py`, `jobs/quota.py`, `store/io.py::ring`.
+
+- **One account never queues, while machine-status says its launch will** (desk test, 12-17):
+  `jobs/quota.py::check_launch_quotas` counts an account's queued launches against its concurrency limit, which may
+  not pass the machine's ceiling, so its launch past the limit is refused `quota_exceeded`; the host's default limit
+  (2) also sits below the preview's capacity (3). Root: one admission rule says where a launch waits, and every
+  surface words that rule. Blocked on the operator ([`roadmap.md`](roadmap.md) § Forks left to the operator).
+  **Re-test:** one account's launch past its limit queues or is refused in words that say so, as machine-status says.
 
 - **A doorbell rings only the tmp namespace it shares** (s0b-wake, 12-09, symptom): `store/io.py::ring` puts its bells
   in the machine tempdir, so under `PrivateTmp=true` (`deploy-linux/hardening.sh`) another unit's waiter is not rung.
@@ -248,7 +255,7 @@ D2 with r16b2, 12-16; D3's key half, r16e link A, 12-16: the landing key hashes 
 to; the first leg filing a `SendWaiting`, h16e, 12-16; r16e2, 12-16: a stop files what it read, a part at no price
 is counted as a part and reads `≥`, an L4 outer row carries its inner run's bill; r16c, 12-17: an unknown price is
 never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an account's `≥` reads it) · next:
-r16f · probe: none yet; 19 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+r16f · probe: none yet; 20 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
@@ -259,6 +266,11 @@ r16f · probe: none yet; 19 rows stand · keys: B unv. (a smaller hold moves whi
   on, so moving a campaign rewrites its holds' ids, as r02b's step does (`steps.py::_place_spellings`). Root: a hold's
   id is its own; its ledger is a field of the hold. **Re-test:** a campaign moved by a step leaves every `hold_id` in
   the book as it was.
+- **A run passes its ceiling with no overshoot served** (desk test, 12-17): a $0.002 ceiling stopped
+  `spend_budget` at $0.002000667 billed, while the dashboard's `overshot` (`domain/money_fold.py`, calls past their
+  hold) read 0 and the docs say no ceiling is passed. Root: a hold is what the node's caps can spend; the call
+  that passed it was held short. **Re-test:** a capped desk run's billed total ≤ its ceiling, or `overshot` names
+  the call that passed it.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
 payer reads the account only past `holds_own_sends`; an unknown part makes a USD sum unknown). Its one row left:
@@ -386,9 +398,10 @@ Lane B, last · **PARTLY** (r18d; r16c, 12-17: a folded kind hashes the line it 
 12-17: a step reads only its own files, every hashed default is stated, a home lands by the plan `land-data` runs,
 and the cold tier is walked) · next: r18f · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
 framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · keys: L moved once (r18d's
-empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Unrun until the operator's first deploy of the
-release layout: `update.sh`'s `flock -w` riding out a probe's shared lock, `land-data` under the held lock on Linux,
-and the release's SELinux `bin_t` label under `Enforcing`.
+empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Run on the preview, 12-17: the release layout
+built, `land-data --reset` landed under the held lock (70 steps), and the `current` link's SELinux `bin_t` label
+failed once (203/EXEC) and is now made at every switch (`ce4c5d902`, held on the next update). Unobserved:
+`update.sh`'s `flock -w` riding out a probe's shared lock.
 
 - **Two kinds hash a shape other than the one they store** (r18e, 12-17): `infrastructure/data_root.py`'s
   `_DEFINITION` and `_ORIGIN` hash an open dict, so a reshape of a definition or origin layer moves no landing key;
@@ -497,9 +510,16 @@ origin's C0 did not replay because each seat's `source_pin.instrument` moved (th
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
-Lane C, after R19 · **DONE** · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
-0 rows stand · keys: L (`bench_scored`), moved once; the standing holds the pick's ladder level (`RunStanding.lift`)
-and serves the origin panel's pair as a monitor that prices nothing.
+Lane C, after R19 · **PARTLY** (a row by the overlap top-up, 12-17) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
+1 row stands · keys: L (`bench_scored`), moved once; the standing holds the pick's ladder level (`RunStanding.lift`)
+and serves the origin panel's pair as a monitor that prices nothing. Operator, 12-17: every best-line member is
+bought the panel cells it lacks, billed to the run, so winners read 1-to-1 (`runner/measure.py::measure_overlap`).
+
+- **The origin panel is recomputed after C0** (overlap top-up, 12-17): `runner/measure.py::round_origin_panel` says
+  it is fixed before the election, but `measure_overlap` calls it after, and `domain/origin_panel.py::origin_panel`
+  adds line cells for each benchmark C0's round did not sit, so on a multi-benchmark set the panel grows and a member
+  topped up once falls short of it. Root: the panel is a fact filed once, at the origin's round, and every later
+  read reads it. **Re-test:** a multi-benchmark run's served panel positions are the same in every round.
 
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt

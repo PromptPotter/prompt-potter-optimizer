@@ -1686,8 +1686,9 @@ export interface ServedDashboard {
   skip_refusal: string;
   /** Why the cycle reads `paused` or `terminal`; null otherwise. */
   stop: StopReading | null;
-  /** The newest overlap line that was read, served whole. */
-  overlap_line: OverlapReading | null;
+  /** The newest closed round's `origin_panel`, whatever its state; null before a
+   * round closes. */
+  newest_origin_panel: OverlapReading | null;
   /** The rows every bench pass sends; null where none ran or they differ. */
   bench_line_n: number | null;
   /** An anchored formula's `{term: weight}`. */
@@ -1804,7 +1805,7 @@ export interface HealthReading {
 }
 
 /** The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set
- * of cells, off what the archive holds (it buys none). A monitor: a round's
+ * of cells, every member topped up to the whole set. A monitor: a round's
  * advance is its election's (`Election.advance`). */
 export interface OverlapReading {
   positions: number[];
@@ -3396,11 +3397,12 @@ export interface CampaignLayer {
    * slice) — not an error. */
   sp_budget_origin: number | null;
   /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on. It is cut from the cells the origin's
-   * own round measured, so it may not exceed ``sp_budget_origin``. Unset
-   * holds as many as a round after the first walks. A monitor's size: it
-   * decides nothing a run measures, so it is no part of a cycle's measured
-   * address. */
+   * every pick is read against C0 on, each member of the best-so-far line
+   * bought the cells of it its walks lack. It is cut from the cells the
+   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
+   * Unset holds as many as a round after the first walks; 0 buys and reads
+   * nothing. A monitor's size: it decides nothing a run elects, so it is no
+   * part of a cycle's measured address. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -3830,11 +3832,12 @@ export interface CampaignConfig {
    * slice) — not an error. */
   sp_budget_origin: number;
   /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on. It is cut from the cells the origin's
-   * own round measured, so it may not exceed ``sp_budget_origin``. Unset
-   * holds as many as a round after the first walks. A monitor's size: it
-   * decides nothing a run measures, so it is no part of a cycle's measured
-   * address. */
+   * every pick is read against C0 on, each member of the best-so-far line
+   * bought the cells of it its walks lack. It is cut from the cells the
+   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
+   * Unset holds as many as a round after the first walks; 0 buys and reads
+   * nothing. A monitor's size: it decides nothing a run elects, so it is no
+   * part of a cycle's measured address. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -4495,11 +4498,12 @@ export interface ConfigEdit {
    * slice) — not an error. */
   sp_budget_origin: number | null;
   /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on. It is cut from the cells the origin's
-   * own round measured, so it may not exceed ``sp_budget_origin``. Unset
-   * holds as many as a round after the first walks. A monitor's size: it
-   * decides nothing a run measures, so it is no part of a cycle's measured
-   * address. */
+   * every pick is read against C0 on, each member of the best-so-far line
+   * bought the cells of it its walks lack. It is cut from the cells the
+   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
+   * Unset holds as many as a round after the first walks; 0 buys and reads
+   * nothing. A monitor's size: it decides nothing a run elects, so it is no
+   * part of a cycle's measured address. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -5726,7 +5730,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "5edf84faadc2ca63";
+export const SERVED_CONTRACT = "631b6e79af0266a1";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

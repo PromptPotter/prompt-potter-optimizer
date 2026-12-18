@@ -4499,4 +4499,5 @@ STEPS: tuple[Step, ...] = (
         "r10f link 3: an arm files the reply items it was built from",
         _arms_name_their_reply_items,
     ),
+    Step("cde36efe5eeed511", "e0b064f7f2b5f97f", "panel: an origin panel of 0 cells is off; no file's shape"),
 )

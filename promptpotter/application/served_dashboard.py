@@ -34,7 +34,7 @@ from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
 from promptpotter.domain.money_text import bill_text, metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
-from promptpotter.domain.origin_panel import OverlapReading, newest_line
+from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phases import (
     PHASE_PAUSE_WORDS,
@@ -266,7 +266,9 @@ class ServedDashboard(DashboardFacts):
     pausing_note: str = Field(description="What a pause asked now waits on, as one sentence.")
     skip_refusal: str = Field(description="Why `skip-searchpoint` is refused; empty where it is admitted.")
     stop: StopReading | None = Field(description="Why the cycle reads `paused` or `terminal`; null otherwise.")
-    overlap_line: OverlapReading | None = Field(description="The newest overlap line that was read, served whole.")
+    newest_origin_panel: OverlapReading | None = Field(
+        description="The newest closed round's `origin_panel`, whatever its state; null before a round closes."
+    )
     bench_line_n: int | None = Field(description="The rows every bench pass sends; null where none ran or they differ.")
     composite_fitness_weights: dict[str, float] | None = Field(description="An anchored formula's `{term: weight}`.")
     composite_fitness_anchors: dict[str, float] | None = Field(description="Each anchored dial's level, by term.")
@@ -683,7 +685,7 @@ def _serve(
         " — will pause after the current sample.",
         skip_refusal=skip_refusal,
         stop=run.stop,
-        overlap_line=newest_line(r.origin_panel for r in reversed(rounds)),
+        newest_origin_panel=rounds[-1].origin_panel if rounds else None,
         bench_line_n=benched.pop() if len(benched) == 1 else None,
         composite_fitness_weights=None if dials is None else {name: d.weight for name, d in dials.items()},
         composite_fitness_anchors=None

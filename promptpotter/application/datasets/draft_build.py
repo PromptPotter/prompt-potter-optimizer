@@ -291,7 +291,10 @@ def setup_schema(draft: DraftFile, *, launch: Budget, declared: Budget) -> dict[
     run = {
         "config": _object({"optimization": _object({"halt_at_fitness": halt})}, title="This campaign"),
         "budget": _object(
-            caps, title="This launch only", description=f"Blank: {money} binds this launch, {over}.", writeOnly=True
+            caps,
+            title="This launch only",
+            description=f"Left blank, {money} binds this launch, {over}.",
+            writeOnly=True,
         ),
     }
     steps: dict[str, Any] = {

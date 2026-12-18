@@ -23,12 +23,13 @@ import {
   ABORT_LENS_LABELS,
   DISPLAY_METRIC_INFO,
   EXPORT_TIER_INFO,
+  READING_STATE_INFO,
   SCORE_LENS_LABELS,
   type ServedDashboard,
 } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { samePin } from "@/lib/address";
-import { overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
+import { overlapReads, overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
 import { useCellTerms } from "@/lib/hooks/useConnector";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import { lensOf } from "@/lib/state/scoring-mask";
@@ -72,10 +73,11 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const replayed = dash.line_replayed;
   const rung = overlapRung(keys, bars);
   // Off the served reading, not the views, which null `overlap` for everyone off the set.
-  const hasOverlap = overlap != null && !areCycles;
+  const hasOverlap = overlapReads(overlap) && !areCycles;
   const stepOverlap = () => {
     if (rung === 2) setViewKeys({ samples: null, overlapHidden: true });
-    else if (rung === 1 || !hasOverlap) setViewKeys({ samples: overlap?.positions ?? sampleUniverse, overlapHidden: false });
+    else if (rung === 1 || !hasOverlap)
+      setViewKeys({ samples: overlap?.positions.length ? overlap.positions : sampleUniverse, overlapHidden: false });
     else setViewKeys({ overlapHidden: false });
   };
   // The pick under the viewed samples is the pin this toggle writes; a candidate takes no lens
@@ -85,7 +87,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const overlapNext = [
     hasOverlap
       ? "Read C0 and each new best since on the one set of cells all of them answered. The bars beside it stay on each candidate's own cells."
-      : "Pick a set of cells and read every candidate that answered all of it on that one basis. There is no reading to show yet: the best-so-far line is still C0 alone, and a second member arrives with the first round whose result beats it.",
+      : `Pick a set of cells and read every candidate that answered all of it on that one basis.${overlap == null ? "" : ` The origin panel reads ${READING_STATE_INFO[overlap.lead.state].label}: ${READING_STATE_INFO[overlap.lead.state].sentence}`}`,
     "Choose which cells the overlap bars are read on — any round's set, or your own pick.",
     "Hide the overlap bars and drop the picked set.",
   ];
