@@ -187,11 +187,12 @@ class ProducerState(enum.StrEnum):
     WEDGED = "wedged"
     # Attached and waiting on the operator at a gate; it appends nothing until answered.
     HELD = "held"
-    # No process holds the cycle, and its last word was that it was running: it died where it stood.
+    # No process holds the cycle, and its last word was that it was running or holding at a gate: it died where it
+    # stood.
     SILENT = "silent"
     # No process runs the cycle yet and a live launch has CLAIMED it.
     CLAIMED = "claimed"
-    # No producer and none owed: never launched, paused, ended, or lost at the gate.
+    # No producer and none owed: never launched, paused, or ended.
     ABSENT = "absent"
 
 
