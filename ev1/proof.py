@@ -9,9 +9,10 @@ by a read of a home's filed `judge_reuse` (a miss raises; nothing can send). Eve
     .venv/bin/python ev1/proof.py a
     .venv/bin/python ev1/proof.py b
     .venv/bin/python ev1/proof.py c <data root>        # re-files a COPY of a data root in place, walked twice
-    .venv/bin/python ev1/proof.py c-all                # builds C1, C2, C3, C4 under /tmp/ev1/homes and runs c on each
-    .venv/bin/python ev1/proof.py d
-    .venv/bin/python ev1/proof.py leg <patches> <workspace> -- <child argv>   # internal: one patched leg process
+    .venv/bin/python ev1/proof.py c                    # builds C1, C2, C3, C4 under /tmp/ev1/homes and runs c on each
+    .venv/bin/python ev1/proof.py d                    # base, R1, R2 legs under /tmp/ev1/runs
+    .venv/bin/python ev1/proof.py leg base|r1|r2       # internal: one leg process, cwd its workspace
+    .venv/bin/python ev1/proof.py compact <data root>  # internal: C4's compaction, in a process opened on the copy
 """
 
 import ast
@@ -29,7 +30,7 @@ import subprocess
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1649,8 +1650,176 @@ def check_c(*args: str) -> None:
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# CHECK D
+# ---------------------------------------------------------------------------------------------------------------
 
-SUBS: dict[str, Callable[..., Any]] = {"census": census, "a": check_a, "b": check_b, "c": check_c, "compact": compact}
+D_LEG = "graded-fitness-resumed"
+RUNS = Path("/tmp/ev1/runs")
+D_STATS = "ev1-d.json"
+
+
+def _d_argv() -> list[str]:
+    """The banked leg's argv, read off the tree's own leg table at the run's defaults (`run_legs`)."""
+    import offline_run as orun
+
+    pause_after = orun.paused_after(orun.ROUNDS)
+    table = orun.leg_table(["potter"], first=None, potter=pause_after > 0, unhealable=[], pause_after=pause_after, beside=True)
+    (leg,) = [lg for lg in table if lg.optimizer == "potter" and lg.dir == D_LEG]
+    return ["--child", "potter", f"--rounds={orun.ROUNDS}", "--rows", str(orun.ROWS), "--bench-trigger", orun.BENCH_TRIGGER,
+            *leg.knobs]
+
+
+def leg(mode: str) -> None:
+    """One leg process in its workspace (cwd), under the env `run_legs` hands a child. *mode*: base (no patch), r1 (the
+    call stage simulated at every `Scorer.grade`), r2 (r1 with the run's `judge_reuse` moved aside before the resume)."""
+    import offline_run as orun
+
+    from promptpotter.domain import scoring as dscoring
+    from promptpotter.domain.scoring import JudgeReading
+
+    global BANK
+    ws = Path.cwd()
+    assert str(ws).startswith(str(RUNS)), ws
+    reuse = proj(orun.data_root(ws)) / "judge_reuse"
+    stats: dict[str, Any] = {"mode": mode, "phase": "first launch", "counts": Counter(), "misses": 0, "absent_terms": 0,
+                             "numbers_on_miss": 0, "differs_from_row": 0, "first_miss": None, "moved_aside": None}
+    specs: dict[str, Any] = {}
+
+    def judges() -> dict[str, Any]:
+        if not specs:
+            for f in glob.glob(str(proj(orun.data_root(ws)) / "campaigns/*/campaign.json")):
+                specs.update(json.loads(Path(f).read_text(encoding="utf-8"))["declaration"]["spec"]["environment"]["target"]
+                             .get("judges") or {})
+        return specs
+
+    def where() -> str:
+        f = sys._getframe(2)
+        while f is not None:
+            if f.f_code.co_filename.endswith(os.path.join("bench", "resume.py")):
+                return "closed-round re-grade (bench/resume.py)"
+            f = f.f_back
+        return "in-walk"
+
+    orig = dscoring.Scorer.grade
+
+    def grade(self: Any, facts: MeasuredCell) -> Any:
+        if facts.errored or not judges():
+            return orig(self, facts)
+        pd = facts.pipeline
+        obs, readings = dict(pd.observations), dict(pd.judge_readings)
+        for term, spec in specs.items():
+            BANK = ReplyBank(reuse)
+            globals()["BANK"] = BANK
+            pr = run_part(spec["name"], spec["stages"][0], facts)
+            klass = f"{stats['phase']} / {'replayed' if facts.cached else 'fresh'} / {where()}"
+            row_value = obs.get(term, ABSENT)
+            if BANK.misses:
+                stats["misses"] += 1
+                stats["first_miss"] = stats["first_miss"] or f"{klass}: {facts.sample_key} {term} {BANK.missed[0]}"
+                obs.pop(term, None)
+                readings[term] = JudgeReading(None, "ev1: no filed reply for the part's request")
+                stats["absent_terms"] += 1
+                stats["counts"][f"miss: {klass}"] += 1
+                continue
+            if pr.score is ABSENT:
+                obs.pop(term, None)
+                if term in readings:
+                    readings[term] = JudgeReading(None, readings[term].why)
+                stats["absent_terms"] += 1
+                stats["counts"][f"absent by rule: {klass}"] += 1
+            else:
+                obs[term] = pr.score
+                readings[term] = JudgeReading(pr.label, readings[term].why if term in readings else None)
+                stats["counts"][f"re-derived: {klass}"] += 1
+            if row_value != (ABSENT if pr.score is ABSENT else pr.score):
+                stats["differs_from_row"] += 1
+        return orig(self, replace(facts, pipeline=replace(pd, observations=obs, judge_readings=readings)))
+
+    if mode in ("r1", "r2"):
+        dscoring.Scorer.grade = grade  # type: ignore[method-assign]
+        resumed = orun.Knobs.resumed
+
+        def resumed_patched(self: Any, *a: Any, **k: Any) -> Any:
+            stats["phase"] = "resume"
+            if mode == "r2" and reuse.is_dir():
+                aside = reuse.with_name("judge_reuse.moved-aside")
+                n = len(list(reuse.glob("*.json")))
+                reuse.rename(aside)
+                stats["moved_aside"] = f"{n} replies {reuse} -> {aside}"
+            return resumed(self, *a, **k)
+
+        orun.Knobs.resumed = resumed_patched  # type: ignore[method-assign]
+    outcome = "ended"
+    try:
+        orun.run_child_leg(orun.parser().parse_args(_d_argv()))
+    except BaseException as exc:  # noqa: BLE001 -- the run's own stop is what R2 reads
+        outcome = f"raised {type(exc).__name__}: {exc}"
+        for k in ("round_num", "kind", "recorded_outcome", "current_outcome"):
+            if hasattr(exc, k):
+                outcome += f" | {k}={getattr(exc, k)!r}"[:400]
+    stats["outcome"] = outcome
+    stats["counts"] = dict(stats["counts"])
+    (ws / D_STATS).write_text(json.dumps(stats, indent=1, default=str), encoding="utf-8")
+    print("ev1 leg", mode, outcome)
+
+
+def _judge_sends(ws: Path) -> int:
+    return sum(1 for p in (ws / "requests").glob("*.json") if any(p.name.startswith(j + "_") for j in SHIPPED))
+
+
+def _run_leg(mode: str) -> tuple[Path, dict[str, Any], dict[str, Any] | None, int]:
+    import offline_run as orun
+
+    ws = RUNS / mode
+    if ws.exists():
+        shutil.rmtree(ws)
+    ws.mkdir(parents=True)
+    env = orun.child_env() | orun.leg_env(orun.data_root(ws))
+    argv = [sys.executable, str(Path(__file__).resolve()), "leg", mode]
+    r = subprocess.run(argv, cwd=ws, env=env, capture_output=True, text=True, timeout=1800)
+    (ws / "run.log").write_text(r.stdout + r.stderr, encoding="utf-8")
+    stats = json.loads((ws / D_STATS).read_text(encoding="utf-8")) if (ws / D_STATS).is_file() else {}
+    trace = json.loads((ws / "trace.json").read_text(encoding="utf-8")) if (ws / "trace.json").is_file() else None
+    say(f"  {mode}: `cd {ws} && <child_env|leg_env> {' '.join(argv[1:])}` exit {r.returncode}; log {ws / 'run.log'}; "
+        f"trace.json {'written' if trace else 'NONE'}; judge sends captured {_judge_sends(ws)}")
+    say(f"    outcome: {stats.get('outcome')}")
+    if mode != "base":
+        say(f"    grade calls by class: {json.dumps(stats.get('counts'), sort_keys=True)}")
+        say(f"    misses {stats.get('misses')}; absent terms produced {stats.get('absent_terms')}; part value differs from "
+            f"the row's {stats.get('differs_from_row')}; first miss {stats.get('first_miss')}; moved aside: {stats.get('moved_aside')}")
+    return ws, stats, trace, r.returncode
+
+
+def check_d() -> None:
+    from gatehouse.offline_legs import trace_moved
+
+    say("=== CHECK D: a decision that reads a verdict replays the same from re-derived verdicts, and refuses without them ===")
+    hm = home(D_LEG)
+    banked = json.loads((hm / "trace.json").read_text(encoding="utf-8"))
+    say(f"  banked leg {hm}; trace {hm / 'trace.json'}; banked judge sends {_judge_sends(hm)}")
+    say(f"  argv (the tree's leg table, `offline_run.py::leg_table`): {' '.join(_d_argv())}")
+    base_ws, _, base, base_rc = _run_leg("base")
+    base_moved = None if base is None else trace_moved(base, banked)
+    say(f"  trace_moved(base, banked) = {base_moved}")
+    r1_ws, r1s, r1, r1_rc = _run_leg("r1")
+    r1_moved = None if (r1 is None or base is None) else trace_moved(r1, base)
+    say(f"  trace_moved(R1, base) = {r1_moved}")
+    r1_world = _judge_sends(r1_ws) == _judge_sends(base_ws)
+    say(f"  R1 world judge sends {_judge_sends(r1_ws)} vs base {_judge_sends(base_ws)} -> {'equal' if r1_world else 'DIFFER'}")
+    r2_ws, r2s, r2, r2_rc = _run_leg("r2")
+    say(f"  R2 misses {r2s.get('misses')} == absent terms it produced for a miss: "
+        f"{sum(v for k, v in (r2s.get('counts') or {}).items() if k.startswith('miss:'))}; numbers emitted on a miss "
+        f"{r2s.get('numbers_on_miss')}")
+    rederived = {k: v for k, v in (r1s.get("counts") or {}).items() if k.startswith("re-derived")}
+    say(f"  R1 re-derived: {json.dumps(rederived, sort_keys=True)}")
+    say(f"  verdict inputs: base_rc {base_rc} base_moved {base_moved}; r1_rc {r1_rc} r1_moved {r1_moved} misses "
+        f"{r1s.get('misses')} outcome {r1s.get('outcome')}; r2 outcome {r2s.get('outcome')}")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+
+SUBS: dict[str, Callable[..., Any]] = {"census": census, "a": check_a, "b": check_b, "c": check_c, "compact": compact,
+                                       "d": check_d, "leg": leg}
 
 
 def main() -> None:
