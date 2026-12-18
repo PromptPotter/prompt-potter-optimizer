@@ -63,8 +63,15 @@ ExperimentResolver = Callable[["Stores", Mapping[str, Any]], BaseModel]
 # `(http, base_url) -> the backend's self-reported revision`, `None` where it is silent.
 VersionCheck = Callable[["httpx.AsyncClient", str], Awaitable[str | None]]
 
-# `(source, panel dir) -> tasks built`: the definition's `source:` laid as a panel into the tenant tier.
-PanelRecipe = Callable[[Source, Path], int]
+
+@dataclass(frozen=True, slots=True)
+class PanelRecipe:
+    """The definition's `source:` laid as a panel into the tenant tier (`lay(source, panel dir)`), and
+    what it reads beside that section, as data (`reads`): both stamp the panel (`loaders.py::build_panel`)."""
+
+    lay: Callable[[Source, Path], None]
+    reads: Callable[[Source], object]
+
 
 # `backend_url -> why the backend is down`, `None` where it is up; read through `Connector.unreachable`.
 PreflightFn = Callable[[str], Awaitable[str | None]]

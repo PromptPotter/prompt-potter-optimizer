@@ -64,8 +64,22 @@ def webapp_bundle() -> ProbeReading | None:
             own = {"GIT_INDEX_FILE": str(index), "GIT_OBJECT_DIRECTORY": scratch}
             git = partial(git, env={**os.environ, **own, "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(store)})
             git(["git", "add", "-A", "--", "webapp"], check=True)
+            # What a bundle never reads, from the one file `webapp/vite.config.ts::webappTree` reads too.
+            excluded = json.loads((checkout / "webapp" / "build-excludes.json").read_text(encoding="utf-8"))["exclude"]
+            drop = [
+                "git",
+                "rm",
+                "-r",
+                "-q",
+                "-f",
+                "--cached",
+                "--ignore-unmatch",
+                "--",
+                *(f":(glob){g}" for g in excluded),
+            ]
+            git(drop, check=True, cwd=checkout / "webapp")
             tree = git(["git", "write-tree", "--prefix=webapp/"], check=True).stdout.strip()
-        except (OSError, subprocess.SubprocessError) as exc:  # a failed git says why on its stderr
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:  # a failed git says why on its stderr
             return ProbeReading("unverified", f"no webapp/ tree to compare: {getattr(exc, 'stderr', None) or exc}")
     try:
         built = json.loads((served / BUILD_SOURCE).read_text(encoding="utf-8")).get("webapp_tree")

@@ -7,6 +7,7 @@ from typing import Any
 
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.extras import Extra
+from promptpotter.shared.hashing import stable_hash
 
 
 class SourceKind(Enum):
@@ -97,7 +98,8 @@ class Source:
         return self.params.get(key, default)
 
 
-# The one seed every cut and bank shuffle takes; changing it re-cuts each bank, so its hash.
+# The one seed every cut and bank shuffle takes; changing it re-cuts each bank
+# (`loaders.py::_source_identity` hashes it, beside the code a cut runs).
 BANK_SEED: int = 42
 
 
@@ -125,7 +127,7 @@ def held_cut(src: Source) -> bool:
 
 def stratified[Row: Mapping[str, object]](rows: list[Row], src: Source, *, held: bool, seed: int) -> list[Row]:
     """`per_stratum` rows of each value at the dotted `stratum` path (each of `strata` where it names
-    them), each stratum drawn apart under *seed*; the held cut is the next `held_per_stratum` of the
+    them), each stratum drawn apart under *seed* and its own key; the held cut is the next `held_per_stratum` of the
     same draw, so the two never share a row."""
     path, take, strata = str(src["stratum"]), int(src["per_stratum"]), src.get("strata")
     by_stratum: dict[Any, list[Row]] = defaultdict(list)
@@ -139,6 +141,6 @@ def stratified[Row: Mapping[str, object]](rows: list[Row], src: Source, *, held:
     for key in sorted(by_stratum):
         group = by_stratum[key]
         indices = list(range(len(group)))
-        random.Random(seed).shuffle(indices)
+        random.Random(stable_hash([seed, key])).shuffle(indices)
         picked.extend(group[i] for i in (indices[take:end] if held else indices[:take]))
     return picked

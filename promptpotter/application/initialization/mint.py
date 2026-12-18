@@ -93,7 +93,7 @@ if TYPE_CHECKING:
 
 
 def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
-    """Declarations differing only in spend or display are one run, and pool their origin scores."""
+    """The root cycle's id: its origin and measured knobs. It names the cycle's directory; nothing is filed under it."""
     return f"cycle_{stable_hash([origin_hash, measured_address(declaration)], length=12)}"
 
 

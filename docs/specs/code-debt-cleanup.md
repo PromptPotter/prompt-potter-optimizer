@@ -454,15 +454,6 @@ Lane C, after R10 · **OPEN** · probe: none yet; 6 rows stand · keys: T (bank 
 seat) · files: `datasets/loaders.py`, `dataset_source.py`, `campaign_config.py`, `wiring.py`, `vite.config.ts` ·
 needs: the decision first, strata-seed ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
-- **A cut's identity reads module bytes and mtimes** (definitions-open, 12-10): `loaders.py::cut_identity` hashes
-  whole modules, so any edit to `Source` re-cuts every `columns` bank, and `recipe_code` keys a digest on module
-  mtimes. Root: the identity names the recipe's decisions, not its file. **Re-test:** a comment edit in
-  `dataset_source.py` moves no cut identity.
-- **A materialized panel is never re-laid** (#100 desk proof, 12-09): `wiring.py` calls `build_panel` only when
-  `authored.py::_declared_panel` finds no `panel.yaml`, so an edit to the definition's `source:` or its template
-  runs the old tasks with no word. A compiler added to `nemo-gym/native/tests/Dockerfile` never reached the run.
-  Root: `panel.yaml` stamps the digest of what laid it (the source section and the template bytes), and a panel
-  whose stamp differs is unbuilt. **Re-test:** after a template byte edit, the next `new` re-lays the tasks.
 - **`origin_panel_cells` sizes a monitor yet keys every measured address** (window-b, 12-10):
   `campaign_config.py:248`. A knob for a monitor moves the address of every measured cell. **Re-test:** changing
   `origin_panel_cells` moves no cell address outside the panel.
@@ -470,9 +461,6 @@ needs: the decision first, strata-seed ([`roadmap.md`](roadmap.md) § Forks left
   `cycle_856697b458b4` against `cycle_389add…`, and round 0 re-measured the origin (≈ $0.36 on trec). Who proposes is
   a control, not measurement identity. Suspected root: the gate reaches the cycle key or the outer cells' archive key;
   only what is measured should. **Re-test:** an authored `new` on a campaign whose C0 is banked replays round 0 at $0.
-- **A test edit stales the build stamp** (x14-gate, 12-02): `webapp/vite.config.ts::webappTree` hashes all of
-  `webapp/`, `__tests__/` included. Root: the stamp covers the bundle's inputs only. **Re-test:** a test edit
-  leaves the stamp unmoved.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 

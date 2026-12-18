@@ -43,6 +43,8 @@ DEFAULTS_FILE = "defaults.yaml"
 FRAMING_FILE = "task.md"
 ORIGIN_FILE = "origin.yaml"
 MATERIALIZED_PANEL_FILE = "panel.yaml"
+# What laid the panel beside it (`loaders.py::build_panel`): a panel whose stamp differs is laid again.
+PANEL_STAMP_FILE = "panel.stamp"
 # A connector panel a source recipe materialized: the experiment the connector resolves.
 MATERIALIZED_PANEL: TypeAdapter[dict[str, Any]] = TypeAdapter(Annotated[dict[str, Any], Field(min_length=1)])
 
