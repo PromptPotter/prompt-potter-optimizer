@@ -4217,6 +4217,50 @@ def _arms_name_their_reply_items(tree: StepTree) -> None:
     _mend_lines(tree, _LEDGER, named)
 
 
+# ---- 32e6e594 → evd: a split holds a validation side --------------------------------------------------------------
+
+
+def _splits_hold_validation(tree: StepTree) -> None:
+    """A whole split states `validation`, 0 where the key it leaves cut none: on each `bank_partition` line (its split
+    and its `validation_ids`, []) and each kept `resolve-origin` answer (`draft.config.dataset_split`), the two filed
+    shapes that hold one whole. Matched by record and command kind; a patch or layer stating some keys is left as
+    written. A split already holding it stands, so a second walk counts nothing."""
+
+    def held(path: Path, split: dict[str, Any]) -> bool:
+        if "validation" in split:
+            return False
+        if "tolerance" not in split:
+            raise StepRefusedError(path, f"a whole dataset_split states no tolerance: {split}")
+        tolerance = split.pop("tolerance")
+        split["validation"], split["tolerance"] = 0, tolerance
+        return True
+
+    def partition(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "bank_partition" or not held(ledger, line["split"]):
+            return False
+        line["validation_ids"] = []
+        return True
+
+    _mend_lines(tree, _LEDGER, partition)
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows = list(_raw_rows(tree, log))
+        resolves = {row["command_id"] for _, _, row in rows if row and row.get("kind") == "resolve-origin"}
+        lines, moved = [], False
+        for at, line, row in rows:
+            answer = row and row["record_type"] == "command_ack" and row["command_id"] in resolves and row["answer"]
+            if answer:
+                try:
+                    split = answer["draft"]["config"]["dataset_split"]
+                except (KeyError, TypeError) as exc:
+                    raise StepRefusedError(log, f"line {at}: a kept resolve-origin answer holds no split") from exc
+                if held(log, split):
+                    line, moved = json.dumps(row, separators=(",", ":"), ensure_ascii=False), True
+                    tree.did["resolve-origin answer(s) carried"] += 1
+            lines.append(line)
+        if moved:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -4518,4 +4562,5 @@ STEPS: tuple[Step, ...] = (
         "queue: a promotion offers a job to one process; no command sets a run limit",
         _run_limits_are_not_set,
     ),
+    Step("32e6e59479390a39", "bab7c413be88e943", "evd: a split holds a validation side", _splits_hold_validation),
 )

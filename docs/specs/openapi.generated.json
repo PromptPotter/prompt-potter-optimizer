@@ -2123,7 +2123,7 @@
           },
           "dataset_split": {
             "$ref": "#/components/schemas/DatasetSplit",
-            "description": "How run init partitions the bank into the search split every optimizer draw reads, the held-out bench set the headline is scored on, and a demo pool. The zero split holds out only the rows the bank declares `held_out`."
+            "description": "How run init partitions the bank into the search split every optimizer draw reads, the held-out bench set the headline is scored on, a demo pool, and a validation set no optimizer draws from. The zero split holds out only the rows the bank declares `held_out`."
           },
           "display_metric": {
             "$ref": "#/components/schemas/DisplayMetric",
@@ -2452,7 +2452,7 @@
                 "type": "null"
               }
             ],
-            "description": "How run init partitions the bank into the search split every optimizer draw reads, the held-out bench set the headline is scored on, and a demo pool. The zero split holds out only the rows the bank declares `held_out`."
+            "description": "How run init partitions the bank into the search split every optimizer draw reads, the held-out bench set the headline is scored on, a demo pool, and a validation set no optimizer draws from. The zero split holds out only the rows the bank declares `held_out`."
           },
           "display_metric": {
             "anyOf": [
@@ -4552,7 +4552,7 @@
                 "type": "null"
               }
             ],
-            "description": "How run init partitions the bank into the search split every optimizer draw reads, the held-out bench set the headline is scored on, and a demo pool. The zero split holds out only the rows the bank declares `held_out`."
+            "description": "How run init partitions the bank into the search split every optimizer draw reads, the held-out bench set the headline is scored on, a demo pool, and a validation set no optimizer draws from. The zero split holds out only the rows the bank declares `held_out`."
           },
           "display_metric": {
             "anyOf": [
@@ -5974,11 +5974,18 @@
             "minimum": 0.0,
             "title": "Tolerance",
             "type": "integer"
+          },
+          "validation": {
+            "description": "Distinct samples ranked away from the search after the bench set and the demo pool, so neither moves: a gate's held-out set no optimizer node ever reads or draws from. Nothing reads them until a gate names them.",
+            "minimum": 0.0,
+            "title": "Validation",
+            "type": "integer"
           }
         },
         "required": [
           "bench",
           "demo",
+          "validation",
           "tolerance"
         ],
         "title": "DatasetSplit",
@@ -22102,6 +22109,19 @@
             ],
             "description": "Bench rows a pass may end with no verdict on — a provider fault, or a cell the formula cannot grade — and still be a reading. Past it the pass reads nothing: a headline over a population other than the one sent is not the bench score.",
             "title": "Tolerance"
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct samples ranked away from the search after the bench set and the demo pool, so neither moves: a gate's held-out set no optimizer node ever reads or draws from. Nothing reads them until a gate names them.",
+            "title": "Validation"
           }
         },
         "title": "_DatasetSplitFields",

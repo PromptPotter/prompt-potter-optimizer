@@ -33,5 +33,5 @@ def _connector_config(**fields: Any) -> CampaignConfig:
 
 def _split_bank() -> tuple[list[Sample], DatasetSplit, BankPartition]:
     bank = samples(60, "TRUE", query="claim ")
-    split = DatasetSplit(bench=12, demo=6, tolerance=0)
+    split = DatasetSplit(bench=12, demo=6, validation=6, tolerance=0)
     return bank, split, partition_bank(bank, split, seed=0)

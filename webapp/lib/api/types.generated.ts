@@ -3053,6 +3053,10 @@ export interface DatasetSplit {
    * name by `Sample.key`, rendered into its prompt as query and ground truth,
    * never scored. */
   demo: number;
+  /** Distinct samples ranked away from the search after the bench set and the demo
+   * pool, so neither moves: a gate's held-out set no optimizer node ever
+   * reads or draws from. Nothing reads them until a gate names them. */
+  validation: number;
   /** Bench rows a pass may end with no verdict on — a provider fault, or a cell the
    * formula cannot grade — and still be a reading. Past it the pass reads
    * nothing: a headline over a population other than the one sent is not the
@@ -3478,8 +3482,9 @@ export interface CampaignLayer {
    * Client-overridable per session, like `display_metric`. */
   hard_sample_order: 'info_gain' | 'difficulty' | null;
   /** How run init partitions the bank into the search split every optimizer draw
-   * reads, the held-out bench set the headline is scored on, and a demo pool.
-   * The zero split holds out only the rows the bank declares `held_out`. */
+   * reads, the held-out bench set the headline is scored on, a demo pool, and
+   * a validation set no optimizer draws from. The zero split holds out only
+   * the rows the bank declares `held_out`. */
   dataset_split: _DatasetSplitFields | null;
   /** The run's one seed. It seeds which rows fall where and the order the search
    * pool reads in: each row ranks by this and its content (`Sample.key`),
@@ -3535,6 +3540,10 @@ export interface _DatasetSplitFields {
    * name by `Sample.key`, rendered into its prompt as query and ground truth,
    * never scored. */
   demo: number | null;
+  /** Distinct samples ranked away from the search after the bench set and the demo
+   * pool, so neither moves: a gate's held-out set no optimizer node ever
+   * reads or draws from. Nothing reads them until a gate names them. */
+  validation: number | null;
   /** Bench rows a pass may end with no verdict on — a provider fault, or a cell the
    * formula cannot grade — and still be a reading. Past it the pass reads
    * nothing: a headline over a population other than the one sent is not the
@@ -3913,8 +3922,9 @@ export interface CampaignConfig {
    * Client-overridable per session, like `display_metric`. */
   hard_sample_order: 'info_gain' | 'difficulty';
   /** How run init partitions the bank into the search split every optimizer draw
-   * reads, the held-out bench set the headline is scored on, and a demo pool.
-   * The zero split holds out only the rows the bank declares `held_out`. */
+   * reads, the held-out bench set the headline is scored on, a demo pool, and
+   * a validation set no optimizer draws from. The zero split holds out only
+   * the rows the bank declares `held_out`. */
   dataset_split: DatasetSplit;
   /** The run's one seed. It seeds which rows fall where and the order the search
    * pool reads in: each row ranks by this and its content (`Sample.key`),
@@ -4579,8 +4589,9 @@ export interface ConfigEdit {
    * Client-overridable per session, like `display_metric`. */
   hard_sample_order: 'info_gain' | 'difficulty' | null;
   /** How run init partitions the bank into the search split every optimizer draw
-   * reads, the held-out bench set the headline is scored on, and a demo pool.
-   * The zero split holds out only the rows the bank declares `held_out`. */
+   * reads, the held-out bench set the headline is scored on, a demo pool, and
+   * a validation set no optimizer draws from. The zero split holds out only
+   * the rows the bank declares `held_out`. */
   dataset_split: _DatasetSplitFields | null;
   /** The run's one seed. It seeds which rows fall where and the order the search
    * pool reads in: each row ranks by this and its content (`Sample.key`),
@@ -5725,7 +5736,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "8a857057c18b0b79";
+export const SERVED_CONTRACT = "56190b21bbe010b6";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
