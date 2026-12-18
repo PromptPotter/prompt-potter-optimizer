@@ -458,3 +458,979 @@ each part's text (stage as every judged row files it: model openai/gpt-oss-120b,
     pipeline.question='the question'   judge_question='the question'   part='the question' == (constructed record, no reply)
 
   totals: cells differing 0; misses 0; letter tables equal True; answer table equal True; question rule equal True; sends 0
+
+##### ev1/proof.py c
+=== CHECK C: judged rows re-file without the judge key, on home copies, walked twice ===
+  the tree's own holders of `judge_reuse` (B2's; listed, none edited):
+    promptpotter/config/paths.py:168:JUDGE_REUSE_DIR = "judge_reuse"
+    promptpotter/config/paths.py:170:SHARED_CACHE_DIRS: tuple[str, ...] = (MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)
+    promptpotter/infrastructure/data_root.py:20:    JUDGE_REUSE_DIR,
+    promptpotter/infrastructure/data_root.py:353:    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
+    promptpotter/infrastructure/landing_key.json:106:    "judge_reuse": "9f9ae4ec3d925093",
+    promptpotter/infrastructure/store/stores.py:49:    judge_reuse: LLMReuseCache
+    promptpotter/infrastructure/store/stores.py:146:        judge_reuse=LLMReuseCache(home.root, paths.JUDGE_REUSE_DIR),
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data -> /tmp/ev1/homes/C1-capped-graded/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data -> /tmp/ev1/homes/C2-every-judge/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data -> /tmp/ev1/homes/C2-graded-fitness-resumed/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data -> /tmp/ev1/homes/C3-union/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data -> /tmp/ev1/homes/C4-every-judge-cold/data
+  twin diff: potter/capped-graded's configs stripped of judge_instrument: 5; potter/capped's: 5; equal keys 5; only capped-graded 0; only capped 0
+  C3: filed potter/capped's 5 cell files, configs and 5 index lines beside C1's
+
+##### ev1/proof.py c
+=== CHECK C: judged rows re-file without the judge key, on home copies, walked twice ===
+  the tree's own holders of `judge_reuse` (B2's; listed, none edited):
+    promptpotter/config/paths.py:168:JUDGE_REUSE_DIR = "judge_reuse"
+    promptpotter/config/paths.py:170:SHARED_CACHE_DIRS: tuple[str, ...] = (MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)
+    promptpotter/infrastructure/data_root.py:20:    JUDGE_REUSE_DIR,
+    promptpotter/infrastructure/data_root.py:353:    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
+    promptpotter/infrastructure/landing_key.json:106:    "judge_reuse": "9f9ae4ec3d925093",
+    promptpotter/infrastructure/store/stores.py:49:    judge_reuse: LLMReuseCache
+    promptpotter/infrastructure/store/stores.py:146:        judge_reuse=LLMReuseCache(home.root, paths.JUDGE_REUSE_DIR),
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data -> /tmp/ev1/homes/C1-capped-graded/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data -> /tmp/ev1/homes/C2-every-judge/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data -> /tmp/ev1/homes/C2-graded-fitness-resumed/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data -> /tmp/ev1/homes/C3-union/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data -> /tmp/ev1/homes/C4-every-judge-cold/data
+  twin diff: potter/capped-graded's configs stripped of judge_instrument: 5; potter/capped's: 5; equal keys 5; only capped-graded 0; only capped 0
+  C3: filed potter/capped's 5 cell files, configs and 5 index lines beside C1's
+    Traceback (most recent call last):
+      File "/home/user/prompt-potter-optimizer/ev1/proof.py", line 1660, in <module>
+        main()
+        ~~~~^^
+      File "/home/user/prompt-potter-optimizer/ev1/proof.py", line 1653, in main
+        SUBS[sub](*rest)
+        ~~~~^^^^^
+    KeyError: 'compact'
+  C4: compacted in a child process opened on the copy (`landing.py::entry_root`): `archive_maintenance.py::_compacted` (the transform `compact_measurement_archive` applies) over `MeasurementArchive.rewrite_cell_file` per cell file, no Stores built; exit 1; cold files 0
+
+=== c /tmp/ev1/homes/C1-capped-graded/data ===
+  plan: 5 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 123}; distinct per-term fingerprints 1: {'graded:40c0169fa605ca12': 123}
+  judged rows whose grading.judges B2's step translates: 123
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 220
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 25
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 123
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 123
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: judge_instrument -> 5
+    projects/default/measurements/index.jsonl :: config/file key -> 5
+    projects/default/measurements/index.jsonl :: judge_instrument -> 5
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 9
+    projects/default/ruler.jsonl :: config/file key -> 80
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 123, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 44, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json)': 1, 'judged values stripped': 242, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 5, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 5, 'files rewritten (projects/default/measurements/configs/H.json)': 5, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 5, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2, 'files renamed (projects/default/measurements/cells/H.jsonl)': 5, 'files renamed (projects/default/measurements/configs/H.json)': 5, 'judge_reuse -> evaluator_reuse': 1}
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 123, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 123
+  read-back: list_all entries: 5
+  read-back: ledger addresses resolved: 220
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 121
+  read-back: parts differing: 0
+  read-back: parts' calls: 121
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 121
+  read-back: sample keys under them: 123
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2}; tree hash d22f09bd21edacd3 -> d22f09bd21edacd3
+  verdict for /tmp/ev1/homes/C1-capped-graded/data: NOT CLEAN; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+=== c /tmp/ev1/homes/C2-every-judge/data ===
+  plan: 12 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 326}; distinct per-term fingerprints 4: {'simpleqa:40c0169fa605ca12': 326, 'sealqa:e385cd7712ef331c': 326, 'evidence_retrieval:aeb07871c446c35a': 326, 'answer_grounding:640550a7058459c5': 326}
+  judged rows whose grading.judges B2's step translates: 326
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 638
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 86
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: address -> 60
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: address -> 72
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 326
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 326
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: judge_instrument -> 12
+    projects/default/measurements/index.jsonl :: config/file key -> 12
+    projects/default/measurements/index.jsonl :: judge_instrument -> 12
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 24
+    projects/default/ruler.jsonl :: config/file key -> 292
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 88, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json)': 1, 'judged values stripped': 1336, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 12, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 12, 'files rewritten (projects/default/measurements/configs/H.json)': 12, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 12, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2, 'files renamed (projects/default/measurements/cells/H.jsonl)': 12, 'files renamed (projects/default/measurements/configs/H.json)': 12, 'judge_reuse -> evaluator_reuse': 1}
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 326
+  read-back: list_all entries: 12
+  read-back: ledger addresses resolved: 638
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 1304
+  read-back: parts differing: 0
+  read-back: parts' calls: 1010
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 326
+  read-back: sample keys under them: 326
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2}; tree hash e0de0f28a6607a2d -> e0de0f28a6607a2d
+  verdict for /tmp/ev1/homes/C2-every-judge/data: NOT CLEAN; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+=== c /tmp/ev1/homes/C2-graded-fitness-resumed/data ===
+  plan: 12 config/file keys move; scorer ids {'auto_a7d96ee7': 'auto_54b4329c'}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 362}; distinct per-term fingerprints 1: {'graded:40c0169fa605ca12': 362}
+  judged rows whose grading.judges B2's step translates: 362
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 707
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 98
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: scorer id -> 109
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/dashboard.json :: scorer id -> 76
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json :: scorer id -> 11
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/index.json :: scorer id -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json :: scorer id -> 15
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json :: address -> 60
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json :: scorer id -> 12
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json :: scorer id -> 18
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json :: scorer id -> 18
+    projects/default/measurements/cells/H.jsonl :: address -> 362
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 362
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: judge_instrument -> 12
+    projects/default/measurements/index.jsonl :: config/file key -> 12
+    projects/default/measurements/index.jsonl :: judge_instrument -> 12
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 24
+    projects/default/measurements/sample_folds/H.jsonl :: scorer id -> 12
+    projects/default/ruler.jsonl :: config/file key -> 314
+    projects/default/ruler.jsonl :: scorer id -> 5
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 362, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 88, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/dashboard.json)': 1, 'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/index.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json)': 1, 'judged values stripped': 724, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 12, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 12, 'files rewritten (projects/default/measurements/configs/H.json)': 12, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 12, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2, 'files renamed (projects/default/measurements/cells/H.jsonl)': 12, 'files renamed (projects/default/measurements/configs/H.json)': 12, 'judge_reuse -> evaluator_reuse': 1}
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 362, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 362
+  read-back: list_all entries: 12
+  read-back: ledger addresses resolved: 707
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 362
+  read-back: parts differing: 0
+  read-back: parts' calls: 362
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 362
+  read-back: sample keys under them: 362
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2}; tree hash d69efb9a782c5ce8 -> d69efb9a782c5ce8
+  verdict for /tmp/ev1/homes/C2-graded-fitness-resumed/data: NOT CLEAN; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+=== c /tmp/ev1/homes/C3-union/data ===
+  plan: 5 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 123, 'unjudged': 123}; distinct per-term fingerprints 1: {'graded:40c0169fa605ca12': 123}
+  judged rows whose grading.judges B2's step translates: 123
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 220
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 25
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 123
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 123
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: judge_instrument -> 5
+    projects/default/measurements/index.jsonl :: config/file key -> 5
+    projects/default/measurements/index.jsonl :: judge_instrument -> 5
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 9
+    projects/default/ruler.jsonl :: config/file key -> 80
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 246, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 44, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json)': 1, 'judged values stripped': 242, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 5, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 5, 'files rewritten (projects/default/measurements/configs/H.json)': 5, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 5, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2, 'cell files merged into an existing new key': 5, 'config files met an existing new key, equal content True': 5, 'index lines folded onto one fold key': 5, 'judge_reuse -> evaluator_reuse': 1}
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+    after (new keys) group 1d670b50/59c1c5c5ce28ec74: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.79c6d9ec6c2d (2026-12-18T15:21:54.537855Z), standing() serves 1d670b50d96387c8883b57bfad10240d.ba45751038fe (2026-12-18T15:22:19.085353Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/534c56aa4200a77f: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.67c2a9d586cb (2026-12-18T15:21:54.539887Z), standing() serves 1d670b50d96387c8883b57bfad10240d.51b285cc99f8 (2026-12-18T15:22:19.089517Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/170598e5a939bb2b: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.ec826ed9dd44 (2026-12-18T15:21:54.574859Z), standing() serves 1d670b50d96387c8883b57bfad10240d.0601ef97ad86 (2026-12-18T15:22:19.158522Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/7856589c73d1fa35: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.a65e1256ca7d (2026-12-18T15:21:54.576476Z), standing() serves 1d670b50d96387c8883b57bfad10240d.11a0ffefd18b (2026-12-18T15:22:19.154325Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/8086a508e3c5b9bd: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.83a5dc144a78 (2026-12-18T15:21:54.830438Z), standing() serves 1d670b50d96387c8883b57bfad10240d.e80ae1b693ec (2026-12-18T15:22:19.448572Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/6a506944c91be2f1: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.844aaacf9fa1 (2026-12-18T15:21:54.851166Z), standing() serves 1d670b50d96387c8883b57bfad10240d.fb235db26f71 (2026-12-18T15:22:19.485794Z); DISAGREE; predicted differ False
+  after (new keys): groups 123, holding more than one row 123; the two rules agree on 2/123; groups whose rows' predicted differ 2; rows no rule serves (shadowed) 2
+  read-back: answer_of lines: 246
+  read-back: list_all entries: 5
+  read-back: ledger addresses resolved: 220
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 121
+  read-back: parts differing: 0
+  read-back: parts' calls: 121
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 123
+  read-back: sample keys under them: 123
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2}; tree hash 7aa2d0a8da097161 -> 7aa2d0a8da097161
+  verdict for /tmp/ev1/homes/C3-union/data: NOT CLEAN; collisions before 0 after 123 (rules disagree after: 121); cold lines 0
+
+=== c /tmp/ev1/homes/C4-every-judge-cold/data ===
+  plan: 12 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 326}; distinct per-term fingerprints 4: {'simpleqa:40c0169fa605ca12': 326, 'sealqa:e385cd7712ef331c': 326, 'evidence_retrieval:aeb07871c446c35a': 326, 'answer_grounding:640550a7058459c5': 326}
+  judged rows whose grading.judges B2's step translates: 326
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 638
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 86
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: address -> 60
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: address -> 72
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 326
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 326
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: judge_instrument -> 12
+    projects/default/measurements/index.jsonl :: config/file key -> 12
+    projects/default/measurements/index.jsonl :: judge_instrument -> 12
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 24
+    projects/default/ruler.jsonl :: config/file key -> 292
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 88, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json)': 1, 'judged values stripped': 1336, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 12, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 12, 'files rewritten (projects/default/measurements/configs/H.json)': 12, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 12, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2, 'files renamed (projects/default/measurements/cells/H.jsonl)': 12, 'files renamed (projects/default/measurements/configs/H.json)': 12, 'judge_reuse -> evaluator_reuse': 1}
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 326
+  read-back: list_all entries: 12
+  read-back: ledger addresses resolved: 638
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 1304
+  read-back: parts differing: 0
+  read-back: parts' calls: 1010
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 326
+  read-back: sample keys under them: 326
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {'UNSTYLED file kept as text (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'UNSTYLED file kept as text (rates.json)': 1, 'UNSTYLED file kept as text (route_ceilings/H.json)': 2}; tree hash e0de0f28a6607a2d -> e0de0f28a6607a2d
+  verdict for /tmp/ev1/homes/C4-every-judge-cold/data: NOT CLEAN; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+  per copy: C1-capped-graded: NOT CLEAN, collisions 0, cold lines 0; C2-every-judge: NOT CLEAN, collisions 0, cold lines 0; C2-graded-fitness-resumed: NOT CLEAN, collisions 0, cold lines 0; C3-union: NOT CLEAN, collisions 123, cold lines 0; C4-every-judge-cold: NOT CLEAN, collisions 0, cold lines 0
+  re-run on a desk copy: .venv/bin/python ev1/proof.py c <a copy of a data root under /tmp/ev1/>
+
+##### ev1/proof.py c
+=== CHECK C: judged rows re-file without the judge key, on home copies, walked twice ===
+  the tree's own holders of `judge_reuse` (B2's; listed, none edited):
+    promptpotter/config/paths.py:168:JUDGE_REUSE_DIR = "judge_reuse"
+    promptpotter/config/paths.py:170:SHARED_CACHE_DIRS: tuple[str, ...] = (MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)
+    promptpotter/infrastructure/data_root.py:20:    JUDGE_REUSE_DIR,
+    promptpotter/infrastructure/data_root.py:353:    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
+    promptpotter/infrastructure/landing_key.json:106:    "judge_reuse": "9f9ae4ec3d925093",
+    promptpotter/infrastructure/store/stores.py:49:    judge_reuse: LLMReuseCache
+    promptpotter/infrastructure/store/stores.py:146:        judge_reuse=LLMReuseCache(home.root, paths.JUDGE_REUSE_DIR),
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data -> /tmp/ev1/homes/C1-capped-graded/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data -> /tmp/ev1/homes/C2-every-judge/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data -> /tmp/ev1/homes/C2-graded-fitness-resumed/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data -> /tmp/ev1/homes/C3-union/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data -> /tmp/ev1/homes/C4-every-judge-cold/data
+  twin diff: potter/capped-graded's configs stripped of judge_instrument: 5; potter/capped's: 5; equal keys 5; only capped-graded 0; only capped 0
+  C3: filed potter/capped's 5 cell files, configs and 5 index lines beside C1's
+    Traceback (most recent call last):
+      File "/home/user/prompt-potter-optimizer/ev1/proof.py", line 1666, in <module>
+        main()
+        ~~~~^^
+      File "/home/user/prompt-potter-optimizer/ev1/proof.py", line 1659, in main
+        SUBS[sub](*rest)
+        ~~~~^^^^^
+    KeyError: 'compact'
+  C4: compacted in a child process opened on the copy (`landing.py::entry_root`): `archive_maintenance.py::_compacted` (the transform `compact_measurement_archive` applies) over `MeasurementArchive.rewrite_cell_file` per cell file, no Stores built; exit 1; cold files 0
+
+=== c /tmp/ev1/homes/C1-capped-graded/data ===
+  plan: 5 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 123}; distinct per-term fingerprints 1: {'graded:40c0169fa605ca12': 123}
+  judged rows whose grading.judges B2's step translates: 123
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 220
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 25
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 123
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 123
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: judge_instrument -> 5
+    projects/default/measurements/index.jsonl :: config/file key -> 5
+    projects/default/measurements/index.jsonl :: judge_instrument -> 5
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 9
+    projects/default/ruler.jsonl :: config/file key -> 80
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 123, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 44, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json)': 1, 'judged values stripped': 242, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 5, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 5, 'files rewritten (projects/default/measurements/configs/H.json)': 5, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 5, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'files renamed (projects/default/measurements/cells/H.jsonl)': 5, 'files renamed (projects/default/measurements/configs/H.json)': 5, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 123, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 123
+  read-back: list_all entries: 5
+  read-back: ledger addresses resolved: 220
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 121
+  read-back: parts differing: 0
+  read-back: parts' calls: 121
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 121
+  read-back: sample keys under them: 123
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash d22f09bd21edacd3 -> d22f09bd21edacd3
+  verdict for /tmp/ev1/homes/C1-capped-graded/data: clean; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+=== c /tmp/ev1/homes/C2-every-judge/data ===
+  plan: 12 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 326}; distinct per-term fingerprints 4: {'simpleqa:40c0169fa605ca12': 326, 'sealqa:e385cd7712ef331c': 326, 'evidence_retrieval:aeb07871c446c35a': 326, 'answer_grounding:640550a7058459c5': 326}
+  judged rows whose grading.judges B2's step translates: 326
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 638
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 86
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: address -> 60
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: address -> 72
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 326
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 326
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: judge_instrument -> 12
+    projects/default/measurements/index.jsonl :: config/file key -> 12
+    projects/default/measurements/index.jsonl :: judge_instrument -> 12
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 24
+    projects/default/ruler.jsonl :: config/file key -> 292
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 88, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json)': 1, 'judged values stripped': 1336, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 12, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 12, 'files rewritten (projects/default/measurements/configs/H.json)': 12, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 12, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'files renamed (projects/default/measurements/cells/H.jsonl)': 12, 'files renamed (projects/default/measurements/configs/H.json)': 12, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 326
+  read-back: list_all entries: 12
+  read-back: ledger addresses resolved: 638
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 1304
+  read-back: parts differing: 0
+  read-back: parts' calls: 1010
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 326
+  read-back: sample keys under them: 326
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash e0de0f28a6607a2d -> e0de0f28a6607a2d
+  verdict for /tmp/ev1/homes/C2-every-judge/data: clean; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+=== c /tmp/ev1/homes/C2-graded-fitness-resumed/data ===
+  plan: 12 config/file keys move; scorer ids {'auto_a7d96ee7': 'auto_54b4329c'}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 362}; distinct per-term fingerprints 1: {'graded:40c0169fa605ca12': 362}
+  judged rows whose grading.judges B2's step translates: 362
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 707
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 98
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: scorer id -> 109
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/dashboard.json :: scorer id -> 76
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json :: scorer id -> 11
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/index.json :: scorer id -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json :: scorer id -> 15
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json :: address -> 60
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json :: scorer id -> 12
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json :: scorer id -> 18
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json :: scorer id -> 18
+    projects/default/measurements/cells/H.jsonl :: address -> 362
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 362
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: judge_instrument -> 12
+    projects/default/measurements/index.jsonl :: config/file key -> 12
+    projects/default/measurements/index.jsonl :: judge_instrument -> 12
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 24
+    projects/default/measurements/sample_folds/H.jsonl :: scorer id -> 12
+    projects/default/ruler.jsonl :: config/file key -> 314
+    projects/default/ruler.jsonl :: scorer id -> 5
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 362, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 88, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/dashboard.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/index.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json)': 1, 'judged values stripped': 724, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 12, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 12, 'files rewritten (projects/default/measurements/configs/H.json)': 12, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 12, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'files renamed (projects/default/measurements/cells/H.jsonl)': 12, 'files renamed (projects/default/measurements/configs/H.json)': 12, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 362, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 362
+  read-back: list_all entries: 12
+  read-back: ledger addresses resolved: 707
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 362
+  read-back: parts differing: 0
+  read-back: parts' calls: 362
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 362
+  read-back: sample keys under them: 362
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash d69efb9a782c5ce8 -> d69efb9a782c5ce8
+  verdict for /tmp/ev1/homes/C2-graded-fitness-resumed/data: clean; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+=== c /tmp/ev1/homes/C3-union/data ===
+  plan: 5 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 123, 'unjudged': 123}; distinct per-term fingerprints 1: {'graded:40c0169fa605ca12': 123}
+  judged rows whose grading.judges B2's step translates: 123
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 220
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 25
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 123
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 123
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: judge_instrument -> 5
+    projects/default/measurements/index.jsonl :: config/file key -> 5
+    projects/default/measurements/index.jsonl :: judge_instrument -> 5
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 9
+    projects/default/ruler.jsonl :: config/file key -> 80
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 246, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 44, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json)': 1, 'judged values stripped': 242, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 5, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 5, 'files rewritten (projects/default/measurements/configs/H.json)': 5, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 5, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'cell files merged into an existing new key': 5, 'config files met an existing new key, equal content True': 5, 'index lines folded onto one fold key': 5, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+    after (new keys) group 1d670b50/59c1c5c5ce28ec74: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.79c6d9ec6c2d (2026-12-18T15:21:54.537855Z), standing() serves 1d670b50d96387c8883b57bfad10240d.ba45751038fe (2026-12-18T15:22:19.085353Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/534c56aa4200a77f: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.67c2a9d586cb (2026-12-18T15:21:54.539887Z), standing() serves 1d670b50d96387c8883b57bfad10240d.51b285cc99f8 (2026-12-18T15:22:19.089517Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/170598e5a939bb2b: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.ec826ed9dd44 (2026-12-18T15:21:54.574859Z), standing() serves 1d670b50d96387c8883b57bfad10240d.0601ef97ad86 (2026-12-18T15:22:19.158522Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/7856589c73d1fa35: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.a65e1256ca7d (2026-12-18T15:21:54.576476Z), standing() serves 1d670b50d96387c8883b57bfad10240d.11a0ffefd18b (2026-12-18T15:22:19.154325Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/8086a508e3c5b9bd: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.83a5dc144a78 (2026-12-18T15:21:54.830438Z), standing() serves 1d670b50d96387c8883b57bfad10240d.e80ae1b693ec (2026-12-18T15:22:19.448572Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/6a506944c91be2f1: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.844aaacf9fa1 (2026-12-18T15:21:54.851166Z), standing() serves 1d670b50d96387c8883b57bfad10240d.fb235db26f71 (2026-12-18T15:22:19.485794Z); DISAGREE; predicted differ False
+  after (new keys): groups 123, holding more than one row 123; the two rules agree on 2/123; groups whose rows' predicted differ 2; rows no rule serves (shadowed) 2
+  read-back: answer_of lines: 246
+  read-back: list_all entries: 5
+  read-back: ledger addresses resolved: 220
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 121
+  read-back: parts differing: 0
+  read-back: parts' calls: 121
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 123
+  read-back: sample keys under them: 123
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash 7aa2d0a8da097161 -> 7aa2d0a8da097161
+  verdict for /tmp/ev1/homes/C3-union/data: clean; collisions before 0 after 123 (rules disagree after: 121); cold lines 0
+
+=== c /tmp/ev1/homes/C4-every-judge-cold/data ===
+  plan: 12 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 326}; distinct per-term fingerprints 4: {'simpleqa:40c0169fa605ca12': 326, 'sealqa:e385cd7712ef331c': 326, 'evidence_retrieval:aeb07871c446c35a': 326, 'answer_grounding:640550a7058459c5': 326}
+  judged rows whose grading.judges B2's step translates: 326
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 638
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 86
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: address -> 60
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: address -> 72
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 326
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 326
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: judge_instrument -> 12
+    projects/default/measurements/index.jsonl :: config/file key -> 12
+    projects/default/measurements/index.jsonl :: judge_instrument -> 12
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 24
+    projects/default/ruler.jsonl :: config/file key -> 292
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 88, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json)': 1, 'judged values stripped': 1336, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 12, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 12, 'files rewritten (projects/default/measurements/configs/H.json)': 12, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 12, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'files renamed (projects/default/measurements/cells/H.jsonl)': 12, 'files renamed (projects/default/measurements/configs/H.json)': 12, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 326
+  read-back: list_all entries: 12
+  read-back: ledger addresses resolved: 638
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 1304
+  read-back: parts differing: 0
+  read-back: parts' calls: 1010
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 326
+  read-back: sample keys under them: 326
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash e0de0f28a6607a2d -> e0de0f28a6607a2d
+  verdict for /tmp/ev1/homes/C4-every-judge-cold/data: clean; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+  per copy: C1-capped-graded: clean, collisions 0, cold lines 0; C2-every-judge: clean, collisions 0, cold lines 0; C2-graded-fitness-resumed: clean, collisions 0, cold lines 0; C3-union: clean, collisions 123, cold lines 0; C4-every-judge-cold: clean, collisions 0, cold lines 0
+  re-run on a desk copy: .venv/bin/python ev1/proof.py c <a copy of a data root under /tmp/ev1/>
+
+##### ev1/proof.py c
+=== CHECK C: judged rows re-file without the judge key, on home copies, walked twice ===
+  the tree's own holders of `judge_reuse` (B2's; listed, none edited):
+    promptpotter/config/paths.py:168:JUDGE_REUSE_DIR = "judge_reuse"
+    promptpotter/config/paths.py:170:SHARED_CACHE_DIRS: tuple[str, ...] = (MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)
+    promptpotter/infrastructure/data_root.py:20:    JUDGE_REUSE_DIR,
+    promptpotter/infrastructure/data_root.py:353:    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
+    promptpotter/infrastructure/landing_key.json:106:    "judge_reuse": "9f9ae4ec3d925093",
+    promptpotter/infrastructure/store/stores.py:49:    judge_reuse: LLMReuseCache
+    promptpotter/infrastructure/store/stores.py:146:        judge_reuse=LLMReuseCache(home.root, paths.JUDGE_REUSE_DIR),
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data -> /tmp/ev1/homes/C1-capped-graded/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data -> /tmp/ev1/homes/C2-every-judge/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data -> /tmp/ev1/homes/C2-graded-fitness-resumed/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data -> /tmp/ev1/homes/C3-union/data
+  copied /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data -> /tmp/ev1/homes/C4-every-judge-cold/data
+  twin diff: potter/capped-graded's configs stripped of judge_instrument: 5; potter/capped's: 5; equal keys 5; only capped-graded 0; only capped 0
+  C3: filed potter/capped's 5 cell files, configs and 5 index lines beside C1's
+    compacted 02a0b43c8457173017da75056d75871f: _FileOutcome(change=_Swept(rows=6, bytes_before=24990, bytes_after=15409, cold_bytes=390), skipped={}, unrestorable=0)
+    compacted 1342e79b6045a53e65dc16323da30ef7: _FileOutcome(change=_Swept(rows=20, bytes_before=72933, bytes_after=50355, cold_bytes=636), skipped={}, unrestorable=0)
+    compacted 349252317ceb7f35325c2236adaf4b8a: _FileOutcome(change=_Swept(rows=20, bytes_before=64586, bytes_after=50714, cold_bytes=591), skipped={}, unrestorable=0)
+    compacted 59efe026fc65829a875395a5cc9f60ad: _FileOutcome(change=_Swept(rows=20, bytes_before=72897, bytes_after=50319, cold_bytes=647), skipped={}, unrestorable=0)
+    compacted 6e13681dcaf0a195c79d1194d200be23: _FileOutcome(change=_Swept(rows=20, bytes_before=63205, bytes_after=50328, cold_bytes=567), skipped={}, unrestorable=0)
+    compacted 7124ac5429f3924d5d0b86e04d7e8fea: _FileOutcome(change=_Swept(rows=14, bytes_before=46408, bytes_after=35251, cold_bytes=481), skipped={}, unrestorable=0)
+    compacted b409a37b9565fe62aead03f782fc4e1a: _FileOutcome(change=_Swept(rows=20, bytes_before=64581, bytes_after=50701, cold_bytes=595), skipped={}, unrestorable=0)
+    compacted bda300ed30185ecc2424e09d48ce0ab3: _FileOutcome(change=None, skipped={'origin': 14, 'bench': 10, 'adopted': 20}, unrestorable=0)
+    compacted c20472f44dc9ed4bbf1af342738ab7cf: _FileOutcome(change=_Swept(rows=20, bytes_before=81078, bytes_after=50610, cold_bytes=688), skipped={}, unrestorable=0)
+    compacted f000f10e3b825e0e1cf4ebe0e5b21eb0: _FileOutcome(change=_Swept(rows=20, bytes_before=64650, bytes_after=50754, cold_bytes=593), skipped={}, unrestorable=0)
+    compacted f52e9cbfd318504ad67a3593de75454c: _FileOutcome(change=_Swept(rows=20, bytes_before=380021, bytes_after=349553, cold_bytes=675), skipped={'overlap': 14, 'adopted': 60, 'bench': 10}, unrestorable=0)
+    compacted fd862431ac504f3441c3dd518ef02e5f: _FileOutcome(change=_Swept(rows=18, bytes_before=57883, bytes_after=45411, cold_bytes=536), skipped={}, unrestorable=0)
+  C4: compacted in a child process opened on the copy (`landing.py::entry_root`): `archive_maintenance.py::_compacted` (the transform `compact_measurement_archive` applies) over `MeasurementArchive.rewrite_cell_file` per cell file, no Stores built; exit 0; cold files 11
+
+=== c /tmp/ev1/homes/C1-capped-graded/data ===
+  plan: 5 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 123}; distinct per-term fingerprints 1: {'graded:40c0169fa605ca12': 123}
+  judged rows whose grading.judges B2's step translates: 123
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 220
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 25
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 123
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 123
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: judge_instrument -> 5
+    projects/default/measurements/index.jsonl :: config/file key -> 5
+    projects/default/measurements/index.jsonl :: judge_instrument -> 5
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 9
+    projects/default/ruler.jsonl :: config/file key -> 80
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 123, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 44, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json)': 1, 'judged values stripped': 242, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 5, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 5, 'files rewritten (projects/default/measurements/configs/H.json)': 5, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 5, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'files renamed (projects/default/measurements/cells/H.jsonl)': 5, 'files renamed (projects/default/measurements/configs/H.json)': 5, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 123, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 123
+  read-back: list_all entries: 5
+  read-back: ledger addresses resolved: 220
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 121
+  read-back: parts differing: 0
+  read-back: parts' calls: 121
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 121
+  read-back: sample keys under them: 123
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash d22f09bd21edacd3 -> d22f09bd21edacd3
+  verdict for /tmp/ev1/homes/C1-capped-graded/data: clean; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+=== c /tmp/ev1/homes/C2-every-judge/data ===
+  plan: 12 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 326}; distinct per-term fingerprints 4: {'simpleqa:40c0169fa605ca12': 326, 'sealqa:e385cd7712ef331c': 326, 'evidence_retrieval:aeb07871c446c35a': 326, 'answer_grounding:640550a7058459c5': 326}
+  judged rows whose grading.judges B2's step translates: 326
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 638
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 86
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: address -> 60
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: address -> 72
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 326
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 326
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: judge_instrument -> 12
+    projects/default/measurements/index.jsonl :: config/file key -> 12
+    projects/default/measurements/index.jsonl :: judge_instrument -> 12
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 24
+    projects/default/ruler.jsonl :: config/file key -> 292
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 88, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json)': 1, 'judged values stripped': 1336, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 12, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 12, 'files rewritten (projects/default/measurements/configs/H.json)': 12, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 12, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'files renamed (projects/default/measurements/cells/H.jsonl)': 12, 'files renamed (projects/default/measurements/configs/H.json)': 12, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 326
+  read-back: list_all entries: 12
+  read-back: ledger addresses resolved: 638
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 1304
+  read-back: parts differing: 0
+  read-back: parts' calls: 1010
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 326
+  read-back: sample keys under them: 326
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash e0de0f28a6607a2d -> e0de0f28a6607a2d
+  verdict for /tmp/ev1/homes/C2-every-judge/data: clean; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+=== c /tmp/ev1/homes/C2-graded-fitness-resumed/data ===
+  plan: 12 config/file keys move; scorer ids {'auto_a7d96ee7': 'auto_54b4329c'}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 362}; distinct per-term fingerprints 1: {'graded:40c0169fa605ca12': 362}
+  judged rows whose grading.judges B2's step translates: 362
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 707
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 98
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl :: scorer id -> 109
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/dashboard.json :: scorer id -> 76
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json :: scorer id -> 11
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/index.json :: scorer id -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json :: scorer id -> 15
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json :: address -> 60
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json :: scorer id -> 12
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json :: scorer id -> 18
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json :: scorer id -> 18
+    projects/default/measurements/cells/H.jsonl :: address -> 362
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 362
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: judge_instrument -> 12
+    projects/default/measurements/index.jsonl :: config/file key -> 12
+    projects/default/measurements/index.jsonl :: judge_instrument -> 12
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 24
+    projects/default/measurements/sample_folds/H.jsonl :: scorer id -> 12
+    projects/default/ruler.jsonl :: config/file key -> 314
+    projects/default/ruler.jsonl :: scorer id -> 5
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 362, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 88, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/dashboard.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/index.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0001.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0002.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0003.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/rounds/round_0004.json)': 1, 'judged values stripped': 724, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 12, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 12, 'files rewritten (projects/default/measurements/configs/H.json)': 12, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 12, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'files renamed (projects/default/measurements/cells/H.jsonl)': 12, 'files renamed (projects/default/measurements/configs/H.json)': 12, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 362, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 362
+  read-back: list_all entries: 12
+  read-back: ledger addresses resolved: 707
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 362
+  read-back: parts differing: 0
+  read-back: parts' calls: 362
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 362
+  read-back: sample keys under them: 362
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash d69efb9a782c5ce8 -> d69efb9a782c5ce8
+  verdict for /tmp/ev1/homes/C2-graded-fitness-resumed/data: clean; collisions before 0 after 0 (rules disagree after: 0); cold lines 0
+
+=== c /tmp/ev1/homes/C3-union/data ===
+  plan: 5 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 123, 'unjudged': 123}; distinct per-term fingerprints 1: {'graded:40c0169fa605ca12': 123}
+  judged rows whose grading.judges B2's step translates: 123
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 220
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 25
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 123
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 123
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: file named by an old key -> 5
+    projects/default/measurements/configs/H.json :: judge_instrument -> 5
+    projects/default/measurements/index.jsonl :: config/file key -> 5
+    projects/default/measurements/index.jsonl :: judge_instrument -> 5
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 9
+    projects/default/ruler.jsonl :: config/file key -> 80
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 246, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 44, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/rounds/round_0001.json)': 1, 'judged values stripped': 242, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 5, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 5, 'files rewritten (projects/default/measurements/configs/H.json)': 5, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 5, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'cell files merged into an existing new key': 5, 'config files met an existing new key, equal content True': 5, 'index lines folded onto one fold key': 5, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+    after (new keys) group 1d670b50/59c1c5c5ce28ec74: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.79c6d9ec6c2d (2026-12-18T15:21:54.537855Z), standing() serves 1d670b50d96387c8883b57bfad10240d.ba45751038fe (2026-12-18T15:22:19.085353Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/534c56aa4200a77f: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.67c2a9d586cb (2026-12-18T15:21:54.539887Z), standing() serves 1d670b50d96387c8883b57bfad10240d.51b285cc99f8 (2026-12-18T15:22:19.089517Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/170598e5a939bb2b: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.ec826ed9dd44 (2026-12-18T15:21:54.574859Z), standing() serves 1d670b50d96387c8883b57bfad10240d.0601ef97ad86 (2026-12-18T15:22:19.158522Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/7856589c73d1fa35: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.a65e1256ca7d (2026-12-18T15:21:54.576476Z), standing() serves 1d670b50d96387c8883b57bfad10240d.11a0ffefd18b (2026-12-18T15:22:19.154325Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/8086a508e3c5b9bd: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.83a5dc144a78 (2026-12-18T15:21:54.830438Z), standing() serves 1d670b50d96387c8883b57bfad10240d.e80ae1b693ec (2026-12-18T15:22:19.448572Z); DISAGREE; predicted differ False
+    after (new keys) group 1d670b50/6a506944c91be2f1: 2 rows; ReplayFeed serves 1d670b50d96387c8883b57bfad10240d.844aaacf9fa1 (2026-12-18T15:21:54.851166Z), standing() serves 1d670b50d96387c8883b57bfad10240d.fb235db26f71 (2026-12-18T15:22:19.485794Z); DISAGREE; predicted differ False
+  after (new keys): groups 123, holding more than one row 123; the two rules agree on 2/123; groups whose rows' predicted differ 2; rows no rule serves (shadowed) 2
+  read-back: answer_of lines: 246
+  read-back: list_all entries: 5
+  read-back: ledger addresses resolved: 220
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 0
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 0
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 121
+  read-back: parts differing: 0
+  read-back: parts' calls: 121
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 123
+  read-back: sample keys under them: 123
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash 7aa2d0a8da097161 -> 7aa2d0a8da097161
+  verdict for /tmp/ev1/homes/C3-union/data: clean; collisions before 0 after 123 (rules disagree after: 121); cold lines 0
+
+=== c /tmp/ev1/homes/C4-every-judge-cold/data ===
+  plan: 12 config/file keys move; scorer ids {}
+  per-term fingerprints recompute the laid judge_instrument: {'agree': 326}; distinct per-term fingerprints 4: {'simpleqa:40c0169fa605ca12': 326, 'sealqa:e385cd7712ef331c': 326, 'evidence_retrieval:aeb07871c446c35a': 326, 'answer_grounding:640550a7058459c5': 326}
+  judged rows whose grading.judges B2's step translates: 326
+  holders before (kind :: what -> references):
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: address -> 638
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: config/file key -> 86
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl :: judge_instrument -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json :: config/file key -> 2
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: address -> 14
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json :: config/file key -> 1
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: address -> 66
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: address -> 60
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json :: config/file key -> 3
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: address -> 72
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json :: config/file key -> 4
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: address -> 80
+    projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json :: config/file key -> 4
+    projects/default/measurements/cells/H.jsonl :: address -> 326
+    projects/default/measurements/cells/H.jsonl :: config/file key -> 326
+    projects/default/measurements/cells/H.jsonl :: file named by an old key -> 12
+    projects/default/measurements/cold/H.jsonl.gz :: address -> 198
+    projects/default/measurements/cold/H.jsonl.gz :: file named by an old key -> 11
+    projects/default/measurements/configs/H.json :: file named by an old key -> 12
+    projects/default/measurements/configs/H.json :: judge_instrument -> 12
+    projects/default/measurements/index.jsonl :: config/file key -> 12
+    projects/default/measurements/index.jsonl :: judge_instrument -> 12
+    projects/default/measurements/sample_folds/H.jsonl :: config/file key -> 24
+    projects/default/ruler.jsonl :: config/file key -> 292
+  partition instrument_id before: ['15199a5358ea3c8913ad0593fbddbe29']
+  before (old keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  walk 1 changed: {'fold checkpoints dropped (re-derived)': 88, 'judge_instrument stripped (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0000.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0001.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0002.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0003.json)': 1, 'files rewritten (projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/rounds/round_0004.json)': 1, 'judged values stripped': 1336, 'files rewritten (projects/default/measurements/cells/H.jsonl)': 12, 'files rewritten (projects/default/measurements/cold/H.jsonl.gz)': 11, 'judge_instrument stripped (projects/default/measurements/configs/H.json)': 12, 'files rewritten (projects/default/measurements/configs/H.json)': 12, 'judge_instrument stripped (projects/default/measurements/index.jsonl)': 12, 'files rewritten (projects/default/measurements/index.jsonl)': 1, 'files rewritten (projects/default/measurements/sample_folds/H.jsonl)': 1, 'files rewritten (projects/default/ruler.jsonl)': 1, 'files renamed (projects/default/measurements/cells/H.jsonl)': 12, 'files renamed (projects/default/measurements/cold/H.jsonl.gz)': 11, 'files renamed (projects/default/measurements/configs/H.json)': 12, 'judge_reuse -> evaluator_reuse': 1}
+  files no JSON style re-dumps byte-equal, so edited as text only (keys re-pointed, nothing stripped): {'projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/export.json': 1, 'rates.json': 1, 'route_ceilings/H.json': 2} (each holds judge_instrument: [])
+  holders after:
+  partition instrument_id after: ['15199a5358ea3c8913ad0593fbddbe29'] (recomputed by instrument_of over the stripped identity: ['15199a5358ea3c8913ad0593fbddbe29'])
+  after (new keys): groups 326, holding more than one row 0; the two rules agree on 0/0; groups whose rows' predicted differ 0; rows no rule serves (shadowed) 0
+  read-back: answer_of lines: 326
+  read-back: list_all entries: 12
+  read-back: ledger addresses resolved: 638
+  read-back: ledger addresses dangling: 0
+  read-back: cold lines: 198
+  read-back: cold lines dangling: 0
+  read-back: cold rows rejoined with a trace or turns: 167
+  read-back: judge_reuse dirs left: 0
+  read-back: parts re-derived equal: 1304
+  read-back: parts differing: 0
+  read-back: parts' calls: 1010
+  read-back: parts' misses: 0
+  read-back: first differing part: none
+  read-back: ReplayFeed answers served over the stripped chains: 326
+  read-back: sample keys under them: 326
+  read-back: drift probe vs potter/capped's filed PartitionRecord.cell_identity (/home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl): [[]]
+  read-back: groups files: 0
+  read-back: judge_instrument left (files): 0
+  read-back: configs re-keyed consistently: True
+  walk 2 changed: {}; tree hash 1a5bb1b5615b1619 -> 1a5bb1b5615b1619
+  verdict for /tmp/ev1/homes/C4-every-judge-cold/data: clean; collisions before 0 after 0 (rules disagree after: 0); cold lines 198
+
+  per copy: C1-capped-graded: clean, collisions 0, cold lines 0; C2-every-judge: clean, collisions 0, cold lines 0; C2-graded-fitness-resumed: clean, collisions 0, cold lines 0; C3-union: clean, collisions 123, cold lines 0; C4-every-judge-cold: clean, collisions 0, cold lines 198
+  re-run on a desk copy: .venv/bin/python ev1/proof.py c <a copy of a data root under /tmp/ev1/>
