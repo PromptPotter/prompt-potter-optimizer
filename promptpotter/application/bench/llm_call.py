@@ -296,7 +296,7 @@ async def llm_call(
             node=node,
             kind="optimizer",
             provider=provider,
-            model=model,
+            request=call.request,
         )
         line = _answered_record(call, answered, trace_meta)
     # A pause's cancel included: an `llm_call_start` with no close reads as a call still waiting.

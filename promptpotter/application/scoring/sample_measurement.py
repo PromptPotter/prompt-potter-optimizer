@@ -4,7 +4,7 @@ import functools
 import json
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from statistics import fmean
 from types import TracebackType
 from typing import Any
@@ -34,7 +34,7 @@ from promptpotter.domain.scoring import (
     extract_item_label,
     turn_scalars,
 )
-from promptpotter.domain.spend import CellPrice, StepUsage, TokenAccount
+from promptpotter.domain.spend import Budget, CellPrice, StepUsage, TokenAccount
 from promptpotter.infrastructure.backend import CellBilling
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.base import hold_ceiling
@@ -46,14 +46,17 @@ from promptpotter.infrastructure.llm.spend_book import (
     HeldOut,
     ReportedSpend,
     SendBound,
+    refuse_unbounded_replay,
     require_spend_book,
 )
 from promptpotter.infrastructure.llm.telemetry import (
-    call_price,
+    campaign_priced,
+    claim_campaign_price,
     current_round,
     emit_replay_usage,
-    filed_kind,
     rate_priced_usd,
+    replay_bound,
+    replay_price,
 )
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.stores import Stores
@@ -181,33 +184,46 @@ def _step_parts(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str,
     ]
 
 
-def emit_replayed_step_tokens(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str, float]) -> None:
-    """A replay states what the row RECORDED: its reported cost, else the rate stamped when measured; a step an
-    attempt of which left unreported replays at no price (unread), filed whatever it counts."""
-    billed = _billed_steps(step_tokens)
-    for node_name, usage in step_tokens.items():
-        if not (usage.left_unreported or node_name in billed):
+def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | None, cell_key: str) -> None:
+    """A replay states what the row RECORDED: its reported cost, else the rate stamped when measured; a step the row
+    says closed unread replays at no price (unread), filed whatever it counts, bounded by its node's figure once per
+    send of the cell (none where the count is unknown). Metered on its campaign's first reading alone, in one order:
+    refused where a dollar ceiling cannot count it, then claimed, then filed, so a refusal leaves its key unclaimed
+    and no line behind."""
+    if campaign_priced(cell_key):
+        return
+    billed = _billed_steps(pipeline.step_tokens)
+    lines: list[tuple[str, StepUsage, CallPrice, Budget | None]] = []
+    for node_name, usage in pipeline.step_tokens.items():
+        unread = pipeline.step_closed_unread(usage)
+        if not (unread or node_name in billed):
             continue
-        if usage.left_unreported:
-            price = CallPrice(
-                kind=filed_kind("backend"), model=usage.model, provider=usage.provider, read="unread", usd=None
-            )
-        else:
-            price = call_price(
-                "backend",
-                usage.tokens,
-                model=usage.model,
-                provider=usage.provider,
-                served_by=usage.served_by,
-                cost_usd=usage.cost_usd,
-                recorded=usage.rate_priced_usd,
-            )
+        price = replay_price(
+            "backend",
+            usage.tokens,
+            unread=unread,
+            model=usage.model,
+            provider=usage.provider,
+            served_by=usage.served_by,
+            cost_usd=usage.cost_usd,
+            recorded=usage.rate_priced_usd,
+        )
+        bound = None
+        if price.read == "unread":
+            if figures is not None and (figure := figures.by_node.get(node_name)) is not None:
+                bound = replay_bound(figure.budget, pipeline.unread_sends)
+            refuse_unbounded_replay(price.kind, bound, f"the replay of cell {cell_key}, whose bill was never read")
+        lines.append((node_name, usage, price, bound))
+    if not claim_campaign_price(cell_key):
+        return
+    for node_name, usage, price, bound in lines:
         emit_replay_usage(
             node=node_name,
             usage=usage.tokens,
-            duration_s=step_timings.get(node_name, 0.0),
+            duration_s=pipeline.step_timings.get(node_name, 0.0),
             price=price,
             served_by=usage.served_by,
+            bound=bound,
         )
 
 
@@ -233,7 +249,7 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
                 "web_search",
             )
             parts.append(Billed(TokenAccount(), float(usd), node=searched))
-        unread = any(usage.unreported_attempts for usage in spent.step_tokens.values())
+        unread = any(usage.left_unreported for usage in spent.step_tokens.values())
         return ReportedSpend(tuple(parts), unread=unread), spent
 
     return billed
@@ -288,36 +304,61 @@ def measured_cell_price(stores: Stores, dataset_hash: str, wire_params: Pipeline
     return CellPrice(usd=fmean(costs), seconds=fmean(seconds) if seconds else None, cells=len(costs))
 
 
-async def cell_bound(session: Launch, params: PipelineParams) -> SendBound | None:
-    """``None`` where the backend's own sends are each admitted; a node with no served bound leaves it UNBOUNDED."""
+@dataclass(frozen=True)
+class NodeFigures:
+    """The most one cell of a point may cost, by the node that spends it: an LLM node's attempts at its attempt's
+    bound, a web node's queries at their price, a node that cannot spend at zero; an LLM node no bound is served
+    for holds a figure capping no reply, at no USD. *served*: whether any node served a bound."""
+
+    by_node: Mapping[str, SendBound]
+    served: bool
+
+    @property
+    def cell(self) -> SendBound:
+        """The cell's figure, their fold: UNBOUNDED where no node served a bound or an LLM node holds none."""
+        figures = self.by_node.values()
+        input_tokens = sum(f.input_tokens for f in figures)
+        unpriced = tuple(dict.fromkeys(name for f in figures for name in f.unpriced))
+        if not self.served or any(f.output_tokens is None for f in figures):
+            return SendBound(input_tokens=input_tokens, output_tokens=None, usd=None, unpriced=unpriced)
+        usd = sum(f.usd or 0.0 for f in figures)
+        output_tokens = sum(f.output_tokens or 0 for f in figures)
+        return SendBound(
+            input_tokens=input_tokens, output_tokens=output_tokens, usd=None if unpriced else usd, unpriced=unpriced
+        )
+
+
+_CANNOT_SPEND = SendBound(input_tokens=0, output_tokens=0, usd=0.0)
+_NOT_SERVED = SendBound(input_tokens=0, output_tokens=None, usd=None)
+
+
+async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures | None:
+    """``None`` where the backend's own sends are each admitted (an L4 outer cell)."""
     client = session.backend_client
     if client.connector.holds_own_sends and client.connector.sent_spend_bound is None:
         return None
-    usd = 0.0
-    input_tokens = output_tokens = 0
-    bounded = True
-    unpriced: tuple[str, ...] = ()
+    by_node: dict[str, SendBound] = {}
     served = False
     for node, cfg, spend in _node_spends(session, params.nodes):
+        served = served or spend is not None
         if spend is None:
-            bounded = bounded and not node.is_llm
-            continue
-        served = True
-        if isinstance(spend, WebSpendBound):
-            usd += spend.queries * spend.usd_per_query
-            continue
-        each = await _attempt_bound(spend, cfg, client.connector.priced_as(cfg))
-        input_tokens += spend.attempts * each.input_tokens
-        output_tokens += spend.attempts * (each.output_tokens or 0)
-        if each.usd is None:
-            unpriced += tuple(name for name in each.unpriced if name not in unpriced)
+            by_node[node.name] = _NOT_SERVED if node.is_llm else _CANNOT_SPEND
+        elif isinstance(spend, WebSpendBound):
+            by_node[node.name] = SendBound(input_tokens=0, output_tokens=0, usd=spend.queries * spend.usd_per_query)
         else:
-            usd += spend.attempts * each.usd
-    if not (served and bounded):
-        return SendBound(input_tokens=input_tokens, output_tokens=None, usd=None, unpriced=unpriced)
-    return SendBound(
-        input_tokens=input_tokens, output_tokens=output_tokens, usd=None if unpriced else usd, unpriced=unpriced
-    )
+            each = await _attempt_bound(spend, cfg, client.connector.priced_as(cfg))
+            by_node[node.name] = SendBound(
+                input_tokens=spend.attempts * each.input_tokens,
+                output_tokens=spend.attempts * (each.output_tokens or 0),
+                usd=None if each.usd is None else spend.attempts * each.usd,
+                unpriced=each.unpriced,
+            )
+    return NodeFigures(by_node, served=served)
+
+
+async def cell_bound(session: Launch, params: PipelineParams) -> SendBound | None:
+    """``None`` where the backend's own sends are each admitted; a node with no served bound leaves it UNBOUNDED."""
+    return None if (figures := await node_figures(session, params)) is None else figures.cell
 
 
 def _compute_step_tokens(
@@ -440,7 +481,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
         pairs = {name: connector.priced_as(cfg) for name, cfg in wire_params.nodes.items()}
-        data, spent, envelope = await _send_cell(sample, session, wire_params, pairs)
+        data, spent, unread_sends, envelope = await _send_cell(sample, session, wire_params, pairs)
 
         ranked = terminal_ranking(data, pipeline_schema)
         predicted = _predicted(data, ranked, connector.answer_key)
@@ -465,6 +506,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
                 PipelineData.from_wire(pd),
                 step_timings=spent.step_timings,
                 step_tokens=_compute_step_tokens(spent.step_tokens, data, pipeline_schema, wire_params, pairs),
+                unread_sends=unread_sends,
             ),
         )
 
@@ -502,7 +544,9 @@ def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
 
 async def _send_cell(
     sample: Sample, session: Session, wire_params: PipelineParams, pairs: Mapping[str, PricedPair]
-) -> tuple[dict[str, Any], PipelineData, CellEnvelope]:
+) -> tuple[dict[str, Any], PipelineData, int | None, CellEnvelope]:
+    """The answer, its bill, the count of the cell's sends that closed unread before it (``None`` where a refusal is
+    read as the answer: its count left with the raise), and the envelope that timed it."""
     client = session.backend_client
     bound = await cell_bound(session, wire_params)
     envelope = CellEnvelope(
@@ -522,7 +566,7 @@ async def _send_cell(
         envelope,
     ):
         try:
-            data, spent = await client.run_query(
+            data, spent, unread_sends = await client.run_query(
                 sample,
                 pipeline_params=wire_params,
                 bound=bound,
@@ -532,8 +576,8 @@ async def _send_cell(
         except FailedSendError as exc:
             if (answered := _answered_nothing(exc.outcome.detail)) is None:
                 raise
-            data, spent = answered, _reply_spend(answered, pairs)
-    return data, spent, envelope
+            data, spent, unread_sends = answered, _reply_spend(answered, pairs), None
+    return data, spent, unread_sends, envelope
 
 
 def _predicted(data: Mapping[str, Any], ranked: list[Any], answer_key: str | None) -> str:

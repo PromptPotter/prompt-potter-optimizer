@@ -15,7 +15,7 @@ from promptpotter.application.intelligence.rasch import (
     most_informative,
 )
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.ruler import RulerScope, RulerStamp
+from promptpotter.domain.ruler import AbilityReading, RulerScope, RulerStamp
 from rules.ruler_values import _anchored
 
 
@@ -109,7 +109,7 @@ def test_the_estimator_recovers_the_scale_its_data_was_drawn_on() -> None:
         JudgingRuler(_anchored(_LEVELS), stamp).frontier(scorer_of(formula).graded(cells))
         for formula in ("label_match(predicted, ground_truth)", "rr(ground_truth_rank)")
     )
-    assert rate is not None and score is not None and score.se < 0.8 * rate.se, (
+    assert isinstance(rate, AbilityReading) and isinstance(score, AbilityReading) and score.se < 0.8 * rate.se, (
         "θ_se read one φ under a two-valued scorer and a graded one"
     )
     # φ is the scorer's declaration, never read off the values: a 0.999 for a 1.0 is still Bernoulli.
@@ -127,8 +127,8 @@ def test_the_estimator_recovers_the_scale_its_data_was_drawn_on() -> None:
     assert len(merged) == 10, "a merge held one cell twice"
     reading = judging.frontier(merged)
     folded = judging.frontier(sheet(measurements([1.0, 0.0, *[float(i % 2) for i in range(2, 10)]])))
-    assert reading is not None and reading.cells == 10, "θ was fit on a cell's duplicate"
-    assert folded is not None and (reading.theta, reading.se) == (folded.theta, folded.se), (
+    assert isinstance(reading, AbilityReading) and reading.cells == 10, "θ was fit on a cell's duplicate"
+    assert isinstance(folded, AbilityReading) and (reading.theta, reading.se) == (folded.theta, folded.se), (
         "θ over the merge is not θ over the cells it stands on"
     )
 

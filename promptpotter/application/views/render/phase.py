@@ -26,7 +26,7 @@ from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
-from promptpotter.domain.paired_reading import CoverageState, Estimate, ReadPair, level_text
+from promptpotter.domain.paired_reading import CoverageState, ReadPair, level_text
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopOutcome, StopReason, stop_said
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.rounds import RoundClosedRecord
@@ -35,7 +35,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, StallEffect
-from promptpotter.domain.ruler import AbilityReading, LevelSeries
+from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSeries, UnreadAbility
 from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.clock import duration_words
@@ -114,7 +114,7 @@ def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
                 fold_fitness_text(fold),
                 0 if fold is None else fold.total,
                 level_text(None if fold is None else fold.composite_fitness, "score"),
-                "---" if read is None else f"{read.theta:+.3f}",
+                "---" if read is None else "unrated" if isinstance(read, UnreadAbility) else f"{read.theta:+.3f}",
                 "-" if step is None else f"{step.value:+.3f}",
             ]
         )
@@ -205,22 +205,27 @@ def render_advance_status(election: Election, stall: int) -> str:
 
 def render_round_block(served: ServedRound) -> list[str]:
     """The round's text off the round as the dashboard serves it: the optimizer's stats and notes,
-    and its promotion's hold."""
+    and its promotion's hold, or the caveat that withholds it."""
     facts = served.optimizer_facts
     lines = [f"{f.label}: {f.text}" for f in facts if f.kind == "stat"]
     lines += [f"{f.label}: {line}" for f in facts if f.kind == "note" for line in f.text.splitlines()]
-    if (held := served.hold_up) is not None:
-        lines.append(held_up_line(held))
+    if (hold := hold_line(served)) is not None:
+        lines.append(hold)
     return [_node_line(line) for line in lines]
 
 
-def held_up_line(held: Estimate) -> str:
-    return f"held up: the promotion holds {held.text} over the adopted pick"
+def hold_line(served: ServedRound) -> str | None:
+    """The promotion's hold as served: its lift, else the caveat that withholds it; ``None`` where neither stands."""
+    if served.hold_up is not None:
+        return f"held up: the promotion holds {served.hold_up.text} over the adopted pick"
+    if (caveat := served.hold_withheld) is not None:
+        return f"θ hold withheld: {THETA_CAVEAT_INFO[caveat].label} [{caveat.value}]"
+    return None
 
 
 def render_holds(rounds: Sequence[ServedRound]) -> list[str]:
     """Each promotion's hold on the stopping close's scale, where its own close read it earlier."""
-    return [f"  r{r.round} {held_up_line(r.hold_up)}" for r in rounds if r.hold_up is not None]
+    return [f"  r{r.round} {hold}" for r in rounds if (hold := hold_line(r)) is not None]
 
 
 def render_completion(

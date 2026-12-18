@@ -51,7 +51,7 @@ from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_diagnostics import RoundDiagnostics
-from promptpotter.domain.ruler import AbilityReading
+from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.shared.errors import PromptCompositionError
@@ -330,8 +330,9 @@ class PotterView:
         return self.lineage.own_rows(self.lineage.parent.id)
 
     @functools.cached_property
-    def parent_ability(self) -> AbilityReading | None:
-        """The parent's ability on its own rows: the side of every contrast an edit is judged against."""
+    def parent_ability(self) -> AbilityReading | UnreadAbility | None:
+        """The parent's ability on its own rows: the side of every contrast an edit is judged against; the absence
+        where the scale carries none of them."""
         return self.ruler.frontier(self.parent_rows)
 
     @functools.cached_property

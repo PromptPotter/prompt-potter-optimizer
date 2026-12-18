@@ -16,6 +16,8 @@ from journeys.served_leg import (
     a_fork_origin_reads_or_rescores,
     a_refused_arm_reads_by_its_key,
     a_renamed_row_runs_its_member,
+    a_replay_of_a_dropped_cell_reads_unread,
+    a_replay_of_a_dropped_send_reads_unread,
     a_replayed_outer_cell_is_metered,
     a_seat_refusal_the_operator_owes_stops_the_outer,
     a_send_never_bills_past_its_hold,
@@ -23,6 +25,7 @@ from journeys.served_leg import (
     a_waiting_send_names_holds_that_were_open,
     an_outer_reads_a_renamed_rows_lever,
     an_unread_band_is_filed_unread,
+    an_unread_replay_meters_at_its_bound,
     arm_bills_as_filed,
     authored_arm_applied,
     authored_arm_measured_inner,
@@ -201,3 +204,15 @@ def test_an_l4_outer_is_offered_and_judged_on_a_renamed_inner_rows_lever(
 
 def test_an_input_the_operator_owes_an_l4_seat_stops_the_outer(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_seat_refusal_the_operator_owes_stops_the_outer)
+
+
+def test_an_unread_replay_meters_at_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, an_unread_replay_meters_at_its_bound)
+
+
+def test_a_replay_of_a_dropped_send_reads_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_replay_of_a_dropped_send_reads_unread)
+
+
+def test_a_replay_of_a_dropped_cell_reads_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_replay_of_a_dropped_cell_reads_unread)

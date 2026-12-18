@@ -120,6 +120,22 @@ class SendOutcome(NamedTuple):
     refused_parameter: str | None = None
     status: int | None = None
 
+    @property
+    def closed_unread(self) -> bool:
+        """THE reading of a send that may have billed with its bill unread: it left and reported nothing, or its
+        reply says an attempt inside it did (a refused send's included: its status is not its body's word)."""
+        return self.may_have_billed if self.reported is None else self.reported.unread
+
+
+class Booked(NamedTuple):
+    """What a call's sends booked: their sum, unknown where one send's is, and how many closed unread."""
+
+    usd: float | None = 0.0
+    unread_sends: int = 0
+
+    def plus(self, other: Booked) -> Booked:
+        return Booked(usd_sum(self.usd, other.usd), self.unread_sends + other.unread_sends)
+
 
 # A send that left and whose bill no one read: its close books it at unknown.
 UNREAD_SEND = SendOutcome(sent=True, may_have_billed=True, reported=ReportedSpend((), unread=True))
@@ -557,14 +573,16 @@ class SpendBook:
         )
         if bound.usd is not None or not priced:
             return
-        on = f" on {', '.join(bound.unpriced)}" if bound.unpriced else ""
-        raise SendRefusedError(
-            f"{what}: no rate bounds what it may cost{on}, so the dollar ceiling cannot be "
-            "enforced for it and nothing was sent. Run it on a (provider, model) pair the rate "
-            "table prices (`nodes.{node}.config`), or drop the dollar cap and bound the run in "
-            "tokens (`budget: {usd: unbounded, tokens: N}`); then resume.",
-            category=ErrorCategory.NO_RATE,
-        )
+        raise _no_rate(what, bound.unpriced)
+
+    def refuse_unbounded_replay(self, kind: TokenUsageKind, bound: Budget | None, what: str) -> None:
+        """A replay whose price is unread meters at its *bound*; one holding no USD is refused at every level a
+        dollar ceiling that prices replays binds it on, as a send no rate prices is: no wallet's reserve reads it."""
+        if bound is not None and bound.usd is not None:
+            return
+        for book, filed_as in self._levels(kind):
+            if METER_PRICES_REPLAYS[book.meters] and book.binds(filed_as) and book.allotment.usd is not None:
+                raise _no_rate(what, ())
 
     def _refusal(self, category: ErrorCategory, reserve: bool, each: SendBound, what: str) -> str:
         limit = (
@@ -623,10 +641,13 @@ class SpendBook:
             arm=None if host is None else host.individual_id,
         )
 
-    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice) -> None:
-        """The price of a replay its run filed on *ledger*: the account's book's alone."""
+    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice, bound: Budget | None) -> None:
+        """The price of a replay its run filed on *ledger*, and the bound it meters at where that is unread: the
+        account's book's alone."""
         at = self.charges.held_on(ledger)
-        self.charges.file(ReplayMetered(replay_id=replayed.replay_id, hold_id=self.hold_id, ledger=at, price=price))
+        self.charges.file(
+            ReplayMetered(replay_id=replayed.replay_id, hold_id=self.hold_id, ledger=at, price=price, bound=bound)
+        )
 
     def prices_sends(self) -> bool:
         return self.allotment.usd is not None or self.reserve.usd is not None
@@ -641,6 +662,24 @@ class SpendBook:
             and kept >= RESERVE_PER_CEILING * cap
             for axis in MONEY_AXES
         )
+
+
+def _no_rate(what: str, unpriced: tuple[str, ...]) -> SendRefusedError:
+    """THE refusal of what no rate bounds under a dollar ceiling: a send, or a replay whose price is unread."""
+    on = f" on {', '.join(unpriced)}" if unpriced else ""
+    return SendRefusedError(
+        f"{what}: no rate bounds what it may cost{on}, so the dollar ceiling cannot be "
+        "enforced for it and nothing was sent. Run it on a (provider, model) pair the rate "
+        "table prices (`nodes.{node}.config`), or drop the dollar cap and bound the run in "
+        "tokens (`budget: {usd: unbounded, tokens: N}`); then resume.",
+        category=ErrorCategory.NO_RATE,
+    )
+
+
+def refuse_unbounded_replay(kind: TokenUsageKind, bound: Budget | None, what: str) -> None:
+    """`SpendBook.refuse_unbounded_replay` on the run's bound book; a run no book admits meters no ceiling."""
+    if (book := bound_book()) is not None:
+        book.refuse_unbounded_replay(kind, bound, what)
 
 
 def draws_on(book: SpendBook, money: Money) -> str:
@@ -813,8 +852,8 @@ class Admission:
         # Its usage lands where the ledger was bound at admission, whatever a probe mutes after.
         self._ledger = billing_ledger(label.node)
         self.closed = False
-        # What the close booked: the sum of its reported bills, unknown where one is (`close`).
-        self.booked_usd: float | None = None
+        # What the close booked (`close`).
+        self.booked = Booked()
         what = f"{label.node} on {model}" if model else label.node
         self._hold_id = book.hold(
             book.expected(bound, label.node),
@@ -851,24 +890,24 @@ class Admission:
     def close(self, outcome: SendOutcome) -> None:
         """Each part its reply billed; a bill it says no one read (`ReportedSpend.unread`) closes
         at unknown, its hold kept at its bound. A send whose reply reports nothing closes at no
-        cost on the book, and books unknown where it may have billed (`may_have_billed`)."""
+        cost on the book, and books unknown where it may have billed (`SendOutcome.closed_unread`)."""
         reported = outcome.reported
         parts = [] if reported is None else [self._price(part) for part in reported.parts]
         priced = (*parts, *self._unread()) if reported and reported.unread else parts
-        booked = usd_sum(*(one.price.cost_usd for one in priced))
-        self._settled(priced, None if reported is None and outcome.may_have_billed else booked)
+        unread = outcome.closed_unread
+        self._settled(priced, Booked(None, 1) if unread else Booked(usd_sum(*(one.price.cost_usd for one in priced))))
 
     def _unread(self) -> tuple[_Part]:
         unread = CallPrice(kind=self._label.kind, model=self._model, provider=self._provider, read="unread", usd=None)
         return (_Part(Billed(TokenAccount(), None), unread, 0),)
 
-    def _settled(self, priced: Sequence[_Part], booked: float | None) -> None:
+    def _settled(self, priced: Sequence[_Part], booked: Booked) -> None:
         # Every part is on the account, in one append, before any ledger write can raise.
         if self.closed:
             # A second close would close the hold twice and file a release nobody sent.
             raise RuntimeError(f"{self._label.node}: an admission is closed once")
         self.closed = True
-        self.booked_usd = booked
+        self.booked = booked
         bills = self._charges.settle(self._hold_id, self._paid_by, [(one.price, one.tokens) for one in priced])
         for one, bill in zip(priced, bills, strict=True):
             self._write(one, bill)

@@ -1,0 +1,85 @@
+{
+  "content": "{\"variants\": [{\"evidence_grounding\": {\"citation\": \"note=\\\"facts about the\"}, \"mechanism\": \"Rewrite the instruction (generation 1, variant 0).\", \"targets_rows\": [177, 80], \"edits\": [{\"at\": \"llm_only.instruction\", \"op\": \"replace\", \"anchor\": \"Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\", \"text\": \"Variant g1v0llm_only: resolve compare strict confirm atoms map goal symbol claim consistent universal refute track exhaust table proven disjunction stated.\"}], \"pipeline_overlay\": null, \"shots\": null}, {\"evidence_grounding\": {\"citation\": \"note=\\\"facts\"}, \"mechanism\": \"Rewrite the instruction (generation 1, variant 1).\", \"targets_rows\": [177, 80], \"edits\": [{\"at\": \"llm_only.instruction\", \"op\": \"replace\", \"anchor\": \"Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\", \"text\": \"Variant g1v1llm_only: negation quantifier evidence commit check open strict disjunction each rewrite backward final lemma contradict facts entail restate contrapositive.\"}], \"pipeline_overlay\": null, \"shots\": null}, {\"evidence_grounding\": {\"citation\": \"note=\\\"facts about the retyped\"}, \"mechanism\": \"Rewrite the instruction (generation 1, variant 2).\", \"targets_rows\": [177, 80], \"edits\": [{\"at\": \"llm_only.instruction\", \"op\": \"replace\", \"anchor\": \"Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\", \"text\": \"Variant g1v2llm_only: label exhaust facts conjunction claim count lemma verify open answer enumerate quantifier order assume universal tollens decide scope.\"}], \"pipeline_overlay\": null, \"shots\": null}]}",
+  "reasoning": "",
+  "model": "minimax/minimax-m3.1-flash",
+  "usage": {
+    "input": 1000,
+    "output": 200,
+    "reasoning": 0,
+    "cache_read": 0,
+    "cache_write": 0
+  },
+  "cost_usd": 0.00017999999999999998,
+  "served_by": "OfflineHost",
+  "finish_reason": "stop",
+  "parsed": {
+    "variants": [
+      {
+        "evidence_grounding": {
+          "row": null,
+          "citation": "note=\"facts about the"
+        },
+        "mechanism": "Rewrite the instruction (generation 1, variant 0).",
+        "targets_rows": [
+          177,
+          80
+        ],
+        "edits": [
+          {
+            "at": "llm_only.instruction",
+            "op": "replace",
+            "anchor": "Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.",
+            "text": "Variant g1v0llm_only: resolve compare strict confirm atoms map goal symbol claim consistent universal refute track exhaust table proven disjunction stated."
+          }
+        ],
+        "pipeline_overlay": {},
+        "shots": {}
+      },
+      {
+        "evidence_grounding": {
+          "row": null,
+          "citation": "note=\"facts"
+        },
+        "mechanism": "Rewrite the instruction (generation 1, variant 1).",
+        "targets_rows": [
+          177,
+          80
+        ],
+        "edits": [
+          {
+            "at": "llm_only.instruction",
+            "op": "replace",
+            "anchor": "Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.",
+            "text": "Variant g1v1llm_only: negation quantifier evidence commit check open strict disjunction each rewrite backward final lemma contradict facts entail restate contrapositive."
+          }
+        ],
+        "pipeline_overlay": {},
+        "shots": {}
+      },
+      {
+        "evidence_grounding": {
+          "row": null,
+          "citation": "note=\"facts about the retyped"
+        },
+        "mechanism": "Rewrite the instruction (generation 1, variant 2).",
+        "targets_rows": [
+          177,
+          80
+        ],
+        "edits": [
+          {
+            "at": "llm_only.instruction",
+            "op": "replace",
+            "anchor": "Variant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.",
+            "text": "Variant g1v2llm_only: label exhaust facts conjunction claim count lemma verify open answer enumerate quantifier order assume universal tollens decide scope."
+          }
+        ],
+        "pipeline_overlay": {},
+        "shots": {}
+      }
+    ],
+    "recombinations": []
+  },
+  "tool_calls": [],
+  "schema_repair_errors": []
+}

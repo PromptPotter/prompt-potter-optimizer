@@ -65,7 +65,8 @@ class Parsed(NamedTuple):
 
 class FoldedLines(NamedTuple):
     """A row a landing proves by its reader's fold over the whole file, never each line's parse:
-    lines that each parse can still fold wrong."""
+    lines that each parse can still fold wrong. ``model`` is the line shape the file stores, the
+    shape its row hashes, never the shape it folds to: a line's reshape moves the key."""
 
     fold: Callable[[bytes], object]
     model: object

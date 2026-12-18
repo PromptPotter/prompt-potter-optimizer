@@ -139,6 +139,10 @@ class PipelineData:
     step_timings: Mapping[str, float] = field(default_factory=dict)
     # The ONLY place a row's token counts live (`TokenAccount.from_step_tokens`): declare no twin.
     step_tokens: Mapping[str, StepUsage] = field(default_factory=dict)
+    # The cell's own sends that closed with their bill unread before the one that answered: OUR resend of the whole
+    # cell, which names no step, beside a step's `unreported_attempts`, the backend's re-ask inside a node. ``None``
+    # is a row banked before it was counted, or one a raise filed: unknown, never none.
+    unread_sends: int | None = None
     diagnostics: Diagnostics = field(default_factory=Diagnostics)
     # Seconds BLOCKED, not working. ABSENT, never 0.0, on a row no cell send measured.
     unworked_s: float | None = None
@@ -180,6 +184,16 @@ class PipelineData:
 
     def terms(self) -> dict[str, object]:
         return _PIPELINE.said(self)
+
+    @property
+    def carried_nothing(self) -> bool:
+        """The backend's answer said nothing: its count of our sends is ours, never the answer's."""
+        return replace(self, unread_sends=None) == PipelineData()
+
+    def step_closed_unread(self, step: StepUsage) -> bool:
+        """THE reading of whether *step*, one of this row's, may have billed with its bill unread: a send of the
+        cell closed unread (which step it reached is unknown), an unknown count included, or the step's own."""
+        return self.unread_sends != 0 or step.left_unreported
 
 
 _PIPELINE = WireRecord.of(
@@ -268,7 +282,7 @@ class MeasuredCell:
         return is_verifier_graded(self.ground_truth)
 
     def replayed(self) -> MeasuredCell:
-        if self.pipeline == PipelineData():
+        if self.pipeline.carried_nothing:
             return replace(self, cached=True)
         return replace(self, cached=True, pipeline=replace(self.pipeline, total_time=0.0))
 
@@ -313,6 +327,7 @@ _SAYS_EVERYTHING = MeasuredCell(
             "n": StepUsage(TokenAccount(input=3, output=4, reasoning=0), estimated=True, cost_usd=0.5, model="m"),
             "silent": StepUsage(),
         },
+        unread_sends=0,
         diagnostics=Diagnostics(
             step_statuses={"n": "degraded"},
             warnings=(NodeWarning("n", "c", "m", "transient", (1, {"a": 2}), {"x": 1}), NodeWarning()),

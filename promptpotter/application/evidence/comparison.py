@@ -17,6 +17,7 @@ from promptpotter.domain.paired_reading import (
     ReadingState,
     level_text,
 )
+from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
@@ -210,7 +211,7 @@ def _row_verdicts(rows: list[SubjectReading]) -> list[_RowVerdict]:
         return []
     majority_bank = Counter(r.cycle.dataset_hash for r in rows).most_common(1)[0][0]
     majority_name = next(r.cycle.dataset_name for r in rows if r.cycle.dataset_hash == majority_bank)
-    stamped = [r.ability for r in rows if r.ability is not None]
+    stamped = [r.ability for r in rows if isinstance(r.ability, AbilityReading)]
     majority_id = Counter(a.ruler.id for a in stamped).most_common(1)[0][0] if stamped else None
     majority = next((a for a in stamped if a.ruler.id == majority_id), None)
 
@@ -223,8 +224,8 @@ def _row_verdicts(rows: list[SubjectReading]) -> list[_RowVerdict]:
                 f"selection is on {majority_name or 'a different one'} — they share no "
                 f"question, so nothing here pairs and only its own level is readable.",
             )
-        # Unknown, never a yes: an unstamped origin may sit on any scale.
-        if row.ability is None or majority is None:
+        # Unknown, never a yes: an unstamped origin, or an unread θ, sits on no scale.
+        if not isinstance(row.ability, AbilityReading) or majority is None:
             return _RowVerdict(None, "ruler_unstamped", "")
         if not row.ability.comparable_to(majority):
             return _RowVerdict(

@@ -12,7 +12,7 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_audit import RoundAudit
-from promptpotter.domain.ruler import LevelSeries, withheld
+from promptpotter.domain.ruler import LevelSeries, UnreadAbility, withheld
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.read_model import round_audits
 
@@ -43,8 +43,9 @@ def _level(series: LevelSeries, rnd: int) -> str:
     read = series.levels[rnd]
     if read is None:
         return "θ: no scored cell"
-    if withheld(read.caveat):
-        return f"θ withheld: {series_reason_head(read.caveat)}"
+    if withheld(caveat := read.caveat):
+        return f"θ withheld: {series_reason_head(caveat)}"
+    assert not isinstance(read, UnreadAbility), "the absence withholds"
     origin = series.level(0)
     lift = None if origin is None else read.lift_over(origin)
     over = "" if lift is None else f", {lift.point} over the origin"

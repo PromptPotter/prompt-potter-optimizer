@@ -50,14 +50,17 @@ def test_a_reply_is_keyed_by_the_schema_sent_and_a_miss_is_bought_once(tmp_path:
     async def send() -> LLMResponse:
         sends.append(1)
         await asyncio.sleep(0)
-        return LLMResponse(content="banked", model="m")
+        return LLMResponse(content="banked", model="m", unread_sends=0)
 
     async def twice() -> list[bool]:
         cache = LLMReuseCache(tmp_path, "optimizer_reuse")
         key = hash_call(one, provider="p")
         with scoped(ledger=CycleEventLog(tmp_path / "asked.jsonl")):
             answered = await asyncio.gather(
-                *(cache.answer(key, send, node="checkin", kind="optimizer", provider="p", model="m") for _ in range(2))
+                *(
+                    cache.answer(key, send, node="checkin", kind="optimizer", provider="p", request=one)
+                    for _ in range(2)
+                )
             )
         return [a.replayed for a in answered]
 

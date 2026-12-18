@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { THETA_CAVEAT_INFO, type Evidence } from "@/lib/api/types";
+import { THETA_CAVEAT_INFO, type AbilityReading, type Evidence } from "@/lib/api/types";
 import {
   Button,
   DataTable,
@@ -205,7 +205,8 @@ type Subject = Evidence["subjects"][number];
 type Ability = NonNullable<Subject["ability"]>;
 type AbilityRow = { key: string; label: string; ability: Ability };
 
-// One row per subject read on a ruler, in served order; a withheld θ reads its caveat, never a level.
+// One row per subject with a θ or the absence of one, in served order; a withheld or unread θ reads its caveat, never a
+// level, and an unread one sits on no ruler.
 const ABILITY_COLUMNS: readonly Column<AbilityRow>[] = [
   { id: "subject", label: "Subject", width: "minmax(10ch, 2fr)", cell: (r) => r.label },
   {
@@ -213,19 +214,19 @@ const ABILITY_COLUMNS: readonly Column<AbilityRow>[] = [
     label: "θ",
     width: "minmax(12ch, 2fr)",
     wide: true,
-    cell: ({ ability: a }) => (a.level ? <EstimateText estimate={a.level} /> : <Caveat ability={a} />),
+    cell: ({ ability: a }) => ("level" in a && a.level ? <EstimateText estimate={a.level} /> : <Caveat ability={a} />),
   },
   { id: "cells", label: "Cells", width: "7ch", align: "end", cell: ({ ability: a }) => fmtCompact(a.cells) },
-  { id: "model", label: "Model", width: "6ch", cell: ({ ability: a }) => a.calibration_model ?? PLACEHOLDER },
+  { id: "model", label: "Model", width: "6ch", cell: ({ ability: a }) => ("ruler" in a ? (a.calibration_model ?? PLACEHOLDER) : PLACEHOLDER) },
   {
     id: "caveat",
     label: "Caveat",
     width: "minmax(10ch, 2fr)",
     wide: true,
     // A withheld θ says its caveat in place of the level, so it is not said twice.
-    cell: ({ ability: a }) => (a.level ? <Caveat ability={a} /> : PLACEHOLDER),
+    cell: ({ ability: a }) => ("level" in a && a.level ? <Caveat ability={a} /> : PLACEHOLDER),
   },
-  { id: "ruler", label: "Ruler", width: "minmax(24ch, 3fr)", wide: true, cell: ({ ability: a }) => <RulerFacts ability={a} /> },
+  { id: "ruler", label: "Ruler", width: "minmax(24ch, 3fr)", wide: true, cell: ({ ability: a }) => ("ruler" in a ? <RulerFacts ability={a} /> : PLACEHOLDER) },
 ];
 
 function Caveat({ ability: a }: { ability: Ability }) {
@@ -234,7 +235,7 @@ function Caveat({ ability: a }: { ability: Ability }) {
   return <Said tone={info.tone} label={info.label} detail={info.detail} />;
 }
 
-function RulerFacts({ ability: a }: { ability: Ability }) {
+function RulerFacts({ ability: a }: { ability: AbilityReading }) {
   const { ruler } = a;
   return (
     <Details

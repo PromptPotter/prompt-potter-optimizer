@@ -20087,9 +20087,13 @@
                 "$ref": "#/components/schemas/AbilityReading"
               },
               {
+                "$ref": "#/components/schemas/UnreadAbility"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Ability"
           },
           "address": {
             "description": "The hierarchy address of the point it resolved to: its cycle, round and arm.",
@@ -20550,8 +20554,9 @@
         "type": "object"
       },
       "ThetaCaveat": {
-        "description": "A state in which θ is NOT ability, read off the cells a θ was read on.",
+        "description": "A state in which θ is NOT ability, read off the cells a θ is read on, or would be.",
         "enum": [
+          "no_carried_cell",
           "prior_dominated",
           "cold_ruler",
           "flat_ruler",
@@ -20776,6 +20781,28 @@
           "bytes"
         ],
         "title": "UnownedInnerTree",
+        "type": "object"
+      },
+      "UnreadAbility": {
+        "additionalProperties": false,
+        "description": "A θ not read, for its ONE reason: a warm ruler carries none of the sheet's scored cells.",
+        "properties": {
+          "caveat": {
+            "const": "no_carried_cell",
+            "default": "no_carried_cell",
+            "title": "Caveat",
+            "type": "string"
+          },
+          "cells": {
+            "minimum": 1.0,
+            "title": "Cells",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cells"
+        ],
+        "title": "UnreadAbility",
         "type": "object"
       },
       "UnreadBench": {

@@ -798,6 +798,8 @@ type Fault = httpx.Response | httpx.RequestError | Hang
 
 
 CELL_SECONDS = 1.0
+# A host no OpenRouter listing names (`FakeBackend.unlisted_host`).
+UNLISTED_HOST = "UnlistedHost"
 
 
 class FakeBackend:
@@ -857,6 +859,9 @@ class FakeBackend:
         # any cell): a step's negative cost, its negative rate price alone, a zero-token step's negative cost, a
         # web search's negative cost or its NaN.
         self.unmeasured_cost = False
+        # Whether a cell reporting a cost that is no measurement names a host OpenRouter's listing does not: no
+        # rate prices its bill, while its hold, priced at the dearest listed host, stays in dollars.
+        self.unlisted_host = False
         # What the cells answered reported as a measured cost: all of them at `cell_usd` but those reporting none.
         self.measured_usd = 0.0
         # A cell asked this many times already is refused as a client error (None: none is).
@@ -992,7 +997,7 @@ class FakeBackend:
             "output": 0 if row == 2 else 200 + draw("out", prompt) % 400,
             **({"rate_priced_usd": -0.5} if row == 1 else {"cost_usd": -0.5 if row in (0, 2) else self.cell_usd}),
             "model": str(node_cfg["model"]),
-            "served_by": "OfflineHost",
+            "served_by": UNLISTED_HOST if self.unlisted_host and row != 5 else "OfflineHost",
             "finish_reason": "stop",
             "reasoning": 0,
             "cache_write": 0,

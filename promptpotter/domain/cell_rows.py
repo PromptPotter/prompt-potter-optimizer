@@ -4,7 +4,7 @@ from typing import Any, Literal, get_args
 from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import MeasurandUnit, level_text
-from promptpotter.domain.ruler import DELTA_STATE_LABEL, DeltaState, RulerStanding
+from promptpotter.domain.ruler import DELTA_STATE_LABEL, AbilityReading, DeltaState, RulerStanding, UnreadAbility
 from promptpotter.domain.scoring import SampleStatus, is_hit
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
@@ -57,6 +57,8 @@ class HardSamples(StrictModel):
     cycle_id: str | None
     generated_at: str
     ruler: RulerStanding
+    # The scope's θ on that scale (`JudgingRuler.frontier`): a reading, the absence, or ``None`` with no scale or score.
+    frontier: AbilityReading | UnreadAbility | None
     # Every individual the scope measured, by id: the heatmap's rows.
     candidate_order: list[str]
     positions: dict[str, int]

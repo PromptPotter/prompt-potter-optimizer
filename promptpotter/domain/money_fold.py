@@ -35,6 +35,7 @@ from promptpotter.domain.spend import (
     UserSpend,
     draws_coupon,
     spend_slot,
+    usd_room,
     usd_sum,
 )
 from promptpotter.domain.spend_rollup import SpendRollup, metered
@@ -414,7 +415,7 @@ class MoneyFold:
                 continue
             was = self._filed.get(ledger, NOTHING_FILED)
             metered_now = {
-                meter: counted.plus(metered(kind, price, 0, meter, billed=False))
+                meter: counted.plus(metered(kind, price, 0, meter, billed=False, bound=replayed.bound))
                 for meter, counted in was.metered.items()
             }
             self._filed[ledger] = was._replace(metered=metered_now)
@@ -454,8 +455,9 @@ class MoneyFold:
         cost = part if before is None else before.plus(part)
         self._cost[call.hold_id] = cost
         if (held := call.bound.usd) is not None:
-            was = 0.0 if before is None else max(0.0, usd_sum(before.at_most_usd, -held))
-            if (past := max(0.0, usd_sum(cost.at_most_usd, -held))) > was:
+            was = 0.0 if before is None else max(0.0, usd_room(usd_sum(before.at_most_usd, -held)))
+            past = max(0.0, usd_room(usd_sum(cost.at_most_usd, -held)))
+            if past > was:
                 for ledger, _ in self._filings(call.ledger, call.resource, call.parent):
                     if ledger is not None:
                         self._overshot[ledger] = self._overshot.get(ledger, NO_OVERSHOOT).past(was, past)
@@ -479,7 +481,7 @@ class MoneyFold:
             self._filed[ledger] = Filed(
                 was.spent.plus(paid),
                 {
-                    meter: counted.plus(metered(kind, bill.price, bill.tokens, meter, billed=True))
+                    meter: counted.plus(metered(kind, bill.price, bill.tokens, meter, billed=True, bound=None))
                     for meter, counted in was.metered.items()
                 },
                 was.unpriced | {call.hold_id} if unpriced else was.unpriced,
