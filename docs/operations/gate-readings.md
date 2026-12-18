@@ -34,7 +34,9 @@ the old area sections and is superseded by the root it names, or by none.
   (281 s) then pytest alone (361 s) is 642 s before journeys and playwright start, no shorter than the two
   together, so the rebuild admitted alone was not run. Pytest still doubles beside the rebuild on an idle desk
   while holding a whole thread. A leg pool of six, not eight, does not give it back: 692 s, offline-run 422 s at
-  5.03, pytest 687 s; so a narrower pool is no fix, and which core pytest runs on was not read. The gate's wall
+  5.03, pytest 687 s; so a narrower pool is no fix, nor is re-reserving 0.84 of a slot per process on an engine
+  edit, built and cut (r30b, 4 cores: 202.6–203.7 s over 4 runs against 180.3–206.6 s at `8b05fe366`,
+  interleaved, inside the box's drift), and which core pytest runs on was not read. The gate's wall
   on this desk is its work: what shortens it is less of pytest, or a desk with more fast cores.
 - **A child's cold import is 9 % of the suite's wall** (tests-ask-what-they-read, 12-11; R30): the suite · 4-core
   Linux · six `World.vanished` children, the outage child and `stdio_host` wait 12.9 s of ~142 s on spawn → first
@@ -114,8 +116,13 @@ the old area sections and is superseded by the root it names, or by none.
   32.3k stats); an append fstats its file in `write_lock`, `_append_held` and `_landed` (about 9.3k); b8-home-3
   refuted both one-stat roots: the path stat catches another process's move, and the pre-write fstat decides
   whether `io.py::_append_held` cuts an unterminated tail · operator, 2026-11-26: close it once the indirections are
-  removed, never by adding complexity for seconds; door: a cheaper run, not fewer runs; root unmeasured on Linux ·
-  owed: a Linux cProfile of `line`'s build names its top cumulative entries. **Re-test:** the archive's edge files'
+  removed, never by adding complexity for seconds; door: a cheaper run, not fewer runs · Linux (r30c, 12-12, cloud,
+  4 cores, the whole suite under cProfile at `f57e41520`, 606 s profiled; `line`'s build alone unread): top
+  cumulative a run's job 126.8 s, `read_model.py::Log.append` 94.0, `io.py::rung_until` 87.0, `behaviour_key` 36.5,
+  `io.py::_placed` 27.8 · r30c read each module's code once per text and placed a path by its own parents:
+  `gate.py --only pytest` cold 216.8–218.6 s (median 218.0) → 210.5–213.1 s (212.1), three runs each;
+  `import_walk.py::import_closure` 9 calls, 36.3 → 10.4 s cumulative (1,749 → 181 `normalized_tree`s); `_placed`
+  235.8k calls, 27.8 → 1.4 s cumulative, its 95.3 million `str.startswith`s gone. **Re-test:** the archive's edge files'
   wall (`tests/edges/test_measurement_archive.py` and its five siblings off `test_archive.py`: store_writes, rewind,
   fork, supersede, family_tree) is under 8 s, and with `6089e67`'s hunks re-applied `CI=1 python scripts/gate.py
   --only pytest` on CI reads no phase over 2.0 s.
