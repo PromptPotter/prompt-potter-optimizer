@@ -91,8 +91,6 @@ class SubjectCycle(StrictModel):
     dataset_hash: str
     dataset_name: str
     instrument_id: str
-    # No bill at all priced nothing (`None`); bills summing to 0 measured it.
-    spend_usd: float | None
     rounds_scored: int
     spend_to_round: dict[str, float]
 
@@ -135,9 +133,6 @@ class SubjectReading(StrictModel):
         description="Each side channel's mean over the point's cells, display order; uncarried = absent, never 0."
     )
     values: dict[str, float]
-    bench_values: dict[str, float] = Field(
-        default_factory=dict, description="Values on its HELD-OUT bench cells, keyed like `values`; never pooled."
-    )
     estimate: Estimate | None
     n_cells: int | None
     unscorable_cells: list[str]

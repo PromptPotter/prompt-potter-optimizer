@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Badge, DataTable, FailureLine, type Column } from "@/components/ui";
+import { Badge, DataTable, EstimateText, FailureLine, type Column } from "@/components/ui";
 import { measured } from "@/components/measurements/columns";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { DISPLAY_METRIC_INFO, type ServedArm } from "@/lib/api/types";
-import { fmtSigned, fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { fmtSigned, fmtUnit } from "@/lib/format";
 import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
 import type { CyclePath } from "@/lib/ids";
@@ -20,7 +20,7 @@ const SCOREBOARD: readonly Column<ServedArm>[] = [
     id: "composite",
     label: DISPLAY_METRIC_INFO.composite.label,
     width: "6rem",
-    cell: ({ reading: s }) => s.own?.composite?.text ?? PLACEHOLDER,
+    cell: ({ reading: s }) => <EstimateText estimate={s.own?.composite} />,
   },
   // Each row names the reference its lift was read against.
   measured("lift", ({ reading: s }: ServedArm) => ({ reading: s.vs_reference, reference: s.vs_reference_name })),
@@ -56,7 +56,9 @@ export function RoundFileView({
           <Badge className="round-file-badge">round {round}</Badge>
           {own && (
             <>
-              <span>fitness {own.fitness?.text ?? PLACEHOLDER}</span>
+              <span>
+                fitness <EstimateText estimate={own.fitness} />
+              </span>
 
               {Object.entries(headline.fitness_terms).map(([name, value]) => (
                 <span key={name}>

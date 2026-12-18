@@ -19,7 +19,6 @@ from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.said import Said
-from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import ActValue
 from promptpotter.shared.worded import Worded
@@ -225,7 +224,6 @@ class CycleEntryFacts(FrozenModel):
     standing: RunStanding | None = Field(description="Null before round 0 closes.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
     elects_on: DisplayMetric | None = Field(description="The column its newest election elected on; null before one.")
-    spend: MeteredSpend = Field(description="Its line's bill at the moment: fork prefix, then own.")
     bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
     verify: PassAdmission | None = Field(description="Whether `verify-candidate` is admitted now; null under a moment.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")

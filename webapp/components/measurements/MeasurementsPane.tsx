@@ -5,6 +5,7 @@ import {
   type DatasetItem,
   type HardSamplesScope,
   type MeasurandUnit,
+  DELTA_STATE_LABEL,
   HARD_SAMPLE_ORDER_LABELS,
   HEATMAP_SCOPE_LABELS,
   SAMPLE_STATUS_LABELS,
@@ -195,6 +196,7 @@ export function MeasurementsPane({
     // A campaign whose records could not be read: its cells are among the ungraded.
     ...Object.entries(body?.unreadable_campaigns ?? {}).map(([id, why]) => `${id} unreadable (${why})`),
     body && body.scale_thresholds.length > 1 ? `no ruler: thresholds ${body.scale_thresholds.join(" vs ")}` : null,
+    body ? (body.ruler.state === "fitted" ? `δ ruler ${body.ruler.calibration_model}` : DELTA_STATE_LABEL.not_fitted) : null,
     body?.fitness_unit && body.mean_fitness != null
       ? `${fmtUnit(body.fitness_unit, body.mean_fitness)} mean fitness`
       : null,

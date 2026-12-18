@@ -454,6 +454,17 @@ class Estimate(FrozenModel):
         band = self.band
         return self.point if band is None else f"{self.point} {band}"
 
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: the standard error alone, in the unit's lift word; null where none was taken."
+    )
+    @property
+    def se_text(self) -> str | None:
+        """The standard error alone, unsigned in the lift's digits and word; `None` where none was taken."""
+        if self.se is None:
+            return None
+        fmt = UNIT_FORMATS[self.unit]
+        return f"se{_NBSP}{_number(self.se, fmt, fmt.lift_digits, '')}{_NBSP}{fmt.lift_word}"
+
 
 class EstimatorSpec(FrozenModel):
     """How a lift's two-sided interval and test were taken against no change: exact sign on a binary measurand."""

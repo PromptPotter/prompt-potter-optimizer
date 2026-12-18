@@ -10,23 +10,17 @@ from promptpotter.application.bench.difficulty import JudgingRuler, restamped
 from promptpotter.application.evidence.comparison import (
     ArmReplicate,
     Comparability,
-    EnvironmentReading,
     EvidencePower,
     EvidenceVariance,
-    LiftProfile,
     MetricReading,
     OrderConfound,
-    RankAgreement,
     SubjectMember,
     comparability,
-    environments,
-    lift_profiles,
     metric_measurand,
     metric_reading,
     order_confound,
     pair_subjects,
     power,
-    rank_agreement,
     replicates,
     stamp_comparable,
     variance,
@@ -86,7 +80,6 @@ from promptpotter.infrastructure.store.read_model import derived, line_walks
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
-from promptpotter.shared.statistics import sample_sd
 
 
 class EffectProvenance(StrictModel):
@@ -113,13 +106,6 @@ class RankedEdit(StrictModel):
     rank: int | None = Field(description="Its place among the read edits, 1 first; null where its pair was not read.")
 
 
-class EditSpread(StrictModel):
-    """The SD of the ranked edits' lifts, never an SNR (cached cells cannot replicate); ``None`` under two."""
-
-    edit_effect_sd: float | None = None
-    n_edits: int = 0
-
-
 class Evidence(StrictModel):
     """The whole read for one selection of subjects — recomputed on every fetch."""
 
@@ -127,9 +113,6 @@ class Evidence(StrictModel):
     subjects: list[SubjectReading]
     subjects_read: int = Field(description="How many of `subjects` the selected metric reads on at least one cell.")
     branch_subjects: int = Field(description="How many of `subjects` a winner chain stands behind: every non-campaign.")
-    chain_points: int | None = Field(
-        description="Points across every subject's `winner_chain`; null where no chain was asked for."
-    )
     comparability: Comparability
     head_to_head: HeadToHead | None = None
     metric: MetricReading
@@ -142,23 +125,18 @@ class Evidence(StrictModel):
     replicates: list[ArmReplicate] = Field(default_factory=list)
     variance: EvidenceVariance | None = None
     power: EvidencePower | None = None
-    order_confound: OrderConfound | None = None
-    environments: list[EnvironmentReading] = Field(default_factory=list)
-    rank_agreement: RankAgreement | None = None
-    lift_profiles: list[LiftProfile] = Field(
-        default_factory=list, description="Empty under a metric that is not a delta."
-    )
     ranking_computed: bool = False
     edits: list[RankedEdit] = Field(default_factory=list)
-    spread: EditSpread = Field(default_factory=EditSpread)
     said: list[Said] = Field(
         default_factory=list, description="What the readings above settle, in words, each keyed by its reading."
     )
 
 
-def _said(e: Evidence, unit: MeasurandUnit, ungraded: Sequence[str]) -> list[Said]:
+def _said(
+    e: Evidence, unit: MeasurandUnit, ungraded: Sequence[str], chain_points: int | None, oc: OrderConfound | None
+) -> list[Said]:
     """Every sentence a surface prints about this read, worded once beside the numbers it states."""
-    m, v, p, g, oc, at = e.metric, e.variance, e.power, e.grid, e.order_confound, partial(level_text, unit=unit)
+    m, v, p, g, at = e.metric, e.variance, e.power, e.grid, partial(level_text, unit=unit)
     out: list[Said] = []
 
     def say(key: str, label: str, sub: str | None = None, *, warn: bool = False) -> None:
@@ -179,8 +157,8 @@ def _said(e: Evidence, unit: MeasurandUnit, ungraded: Sequence[str]) -> list[Sai
         say("unreadable", f"Cells measured but unreadable: {', '.join(missing)}.", "Absent, never zero.")
     shared = f"{len(m.covered_cells)} cell(s) any subject reached; {len(m.scored_cells)} shared by all of them,"
     say("coverage", shared, "which is what the pairs and the variance split are over.")
-    if e.chain_points is not None:
-        say("chains", f"{e.chain_points} point(s) across {e.branch_subjects} branch(es),", "each on its round's cells.")
+    if chain_points is not None:
+        say("chains", f"{chain_points} point(s) across {e.branch_subjects} branch(es),", "each on its round's cells.")
     for r in e.replicates:
         ran = f"Arm {r.arm_id[:8]} ran {len(r.campaign_ids)} times, spread {at(r.level_spread)}."
         drift = f"Not a replicate: {r.n_instruments} measurement identities, so the spread is engine drift."
@@ -337,7 +315,6 @@ class _SubjectRead(NamedTuple):
 
     head: _Head
     channels: dict[str, dict[str, float]]
-    bench_channels: dict[str, dict[str, float]]
     cycle: SubjectCycle
     # The fit the last close read its series on, so every subject of the cycle levels on one scale.
     scale: JudgingRuler | None
@@ -432,9 +409,7 @@ def subject_evidence(
 
     edits = _ranked(unranked, f"edits:{measurand.key}")
     scored = {r.key: r.values for r in rows if r.values}
-    held_out = {r.key: r.bench_values for r in rows if r.bench_values}
     decomposition = variance(scored)
-    direction = spec_metric.higher_is_better
     reading = metric_reading(spec_metric, rows, available, members=members, measurand=measurand, scorer=grader.scorer)
     arms = [HeadToHeadEntry(r, leaves[r.key], campaign_of[r.key]) for r in _campaign_channels(rows, campaign_at)]
     answer = Evidence(
@@ -442,9 +417,8 @@ def subject_evidence(
         subjects=rows,
         subjects_read=sum(1 for r in rows if r.n_cells),
         branch_subjects=sum(1 for r in rows if r.kind != "campaign"),
-        chain_points=sum(len(r.winner_chain or ()) for r in rows) if include_winner_chain else None,
         comparability=comparability(rows),
-        head_to_head=head_to_head(arms, grader, wanted),
+        head_to_head=head_to_head(arms, grader),
         metric=reading,
         unread_subjects=sorted(set(wanted) - {r.key for r in rows if r.values}),
         factors=factors(rows, levels, spec_metric),
@@ -452,15 +426,11 @@ def subject_evidence(
         replicates=replicates(rows, campaign_of),
         variance=decomposition,
         power=power(decomposition, rows),
-        order_confound=order_confound(rows),
-        environments=environments(scored, held_out, decomposition, higher_is_better=direction),
-        rank_agreement=rank_agreement(scored, higher_is_better=direction),
-        lift_profiles=lift_profiles(scored) if spec_metric.form == "lift" else [],
         ranking_computed=include_ranking,
         edits=edits,
-        spread=_edit_spread(edits),
     )
-    answer.said += _said(answer, spec_metric.unit, ungraded)
+    chain_points = sum(len(r.winner_chain or ()) for r in rows) if include_winner_chain else None
+    answer.said += _said(answer, spec_metric.unit, ungraded, chain_points, order_confound(rows))
     return answer
 
 
@@ -524,12 +494,7 @@ def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     head = _resolve_head(at, spec)
     if head is None or not (channels := cell_channels(head.point.sheet)):
         return None
-    return _SubjectRead(
-        head,
-        channels,
-        cell_channels(head.point.bench),
-        *_cycle_basis(at.stores, CampaignCycle(at.campaign, head.cycle_dir.name)),
-    )
+    return _SubjectRead(head, channels, *_cycle_basis(at.stores, CampaignCycle(at.campaign, head.cycle_dir.name)))
 
 
 def _member(spec: Subject, head: _Head, cycle: SubjectCycle) -> SubjectMember:
@@ -720,7 +685,6 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> tuple[SubjectCycle, Judgi
         dataset_hash=drawn.dataset_hash,
         dataset_name=campaign.dataset_name,
         instrument_id=drawn.instrument_id,
-        spend_usd=spent.spend.total_used_usd if spent.by_round else None,
         rounds_scored=closed_after_origin(list(standing)),
         spend_to_round=_spend_to_round(spent.by_round),
     )
@@ -739,7 +703,6 @@ def _reading_row(
 ) -> SubjectReading:
     head, channels = read.head, read.channels
     values, unscorable = _score_cells(compiled, channels)
-    bench_values, _ = _score_cells(compiled, read.bench_channels)
     state = head.point.arm.state
     assert state is not None, "a point is an arm its records named"
     return SubjectReading(
@@ -778,7 +741,6 @@ def _reading_row(
         round=head.point.round,
         cell_means=_cell_means(channels),
         values=values,
-        bench_values=bench_values,
         estimate=merge_cells(values, metric),
         n_cells=len(values) or None,
         unscorable_cells=unscorable,
@@ -787,11 +749,6 @@ def _reading_row(
 
 def _lift(edit: RankedEdit) -> float | None:
     return edit.reading.headline.estimate.value if edit.reading.state is ReadingState.READ else None
-
-
-def _edit_spread(rows: list[RankedEdit]) -> EditSpread:
-    lifts = [lift for r in rows if (lift := _lift(r)) is not None]
-    return EditSpread(edit_effect_sd=sample_sd(lifts), n_edits=len(lifts))
 
 
 def _ranked(edits: list[RankedEdit], family_id: str) -> list[RankedEdit]:
