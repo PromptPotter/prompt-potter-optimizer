@@ -5,10 +5,9 @@ import functools
 import math
 import statistics
 from collections.abc import Callable, Iterable, Mapping
-from types import SimpleNamespace
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, NoReturn
 
-from promptpotter.application.scoring.formula.functions import numeric
+from promptpotter.application.scoring.formula.functions import bounded, numeric
 from promptpotter.application.scoring.formula.matchers import (
     FUNCTIONS,
     _matcher,
@@ -38,14 +37,14 @@ from promptpotter.domain.spend import TokenAccount
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.hashing import stable_hash
 
-# The eval's own helpers beside the rows; no formula writes one (`_NumericOperands` does).
-_NUMERIC = "__numeric__"
-_HELPERS: dict[str, Any] = {_NUMERIC: numeric}
+# The eval's own helpers beside the rows; no formula writes one (the compiler's rewrite does).
+_NUMERIC, _BOUNDED = "__numeric__", "__bounded__"
+_HELPERS: dict[str, Any] = {_NUMERIC: numeric, _BOUNDED: bounded}
 # Every name the eval binds beneath the namespace: a term named like one is never read.
 EVAL_BUILTIN_NAMES: frozenset[str] = frozenset(FUNCTIONS.table) | frozenset(_HELPERS)
 
 
-# No Attribute (kills ``().__class__...``), comprehension, lambda, walrus or subscript.
+# No Attribute (kills ``().__class__...``), dict, lambda, walrus, subscript, starred or f-string; one generator.
 _ALLOWED_AST_NODES: frozenset[type[ast.AST]] = frozenset(
     {
         ast.Expression,
@@ -77,56 +76,110 @@ _ALLOWED_AST_NODES: frozenset[type[ast.AST]] = frozenset(
         ast.LtE,
         ast.Gt,
         ast.GtE,
+        ast.List,
+        ast.GeneratorExp,
+        ast.comprehension,
+        ast.Store,
     }
 )
 
 
-def _helper_arguments(tree: ast.AST) -> set[int]:
-    return {
-        id(arg)
+def _arguments(tree: ast.AST) -> set[int]:
+    """Each direct argument of a call, and each element of a list that is one: where a string may sit."""
+    direct = [
+        arg
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and _matcher(node.func.id)
-        for arg in (*node.args, *(kw.value for kw in node.keywords))
+        if isinstance(node, ast.Call)
+        for arg in (*node.args, *(k.value for k in node.keywords))
+    ]
+    return {id(arg) for arg in direct} | {id(e) for arg in direct if isinstance(arg, ast.List) for e in arg.elts}
+
+
+def _series_runs(tree: ast.AST) -> set[int]:
+    """The sole argument of each call of a row that folds a run (`Function.series`): where a generator may sit."""
+    return {
+        id(node.args[0])
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1 and not node.keywords
+        if (row := FUNCTIONS.table.get(node.func.id)) is not None and row.series
     }
 
 
+def _refuse_generator(node: ast.GeneratorExp, runs: set[int], *, source: str) -> None:
+    loop = node.generators[0]
+    if id(node) not in runs:
+        folds = sorted(name for name, row in FUNCTIONS.table.items() if row.series)
+        _refused(f"the generator in {source} is no sole argument of {folds}")
+    if len(node.generators) > 1 or loop.ifs or loop.is_async:
+        _refused(f"the generator in {source} takes one plain `for`")
+    if not isinstance(loop.target, ast.Name) or loop.target.id in EVAL_BUILTIN_NAMES | CELL_BOUND_NAMES:
+        _refused(f"the generator in {source} loops over {ast.unparse(loop.target)!r}, a name already bound")
+
+
+def _refused(said: str) -> NoReturn:
+    raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
+
+
 def validate_ast(tree: ast.AST, *, source: str) -> None:
-    helper_arguments = _helper_arguments(tree)
+    arguments, runs = _arguments(tree), _series_runs(tree)
+    if sum(isinstance(node, ast.GeneratorExp) for node in ast.walk(tree)) > 1:
+        _refused(f"{source} holds more than one generator")
     for node in ast.walk(tree):
         kind = type(node)
         if isinstance(node, ast.Constant) and not (
             node.value is None
             or isinstance(node.value, int | float)
-            or (isinstance(node.value, str) and id(node) in helper_arguments)
+            or (isinstance(node.value, str) and id(node) in arguments)
         ):
-            said = f"the constant {node.value!r} in {source}; a string only argues a helper"
-            raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
+            _refused(f"the constant {node.value!r} in {source}; a string only argues a function")
         if kind not in _ALLOWED_AST_NODES:
-            said = f"disallowed syntax {kind.__name__!r} in {source}; arithmetic and helpers only"
-            raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
+            _refused(f"disallowed syntax {kind.__name__!r} in {source}; arithmetic and functions only")
+        if isinstance(node, ast.List) and (
+            id(node) not in arguments or not all(isinstance(e, ast.Constant) for e in node.elts)
+        ):
+            _refused(f"the list {ast.unparse(node)!r} in {source}; a list of constants only argues a function")
+        if isinstance(node, ast.GeneratorExp):
+            _refuse_generator(node, runs, source=source)
+        if isinstance(node, ast.keyword) and node.arg is None:
+            _refused(f"`**{ast.unparse(node.value)}` in {source}; a keyword is named")
+        if isinstance(node, ast.Name) and node.id in _HELPERS:
+            _refused(f"{node.id!r} in {source} is the evaluator's own")
         # Refused here: at eval a mistyped function reads as a term the record lacks.
         if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS.table):
-            called = ast.unparse(node.func)
-            said = f"{called!r} in {source} is none of {sorted(FUNCTIONS.table)}"
-            raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
+            _refused(f"{ast.unparse(node.func)!r} in {source} is none of {sorted(FUNCTIONS.table)}")
 
 
-def _as_number(operand: ast.expr) -> ast.expr:
-    call = ast.Call(func=ast.Name(id=_NUMERIC, ctx=ast.Load()), args=[operand], keywords=[])
+def _through(operand: ast.expr, helper: str = _NUMERIC) -> ast.expr:
+    """*operand* handed through one of the eval's helpers."""
+    call = ast.Call(func=ast.Name(id=helper, ctx=ast.Load()), args=[operand], keywords=[])
     return ast.copy_location(call, operand)
 
 
 class _NumericOperands(ast.NodeTransformer):
     def visit_BinOp(self, node: ast.BinOp) -> ast.BinOp:
         self.generic_visit(node)
-        node.left, node.right = _as_number(node.left), _as_number(node.right)
+        node.left, node.right = _through(node.left), _through(node.right)
         return node
 
     def visit_UnaryOp(self, node: ast.UnaryOp) -> ast.UnaryOp:
         self.generic_visit(node)
         if not isinstance(node.op, ast.Not):
-            node.operand = _as_number(node.operand)
+            node.operand = _through(node.operand)
         return node
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> ast.GeneratorExp:
+        self.generic_visit(node)
+        node.generators[0].iter = _through(node.generators[0].iter, _BOUNDED)
+        return node
+
+
+def _terms(tree: ast.AST) -> frozenset[str]:
+    """Every name a formula reads off the record: a generator's loop name, read inside its body, is none."""
+    loops = [(ast.unparse(g.generators[0].target), g.elt) for g in ast.walk(tree) if isinstance(g, ast.GeneratorExp)]
+    looped = {id(n) for target, body in loops for n in ast.walk(body) if isinstance(n, ast.Name) and n.id == target}
+    return frozenset(
+        n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looped
+    )
 
 
 class CompiledExpression(NamedTuple):
@@ -143,7 +196,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
     try:
         tree = ast.parse(formula, f"<{source}>", "eval")
         validate_ast(tree, source=source)
-        names = frozenset(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
+        names = _terms(tree)
         numeric = ast.fix_missing_locations(_NumericOperands().visit(tree))
         code = compile(numeric, f"<{source}>", "eval")
     except (SyntaxError, ValueError) as exc:  # ValueError: a null byte
@@ -159,6 +212,8 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
             # One globals dict, its rows read at each call, so a swapped row is the one called.
             rows = {name: row.call for name, row in FUNCTIONS.table.items()}
             raw = eval(code, {**namespace, "__builtins__": rows | _HELPERS})
+        except ScoringTermMissingError:
+            raise
         except NameError as exc:
             carried = sorted(namespace)
             raise ScoringTermMissingError(
@@ -211,9 +266,7 @@ def cell_namespace(facts: MeasuredCell, grade: Grade) -> dict[str, Any]:
     terms.pop("cell_report", None)
     # The connector's report is bound key by key.
     for key, val in {**facts.pipeline.cell_report, **terms}.items():
-        if isinstance(val, Mapping):
-            ns[key] = SimpleNamespace(**val)
-        elif key not in ns:
+        if isinstance(val, Mapping) or key not in ns:
             ns[key] = val
 
     return ns

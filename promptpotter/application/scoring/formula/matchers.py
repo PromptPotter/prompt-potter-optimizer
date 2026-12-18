@@ -4,10 +4,10 @@ import ast
 import json
 import re
 import string
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import fields
 
-from promptpotter.application.scoring.formula.functions import ARITHMETIC, Function
+from promptpotter.application.scoring.formula.functions import ABSENT, ARITHMETIC, Function
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.pipeline_schema import PipelineSchema, ReplyForm
@@ -304,6 +304,28 @@ def _fields_match(predicted: str, ground_truth: str) -> float:
     return sum(hits.values()) / len(hits)
 
 
+def _field(value: object, name: str) -> object:
+    """The named value of a JSON object's text or of a mapping a report bound; `ABSENT` where there is none."""
+    held = _json(value) if isinstance(value, str) else value
+    return held[name] if isinstance(held, Mapping) and name in held else ABSENT
+
+
+def _keys(text: str) -> list[str]:
+    """The graded field names of an object gold, as `fields_match` grades them."""
+    if (accepted := _graded_fields(json.loads(text))) is None:
+        raise ValueError(f"keys reads an object gold listing each graded field's values: {text!r}")
+    return list(accepted)
+
+
+def _same(said: object, accepted: object) -> float:
+    """1.0 where *said* spells *accepted*, or one of its list of spellings, as `_field_value` spells them."""
+    if said is ABSENT or accepted is ABSENT or (spelled := _field_value(said)) is None:
+        return 0.0
+    return (
+        1.0 if spelled in {_field_value(v) for v in (accepted if isinstance(accepted, list) else [accepted])} else 0.0
+    )
+
+
 def _number_answer(read: Callable[[str], AnswerSpan]) -> Callable[[str], AnswerSpan]:
     def answer(text: str) -> AnswerSpan:
         span = read(text)
@@ -496,6 +518,12 @@ _BUILTIN: tuple[Function, ...] = (
         ports="reciprocal rank (1/k) of the truth in the backend's ranking",
     ),
 )
+# The cell-time rows over a JSON reply and gold: no gold of their own, so none is a matcher.
+_FIELD_ROWS: tuple[Function, ...] = (
+    Function(name="field", call=_field, two_valued=False, revision=1),  # type: ignore[arg-type]
+    Function(name="keys", call=_keys, two_valued=False, revision=1),  # type: ignore[arg-type]
+    Function(name="same", call=_same, two_valued=True, revision=1),
+)
 
 
 # What only a matcher states, each at its "reads none".
@@ -527,7 +555,7 @@ def _validate(f: object, origin: str) -> Function:
 
 FUNCTIONS = Registry(
     ENTRY_POINT_GROUP,
-    lambda: (*((Function.__module__, f) for f in ARITHMETIC), *((__name__, f) for f in _BUILTIN)),
+    lambda: (*((Function.__module__, f) for f in ARITHMETIC), *((__name__, f) for f in (*_BUILTIN, *_FIELD_ROWS))),
     _validate,
 )
 

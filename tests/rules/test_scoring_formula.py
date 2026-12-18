@@ -233,6 +233,13 @@ def test_a_formula_reaching_past_the_ast_allowlist_is_refused_at_compile() -> No
         "predicted.__class__",
         "label_match(predicted, ground_truth) := 1",
         "(",
+        "max(**predicted)",
+        "bool(1 for k in keys(ground_truth))",
+        "average(1 for max in keys(ground_truth))",
+        "average(1 for k in keys(ground_truth)) + average(1 for k in keys(ground_truth))",
+        "__bounded__(keys(ground_truth))",
+        "max([1, predicted])",
+        "{'A': 1}",
     ):
         with pytest.raises(ScoringFormulaError):
             scorer_of(formula)
