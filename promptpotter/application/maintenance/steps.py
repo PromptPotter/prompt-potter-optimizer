@@ -2367,8 +2367,8 @@ def _wipe_campaigns(
     """Each workspace campaign of *campaigns* (its directory, and why) removed whole, as `delete_campaign` removes it in
     a step's terms: one tombstone banking every cycle's stops, stamped at the latest last line among them; a
     tombstone per inner campaign of each inner tree a cycle owns, then those trees; the active pointer where it names
-    one of its cycles; the directory, manifest included. The campaign ceiling's `hold` lines stay on the book, as
-    `delete_campaign` leaves them. Refused, before any write: a job in flight on one of its cycles, and a parent edge
+    one of its cycles; the directory, manifest included. The campaign ceiling's `hold` lines stay on the book, open,
+    as `delete_campaign` left them at this key. Refused, before any write: a job in flight on one of its cycles, and a parent edge
     crossing its edge either way (a cycle outside it standing on one inside, or one inside cut from one outside)."""
     owned = {
         campaign: [ledger for ledger, c in cycles.items() if c.dir.parent.parent == campaign] for campaign in campaigns

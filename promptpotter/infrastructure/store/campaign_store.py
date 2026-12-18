@@ -416,9 +416,15 @@ class CampaignStore:
     def _bank(self, store: CampaignStore, hops: list[CycleHop], *, subject: Subject) -> None:
         bank_before_removal(workspace=self._base_dir, ledgers={hop: store.ledger(hop) for hop in hops}, subject=subject)
 
+    def _release_ceiling(self, store: CampaignStore, campaign_id: str) -> None:
+        """*store*'s campaign's ceiling released on the account's book, after its tombstone (`_bank`), so a torn
+        delete's retry finds it still filed; *store* is passed since inner campaign ids repeat across trees."""
+        if (ceiling := store.read_ceiling(campaign_id)) is not None:
+            self._charges.release(ceiling.hold_id)
+
     def delete_campaign(self, campaign_id: str, *, keep_results: bool) -> bool:
-        """Its spend banked, its inner trees gone, then its tree; a keepsake's tree stays
-        for its owner to strip (`data_root.py::strip_to_keepsake`)."""
+        """Its spend banked and its ceiling released, its inner trees gone, then its tree; a keepsake's tree stays
+        for its owner to strip (`data_root.py::strip_to_keepsake`), its ceiling released all the same."""
         campaign_dir = self.campaign_root_dir(campaign_id)
         if not campaign_dir.is_dir():
             return False
@@ -426,6 +432,7 @@ class CampaignStore:
         # With no manifest nothing lists it deleted, and its rows would count beside the bank.
         keepsake = keep_results and self.load_campaign(campaign_id) is not None
         self._bank(self, self.campaign_cycle_hops(campaign_id), subject=Subject(campaign_id))
+        self._release_ceiling(self, campaign_id)
         # Before the tree goes, each inner tree under it, read off the registry by the owner its name spells: a retry of
         # a delete torn anywhere finds them all. An inner tree's own campaigns are reclaimed with their owner's.
         if not self.inside:
@@ -437,14 +444,15 @@ class CampaignStore:
         return True
 
     def delete_inner_tree(self, owner: CyclePath) -> None:
-        """Each inner campaign of this account's part of *owner*'s inner tree banked (inner ids are content-addressed
-        and repeat across trees), then that part, then the tree once no account's part is left. What it metered of the
-        outer ceiling is on the account's book, filed on the outer's ledger (`Hold.spawned`)."""
+        """Each inner campaign of this account's part of *owner*'s inner tree banked and its ceiling released, then that
+        part, then the tree once no account's part is left. What it metered of the outer ceiling is on the account's
+        book, filed on the outer's ledger (`Hold.spawned`)."""
         inner = self.in_inner_tree(owner)
         if not inner.workspace.exists():
             return
         for campaign_id, hops in groupby(inner.cycle_hops(), key=lambda hop: hop.campaign_id):
             self._bank(inner, list(hops), subject=Subject(campaign_id, inside=owner))
+            self._release_ceiling(inner, campaign_id)
         rmtree_robust(inner.workspace)
         remove_bare_dir(inner.workspace.parent)
 

@@ -82,9 +82,9 @@ _CLAIMED: frozenset[HeldOn] = frozenset({"cycle", "group"})
 
 class Hold(FrozenModel):
     """A hold, filed on the account's charge book (a later hold of the same id restates it): a run's or a call's money,
-    open until a bill or a release closes it; a campaign's ceiling, which stands; a job's claim of a cycle at its share
-    of that ceiling, held while its job's money is (`Money.leased`), whose last filed names the cycle's holder while
-    that job is in flight (`holders.py::holder_of`)."""
+    open until a bill or a release closes it; a campaign's ceiling, which stands until its delete releases it; a job's
+    claim of a cycle at its share of that ceiling, held while its job's money is (`Money.leased`), whose last filed
+    names the cycle's holder while that job is in flight (`holders.py::holder_of`)."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
@@ -205,7 +205,7 @@ class Bill(FrozenModel):
 
 class Release(FrozenModel):
     """A hold closed with nothing more billed on it, at no cost: a send never made, or one that
-    ended with no bill, a run ended."""
+    ended with no bill, a run ended, a head-to-head's group hold at its act's end, a deleted campaign's ceiling."""
 
     record_type: Literal["release"] = "release"
     hold_id: str
