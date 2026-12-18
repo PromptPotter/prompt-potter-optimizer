@@ -4,20 +4,24 @@ renderer (`read_params.py::ReadParams.render`); and the small verbs that read th
 import argparse
 import asyncio
 import inspect
+import sys
 from collections.abc import Callable
 from typing import cast
 
+from pydantic import ConfigDict
 from pydantic_core import to_jsonable_python
 
 from promptpotter.application import health, notices
 from promptpotter.application.account import tenant_trail, trail_by_email
 from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_addressing import cycle_target
+from promptpotter.application.jobs.interlock import deploy_lock
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.application.views.trail import trail_notes, trail_rows
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_payloads import CycleAddressed
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.presentation.cli.commands.writes import given_fields
 from promptpotter.presentation.cli.main import READ_VERBS, VERBS
 from promptpotter.shared.command_result import CommandResult
@@ -76,16 +80,24 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     return render(params, answer, caller, **flags)
 
 
-async def cmd_close_admission(args: argparse.Namespace) -> CommandResult:
-    registry = JobRegistry.attach(args.stores.jobs_dir)
-    held = await asyncio.to_thread(registry.close_for_landing, args.target)
+class _TargetKey(FrozenModel):
+    """Lax on purpose (``extra="ignore"``): the running code reads a key file a later release may have reshaped."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+    key: str
+
+
+async def cmd_deploy_wait(args: argparse.Namespace) -> CommandResult:
+    target = _TargetKey.model_validate_json(sys.stdin.buffer.read()).key
+    jobs = args.stores.jobs_dir
+    # The lock's parent stands before the deploy opens it.
+    jobs.mkdir(parents=True, exist_ok=True)
+    held = await asyncio.to_thread(JobRegistry.attach(jobs).holding_a_landing_to, target)
+    lock = deploy_lock(jobs)
     return CommandResult(
-        data={"target": args.target, "held": [job.job_id for job in held]},
+        data={"target": target, "lock": str(lock), "held": [job.job_id for job in held]},
         # The first word is the verdict `deploy-linux/update.sh` reads.
-        human="\n".join(
-            [f"held {job.what} ({job.user_id}) on {job.code_revision[:12]}" for job in held]
-            or [f"closed to all but {args.target}"]
-        ),
+        human="\n".join([f"held {job.what} ({job.user_id})" for job in held] or [f"clear {lock}"]),
     )
 
 

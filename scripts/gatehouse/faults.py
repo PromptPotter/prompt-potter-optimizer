@@ -26,9 +26,6 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/maintenance/landing.py::last_landing::ValidationError": (
         "a stamp this build cannot read lands the root again"
     ),
-    "application/maintenance/landing.py::_landed_as_stamped::ValidationError": (
-        "a stamp naming no ordered version lands by key alone"
-    ),
     "application/optimizers/rewrite.py::listed::ValueError": (
         "a reply out of form answers None, by contract; the call's record keeps it"
     ),

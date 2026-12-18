@@ -653,14 +653,13 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         args=(ACTIVE_CAMPAIGN,),
     ),
     Verb(
-        "close-admission",
-        "cli.commands.reads:cmd_close_admission",
-        terminal_only="a landing's act on this box, before its checkout moves",
+        "deploy-wait",
+        "cli.commands.reads:cmd_deploy_wait",
+        terminal_only="a deploy's question on this box, before its checkout moves",
         lands_at_entry=False,
-        help="A landing's first act, before its checkout moves: close this box's admission to every "
-        "process not running TARGET, until the restarted server runs it. Prints `closed …`, or one "
-        "`held …` line per live run on other code and closes nothing. Zero spend.",
-        args=(Arg("target", help="The full commit the landing checks out."),),
+        help="Whether a deploy may go on: reads the target's `landing_key.json` on stdin. Prints `clear` and the "
+        "deploy lock's path where the target lands under this code's key or no run holds spend, else one `held …` "
+        "line per run a landing would rewrite under. Writes nothing but a missing jobs dir. Zero spend.",
     ),
     Verb(
         "land-data",

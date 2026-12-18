@@ -1,5 +1,5 @@
 """The box's log (`holders.py::BoxLog`, `jobs/box.jsonl`): every launch's moves, its queued ask and how it ended,
-the landing, and each periodic step's last pass, one line each and in order. A `Job` is the fold of its lines."""
+and each periodic step's last pass, one line each and in order. A `Job` is the fold of its lines."""
 
 from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass, replace
@@ -30,7 +30,6 @@ class JobAsked(FrozenModel):
     stage: LaunchStage
     created_at: str
     producer_id: str
-    code_revision: str
 
 
 class JobQueued(FrozenModel):
@@ -47,7 +46,6 @@ class JobClaimed(FrozenModel):
     event: Literal["claimed"] = "claimed"
     job_id: str
     producer_id: str
-    code_revision: str
 
 
 class JobAdopted(FrozenModel):
@@ -56,7 +54,6 @@ class JobAdopted(FrozenModel):
     event: Literal["adopted"] = "adopted"
     job_id: str
     producer_id: str
-    code_revision: str
 
 
 class JobAdmitted(FrozenModel):
@@ -95,13 +92,6 @@ class JobEnded(FrozenModel):
     undone: str | None = None
 
 
-class LandingClosed(FrozenModel):
-    """Admission closed to every process not on *target*: the code the restarted box runs."""
-
-    event: Literal["landing_closed"] = "landing_closed"
-    target: str
-
-
 class StepPassed(FrozenModel):
     """A periodic step's last pass, whole: a clean one (no faults) clears what an earlier one left."""
 
@@ -112,16 +102,7 @@ class StepPassed(FrozenModel):
 
 LaunchLine = JobClaimed | JobAdmitted | JobLanded | JobStarted | JobEnded
 BoxLine = Annotated[
-    JobAsked
-    | JobQueued
-    | JobClaimed
-    | JobAdopted
-    | JobAdmitted
-    | JobLanded
-    | JobStarted
-    | JobEnded
-    | LandingClosed
-    | StepPassed,
+    JobAsked | JobQueued | JobClaimed | JobAdopted | JobAdmitted | JobLanded | JobStarted | JobEnded | StepPassed,
     Field(discriminator="event"),
 ]
 BOX_LINE: TypeAdapter[BoxLine] = TypeAdapter(BoxLine)
@@ -134,7 +115,7 @@ def told_line(line: Mapping[str, object], asked: Container[str]) -> BoxLine | st
         told = BOX_LINE.validate_python(line)
     except ValidationError as exc:
         return validation_reason(exc, shown=1)
-    if isinstance(told, JobAsked | LandingClosed | StepPassed) or told.job_id in asked:
+    if isinstance(told, JobAsked | StepPassed) or told.job_id in asked:
         return told
     return f"{told.event} names no asked job"
 
@@ -150,7 +131,7 @@ def moved(job: Job, line: LaunchLine | JobAdopted) -> Job:
     match line:
         case JobClaimed() | JobAdopted():
             stage = RunPhase.STARTING if isinstance(line, JobClaimed) else job.stage
-            return replace(job, stage=stage, producer_id=line.producer_id, code_revision=line.code_revision)
+            return replace(job, stage=stage, producer_id=line.producer_id)
         case JobAdmitted(at=at, granted=granted):
             return replace(job, admitted_at=at, granted=granted)
         case JobLanded(hop=hop, granted=granted):
@@ -191,7 +172,6 @@ class Box:
     # What each ended job's exit could not do (`JobEnded.undone`).
     undone: Mapping[str, str]
     faults: tuple[BoxFault, ...]
-    landing: str | None
     unswept: Mapping[str, tuple[str, ...]]
 
     def faulted(self, job_id: str) -> bool:
@@ -220,15 +200,12 @@ class BoxFold:
         self._refusals: dict[str, Refusal] = {}
         self._undone: dict[str, str] = {}
         self._faults: list[BoxFault] = []
-        self._landing: str | None = None
         self._unswept: dict[str, tuple[str, ...]] = {}
 
     def feed(self, line: dict[str, object]) -> None:
         told = told_line(line, self._jobs)
         if isinstance(told, str):
             self._faults.append(self._fault(line, told))
-        elif isinstance(told, LandingClosed):
-            self._landing = told.target
         elif isinstance(told, StepPassed):
             self._unswept[told.step] = told.faults
         elif isinstance(told, JobAsked):
@@ -261,6 +238,5 @@ class BoxFold:
             refusals=dict(self._refusals),
             undone=dict(self._undone),
             faults=tuple(self._faults),
-            landing=self._landing,
             unswept={step: faults for step, faults in self._unswept.items() if faults},
         )

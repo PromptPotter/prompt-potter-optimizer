@@ -3,6 +3,7 @@ from enum import StrEnum
 from pydantic import Field
 
 from promptpotter.application.jobs.capacity import SlotBound
+from promptpotter.application.jobs.interlock import ADMISSION_CLOSED_WORDS, AdmissionClosed
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop
@@ -80,9 +81,10 @@ class MachineNoticeKind(StrEnum):
 
 _QUEUES = "a launch will queue"
 
-# (title, detail, tone); `{name}` stands for the `machine_notice` fact of that name.
+# (title, detail, tone); `{name}` stands for the `machine_notice` fact of that name; a closed admission's words are
+# its answer's (`interlock.py::ADMISSION_CLOSED_WORDS`).
 MACHINE_NOTICE_INFO: dict[MachineNoticeKind, tuple[str, str, Tone]] = {
-    MachineNoticeKind.LANDING: ("Landing new code", "a launch is refused until the box restarts on {commit}", "warn"),
+    MachineNoticeKind.LANDING: ("{title}", "{words}", "warn"),
     MachineNoticeKind.QUEUED_NEXT: ("Queued — {what}, next in line", QUEUE_STARTS_ITSELF, "attention"),
     MachineNoticeKind.QUEUED: ("Queued — {what}, position {position}", QUEUE_STARTS_ITSELF, "attention"),
     MachineNoticeKind.FULL_YOURS: ("Machine full — your run {what} is running", _QUEUES, "warn"),
@@ -98,12 +100,13 @@ def _said(kind: MachineNoticeKind, **fields: object) -> Said:
 
 
 def machine_notice(
-    *, landing: str | None, busy: bool, oldest: MachineJob | None, queue: list[MachineQueueEntry]
+    *, closed: AdmissionClosed | None, busy: bool, oldest: MachineJob | None, queue: list[MachineQueueEntry]
 ) -> Said | None:
-    """What the machine's occupancy means for the CALLER: a landing refusing every launch, their own
+    """What the machine's occupancy means for the CALLER: a closed admission refusing a launch, their own
     launch waiting, or a full machine a launch would wait on."""
-    if landing is not None:
-        return _said(MachineNoticeKind.LANDING, commit=landing[:12])
+    if closed is not None:
+        title, words = ADMISSION_CLOSED_WORDS[closed]
+        return _said(MachineNoticeKind.LANDING, title=title, words=words)
     if queue:
         # Ordered and scoped to the caller: the first entry IS their place.
         first = queue[0]
@@ -138,12 +141,13 @@ class MachineStatusResponse(StrictModel):
 
 
 def machine_version(jobs: JobRegistry) -> tuple[object, ...]:
-    """The same for every reader of the machine: the jobs dir's stamp (a box log line), the landing and the capacity,
+    """The same for every reader of the machine: the jobs dir's stamp (a box log line), why admission is closed and
+    the capacity,
     beside the producers its live jobs stand on, whose death no write marks."""
     return (
         stamp_of(jobs.jobs_dir),
         *(job.job_id for job in jobs.list_holding_spend()),
-        jobs.landing(),
+        jobs.admission_closed(),
         jobs.capacity(jobs.occupied()),
     )
 
@@ -180,7 +184,7 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
         unswept=jobs.unswept() if sees_all else [],
         # Named only where the caller may see the machine's oldest slot.
         notice=machine_notice(
-            landing=jobs.landing(), busy=busy, oldest=oldest if oldest in running else None, queue=queue
+            closed=jobs.admission_closed(), busy=busy, oldest=oldest if oldest in running else None, queue=queue
         ),
         refused=[
             MachineRefusal(

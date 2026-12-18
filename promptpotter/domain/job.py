@@ -157,8 +157,6 @@ class Job:
     started_at: str | None
     # A release is its own act, never a fourth stage: `stage` stays where the launch got to.
     released_at: str | None
-    # The code its producer runs, stamped with `producer_id`: a landing waits on a live job on another.
-    code_revision: str
     # Unset = never granted a run, so its failure is a refusal.
     admitted_at: str | None = None
     # What its admission granted, as its ADMIT or its LAND filed it: the run its own process opens reads it here.

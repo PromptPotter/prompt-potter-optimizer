@@ -13,10 +13,12 @@ from promptpotter.config.paths import (
     ADMISSION_LOCK,
     BLOCK_PACKS_DIR,
     BOX_LOG_FILE,
+    DEPLOY_LOCK,
     FOLD_CHECKPOINTS_DIR,
     INSTALL_CACHE_DIR,
     JOBS_DIR,
     JUDGE_REUSE_DIR,
+    LANDED_SCHEMA_FILE,
     MACHINE_DIR,
     MEASUREMENTS_DIR,
     OPTIMIZER_REUSE_DIR,
@@ -136,8 +138,6 @@ _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
 _PICKLED = Opaque("folds this process pickled, by their ledger's file_sig and code")
 
 
-# The key of the record schema the data root last landed under (`maintenance/landing.py`).
-LANDED_SCHEMA_FILE = ".landed-schema"
 # Where a landing proves its steps: a clone of the root, its files hard links (`landing.py::_proven_on_clone`).
 LANDING_PROOF_DIR = ".landing-proof"
 
@@ -190,6 +190,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         # A crashed proof's: the next landing removes it before its own.
         ("landing proof", f"{LANDING_PROOF_DIR}/**", _MACHINE, Opaque("a landing's clone of the root, gone with it")),
         ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, HELD),
+        ("deploy lock", f"{JOBS_DIR}/{DEPLOY_LOCK}", _MACHINE, HELD),
         ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, HELD),
         ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, HELD),
         ("machine slot", f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", _MACHINE, HELD),

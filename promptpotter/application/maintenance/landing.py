@@ -4,7 +4,6 @@ written: the old code would run on what it wrote."""
 
 import contextlib
 import dataclasses
-import functools
 import math
 import sys
 from collections import Counter
@@ -12,7 +11,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from pydantic import ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
 from promptpotter import connectors
 from promptpotter.application import health
@@ -47,9 +46,9 @@ from promptpotter.application.scoring.evaluators import connector_name_refusals
 from promptpotter.application.scoring.judges import registry as judge_registry
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
-from promptpotter.config.paths import enter_home, jobs_dir
+from promptpotter.config.paths import LANDED_SCHEMA_FILE, enter_home, jobs_dir
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.config.settings import APP_VERSION, RELEASE_PATTERN, release_order
+from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import Job
@@ -65,7 +64,6 @@ from promptpotter.infrastructure.data_root import (
     CHECKIN_SHADOW,
     DATASET_ORIGIN,
     KINDS,
-    LANDED_SCHEMA_FILE,
     LANDING_PROOF_DIR,
     LIVE_LOCKS,
     LOAD_ERRORS,
@@ -77,6 +75,7 @@ from promptpotter.infrastructure.data_root import (
     unloadable_rows,
     unloadable_why,
 )
+from promptpotter.infrastructure.landed import landed_as_stamped, landed_stamp, landing_key
 from promptpotter.infrastructure.store.account_spend import billed_under
 from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
 from promptpotter.infrastructure.store.dataset_access import (
@@ -91,7 +90,6 @@ from promptpotter.infrastructure.store.io import (
     complete_durable,
     iter_files,
     link_tree,
-    read_json,
     read_text_optional,
     rmtree_robust,
     take_lock,
@@ -109,17 +107,6 @@ from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import PotterError, UnavailableError
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.named_rows import walked
-
-# The key a data root lands under (`LandedStamp`): derived from the shapes it stores and each
-# shipped member's models a manifest shadow holds (`scripts/build_specs.py::landing_key_table`), so
-# a code move that keeps every shape keeps the key, and shipped beside this module, so no entry hashes a schema.
-SHIPPED_KEY = Path(__file__).with_name("landing_key.json")
-
-
-@functools.cache
-def landing_key() -> str:
-    """This code's key, as its build shipped it."""
-    return str(read_json(SHIPPED_KEY)["key"])
 
 
 def shipped_members() -> tuple[tuple[str, object], ...]:
@@ -459,24 +446,8 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
 
 def _newer(projects_root: Path) -> str | None:
     """The version that landed the root, where this code's is older: its landing would drop what the newer code wrote."""
-    landed = _landed_as_stamped(projects_root)
+    landed = landed_as_stamped(jobs_dir(projects_root))
     return landed.version if landed is not None and release_order(landed.version) > release_order(APP_VERSION) else None
-
-
-class _LandedAs(FrozenModel):
-    """Lax on purpose (``extra="ignore"``): the version and the key alone, read off the raw stamp, never
-    `LandedStamp`, whose shape an older or a newer release may have moved."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-    version: str = Field(pattern=RELEASE_PATTERN)
-    key: str | None = None
-
-
-def _landed_as_stamped(projects_root: Path) -> _LandedAs | None:
-    try:
-        return _LandedAs.model_validate_json(read_text_optional(_stamp(projects_root)))
-    except ValidationError:
-        return None
 
 
 def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
@@ -588,7 +559,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             refund.book.refund(refund.unit, refund.refunded)
     applied = landing._replace(rows=tuple(rows), torn=tuple(torn), kept=tuple(kept), refunds=refunds)
     stamp = LandedStamp(key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said)
-    write_text(_stamp(projects_root), stamp.model_dump_json())
+    write_text(landed_stamp(jobs_dir(projects_root)), stamp.model_dump_json())
     return applied
 
 
@@ -598,13 +569,9 @@ def _minting(jobs: Sequence[Job], unit: Path, data_root: Path) -> str | None:
     return holder_in_reach(jobs, data_root, (unit,), _locks(data_root, unit))
 
 
-def _stamp(projects_root: Path) -> Path:
-    return jobs_dir(projects_root) / LANDED_SCHEMA_FILE
-
-
 def last_landing(projects_root: Path) -> LandedStamp | None:
     """``None`` where the root never landed, or under a stamp this build cannot read, which lands it again."""
-    raw = read_text_optional(_stamp(projects_root))
+    raw = read_text_optional(landed_stamp(jobs_dir(projects_root)))
     try:
         return LandedStamp.model_validate_json(raw) if raw.strip() else None
     except ValidationError:
@@ -616,7 +583,7 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
     """The one hold a landing is planned and applied under, at every door that lands: held for the
     whole landing, so an entry finding one in flight says so where its human reads (first-run
     setup's stderr) and waits for it, never a write lock's traceback."""
-    gate = _stamp(projects_root).with_name(write_lock_name(LANDED_SCHEMA_FILE))
+    gate = landed_stamp(jobs_dir(projects_root)).with_name(write_lock_name(LANDED_SCHEMA_FILE))
     if (lock := take_lock(gate, wait_s=0)) is None:
         print(f"waiting on the data root landing in flight over {projects_root.parent} …", file=sys.stderr, flush=True)
         # Unbounded: the kernel drops an OS lock with its holder, so only a live landing holds it.
@@ -631,7 +598,7 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
 def _pending(root: Root) -> tuple[Step, ...]:
     """The steps from the key the root last landed under to this code's (`steps.py::STEPS`): none where it never
     landed, or newer code did. A key no step leaves refuses (`StepRefusedError`)."""
-    landed = _landed_as_stamped(root.projects_root)
+    landed = landed_as_stamped(jobs_dir(root.projects_root))
     if landed is None or landed.key is None or _newer(root.projects_root) is not None:
         return ()
     return steps_from(landed.key, landing_key(), STEPS)
@@ -667,7 +634,7 @@ def walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
             said.append(line)
             key = None if step is walk[-1] else step.enters
             stamp = LandedStamp(key=key, version=APP_VERSION, at=utcnow_iso(), said=tuple(said))
-            write_text(_stamp(root.projects_root), stamp.model_dump_json())
+            write_text(landed_stamp(jobs_dir(root.projects_root)), stamp.model_dump_json())
     except StepRefusedError as refused:
         return _steps_refused(said, refused)
     return _UNPLANNED._replace(migrated=tuple(said))
