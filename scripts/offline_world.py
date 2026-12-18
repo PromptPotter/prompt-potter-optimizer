@@ -46,6 +46,7 @@ from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, reply_slot
+from promptpotter.infrastructure import heartbeat
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.pricing import BUNDLED_PATH, UPSTREAM_URL, RatesFile, compute_usd
@@ -1219,8 +1220,8 @@ def refuse_network(refused: set[str]) -> Callable[[], None]:
 
 
 def install_network(router: Router) -> Callable[[], None]:
-    """Answers every client in this process from *router*, and sleeps no backend resend's wait;
-    the callable returned restores them."""
+    """Answers every client in this process from *router*, sleeps no backend resend's wait, and ticks
+    no heartbeat; the callable returned restores them."""
 
     def sent(request: httpx.Request, body: bytes) -> httpx.Response | Awaitable[httpx.Response]:
         try:
@@ -1270,19 +1271,26 @@ def install_network(router: Router) -> Callable[[], None]:
     async def unslept(total_sec: float, label: str) -> None:  # noqa: ARG001 -- held_wait's signature
         await asyncio.sleep(0)
 
+    async def parked(seconds: float) -> float:  # noqa: ARG001 -- sleep_measuring_suspend's signature
+        await asyncio.Event().wait()
+        raise AssertionError("a parked wait returned")
+
     # `send_pacing.py::held_wait`, the one binding every sender reads, the backend's and an LLM's.
     wire = vars(send_pacing)
-    real = (wire["held_wait"], termnorm.env_block.ENDPOINTS)
+    beats = vars(heartbeat)
+    real = (wire["held_wait"], termnorm.env_block.ENDPOINTS, beats["sleep_measuring_suspend"])
     # The operator's TermNorm is this world's backend, its one endpoint.
     termnorm.env_block.ENDPOINTS = {"offline": FakeBackend.URL}
     # Every client above is answered before it resolves a name; one that is not fails there.
     doors = _swap_sends(handle_async_request, handle_request, urlopen, _refuse_resolve)
     # A refusal answered in-process costs no wall clock: the resend's wait is decided, not slept.
     wire["held_wait"] = unslept
+    # A world cell has no wall duration: a beat would file how long this machine took.
+    beats["sleep_measuring_suspend"] = parked
 
     def restore() -> None:
         doors()
-        wire["held_wait"], termnorm.env_block.ENDPOINTS = real
+        wire["held_wait"], termnorm.env_block.ENDPOINTS, beats["sleep_measuring_suspend"] = real
 
     return restore
 

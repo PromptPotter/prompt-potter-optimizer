@@ -195,8 +195,9 @@ def run_control() -> RunControl:
 
 class RunBoundary:
     """A producer's stretch on a cycle, a run's or a scoring pass's, which its job's claim holds
-    (`holders.py::holder_of`): the control its pause reaches it by, keyed by that job. Its end voids what
-    the producer never took while that job still holds the cycle: a run's stop, a pass's close."""
+    (`holders.py::holder_of`): the control its pause reaches it by, keyed by that job. Its end settles what
+    the producer never took while that job still holds the cycle (`CampaignStore.settle_inbox`: an answer it banked
+    is applied, the rest voided): a run's stop, a pass's close."""
 
     def __init__(self, stores: Stores, hop: CycleHop, *, acting: tuple[str, ...] = ()) -> None:
         self._stores, self._hop = stores, hop
@@ -209,4 +210,4 @@ class RunBoundary:
         )
 
     def release(self) -> None:
-        self._stores.campaigns.void_inbox(self._hop)
+        self._stores.campaigns.settle_inbox(self._hop)

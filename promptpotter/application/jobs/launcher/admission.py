@@ -473,7 +473,7 @@ def _pass_started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
     launch's RUNNING record voids it) and a dead bench's bracket is closed on the cycle's own file."""
     stores = opening.stores
     if at is not None:
-        stores.campaigns.void_inbox(at.hop)
+        stores.campaigns.settle_inbox(at.hop)
         close_dead_bench(stores, at.hop)
     meters: CeilingMeter = "bill" if at is None else ceiling_meter(at.campaign.declaration.purpose)
     hop = None if at is None else at.hop

@@ -7,6 +7,7 @@ import os
 from collections import Counter, defaultdict
 from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from math import isclose
 from pathlib import Path
 from statistics import fmean
@@ -16,6 +17,7 @@ from last_green import CONTROLLED_KIND, FULL, NESTED
 from leg_store import L4_PIN
 from offline_run import (
     ARRIVED,
+    BANKED_ARMS,
     CAPPED,
     CROSSED,
     GATE_LOST,
@@ -33,6 +35,7 @@ from offline_run import (
     _jsonl,
 )
 
+from promptpotter.application.command_reading import owned_command
 from promptpotter.application.embedded_run import CycleDashboardParams, answer_read
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.read_params import HierarchySubtreeParams
@@ -573,6 +576,35 @@ def no_closed_round_reentered(leg: ServedLeg) -> Iterator[str]:
                     closed[line["round"]] = at
 
 
+def banked_answer_applied(leg: ServedLeg) -> Iterator[str]:
+    """A round closed on the operator's answer acks it: where the last bank of a round before its close reads
+    submitted, some `submit-arms` press on its cycle, filed at or after the last gate before that bank, reads
+    `applied` on the account's command log. A bank its round dropped is followed by its round's next, and a press
+    voided before any bank of it closes no round on it."""
+    log = _jsonl(leg.stores.commands.path)
+    presses = [line for line in log if line["record_type"] == "command" and line["kind"] == "submit-arms"]
+    for cycle in leg.cycles:
+        subject = Subject.parse_address(cycle.entry.address).key
+        gate = datetime.min.replace(tzinfo=UTC)
+        banked: dict[int, datetime] = {}
+        for line in cycle.own:
+            match line["record_type"]:
+                case "run_phase" if line["state"]["run_phase"] == "gate":
+                    gate = datetime.fromisoformat(line["timestamp"])
+                case "round_proposed" if line["submitted"]:
+                    banked[line["round"]] = gate
+                case "round_proposed":
+                    banked.pop(line["round"], None)
+                case "round_closed" if (opened := banked.pop(line["round"], None)) is not None:
+                    found = [
+                        (press["command_id"], owned_command(leg.stores, press["command_id"]).status)
+                        for press in presses
+                        if press["subject"] == subject and datetime.fromisoformat(press["timestamp"]) >= opened
+                    ]
+                    if "applied" not in {status for _, status in found}:
+                        yield f"{cycle.entry.address}/r{line['round']} closed on a banked answer, its presses {found}"
+
+
 def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A head-to-head counts, for an arm, its pair and each contrast it joins, the bench rows of the
     pass that graded the arm its archive files a verdict of, and serves no campaign so graded unread;
@@ -776,5 +808,6 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(cells_as_filed, ((FULL, WARM), (FULL, f"{CROSSED}-l2"), (FULL, CROSSED), (FULL, GATED))),
     Invariant(stop_as_declared, ((FULL, f"{INTERRUPTED[1]}/new"), (FULL, CAPPED), (FULL, GATED), (FULL, REBASED))),
     Invariant(no_closed_round_reentered, ((FULL, GATE_LOST),)),
+    Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
 )

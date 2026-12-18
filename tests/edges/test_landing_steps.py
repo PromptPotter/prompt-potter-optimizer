@@ -69,9 +69,9 @@ def _as_v091_wrote_it(stores: Stores, ledger: Path) -> Path:
     book.path.with_name("charges.jsonl").write_text(old_book, encoding="utf-8")
     jobs = jobs_dir(root.projects_root)
     for job in read_box(jobs).jobs.values():
-        doc = {
-            k: v for k, v in TypeAdapter(Job).dump_python(job, mode="json").items() if k not in ("command", "granted")
-        }
+        doc = TypeAdapter(Job).dump_python(job, mode="json")
+        for k in ("command", "granted", "refusal", "undone"):
+            del doc[k]
         (jobs / "ended").mkdir(exist_ok=True)
         old = {**doc, "stage": "running", "workspace": str(job.runs_under(root.home)), "code_revision": "v0.9.1"}
         (jobs / "ended" / f"{job.job_id}.json").write_text(json.dumps(old), encoding="utf-8")
