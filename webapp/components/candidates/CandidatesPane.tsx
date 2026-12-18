@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
-import { useCellTerms } from "@/lib/hooks/useConnector";
+import { useCellBindings } from "@/lib/hooks/useConnector";
 import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
 import { DendrogramStrip, usePairedTree } from "./DendrogramStrip";
 import { plotSeries } from "./series";
@@ -375,14 +375,14 @@ function LensCriterion({
   views: CandidateBar[];
   lensShift: LensShift | null;
 }) {
-  const cellTerms = useCellTerms();
+  const cellBindings = useCellBindings();
   const served: ServedScoring & { anchors: Readonly<Record<string, number>> | null } = useServedCriterion();
   const { lens } = useKeys();
   const keyed: ScoringMask = lens === null ? served.mask : maskOf(lens);
   const campaign = viewedPath?.[0]?.campaignId ?? null;
   const seed = { address: viewedAddress, campaign, lens, mask: keyed, edited: false };
   const [draft, setDraft] = useState(seed);
-  const own = lensOf(draft.mask, cellTerms, served);
+  const own = lensOf(draft.mask, cellBindings, served);
   const moved = draft.address !== viewedAddress;
   if (moved && draft.edited && draft.campaign === campaign && lens === draft.lens) {
     setDraft({ ...draft, address: viewedAddress });

@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.node_context import BenchContext, measure_reference
 from promptpotter.application.optimizer_contract import MeasuredRound, Proposals, ReadArm, RoundSamples
-from promptpotter.application.origin import lock_criterion
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_cut
 from promptpotter.application.scoring.arm_states import conclude, cut_invalid, measuring
@@ -213,10 +212,7 @@ async def measure_population(
         # Nothing the cut left can be elected, so the round is unwound as an unkept cut is.
         if not cells or not any(readable(key, held) for key in rows):
             raise cut
-    # The criterion locks on the read where the config still declares dials: the seat's alone.
-    adopted = lock_criterion(
-        ctx, await measure_reference(ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role)
-    )
+    adopted = await measure_reference(ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role)
     if adopted.key not in arms and caught.get(adopted.key):
         # The cells its race caught the adopted up on are its round reading's rows, as an arm's are.
         adopted = _walked_arms(ctx)[adopted.key]
@@ -302,7 +298,7 @@ async def _walk_population(
             state = Proposed(
                 role=MeasurementRole.ADOPTED, position=at, individual=cycle.adopted.individual, built_from=[]
             )
-            append_record(ArmRecord(round=round_num, arm=adopted, state=state))
+            append_record(ArmRecord(round=round_num, arm=adopted, state=state, fold=None))
         catch_ups = CatchUps(
             race,
             {
@@ -350,11 +346,11 @@ async def _walk_population(
                 },
             }
         )
-        append_record(ArmRecord(round=round_num, arm=key, state=states[key]))
+        append_record(ArmRecord(round=round_num, arm=key, state=states[key], fold=None))
 
     def on_decided(key: ArmKey, walk: Walk | None) -> None:
         concluded[key] = arm = _conclude_arm(ctx, states[key], walk, key, race, labels)
-        append_record(ArmRecord(round=round_num, arm=key, state=arm))
+        append_record(ArmRecord(round=round_num, arm=key, state=arm, fold=None))
 
     driven = await drive_pass(
         openings,

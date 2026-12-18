@@ -25,12 +25,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
 - **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
 - **When a release reshapes a dataset's campaign settings, card or starting prompts, the upgrade migrates your datasets** instead of refusing them.
+- **A connector declares every key its cells bind in one table**: reported keys, pipeline fields and judge names share it, so a draft that names a judge the same as one of the connector's keys is refused (422), naming the clash.
 
 ### Fixed
 
 - **A self-optimization candidate an inner optimizer refuses while reading its settings** is recorded as that candidate's failure and names the inner task it was set up for.
 - **A self-optimization cell still waiting for its turn to send** no longer names a previous inner run in its progress.
 - **A check of a data root** (the upgrade's dry run, or a tool handed a data root) reads that root's own model catalogue and price lists, never those of the one its process started in.
+- **An origin scored under dials shows its locked level from its first line**, instead of a level that changed once its scoring locked.
 
 ## [0.9.2] — 2026-12-18
 

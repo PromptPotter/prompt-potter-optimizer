@@ -12,8 +12,7 @@ from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.scoring.classification import build_degradation_checks
-from promptpotter.application.scoring.evaluators import SampleEvaluator
-from promptpotter.application.scoring.judges.registry import build_evaluators
+from promptpotter.application.scoring.judges.registry import JudgeSend, judge_sends
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank
@@ -54,8 +53,8 @@ class ScorerSetup:
     graded: Resolution
     scorer: Scorer
     degradation_checks: tuple[StopRule, ...]
-    # One per declared term, built at the bind so every judge validation precedes spend.
-    judges: tuple[SampleEvaluator, ...]
+    # One per judge binding, built at the bind so every judge validation precedes spend.
+    judge_sends: tuple[JudgeSend, ...]
     # What `scorer`'s walks fold under on the session's chain, filed before their first row.
     basis: FoldBasis
 
@@ -67,7 +66,7 @@ def scorer_setup(graded: Resolution) -> ScorerSetup:
         graded=graded,
         scorer=scorer,
         degradation_checks=tuple(build_degradation_checks(graded.cycle.config)),
-        judges=build_evaluators(graded.cycle.config.judges, beside=graded.owners),
+        judge_sends=judge_sends(graded.cycle.config.judges),
         basis=FoldBasis.of(scorer, graded.chain),
     )
 

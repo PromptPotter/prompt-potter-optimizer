@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from pydantic_settings import SettingsConfigDict
 
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cell_terms import CellTerm
+from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.connector import (
     AuthScheme,
     CellEnvelopeSeconds,
@@ -276,18 +276,14 @@ class Connector:
     required_observation_keys: tuple[str, ...] = ()
     """Keys the backend ALWAYS emits: run init raises unless the schema maps each."""
 
-    cell_terms: tuple[CellTerm, ...] = ()
-    """The per-cell terms its cells add to the core's, each the answer key of its name, which
-    lands on ``PipelineData.cell_report``; served on the pipeline answer, so only its campaigns
-    offer them."""
-
-    reported_keys: tuple[str, ...] = ()
-    """Answer keys beyond its terms that land on ``PipelineData.cell_report``: the facts its tape
-    reads, never a core channel's name."""
+    cell_bindings: tuple[CellBinding, ...] = ()
+    """The names its cells bind beside the core's, each the answer key of its name, which lands on
+    ``PipelineData.cell_report``: a ranked term carries its ``direction``, a fact its tape reads
+    (``source="connector"``) none. Served on the pipeline answer, so only its campaigns offer them."""
 
     @property
     def cell_report_keys(self) -> frozenset[str]:
-        return frozenset({*(t.name for t in self.cell_terms), *self.reported_keys})
+        return frozenset(row.name for row in self.cell_bindings)
 
     cell_report_model: type[BaseModel] | None = None
     """The report its rows are held to, where a stored row's reader holds them to one: the landing key

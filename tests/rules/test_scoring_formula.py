@@ -17,10 +17,10 @@ from promptpotter.application.scoring.formula import compiler
 from promptpotter.application.scoring.formula.compiler import origin_anchors, parse_dials, realize_dials
 from promptpotter.application.scoring.formula.matchers import FUNCTIONS, contract_revisions
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
-from promptpotter.application.scoring.judges.registry import two_valued_terms
+from promptpotter.application.scoring.judges.registry import judge_bindings
 from promptpotter.domain.archive_row import Grading
+from promptpotter.domain.cell_bindings import CELL_BINDINGS
 from promptpotter.domain.cell_fold import is_prior_dominated
-from promptpotter.domain.cell_terms import CELL_TERMS
 from promptpotter.domain.fitness_fold import cell_channels_of, compute_composite_fitness
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.l4.cells import cell_key
@@ -251,8 +251,8 @@ def test_a_formula_reaching_past_the_ast_allowlist_is_refused_at_compile() -> No
 
 
 def test_a_connectors_declared_dial_parses_and_anchors_as_a_core_one_does() -> None:
-    core = CELL_TERMS
-    l4 = compiler.campaign_terms(connectors.CONNECTORS.get("promptpotter"))
+    core = CELL_BINDINGS
+    l4 = compiler.campaign_bindings(connectors.CONNECTORS.get("promptpotter"), (), (), frozenset())
     with pytest.raises(PayloadInvalidError):
         parse_dials("rounds=0.1", core)
 
@@ -287,7 +287,8 @@ def test_a_formula_is_two_valued_by_its_expression_over_what_emits() -> None:
         "answer": JudgeSpec(name="simpleqa", stages=[stage]),
         "grounded": JudgeSpec(name=ANSWER_GROUNDING.name, stages=[stage]),
     }
-    assert two_valued_terms(judges) == {"answer"}, "a judge scoring 0.5 is graded"
+    hit_or_miss = {row.name for row in judge_bindings(judges) if row.value_set and row.value_set <= {0.0, 1.0}}
+    assert hit_or_miss == {"answer"}, "a judge scoring 0.5 is graded"
     reward = frozenset({"env_reward"})
     for formula, declared, two_valued in (
         ("label_match(predicted, ground_truth)", reward, True),

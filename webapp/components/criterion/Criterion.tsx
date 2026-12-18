@@ -18,10 +18,10 @@ import {
   Term,
   ValueList,
 } from "@/components/ui";
-import type { CellTerm } from "@/lib/api/types";
+import type { CellBinding } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import type { ReadFailure } from "@/lib/read-cache";
-import { useCellTerms } from "@/lib/hooks/useConnector";
+import { useCellBindings } from "@/lib/hooks/useConnector";
 import { NO_DIALS, dialTerms, type ScoringMask } from "@/lib/state/scoring-mask";
 import { TERMS } from "@/lib/terms";
 
@@ -57,7 +57,7 @@ const pct = (weight: number) => String(Math.round(weight * 1000) / 10);
 function lineParts(
   mask: ScoringMask,
   matcher: CriterionMatcher | undefined,
-  terms: readonly CellTerm[],
+  terms: readonly CellBinding[],
 ): string[] {
   if (mask.kind === "expression") return [mask.lens.trim() || "no expression yet"];
   return [
@@ -81,7 +81,7 @@ export function CriterionLine({
       <span className="criterion-glyph" aria-hidden="true">
         <IconTarget />
       </span>
-      {lineParts(mask, matcher, dialTerms(useCellTerms())).join(" · ")}
+      {lineParts(mask, matcher, dialTerms(useCellBindings())).join(" · ")}
     </span>
   );
 }
@@ -120,7 +120,7 @@ export function Criterion({
   // A dial at 0 has no other way to stay on screen.
   const [added, setAdded] = useState<readonly string[]>([]);
 
-  const terms = dialTerms(useCellTerms());
+  const terms = dialTerms(useCellBindings());
   const weights = mask.kind === "dials" ? mask.weights : NO_WEIGHTS;
   const shown = terms.filter((m) => {
     const w = weights[m.name];
@@ -291,7 +291,7 @@ function DialRow({
   onWeight,
   onRemove,
 }: {
-  term: CellTerm;
+  term: CellBinding;
   // `undefined`: the mask holds no weight for this dial, which reads blank, never 0.
   weight: number | undefined;
   anchor: number | undefined;

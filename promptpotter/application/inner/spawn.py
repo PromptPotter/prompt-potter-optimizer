@@ -54,8 +54,7 @@ from promptpotter.domain.l4.inner_origin import INNER_ORIGIN_KEY
 from promptpotter.domain.l4.proxies import (
     BENCH_ROWS_KEY,
     INNER_CAMPAIGN_KEY,
-    INNER_CELL_TERMS,
-    INNER_REPORTED_KEYS,
+    INNER_CELL_BINDINGS,
     INNER_RESULT_KEY,
     InnerCellReport,
     compute_outer_proxies,
@@ -485,8 +484,7 @@ CONNECTOR = Connector(
     cell_transcript=_cell_transcript,
     measured_unit="cell",
     required_observation_keys=(INNER_RESULT_KEY,),
-    cell_terms=INNER_CELL_TERMS,
-    reported_keys=INNER_REPORTED_KEYS,
+    cell_bindings=INNER_CELL_BINDINGS,
     cell_report_model=InnerCellReport,
     resolve_experiment=ResolvedInnerPanel.read,
     # The outer's graph IS the inner optimizer's, so it is served here, never copied into a file.

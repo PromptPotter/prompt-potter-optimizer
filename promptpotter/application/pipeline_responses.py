@@ -34,7 +34,7 @@ from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, is_node_knob
-from promptpotter.domain.cell_terms import CellTerm
+from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
@@ -160,7 +160,9 @@ class CampaignPipelineResponse(PipelineGraph):
     model_capabilities: CapabilityMenu = Field(description="By each node's provider and model here")
     nests: list[NestedPipelineRef] = Field(description="The inner pipelines this chain nests")
     is_single_node: bool
-    cell_terms: list[CellTerm] = Field(description="The per-cell terms its connector adds")
+    cell_bindings: list[CellBinding] = Field(
+        description="The bindings its connector adds to every cell, reported keys included"
+    )
 
 
 class SteerOutsideInfo(NamedTuple):
@@ -439,7 +441,7 @@ def _response(
         dataset_name=dataset_name,
         connector=connector.name,
         self_optimization=connector.self_optimization,
-        cell_terms=list(connector.cell_terms),
+        cell_bindings=list(connector.cell_bindings),
         optimizer=res.cycle.config.optimization.optimizer,
         optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps),
         params=res.params.dump(),

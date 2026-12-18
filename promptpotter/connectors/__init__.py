@@ -4,7 +4,6 @@ import typing
 from collections.abc import Iterator
 
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.cell_terms import misdeclared_connector_terms
 from promptpotter.domain.connector import ConnectorExecution
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.plugin_registry import BUILT_IN, Registry, built_in_origin
@@ -50,8 +49,6 @@ def _validate(c: object, origin: str) -> Connector:
         raise RuntimeError(f"{where}: core clocks an in-process cell — drop round_trip_is_latency.")
     if c.self_optimization and not origin.startswith(built_in_origin("promptpotter.application.")):
         raise RuntimeError(f"{where}: only an application built-in is the recursion.")
-    if refused := misdeclared_connector_terms(c.cell_terms):
-        raise RuntimeError(f"{where}: {'; '.join(refused)}.")
     return c
 
 

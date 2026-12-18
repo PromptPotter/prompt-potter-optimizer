@@ -10,13 +10,13 @@ from types import TracebackType
 from typing import Any
 
 from promptpotter.application.scoring.classification import terminal_ranking
-from promptpotter.application.scoring.evaluators import materialize_sample_values
+from promptpotter.application.scoring.judges.registry import materialize_sample_values
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import PricedPair
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.fitness_fold import cell_channels_of
+from promptpotter.domain.fitness_fold import cell_channels_of, has_limit_node, limit_nodes
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import (
     LLMSpendBound,
@@ -513,13 +513,16 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         )
 
         # Banked HERE and top-level: a replay never re-enters this function, and a formula names no nested value.
-        terms = await materialize_sample_values(pipeline_schema, result, extra=session.scoring.judges)
+        banked: dict[str, float] = {}
+        if has_limit_node(pipeline_schema) and (shortfall := retrieval_shortfall(result, pipeline_schema)) is not None:
+            banked["retrieval_shortfall"] = shortfall
+        judged = await materialize_sample_values(result, session.scoring.judge_sends)
         return replace(
             result,
             pipeline=replace(
                 result.pipeline,
-                observations={**result.pipeline.observations, **terms.values},
-                judge_readings=terms.judged,
+                observations={**result.pipeline.observations, **banked, **judged.values},
+                judge_readings=judged.judged,
             ),
         )
     except SendRefusedError, HeldOut, OperatorInputError:
@@ -620,6 +623,20 @@ def _observations(
     if reached is not None:
         pd["terminal_node"] = reached
     return pd
+
+
+def retrieval_shortfall(result: MeasuredCell, schema: PipelineSchema) -> float | None:
+    """Per sample, min(observed/target, 1.0) across the limit nodes' list-valued outputs, read off the built
+    cell's observations (never the wire dict `_observations` reads); ``None`` where no node's list was observed."""
+    observed = result.pipeline.observations
+    ratios: list[float] = []
+    for node, _key, target in limit_nodes(schema):
+        for mapping in node.observation_mappings:
+            val = observed.get(mapping.pipeline_key)
+            if isinstance(val, list):
+                ratios.append(min(len(val) / target, 1.0))
+                break
+    return sum(ratios) / len(ratios) if ratios else None
 
 
 def _cell_report(data: Mapping[str, Any], connector: Connector) -> dict[str, Any]:

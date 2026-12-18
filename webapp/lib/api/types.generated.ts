@@ -4096,8 +4096,8 @@ export interface CampaignPipelineResponse {
   /** The inner pipelines this chain nests */
   nests: NestedPipelineRef[];
   is_single_node: boolean;
-  /** The per-cell terms its connector adds */
-  cell_terms: CellTerm[];
+  /** The bindings its connector adds to every cell, reported keys included */
+  cell_bindings: CellBinding[];
   /** Where the search reaches per node, summed off `node_config_schema` */
   reach: Record<string, NodeReach>;
 }
@@ -4368,12 +4368,15 @@ export interface NestedPipelineRef {
   dataset: string;
 }
 
-export interface CellTerm {
+export interface CellBinding {
   name: string;
-  direction: 'high' | 'low';
+  source: 'cell' | 'grade' | 'channel' | 'row health' | 'pipeline' | 'turn' | 'observation' | 'connector' | 'judge';
   description: string;
+  direction: 'high' | 'low' | null;
+  value_set: number[] | null;
   dial: 'anchored' | 'unit' | null;
   primary: boolean;
+  suffix: boolean;
 }
 
 /** One pipeline the connector declares, as a check-in's Mode offers it. */
@@ -5736,7 +5739,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "01185604be05f0fc";
+export const SERVED_CONTRACT = "cfa783f8882b8391";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6404,21 +6407,6 @@ export const STEER_OUTSIDE_INFO: Record<'babysat' | 'refused', SteerOutsideInfo>
   "refused": { title: "This steer leaves what the campaign permits.", detail: "Steering outside it is a babysit act this account may not take. Pick a permitted model.", tone: "danger" },
 };
 
-// Mirror of application/scoring/evaluators.py::CELL_TERM_META, in display order.
-export const CELL_TERM_META: Record<string, CellTerm> = {
-  "fitness": { name: "fitness", direction: "high", description: "The cell's correctness under the per-sample formula.", dial: null, primary: true },
-  "ground_truth_rank": { name: "ground_truth_rank", direction: "low", description: "Where the truth landed in the ranking; 1 is the top.", dial: null, primary: false },
-  "latency": { name: "latency", direction: "low", description: "Seconds the cell took when measured; a replay keeps them.", dial: "anchored", primary: true },
-  "unworked": { name: "unworked", direction: "low", description: "Seconds the cell sat blocked (suspend, rate-limit queue).", dial: "anchored", primary: false },
-  "cost": { name: "cost", direction: "low", description: "USD the cell cost.", dial: "anchored", primary: true },
-  "tokens": { name: "tokens", direction: "low", description: "Input plus output tokens the cell spent.", dial: "anchored", primary: true },
-  "target_prompt_chars": { name: "target_prompt_chars", direction: "low", description: "Characters of the candidate's prompt template.", dial: "anchored", primary: true },
-  "errored": { name: "errored", direction: "low", description: "1 where the cell errored, else 0.", dial: "unit", primary: false },
-  "degraded": { name: "degraded", direction: "low", description: "1 where a pipeline node did not finish cleanly, else 0.", dial: "unit", primary: false },
-  "cached": { name: "cached", direction: "high", description: "1 where the cell was replayed from the archive, else 0.", dial: "unit", primary: true },
-  "retrieval_shortfall": { name: "retrieval_shortfall", direction: "high", description: "Per-sample min(observed/target, 1.0) across nodes with max_*/num_* limits on list-valued outputs. 1.0 = target met or exceeded.", dial: null, primary: false },
-};
-
 // Mirror of application/served_dashboard.py::WALK_PLACE_LABELS, in display order.
 export const WALK_PLACE_LABELS: Record<WalkPlace, string> = {
   "measured": "measured",
@@ -6497,6 +6485,46 @@ export const LIFECYCLE_STATUS_LABELS: Record<LifecycleStatus, string> = {
   "active": "Active",
   "archived": "Archived",
   "deleted": "Deleted",
+};
+
+// Mirror of domain/cell_bindings.py::CELL_BINDINGS, in display order.
+export const CELL_BINDINGS: Record<string, CellBinding> = {
+  "fitness": { name: "fitness", source: "grade", description: "The cell's correctness under the per-sample formula.", direction: "high", value_set: null, dial: null, primary: true, suffix: false },
+  "ground_truth_rank": { name: "ground_truth_rank", source: "cell", description: "Where the truth landed in the ranking; 1 is the top.", direction: "low", value_set: null, dial: null, primary: false, suffix: false },
+  "latency": { name: "latency", source: "channel", description: "Seconds the cell took when measured; a replay keeps them.", direction: "low", value_set: null, dial: "anchored", primary: true, suffix: false },
+  "unworked": { name: "unworked", source: "channel", description: "Seconds the cell sat blocked (suspend, rate-limit queue).", direction: "low", value_set: null, dial: "anchored", primary: false, suffix: false },
+  "cost": { name: "cost", source: "channel", description: "USD the cell cost.", direction: "low", value_set: null, dial: "anchored", primary: true, suffix: false },
+  "tokens": { name: "tokens", source: "channel", description: "Input plus output tokens the cell spent.", direction: "low", value_set: null, dial: "anchored", primary: true, suffix: false },
+  "target_prompt_chars": { name: "target_prompt_chars", source: "pipeline", description: "Characters of the candidate's prompt template.", direction: "low", value_set: null, dial: "anchored", primary: true, suffix: false },
+  "errored": { name: "errored", source: "row health", description: "1 where the cell errored, else 0.", direction: "low", value_set: [0.0, 1.0], dial: "unit", primary: false, suffix: false },
+  "degraded": { name: "degraded", source: "row health", description: "1 where a pipeline node did not finish cleanly, else 0.", direction: "low", value_set: [0.0, 1.0], dial: "unit", primary: false, suffix: false },
+  "cached": { name: "cached", source: "row health", description: "1 where the cell was replayed from the archive, else 0.", direction: "high", value_set: [0.0, 1.0], dial: "unit", primary: true, suffix: false },
+  "error": { name: "error", source: "cell", description: "The cell's error message, else None.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "predicted": { name: "predicted", source: "cell", description: "The answer the cell's reply carried.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "ground_truth": { name: "ground_truth", source: "cell", description: "The sample's label.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "n_candidates": { name: "n_candidates", source: "cell", description: "How wide the ranking the truth sat in was.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "input_tokens": { name: "input_tokens", source: "cell", description: "Input tokens the cell's steps spent.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "output_tokens": { name: "output_tokens", source: "cell", description: "Output tokens the cell's steps spent.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "cell_report": { name: "cell_report", source: "pipeline", description: "The connector's report, bound key by key.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "diagnostics": { name: "diagnostics", source: "pipeline", description: "The backend's diagnostics of the cell.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "judge_readings": { name: "judge_readings", source: "pipeline", description: "What each judge read off the cell.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "outcome_note": { name: "outcome_note", source: "pipeline", description: "The backend's note on the cell's outcome.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "question": { name: "question", source: "pipeline", description: "The question the pipeline was asked.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "reasoning_trace": { name: "reasoning_trace", source: "pipeline", description: "The reasoning the reply carried.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "reply_slot": { name: "reply_slot", source: "pipeline", description: "The JSON slot the reply was asked in.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "result_ranking": { name: "result_ranking", source: "pipeline", description: "The ranking the pipeline returned.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "step_phases": { name: "step_phases", source: "pipeline", description: "Each step's phases.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "step_timings": { name: "step_timings", source: "pipeline", description: "Seconds each step took.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "step_tokens": { name: "step_tokens", source: "pipeline", description: "Tokens and price each step spent.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "terminal_node": { name: "terminal_node", source: "pipeline", description: "The node that answered.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "total_time": { name: "total_time", source: "pipeline", description: "Seconds the backend took over the cell.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "turns": { name: "turns", source: "pipeline", description: "The cell's agent turns.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "unread_sends": { name: "unread_sends", source: "pipeline", description: "Sends the backend made and never read.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "unworked_s": { name: "unworked_s", source: "pipeline", description: "Seconds the cell sat blocked, as filed.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "n_turns": { name: "n_turns", source: "turn", description: "Agent turns the cell took.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "n_tool_calls": { name: "n_tool_calls", source: "turn", description: "Tool calls the cell's turns made.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
+  "_step_turns": { name: "_step_turns", source: "turn", description: "Turns one named step took, per step.", direction: null, value_set: null, dial: null, primary: false, suffix: true },
+  "retrieval_shortfall": { name: "retrieval_shortfall", source: "observation", description: "Per-sample min(observed/target, 1.0) across nodes with max_*/num_* limits on list-valued outputs. 1.0 = target met or exceeded.", direction: null, value_set: null, dial: null, primary: false, suffix: false },
 };
 
 // Mirror of domain/cell_rows.py::HARD_SAMPLE_ORDER_LABELS, in display order.
@@ -6993,7 +7021,6 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [ABORT_LENS_LABELS, ["abort:all_off"]],
   [LAYER_SET_BY, ["default", "dataset", "campaign", "outer_arm", "free_tier", "start", "model_floor", "evolved", "origin_prompt", "output_contract", "unset"]],
   [STEER_OUTSIDE_INFO, ["babysat", "refused"]],
-  [CELL_TERM_META, ["fitness", "ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "retrieval_shortfall"]],
   [WALK_PLACE_LABELS, ["measured", "just_measured", "now", "next", "queued"]],
   [ACCOUNT_TAB_INFO, ["profile", "usage", "keys", "activity", "preferences", "storage", "about"]],
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
@@ -7002,6 +7029,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [COST_ABSENCE_WORDS, ["no_lift", "search_parts_unpriced", "zero_spend"]],
   [PASS_REFUSAL_INFO, ["inner", "no_manifest", "held_elsewhere", "campaign_not_active", "definition_unread", "connector_moved", "no_holdout", "in_flight", "selecting", "origin_unscored", "graded", "no_selection", "read_only"]],
   [LIFECYCLE_STATUS_LABELS, ["active", "archived", "deleted"]],
+  [CELL_BINDINGS, ["fitness", "ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "error", "predicted", "ground_truth", "n_candidates", "input_tokens", "output_tokens", "cell_report", "diagnostics", "judge_readings", "outcome_note", "question", "reasoning_trace", "reply_slot", "result_ranking", "step_phases", "step_timings", "step_tokens", "terminal_node", "total_time", "turns", "unread_sends", "unworked_s", "n_turns", "n_tool_calls", "_step_turns", "retrieval_shortfall"]],
   [HARD_SAMPLE_ORDER_LABELS, ["info_gain", "difficulty"]],
   [HEATMAP_SCOPE_LABELS, ["cycle", "campaign", "dataset"]],
   [HIT_SPREAD_LABELS, ["unmeasured", "never", "partly", "always"]],

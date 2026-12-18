@@ -257,9 +257,11 @@ def scorer_of(
     per_cell: str | None = None,
     *,
     verifier_graded: bool = False,
-    two_valued_terms: frozenset[str] = frozenset(),
+    two_valued_names: frozenset[str] = frozenset(),
 ) -> Scorer:
-    return compile_scorer(per_sample, per_cell, verifier_graded=verifier_graded, two_valued_terms=two_valued_terms)
+    return compile_scorer(
+        per_sample, per_cell, verifier_graded=verifier_graded, two_valued_names=two_valued_names, pending_dials=None
+    )
 
 
 LLM_ONLY: NodeChain = [("llm_only", NodeCall(model="X"))]

@@ -4260,6 +4260,125 @@ def _splits_hold_validation(tree: StepTree) -> None:
             tree.write(log, "\n".join(lines).encode("utf-8"))
 
 
+# ---- 97b955c4 → (b1a): the read that closes the origin states its fold; a pending criterion files no objective ------
+
+
+def _declares_dials(manifest: Mapping[str, Any]) -> bool:
+    """A campaign's manifest lays a scoring mapping holding `dials` in either layer `authored.py::_effective_fold`
+    lays: the loop's, or the environment target's."""
+    spec = manifest["declaration"]["spec"]
+    layers = (spec.get("loop") or {}, (spec.get("environment") or {}).get("target") or {})
+    return any(isinstance(scoring := layer.get("scoring"), dict) and "dials" in scoring for layer in layers)
+
+
+class _ClosersFold:
+    """One ledger read in file order: every `arm` line files a `fold`, null but the old closer's (the origin's
+    concluded round-0 line filed before the lock, which takes round 0's last close's fold of it), and each
+    `sample_scored` line read while its criterion is pending (a dials root from its mint, until `scoring_locked`)
+    grades no `objective`."""
+
+    def __init__(self, tree: StepTree, ledger: Path, *, pending: bool) -> None:
+        self._tree, self._ledger, self._pending = tree, ledger, pending
+        self._closer: int | None = None
+        self._fold: dict[str, Any] | None = None
+        self._at = 0
+        lines = tree.lines(ledger)
+        locks = [at for at, line in enumerate(lines) if line["record_type"] == "scoring_locked"]
+        if not locks:
+            return
+        closers = [
+            at
+            for at, line in enumerate(lines[: locks[0]])
+            if line["record_type"] == "arm"
+            and line["round"] == 0
+            and line["state"]["role"] == "origin"
+            and line["state"]["state"] not in ("proposed", "measuring")
+        ]
+        if not closers:
+            return
+        self._closer = closers[-1]
+        arm = lines[self._closer]["arm"]
+        closes = [line for line in lines if line["record_type"] == "round_closed" and line["round"] == 0]
+        self._fold = closes[-1]["folds"].get(arm) if closes else None
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        at, self._at = self._at, self._at + 1
+        match line["record_type"]:
+            case "cycle_minted" if self._pending and line["parent"] is not None:
+                if ((line.get("start") or {}).get("config_overrides") or {}).get("scoring") is not None:
+                    raise StepRefusedError(self._ledger, "a fork cut while its criterion pends re-lays its scoring")
+                return False
+            case "scoring_locked":
+                self._pending = False
+                return False
+            case "arm" if "fold" not in line:
+                line["fold"] = None
+                if at == self._closer:
+                    line["fold"] = self._fold
+                    said = "old closer(s) given round 0's fold" if self._fold else "old closer fold(s) dropped"
+                    self._tree.did[said] += 1
+                return True
+            case "sample_scored" if self._pending and line["result"].get("objective") is not None:
+                line["result"]["objective"] = None
+                self._tree.did["pending objective(s) nulled"] += 1
+                return True
+            case _:
+                return False
+
+    def forked(self, ledger: Path, /) -> _ClosersFold:
+        return _ClosersFold(self._tree, ledger, pending=self._pending)
+
+
+def _closers_state_their_fold(tree: StepTree) -> None:
+    """b1a: the read that closes the origin states its fold, and a pending criterion files no objective."""
+    manifests = set(tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)))
+
+    def start(ledger: Path) -> _ClosersFold:
+        campaign, minted = ledger.parents[3] / "campaign.json", next(iter(tree.lines(ledger)), {})
+        root = minted.get("record_type") == "cycle_minted" and minted.get("parent") is None
+        pending = root and campaign in manifests and _declares_dials(tree.json(campaign))
+        return _ClosersFold(tree, ledger, pending=pending)
+
+    _mend_ledgers(tree, _LEDGER, start)
+    _connector_terms_are_bindings(tree)
+
+
+def _connector_terms_are_bindings(tree: StepTree) -> None:
+    """Each kept `resolve-origin` answer's pipeline (`draft.pipeline`) serves its connector's `cell_terms` as
+    `cell_bindings`: each term a row sourced `connector`, taking no value set and naming no suffix. An answer
+    already holding `cell_bindings` stands, so a second walk counts nothing."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows = list(_raw_rows(tree, log))
+        resolves = {row["command_id"] for _, _, row in rows if row and row.get("kind") == "resolve-origin"}
+        lines, moved = [], False
+        for at, line, row in rows:
+            answer = row and row["record_type"] == "command_ack" and row["command_id"] in resolves and row["answer"]
+            if answer:
+                try:
+                    pipeline = answer["draft"]["pipeline"]
+                except (KeyError, TypeError) as exc:
+                    raise StepRefusedError(log, f"line {at}: a kept resolve-origin answer holds no pipeline") from exc
+                if "cell_terms" in pipeline:
+                    pipeline["cell_bindings"] = [
+                        {
+                            "name": term["name"],
+                            "source": "connector",
+                            "description": term["description"],
+                            "direction": term["direction"],
+                            "value_set": None,
+                            "dial": term.get("dial"),
+                            "primary": term.get("primary", False),
+                            "suffix": False,
+                        }
+                        for term in pipeline.pop("cell_terms")
+                    ]
+                    line, moved = json.dumps(row, separators=(",", ":"), ensure_ascii=False), True
+                    tree.did["resolve-origin answer(s) given cell bindings"] += 1
+            lines.append(line)
+        if moved:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -4572,5 +4691,11 @@ STEPS: tuple[Step, ...] = (
         "97b955c4ff64ee9a",
         "r21d link 2: a catalogue row states a sampling key's range, and the run-wide clamp guesses no cap; "
         "nothing re-filed: every stored catalogue and filed command payload reads as written.",
+    ),
+    Step(
+        "97b955c4ff64ee9a",
+        "b8f6f8fa3949f47b",
+        "b1a: the read that closes the origin states its fold; a pending criterion files no objective",
+        _closers_state_their_fold,
     ),
 )

@@ -934,26 +934,6 @@
             "title": "Fk",
             "type": "string"
           },
-          "graded": {
-            "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "string"
-                }
-              ],
-              "type": "array"
-            },
-            "title": "Graded",
-            "type": "array"
-          },
           "new_samples": {
             "default": [],
             "items": {
@@ -987,8 +967,7 @@
         "required": [
           "config_key",
           "fk",
-          "sig",
-          "graded"
+          "sig"
         ],
         "title": "SampleFoldRow",
         "type": "object"

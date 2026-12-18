@@ -30,7 +30,7 @@ import {
 import { wordRows } from "@/lib/api/words";
 import { samePin } from "@/lib/address";
 import { overlapReads, overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
-import { useCellTerms } from "@/lib/hooks/useConnector";
+import { useCellBindings } from "@/lib/hooks/useConnector";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import { lensOf } from "@/lib/state/scoring-mask";
 import { useViewedLineage } from "@/lib/state/lineage";
@@ -64,7 +64,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const pick = usePick();
   const pins = usePins();
   const served = useServedCriterion();
-  const cellTerms = useCellTerms();
+  const cellBindings = useCellBindings();
   const maskOpen = useViewState(tree?.address ?? null, "maskOpen");
   const showCache = useDevice("showCache");
   const every = useDevice("everyCandidate");
@@ -161,7 +161,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
               label="Lens"
               value={lens ?? ""}
               options={lensOptionsWith(lens)}
-              onChange={(next) => setViewKeys({ lens: lensOf({ kind: "expression", lens: next }, cellTerms, served) })}
+              onChange={(next) => setViewKeys({ lens: lensOf({ kind: "expression", lens: next }, cellBindings, served) })}
             />
             <MenuSep />
             <HoverCard content="Pick per-cell terms and reweight them to re-read every score under a criterion you choose.">

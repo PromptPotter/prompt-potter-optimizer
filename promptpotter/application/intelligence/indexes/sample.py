@@ -128,16 +128,7 @@ class SampleIndex:
     ) -> SampleFoldRow:
         """The WHOLE population goes on the first ungradable row: a per-row skip folds a part as if scored entire."""
         sheet = scorer.sheet(answer.cell for answer in population)
-        row = SampleFoldRow(
-            config_key=entry.config_key,
-            fk=scorer.id,
-            sig=sig,
-            graded=[
-                (cell.key, float(objective), answer.provenance)
-                for answer, cell in zip(population, sheet, strict=True)
-                if cell.scored and (objective := cell.grade.objective) is not None
-            ],
-        )
+        row = SampleFoldRow(config_key=entry.config_key, fk=scorer.id, sig=sig)
         if any(cell.grade.unscored for cell in sheet):
             return row
         cells, new_samples = self._derive(sheet, prior)
@@ -152,7 +143,8 @@ class SampleIndex:
 
     def refresh(self, stores: Stores, *, scorer: Scorer) -> None:
         """A population this formula cannot score is SKIPPED, never 0.0, which poisons every reading."""
-        if self._rows is None:
+        # Its rows refold under a scorer that moved (the criterion's lock re-grades the origin's).
+        if self._rows is None or any(row.fk != scorer.id for row in self._rows.values()):
             self._rows = self._persisted(stores, scorer.id)
             self._replay()
 
