@@ -38,9 +38,11 @@ own length cap). `domain/evaluator.py::Evaluator` is its compiled form, one per 
 
 **The language** is `scoring/formula/compiler.py`'s safe AST, extended in link A by exactly: the callable set and
 string arguments read the library (today only builtins and matchers, and a string only argues a matcher);
-constant-only lists and dicts; one bounded generator (a single `for` over a library function's finite result, capped);
-no lambda, attribute or subscript (`field()` reads JSON; today's `SimpleNamespace` binding of a mapping report key
-is dead code and goes). `render` substitutes `{name}` and nothing else, never `str.format`.
+constant-only lists; one bounded generator (a single `for`, its iterable capped at 256 items, only as the sole
+argument of a row stating `series`); no lambda, attribute or subscript (`field()` reads JSON; today's
+`SimpleNamespace` binding of a mapping report key is dead code and goes). **Link B adds** constant dicts, `render`
+and `score_of`, beside `model`, their only caller (the lead's cut, 2026-12-18): `render` substitutes `{name}` and
+nothing else, never `str.format`, and B states its bound.
 
 **One language, four evaluation times** (the staged compile, link B's real work): the compiler places each subtree
 by what it calls and binds the result as a constant for the next stage; each name is evaluated once per cell.
@@ -57,7 +59,8 @@ by what it calls and binds the result as a constant for the next stage; each nam
 An absent value (a field its row lacks, a failed model call, an unbound `at`) is one sentinel: aggregates skip it,
 arithmetic over it raises `ScoringTermMissingError`, and a cell is scored only where every name its readers read is.
 
-Each of his cases is one expression (all refused by today's compiler; they parse after link A, evaluate after B/E):
+Each of his cases is one expression (all refused by today's compiler; `type`, `action`, `fitness` and `any_gold`
+parse and evaluate after link A, `judged` and `objective` after B, the rest after E):
 ```yaml
 evaluator:
   type:      same(field(predicted, "type_of_document"), field(ground_truth, "type"))
@@ -138,8 +141,8 @@ revision and each `model` call's inputs; it exists before any run. The **bound i
 **Root: "A campaign's evaluator is one map of expressions over the run's record: no kind, no reader with a formula
 of its own, and every key reads the closures its reader reads."** Number: the next free (the lander's).
 Root probe, the three below summed: 550 today.
-- (Link A's own probe is narrower: `\bMATCHERS\b|\bMatcher\b|\bmatcher_of\b` over `promptpotter scripts tests docs
-  webapp`, 74 / 18 files. The term names in P-kinds fall at B.)
+- (Link A's own probe is narrower: `\bMATCHERS\b|\bMatcher\b` over `promptpotter scripts tests docs webapp`, 63 / 16
+  files at `60157bdea`. `matcher_of` and the term names in P-kinds fall at B.)
 - P-kinds: `\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|two_valued_terms|JUDGE_INSTRUMENT_KEY|\bCellTerm\b|CELL_TERMS|cell_terms\b|class (Round|Sample)?Evaluator\(|class Evaluator:|NameOwner|ROUND_EVALUATORS|_SAMPLE_EVALUATORS` 199 / 27 files.
 - P-scorer: `\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|spell_dials|realize_dials|origin_anchors|anchored_criterion|MISS_COST_SHARE|ScoringLockedRecord|scoring_lock|DraftCriterion|scorer_id|scoring_revisions|contract_revisions|field_hits|FieldHits|column_ground_truth\b` 243 / 53 files.
 - P-readers: `cell_objectives|class (BeatsBarTest|PairedTTest)|ROW_GRADES\[|graded_response|CapoObjective|minibatch_improves|clears_threshold|class CrowningBar|BENCH_COLUMNS|DisplayMetric|scoreboard_rank_key` 108 / 28 files.
@@ -165,22 +168,40 @@ matcher_verdicts}.py`, `scripts/gatehouse/*`; webapp `criterion/Criterion.tsx`, 
   sheet bit-equal; the simpleqa judge written as an expression re-derives the judged leg's verdicts from its cached
   replies at $0 (`offline_run.py` l.910); GEPA's bar, CAPO's cut and the sign-test crown, each one line naming
   library functions, reproduce a banked round. If any is not one line, stop. · Beside r21c.
+  **Run (`origin/out/ev0-report`, `f7290df1a`): check 2 (the judge) passed; checks 1 and 3 failed for one cause
+  each, both accepted by the lead 2026-12-18 and carried below at B and E. Neither is in A.**
 - **A. The function table and the language** (brief `eva`). `Matcher`/`MATCHERS` become `Function`/`FUNCTIONS`,
-  the arithmetic builtins rows of the same table, one entry-point group; lists, dicts, the bounded generator,
-  strings to any function, and six pure rows (`field`, `keys`, `same`, `average`, `render`, `score_of`);
-  `fields_match` is shown expressible and stays a row until C; readers that mean "a grader" ask one def (a row
-  stating a `gold`) until B. · `\bMATCHERS\b|\bMatcher\b|\bmatcher_of\b`, 74 hits / 18 files → 1 (the ledger's
-  citation). · No key; a move is a stop. · Legs unmoved. · Beside r21c, at disjoint defs.
+  the arithmetic builtins rows of the same table, one entry-point group, one owner of a function's name, one
+  binding of its call in `_evaluate`; constant lists, the bounded generator (only into a row stating `series`),
+  strings to any function, one absent sentinel, and four pure rows (`field`, `keys`, `same`, `average`);
+  `fields_match` is shown expressible and stays a row until C; readers that mean "a matcher" ask one def
+  (`_matcher`, a row stating a `gold`) until B; `matcher_of` keeps its name; the builtins copy in
+  `shared/composite.py` is deleted. · `\bMATCHERS\b|\bMatcher\b`, 63 hits / 16 files → 3 (the ledger's citation,
+  a served auto-title and a UI label, the last two C's). · No key, no served line; a move is a stop. · Legs
+  unmoved. · Beside r21d, at disjoint defs; files no row.
 - **B. The object, the staged compile, the keys.** The term roster goes here, not in A (`CellTerm`, `CELL_TERMS`,
-  `Connector.cell_terms`, 88 hits / 23 files: r21c owns the defs beside it in `connectors/protocol.py` and
-  `inner/spawn.py`), becoming the cell's field schema; `Evaluator.answer` replaces `answer_of` and A's grader
-  def; the builtins copy in `shared/composite.py` and a verdict corpus for the generic rows are B's (filed by A).
+  `Connector.cell_terms`, 88 hits / 23 files), becoming the cell's field schema; `Evaluator.answer` replaces
+  `matcher_of` and A's `_matcher` askers (`rr` and `fields_match` state a gold and read no answer, so the askers
+  are rewritten, not re-homed); the table leaves `matchers.py`, whose name stopped describing it.
+  **Cut from A to here:** `render`, `score_of`, constant dicts (a string inside one) and the bound a template
+  needs; a verdict corpus for the generic rows `field`, `keys`, `same`, whose revisions B's ids hash.
+  **From ev0:**
+  - a block with no `per_cell` translates to `objective: fitness`, not the miss-share rule (check 1: the rule
+    charged a miss 0.2 on 51 of 104 cells where today grades objective = fitness); origin cells graded before a
+    lock are graded objective = fitness too (20 of 24 filed grades matched the lock's `keep`, the 4 origin cells
+    are those);
+  - the judge sends `predicted.strip()` and skips an empty answer (`call.py::judge_answer`); the `judged`
+    expression as written does neither, so B's `model` path states both;
+  - `keep(x, w, a)` is a library function § 2 used and did not list; `at(moment, expr)` is a form, inside which a
+    one-column `max`/`min`/`mean`/`median` is the aggregate.
+
   `Evaluator` replaces `Scorer`; the four evaluation times;
   `model` replaces the judge machinery; the evaluator rosters become shipped parts; dials, lock and miss share
   become lines; closure ids, with `cell_key` and the treatment reading them; one edit lens; served parts and dial
   addresses. · P-kinds and P-scorer (less `field_hits`, `column_ground_truth`) → 0. · L, T (every id; every banked
   L4 cell, once), B, P. · Legs: decisions and requests unmoved, grades bit-equal, the judged leg re-derived from its
-  cached replies; ids move. · **Base: r21c's tip.**
+  cached replies; ids move. · **Base: A's landing, with r21d's if it has landed** (r21c's links 1 to 3 are in
+  release/next; its links 4 and 5 are chain r21d).
 - **C. Parts reach their readers.** The `fields_match` row is deleted here with its field verdicts
   (`Function.fields`, `Grade.field_hits`), filed text rewritten to the expression by this link's step.
   `Grade.parts`; several target columns, with the re-key said in the Scoring
@@ -191,6 +212,15 @@ matcher_verdicts}.py`, `scripts/gatehouse/*`; webapp `criterion/Criterion.tsx`, 
 - **E. Bars and the field (#94).** Pair and field scope; the statistics as library functions; bars and columns as
   knobs; `at(start, …)` for CAPO; the one ruler column; one bar-reading `Test`. · the rest of P-readers → 0. · T, B,
   P, L. · GEPA, CAPO and potter legs: decisions unmoved; two new legs, a cascade and a validation gate (needs D).
+  **From ev0:**
+  - **CAPO reads one length, the measured one** (the lead's call): today its norm is a render length taken at
+    proposal (`capo/members.py:241`, 816) under a numerator the cells measured (1087), two lengths under one term;
+  - the crown's α is written `1 - admission` (`crowning_bar.py:81` computes 0.15000000000000002; a literal `0.15`
+    is not the same bar);
+  - the crown's filed lift is a mean of differences, GEPA's a difference of means (0.6 against
+    0.6000000000000001): signs agree, a tie in `lead` could order differently, so `lift` states which it is;
+  - two functions beyond § 2's list: `losses(column, over)` (the crown) and `outscored(column, by, alpha)` (CAPO's
+    cut); the crown's pick among several clearing arms stays a reader's argmax.
 - **F. The freeze.** The gate check of § 5; the ledger and roadmap rows deleted; `judges/CLAUDE.md` and
   architecture §0.5 rewritten. · the root probe reads 0. · No key.
 
@@ -200,21 +230,26 @@ its siblings and stated `0` in `defaults.yaml`; `partition_bank` cuts it after b
 takes no hunk: the search side is derived at one site (`bench.py:116`) and every draw reads it. Its own
 translating landing step. The offline run's split literal gains the key by a lander-applied patch
 (`evd-holdout.patch`), never by the chain. It shares with B one file, `defaults.yaml`, at disjoint lines, and not
-`initialization/mint.py`; with r21c it shares the tail of `STEPS` and the landing key, re-chained by the lander.
+`initialization/mint.py`; with r21d (r21c's links 4 and 5) it shares the tail of `STEPS`, the landing key and the
+served contract, re-chained and regenerated by the lander. Its step translates each `bank_partition` line and each
+kept `resolve-origin` answer (the one filed whole config), nothing else.
 Probe: the existing held-out-rows fact, grown by a validation side. Runs beside A-C, lands before E.
 
 **Landing steps.** B: each filed `scoring` block and each `FiledAnswer.grading` becomes parts, text for text.
 `per_sample` S → `fitness: clamp(S)` (`fitness_scale_of` sees through the clamp); `per_cell` C → `objective:
 clamp(C) + 0.2 * (clamp(C1) - clamp(C))`, C1 by AST substitution of `fitness := 1`, the same operations in the same
-order, `clamp` refusing a non-finite value as `evaluate` does before `_unit` today. A filed lock is already
+order, `clamp` refusing a non-finite value as `evaluate` does before `_unit` today. **A block with no `per_cell`
+becomes `objective: fitness`, never that rule** (ev0 check 1: today grades such a block objective = fitness, and
+the rule charged a miss on 51 of 104 cells). A filed lock is already
 arithmetic: its text is copied, so it is bit-equal by construction. Only an unlocked `dials:` becomes `keep(...)`,
 which reproduces `round(1 - w, 9)`, `w * a / max(a, x)` in that order, both unit forms, and `round(median, 6)` over
 non-errored cells with the `> 0` refusal. A `judges` entry becomes its shipped part with the entry's model; banked
 verdicts are re-derived from the reply cache. Pipeline answers lose `judge_instrument` from their key: the step
 re-files them under the key without it, or drops them where it cannot (run data; accepted). `scorer_id` fields take
 the new ids; fold rows and rulers are caches and are re-derived. C renames `field_hits` and rewrites a filed
-`fields_match(...)` to its expression. D adds `validation: 0` to each filed whole split and `validation_ids: []`
-to each partition line, leaving filed patches as written. E drops what T voids.
+`fields_match(...)` to its expression. D adds `validation: 0` to each partition line's split and to each kept
+`resolve-origin` answer's config, and `validation_ids: []` to each partition line, leaving filed patches and layers
+as written. E drops what T voids.
 
 **Rows dissolved.** Ledger § Nits l.801 (GEPA's unexplained composite). Roadmap: #94 with Window B's "shared
 acceptance gate's knobs" and "the scorer's row weight"; § Several target columns; § L4 closure item 10; scorer
@@ -222,8 +257,10 @@ presets' remainder (#102's "every reader asks it"). Item 5's `mean lift - λ·st
 on unchosen cells become an expression and a knob value, neither turned on. Unblocks #101 (an induced judge is a
 part). Not closed, though their files are edited: R19's export row, R22's panel row, R16's judge-send row.
 
-**Cloud briefs.** r21c lands first, uncut: it touches no scorer and no `judges` key, and shares files, not defs
-(`pipeline_resolve.py`, `runner/measure.py`, `inner/spawn.py::_laid_seat`). r16j shares `maintenance/steps.py`,
+**Cloud briefs.** r21c's links 1 to 3 are landing on release/next (`60157bdea` at this edit) as one commit; its links 4
+and 5 are chain r21d (root: the catalogue read keyed by the selection's root, not the process-global
+`entered_home()`), which touches no scorer and no `judges` key and shares files, not defs, with A
+(`pipeline_resolve.py`) and D (`maintenance/steps.py`'s tail, the generated files). r16j shares `maintenance/steps.py`,
 `domain/narration.py`, `store/campaign_store.py`, the generated specs and the landing key: beside 0 and A, landed
 before B's step.
 
