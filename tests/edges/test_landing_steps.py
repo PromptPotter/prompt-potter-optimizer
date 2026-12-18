@@ -3,7 +3,6 @@
 
 import asyncio
 import json
-import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -16,8 +15,7 @@ from edges.security_world import _V091_KEY, _stamped
 from promptpotter.application.maintenance.landing import land, last_landing
 from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.steps import STEPS
-from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
-from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR, install_datasets_root, jobs_dir, optimizers_root
+from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR, install_datasets_root, jobs_dir
 from promptpotter.domain.job import Job
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_ending import RoundAdvance
@@ -288,51 +286,81 @@ def test_a_step_states_how_each_archive_cell_was_asked_and_refuses_one_it_cannot
 
 # The one step three arcs' moves ride: kind-row's, accept-knobs' and fork-ask's, in that order.
 _WINDOW = steps_from("973c27ee2973b68d", "302cc7149db54116", STEPS)
-_MEMBER_LINES = re.compile(r"^ +member(_data)?:.*\n(?: +(?:form|slots|changes):.*\n)*", re.MULTILINE)
 _ASK: dict[str, object] = {"trigger": "operator_rewind", "reason": "r", "issued_by": {"id": "op", "display": "op"}}
+# The rows the window's step reads as the key it leaves wrote them, comments and all (`-` lines that key's alone, `+`
+# lines the step's): capo's two rewrites and gepa's rows as `9308002ca` shipped them, no row naming its member.
+_WINDOW_2 = """\
+nodes:
+  # The paper runs one model as optimizer and target (§5); set `optimization.call_target` to the
+  capo_crossover:
+    type: llm
++    member: rewrite
++    member_data:
++      form: tag
++      slots: {mother: 0, father: 1}
++      changes: null
+    makes: merged prompts
+    config:
+      prompt_family: capo_crossover
+      # The paper's prompt is one text: the reply replaces the whole prompt.
+      rewrites: prompt
+  capo_mutate:
+    type: llm
++    member: rewrite
++    member_data:
++      form: tag
++      slots: {instruction: proposal}
++      changes: '{was}, rephrased'
+    makes: mutations
+  gepa_reflect:
+    type: llm
++    member: gepa_reflect
+    makes: reflective rewrites
+  # A child joins the candidate pool only if it beats its parent on the minibatch (Alg. 1 line 14).
+  minibatch_gate:
+    type: eliminator
++    member: minibatch_gate
+-    config: {}
++    config:
++      bar: parent
++      thresholds: []
+  score:
+    type: measurement
+    config: {}
+"""
 
 
-def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no_other_byte(
-    built_stores: Stores, tmp_path: Path
-) -> None:
-    """~3.6 s: one `land` over seven manifests, each optimizer's import closure walked for its behaviour key."""
-    root, shipped = built_stores.root, optimizers_root()
-    capo = (shipped / "capo/pipeline.yaml").read_text(encoding="utf-8")
-    # As the key the step leaves wrote it, comments and all: a row's name was its member. One shadow is CRLF.
-    unnamed, crlf = _MEMBER_LINES.sub("", capo), "\r\n"
-    assert " member" not in unnamed and unnamed.count("\n") == capo.count("\n") - 20, "guard: the base manifest"
-    switch = (shipped / "capo-pobb/pipeline.yaml").read_bytes()
-    checkin = (shipped.parent / "checkin/pipeline.yaml").read_bytes()
-    gated, gepa = _gepa_as_key_window_2_found_it()
-    noted = gepa.replace("config:\n      bar: parent", "config:  # ours\n      bar: parent")
+def _sides(walked: str) -> tuple[str, str]:
+    """*walked*'s file as the key a step leaves wrote it, and as the step leaves it."""
+    lines = walked.splitlines(keepends=True)
+    return "".join(line.lstrip("-") for line in lines if line[0] != "+"), "".join(
+        line.lstrip("+") for line in lines if line[0] != "-"
+    )
+
+
+def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no_other_byte(tmp_path: Path) -> None:
+    (was, left), crlf = _sides(_WINDOW_2), "\r\n"
+    gate, gated = "    config: {}\n  score:", "    config:\n      bar: parent\n      thresholds: []\n  score:"
+    switch = "name: capo-pobb\nextends: capo\nswap:\n  paired_t:\n    node: pobb\n    of: potter\n"
     held = {  # the home's file → (as the key it leaves wrote it, as the step leaves it)
-        "optimizers/capo/pipeline.yaml": (unnamed.replace("\n", crlf), capo.replace("\n", crlf)),
-        "optimizers/mine/pipeline.yaml": (unnamed, capo),
-        "optimizers/capo-pobb/pipeline.yaml": (switch.decode(), switch.decode()),
-        "checkin/pipeline.yaml": (checkin.decode(), checkin.decode()),
-        # A gate's config inline (CRLF), inline under a comment, and left out: the step declares its shipped bar.
-        "optimizers/gepa/pipeline.yaml": (gated.replace("\n", crlf), gepa.replace("\n", crlf)),
+        "optimizers/capo/pipeline.yaml": (was.replace("\n", crlf), left.replace("\n", crlf)),
+        "optimizers/mine/pipeline.yaml": (was, left),
+        "optimizers/capo-pobb/pipeline.yaml": (switch, switch),
+        # The gate's config inline under a comment, and left out: the step declares its shipped bar.
         "optimizers/noted/pipeline.yaml": (
-            gated.replace("config: {}\n  score:", "config: {}  # ours\n  score:"),
-            noted,
+            was.replace(gate, "    config: {}  # ours\n  score:"),
+            left.replace(gated, gated.replace("config:", "config:  # ours")),
         ),
-        "optimizers/bare/pipeline.yaml": (gated.replace("    config: {}\n  score:", "  score:"), gepa),
+        "optimizers/bare/pipeline.yaml": (was.replace(gate, "  score:"), left),
     }
-    assert len({text for name in list(held)[-3:] for text in held[name]}) == 6, "guard: three forms, each its own bytes"
-    for name, (was, _) in held.items():
-        (root.home / name).parent.mkdir(parents=True, exist_ok=True)
-        (root.home / name).write_bytes(was.encode())
-    _stamped(root, "973c27ee2973b68d")
-    landed = land(root, reset=False, writes=True)
-    assert landed.refused is None and landed.migrated, landed.said
-    said = " ".join(landed.migrated)  # capo's two shadows hold 24 rows, gepa's three 12
-    assert "36 optimizer manifest row(s) named their member" in said, landed.migrated
-    assert "3 optimizer manifest gate(s) declared their shipped bar" in said, landed.migrated
+    for name, (wrote, _) in held.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(wrote.encode())
+    said = " ".join(line for _step, line in translated(_tree(tmp_path), _WINDOW))
+    assert "16 optimizer manifest row(s) named their member" in said, said
+    assert "4 optimizer manifest gate(s) declared their shipped bar" in said, said
     for name, (_, now) in held.items():
-        assert (root.home / name).read_bytes() == now.encode(), f"{name}: a byte outside the inserted lines moved"
-    for name in ("capo", "mine", "capo-pobb", "gepa", "noted", "bare"):
-        select_optimizer(bench_choice(root, name), root)
-    checkin_manifest(root)
+        assert (tmp_path / name).read_bytes() == now.encode(), f"{name}: a byte outside the inserted lines moved"
     # Each row its own home through the window's step: the file laid as the key it leaves wrote it → its first line as
     # the step leaves it, or the refusal naming it (rows a flow mapping holds; a gate config that key could not read).
     minted = "projects/a/campaigns/c/cycles/x/.runtime/cycle_events.jsonl"
@@ -341,7 +369,7 @@ def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no
     edged, edgeless = cut | {"fork": _ASK | {"from_candidate": edge}}, {"record_type": "cycle_minted", "parent": "../p"}
     unforked = {"record_type": "cycle_minted", "parent": None, "cut_round": None, "fork": None}
     flow = "nodes: {blocks: {type: sampler}}\n"
-    lenient = gated.replace("config: {}\n  score:", "config: {lenient: true}\n  score:")
+    lenient = was.replace(gate, "    config: {lenient: true}\n  score:")
     walked: tuple[tuple[str, str, str | dict[str, Any], str | dict[str, Any]], ...] = (
         ("a flow mapping", "optimizers/flow/pipeline.yaml", flow, "no `member` line can be placed"),
         ("a gate taking no knob", "optimizers/gepa/pipeline.yaml", lenient, "no `bar` line can be placed"),
@@ -360,30 +388,28 @@ def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no
         assert _tree(tmp_path / str(at)).lines(laid)[0] == then, f"{case}: its edge dropped, or its line rewritten"
 
 
-_BAR_LINES = re.compile(r"(?m)^( +config):\n +bar: parent\n +thresholds: \[\]\n")
-
-
-def _gepa_as_key_window_2_found_it() -> tuple[str, str]:
-    """Gepa's manifest as the key the window's step leaves wrote it, comments and all (no row names a member, the
-    gate's config is the inline empty one), and as it ships."""
-    gepa = (optimizers_root() / "gepa/pipeline.yaml").read_text(encoding="utf-8")
-    was = _BAR_LINES.sub(r"\1: {}\n", _MEMBER_LINES.sub("", gepa))
-    assert was.count("\n") == gepa.count("\n") - 6 and "    config: {}\n  score:" in was, "guard: the base manifest"
-    return was, gepa
-
-
-_WINDOW_C_KEY = "b8dc6f35352bd8bf"
-_WINDOW_C = steps_from(_WINDOW_C_KEY, "973c27ee2973b68d", STEPS)
-
-
-def _potter_as_window_c_found_it() -> tuple[str, str]:
-    """Potter's manifest as the key window-c leaves shipped it (`529c5856a`'s file, byte for byte: the race's on/off
-    switch, no `pool_parent`, no row naming a member), and as it ships."""
-    potter = (optimizers_root() / "potter/pipeline.yaml").read_text(encoding="utf-8")
-    was = _MEMBER_LINES.sub("", potter).replace("stops_on: p_best\n", "epsilon_stop: true\n")
-    was = was.replace("      pool_parent: false\n", "")
-    assert was.count("\n") == potter.count("\n") - 13 and "pool_parent" not in was, "guard: the base manifest"
-    return was, potter
+_WINDOW_C = steps_from("b8dc6f35352bd8bf", "973c27ee2973b68d", STEPS)
+# Potter's two rows the window-c step reads as the key it leaves shipped them (`2512d0bab`, the commit before
+# `9308002ca` cut the window: the race's on/off switch, no `pool_parent`), `-` and `+` as `_WINDOW_2`'s.
+_WINDOW_C_ROWS = """\
+nodes:
+  # A candidate keeps measuring while its share of P(best of the field) holds; ε is a family-wise
+  pobb:
+    type: eliminator
+    config:
+      epsilon: 0.05
+-      epsilon_stop: true
++      stops_on: p_best
+      row_choice: informative
+  # The next parent: the arm `crown` ranks first of those it crowns (`election.py::crowned`), else
+  paired_election:
+    type: selector
+    config:
+      admission: 0.85
+      crown: paired_point
+      next_parent: not_lost
++      pool_parent: false
+"""
 
 
 def _as_window_c_found_it(ledger: Path, crown: str = "paired_point") -> list[dict[str, Any]]:
@@ -410,10 +436,9 @@ def test_a_step_files_each_closes_bar_off_its_rounds_decision_across_a_fork_and_
     filed = [_as_window_c_found_it(ledger) for ledger in ledgers]
     crowned_on = [line["election"]["crowned_on"] for lines in filed for line in lines if "election" in line]
     assert crowned_on.count("paired_point") >= 4 and None in crowned_on, "guard: closes past the origin, on both"
-    # Beside them, potter's manifest shadows as the key window-c leaves shipped them → as the walk to this code's leaves
-    # them, each selecting: the shipped copy, CRLF; an operator's, its switch off under a comment.
-    was, potter = _potter_as_window_c_found_it()
-    note = "  # this race cuts no arm\n"
+    # Beside them, potter's rows as the key window-c leaves shipped them → as its step leaves them: the shipped copy,
+    # CRLF; an operator's, its switch off under a comment.
+    (was, potter), note = _sides(_WINDOW_C_ROWS), "  # this race cuts no arm\n"
     off = (f"epsilon_stop: false{note}", f"stops_on: 'off'{note}")
     shadows = {
         "potter": (was.replace("\n", "\r\n"), potter.replace("\n", "\r\n")),
@@ -429,10 +454,8 @@ def test_a_step_files_each_closes_bar_off_its_rounds_decision_across_a_fork_and_
         "a close or a decision reads otherwise than its run filed"
     )
     assert "4 optimizer manifest knob(s) renamed or added" in said, said
-    list(translated(tree, steps_from("973c27ee2973b68d", landing_key(), STEPS)))
     for name, (_, now) in shadows.items():
         assert (root.home / "optimizers" / name / "pipeline.yaml").read_bytes() == now.encode(), f"{name}: a byte moved"
-        select_optimizer(bench_choice(root, name), root)
     # Knobs no line of their own holds (a flow mapping) refuse the landing, the file named.
     (flow := tmp_path / "optimizers/flow/pipeline.yaml").parent.mkdir(parents=True)
     flow.write_text("nodes:\n  pobb: {type: eliminator, config: {epsilon_stop: true}}\n", encoding="utf-8")

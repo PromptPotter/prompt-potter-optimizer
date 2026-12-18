@@ -144,15 +144,11 @@ export function activeSeries(ctx: SeriesCtx): SeriesSpec[] {
   return CANDIDATE_SERIES.filter((s) => s.applies(ctx));
 }
 
-// served: a walk still measuring, or one stopped short of its panel, holds less than its panel.
-export const partialPanel = (v: CandidateBar): boolean =>
-  v.reading?.state === "measuring" || v.reading?.walked_short === true;
-
 // What the Plot draws of the registry under `ctx`: each applying series' column in served order, its
 // 95% band where one is served (the fitness bar's own interval, a check's), a short panel's bar hollow.
 export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
   const { views } = ctx;
-  const hollow = views.map(partialPanel);
+  const hollow = views.map((v) => v.reading?.partial_panel === true);
   return activeSeries(ctx).map((spec) => {
     const { check } = spec;
     const band = check

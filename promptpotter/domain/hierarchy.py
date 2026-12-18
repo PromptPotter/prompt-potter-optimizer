@@ -1,6 +1,6 @@
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 from pydantic import Field, computed_field
 
@@ -24,6 +24,16 @@ from promptpotter.shared.errors import ActValue
 from promptpotter.shared.worded import Worded
 
 type CycleMint = Literal["root", "fork", "inner"]
+
+
+class CycleMintInfo(NamedTuple):
+    word: str
+    glyph: str
+
+
+CYCLE_MINT_INFO: Worded[CycleMint, CycleMintInfo] = Worded(
+    {"root": CycleMintInfo("root", "●"), "fork": CycleMintInfo("fork", "⑂"), "inner": CycleMintInfo("inner run", "◇")}
+)
 type TagKind = Literal[
     "dataset",
     "optimizer",
@@ -37,6 +47,20 @@ type TagKind = Literal[
     "verdict",
 ]
 type RankMove = Literal["up", "down", "unchanged"]
+
+
+class RankMoveInfo(NamedTuple):
+    glyph: str
+    word: str
+
+
+RANK_MOVE_INFO: Worded[RankMove, RankMoveInfo] = Worded(
+    {
+        "up": RankMoveInfo("▲", "moved up"),
+        "down": RankMoveInfo("▼", "moved down"),
+        "unchanged": RankMoveInfo("·", "unchanged"),
+    }
+)
 DeleteKind = Literal[CommandKind.DELETE_CAMPAIGN, CommandKind.DISCARD_DRAFT]
 
 
@@ -323,9 +347,7 @@ CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
 class LensShift(FrozenModel):
     top_changed: bool = Field(description="The lens ranks another candidate first.")
     top: Said = Field(description="The first by composite and by `lens_value`, worded.")
-    moved_up: int
-    moved_down: int
-    unchanged: int
+    moves: list[Said] = Field(description="Per rank move, keyed by it: its glyph and count, then its word.")
 
 
 def lens_top(composite: str | None, lens: str | None, *, changed: bool) -> Said:
@@ -333,6 +355,11 @@ def lens_top(composite: str | None, lens: str | None, *, changed: bool) -> Said:
     first, then = (NO_FIRST if c is None else c for c in (composite, lens))
     label = f"top fitness flips {first} → {then}" if changed else f"top fitness unchanged ({first})"
     return Said(key="lens_top", tone="attention" if changed else "quiet", label=label)
+
+
+def rank_moves(tally: Mapping[RankMove | None, int]) -> list[Said]:
+    """`LensShift.moves`, one per move: its glyph and count, then its word."""
+    return [Said(key=m, tone="quiet", label=f"{i.glyph} {tally[m]}", value=i.word) for m, i in RANK_MOVE_INFO.items()]
 
 
 NO_FIRST = "no standing candidate"
@@ -371,7 +398,6 @@ class CandidateFacts(FrozenModel):
     reading: ArmReading = Field(description="Its reading; a retired one's election as recorded.")
     selected: bool = Field(description="Its round elected it and it still stands on its line.")
     crown: Crown | None = Field(description="`reading.election.crown`; null once retired.")
-    fate: str = Field(description="How it ended: its walk's short `end` label where one stands, else its verdict's.")
     stands: bool = Field(description="Its cycle's newest crowned live candidate: the next parent.")
     main_line: list[MainLineStep] = Field(description="The line to it, origin first, read off crowns.")
     descends_from: str | None = Field(description="Its main parent, last measured before it; null at an origin.")

@@ -213,6 +213,7 @@ const ABILITY_COLUMNS: readonly Column<AbilityRow>[] = [
     id: "theta",
     label: "θ",
     width: "minmax(12ch, 2fr)",
+    wide: true,
     cell: ({ ability: a }) => (a.level ? <EstimateText estimate={a.level} /> : <Caveat ability={a} />),
   },
   { id: "cells", label: "Cells", width: "7ch", align: "end", cell: ({ ability: a }) => fmtCompact(a.cells) },
@@ -221,10 +222,11 @@ const ABILITY_COLUMNS: readonly Column<AbilityRow>[] = [
     id: "caveat",
     label: "Caveat",
     width: "minmax(10ch, 2fr)",
+    wide: true,
     // A withheld θ says its caveat in place of the level, so it is not said twice.
     cell: ({ ability: a }) => (a.level ? <Caveat ability={a} /> : PLACEHOLDER),
   },
-  { id: "ruler", label: "Ruler", width: "minmax(24ch, 3fr)", cell: ({ ability: a }) => <RulerFacts ability={a} /> },
+  { id: "ruler", label: "Ruler", width: "minmax(24ch, 3fr)", wide: true, cell: ({ ability: a }) => <RulerFacts ability={a} /> },
 ];
 
 function Caveat({ ability: a }: { ability: Ability }) {

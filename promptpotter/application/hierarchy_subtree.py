@@ -27,7 +27,7 @@ from promptpotter.application.hierarchy_listing import (
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
 from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
-from promptpotter.domain.arms import ARM_END_INFO, donated_loci
+from promptpotter.domain.arms import donated_loci
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import CommandKind, filable, refused_kinds
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
@@ -646,7 +646,6 @@ class _Build:
             reading=reading,
             selected=not retired and reading.election.selected,
             crown=None if retired else reading.election.crown,
-            fate=ARM_VERDICT_LABELS[verdict] if reading.end is None else ARM_END_INFO[reading.end].label,
             stands=c.address == stands,
             main_line=_main_line(c),
             descends_from=None if c.descends_from is None else c.descends_from.address,
