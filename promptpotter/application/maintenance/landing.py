@@ -89,7 +89,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     complete_definition_swap,
     tenant_dataset,
 )
-from promptpotter.infrastructure.store.file_kinds import Fate
+from promptpotter.infrastructure.store.file_kinds import HELD, Fate
 from promptpotter.infrastructure.store.io import (
     CAMPAIGNS_DIR,
     complete_durable,
@@ -99,6 +99,7 @@ from promptpotter.infrastructure.store.io import (
     rmtree_robust,
     take_lock,
     unlink_robust,
+    write_bytes,
     write_lock_name,
     write_text,
 )
@@ -729,7 +730,8 @@ def _standing(clone: Path) -> LandingRefusal | None:
 
 def _proven_on_clone(root: Root, walk: Sequence[Step], *, reset: bool) -> Landing:
     """*walk* walked, and the proof read, on a clone of the root whose every file links its original
-    (`io.py::link_tree`): a step and the proof replace a file whole or write nothing, so the root stays as it was.
+    (`io.py::link_tree`) but its locks (`_own_locks`): a step and the proof replace a file whole or write nothing, so
+    the root stays as it was.
     Under *reset* the reset's run data goes from the clone first (an unlink of a link reaches no original). Its answer
     names root paths (`_on_root`) and stands whatever the clone's removal does: a clone left standing refuses, by its
     path, where the proof did not."""
@@ -739,6 +741,17 @@ def _proven_on_clone(root: Root, walk: Sequence[Step], *, reset: bool) -> Landin
     finally:
         standing = _standing(clone)
     return proof if standing is None or proof.refused is not None else proof._replace(steps_refused=standing)
+
+
+def _own_locks(clone: Path) -> None:
+    """A hard link shares its original's OS locks, so each lock *clone* links (a `HELD` row's file, a row's write lock,
+    neither ever parsed) becomes its own empty file, held by no process of the root: the proof reads the clone alone,
+    and the root's live writer is `land`'s to name. *clone* is opened as a home first, so its writes stamp its own."""
+    for path, _ in iter_files(clone):
+        found = classify(path.relative_to(clone))
+        if found is not None and (found.lock or found.kind.shape is HELD):
+            unlink_robust(path)
+            write_bytes(path, b"")
 
 
 def _proof(root: Root, clone: Path, walk: Sequence[Step], *, reset: bool) -> Landing:
@@ -753,6 +766,7 @@ def _proof(root: Root, clone: Path, walk: Sequence[Step], *, reset: bool) -> Lan
         )
         return _UNPLANNED._replace(steps_refused=refusal, on_clone=True)
     cloned = dataclasses.replace(root, home=clone)
+    _own_locks(cloned.home)
     # A reset's refusal is its plan's, asked again over what the steps leave.
     dropped = _run_data(cloned) if reset else None
     for drop in () if dropped is None else dropped.drops:
