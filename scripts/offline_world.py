@@ -38,6 +38,7 @@ from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizer_manifest import bench_choice, optimizer_names, running_prompt, select_optimizer
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite
 from promptpotter.application.pipeline_resolve import cycle_config
+from promptpotter.config.paths import home_from_env
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.cycle_paths import CycleHop
@@ -289,7 +290,7 @@ def _priced(
     if provider == "openrouter":
         listing = hosts.get(model) or openrouter_endpoints(model)
         return _openrouter_bill(body, listing) if reports else None
-    return compute_usd(model, USAGE["prompt_tokens"], USAGE["completion_tokens"], provider=provider)
+    return compute_usd(home_from_env(), model, USAGE["prompt_tokens"], USAGE["completion_tokens"], provider=provider)
 
 
 def _openrouter_bill(body: dict[str, Any], listing: dict[str, Any]) -> float | None:
@@ -1129,7 +1130,7 @@ async def _never() -> httpx.Response:
 def openrouter_endpoints(model: str) -> dict[str, Any]:
     """The hosts OpenRouter lists *model* on: the world's own, and every host production pins it to,
     each named as a reply served by it names it (`completion`'s ``provider``)."""
-    pinned = default_routes().get("openrouter", {}).get(normalize_model_id(model), [])
+    pinned = default_routes(home_from_env()).get("openrouter", {}).get(normalize_model_id(model), [])
     return {
         "data": {
             "endpoints": [

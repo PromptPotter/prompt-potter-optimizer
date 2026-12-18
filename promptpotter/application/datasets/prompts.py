@@ -15,23 +15,12 @@ from promptpotter.domain.pipeline_schema import (
     refuse_scorers_field,
 )
 from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, declared_pipelines
-from promptpotter.shared.errors import InputAuthor, OperatorInputError
-
-
-def _authored_fields(dataset: DatasetDefinition, node: str, authored: object) -> dict[str, str]:
-    if not isinstance(authored, dict) or not all(
-        isinstance(k, str) and isinstance(v, str) for k, v in authored.items()
-    ):
-        raise OperatorInputError(
-            f"{_by(dataset)}: node {node!r} holds {authored!r}; a starting prompt is `{{field: text}}` under its node.",
-            code="pipeline_config_invalid",
-        )
-    return dict(authored)
+from promptpotter.shared.errors import InputAuthor
 
 
 def origin_prompts(dataset: DatasetDefinition, steps: Collection[str]) -> dict[str, NodePrompt]:
     origin = dataset.origin
-    return {node: NodePrompt(fields=_authored_fields(dataset, node, origin[node])) for node in steps if node in origin}
+    return {node: NodePrompt(fields=dict(origin[node])) for node in steps if node in origin}
 
 
 def declared_origin_prompts(dataset: DatasetDefinition, nodes: Sequence[PipelineNode]) -> dict[str, NodePrompt]:

@@ -2,7 +2,7 @@
 
 import threading
 
-from factories import samples
+from factories import fact_root, samples
 from offline_world import Router
 
 from edges.factories import opened_round
@@ -23,5 +23,5 @@ async def test_a_launch_prices_off_what_upstream_lists_and_leaves_no_refresh_run
     # The loop's own executor pool aside, which the loop joins at its close.
     outliving = {t for t in set(threading.enumerate()) - before if not t.name.startswith("asyncio_")}
     assert not outliving, f"a thread outlived the launch that started it: {outliving}"
-    fetched = RatesFile.model_validate_json(cache_path().read_bytes()).models[name]
+    fetched = RatesFile.model_validate_json(cache_path(fact_root().home).read_bytes()).models[name]
     assert fetched.input_cost_per_token == body["input_cost_per_token"] * 2

@@ -75,7 +75,7 @@ from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
-from promptpotter.infrastructure.llm.model_catalogue import model_row
+from promptpotter.infrastructure.llm.model_catalogue import model_row, stated_range_breaches
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.read_model import Signature, file_sig
@@ -865,7 +865,7 @@ def _resolved(root: Root, name: str) -> PipelineManifest:
     return manifest
 
 
-def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
+def _effort_floors(home: Path, schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
     """Each llm node laying no ``reasoning_effort``, with the rung a pipeline node's floor is
     (`PipelineSchema.effort_floor`), where its model's catalogue row files a measured refusal: on
     any other model the floor is unknown, so the field stays omitted and the provider's rung runs."""
@@ -873,12 +873,12 @@ def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
         n
         for n in schema.declared_llm_nodes
         if "reasoning_effort" not in n.current_config.laid_keys()
-        and (row := model_row(str(n.current_config.model))) is not None
+        and (row := model_row(home, str(n.current_config.model))) is not None
         and row.profile is not None
         and row.profile.refuses_efforts
     ]
     routes = ((n.provider, str(n.current_config.model)) for n in measured)
-    answering = schema.model_copy(update={"model_capabilities": resolve_menu(routes)})
+    answering = schema.model_copy(update={"model_capabilities": resolve_menu(home, routes)})
     return tuple((n.name, floor) for n in measured if (floor := answering.effort_floor(n, model=None)) is not None)
 
 
@@ -1103,22 +1103,47 @@ def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:
     overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
     unfloored = _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate)
     # The catalogue is read here, outside the cache, and what it floors is handed in.
-    floors = _effort_floors(unfloored.schema)
-    return (
+    floors = _effort_floors(root.home, unfloored.schema)
+    selected = (
         _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate, floors)
         if floors
         else unfloored
     )
+    clamp = choice.determinism
+    _refuse_stated_range_breaches(root.home, selected.schema, None if clamp is None else clamp.temperature)
+    return selected
+
+
+def _refuse_stated_range_breaches(home: Path, schema: PipelineSchema, clamped_temperature: float | None) -> None:
+    """Each llm node's sent call (`bench/llm_call.py::_merged_config` lays the clamp's temperature
+    last) against the ranges its model's catalogue row states: a key the node laid out of range is
+    its overlay's author's, the clamp's the operator's whichever selection finds it."""
+    clamped = {} if clamped_temperature is None else {"temperature": clamped_temperature}
+    laid_out: list[str] = []
+    for node in schema.declared_llm_nodes:
+        model, sent = str(node.current_config.model), node.current_config.laid_keys() | clamped
+        for key, stated in stated_range_breaches(home, model, sent).items():
+            why = (
+                f"{node.name}: {key} {sent[key]} lies outside {stated.low}..{stated.high}, which model {model!r} states"
+            )
+            if key in clamped:
+                raise OperatorInputError(
+                    f"the determinism clamp's {why}", code="optimizer_overlay", details={"refused": why}
+                )
+            laid_out.append(why)
+    if laid_out:
+        raise ValueError("; ".join(laid_out))
 
 
 def steered_selection(base: ManifestSelection, choice: OptimizationConfig, steer: Steer) -> ManifestSelection:
-    """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's. Its
-    writer judged the steer where it wrote it."""
+    """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's, selected
+    through the typed door as the optimizer's, so a steer its selection refuses stops the run
+    `optimizer_output_refused`."""
     stated = _llm_members(base.node_members)
     bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
     laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
-    return _chosen(choice.model_copy(update={"nodes": nodes}), base.root)
+    return select_optimizer(choice.model_copy(update={"nodes": nodes}), base.root, author=InputAuthor.OPTIMIZER)
 
 
 def _files_hash(roots: Iterable[Path]) -> str:

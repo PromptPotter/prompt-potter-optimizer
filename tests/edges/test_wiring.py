@@ -5,7 +5,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from factories import fake_connector
+from factories import fact_root, fake_connector
 from offline_world import Router
 from world import World
 
@@ -67,7 +67,7 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
         )
     # What the origin read of a card is the floor it laid: one moving it refuses, naming that leaf.
     offline.catalogue = [{"id": _MODELS[1], "supported_parameters": ["temperature"]}]
-    assert asyncio.run(refresh_model_capabilities()) == 1, "no snapshot refreshed"
+    assert asyncio.run(refresh_model_capabilities(fact_root().home)) == 1, "no snapshot refreshed"
     assert refused(opened, rows_30)["floors_moved"] == ["llm_only.reasoning_effort"], (
         "a resume past a card moving its laid floor ran, or its refusal named another leaf"
     )

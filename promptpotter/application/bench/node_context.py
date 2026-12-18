@@ -565,9 +565,9 @@ class BenchChildren(_BenchRead, Children):
             changes_description=changes_description,
             evidence_grounding=evidence_grounding,
         )
-        individual = configured(derived, schema)
+        individual = configured(self._cycle.session.store.root.home, derived, schema)
         admitted = [
-            *admission_failures(individual, config, schema, carried=carried),
+            *admission_failures(individual, config, schema, carried=carried, home=self._cycle.session.store.root.home),
             *self._body_failures(individual, schema),
         ]
         admitted += self._refused_overlay(individual, config, [*failures, *admitted])
@@ -612,11 +612,13 @@ class BenchChildren(_BenchRead, Children):
             donated=take or {},
             changes_description=changes_description,
         )
-        individual = configured(edited, schema)
+        individual = configured(self._cycle.session.store.root.home, edited, schema)
         failures = [
             *proposal.validation_failures,
             *carried,
-            *overlay_failures(config, schema, running=individual.pipeline_params),
+            *overlay_failures(
+                config, schema, running=individual.pipeline_params, home=self._cycle.session.store.root.home
+            ),
         ]
         failures += self._refused_overlay(individual, config, failures)
         if individual.prompts != proposal.individual.prompts:

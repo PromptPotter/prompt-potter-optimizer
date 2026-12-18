@@ -1,4 +1,5 @@
 from collections.abc import Collection, Mapping
+from pathlib import Path
 from typing import Any
 
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
@@ -7,6 +8,7 @@ from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS, PipelinePa
 from promptpotter.domain.pipeline_schema import SCHEMA_OWNED_FIELDS, PipelineSchema, json_type_admits
 from promptpotter.domain.search_point import SHOTS_KEY, missing_template_vars
 from promptpotter.domain.value_tree import Delivery, visibility_of
+from promptpotter.infrastructure.llm.model_catalogue import stated_range_breaches
 
 
 def _off_carrier(locus: Locus, value: object, allowed: list[str]) -> ValidationFailure:
@@ -88,7 +90,11 @@ def carried_writes(
 
 
 def overlay_failures(
-    pipeline_overlay: Mapping[str, Mapping[str, Any]], pipeline_schema: PipelineSchema, *, running: PipelineParams
+    pipeline_overlay: Mapping[str, Mapping[str, Any]],
+    pipeline_schema: PipelineSchema,
+    *,
+    running: PipelineParams,
+    home: Path,
 ) -> list[ValidationFailure]:
     """The deterministic twin of a wire schema, judged on the model *running* (the child's config) answers with."""
     failures: list[ValidationFailure] = []
@@ -131,6 +137,17 @@ def overlay_failures(
             else:
                 continue
             failures.append(ValidationFailure(axis=f"{node_name}.{param}", value=shown, allowed=allowed, reason=reason))
+        # The running node's sent call against its running model's stated ranges: a model move is judged too.
+        sent = running.node(node_name).laid_keys()
+        for key, stated in (stated_range_breaches(home, proposed, sent) if isinstance(proposed, str) else {}).items():
+            failures.append(
+                ValidationFailure(
+                    axis=f"{node_name}.{key}",
+                    value=str(sent[key]),
+                    allowed=[f"{stated.low:g}..{stated.high:g}"],
+                    reason=ValidationReason.NOT_ACCEPTED_BY_MODEL,
+                )
+            )
     return failures
 
 
@@ -199,10 +216,11 @@ def admission_failures(
     schema: PipelineSchema,
     *,
     carried: list[ValidationFailure],
+    home: Path,
 ) -> list[ValidationFailure]:
     """*config* is every config locus the child was written, *carried* what ``carried_writes`` refused."""
     return [
         *carried,
-        *overlay_failures(config, schema, running=child.pipeline_params),
+        *overlay_failures(config, schema, running=child.pipeline_params, home=home),
         *placeholder_failures(child, schema),
     ]

@@ -2,6 +2,8 @@
 
 import asyncio
 import functools
+from collections.abc import Callable
+from pathlib import Path
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.jobs.reaper import recorded, sweep, tenants
@@ -19,10 +21,10 @@ SWEEP_EVERY_S = 900.0
 
 WARM_STEP = "warm"
 ROUTE_ANSWERS_STEP, RATES_STEP, RELEASE_STEP = "route-answers", "rates", "release"
-_PRICES = (
-    (RATES_STEP, lambda: [f] if (f := refresh_rates().unfetched()) else []),
+# Each price run reads the home it is handed (`periodic_sweep` binds it).
+_PRICES: tuple[tuple[str, Callable[[Path], list[str]]], ...] = (
+    (RATES_STEP, lambda home: [f] if (f := refresh_rates(home).unfetched()) else []),
     (ROUTE_ANSWERS_STEP, refresh_route_answers),
-    (RELEASE_STEP, refresh_release),
 )
 
 
@@ -48,7 +50,10 @@ async def periodic_sweep(root: Root, *, interval_s: float = SWEEP_EVERY_S) -> No
     check `/me` reads. At boot the prices, so a restart serves no day-old one, then the warm, so the
     first listing waits on no refold; the reclaim waits a tick: every read derives what a dead producer left,
     so no first page waits on it."""
-    prices = [functools.partial(recorded, root, name, run) for name, run in _PRICES]
+    prices = [
+        *(functools.partial(recorded, root, name, functools.partial(run, root.home)) for name, run in _PRICES),
+        functools.partial(recorded, root, RELEASE_STEP, refresh_release),
+    ]
     steps = [*prices, functools.partial(recorded, root, WARM_STEP, functools.partial(warm, root))]
     while True:
         for step in steps:

@@ -197,11 +197,13 @@ def _by_answer(moved: Iterable[MovedFields]) -> list[MovedFields]:
     return list({m.answer: m for m in moved}.values())
 
 
-# A cold line, by wire key: the answer's address, and the pipeline fields a compaction moved.
+# A cold line, by wire key: the answer's address, and the pipeline fields a compaction moved (`PIPELINE_ROW`'s hints).
+_MOVED_HINTS = {key: PIPELINE_ROW.__annotations__[key] for key in sorted(UNREAD_PIPELINE_KEYS)}
+_MOVED = typed_record("ColdPipeline", "The fields a compaction moved.", _MOVED_HINTS, module=__name__, open=False)
 COLD_ROW = typed_record(
     "ColdRecord",
     "One line of a gzipped cold file, as `_encode_cold` writes it.",
-    {"k": Required[str], "pd": Required[PIPELINE_ROW]},
+    {"k": Required[str], "pd": Required[_MOVED]},
     module=__name__,
     open=False,
 )
@@ -217,7 +219,8 @@ def _encode_cold(moved: list[MovedFields]) -> bytes | None:
 def decode_cold(raw: bytes) -> list[MovedFields]:
     text = gzip.decompress(raw).decode("utf-8")
     held = [json.loads(line) for line in text.splitlines() if line.strip()]
-    return [MovedFields(e["k"], PipelineData.from_wire(e["pd"])) for e in held]
+    moved = [(e["k"], {k: v for k, v in e["pd"].items() if k in UNREAD_PIPELINE_KEYS}) for e in held]
+    return [MovedFields(key, PipelineData.from_wire(pd)) for key, pd in moved]
 
 
 def cold_size(moved: Iterable[MovedFields]) -> int:

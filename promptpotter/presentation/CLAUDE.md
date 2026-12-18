@@ -14,4 +14,4 @@
 
 ## Everything on stdout is also on disk
 
-Every readout line lands in the cycle's `readout.log`; stdout is one optional sink. `logs/latest-readout-path.txt` only NAMES the newest terminal launch's file. <!-- probe: git grep -cE "latest-readout-path" -- promptpotter/*.py <= 1 --> **A value already on disk is ADDRESSED in the readout, never reprinted.**
+Every readout line lands in the cycle's `readout.log`; stdout is one optional sink. `logs/latest-readout-path.txt` only NAMES the newest terminal launch's file, spelled by `config/paths.py::READOUT_POINTER` and by a step as its key held it. <!-- probe: git grep -cE "latest-readout-path" -- promptpotter/*.py <= 2 --> **A value already on disk is ADDRESSED in the readout, never reprinted.**

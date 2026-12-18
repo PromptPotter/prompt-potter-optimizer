@@ -16,7 +16,6 @@ from typing import Any
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from promptpotter.config.paths import entered_home
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_json
 from promptpotter.infrastructure.llm.model_catalogue import catalogue, catalogue_sig
 from promptpotter.infrastructure.store.io import read_bytes_optional, unlink_robust, write_bytes, write_text
@@ -112,14 +111,14 @@ def _strip_upstream(raw: dict[str, Any]) -> dict[str, Rate]:
     return models
 
 
-def cache_path() -> Path:
-    return entered_home() / "rates.json"
+def cache_path(home: Path) -> Path:
+    return home / "rates.json"
 
 
-def refresh_rates(*, force: bool = False) -> RatesFile:
+def refresh_rates(home: Path, *, force: bool = False) -> RatesFile:
     """The list a process prices off: the home's rates file is the once-a-day key, a failed try
     stamped in it too, so a dead upstream costs one timeout a day."""
-    path, now, held = cache_path(), time.time(), _cached()
+    path, now, held = cache_path(home), time.time(), _cached(home)
     if not force and held.tried_at is not None and now - held.tried_at < _TTL_SECONDS:
         return held
     try:
@@ -155,9 +154,9 @@ def _kept[T](path: Path, adapter: TypeAdapter[T]) -> T | None:
         return None
 
 
-def _cached() -> RatesFile:
+def _cached(home: Path) -> RatesFile:
     """The floor prices while the home holds no list."""
-    return _kept(cache_path(), _RATES_FILE) or RatesFile(models={})
+    return _kept(cache_path(home), _RATES_FILE) or RatesFile(models={})
 
 
 def _models_to_rates(models: Mapping[str, Rate]) -> RateTable:
@@ -175,30 +174,30 @@ def _models_to_rates(models: Mapping[str, Rate]) -> RateTable:
     return RateTable(bare | prefixed, listed_by)
 
 
-def load_rates() -> RateTable:
+def load_rates(home: Path) -> RateTable:
     """Kept by where it reads and what the files hold. The fetch lies OVER the shipped floor, and
     a catalogue row's `rate` over both; a home is held as the rows it prices apart from the floor,
     so a process opening many homes holds the floor's table once."""
-    home = cache_path()
+    path = cache_path(home)
     listed = derived(
-        ("rates", home),
-        sig=(file_sig(home), file_sig(BUNDLED_PATH), catalogue_sig()),
-        compute=lambda: _apart_from(_floor(), _cached().models | _catalogued()),
+        ("rates", path),
+        sig=(file_sig(path), file_sig(BUNDLED_PATH), catalogue_sig(home)),
+        compute=lambda: _apart_from(_floor(), _cached(home).models | _catalogued(home)),
     )
     return derived(
-        ("rates", BUNDLED_PATH, home if listed else None),
-        sig=(file_sig(BUNDLED_PATH), (file_sig(home), catalogue_sig()) if listed else None),
+        ("rates", BUNDLED_PATH, path if listed else None),
+        sig=(file_sig(BUNDLED_PATH), (file_sig(path), catalogue_sig(home)) if listed else None),
         compute=lambda: _models_to_rates(_floor() | listed),
     )
 
 
-def _catalogued() -> dict[str, Rate]:
+def _catalogued(home: Path) -> dict[str, Rate]:
     return {
         f"{provider}/{model}": Rate(
             input_cost_per_token=rate.input_usd_per_mtok / 1_000_000,
             output_cost_per_token=rate.output_usd_per_mtok / 1_000_000,
         )
-        for model, row in catalogue().items()
+        for model, row in catalogue(home).items()
         for provider, rate in row.rate.items()
     }
 
@@ -212,20 +211,22 @@ def _apart_from(floor: Mapping[str, Rate], models: Mapping[str, Rate]) -> dict[s
     return {name: body for name, body in models.items() if floor.get(name) != body}
 
 
-def lookup_rate(model: str | None, provider: str | None) -> Rate | None:
+def lookup_rate(home: Path, model: str | None, provider: str | None) -> Rate | None:
     """A price belongs to the (provider, model) PAIR, so a call naming no provider has none."""
     if not model or not provider:
         return None
-    return load_rates().rates.get((provider.lower().strip(), model.lower().strip()))
+    return load_rates(home).rates.get((provider.lower().strip(), model.lower().strip()))
 
 
-def priced_pair(model: str | None, provider: str | None, *, names_provider: bool) -> tuple[str | None, str | None]:
+def priced_pair(
+    home: Path, model: str | None, provider: str | None, *, names_provider: bool
+) -> tuple[str | None, str | None]:
     """The ``(model, provider)`` a node's sends are priced as; a model string naming its provider
     is split here, off the rate table alone."""
     if model is None or not names_provider or provider is not None:
         return model, provider
     name = model.strip()
-    table = load_rates()
+    table = load_rates(home)
     prefix, _, rest = name.partition("/")
     if rest and prefix.lower() in table.providers:
         return rest, prefix.lower()
@@ -233,6 +234,7 @@ def priced_pair(model: str | None, provider: str | None, *, names_provider: bool
 
 
 def compute_usd(
+    home: Path,
     model: str | None,
     input_tokens: int,
     output_tokens: int,
@@ -242,7 +244,7 @@ def compute_usd(
     cache_write_tokens: int = 0,
 ) -> float | None:
     """An estimate, never a bill; every client hands the cache counts as SUBSETS of *input_tokens*."""
-    rate = lookup_rate(model, provider)
+    rate = lookup_rate(home, model, provider)
     if rate is None:
         return None
     # `cache_*`, never `cached_*`: `cached` names a replay of our own archive, no provider reached.
@@ -320,21 +322,23 @@ class PriceListUnreachableError(SendRefusedError):
         super().__init__(message, category=ErrorCategory.PRICE_LIST_UNREACHABLE)
 
 
-async def rate_ceiling(model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> RateCeiling | None:
+async def rate_ceiling(
+    home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None
+) -> RateCeiling | None:
     """Off the event loop only where a gateway's price list must be FETCHED."""
     key = _route_model(model) if provider.lower() == "openrouter" else None
     if key is None:
-        return route_ceiling(model, provider, hosts=hosts)
-    if (standing := _remembered(key)) is not None:
+        return route_ceiling(home, model, provider, hosts=hosts)
+    if (standing := _remembered(home, key)) is not None:
         return standing.ceiling(hosts)
-    return await asyncio.to_thread(route_ceiling, model, provider, hosts=hosts)
+    return await asyncio.to_thread(route_ceiling, home, model, provider, hosts=hosts)
 
 
-def route_ceiling(model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> RateCeiling | None:
+def route_ceiling(home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> RateCeiling | None:
     """A gateway's ceiling is its DEAREST eligible host: whichever answers bills within the hold."""
     if provider.lower() == "openrouter":
-        return None if (key := _route_model(model)) is None else _openrouter_answer(key).ceiling(hosts)
-    if (rate := lookup_rate(model, provider)) is None:
+        return None if (key := _route_model(model)) is None else _openrouter_answer(home, key).ceiling(hosts)
+    if (rate := lookup_rate(home, model, provider)) is None:
         return None
     full, written = rate.input_cost_per_token, rate.cache_creation_input_token_cost or 0.0
     return RateCeiling(
@@ -342,31 +346,31 @@ def route_ceiling(model: str, provider: str, *, hosts: tuple[str, ...] | None = 
     )
 
 
-def route_priced(model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> bool | None:
+def route_priced(home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> bool | None:
     """Whether a dollar ceiling can hold a send on this route: the spend book's own question, asked
     before anything is sent. ``None`` while the price list is unreachable — an outage, not a verdict."""
     try:
-        return route_ceiling(model, provider, hosts=hosts) is not None
+        return route_ceiling(home, model, provider, hosts=hosts) is not None
     except PriceListUnreachableError:
         return None
 
 
-def remembered_priced(model: str, provider: str) -> bool | None:
+def remembered_priced(home: Path, model: str, provider: str) -> bool | None:
     """`route_priced` off the last answer any process's fetch gave, never a fetch; ``None`` for a
     route no answer stands for, or whose last try met an outage."""
     if provider.lower() != "openrouter":
-        return lookup_rate(model, provider) is not None
+        return lookup_rate(home, model, provider) is not None
     key = _route_model(model)
     if key is None:
         return False
-    answer = _route_answer(key)
+    answer = _route_answer(home, key)
     return None if answer is None or answer.outage else answer.priced
 
 
-def refresh_route_answers() -> list[str]:
+def refresh_route_answers(home: Path) -> list[str]:
     """Blocking, the API sweep's alone: an answer a day past its *since* goes; a younger unpriced
     or outage one past `_OUTAGE_MEMO_S` is fetched again. Answered as each row a failure left."""
-    answers, left = entered_home() / ROUTE_ANSWERS_DIR, []
+    answers, left = home / ROUTE_ANSWERS_DIR, []
     for path in sorted(answers.glob("*.json")) if answers.is_dir() else ():
         answer = None
         try:
@@ -375,7 +379,7 @@ def refresh_route_answers() -> list[str]:
             if time.time() - answer.since >= _TTL_SECONDS:
                 unlink_robust(path)
             elif time.time() - answer.at >= _stands_for(answer):
-                _openrouter_answer(answer.route)
+                _openrouter_answer(home, answer.route)
         except (PriceListUnreachableError, OSError) as exc:
             said = fault_said(exc)[0]
             if answer is None:
@@ -387,13 +391,13 @@ def refresh_route_answers() -> list[str]:
     return left
 
 
-def _route_answer_path(route: str) -> Path:
+def _route_answer_path(home: Path, route: str) -> Path:
     # Named by its digest: a route may run past what a file name holds.
-    return entered_home() / ROUTE_ANSWERS_DIR / f"{stable_hash(route)}.json"
+    return home / ROUTE_ANSWERS_DIR / f"{stable_hash(route)}.json"
 
 
-def _route_answer(route: str) -> RouteAnswer | None:
-    return _kept(_route_answer_path(route), ROUTE_ANSWER)
+def _route_answer(home: Path, route: str) -> RouteAnswer | None:
+    return _kept(_route_answer_path(home, route), ROUTE_ANSWER)
 
 
 def _route_model(model: str) -> str | None:
@@ -402,9 +406,9 @@ def _route_model(model: str) -> str | None:
     return base if not suffix or suffix in _ROUTE_SORTS else None
 
 
-def _remembered(route: str) -> RouteAnswer | None:
+def _remembered(home: Path, route: str) -> RouteAnswer | None:
     """The route's standing answer, ``None`` where only a fetch answers; an outage raises."""
-    answer = _route_answer(route)
+    answer = _route_answer(home, route)
     if answer is None or time.time() - answer.at >= _stands_for(answer):
         return None
     if answer.outage is not None:
@@ -417,10 +421,10 @@ def _stands_for(answer: RouteAnswer) -> float:
     return _TTL_SECONDS if answer.priced and answer.outage is None else _OUTAGE_MEMO_S
 
 
-def _openrouter_answer(route: str) -> RouteAnswer:
-    if (standing := _remembered(route)) is not None:
+def _openrouter_answer(home: Path, route: str) -> RouteAnswer:
+    if (standing := _remembered(home, route)) is not None:
         return standing
-    held, outage = _route_answer(route), None
+    held, outage = _route_answer(home, route), None
     try:
         listed = _fetch_listing(route)
     except PriceListUnreachableError as exc:
@@ -429,17 +433,19 @@ def _openrouter_answer(route: str) -> RouteAnswer:
     answer = RouteAnswer(route, now, now, listed, None if outage is None else str(outage))
     if held is not None and held.priced == answer.priced:
         answer = dataclasses.replace(answer, since=held.since)
-    write_bytes(_route_answer_path(route), ROUTE_ANSWER.dump_json(answer))
+    write_bytes(_route_answer_path(home, route), ROUTE_ANSWER.dump_json(answer))
     if outage is not None:
         raise outage
     return answer
 
 
-def listed_price(model: str, served_by: str, *, input_tokens: int, output_tokens: int) -> tuple[float, str] | None:
+def listed_price(
+    home: Path, model: str, served_by: str, *, input_tokens: int, output_tokens: int
+) -> tuple[float, str] | None:
     """What *served_by*'s dearest row on *model*'s last fetched OpenRouter listing prices a send
     at, and its tag, never a fetch: an estimate, no cache discount read."""
     key = _route_model(model)
-    answer = None if key is None else _route_answer(key)
+    answer = None if key is None else _route_answer(home, key)
     rows = [h for h in (answer.listed or ()) if h.name == served_by] if answer is not None else []
     if not rows or any(h.tiers is None for h in rows):
         return None

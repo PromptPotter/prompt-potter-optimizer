@@ -144,7 +144,7 @@ async def _session(
     served: ServedPipeline | None = None,
 ) -> AsyncIterator[Launch]:
     """THE opener of a backend client, and its one closer: every door enters it as a block."""
-    await ensure_model_capabilities()
+    await ensure_model_capabilities(stores.root.home)
     dataset_name = dataset.name
     if connector.owns_panel:
         build_panel(stores, dataset)
@@ -160,6 +160,7 @@ async def _session(
             experiment=experiment, experiment_dir=None if panel is None else panel.directory, program=program
         ),
         jobs_dir=stores.jobs_dir,
+        home=stores.root.home,
     )
     try:
         if served is None:

@@ -11,16 +11,12 @@ from promptpotter.domain.records.money import (
     TokenUsageRecord,
 )
 from promptpotter.domain.spend import Budget, TokenAccount, TokenUsageKind
-from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
+from promptpotter.infrastructure.ledger import append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import compute_usd, listed_price
-from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.run_scope import bound_account, run_scope
 from promptpotter.infrastructure.store.io import write_lock
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.read_model import read_line
-
-
-def billing_ledger(what: str) -> CycleEventLog:
-    return bound_ledger(what)
 
 
 def filed_kind(kind: TokenUsageKind) -> TokenUsageKind:
@@ -45,8 +41,13 @@ def _at_our_rate(
     usage: TokenAccount, *, model: str | None, provider: str | None, served_by: str | None
 ) -> tuple[float, str] | None:
     """OUR price of a send no bill reports, and who priced it: its (provider, model) pair's rate,
-    else on OpenRouter the row of the host that served it on the route's listing."""
+    else on OpenRouter the row of the host that served it on the route's listing. Priced off the bound
+    account's home: every scope that prices (a book's close, a replay, a step's stamp) binds one."""
+    if model is None or provider is None:
+        return None
+    home = bound_account("a send priced at our rate").root.home
     usd = compute_usd(
+        home,
         model,
         usage.input,
         usage.output,
@@ -56,9 +57,9 @@ def _at_our_rate(
     )
     if usd is not None:
         return usd, f"{provider}/{model}"
-    if model is None or served_by is None or (provider or "").lower() != "openrouter":
+    if served_by is None or provider.lower() != "openrouter":
         return None
-    listed = listed_price(model, served_by, input_tokens=usage.input, output_tokens=usage.output)
+    listed = listed_price(home, model, served_by, input_tokens=usage.input, output_tokens=usage.output)
     return None if listed is None else (listed[0], f"{listed[1]} on OpenRouter's listing")
 
 

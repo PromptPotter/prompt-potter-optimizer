@@ -240,7 +240,7 @@ class DatasetDefinition(ResolvedDataset):
     # What ``pipeline.connector`` names (`connector_of`), read once where the definition is.
     owner: Connector | None
     # The side files, read with it: ``origin.yaml`` by node, ``task.md``, ``answer_terms.txt``.
-    origin: dict[str, dict[str, Any]]
+    origin: dict[str, dict[str, str]]
     framing: DatasetFraming
     answer_terms: tuple[str, ...]
 
@@ -313,13 +313,13 @@ def parse_definition(
     dataset: ResolvedDataset,
     layers: Sequence[tuple[Path, Mapping[str, Any]]],
     *,
-    origin: dict[str, dict[str, Any]],
+    origin: dict[str, dict[str, str]],
     framing: DatasetFraming,
     answer_terms: tuple[str, ...],
 ) -> DatasetDefinition:
     """Per section, root first: ``pipeline`` replaces its top-level keys and merges its nodes,
     ``campaign`` layers depth-first, ``source`` folds untyped, ``panel`` by ``panel_rule`` (the
-    ``card`` is the listing's, `dataset_card`); its connector's node templates lie under the nodes (`with_node_templates`).
+    ``card`` is the listing's, `listing_card`); its connector's node templates lie under the nodes (`with_node_templates`).
     A layer that is no definition layer raises ``FileUnreadableError`` by its path."""
     top: dict[str, Any] = {}
     nodes: dict[str, Any] = {}

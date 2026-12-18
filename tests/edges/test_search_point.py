@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from factories import LAUNCHED_DATASET, samples
+from factories import LAUNCHED_DATASET, fact_root, samples
 from offline_world import Router
 from rules.identity_values import _GEOMETRY
 
@@ -53,7 +53,7 @@ def test_a_reply_is_keyed_by_the_schema_sent_and_a_miss_is_bought_once(tmp_path:
         return LLMResponse(content="{}", model="m", unread_sends=0)
 
     async def twice() -> list[bool]:
-        cache = LLMReuseCache(tmp_path, "optimizer_reuse")
+        cache = LLMReuseCache(tmp_path, "optimizer_reuse", home=fact_root().home)
         with scoped(ledger=CycleEventLog(tmp_path / "asked.jsonl")):
             answered = await asyncio.gather(
                 *(cache.answer(send, node="checkin", kind="optimizer", provider="p", request=one) for _ in range(2))
