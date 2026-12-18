@@ -244,6 +244,7 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
     *rows(
         _WS,
         ("task context", f"{TASK_CONTEXT_DIR}/*.yaml", _RUN, _TASK_CONTEXT),
+        ("task context claim", f"{TASK_CONTEXT_DIR}/.*.claim", _RUN, HELD),
         ("bank labels", f"{BANKS_DIR}/{LABELS_FILE}", _RUN, TypeAdapter(BankLabel)),
         ("account block pack", _BLOCK_PACK, _RUN, TypeAdapter(BlockPack)),
     ),
