@@ -1,0 +1,132 @@
+
+##### ev1/proof.py census
+=== CENSUS ===
+potter workspace: /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter
+
+--- every-judge: /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/every-judge/data/projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_90992415be05/.runtime/cycle_events.jsonl
+  archive rows 326; judged 326 by judge {'simpleqa': 326, 'sealqa': 326, 'evidence_retrieval': 326, 'answer_grounding': 326}; carrying the term's value {'simpleqa': 256, 'sealqa': 256, 'evidence_retrieval': 280, 'answer_grounding': 218}; non-empty judge_readings 326
+  judged cells by answer {'as is': 232, 'blank': 36, 'empty': 34, 'padded': 24}; pipeline.question set 0; turns 122; reasoning_trace 280 (filed as "" 0); neither 46
+  cold files 0, lines 0, by moved field {}
+  judge_reuse files 783; path kinds naming judge_reuse ['projects/default/judge_reuse', 'projects/default/judge_reuse/H.json']
+  captured judge sends {'evidence_retrieval': 259, 'answer_grounding': 210, 'simpleqa': 157, 'sealqa': 157} (total 783, of them retries 0)
+  ledger llm_call/llm_call_start lines 9/9, of them labelled <judge>:<role> 0; token_usage lines naming <judge>:grade 783; priced_key `call:<key>` lines naming a judge reply key 783 (the ordered per-send source)
+  ledger sample_scored 326, replays (result.cached) 0: 
+  campaign.json scoring: {"per_cell": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"}
+  formula reads a judge term: False; fitness values the decisions compared: 2 distinct, {0.0: 179, 1.0: 147}
+  files holding the literal judge_instrument, by kind: {'projects/default/measurements/index.jsonl': 1, 'projects/default/campaigns/justlogic.d234__80900e/cycles/cycle_H/.runtime/cycle_events.jsonl': 1, 'projects/default/measurements/configs/H.json': 12}
+
+--- graded-fitness-resumed: /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed
+  read 12 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/graded-fitness-resumed/data/projects/default/campaigns/justlogic.d234__237025/cycles/cycle_71b4561a84cd/.runtime/cycle_events.jsonl
+  archive rows 362; judged 362 by judge {'simpleqa': 362}; carrying the term's value {'graded': 362}; non-empty judge_readings 362
+  judged cells by answer {'as is': 362}; pipeline.question set 0; turns 0; reasoning_trace 362 (filed as "" 0); neither 0
+  cold files 0, lines 0, by moved field {}
+  judge_reuse files 208; path kinds naming judge_reuse ['projects/default/judge_reuse', 'projects/default/judge_reuse/H.json']
+  captured judge sends {'simpleqa': 208} (total 208, of them retries 0)
+  ledger llm_call/llm_call_start lines 9/9, of them labelled <judge>:<role> 0; token_usage lines naming <judge>:grade 208; priced_key `call:<key>` lines naming a judge reply key 208 (the ordered per-send source)
+  ledger sample_scored 363, replays (result.cached) 1: round 2 f10c4888ecaf1e85 -> 989436c30f833962a9344cc7f6f09fb1.6e7f73c0badc
+  campaign.json scoring: {"per_sample": "graded", "per_cell": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"}
+  formula reads a judge term: True; fitness values the decisions compared: 2 distinct, {1.0: 202, 0.0: 161}
+  files holding the literal judge_instrument, by kind: {'projects/default/measurements/index.jsonl': 1, 'projects/default/campaigns/justlogic.d234__237025/cycles/cycle_H/.runtime/cycle_events.jsonl': 1, 'projects/default/measurements/configs/H.json': 12}
+
+--- capped-graded: /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded
+  read 5 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped-graded/data/projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_4b62ffa1327a/.runtime/cycle_events.jsonl
+  archive rows 123; judged 123 by judge {'simpleqa': 123}; carrying the term's value {'graded': 121}; non-empty judge_readings 121
+  judged cells by answer {'as is': 123}; pipeline.question set 0; turns 0; reasoning_trace 121 (filed as "" 0); neither 2
+  cold files 0, lines 0, by moved field {}
+  judge_reuse files 84; path kinds naming judge_reuse ['projects/default/judge_reuse', 'projects/default/judge_reuse/H.json']
+  captured judge sends {'simpleqa': 84} (total 84, of them retries 0)
+  ledger llm_call/llm_call_start lines 4/4, of them labelled <judge>:<role> 0; token_usage lines naming <judge>:grade 84; priced_key `call:<key>` lines naming a judge reply key 84 (the ordered per-send source)
+  ledger sample_scored 118, replays (result.cached) 0: 
+  campaign.json scoring: {"per_cell": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"}
+  formula reads a judge term: False; fitness values the decisions compared: 2 distinct, {0.0: 54, 1.0: 64}
+  files holding the literal judge_instrument, by kind: {'projects/default/measurements/index.jsonl': 1, 'projects/default/campaigns/justlogic.d234__4f279e/cycles/cycle_H/.runtime/cycle_events.jsonl': 1, 'projects/default/measurements/configs/H.json': 5}
+
+--- capped: /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped
+  read 5 cell files under /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/measurements/cells
+  read /home/user/prompt-potter-optimizer/.gate_cache/legs/full/potter/323a9c80e072f8053cb4b438/potter/capped/data/projects/default/campaigns/justlogic.d234__74c919/cycles/cycle_6b83e281b839/.runtime/cycle_events.jsonl
+  archive rows 123; judged 0 by judge {}; carrying the term's value {}; non-empty judge_readings 0
+  judged cells by answer {}; pipeline.question set 0; turns 0; reasoning_trace 0 (filed as "" 0); neither 0
+  cold files 0, lines 0, by moved field {}
+  judge_reuse files 0; path kinds naming judge_reuse []
+  captured judge sends {} (total 0, of them retries 0)
+  ledger llm_call/llm_call_start lines 4/4, of them labelled <judge>:<role> 0; token_usage lines naming <judge>:grade 0; priced_key `call:<key>` lines naming a judge reply key 0 (the ordered per-send source)
+  ledger sample_scored 120, replays (result.cached) 0: 
+  campaign.json scoring: {"per_cell": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"}
+  formula reads a judge term: False; fitness values the decisions compared: 2 distinct, {0.0: 55, 1.0: 65}
+  files holding the literal judge_instrument, by kind: {}
+
+  evj's every-judge table, re-read (captures / replies / labels banked / absent / 'not A, so C' banked as):
+    simpleqa           captures 157; replies {'C': 40, 'A': 33, 'not A, so C': 42, 'B': 42}; labels {'CORRECT': 121, 'NOT_ATTEMPTED': 66, 'INCORRECT': 69}; absent {'no answer': 70}; cells replied 'not A, so C' banked as {'CORRECT (cells)': 69, 'CORRECT (distinct prompts)': 42}
+    sealqa             captures 157; replies {'C': 44, 'B': 42, 'not A, so C': 40, 'A': 31}; labels {'NOT_ATTEMPTED': 72, 'CORRECT': 111, 'INCORRECT': 73}; absent {'no answer': 70}; cells replied 'not A, so C' banked as {'CORRECT (cells)': 59, 'CORRECT (distinct prompts)': 40}
+    evidence_retrieval captures 259; replies {'C': 67, 'B': 64, 'A': 66, 'not A, so C': 62}; labels {'SETTLED': 71, 'MISSING': 139, 'PARTIAL': 70}; absent {'no trace': 46}; cells replied 'not A, so C' banked as {'MISSING (cells)': 63, 'MISSING (distinct prompts)': 62}
+    answer_grounding   captures 210; replies {'not A, so C': 51, 'B': 48, 'C': 68, 'A': 43}; labels {'UNGROUNDED': 122, 'PARTIAL': 51, 'GROUNDED': 45}; absent {'no trace': 46, 'no answer': 62}; cells replied 'not A, so C' banked as {'UNGROUNDED (cells)': 54, 'UNGROUNDED (distinct prompts)': 51}
+
+  graded-fitness-resumed: mean result.fitness per arm per round (the election and race compare these):
+    round 0: 1 arms [0.5417] all equal
+    round 1: 4 arms [0.55, 0.5588, 0.6, 0.65] DIFFER
+    round 2: 3 arms [0.45, 0.5238, 0.55] DIFFER
+    round 3: 4 arms [0.5, 0.5, 0.5882, 0.6] DIFFER
+    round 4: 4 arms [0.55, 0.55, 0.55, 0.6] DIFFER
+  graded values over the archive: {'1.0': 201, '0.0': 161}
+  replayed cell round 2 f10c4888ecaf1e85: archive row graded 1.0
+
+  across every potter leg: does its formula read a judged term / judged terms / cold files / judge_reuse files
+    capped-graded            reads a judged term: False; terms ['graded']; cold files 0; judge_reuse 84
+    every-judge              reads a judged term: False; terms ['answer_grounding', 'evidence_retrieval', 'sealqa', 'simpleqa']; cold files 0; judge_reuse 783
+    graded-fitness-resumed   reads a judged term: True; terms ['graded']; cold files 0; judge_reuse 208
+    gepa: cold files 0; judge_reuse files 0
+    capo: cold files 0; judge_reuse files 0
+
+  three facts, re-checked:
+    `per_sample: graded` resolves with no matcher: matchers.py::matcher_of('graded') = None; campaign scoring {"per_sample": "graded", "per_cell": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"}
+    the ledger files no `graded`: sample_scored lines whose result.pipeline_data holds it = 0
+    the archive drops reasoning_trace "": every-judge judged rows filing it "" = 0
+
+  static: git grep -nE judge_instrument|JUDGE_INSTRUMENT_KEY|cell_identity|instrument_of ef9b0bda2 -- promptpotter/**/*.py
+    promptpotter/application/bench/held_out.py:217:        predicate = dict(laid_chain(schema.node_configs(jsp.pipeline_params.keyed_by(session.cell_identity))))
+    promptpotter/application/datasets/draft_campaign.py:78:    spec = split_scoring_block(scoring, judge_instrument=None)
+    promptpotter/application/datasets/loaders.py:346:    cell_identity: Mapping[str, Mapping[str, Any]],
+    promptpotter/application/datasets/loaders.py:348:    """*search_point* filed under *cell_identity* (`PipelineParams.keyed_by`): its id is what it sends."""
+    promptpotter/application/datasets/loaders.py:350:    node_configs = pipeline_schema.node_configs(params.keyed_by(cell_identity))
+    promptpotter/application/initialization/mint.py:234:            cell_identity=configured.cell_identity,
+    promptpotter/application/initialization/mint.py:315:        identity_moved=moved_leaves(drawn.cell_identity, checked.session.cell_identity),
+    promptpotter/application/initialization/mint.py:342:        cell_identity=plan.drawn.cell_identity,
+    promptpotter/application/initialization/mint.py:355:    identity = moved_leaves(record.cell_identity, plan.drawn.cell_identity)
+    promptpotter/application/initialization/open_cycle.py:212:        and drawn.cell_identity == session.cell_identity
+    promptpotter/application/initialization/open_cycle.py:232:    inner = inner_origin_of(session.pipeline_params.keyed_by(session.cell_identity))
+    promptpotter/application/initialization/wiring.py:29:from promptpotter.application.scoring.judges.registry import judge_instrument
+    promptpotter/application/initialization/wiring.py:237:JUDGE_INSTRUMENT_KEY = "judge_instrument"
+    promptpotter/application/initialization/wiring.py:258:        out.setdefault(chain[-1], {})[JUDGE_INSTRUMENT_KEY] = judge_instrument(judges)
+    promptpotter/application/initialization/wiring.py:292:        cell_identity={node: keys for node, keys in identity.items() if node in schema.running},
+    promptpotter/application/mask/load.py:20:from promptpotter.application.scoring.judges.registry import judge_instrument
+    promptpotter/application/mask/load.py:43:    spec = split_scoring_block(config.scoring, judge_instrument=judge_instrument(config.judges))
+    promptpotter/application/pipeline_resolve.py:46:from promptpotter.application.scoring.judges.registry import judge_instrument, two_valued_terms
+    promptpotter/application/pipeline_resolve.py:447:    spec = split_scoring_block(grading.scoring, judge_instrument=None)
+    promptpotter/application/pipeline_resolve.py:452:        judge_instrument=judge_instrument(grading.judges),
+    promptpotter/application/pipeline_responses.py:711:        if not split_scoring_block(config.scoring, judge_instrument=None).per_sample:
+    promptpotter/application/scoring/formula/compiler.py:319:    judge_instrument: str | None = None,
+    promptpotter/application/scoring/formula/compiler.py:332:    scorer_id = auto_scorer_id(per_sample, per_cell, judge_instrument=judge_instrument)
+    promptpotter/application/scoring/formula/compiler.py:377:def auto_scorer_id(per_sample: str | None, per_cell: str | None, *, judge_instrument: str | None) -> str:
+    promptpotter/application/scoring/formula/compiler.py:386:        "judge": judge_instrument,
+    promptpotter/application/scoring/formula/compiler.py:464:def split_scoring_block(block: str | dict[str, str] | None, *, judge_instrument: str | None) -> ScoringSpec:
+    promptpotter/application/scoring/formula/compiler.py:480:        scorer_id = auto_scorer_id(per_sample, per_cell, judge_instrument=judge_instrument)
+    promptpotter/application/scoring/formula/compiler.py:483:        return ScoringSpec(block, None, auto_scorer_id(block, None, judge_instrument=judge_instrument))
+    promptpotter/application/scoring/formula/compiler.py:488:    return matcher_of(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)
+    promptpotter/application/scoring/formula/compiler.py:492:    return contract_revisions(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)
+    promptpotter/application/scoring/judges/registry.py:50:def judge_instrument(specs: Mapping[str, JudgeSpec]) -> str | None:
+    promptpotter/application/scoring/walk.py:561:        cell_identity=session.cell_identity,
+    promptpotter/application/session.py:27:from promptpotter.domain.paired_reading import instrument_of
+    promptpotter/application/session.py:108:    cell_identity: dict[str, dict[str, Any]] = field(default_factory=dict)
+    promptpotter/application/session.py:160:        return instrument_of(self.bank.dataset_hash, self.pipeline_params.keyed_by(self.cell_identity))
+    promptpotter/domain/campaign.py:25:    # `instrument_of`: the id a pair refuses two members across.
+    promptpotter/domain/campaign.py:234:    # What every arm's cells are graded under (`PartitionRecord.cell_identity`), beside its origin.
+    promptpotter/domain/campaign.py:235:    cell_identity: CellIdentity
+    promptpotter/domain/paired_reading.py:185:def instrument_of(dataset_hash: str, pipeline_params: PipelineParams | None) -> str:
+    promptpotter/domain/records/partition.py:21:    # `paired_reading.py::instrument_of` at the draw: its cells' identity is filed, never a point's.
+    promptpotter/domain/records/partition.py:24:    cell_identity: CellIdentity
+    promptpotter/domain/records/partition.py:42:        cell_identity: CellIdentity,
+    promptpotter/domain/records/partition.py:49:            cell_identity=cell_identity,
