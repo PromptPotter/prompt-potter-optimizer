@@ -328,6 +328,11 @@ def usd_sum(*parts: float | None) -> float | None:
     return math.fsum(known) if len(known) == len(parts) else None
 
 
+def parts_sum(*counts: int | None) -> int | None:
+    """THE sum of counts of parts: one not counted makes the sum not counted, never a partial sum."""
+    return None if None in counts else sum(c for c in counts if c is not None)
+
+
 # A float sum of billed parts leaves a residue under 1e-13, and the finest billed part is about 5e-7.
 USD_RESOLUTION = 1e-9
 
@@ -504,7 +509,7 @@ class HeldBudget(FrozenModel):
 
 
 def bill_is_floor(unpriced: int | None) -> bool:
-    """A sum leaving out *unpriced* parts (or tokens) nothing priced is a floor; ``None``, not counted, is one too."""
+    """A sum leaving out *unpriced* parts nothing priced is a floor; ``None``, not counted, is one too."""
     return unpriced is None or unpriced > 0
 
 
@@ -523,6 +528,13 @@ class UserSpend(NamedTuple):
     unpriced_tokens: int
     unreported_usd: float = 0.0
     rate_priced_usd: float = 0.0
+    # How many bills went at no price, a token counted or not; ``None``, not counted. Every wording of a floor reads
+    # `bill_floor`; the lending keeps reading `unpriced_tokens` (`money_admit.py::Coupon.drew_unpriced_tokens`).
+    unpriced_parts: int | None = 0
+
+    @property
+    def bill_floor(self) -> bool:
+        return bill_is_floor(self.unpriced_parts)
 
     @property
     def sent_usd(self) -> float:
@@ -548,10 +560,12 @@ class UserSpend(NamedTuple):
             self.unpriced_tokens + other.unpriced_tokens,
             usd_sum(self.unreported_usd, other.unreported_usd),
             usd_sum(self.rate_priced_usd, other.rate_priced_usd),
+            parts_sum(self.unpriced_parts, other.unpriced_parts),
         )
 
     def less(self, other: UserSpend) -> UserSpend:
-        return self.plus(UserSpend._make(-part for part in other))
+        """Each figure netted; a count not counted stays not counted, never negated."""
+        return self.plus(UserSpend._make(None if part is None else -part for part in other))
 
 
 ZERO_SPEND = UserSpend(0.0, 0, 0)

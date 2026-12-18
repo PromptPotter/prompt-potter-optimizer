@@ -50,6 +50,7 @@ from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.config.paths import LANDED_SCHEMA_FILE, enter_home, jobs_dir
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, release_order
+from promptpotter.domain.archive_row import ArchiveConfig
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.dataset_source import PANEL_RECIPES
@@ -72,6 +73,7 @@ from promptpotter.infrastructure.data_root import (
     LOAD_ERRORS,
     OPTIMIZER_SHADOW,
     Found,
+    archive_glob,
     classify,
     drop_unloadable_rows,
     run_owner,
@@ -101,6 +103,7 @@ from promptpotter.infrastructure.store.io import (
     write_text,
 )
 from promptpotter.infrastructure.store.layout import CampaignLayout, in_inner_tree
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.private_root import hold_private
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.root import Root
@@ -372,7 +375,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
                 rows.append(RowDrops(path, found, whys))
             why_at[path] = None
         elif found is not None and found.kind.fate is not Fate.RUN:
-            why_at[path] = unloadable_why(path, found) or _shadow_why(root, path, found)
+            why_at[path] = unloadable_why(path, found) or _shadow_why(root, path, found) or _keyed_why(path, found)
     # A survivor that does not load refuses the landing whole; a reset is planned over survivors that load.
     survivor_refuses = any(
         why is not None and (found := found_at[path]) is not None and found.kind.fate is Fate.SURVIVOR
@@ -467,6 +470,18 @@ def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
     except (PotterError, *LOAD_ERRORS) as exc:
         return " ".join(f"{type(exc).__name__}: {exc}".split())
     return None
+
+
+def _keyed_why(path: Path, found: Found) -> str | None:
+    """An archive config filed under a key today's `config_key` does not derive from its chain: no read finds it there
+    (a step drops a stored key against its file's alone, `steps.py::_keyed_as_derived`)."""
+    if found.lock or found.kind.glob != archive_glob(ArchiveFile.CONFIG):
+        return None
+    filed, derived = (
+        ArchiveFile.CONFIG.key_of(path.name),
+        ArchiveConfig.model_validate_json(path.read_bytes()).config_key,
+    )
+    return None if filed == derived else f"filed under {filed!r}, yet its chain derives {derived!r}"
 
 
 def _start_why(root: Root, path: Path) -> tuple[str | None, bool]:
@@ -599,7 +614,7 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
         lock.release()
 
 
-def _pending(root: Root) -> tuple[Step, ...]:
+def pending_steps(root: Root) -> tuple[Step, ...]:
     """The steps from the key the root last landed under to this code's (`steps.py::STEPS`): none where it never
     landed, or newer code did. A key no step leaves refuses (`StepRefusedError`)."""
     landed = landed_as_stamped(jobs_dir(root.projects_root))
@@ -628,13 +643,21 @@ def _held(holder: str, paths: tuple[Path, ...] = ()) -> Landing:
     return _UNPLANNED._replace(steps_refused=refusal)
 
 
-def walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
+def walked_and_read(root: Root, walk: Sequence[Step], *, reset: bool, dropped: ResetPlan | None = None) -> Landing:
+    """*walk* walked over the root and, unrefused, the plan read on what it leaves, with the run data *dropped* before
+    it counted: the pair `land` runs on its proof's clone and again on the root, an empty walk included."""
+    if (walked := _walk_steps(root, walk)).refused is not None:
+        return walked
+    return _reset_counts(plan_landing(root, reset=reset), dropped)._replace(migrated=walked.migrated)
+
+
+def _walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
     """*walk* over the root, unproven, each step stamping it with the key it enters, so a walk cut short resumes past
     it; the last stamps none, so the root lands again at its next entry until the proof's writes stamp this code's key.
     Refused, having written nothing more, where a step cannot translate a file: a step rewrites a file whole."""
     said: list[str] = []
     try:
-        for step, line in translated(StepTree(root.home, root.install_datasets_root), walk):
+        for step, line in translated(StepTree(root.home), walk):
             said.append(line)
             key = None if step is walk[-1] else step.enters
             stamp = LandedStamp(key=key, version=APP_VERSION, at=utcnow_iso(), said=tuple(said))
@@ -734,9 +757,7 @@ def _proof(root: Root, clone: Path, walk: Sequence[Step], *, reset: bool) -> Lan
     dropped = _run_data(cloned) if reset else None
     for drop in () if dropped is None else dropped.drops:
         unlink_robust(drop.path)
-    if (walked := walk_steps(cloned, walk)).refused is None:
-        walked = _reset_counts(plan_landing(cloned, reset=reset), dropped)._replace(migrated=walked.migrated)
-    return walked._replace(on_clone=True)
+    return walked_and_read(cloned, walk, reset=reset, dropped=dropped)._replace(on_clone=True)
 
 
 def land(root: Root, *, reset: bool, writes: bool) -> Landing:
@@ -751,10 +772,9 @@ def land(root: Root, *, reset: bool, writes: bool) -> Landing:
     if (standing := _standing(root.home / LANDING_PROOF_DIR)) is not None:
         return _UNPLANNED._replace(steps_refused=standing)
     try:
-        walk = _pending(root)
+        walk = pending_steps(root)
     except StepRefusedError as refused:
         return _steps_refused((), refused)
-    walked = _UNPLANNED
     dropped: ResetPlan | None = None
     if walk:
         jobs = jobs_dir(root.projects_root)
@@ -767,9 +787,7 @@ def land(root: Root, *, reset: bool, writes: bool) -> Landing:
             return proof
         if reset:
             apply_reset(dropped := _run_data(root))
-        if (walked := walk_steps(root, walk)).refused is not None:
-            return walked
-    landing = _reset_counts(plan_landing(root, reset=reset), dropped)._replace(migrated=walked.migrated)
+    landing = walked_and_read(root, walk, reset=reset, dropped=dropped)
     return apply_landing(root, landing) if writes and landing.refused is None else landing
 
 
@@ -780,7 +798,7 @@ def reset_refusal(root: Root) -> str | None:
     if (newer := _newer(root.projects_root)) is not None:
         return f"v{newer} landed it, and this code is v{APP_VERSION}: reset it under the release that landed it"
     try:
-        pending = _pending(root)
+        pending = pending_steps(root)
     except StepRefusedError as refused:
         return f"a step cannot translate it: {refused.why}"
     if pending:

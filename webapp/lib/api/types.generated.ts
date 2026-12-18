@@ -1008,7 +1008,7 @@ export interface PassStop {
 export interface LiftCost {
   /** Priced on INCURRED search spend, never the bill nor the bench's. */
   lift_per_usd: number | null;
-  absent: 'no_lift' | 'unpriced_tokens' | 'zero_spend' | null;
+  absent: 'no_lift' | 'search_parts_unpriced' | 'zero_spend' | null;
 }
 
 /** One individual's bench pass, read under a named scorer. */
@@ -5705,7 +5705,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "5417ca6f05b258d0";
+export const SERVED_CONTRACT = "fadb4f3f4e94c1f5";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5977,7 +5977,7 @@ export type DisplayMetric = 'fitness' | 'composite';
 export type MeasurandUnit = 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
 
 // promptpotter.domain.bench::CostAbsence
-export type CostAbsence = 'no_lift' | 'unpriced_tokens' | 'zero_spend';
+export type CostAbsence = 'no_lift' | 'search_parts_unpriced' | 'zero_spend';
 
 // promptpotter.domain.bench::PassRefusal
 export type PassRefusal = 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only';
@@ -6440,7 +6440,7 @@ export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' |
 // Mirror of domain/bench.py::COST_ABSENCE_WORDS, in display order.
 export const COST_ABSENCE_WORDS: Record<CostAbsence, string> = {
   "no_lift": "no lift to price",
-  "unpriced_tokens": "search parts unpriced",
+  "search_parts_unpriced": "search parts unpriced",
   "zero_spend": "no search spend",
 };
 
@@ -6968,7 +6968,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
   [DISPLAY_METRIC_INFO, ["fitness", "composite"]],
   [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in"]],
-  [COST_ABSENCE_WORDS, ["no_lift", "unpriced_tokens", "zero_spend"]],
+  [COST_ABSENCE_WORDS, ["no_lift", "search_parts_unpriced", "zero_spend"]],
   [PASS_REFUSAL_INFO, ["inner", "no_manifest", "held_elsewhere", "campaign_not_active", "definition_unread", "connector_moved", "no_holdout", "in_flight", "selecting", "origin_unscored", "graded", "no_selection", "read_only"]],
   [LIFECYCLE_STATUS_LABELS, ["active", "archived", "deleted"]],
   [HARD_SAMPLE_ORDER_LABELS, ["info_gain", "difficulty"]],
