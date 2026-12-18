@@ -620,7 +620,7 @@ pauses on an inner cell's first send, equals-main prints the span that differs, 
 captured `ByCallIdentity` row, each `run_one` knob lays itself and `step-homes` is its own check, by r30j links 1-10,
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
 manual launch's bench and a live set-aside are rules, by r30k, 12-17) · next: r29c carries its clamped-cap row ·
-probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none ·
+probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 3 rows stand · keys: none ·
 files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
@@ -637,6 +637,13 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   older than a rebuilt straight one shifts the straight run's served stamps, and the check reads red with no code
   moved (3 of 9 store pairs regenerate unchanged). Root: a check keys on the blobs it reads, never a build's time.
   **Re-test:** `gate.py --only served-values` is green on both build orders of the two entries.
+- **An offline-run worker keeps what its legs held** (evj landing, 12-18): each pool worker grows from about 150 to
+  about 420 MB across its legs, so the check's peak tracks leg count and leg order (Windows CI 1,233 MB on 12-05,
+  1,819 on 12-18), and the cap's base was re-read at the landing (`scripts/metering.py::_OFFLINE_RUN_BASE_MB`).
+  `RamBudget.offline_run_children` sizes the pool as free memory over the slope alone, blind to the base and the
+  growth. Unread: whether the retained state is the engine's per-campaign state, which the long-lived API server
+  would keep the same way (a `tracemalloc` across two legs in one worker settles it). Root: a leg's state dies with
+  its leg. **Re-test:** a worker's commit after its last leg is within its first leg's.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 

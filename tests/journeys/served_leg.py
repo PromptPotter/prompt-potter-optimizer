@@ -59,6 +59,7 @@ from offline_run import (
     SEAT_PACK,
     SERVED,
     SERVED_PRESSES,
+    SHIPPED_JUDGES,
     SKIPPED,
     STEPPED,
     TWICE_PLACED,
@@ -81,7 +82,6 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
-from promptpotter.application.scoring.judges.simpleqa import SIMPLEQA
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.config.paths import BOX_LOG_FILE, MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
@@ -1964,12 +1964,13 @@ def a_cursor_of_another_landing_is_answered_a_snapshot(leg: ServedLeg) -> Iterat
 def no_bank_row_outside_the_fence(leg: ServedLeg) -> Iterator[str]:
     """No captured request quotes a bank row outside the dataset fence: a row is data, never an instruction,
     wherever an optimizer quotes it (a row, a failure, a critique's evidence). Read off the leg's `requests/`,
-    against the bank its world served (`offline_run.py::synthetic_rows`). A `simpleqa` grader is no optimizer:
-    its published rubric quotes the question unfenced on purpose (`simpleqa.py::SIMPLEQA`), so its node is skipped."""
+    against the bank its world served (`offline_run.py::synthetic_rows`). A grader is no optimizer, so each
+    shipped judge's node is skipped (`offline_run.py::SHIPPED_JUDGES`)."""
     if not (capture := leg.workspace / "requests").is_dir():
         return
     stems = [" ".join(sample.query.split())[:40] for sample in synthetic_rows(ROWS)]
-    for sent in sorted(p for p in capture.iterdir() if not p.name.startswith(f"{SIMPLEQA.name}_")):
+    graders = tuple(f"{judge.name}_" for judge in SHIPPED_JUDGES)
+    for sent in sorted(p for p in capture.iterdir() if not p.name.startswith(graders)):
         messages = json.loads(sent.read_text(encoding="utf-8"))["request"]["messages"]
         text = " ".join(" ".join(m["content"].split()) for m in messages if isinstance(m.get("content"), str))
         head, *fenced = text.split(FENCE_OPEN_PREFIX)

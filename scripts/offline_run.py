@@ -179,7 +179,8 @@ from promptpotter.application.read_params import (
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.scoring.formula.compiler import scoring_revisions
-from promptpotter.application.scoring.judges.simpleqa import SIMPLEQA
+from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING, EVIDENCE_RETRIEVAL
+from promptpotter.application.scoring.judges.simpleqa import SEALQA, SIMPLEQA
 from promptpotter.application.served_dashboard import ServedDashboard, current_caps
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
@@ -344,6 +345,14 @@ CAPPED_ROOM_APART = "capped-room-apart"
 # captured as every call is: a judge's send, made in its
 # cell's task while sibling cells hold, is the one node send beside cells' holds, so a lowered cap files its wait.
 CAPPED_GRADED = "capped-graded"
+# The judges the package ships, spelled here so a judge dropped from the registry under judgement drops from no leg.
+SHIPPED_JUDGES = (SIMPLEQA, SEALQA, EVIDENCE_RETRIEVAL, ANSWER_GROUNDING)
+# Every shipped judge its own term on one campaign, over every answer and trace form a judge reads apart.
+EVERY_JUDGE = "every-judge"
+# A `simpleqa` verdict as the fitness every decision reads (`--graded-fitness`).
+GRADED_FITNESS = "graded-fitness"
+# What a grader answers under `--varied-grades`: each letter, and one first-match and last-match read apart.
+GRADER_REPLIES = ("A", "B", "C", "not A, so C")
 STEPPED = "stepped"
 CAPPED_CELLS = 2
 CAPPED_LAG = 40
@@ -882,6 +891,16 @@ class Knobs:
     graded: bool = False
     """Lays one `simpleqa` judge on the world's cell model, its grader a row answered CORRECT
     (`ByCallIdentity.grading`)."""
+    every_judge: bool = False
+    """Lays each of `SHIPPED_JUDGES` as its own term, named by the judge (`EVERY_JUDGE`)."""
+    varied_grades: bool = False
+    """Its graders answer each of `GRADER_REPLIES`, drawn by the call (`ByCallIdentity.grader_replies`)."""
+    varied_answers: bool = False
+    """A row read apart answers padded, blank or empty (`FakeBackend.read_apart`)."""
+    varied_traces: bool = False
+    """A row read apart answers turns, turns past the grounding pair's tail, or no trace (`FakeBackend.read_apart`)."""
+    graded_fitness: bool = False
+    """Its fitness is the `graded` term's verdict (`GRADED_FITNESS`)."""
 
     def __post_init__(self) -> None:
         if self.heal and self.heal_cut:
@@ -890,6 +909,8 @@ class Knobs:
             raise SystemExit(
                 "offline run: --edit-definition edits a paused run's definition, so it needs --pause-after"
             )
+        if self.graded_fitness and not self.graded:
+            raise SystemExit("offline run: --graded-fitness reads the `graded` term, so it needs --graded")
 
     @property
     def pauses(self) -> bool:
@@ -904,13 +925,19 @@ class Knobs:
             optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=arrival
         )
         config = lay_renamed_rows(config) if self.renamed_rows else config
-        # A measurement banked beside the row: the formula reads no `graded` term, so no decision reads it.
+        # A measurement banked beside the row: unless `--graded-fitness`, the formula reads no judge's term, so no
+        # decision reads it.
         grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
+        judges = {"graded": SIMPLEQA} if self.graded else {}
+        judges |= {judge.name: judge for judge in SHIPPED_JUDGES} if self.every_judge else {}
+        # A scalar formula is its `per_sample` alone (`CampaignConfig.scoring`).
+        scoring = config.scoring if isinstance(config.scoring, dict) else {}
         laid = {
             "task_framing": None if self.framing else "off",
             "origin_replicates": self.origin_replicates,
             "run_seed": self.run_seed,
-            "judges": {"graded": JudgeSpec(name=SIMPLEQA.name, stages=[grade])} if self.graded else None,
+            "judges": {term: JudgeSpec(name=j.name, stages=[grade]) for term, j in judges.items()} or None,
+            "scoring": {**scoring, "per_sample": "graded"} if self.graded_fitness else None,
         }
         return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
 
@@ -924,8 +951,12 @@ class Knobs:
             hardness=self.hardness,
             cell_usd=self.cell_usd,
         )
-        if self.graded:
-            harness.llm.grading(SIMPLEQA)
+        for spec in config.judges.values():
+            harness.llm.grading(next(judge for judge in SHIPPED_JUDGES if judge.name == spec.name))
+        if self.varied_grades:
+            harness.llm.grader_replies = GRADER_REPLIES
+        harness.backend.varied_answers = self.varied_answers
+        harness.backend.varied_traces = self.varied_traces
         harness.router.llm.openrouter_reports = not self.unpriced
         harness.llm.heals = HEALS if self.heal else CUT_HEALS if self.heal_cut else {}
         harness.llm.unhealed = {k: sent for k, (sent, _) in UNHEALED[optimizer].items()} if self.unhealed else {}
@@ -3940,6 +3971,18 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         ),
         Leg("potter", L4_SEAT_REFUSED, (f"--l4-seat-refused={L4_PIN}",), "an L4 seat's input removed at the gate"),
         Leg("potter", ARMS_UNREAD, ("--arms-unread",), "a head-to-head arm replaying cells no rate prices, capped"),
+        Leg(
+            "potter",
+            EVERY_JUDGE,
+            (*warmly, "--every-judge", "--varied-grades", "--varied-answers", "--varied-traces"),
+            "every shipped judge, on every answer and trace form",
+        ),
+        Leg(
+            "potter",
+            f"{GRADED_FITNESS}-{RESUMED}",
+            (*warmly, "--graded", "--varied-grades", "--graded-fitness", walked),
+            "a judge's verdict as fitness, paused in a walk and resumed",
+        ),
     ]
 
 
