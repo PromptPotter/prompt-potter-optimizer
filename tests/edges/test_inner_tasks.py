@@ -18,9 +18,8 @@ from promptpotter.application.optimizer_contract import NODE_MEMBERS, Calls, Chi
 from promptpotter.application.optimizer_manifest import base_optimizer_template, bench_choice, select_optimizer
 from promptpotter.application.optimizers.potter.l1 import parse_population
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.l4.cells import OUTER_PROMPT_FIELDS
 from promptpotter.domain.opt_search_point import Locus
-from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE
+from promptpotter.domain.optimizer_template import INJECTED_FIELD, TEMPLATE_TOKEN_RE, OptimizerPromptTemplate
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.shared.identity import default_identity
 
@@ -64,7 +63,8 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
     severed = {Locus("capo_mutate", "instruction"): "Rewrite the prompt."}
     severed_potter = {
         Locus("l1_generate", f): "Propose variants."
-        for f in OUTER_PROMPT_FIELDS
+        for f in OptimizerPromptTemplate.RENDER_ORDER
+        if f != INJECTED_FIELD
         if TEMPLATE_TOKEN_RE.findall(str(getattr(potter_base, f) or ""))
     }
     assert severed_potter, "vacuous — no potter field the outer edits carries a placeholder"

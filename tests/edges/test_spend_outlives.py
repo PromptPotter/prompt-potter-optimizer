@@ -11,7 +11,7 @@ from offline_world import Router
 from world import Shared, World
 
 from edges.factories import booked, laid_ledger, minted_inner_tree, spend_book
-from edges.spend_world import _billed, _billing_on, _line, _minted, _pay, _sent_on, _token_bills
+from edges.spend_world import _billed, _line, _minted, _pay, _sent_on
 from promptpotter.application.account_activity import account_activity
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
@@ -27,7 +27,7 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store import campaign_store as campaign_store_module
 from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
-from promptpotter.infrastructure.store.io import read_lines, rmtree_robust, write_jsonl
+from promptpotter.infrastructure.store.io import rmtree_robust, write_jsonl
 from promptpotter.infrastructure.store.layout import CycleLayout, dataset_id_prefix
 from promptpotter.infrastructure.store.read_model import read_line
 from promptpotter.infrastructure.store.stores import Stores
@@ -73,30 +73,6 @@ def spent_campaign(built_stores: Stores, world: World, ran_24: Shared) -> _Spent
         return counted.usd_amount, counted.token_amount, searched.usd_amount
 
     return _SpentCampaign(root, stub, retried, stub_ledger, retried_ledger, account_usd, cleanup, ceiling_counts_now)
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_a_sends_parts_are_each_read_at_the_bill_its_ledger_line_names(tmp_path: Path) -> None:
-    ledger = CycleEventLog(tmp_path / "parts.jsonl")
-    with (
-        _billing_on(ledger, spend_book(1.0)),
-        admitted(
-            CallLabel("backend", "backend"),
-            SendBound(input_tokens=2_000, output_tokens=800, usd=0.5),
-            model="openai/gpt-4o",
-            provider="openrouter",
-            paid_by="host",
-        ) as parts,
-    ):
-        parts.close(
-            _billed(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=30, output=5), 0.03))
-        )
-    rows = [json.loads(line) for line in read_lines(ledger.path)]
-    named = [row["money"]["part"] for row in rows if row["record_type"] == "token_usage"]
-    assert named == [0, 1], "a part's ledger line named no part of its call's bill"
-    assert [(r.input_tokens, r.price.usd) for r in _token_bills(ledger)] == [(10, 0.02), (30, 0.03)], (
-        "a part was read at another part's bill"
-    )
 
 
 def _tear_delete(stores: Stores, monkeypatch: pytest.MonkeyPatch, root_hop: CycleHop) -> tuple[Path, Path]:

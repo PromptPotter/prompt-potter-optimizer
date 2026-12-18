@@ -73,7 +73,7 @@ from promptpotter.domain.command_payloads import ArmRequest, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
-from promptpotter.domain.pipeline_params import PipelineParams, moved_leaves
+from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
@@ -298,7 +298,7 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
         drift=defaults_drift(session.store, campaign, running=checked.treatment),
         floors_moved=[]
         if recorded is None
-        else moved_leaves(recorded.model_floors, checked.session.bound_resolution.model_floors),
+        else moved_leaves(laid_calls(recorded.model_floors), laid_calls(checked.session.bound_resolution.model_floors)),
         revision_moved=_revision_moved(
             None if wired is None else wired.backend_revision, checked.session.backend_revision
         ),

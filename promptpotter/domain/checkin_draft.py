@@ -29,6 +29,8 @@ class DatasetBasis(FrozenModel):
 
     kind: Literal["dataset"] = "dataset"
     dataset: str
+    # The origin it was opened from (`Campaign.origin_id`); `None`: a pick of the dataset, which a pick reopens.
+    opened_from_origin: str | None = None
 
 
 type DraftBasis = Annotated[UploadBasis | DatasetBasis, Field(discriminator="kind")]

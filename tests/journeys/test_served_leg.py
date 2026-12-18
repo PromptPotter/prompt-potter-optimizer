@@ -7,9 +7,15 @@ from collections.abc import Callable, Iterator
 
 from journeys.served_leg import (
     ServedLeg,
+    a_campaign_runs_the_config_it_froze,
     a_cut_reply_is_asked_again,
+    a_fork_origin_reads_or_rescores,
+    a_refused_arm_reads_by_its_key,
+    a_sends_parts_are_each_its_bill,
     an_unread_band_is_filed_unread,
     arm_bills_as_filed,
+    authored_arm_applied,
+    authored_arm_measured_inner,
     banked_answer_applied,
     bench_counts_as_filed,
     candidates_its_own,
@@ -103,6 +109,14 @@ def test_a_round_closed_on_a_banked_answer_reads_its_press_applied(otherwise_tha
     _held(otherwise_than_filed, banked_answer_applied)
 
 
+def test_an_arm_the_operator_wrote_is_measured_as_written(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, authored_arm_applied)
+
+
+def test_an_l4_outers_authored_arm_is_measured_in_its_inner_runs(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, authored_arm_measured_inner)
+
+
 def test_a_head_to_head_counts_the_bench_rows_its_archive_files_a_verdict_of(
     otherwise_than_filed: dict[str, list[str]],
 ) -> None:
@@ -115,3 +129,21 @@ def test_a_reply_stopped_short_is_asked_again_never_repaired(otherwise_than_file
 
 def test_a_noise_floor_files_its_unread_band_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, an_unread_band_is_filed_unread)
+
+
+def test_a_sends_parts_are_each_its_own_bill(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_sends_parts_are_each_its_bill)
+
+
+def test_a_resumed_campaign_runs_the_config_it_froze(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_campaign_runs_the_config_it_froze)
+
+
+def test_a_fork_origin_reads_or_rescores_by_whether_its_start_edited_it(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, a_fork_origin_reads_or_rescores)
+
+
+def test_a_refused_arm_is_read_by_its_key_at_every_reader(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_refused_arm_reads_by_its_key)

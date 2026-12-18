@@ -17,7 +17,7 @@ from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.dataset_source import BANK_SEED, Source, SourceKind, stratified
 from promptpotter.domain.dataset_start import StartBlock, unstartable
-from promptpotter.domain.pipeline_schema import PipelineSchema, config_key
+from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.infrastructure.dataset_hub import source_file, source_rows
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE, PANEL_STAMP_FILE
@@ -348,7 +348,6 @@ def archive_entry(
     params = search_point.pipeline_params
     node_configs = pipeline_schema.node_configs(params.keyed_by(cell_identity))
     return ArchiveEntry(
-        config_key=config_key(node_configs),
         prompt_fields_id=pipeline_schema.sp_hash(params),
         node_configs=node_configs,
         pipeline_params=params,

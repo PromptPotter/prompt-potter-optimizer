@@ -264,6 +264,9 @@ class Connector:
     prompt_delivery: PromptDelivery = lambda _pipeline_params: "request"
     """Per run, off the params it hashes; ``artifact_body`` may never ARRIVE and owes an observation."""
 
+    prompt_body_max_lines: int | None = None
+    """The most lines a prompt body it ships as a file may hold; ``None``: it bounds no body."""
+
     required_observation_keys: tuple[str, ...] = ()
     """Keys the backend ALWAYS emits: run init raises unless the schema maps each."""
 

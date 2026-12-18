@@ -547,15 +547,19 @@ async def _reuse_task_image(
     environment._env_vars.prebuilt_image_name = image
 
 
+# The spec's `SKILL.md` limit.
+SKILL_FILE_MAX_LINES = 500
+# What `_write_skill` writes above the body; terminus-2 SILENTLY skips a skill whose frontmatter lacks
+# `name`/`description` or is not LF.
+_SKILL_HEAD = ("---", f"name: {_SKILL_NAME}", f"description: {_SKILL_DESCRIPTION}", "---", "")
+
+
 def _write_skill(root: Path, prompt: str) -> Path:
     # The agent finds `<skills_dir>/<name>/SKILL.md` with a depth-2 `find`: keep the directory.
     skill_dir = root / _SKILL_NAME
     skill_dir.mkdir(parents=True, exist_ok=True)
-    body = prompt.strip()
-    # terminus-2 SILENTLY skips a skill whose frontmatter lacks `name`/`description` or is not LF.
-    (skill_dir / SKILL_FILENAME).write_text(
-        f"---\nname: {_SKILL_NAME}\ndescription: {_SKILL_DESCRIPTION}\n---\n\n{body}\n", encoding="utf-8", newline="\n"
-    )
+    text = "\n".join((*_SKILL_HEAD, prompt.strip())) + "\n"
+    (skill_dir / SKILL_FILENAME).write_text(text, encoding="utf-8", newline="\n")
     return root
 
 
@@ -1462,6 +1466,7 @@ CONNECTOR = Connector(
         {REWARD_KEY} if isinstance(panel, HarborPanel) and panel.binary_reward else ()
     ),
     prompt_delivery=_prompt_delivery,
+    prompt_body_max_lines=SKILL_FILE_MAX_LINES - len(_SKILL_HEAD),
     # Each cell holds a container: the ceiling is the MACHINE's, shared by every run on it.
     max_cells_in_flight=5,
     cell_attempts=_CELL_ATTEMPTS,
