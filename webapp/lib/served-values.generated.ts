@@ -291,12 +291,12 @@ export const SERVED: ServedValues = {
     {
      "reading": {
       "arm": {
-       "key": "000000000000000c",
+       "key": "000000000000000e",
        "round": 4,
        "label": "C4.1"
       },
       "role": "panel",
-      "sp_hash": "000000000000000d",
+      "sp_hash": "000000000000000f",
       "changes_description": "Rewrite the instruction (generation 3, variant 0).",
       "state": "measured",
       "end": null,
@@ -365,13 +365,13 @@ export const SERVED: ServedValues = {
         "address": {
          "path": [
           {
-           "campaign_id": "justlogic.d234__000011",
-           "cycle_id": "cycle_000000000012"
+           "campaign_id": "justlogic.d234__000013",
+           "cycle_id": "cycle_000000000014"
           }
          ],
-         "individual_id": "0000000000000013",
+         "individual_id": "0000000000000015",
          "arm": {
-          "key": "0000000000000013",
+          "key": "0000000000000015",
           "round": 1,
           "label": "C1.1"
          },
@@ -384,13 +384,13 @@ export const SERVED: ServedValues = {
         "address": {
          "path": [
           {
-           "campaign_id": "justlogic.d234__000011",
-           "cycle_id": "cycle_000000000012"
+           "campaign_id": "justlogic.d234__000013",
+           "cycle_id": "cycle_000000000014"
           }
          ],
-         "individual_id": "000000000000000c",
+         "individual_id": "000000000000000e",
          "arm": {
-          "key": "000000000000000c",
+          "key": "000000000000000e",
           "round": 4,
           "label": "C4.1"
          },
@@ -402,11 +402,11 @@ export const SERVED: ServedValues = {
        "cell_set": {
         "name": "reference_cells",
         "basis": "declared",
-        "id": "0000000000000014",
-        "dataset_hash": "00000000000000000000000000000015",
+        "id": "0000000000000016",
+        "dataset_hash": "00000000000000000000000000000017",
         "size": 20
        },
-       "instrument_id": "00000000000000000000000000000015",
+       "instrument_id": "00000000000000000000000000000017",
        "coverage": {
         "state": "complete",
         "shared": 20,
@@ -561,7 +561,7 @@ export const SERVED: ServedValues = {
      "samples": [
       {
        "position": 36,
-       "sample_key": "0000000000000021",
+       "sample_key": "0000000000000023",
        "status": "HIT",
        "fitness": 1.0,
        "terminal_node": "llm_only",
@@ -776,7 +776,7 @@ export const SERVED: ServedValues = {
    "lens_criterion": null,
    "lens_shift": null,
    "lens_fork": null,
-   "origin": "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001",
+   "origin": "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001",
    "from_candidate": null,
    "rests_on": [],
    "unreadable_inner": []
@@ -937,7 +937,7 @@ export const SERVED: ServedValues = {
    "se_text": "se 16.3 pts"
   },
   HierarchyCampaign: {
-   "address": "justlogic.d234__000011",
+   "address": "justlogic.d234__000013",
    "parent": null,
    "label": "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic",
    "tags": [
@@ -999,9 +999,9 @@ export const SERVED: ServedValues = {
    "entry_kind": "campaign",
    "facts": {
     "label": "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic",
-    "root": "justlogic.d234__000011::cycle_000000000012",
+    "root": "justlogic.d234__000013::cycle_000000000014",
     "root_label": "justlogic/d234",
-    "live_cycle": "justlogic.d234__000011::cycle_000000000012",
+    "live_cycle": "justlogic.d234__000013::cycle_000000000014",
     "lifecycle": "active",
     "runs_with": {
      "params": [
@@ -1032,8 +1032,8 @@ export const SERVED: ServedValues = {
    },
    "children": [
     {
-     "address": "justlogic.d234__000011::cycle_000000000012",
-     "parent": "justlogic.d234__000011",
+     "address": "justlogic.d234__000013::cycle_000000000014",
+     "parent": "justlogic.d234__000013",
      "label": "justlogic/d234",
      "tags": [
       {
@@ -1096,11 +1096,11 @@ export const SERVED: ServedValues = {
       "mint": "root",
       "spawn": null,
       "task": null,
-      "line_live": "justlogic.d234__000011::cycle_000000000012",
+      "line_live": "justlogic.d234__000013::cycle_000000000014",
       "standing": {
        "rounds_without_advance": 3,
        "selection": {
-        "key": "0000000000000013",
+        "key": "0000000000000015",
         "round": 1,
         "label": "C1.1"
        },
@@ -1116,8 +1116,8 @@ export const SERVED: ServedValues = {
          "address": {
           "path": [
            {
-            "campaign_id": "justlogic.d234__000011",
-            "cycle_id": "cycle_000000000012"
+            "campaign_id": "justlogic.d234__000013",
+            "cycle_id": "cycle_000000000014"
            }
           ],
           "individual_id": "0000000000000001",
@@ -1135,13 +1135,13 @@ export const SERVED: ServedValues = {
          "address": {
           "path": [
            {
-            "campaign_id": "justlogic.d234__000011",
-            "cycle_id": "cycle_000000000012"
+            "campaign_id": "justlogic.d234__000013",
+            "cycle_id": "cycle_000000000014"
            }
           ],
-          "individual_id": "0000000000000013",
+          "individual_id": "0000000000000015",
           "arm": {
-           "key": "0000000000000013",
+           "key": "0000000000000015",
            "round": 1,
            "label": "C1.1"
           },
@@ -1153,11 +1153,11 @@ export const SERVED: ServedValues = {
         "cell_set": {
          "name": "origin_panel",
          "basis": "declared",
-         "id": "0000000000000056",
-         "dataset_hash": "00000000000000000000000000000015",
+         "id": "0000000000000058",
+         "dataset_hash": "00000000000000000000000000000017",
          "size": 14
         },
-        "instrument_id": "00000000000000000000000000000015",
+        "instrument_id": "00000000000000000000000000000017",
         "ranked_by": null
        },
        "lift": {
@@ -1202,8 +1202,8 @@ export const SERVED: ServedValues = {
          "address": {
           "path": [
            {
-            "campaign_id": "justlogic.d234__000011",
-            "cycle_id": "cycle_000000000012"
+            "campaign_id": "justlogic.d234__000013",
+            "cycle_id": "cycle_000000000014"
            }
           ],
           "individual_id": "0000000000000001",
@@ -1217,11 +1217,11 @@ export const SERVED: ServedValues = {
          "address": {
           "path": [
            {
-            "campaign_id": "justlogic.d234__000011",
-            "cycle_id": "cycle_000000000012"
+            "campaign_id": "justlogic.d234__000013",
+            "cycle_id": "cycle_000000000014"
            }
           ],
-          "individual_id": "0000000000000013",
+          "individual_id": "0000000000000015",
           "arm": null,
           "pass_role": "bench"
          },
@@ -1231,11 +1231,11 @@ export const SERVED: ServedValues = {
         "cell_set": {
          "name": "bench_split",
          "basis": "declared",
-         "id": "0000000000000058",
-         "dataset_hash": "00000000000000000000000000000015",
+         "id": "000000000000005a",
+         "dataset_hash": "00000000000000000000000000000017",
          "size": 10
         },
-        "instrument_id": "00000000000000000000000000000015",
+        "instrument_id": "00000000000000000000000000000017",
         "coverage": {
          "state": "complete",
          "shared": 10,
@@ -1396,12 +1396,12 @@ export const SERVED: ServedValues = {
         },
         "n": 10,
         "arm": {
-         "key": "0000000000000013",
+         "key": "0000000000000015",
          "round": 1,
          "label": "C1.1"
         },
         "reelection": null,
-        "sp_hash": "0000000000000063",
+        "sp_hash": "0000000000000065",
         "headline": "fitness",
         "level": {
          "value": 1.0,
@@ -1438,8 +1438,8 @@ export const SERVED: ServedValues = {
    ]
   },
   HierarchyCandidate: {
-   "address": "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001",
-   "parent": "justlogic.d234__000011::cycle_000000000012/r0",
+   "address": "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001",
+   "parent": "justlogic.d234__000013::cycle_000000000014/r0",
    "label": "C0",
    "tags": [
     {
@@ -1610,14 +1610,14 @@ export const SERVED: ServedValues = {
      {
       "round": 0,
       "candidates": [
-       "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001"
+       "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001"
       ]
      }
     ],
     "descends_from": null,
     "donor": null,
     "rests_on": [
-     "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001"
+     "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001"
     ],
     "donated_loci": [],
     "gene_sources": [],
@@ -1629,8 +1629,8 @@ export const SERVED: ServedValues = {
    "children": []
   },
   HierarchyCycle: {
-   "address": "justlogic.d234__000011::cycle_000000000012",
-   "parent": "justlogic.d234__000011",
+   "address": "justlogic.d234__000013::cycle_000000000014",
+   "parent": "justlogic.d234__000013",
    "label": "justlogic/d234",
    "tags": [
     {
@@ -1693,11 +1693,11 @@ export const SERVED: ServedValues = {
     "mint": "root",
     "spawn": null,
     "task": null,
-    "line_live": "justlogic.d234__000011::cycle_000000000012",
+    "line_live": "justlogic.d234__000013::cycle_000000000014",
     "standing": {
      "rounds_without_advance": 3,
      "selection": {
-      "key": "0000000000000013",
+      "key": "0000000000000015",
       "round": 1,
       "label": "C1.1"
      },
@@ -1713,8 +1713,8 @@ export const SERVED: ServedValues = {
        "address": {
         "path": [
          {
-          "campaign_id": "justlogic.d234__000011",
-          "cycle_id": "cycle_000000000012"
+          "campaign_id": "justlogic.d234__000013",
+          "cycle_id": "cycle_000000000014"
          }
         ],
         "individual_id": "0000000000000001",
@@ -1732,13 +1732,13 @@ export const SERVED: ServedValues = {
        "address": {
         "path": [
          {
-          "campaign_id": "justlogic.d234__000011",
-          "cycle_id": "cycle_000000000012"
+          "campaign_id": "justlogic.d234__000013",
+          "cycle_id": "cycle_000000000014"
          }
         ],
-        "individual_id": "0000000000000013",
+        "individual_id": "0000000000000015",
         "arm": {
-         "key": "0000000000000013",
+         "key": "0000000000000015",
          "round": 1,
          "label": "C1.1"
         },
@@ -1750,11 +1750,11 @@ export const SERVED: ServedValues = {
       "cell_set": {
        "name": "origin_panel",
        "basis": "declared",
-       "id": "0000000000000056",
-       "dataset_hash": "00000000000000000000000000000015",
+       "id": "0000000000000058",
+       "dataset_hash": "00000000000000000000000000000017",
        "size": 14
       },
-      "instrument_id": "00000000000000000000000000000015",
+      "instrument_id": "00000000000000000000000000000017",
       "ranked_by": null
      },
      "lift": {
@@ -1799,8 +1799,8 @@ export const SERVED: ServedValues = {
        "address": {
         "path": [
          {
-          "campaign_id": "justlogic.d234__000011",
-          "cycle_id": "cycle_000000000012"
+          "campaign_id": "justlogic.d234__000013",
+          "cycle_id": "cycle_000000000014"
          }
         ],
         "individual_id": "0000000000000001",
@@ -1814,11 +1814,11 @@ export const SERVED: ServedValues = {
        "address": {
         "path": [
          {
-          "campaign_id": "justlogic.d234__000011",
-          "cycle_id": "cycle_000000000012"
+          "campaign_id": "justlogic.d234__000013",
+          "cycle_id": "cycle_000000000014"
          }
         ],
-        "individual_id": "0000000000000013",
+        "individual_id": "0000000000000015",
         "arm": null,
         "pass_role": "bench"
        },
@@ -1828,11 +1828,11 @@ export const SERVED: ServedValues = {
       "cell_set": {
        "name": "bench_split",
        "basis": "declared",
-       "id": "0000000000000058",
-       "dataset_hash": "00000000000000000000000000000015",
+       "id": "000000000000005a",
+       "dataset_hash": "00000000000000000000000000000017",
        "size": 10
       },
-      "instrument_id": "00000000000000000000000000000015",
+      "instrument_id": "00000000000000000000000000000017",
       "coverage": {
        "state": "complete",
        "shared": 10,
@@ -1993,12 +1993,12 @@ export const SERVED: ServedValues = {
       },
       "n": 10,
       "arm": {
-       "key": "0000000000000013",
+       "key": "0000000000000015",
        "round": 1,
        "label": "C1.1"
       },
       "reelection": null,
-      "sp_hash": "0000000000000063",
+      "sp_hash": "0000000000000065",
       "headline": "fitness",
       "level": {
        "value": 1.0,
@@ -2033,8 +2033,8 @@ export const SERVED: ServedValues = {
    "children": []
   },
   HierarchyRound: {
-   "address": "justlogic.d234__000011::cycle_000000000012/r0",
-   "parent": "justlogic.d234__000011::cycle_000000000012",
+   "address": "justlogic.d234__000013::cycle_000000000014/r0",
+   "parent": "justlogic.d234__000013::cycle_000000000014",
    "entry_kind": "round",
    "facts": {
     "round": 0,
@@ -2042,8 +2042,8 @@ export const SERVED: ServedValues = {
    },
    "children": [
     {
-     "address": "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001",
-     "parent": "justlogic.d234__000011::cycle_000000000012/r0",
+     "address": "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001",
+     "parent": "justlogic.d234__000013::cycle_000000000014/r0",
      "label": "C0",
      "tags": [
       {
@@ -2214,14 +2214,14 @@ export const SERVED: ServedValues = {
        {
         "round": 0,
         "candidates": [
-         "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001"
+         "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001"
         ]
        }
       ],
       "descends_from": null,
       "donor": null,
       "rests_on": [
-       "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001"
+       "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001"
       ],
       "donated_loci": [],
       "gene_sources": [],
@@ -2269,8 +2269,8 @@ export const SERVED: ServedValues = {
    "intervened": false
   },
   HierarchyStep: {
-   "address": "justlogic.d234__000011::cycle_000000000012/@1008",
-   "parent": "justlogic.d234__000011::cycle_000000000012",
+   "address": "justlogic.d234__000013::cycle_000000000014/@1008",
+   "parent": "justlogic.d234__000013::cycle_000000000014",
    "entry_kind": "step",
    "facts": {
     "offset": 1008,
@@ -2285,8 +2285,8 @@ export const SERVED: ServedValues = {
      "detail": "0.96"
     },
     "round": 2,
-    "arm": "0000000000000013",
-    "candidate": "justlogic.d234__000011::cycle_000000000012/r2/0000000000000013"
+    "arm": "0000000000000015",
+    "candidate": "justlogic.d234__000013::cycle_000000000014/r2/0000000000000015"
    }
   },
   HierarchyTag: {
@@ -2295,8 +2295,8 @@ export const SERVED: ServedValues = {
    "label": "justlogic/d234"
   },
   InnerCampaignOutline: {
-   "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067",
-   "parent": "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068",
+   "address": "promptpotter-self.smoke__000067::cycle_000000000068~justlogic.d234-held__000000000069",
+   "parent": "promptpotter-self.smoke__000067::cycle_000000000068/r0/000000000000006a",
    "entry_kind": "inner_campaign",
    "label": "justlogic/d234-held",
    "status": {
@@ -2313,15 +2313,15 @@ export const SERVED: ServedValues = {
    "caveat": null,
    "children": [
     {
-     "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
-     "parent": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067",
+     "address": "promptpotter-self.smoke__000067::cycle_000000000068~justlogic.d234-held__000000000069::cycle_00000000006b",
+     "parent": "promptpotter-self.smoke__000067::cycle_000000000068~justlogic.d234-held__000000000069",
      "entry_kind": "inner_cycle",
      "label": "seed-1",
      "facts": {
       "standing": {
        "rounds_without_advance": 2,
        "selection": {
-        "key": "000000000000006a",
+        "key": "000000000000006c",
         "round": 0,
         "label": "C0"
        },
@@ -2337,13 +2337,13 @@ export const SERVED: ServedValues = {
          "address": {
           "path": [
            {
-            "campaign_id": "justlogic.d234-held__000000000067",
-            "cycle_id": "cycle_000000000069"
+            "campaign_id": "justlogic.d234-held__000000000069",
+            "cycle_id": "cycle_00000000006b"
            }
           ],
-          "individual_id": "000000000000006a",
+          "individual_id": "000000000000006c",
           "arm": {
-           "key": "000000000000006a",
+           "key": "000000000000006c",
            "round": 0,
            "label": "C0"
           },
@@ -2356,13 +2356,13 @@ export const SERVED: ServedValues = {
          "address": {
           "path": [
            {
-            "campaign_id": "justlogic.d234-held__000000000067",
-            "cycle_id": "cycle_000000000069"
+            "campaign_id": "justlogic.d234-held__000000000069",
+            "cycle_id": "cycle_00000000006b"
            }
           ],
-          "individual_id": "000000000000006a",
+          "individual_id": "000000000000006c",
           "arm": {
-           "key": "000000000000006a",
+           "key": "000000000000006c",
            "round": 0,
            "label": "C0"
           },
@@ -2374,11 +2374,11 @@ export const SERVED: ServedValues = {
         "cell_set": {
          "name": "origin_panel",
          "basis": "declared",
-         "id": "000000000000006b",
-         "dataset_hash": "00000000000000000000000000000015",
+         "id": "000000000000006d",
+         "dataset_hash": "00000000000000000000000000000017",
          "size": 2
         },
-        "instrument_id": "00000000000000000000000000000015",
+        "instrument_id": "00000000000000000000000000000017",
         "ranked_by": null
        },
        "lift": null,
@@ -2395,10 +2395,10 @@ export const SERVED: ServedValues = {
        "lens_criterion": null,
        "lens_shift": null,
        "lens_fork": null,
-       "origin": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
+       "origin": "promptpotter-self.smoke__000067::cycle_000000000068~justlogic.d234-held__000000000069::cycle_00000000006b/r0/000000000000006c",
        "from_candidate": null,
        "rests_on": [
-        "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068"
+        "promptpotter-self.smoke__000067::cycle_000000000068/r0/000000000000006a"
        ],
        "unreadable_inner": []
       },
@@ -2409,15 +2409,15 @@ export const SERVED: ServedValues = {
    ]
   },
   InnerCycleOutline: {
-   "address": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069",
-   "parent": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067",
+   "address": "promptpotter-self.smoke__000067::cycle_000000000068~justlogic.d234-held__000000000069::cycle_00000000006b",
+   "parent": "promptpotter-self.smoke__000067::cycle_000000000068~justlogic.d234-held__000000000069",
    "entry_kind": "inner_cycle",
    "label": "seed-1",
    "facts": {
     "standing": {
      "rounds_without_advance": 2,
      "selection": {
-      "key": "000000000000006a",
+      "key": "000000000000006c",
       "round": 0,
       "label": "C0"
      },
@@ -2433,13 +2433,13 @@ export const SERVED: ServedValues = {
        "address": {
         "path": [
          {
-          "campaign_id": "justlogic.d234-held__000000000067",
-          "cycle_id": "cycle_000000000069"
+          "campaign_id": "justlogic.d234-held__000000000069",
+          "cycle_id": "cycle_00000000006b"
          }
         ],
-        "individual_id": "000000000000006a",
+        "individual_id": "000000000000006c",
         "arm": {
-         "key": "000000000000006a",
+         "key": "000000000000006c",
          "round": 0,
          "label": "C0"
         },
@@ -2452,13 +2452,13 @@ export const SERVED: ServedValues = {
        "address": {
         "path": [
          {
-          "campaign_id": "justlogic.d234-held__000000000067",
-          "cycle_id": "cycle_000000000069"
+          "campaign_id": "justlogic.d234-held__000000000069",
+          "cycle_id": "cycle_00000000006b"
          }
         ],
-        "individual_id": "000000000000006a",
+        "individual_id": "000000000000006c",
         "arm": {
-         "key": "000000000000006a",
+         "key": "000000000000006c",
          "round": 0,
          "label": "C0"
         },
@@ -2470,11 +2470,11 @@ export const SERVED: ServedValues = {
       "cell_set": {
        "name": "origin_panel",
        "basis": "declared",
-       "id": "000000000000006b",
-       "dataset_hash": "00000000000000000000000000000015",
+       "id": "000000000000006d",
+       "dataset_hash": "00000000000000000000000000000017",
        "size": 2
       },
-      "instrument_id": "00000000000000000000000000000015",
+      "instrument_id": "00000000000000000000000000000017",
       "ranked_by": null
      },
      "lift": null,
@@ -2491,10 +2491,10 @@ export const SERVED: ServedValues = {
      "lens_criterion": null,
      "lens_shift": null,
      "lens_fork": null,
-     "origin": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
+     "origin": "promptpotter-self.smoke__000067::cycle_000000000068~justlogic.d234-held__000000000069::cycle_00000000006b/r0/000000000000006c",
      "from_candidate": null,
      "rests_on": [
-      "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068"
+      "promptpotter-self.smoke__000067::cycle_000000000068/r0/000000000000006a"
      ],
      "unreadable_inner": []
     },
@@ -2510,12 +2510,12 @@ export const SERVED: ServedValues = {
   LiveCandidate: {
    "reading": {
     "arm": {
-     "key": "000000000000000c",
+     "key": "000000000000000e",
      "round": 4,
      "label": "C4.1"
     },
     "role": "panel",
-    "sp_hash": "000000000000000d",
+    "sp_hash": "000000000000000f",
     "changes_description": "Rewrite the instruction (generation 3, variant 0).",
     "state": "measured",
     "end": null,
@@ -2584,13 +2584,13 @@ export const SERVED: ServedValues = {
       "address": {
        "path": [
         {
-         "campaign_id": "justlogic.d234__000011",
-         "cycle_id": "cycle_000000000012"
+         "campaign_id": "justlogic.d234__000013",
+         "cycle_id": "cycle_000000000014"
         }
        ],
-       "individual_id": "0000000000000013",
+       "individual_id": "0000000000000015",
        "arm": {
-        "key": "0000000000000013",
+        "key": "0000000000000015",
         "round": 1,
         "label": "C1.1"
        },
@@ -2603,13 +2603,13 @@ export const SERVED: ServedValues = {
       "address": {
        "path": [
         {
-         "campaign_id": "justlogic.d234__000011",
-         "cycle_id": "cycle_000000000012"
+         "campaign_id": "justlogic.d234__000013",
+         "cycle_id": "cycle_000000000014"
         }
        ],
-       "individual_id": "000000000000000c",
+       "individual_id": "000000000000000e",
        "arm": {
-        "key": "000000000000000c",
+        "key": "000000000000000e",
         "round": 4,
         "label": "C4.1"
        },
@@ -2621,11 +2621,11 @@ export const SERVED: ServedValues = {
      "cell_set": {
       "name": "reference_cells",
       "basis": "declared",
-      "id": "0000000000000014",
-      "dataset_hash": "00000000000000000000000000000015",
+      "id": "0000000000000016",
+      "dataset_hash": "00000000000000000000000000000017",
       "size": 20
      },
-     "instrument_id": "00000000000000000000000000000015",
+     "instrument_id": "00000000000000000000000000000017",
      "coverage": {
       "state": "complete",
       "shared": 20,
@@ -2780,7 +2780,7 @@ export const SERVED: ServedValues = {
    "samples": [
     {
      "position": 36,
-     "sample_key": "0000000000000021",
+     "sample_key": "0000000000000023",
      "status": "HIT",
      "fitness": 1.0,
      "terminal_node": "llm_only",
@@ -2923,8 +2923,8 @@ export const SERVED: ServedValues = {
      "address": {
       "path": [
        {
-        "campaign_id": "justlogic.d234__000011",
-        "cycle_id": "cycle_000000000012"
+        "campaign_id": "justlogic.d234__000013",
+        "cycle_id": "cycle_000000000014"
        }
       ],
       "individual_id": "0000000000000001",
@@ -2942,8 +2942,8 @@ export const SERVED: ServedValues = {
      "address": {
       "path": [
        {
-        "campaign_id": "justlogic.d234__000011",
-        "cycle_id": "cycle_000000000012"
+        "campaign_id": "justlogic.d234__000013",
+        "cycle_id": "cycle_000000000014"
        }
       ],
       "individual_id": "0000000000000001",
@@ -2960,11 +2960,11 @@ export const SERVED: ServedValues = {
     "cell_set": {
      "name": "origin_panel",
      "basis": "declared",
-     "id": "0000000000000056",
-     "dataset_hash": "00000000000000000000000000000015",
+     "id": "0000000000000058",
+     "dataset_hash": "00000000000000000000000000000017",
      "size": 14
     },
-    "instrument_id": "00000000000000000000000000000015",
+    "instrument_id": "00000000000000000000000000000017",
     "ranked_by": null
    },
    "earlier": [],
@@ -3020,8 +3020,8 @@ export const SERVED: ServedValues = {
     "address": {
      "path": [
       {
-       "campaign_id": "justlogic.d234__000011",
-       "cycle_id": "cycle_000000000012"
+       "campaign_id": "justlogic.d234__000013",
+       "cycle_id": "cycle_000000000014"
       }
      ],
      "individual_id": "0000000000000001",
@@ -3035,11 +3035,11 @@ export const SERVED: ServedValues = {
     "address": {
      "path": [
       {
-       "campaign_id": "justlogic.d234__000011",
-       "cycle_id": "cycle_000000000012"
+       "campaign_id": "justlogic.d234__000013",
+       "cycle_id": "cycle_000000000014"
       }
      ],
-     "individual_id": "0000000000000013",
+     "individual_id": "0000000000000015",
      "arm": null,
      "pass_role": "bench"
     },
@@ -3049,11 +3049,11 @@ export const SERVED: ServedValues = {
    "cell_set": {
     "name": "bench_split",
     "basis": "declared",
-    "id": "0000000000000058",
-    "dataset_hash": "00000000000000000000000000000015",
+    "id": "000000000000005a",
+    "dataset_hash": "00000000000000000000000000000017",
     "size": 10
    },
-   "instrument_id": "00000000000000000000000000000015",
+   "instrument_id": "00000000000000000000000000000017",
    "coverage": {
     "state": "complete",
     "shared": 10,
@@ -3379,7 +3379,7 @@ export const SERVED: ServedValues = {
   RunStanding: {
    "rounds_without_advance": 3,
    "selection": {
-    "key": "0000000000000013",
+    "key": "0000000000000015",
     "round": 1,
     "label": "C1.1"
    },
@@ -3395,8 +3395,8 @@ export const SERVED: ServedValues = {
      "address": {
       "path": [
        {
-        "campaign_id": "justlogic.d234__000011",
-        "cycle_id": "cycle_000000000012"
+        "campaign_id": "justlogic.d234__000013",
+        "cycle_id": "cycle_000000000014"
        }
       ],
       "individual_id": "0000000000000001",
@@ -3414,13 +3414,13 @@ export const SERVED: ServedValues = {
      "address": {
       "path": [
        {
-        "campaign_id": "justlogic.d234__000011",
-        "cycle_id": "cycle_000000000012"
+        "campaign_id": "justlogic.d234__000013",
+        "cycle_id": "cycle_000000000014"
        }
       ],
-      "individual_id": "0000000000000013",
+      "individual_id": "0000000000000015",
       "arm": {
-       "key": "0000000000000013",
+       "key": "0000000000000015",
        "round": 1,
        "label": "C1.1"
       },
@@ -3432,11 +3432,11 @@ export const SERVED: ServedValues = {
     "cell_set": {
      "name": "origin_panel",
      "basis": "declared",
-     "id": "0000000000000056",
-     "dataset_hash": "00000000000000000000000000000015",
+     "id": "0000000000000058",
+     "dataset_hash": "00000000000000000000000000000017",
      "size": 14
     },
-    "instrument_id": "00000000000000000000000000000015",
+    "instrument_id": "00000000000000000000000000000017",
     "ranked_by": null
    },
    "lift": {
@@ -3784,8 +3784,8 @@ export const SERVED: ServedValues = {
         "address": {
          "path": [
           {
-           "campaign_id": "justlogic.d234__000011",
-           "cycle_id": "cycle_000000000012"
+           "campaign_id": "justlogic.d234__000013",
+           "cycle_id": "cycle_000000000014"
           }
          ],
          "individual_id": "0000000000000001",
@@ -3803,8 +3803,8 @@ export const SERVED: ServedValues = {
         "address": {
          "path": [
           {
-           "campaign_id": "justlogic.d234__000011",
-           "cycle_id": "cycle_000000000012"
+           "campaign_id": "justlogic.d234__000013",
+           "cycle_id": "cycle_000000000014"
           }
          ],
          "individual_id": "0000000000000001",
@@ -3821,11 +3821,11 @@ export const SERVED: ServedValues = {
        "cell_set": {
         "name": "origin_panel",
         "basis": "declared",
-        "id": "0000000000000056",
-        "dataset_hash": "00000000000000000000000000000015",
+        "id": "0000000000000058",
+        "dataset_hash": "00000000000000000000000000000017",
         "size": 14
        },
-       "instrument_id": "00000000000000000000000000000015",
+       "instrument_id": "00000000000000000000000000000017",
        "ranked_by": null
       },
       "earlier": [],
@@ -3879,12 +3879,12 @@ export const SERVED: ServedValues = {
      {
       "reading": {
        "arm": {
-        "key": "000000000000000c",
+        "key": "000000000000000e",
         "round": 4,
         "label": "C4.1"
        },
        "role": "panel",
-       "sp_hash": "000000000000000d",
+       "sp_hash": "000000000000000f",
        "changes_description": "Rewrite the instruction (generation 3, variant 0).",
        "state": "measured",
        "end": null,
@@ -3953,13 +3953,13 @@ export const SERVED: ServedValues = {
          "address": {
           "path": [
            {
-            "campaign_id": "justlogic.d234__000011",
-            "cycle_id": "cycle_000000000012"
+            "campaign_id": "justlogic.d234__000013",
+            "cycle_id": "cycle_000000000014"
            }
           ],
-          "individual_id": "0000000000000013",
+          "individual_id": "0000000000000015",
           "arm": {
-           "key": "0000000000000013",
+           "key": "0000000000000015",
            "round": 1,
            "label": "C1.1"
           },
@@ -3972,13 +3972,13 @@ export const SERVED: ServedValues = {
          "address": {
           "path": [
            {
-            "campaign_id": "justlogic.d234__000011",
-            "cycle_id": "cycle_000000000012"
+            "campaign_id": "justlogic.d234__000013",
+            "cycle_id": "cycle_000000000014"
            }
           ],
-          "individual_id": "000000000000000c",
+          "individual_id": "000000000000000e",
           "arm": {
-           "key": "000000000000000c",
+           "key": "000000000000000e",
            "round": 4,
            "label": "C4.1"
           },
@@ -3990,11 +3990,11 @@ export const SERVED: ServedValues = {
         "cell_set": {
          "name": "reference_cells",
          "basis": "declared",
-         "id": "0000000000000014",
-         "dataset_hash": "00000000000000000000000000000015",
+         "id": "0000000000000016",
+         "dataset_hash": "00000000000000000000000000000017",
          "size": 20
         },
-        "instrument_id": "00000000000000000000000000000015",
+        "instrument_id": "00000000000000000000000000000017",
         "coverage": {
          "state": "complete",
          "shared": 20,
@@ -4149,7 +4149,7 @@ export const SERVED: ServedValues = {
       "samples": [
        {
         "position": 36,
-        "sample_key": "0000000000000021",
+        "sample_key": "0000000000000023",
         "status": "HIT",
         "fitness": 1.0,
         "terminal_node": "llm_only",
@@ -4389,8 +4389,8 @@ export const SERVED: ServedValues = {
      }
     ]
    },
-   "campaign_id": "justlogic.d234__000011",
-   "cycle_id": "cycle_000000000012",
+   "campaign_id": "justlogic.d234__000013",
+   "cycle_id": "cycle_000000000014",
    "run_phase": "terminal",
    "producer": {
     "state": "absent",
@@ -4763,7 +4763,7 @@ export const SERVED: ServedValues = {
       "on_origin_panel": null,
       "vs_reference_name": null
      },
-     "address": "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001",
+     "address": "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001",
      "in_flight": false,
      "verify": null,
      "bench": {
@@ -4811,10 +4811,10 @@ export const SERVED: ServedValues = {
     "sub": null,
     "detail": "Replayed from our own archive — no provider was reached, so the cell cost nothing and there is no discount to report."
    },
-   "series_version": "00000000000000e8",
+   "series_version": "00000000000000ee",
    "series_held": false,
    "observed": {
-    "key": "0000000000000045",
+    "key": "0000000000000047",
     "round": 4,
     "label": "C4.3"
    },
@@ -5019,8 +5019,8 @@ export const SERVED: ServedValues = {
       "address": {
        "path": [
         {
-         "campaign_id": "justlogic.d234__000011",
-         "cycle_id": "cycle_000000000012"
+         "campaign_id": "justlogic.d234__000013",
+         "cycle_id": "cycle_000000000014"
         }
        ],
        "individual_id": "0000000000000001",
@@ -5038,8 +5038,8 @@ export const SERVED: ServedValues = {
       "address": {
        "path": [
         {
-         "campaign_id": "justlogic.d234__000011",
-         "cycle_id": "cycle_000000000012"
+         "campaign_id": "justlogic.d234__000013",
+         "cycle_id": "cycle_000000000014"
         }
        ],
        "individual_id": "0000000000000001",
@@ -5056,11 +5056,11 @@ export const SERVED: ServedValues = {
      "cell_set": {
       "name": "origin_panel",
       "basis": "declared",
-      "id": "0000000000000056",
-      "dataset_hash": "00000000000000000000000000000015",
+      "id": "0000000000000058",
+      "dataset_hash": "00000000000000000000000000000017",
       "size": 14
      },
-     "instrument_id": "00000000000000000000000000000015",
+     "instrument_id": "00000000000000000000000000000017",
      "ranked_by": null
     },
     "earlier": [],

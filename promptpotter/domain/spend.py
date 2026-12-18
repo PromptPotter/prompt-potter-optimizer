@@ -1,8 +1,9 @@
+import math
 import operator
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import reduce
-from typing import Annotated, Literal, NamedTuple, get_args
+from typing import Annotated, Literal, NamedTuple, get_args, overload
 
 from pydantic import Field, GetJsonSchemaHandler, SerializerFunctionWrapHandler, model_serializer, model_validator
 from pydantic.json_schema import JsonSchemaValue
@@ -275,10 +276,30 @@ class Budget(FrozenModel):
     @classmethod
     def amount(cls, usd: float | None, tokens: int | None) -> Budget:
         """An axis never learnt stays unnamed, so a read of it raises rather than reading 0."""
-        return cls(usd=None if usd is None else round(usd, 6), tokens=tokens)
+        return cls(usd=usd, tokens=tokens)
 
     def plus(self, other: Budget) -> Budget:
-        return Budget.amount(self.usd_amount + other.usd_amount, self.token_amount + other.token_amount)
+        return Budget.amount(usd_sum(self.usd_amount, other.usd_amount), self.token_amount + other.token_amount)
+
+
+@overload
+def usd_sum(*parts: float) -> float: ...
+@overload
+def usd_sum(*parts: float | None) -> float | None: ...
+def usd_sum(*parts: float | None) -> float | None:
+    """THE sum of USD parts, never rounded: a part is filed as billed, and a figure rounds only where
+    a person reads it (`money_text.py::usd_text`). An unknown part makes the sum unknown, never a smaller figure."""
+    known = [part for part in parts if part is not None]
+    return math.fsum(known) if len(known) == len(parts) else None
+
+
+# A float sum of billed parts leaves a residue under 1e-13, and the finest billed part is about 5e-7.
+USD_RESOLUTION = 1e-9
+
+
+def usd_room(left: float) -> float:
+    """The room a compare reads: within `USD_RESOLUTION` of zero is zero, so float noise never decides."""
+    return 0.0 if abs(left) <= USD_RESOLUTION else left
 
 
 def _axis[N: (float, int)](op: Callable[[N, N], N], mine: N | None, theirs: N | None) -> N | None:
@@ -293,15 +314,18 @@ class Amount(NamedTuple):
     tokens: int | None = None
 
     def plus(self, other: Amount) -> Amount:
-        return Amount(_axis(operator.add, self.usd, other.usd), _axis(operator.add, self.tokens, other.tokens))
+        return Amount(_axis(usd_sum, self.usd, other.usd), _axis(operator.add, self.tokens, other.tokens))
 
     def less(self, other: Amount) -> Amount:
-        return Amount(_axis(operator.sub, self.usd, other.usd), _axis(operator.sub, self.tokens, other.tokens))
+        return Amount(
+            _axis(lambda mine, theirs: usd_sum(mine, -theirs), self.usd, other.usd),
+            _axis(operator.sub, self.tokens, other.tokens),
+        )
 
     @property
     def run_out(self) -> bool:
         """Nothing left on some axis it bounds."""
-        return (self.usd is not None and self.usd <= 0) or (self.tokens is not None and self.tokens <= 0)
+        return (self.usd is not None and usd_room(self.usd) <= 0) or (self.tokens is not None and self.tokens <= 0)
 
     @property
     def budget(self) -> Budget:
@@ -315,7 +339,7 @@ class Amount(NamedTuple):
         """The bound that leaves this past *spent* (an amount)."""
         room = self.budget
         return Budget(
-            usd=UNBOUNDED if room.usd is None else room.usd + spent.usd_amount,
+            usd=UNBOUNDED if room.usd is None else usd_sum(room.usd, spent.usd_amount),
             tokens=UNBOUNDED if room.tokens is None else room.tokens + spent.token_amount,
         )
 
@@ -334,9 +358,7 @@ class SpendCount(FrozenModel):
 
     @property
     def counted(self) -> Budget:
-        # Unrounded, unlike `Budget.plus`: a send's room is compared against it to the cent's edge.
-        parts = (self.billed, self.unreported, self.set_aside)
-        return Budget(usd=sum(p.usd_amount for p in parts), tokens=sum(p.token_amount for p in parts))
+        return self.billed.plus(self.unreported).plus(self.set_aside)
 
     def plus(self, other: SpendCount) -> SpendCount:
         return SpendCount(**{part: mine.plus(getattr(other, part)) for part, mine in self})
@@ -468,11 +490,11 @@ class UserSpend(NamedTuple):
 
     @property
     def sent_usd(self) -> float:
-        return self.used_usd + self.rate_priced_usd
+        return usd_sum(self.used_usd, self.rate_priced_usd)
 
     @property
     def at_most_usd(self) -> float:
-        return self.sent_usd + self.unreported_usd
+        return usd_sum(self.sent_usd, self.unreported_usd)
 
     @property
     def sends_unreported(self) -> bool:
@@ -484,10 +506,16 @@ class UserSpend(NamedTuple):
         return Amount(self.at_most_usd, self.used_tokens)
 
     def plus(self, other: UserSpend) -> UserSpend:
-        return UserSpend(*map(operator.add, self, other, strict=True))
+        return UserSpend(
+            usd_sum(self.used_usd, other.used_usd),
+            self.used_tokens + other.used_tokens,
+            self.unpriced_tokens + other.unpriced_tokens,
+            usd_sum(self.unreported_usd, other.unreported_usd),
+            usd_sum(self.rate_priced_usd, other.rate_priced_usd),
+        )
 
     def less(self, other: UserSpend) -> UserSpend:
-        return UserSpend(*map(operator.sub, self, other, strict=True))
+        return self.plus(UserSpend._make(-part for part in other))
 
 
 ZERO_SPEND = UserSpend(0.0, 0, 0)
@@ -522,7 +550,7 @@ class Overshoot(FrozenModel):
 
     def past(self, before: float, after: float) -> Overshoot:
         """A call's excess moved from *before* to *after*."""
-        return Overshoot(calls=self.calls + (before == 0 < after), usd=self.usd + after - before)
+        return Overshoot(calls=self.calls + (before == 0 < after), usd=usd_sum(self.usd, after, -before))
 
 
 NO_OVERSHOOT = Overshoot(calls=0, usd=0.0)

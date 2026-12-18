@@ -42,7 +42,7 @@ from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.dataset_source import BANK_SEED, Source, held_cut, row_value, stratified
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import LLMSpendBound
-from promptpotter.domain.spend import StepUsage, TokenAccount
+from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.backend import CellSends
 from promptpotter.infrastructure.dataset_hub import source_rows
@@ -881,19 +881,16 @@ def _step_tokens(usage: TokenAccount | None, cost_usd: float | None, episode: _E
 
 
 def _sum_spend(parts: list[dict[str, StepUsage]]) -> dict[str, dict[str, object]]:
-    # One unpriced attempt makes the sum unpriced, never a smaller price.
     entries = [p[AGENT_NODE] for p in parts if AGENT_NODE in p]
     if not entries:
         return {}
-    reported = [e.cost_usd for e in entries if e.cost_usd is not None]
-    priced = [e.rate_priced_usd for e in entries if e.rate_priced_usd is not None]
-    all_reported = len(reported) == len(entries)
+    cost = usd_sum(*(e.cost_usd for e in entries))
     total = StepUsage(
         sum((e.tokens for e in entries), TokenAccount()),
-        cost_usd=sum(reported) if all_reported else None,
-        rate_priced_usd=(
-            sum(reported) + sum(priced) if not all_reported and len(reported) + len(priced) == len(entries) else None
-        ),
+        cost_usd=cost,
+        rate_priced_usd=None
+        if cost is not None
+        else usd_sum(*(bill_or_rate_usd(e.cost_usd, e.rate_priced_usd) for e in entries)),
         model=entries[-1].model,
         provider=entries[-1].provider,
     )
@@ -1095,8 +1092,7 @@ class _AgentModel:
             raise
         self._answered += 1
         self.usage = None if self.usage is None or reply.usage is None else self.usage + reply.usage
-        if self._cost is not None:
-            self._cost = None if reply.cost_usd is None else self._cost + reply.cost_usd
+        self._cost = usd_sum(self._cost, reply.cost_usd)
         if reply.finish_reason == "length":
             raise OutputLengthExceededError(
                 f"{self._model} stopped at its max_tokens", truncated_response=reply.content
@@ -1126,7 +1122,6 @@ class _AgentModel:
 
     @property
     def cost_usd(self) -> float | None:
-        """``None`` once any send that may have billed reported no cost: never a smaller price."""
         return self._cost if self._answered else None
 
     def failure(self, result: TrialResult) -> tuple[str, ErrorCategory] | None:

@@ -35,6 +35,7 @@ from promptpotter.domain.spend import (
     UserSpend,
     draws_coupon,
     spend_slot,
+    usd_sum,
 )
 from promptpotter.domain.spend_rollup import SpendRollup, metered
 
@@ -107,7 +108,7 @@ class NodeCalls(NamedTuple):
         return self.usd / self.calls, -(-self.tokens // self.calls)
 
     def plus(self, cost: UserSpend, *, first: bool) -> NodeCalls:
-        return NodeCalls(self.calls + first, self.usd + cost.at_most_usd, self.tokens + cost.used_tokens)
+        return NodeCalls(self.calls + first, usd_sum(self.usd, cost.at_most_usd), self.tokens + cost.used_tokens)
 
 
 NO_CALLS = NodeCalls(0, 0.0, 0)
@@ -453,8 +454,8 @@ class MoneyFold:
         cost = part if before is None else before.plus(part)
         self._cost[call.hold_id] = cost
         if (held := call.bound.usd) is not None and call.ledger is not None:
-            was = 0.0 if before is None else max(0.0, before.at_most_usd - held)
-            if (past := max(0.0, cost.at_most_usd - held)) > was:
+            was = 0.0 if before is None else max(0.0, usd_sum(before.at_most_usd, -held))
+            if (past := max(0.0, usd_sum(cost.at_most_usd, -held))) > was:
                 overshot = self._overshot.get(call.ledger, NO_OVERSHOOT)
                 self._overshot = {**self._overshot, call.ledger: overshot.past(was, past)}
         job = call.parent

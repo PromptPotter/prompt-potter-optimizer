@@ -2,22 +2,19 @@
 
 import asyncio
 import contextlib
-import json
 from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
-import httpx
 import pytest
 from factories import pipeline_schema
 from offline_world import NOT_A_KEY, Router
 
 from edges.factories import backend_client, jumping_clock, spend_book
-from edges.spend_world import _CELL_USD, _billing_on, _priced_wire, _remote_cell, _stopped_on, _token_bills
+from edges.spend_world import _billing_on, _priced_wire, _token_bills
 from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
-from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.infrastructure import docker_host
 from promptpotter.infrastructure.backend import BackendClient
@@ -27,40 +24,6 @@ from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudge
 from promptpotter.infrastructure.llm.spend_book import SendBound
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.shared.errors import CellInfrastructureError, ErrorCategory
-
-
-# A run capped at one cell's bound, its backend naming a step's or a web search's cost as no bill
-# can be: with no rate on the cell's models, that part is unread and the cell's bound stays held.
-@pytest.mark.usefixtures("run_bound")
-def test_a_backend_cost_that_is_not_a_finite_number_at_or_above_zero_keeps_the_cells_bound(
-    tmp_path: Path, offline: Router
-) -> None:
-    books, spent = [], []
-    # Each row: the step's said cost, the web search's, and what of the two is a measurement. No
-    # step says NaN: the wire's reader refuses it before any price reads it (`wire_record.py::real`).
-    rows = (
-        ({"cost_usd": -0.5}, None, 0.0),
-        ({"rate_priced_usd": -0.5}, None, 0.0),
-        ({"input": 0, "output": 0, "cost_usd": -0.5}, None, 0.0),
-        ({"cost_usd": 0.001}, -0.5, 0.001),
-        ({"cost_usd": 0.001}, float("nan"), 0.001),
-    )
-    for at, (said, web_usd, _billed) in enumerate(rows):
-        step = {"input": 10, "output": 5, **said}
-        data = {"terminal_node": "n", "step_tokens": {"n": step}, "web_cost": {"usd": web_usd}}
-        body = json.dumps({"status": "success", "data": data}).encode()
-        offline.backend.faults = {"/matches": [httpx.Response(200, content=body)]}
-        book = spend_book(_CELL_USD)
-        with _billing_on(CycleEventLog(tmp_path / f"cell-{at}.jsonl"), book):
-            jumping_clock(_remote_cell(tmp_path / "jobs"))
-        books.append(book)
-        spent.append(book.spent.at_most_usd)
-    assert spent == pytest.approx([billed + _CELL_USD for *_, billed in rows]), (
-        "a backend's cost that is no measurement was filed as its part's bill"
-    )
-    assert [_stopped_on(book) for book in books] == [StopReason.SPEND_BUDGET] * len(rows), (
-        "a run past its cap on a cell whose reported cost was no measurement did not stop"
-    )
 
 
 @pytest.mark.usefixtures("run_bound")

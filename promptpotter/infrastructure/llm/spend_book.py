@@ -22,6 +22,7 @@ from promptpotter.domain.spend import (
     MONEY_AXES,
     NOTHING,
     RESERVE_PER_CEILING,
+    USD_RESOLUTION,
     Amount,
     Budget,
     CeilingMeter,
@@ -31,6 +32,8 @@ from promptpotter.domain.spend import (
     TokenUsageKind,
     UserSpend,
     draws_coupon,
+    usd_room,
+    usd_sum,
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.telemetry import (
@@ -171,9 +174,10 @@ def _past(bound: SendBound, left: Amount) -> SendBound:
 
 
 def _admits(left: float, each: float | None, reserve: bool) -> int:
-    """The ceiling admits while any of it is left, so a run stops AT its cap; the reserve is what
-    bounds the calls out when it is reached."""
-    n = 0 if each is None or left < 0 else sys.maxsize if each <= 0 else int(left / each)
+    """The ceiling admits while any of it is left, read at `USD_RESOLUTION`, so a run stops AT its cap;
+    the reserve is what bounds the calls out when it is reached."""
+    left = usd_room(left)
+    n = 0 if each is None or left < 0 else sys.maxsize if each <= 0 else int((left + USD_RESOLUTION) / each)
     return n if reserve or each is None or left <= 0 else max(n, 1)
 
 
@@ -363,7 +367,7 @@ class SpendBook:
             left = share.less(self.count().counted)
         # The reserve is not asked: a run on the account's own keys outlives its coupon, and a
         # send on the box's key past it is refused where it is held (`refuse_unless_room`).
-        if left.usd is not None and left.usd <= 0:
+        if left.usd is not None and usd_room(left.usd) <= 0:
             return ErrorCategory.SPEND_CEILING
         if left.tokens is not None and left.tokens <= 0:
             return ErrorCategory.TOKEN_CEILING
@@ -499,7 +503,7 @@ class SpendBook:
         if category is ErrorCategory.SPEND_CEILING:
             # Only a bounded axis refuses, so the cap it names is set.
             cap = bounds.usd_amount
-            left = cap - count.counted.usd_amount - count.out.usd_amount
+            left = usd_room(usd_sum(cap, -count.counted.usd_amount, -count.out.usd_amount))
             counted = count_text(count, CEILING_METER_LABELS["bill" if reserve else self.meters])
             out = f"{usd_text(count.out.usd_amount)} in calls still out" if count.out.usd else ""
             said = ", ".join(filter(None, (counted, out)))
@@ -646,11 +650,6 @@ class Billed(NamedTuple):
     duration_s: float | None = None
 
 
-def booked_sum(*usd: float | None) -> float | None:
-    known = [one for one in usd if one is not None]
-    return sum(known, 0.0) if known else None
-
-
 class _Part(NamedTuple):
     part: Billed
     price: CallPrice
@@ -679,7 +678,7 @@ class Admission:
         # Its usage lands where the ledger was bound at admission, whatever a probe mutes after.
         self._ledger = billing_ledger(label.node)
         self.closed = False
-        # What the close booked: each reported bill; one no one read books no figure.
+        # What the close booked: the sum of its reported bills, unknown where one is (`close`).
         self.booked_usd: float | None = None
         what = f"{label.node} on {model}" if model else label.node
         self._hold_id = book.hold(
@@ -717,22 +716,24 @@ class Admission:
     def close(self, outcome: SendOutcome) -> None:
         """Each part its reply billed; a bill it says no one read (`ReportedSpend.unread`) closes
         at unknown, its hold kept at its bound. A send whose reply reports nothing closes at no
-        cost."""
+        cost on the book, and books unknown where it may have billed (`may_have_billed`)."""
         reported = outcome.reported
         parts = [] if reported is None else [self._price(part) for part in reported.parts]
-        self._settled((*parts, *self._unread()) if reported and reported.unread else parts)
+        priced = (*parts, *self._unread()) if reported and reported.unread else parts
+        booked = usd_sum(*(one.price.cost_usd for one in priced))
+        self._settled(priced, None if reported is None and outcome.may_have_billed else booked)
 
     def _unread(self) -> tuple[_Part]:
         unread = CallPrice(kind=self._label.kind, model=self._model, provider=self._provider, read="unread", usd=None)
         return (_Part(Billed(TokenAccount(), None), unread, 0),)
 
-    def _settled(self, priced: Sequence[_Part]) -> None:
+    def _settled(self, priced: Sequence[_Part], booked: float | None) -> None:
         # Every part is on the account, in one append, before any ledger write can raise.
         if self.closed:
             # A second close would close the hold twice and file a release nobody sent.
             raise RuntimeError(f"{self._label.node}: an admission is closed once")
         self.closed = True
-        self.booked_usd = booked_sum(*(one.price.cost_usd for one in priced))
+        self.booked_usd = booked
         bills = self._charges.settle(self._hold_id, self._paid_by, [(one.price, one.tokens) for one in priced])
         for one, bill in zip(priced, bills, strict=True):
             self._write(one, bill)
