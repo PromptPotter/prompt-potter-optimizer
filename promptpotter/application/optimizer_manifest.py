@@ -81,11 +81,12 @@ from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.read_model import Signature, file_sig
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.errors import (
+    REFUSED_BY,
     FileKind,
     FileUnreadableError,
+    InputAuthor,
     NotFoundError,
     OperatorInputError,
-    OptimizerOutputError,
     PayloadInvalidError,
     ServerFaultError,
     unknown_slots_said,
@@ -329,7 +330,7 @@ class ManifestSelection:
     # Validated once, at selection: each llm node's config, and each member's knobs.
     node_configs: Mapping[str, NodeCall]
     node_knobs: Mapping[str, StrictModel]
-    # Each llm node's outer levers as laid (an L4 cell's, `spawn.py::arm_layer`), refused at selection where unusable.
+    # Each llm node's outer levers as laid (an L4 cell's, `spawn.py::arm_edit`), refused at selection where unusable.
     node_levers: Mapping[str, Mapping[str, Any]]
     # Each llm node's keys its manifest config leaves to `optimization.call_target`.
     called: Mapping[str, tuple[str, ...]]
@@ -1088,14 +1089,19 @@ def bench_choice(root: Root, optimizer: str) -> OptimizerChoice:
     )
 
 
-def select_optimizer(choice: OptimizerChoice, root: Root) -> ManifestSelection:
+def select_optimizer(
+    choice: OptimizerChoice, root: Root, *, author: InputAuthor = InputAuthor.OPERATOR
+) -> ManifestSelection:
     """The ONE selection, off *root*'s manifests: the roster must close as ``arm_gate`` walks it,
-    under ``author`` the seat the whole proposer side (`_openers_read`). It reads no budget."""
+    under ``author`` the seat the whole proposer side (`_openers_read`). It reads no budget. A refusal
+    is *author*'s, who laid the overlay's last layer, and states the member's words."""
     try:
         return _chosen(choice, root)
     except ValueError as exc:
-        raise OperatorInputError(
-            f"optimization.nodes refused by optimizer {choice.optimizer!r}: {exc}", code="optimizer_overlay"
+        raise REFUSED_BY[author](
+            f"optimization.nodes refused by optimizer {choice.optimizer!r}: {exc}",
+            code="optimizer_overlay",
+            details={"refused": str(exc)},
         ) from exc
 
 
@@ -1114,16 +1120,12 @@ def _chosen(choice: OptimizerChoice, root: Root) -> ManifestSelection:
 
 def steered_selection(base: ManifestSelection, choice: OptimizerChoice, steer: Steer) -> ManifestSelection:
     """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's. Its
-    writer judged the steer where it wrote it, so a refusal here is the optimizer's."""
+    writer judged the steer where it wrote it."""
     stated = _llm_members(base.node_members)
     bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
     laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
-    steered = choice.model_copy(update={"nodes": nodes})
-    try:
-        return _chosen(steered, base.root)
-    except ValueError as exc:
-        raise OptimizerOutputError(f"{choice.optimizer!r} refused its steer: {exc}") from exc
+    return _chosen(choice.model_copy(update={"nodes": nodes}), base.root)
 
 
 def _files_hash(roots: Iterable[Path]) -> str:

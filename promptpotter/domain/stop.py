@@ -15,6 +15,7 @@ from promptpotter.domain.spend_rollup import SpendRollup
 if TYPE_CHECKING:
     from promptpotter.domain.fork import RebaseRequest
     from promptpotter.domain.records.run_phase import ErrorRecord
+    from promptpotter.shared.errors import PotterError
 
 
 class StopLoop(Exception):  # noqa: N818 — control-flow signal, not an error
@@ -35,7 +36,8 @@ class StopLoop(Exception):  # noqa: N818 — control-flow signal, not an error
 @dataclass(frozen=True)
 class RunEnd:
     """How a run ended, as every door that closes it reads it. ``cause`` is a pause's, where no
-    ledger asked it; ``owed`` the cancel still owed to its asker, re-raised past the close."""
+    ledger asked it; ``owed`` the cancel still owed to its asker, re-raised past the close; ``refused`` the refusal it
+    stopped on, never re-raised: its job's END line files it (`opening.py::Opening.refused`)."""
 
     reason: StopReason
     detail: str = ""
@@ -43,6 +45,7 @@ class RunEnd:
     fork: RebaseRequest | None = None
     cause: PauseCause = PauseCause.INTERRUPT
     owed: BaseException | None = field(default=None, compare=False)
+    refused: PotterError | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

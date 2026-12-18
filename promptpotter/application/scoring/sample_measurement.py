@@ -57,7 +57,13 @@ from promptpotter.infrastructure.llm.telemetry import (
 )
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import CellHaltedError, CellUnscoreableError, ErrorCategory, SendRefusedError
+from promptpotter.shared.errors import (
+    CellHaltedError,
+    CellUnscoreableError,
+    ErrorCategory,
+    OperatorInputError,
+    SendRefusedError,
+)
 
 
 class CellEnvelope:
@@ -472,9 +478,10 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
                 judge_readings=terms.judged,
             ),
         )
-    except SendRefusedError, HeldOut:
+    except SendRefusedError, HeldOut, OperatorInputError:
         # A refused send is refused for every cell after it: a stop, never a row. A held-out one is
-        # no fault of the cell: it is handed back unsent, and its phase sends the row again.
+        # no fault of the cell: it is handed back unsent, and its phase sends the row again. No cell
+        # answers for what the operator laid: their refusal stops the run that asked.
         raise
     except Exception as exc:  # noqa: BLE001 -- any fault of the cell is its row
         return _failed_row(sample, exc)

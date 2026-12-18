@@ -380,6 +380,29 @@ L4_FORKED_RESUMED = f"{L4}-forked-resumed"
 L4_FORKED_IN_WALK = f"{L4}-forked-in-walk"
 # That outer's rounds: the fork's first round runs before its pause, the rest after.
 L4_FORKED_ROUNDS = 3
+# An L4 outer whose panel's inner pool draws `SEAT_PACK`, an account pack the operator removes at round 1's open arms
+# gate: each seat's plan after the press refuses `optimizer_overlay`, an input the operator owes, which stops the outer.
+L4_SEAT_REFUSED = f"{L4}-seat-refused"
+SEAT_PACK = "quillfeather"
+SEAT_PACK_TEXT = {
+    "works": {},
+    "snippets": [
+        {
+            "text": "Track every negation before you answer.",
+            "suits": ["instruction"],
+            "tags": [],
+            "provenance": {
+                "kind": "authored",
+                "author": "offline run",
+                "date": "2026-01-01",
+                "experiment": L4_SEAT_REFUSED,
+                "version": 1,
+                "supersedes": None,
+                "notes": None,
+            },
+        }
+    ],
+}
 HEALED = "healed"
 HEALS: dict[str, tuple[Heal, ...]] = {
     "L1CritiqueOutput_0": (Heal.EMPTY,),
@@ -1116,9 +1139,10 @@ async def banked(
     *,
     name: str,
     bench_trigger: BenchTrigger,
+    ends: StopReason | None = None,
 ) -> Path:
-    """Checks one campaign's run, then writes its `BehaviourTrace` to *out*."""
-    if stop_reason_outcome(result.end.reason).exit_code:
+    """Checks one campaign's run, then writes its `BehaviourTrace` to *out*, whole at any end its leg *ends* on."""
+    if stop_reason_outcome(result.end.reason).exit_code and result.end.reason is not ends:
         raise SystemExit(f"offline run: {name} ended {result.end.reason}")
     beside = sorted(
         f"{node.name}.{key}"
@@ -2075,6 +2099,66 @@ async def run_l4_renamed_rows(workspace: Path, *, rows: int) -> None:
     arm = SubmittedArm(pipeline_overlay={"crit": {"layout": TWICE_PLACED}}, changes_description="the operator's arm")
     session, result = await answer_gate(stores, workspace, origin, arm)
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
+
+
+async def broken_at_gate(
+    stores: Stores, workspace: Path, origin: CycleHop, breaking: Callable[[], None]
+) -> tuple[Any, Any]:
+    """*origin*, paused after its origin, resumed to its end: at round 1's open arms gate, its init done, *breaking*
+    breaks what a seat reads live, then the operator keeps the first draft at that gate and each after."""
+    gates: asyncio.Queue[int] = asyncio.Queue()
+    seen: set[int] = set()
+
+    def gate_seen(line: str) -> None:
+        print(line)
+        ledger = leg_ledger_path(workspace).read_bytes().splitlines()
+        if at_gate(json.loads(ledger[-1])) and len(ledger) not in seen:
+            seen.add(len(ledger))
+            gates.put_nowait(len(ledger))
+
+    resume = asyncio.ensure_future(
+        run_campaign(origin, stores=stores, readout_sink=gate_seen, budget=Budget(), mode=RunMode())
+    )
+    answered = 0
+    while True:
+        await asyncio.wait({resume, asyncio.ensure_future(gates.get())}, return_when=asyncio.FIRST_COMPLETED)
+        if resume.done() and gates.empty():
+            break
+        if answered == 0:
+            breaking()
+        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, keep=[0]))
+        answered += 1
+    if not answered:
+        await resume
+        raise SystemExit("offline run: the resume ended before it opened the arms gate")
+    return await resume
+
+
+async def run_l4_seat_refused(workspace: Path, member: str, *, rows: int) -> None:
+    """`L4_SEAT_REFUSED`: *member*'s outer under `arm_gate: review`, its panel's inner pool drawing `SEAT_PACK` from
+    the account, paused after its origin; resumed, the pack is removed at round 1's open arms gate and the first draft
+    kept. Its `READ` names the run's end, the ending a refusal files where it stops the outer."""
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=True, origin_only=False)
+    panel = stores.tenant_datasets.materialized_panel_dir(dataset) / MATERIALIZED_PANEL_FILE
+    held = read_yaml(panel)
+    held["inner_nodes"]["potter"]["block_pool"] = {"config": {"packs": [SEAT_PACK]}}
+    write_yaml(panel, held)
+    pack = stores.block_packs.account_file(SEAT_PACK)
+    pack.parent.mkdir(parents=True)
+    pack.write_text(json.dumps(SEAT_PACK_TEXT), encoding="utf-8")
+    origin = await paused_origin(dataset, config, stores)
+    session, result = await broken_at_gate(stores, workspace, origin, lambda: shutil.rmtree(pack.parent))
+    file_read(workspace, pack=SEAT_PACK, end=result.end.reason, detail=result.end.detail)
+    await banked(
+        stores,
+        session,
+        result,
+        harness,
+        workspace,
+        name=workspace.name,
+        bench_trigger=config.bench_trigger,
+        ends=StopReason.INPUT_REFUSED,
+    )
 
 
 def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
@@ -3606,6 +3690,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
             ("--l4-renamed-rows",),
             "an L4 outer over inner rows named apart from their members",
         ),
+        Leg("potter", L4_SEAT_REFUSED, (f"--l4-seat-refused={L4_PIN}",), "an L4 seat's input removed at the gate"),
     ]
 
 
@@ -3736,6 +3821,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
         ("--l4-renamed-rows", {"action": "store_true"}),
+        ("--l4-seat-refused", {"choices": (L4_PIN,)}),
     ]
 
 
@@ -3785,6 +3871,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             )
         elif args.l4_renamed_rows:
             asyncio.run(run_l4_renamed_rows(workspace, rows=args.rows))
+        elif args.l4_seat_refused:
+            asyncio.run(run_l4_seat_refused(workspace, args.l4_seat_refused, rows=args.rows))
         else:
             knobs = {knob: getattr(args, knob) for knob in RUN_KNOBS}
             print(asyncio.run(run_one(args.child, workspace, **knobs))[0])

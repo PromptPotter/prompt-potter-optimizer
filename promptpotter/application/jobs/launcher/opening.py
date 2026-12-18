@@ -19,7 +19,7 @@ from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
 from promptpotter.infrastructure.llm.spend_book import LiveCycle, SpendBook
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import CycleBusyError
+from promptpotter.shared.errors import CycleBusyError, PotterError
 
 
 @dataclass(eq=False, slots=True)
@@ -27,11 +27,14 @@ class Opening:
     """A job's exit, by its id, its one closer where this process holds it (`JobRegistry.holds`): the hold its
     admission filed closes, then the job ENDs with what ended it, every hold under it ending too
     (`holders.py::in_flight`). A raise stamps the cycle its lines name (`JobRegistry.stops`); a fork it cut and has
-    not taken is withdrawn by the scope that cut it (`withdrawn`); what either could not do is its ended line's."""
+    not taken is withdrawn by the scope that cut it (`withdrawn`); what either could not do is its ended line's. A
+    refusal its run closed into its cycle's stop (`RunEnd.refused`) its runner hands it as *refused*: its ended line's
+    alone, the stop declared already."""
 
     stores: Stores
     job_registry: JobRegistry
     job_id: str
+    refused: PotterError | None = None
 
     @classmethod
     def of(cls, stores: Stores, job_id: str) -> Self:
@@ -69,7 +72,7 @@ class Opening:
                 )
             except Exception as fault:  # noqa: BLE001
                 undone.append(f"cycle {stop.cycle_id}'s stop was not declared ({fault!r})")
-        self.job_registry.release(self.job_id, exc, undone="; ".join(undone) or None)
+        self.job_registry.release(self.job_id, exc or self.refused, undone="; ".join(undone) or None)
 
     async def __aenter__(self) -> Self:
         return self.__enter__()

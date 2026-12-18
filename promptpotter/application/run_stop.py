@@ -25,6 +25,7 @@ from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.shared.errors import (
     OptimizerTimeoutError,
     PayloadInvalidError,
+    PotterError,
     PromptCompositionError,
     ResumeDivergenceError,
     SendRefusedError,
@@ -66,8 +67,8 @@ def _reason(exc: BaseException) -> StopReason:
 
 def run_end(exc: BaseException) -> RunEnd:
     """THE reading of the end *exc* raises: its stop, its own words (a `StopLoop`'s, a refused
-    send's sentence, a failure's message), its error record where it failed, and the cancel
-    still owed. A ceiling stop names no raise: no one hold bounds a round's sends before a cell."""
+    send's sentence, a failure's message), its error record where it failed, the cancel
+    still owed, and the refusal it stopped on (a stop's own raise, `RUN_STOPS`, is none). A ceiling stop names no raise: no one hold bounds a round's sends before a cell."""
     info = STOP_REASON_INFO[reason := _reason(exc)]
     error = None
     if info.outcome is StopOutcome.FAILED:
@@ -89,6 +90,7 @@ def run_end(exc: BaseException) -> RunEnd:
         fork=exc.fork if isinstance(exc, StopLoop) else None,
         cause=PauseCause.CANCELLED if cancelled else PauseCause.INTERRUPT,
         owed=exc if cancelled else None,
+        refused=exc if isinstance(exc, PotterError) and not isinstance(exc, RUN_STOPS) else None,
     )
 
 
