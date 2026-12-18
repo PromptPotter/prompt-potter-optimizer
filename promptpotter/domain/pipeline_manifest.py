@@ -57,17 +57,24 @@ class NodeOptimizerBlock(FrozenModel):
     observation_mappings: list[ObservationMapping] | None = None
 
 
-class ManifestNode(FrozenModel):
-    type: NodeKind
-    # The library member the row instantiates (`optimizer_contract.py::ENTRY_POINT_GROUP`); none, the bench runs the row itself.
-    member: str | None = None
-    # What a data-built member is made of, typed by that member (`optimizer_contract.py::NodeMember.made_of`).
-    member_data: dict[str, Any] | None = None
+class _RowFields(FrozenModel):
+    """What an authored row and the row it resolves to both hold."""
+
     description: str | None = None
     # What a proposer's arms are, in plain words, as a setup surface names them; prose, so no treatment reads it.
     makes: str | None = None
     optimizer: NodeOptimizerBlock | None = None
     config: NodeCall = Field(default_factory=NodeCall)
+
+
+# A RESOLVED row, as every reader holds it: its kind stated by the bench's row, its member's on a member's
+# (`optimizer_manifest.py::_read_manifest`).
+class ManifestNode(_RowFields):
+    type: NodeKind
+    # The library member the row instantiates (`optimizer_contract.py::ENTRY_POINT_GROUP`); none, the bench runs the row itself.
+    member: str | None = None
+    # What a data-built member is made of, typed by that member (`optimizer_contract.py::NodeMember.made_of`).
+    member_data: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _member_as_typed(self) -> Self:
@@ -81,20 +88,52 @@ class ManifestNode(FrozenModel):
         return self
 
 
-class PipelineManifest(FrozenModel):
-    """A `pipeline.yaml` typed at load — an optimizer's, or the bench's check-in."""
+class AuthoredMemberRow(_RowFields):
+    """An authored row naming its member, whose kind is the row's: it states no `type`."""
+
+    member: str
+    member_data: dict[str, Any] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _kind_is_its_member(cls, data: Any) -> Any:
+        if isinstance(data, Mapping) and "type" in data:
+            raise ValueError("names its member, whose kind is its type: state `member` alone")
+        return data
+
+
+class AuthoredBenchRow(_RowFields):
+    """An authored row naming no member: it states the `type` the bench runs it as."""
+
+    type: NodeKind
+
+
+# One validates, never both: each forbids the other's key (`extra="forbid"`).
+AuthoredRow = AuthoredMemberRow | AuthoredBenchRow
+
+
+class _Manifest[Row](FrozenModel):
+    """What an authored manifest and the manifest it resolves to both hold, each its own rows."""
 
     name: str
     version: str
     paper: str | None = None
     available_models: list[str]
-    nodes: dict[str, ManifestNode]
+    nodes: dict[str, Row]
     pipelines: dict[str, list[str]]
     # `node.knob` refs a setup surface leads with, in order; presentation, so no treatment reads it.
     main: list[str]
     # Whether `initial_population` is a round of its own or heads round 1 (`RoundPlan.walk`).
     initial_population_walks: Literal["alone", "before_default"] | None = None
     resolved_prompts: dict[str, OptimizerPromptTemplate] = Field(default_factory=dict)
+
+
+class AuthoredManifest(_Manifest[AuthoredRow]):
+    """A whole optimizer `pipeline.yaml` as its file states it, each row authored."""
+
+
+class PipelineManifest(_Manifest[ManifestNode]):
+    """A `pipeline.yaml` typed at load — an optimizer's, or the bench's check-in."""
 
     def laid_over(
         self, overlay: Mapping[str, Mapping[str, Any]], target: Mapping[str, str] | None = None
@@ -132,7 +171,7 @@ class ManifestSwitch(FrozenModel):
     main: list[str]
 
 
-AUTHORED_MANIFEST: TypeAdapter[PipelineManifest | ManifestSwitch] = TypeAdapter(PipelineManifest | ManifestSwitch)
+AUTHORED_MANIFEST: TypeAdapter[AuthoredManifest | ManifestSwitch] = TypeAdapter(AuthoredManifest | ManifestSwitch)
 CHECKIN_NODE = "checkin"
 
 

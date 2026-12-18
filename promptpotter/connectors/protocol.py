@@ -26,7 +26,7 @@ from promptpotter.domain.connector import (
     bearer,
     data_envelope,
 )
-from promptpotter.domain.dataset_source import Source
+from promptpotter.domain.dataset_source import Recipe, Source
 from promptpotter.domain.layer_fold import Rule, rules_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.spend import TokenAccount
@@ -66,11 +66,13 @@ VersionCheck = Callable[["httpx.AsyncClient", str], Awaitable[str | None]]
 
 @dataclass(frozen=True, slots=True)
 class PanelRecipe:
-    """The definition's `source:` laid as a panel into the tenant tier (`lay(source, panel dir)`), and
-    what it reads beside that section, as data (`reads`): both stamp the panel (`loaders.py::build_panel`)."""
+    """The definition's `source:` laid as a panel into the tenant tier (`lay(source, panel dir)`), what it reads
+    beside that section, as data (`reads`): both stamp the panel (`loaders.py::build_panel`); and the keys it reads off
+    that section, which its parse checks (`dataset_source.py::PANEL_RECIPES`)."""
 
     lay: Callable[[Source, Path], None]
     reads: Callable[[Source], object]
+    recipe: Recipe
 
 
 # `backend_url -> why the backend is down`, `None` where it is up; read through `Connector.unreachable`.

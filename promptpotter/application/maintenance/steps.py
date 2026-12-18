@@ -1307,10 +1307,11 @@ _ROW_KEY = re.compile(r"(?P<indent> +)(?P<key>[\w-]+):[^\r\n]*(?:\r?\n)?")
 class _ManifestLines:
     """An install's optimizer manifest as its lines, each block-style key under `nodes` found by its path from its row
     down: a row is a key under `nodes`, a key's depth its indent's. An edit rewords one key's line or adds lines under
-    it, at its indent and line ending, and moves no other byte (the comments are its operator's). An edit naming a key
-    no line holds does nothing, which `_carry_manifests`' proof then refuses."""
+    it, at its indent and line ending, or drops a one-line key, and moves no other byte (the comments are its
+    operator's). An edit naming a key no line holds does nothing, which `_carry_manifests`' proof then refuses."""
 
-    def __init__(self, text: str) -> None:
+    def __init__(self, file: Path, text: str) -> None:
+        self.file = file
         self._lines = text.splitlines(keepends=True)
         self._eol = "\r\n" if "\r\n" in text else "\n"
         self._at: dict[tuple[Any, ...], int] = {}
@@ -1339,16 +1340,21 @@ class _ManifestLines:
         else:  # the file's last line, ended by nothing: neither is the last line made
             self._lines[at] = line + "".join(f"{self._eol}{indent}{said}" for said in made)
 
+    def dropped(self, path: tuple[Any, ...]) -> None:
+        """The key line at *path* gone; a key spanning lines below it leaves them, which the proof then refuses."""
+        if (at := self._at.get(path)) is not None:
+            self._lines[at] = ""
+
     @property
     def text(self) -> str:
         return "".join(self._lines)
 
 
 def _carry_manifests(
-    tree: StepTree, carry: Callable[[dict[Any, Any], _ManifestLines], int], *, did: str, cannot: str
+    tree: StepTree, carry: Callable[[dict[Any, Any], _ManifestLines], Counter[str]], *, cannot: str
 ) -> None:
     """Each install's optimizer manifest that holds rows through *carry*, which edits its parsed rows to what they now
-    say and its lines to say so, and counts what it moved as *did*; a switch holds no rows. Only a moved file is
+    say and its lines to say so, and counts what it moved by what it did; a switch holds no rows. Only a moved file is
     written, so a second walk writes nothing, and one whose edited lines do not read as exactly the edited rows
     refuses, named, with what it *cannot* place."""
     for path in tree.files("optimizers/*/pipeline.yaml"):
@@ -1358,7 +1364,7 @@ def _carry_manifests(
         except ValueError as unread:
             raise StepRefusedError(path, f"not YAML: {unread}") from unread
         rows = held.get("nodes") if isinstance(held, dict) else None
-        lines = _ManifestLines(text)
+        lines = _ManifestLines(path, text)
         if not isinstance(rows, dict) or not (moved := carry(rows, lines)):
             continue
         try:
@@ -1368,7 +1374,7 @@ def _carry_manifests(
         if not proven:
             raise StepRefusedError(path, cannot)
         tree.write(path, lines.text.encode("utf-8"))
-        tree.did[did] += moved
+        tree.did.update(moved)
 
 
 def _row_config(rows: dict[Any, Any], node: str) -> dict[Any, Any]:
@@ -1473,7 +1479,7 @@ _STOPS_ON_SPELT = {"true": "p_best", "false": "'off'"}
 _SWITCH = re.compile(rf"{_EPSILON_STOP}: (?P<on>true|false)(?=\s|$)")
 
 
-def _potter_knobs_moved(rows: dict[Any, Any], lines: _ManifestLines) -> int:
+def _potter_knobs_moved(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
     """A manifest's `pobb` row names its race's statistic where it held the on/off switch, on the switch's own line,
     and its `paired_election` row states `pool_parent` under its last knob, off: what no election pooled."""
     race, election = _row_config(rows, "pobb"), _row_config(rows, "paired_election")
@@ -1486,7 +1492,7 @@ def _potter_knobs_moved(rows: dict[Any, Any], lines: _ManifestLines) -> int:
     if pools := bool(election) and "pool_parent" not in election:
         lines.under(("paired_election", "config", next(reversed(election))), "pool_parent: false")
         election["pool_parent"] = False
-    return switched + pools
+    return Counter({"optimizer manifest knob(s) renamed or added at their shipped value": switched + pools})
 
 
 def _window_c(tree: StepTree) -> None:
@@ -1498,7 +1504,6 @@ def _window_c(tree: StepTree) -> None:
     _carry_manifests(
         tree,
         _potter_knobs_moved,
-        did="optimizer manifest knob(s) renamed or added at their shipped value",
         cannot="its `pobb` and `paired_election` rows hold no `config` block of one knob a line, so no knob can be placed",
     )
 
@@ -1544,7 +1549,7 @@ _REWRITES_BY_NAME = {
 }
 
 
-def _members_named(rows: dict[Any, Any], lines: _ManifestLines) -> int:
+def _members_named(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
     """Each row typed llm or a member kind gains `member` under its `type`: its name, which the key the step leaves
     read as its member, and for the two rewrites that key registered by name, `rewrite` and the data they were made
     of. A row that names its member stands."""
@@ -1559,7 +1564,7 @@ def _members_named(rows: dict[Any, Any], lines: _ManifestLines) -> int:
             row |= {"member": "rewrite", "member_data": parse_yaml("\n".join(made))}
             lines.under((node, "type"), "member: rewrite", "member_data:", *(f"  {datum}" for datum in made))
         named += 1
-    return named
+    return Counter({"optimizer manifest row(s) named their member": named})
 
 
 # accept-knobs: the acceptance gate declares its bar. What the gate ran under the key the step leaves, as shipped.
@@ -1568,14 +1573,14 @@ _GATE_KNOBS = ("bar: parent", "thresholds: []")
 _INLINE_EMPTY = re.compile(r" \{\}(?=\s|$)")
 
 
-def _bar_declared(rows: dict[Any, Any], lines: _ManifestLines) -> int:
+def _bar_declared(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
     """The `minibatch_gate` row states the shipped `bar: parent` and no threshold, what that gate ran, in each form the
     key the step leaves read its empty config in: an inline `config: {}` opened into a block (a comment on its line
     kept), or no `config` key, the block then made under the row's `member`. A gate declaring its bar stands; any
     other config is left as it reads, which the edited lines then do not."""
     gate = rows.get(_GATE)
     if not isinstance(gate, dict) or "bar" in _row_config(rows, _GATE):
-        return 0
+        return Counter()
     knobs = [f"  {knob}" for knob in _GATE_KNOBS]
     if "config" in gate:
         lines.reworded((_GATE, "config"), _INLINE_EMPTY, "")
@@ -1584,7 +1589,7 @@ def _bar_declared(rows: dict[Any, Any], lines: _ManifestLines) -> int:
         lines.under((_GATE, "member"), "config:", *knobs)
     if gate.get("config", {}) == {}:
         gate["config"] = parse_yaml("\n".join(_GATE_KNOBS))
-    return 1
+    return Counter({"optimizer manifest gate(s) declared their shipped bar": 1})
 
 
 # fork-ask: a fork's edge is its mint's.
@@ -1612,13 +1617,11 @@ def _key_window_2(tree: StepTree) -> None:
     _carry_manifests(
         tree,
         _members_named,
-        did="optimizer manifest row(s) named their member",
         cannot="its rows are not each a block key under `nodes` holding a `type` line, so no `member` line can be placed",
     )
     _carry_manifests(
         tree,
         _bar_declared,
-        did="optimizer manifest gate(s) declared their shipped bar",
         cannot="its `minibatch_gate` row holds a `config` that is no empty one, so no `bar` line can be placed",
     )
     _fork_edges_are_the_mints(tree)
@@ -2592,6 +2595,56 @@ def _readdressed(placing: _Placing, tenant: str, row: dict[str, Any]) -> bool:
     return json.dumps(row) != was
 
 
+# ---- 0502274c → r10b: a manifest row that names its member states no type -----------------------------------------
+
+# The library members the key the step leaves shipped, by name, and their kinds then (`NODE_MEMBERS`).
+_SHIPPED_KINDS = {
+    name: kind
+    for kind, names in {
+        "llm": "capo_init gepa_reflect l1_critique l1_generate l2_context l3_plan "
+        "levi_paradigm_shift levi_refine levi_seed rewrite",
+        "sampler": "adaptive_queue blocks minibatch proxy_css",
+        "algorithm": "block_pool demo_pool few_shot locus_crossover mating population_rejoin shot_crossover survival",
+        "selector": "map_elites paired_election pareto population",
+        "eliminator": "minibatch_gate paired_t pobb",
+        "controller": "escalation",
+    }.items()
+    for name in names.split()
+}
+
+
+def _kind_said_once(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
+    """Each row naming its `member` loses its `type` line: its member's kind is its type. A row whose type agreed is
+    counted; one whose type contradicted its member, which the key the step leaves refused at selection and which now
+    selects as its member's kind, is counted apart and named; one naming a member that key did not ship is a third
+    tally, its kind unread. A row naming no member stands."""
+    said: Counter[str] = Counter()
+    for node, row in rows.items():
+        if not isinstance(row, dict) or "member" not in row or "type" not in row:
+            continue
+        stated, kind = row.pop("type"), _SHIPPED_KINDS.get(row["member"])
+        lines.dropped((node, "type"))
+        if kind is None:
+            said["optimizer manifest row(s) dropped their `type` line, kind unread: no shipped member"] += 1
+        elif stated != kind:
+            said[
+                f"{lines.file}: row {node!r} stated type {stated}, and its member {row['member']!r} is {kind}: "
+                "refused at selection before, it now selects as its member's kind"
+            ] += 1
+        else:
+            said["optimizer manifest row(s) dropped the `type` line their member's kind states"] += 1
+    return said
+
+
+def _kind_stated_once(tree: StepTree) -> None:
+    """Every install's whole optimizer manifest states each member row's kind once, by its member."""
+    _carry_manifests(
+        tree,
+        _kind_said_once,
+        cannot="its member rows' `type` is no one-line block key, so no `type` line can be dropped",
+    )
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -2747,5 +2800,11 @@ STEPS: tuple[Step, ...] = (
         "0502274c00ecab27",
         "r02b: an inner campaign lies in its asker's tree; a spawn line names no cycle",
         _campaigns_lie_with_their_asker,
+    ),
+    Step(
+        "0502274c00ecab27",
+        "2cabee657cab06b5",
+        "r10b link 3: a manifest row that names its member states no type",
+        _kind_stated_once,
     ),
 )
