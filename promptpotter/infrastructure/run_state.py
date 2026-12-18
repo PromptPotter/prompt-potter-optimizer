@@ -109,7 +109,7 @@ def derive_run_state(
     *own_job*: the reader's, whose claim is no other launch's."""
     holder = holder_of(jobs_dir, hop, claimer)
     producing = holder is not None and holder.producing
-    # The pause asked of the hold now on the cycle, as its loop takes it (`for_hold`): one asked of
+    # The pause asked of the hold now on the cycle, as its loop takes it (`for_holds`): one asked of
     # a run whose job has moved on or ended stands for that run alone.
     hold = holder.job.job_id if producing and holder is not None else None
     claimed = None if producing or holder is None or holder.job.job_id == own_job else holder.stage
@@ -120,7 +120,7 @@ def derive_run_state(
         last=declared.last,
         raised_in=declared.raised_in,
         claimed=claimed,
-        asked=inbox.for_hold(hold).pause,
+        asked=inbox.for_holds({hold}).pause,
         producing=producing,
         scoring=producing and holder is not None and holder.scoring,
         graded=_graded(cycle_dir) if producing else None,

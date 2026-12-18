@@ -15,6 +15,7 @@ import type {
   OriginEntry,
   OriginLastResolution,
   RaisedCommand,
+  Refusal,
   Tone,
 } from "@/lib/api/types";
 import { draftRead } from "@/lib/api/reads";
@@ -90,6 +91,9 @@ export interface IngestFlow {
   failure: CommandFailure | null;
   // The held draft's read, failed: a lost one retries on the reconnect beat, a refusal rests here.
   readFailure: ReadFailure | null;
+  // What refuses a check-in turn now (Propose, Re-run), off the held draft's one read, never a phase's: a
+  // re-read moves it with no reopen.
+  turnRefusal: Refusal | null;
   // A dataset file dropped anywhere: onto a fresh check-in, never into the viewed one's draft.
   attachFile: (file: File) => void;
   pickDataset: (entry: DatasetIndexEntry) => void;
@@ -572,6 +576,7 @@ export function useIngestFlow({
     failure:
       opening.failure ?? resolving.failure ?? writing.failure ?? starting.failure ?? unminted,
     readFailure: draftNow.status === "failed" ? draftNow.failure : null,
+    turnRefusal: served?.turn_refusal ?? null,
     attachFile,
     pickDataset,
     openOrigin: (entry) => void openOrigin(entry),

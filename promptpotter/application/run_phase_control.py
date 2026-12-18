@@ -103,7 +103,7 @@ class RunControl:
     def _inbox(self) -> Controls:
         if self.cycle is None:
             return Controls()
-        return self._log().book().controls(self.cycle).for_hold(self.hold)
+        return self._log().book().controls(self.cycle).for_holds({self.hold})
 
     def _outer_paused(self) -> Subject | None:
         """The innermost enclosing run a pause stands on."""
@@ -153,16 +153,26 @@ class RunControl:
         skips = self._inbox().skips
         if not skips:
             return False
-        self._log().ack(skips[0], "applied")
+        self._log().ack(skips[0].command_id, "applied")
         return True
 
-    def standing_submission(self) -> tuple[str, SubmitArmsPayload] | None:
-        """Read, not taken: the round's arms are banked before `take_submission` acks them."""
+    def standing_submission(self, opened_at: str) -> tuple[str, SubmitArmsPayload] | None:
+        """The first answer to the gate declared at *opened_at*, not taken: the round's arms are banked before
+        `take_submission` acks them. An answer filed before that gate read an earlier one open, its ack landing once
+        that one closed however late: it answers no gate, and is voided as this one meets it."""
         standing = self._inbox().submissions
-        return standing[0] if standing else None
+        if stale := [ask.command_id for ask, _ in standing if ask.at < opened_at]:
+            self._log().void(stale, "it was asked before this gate opened")
+        return next(((ask.command_id, asked) for ask, asked in standing if ask.at >= opened_at), None)
 
     def take_submission(self, command_id: str) -> None:
         self._log().ack(command_id, "applied")
+
+    def void_submissions(self) -> None:
+        """The gate's close (`round.py::operator_arms`): every answer still standing under this run's hold answers no
+        later gate."""
+        if standing := self._inbox().submissions:
+            self._log().void([ask.command_id for ask, _ in standing], "the gate closed on another answer")
 
     def sample_lookahead(self) -> LookaheadPress:
         if self.cycle is None:

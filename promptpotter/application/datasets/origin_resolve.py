@@ -4,10 +4,10 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError
 
 from promptpotter.application.bench.task_context import CheckinOutput, checkin_output, run_checkin
+from promptpotter.application.datasets.draft_build import checkin_provider
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
 from promptpotter.application.datasets.origin_readiness import checklist_field, origin_readiness
 from promptpotter.application.jobs.launcher.admission import paid_call
-from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import Resolution
 from promptpotter.domain.checkin_draft import (
     CheckinQuestion,
@@ -83,9 +83,8 @@ async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Res
     """Keeps no draft: its caller keeps the turn's once the answer is built."""
     consultation = build_origin_consultation(draft, pipeline)
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
-    provider = checkin_manifest(stores.root).config.answered_by()[0]
     with scoped(ledger=draft_ledger(stores, draft.draft_id)):
-        async with paid_call(stores=stores, bucket="turn", provider=provider):
+        async with paid_call(stores=stores, bucket="turn", provider=checkin_provider(stores)):
             raw, repair_attempts = await run_checkin(
                 response_model=consultation.response_model,
                 consultation_instruction=consultation.instruction,

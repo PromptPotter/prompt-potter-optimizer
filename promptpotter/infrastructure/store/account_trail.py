@@ -4,7 +4,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, assert_never
 
-from promptpotter.domain.command_events import draft_of, subject_of
+from promptpotter.domain.command_events import CommandStatus, draft_of, subject_of
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, WorkspaceDir
 from promptpotter.domain.records.run_phase import Ended, Paused, RunPhaseRecord, declared_stop
@@ -91,15 +91,24 @@ def _cycle_stops(hop: CycleHop, ledger: Path) -> list[BankedStop]:
     return [stop for record in stops if (stop := BankedStop.of(hop, record))]
 
 
-def _command_line(spelled: str, at: str, kind: str, actor: str) -> TrailLine:
+def _command_line(spelled: str, at: str, what: str, actor: str) -> TrailLine:
     """A cycle's command is addressed as its cycle, in the inner-tree chain above it; a draft's as
     one; a campaign's and the workspace's as nothing."""
     if (draft_id := draft_of(spelled)) is not None:
-        return TrailLine(at, kind, f"{DRAFTS_DIR}/{draft_id}", actor, "")
+        return TrailLine(at, what, f"{DRAFTS_DIR}/{draft_id}", actor, "")
     subject = subject_of(spelled)
     if subject is None or not subject.cycle_id:
-        return TrailLine(at, kind, "", actor, "")
-    return TrailLine(at, kind, _where(subject), actor, subject.root_campaign_id)
+        return TrailLine(at, what, "", actor, "")
+    return TrailLine(at, what, _where(subject), actor, subject.root_campaign_id)
+
+
+def command_what(kind: str, status: CommandStatus | None, refused: bool) -> str:
+    """A command as the trail names it: its kind where it acted, stands or still acts; else how it ended short of that,
+    so no such ask reads as its act: `refused` (its refusal kept), `failed` (its act raised past any refusal), `voided`
+    (no run took it) or `cancelled` (stopped, or its process died before it ended)."""
+    if status == "rejected":
+        return f"{kind} {'refused' if refused else 'failed'}"
+    return f"{kind} {status}" if status in ("voided", "cancelled") else kind
 
 
 def workspace_lines(stores: Stores) -> Iterator[TrailLine]:
@@ -110,8 +119,11 @@ def workspace_lines(stores: Stores) -> Iterator[TrailLine]:
         TrailLine(line.at, line.event, line.subject, line.user_id, "", line.device)
         for line in UserStore(campaigns.workspace).consent_trail()
     )
-    for spelled, command in stores.commands.book().lines():
-        yield _command_line(spelled, command.timestamp, command.kind, command.issued_by.id)
+    book = stores.commands.book()
+    for spelled, command in book.lines():
+        end = book.end(command.command_id)
+        what = command_what(command.kind, book.status(command.command_id), end is not None and end.refusal is not None)
+        yield _command_line(spelled, command.timestamp, what, command.issued_by.id)
     yield from LedgerIndex.of(CycleEventLog.workspace_path(campaigns.workspace)).view(_Trail).lines
     for campaign_id in campaigns.list_campaign_ids():
         for hop in campaigns.campaign_cycle_hops(campaign_id):

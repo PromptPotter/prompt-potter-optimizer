@@ -3592,7 +3592,7 @@
                 "type": "null"
               }
             ],
-            "description": "How the last claim ended before a run; null once a job claims."
+            "description": "Last claim's end before any run, never a bar; null once claimed, or where `refusal` says the same."
           },
           "stop_acts": {
             "description": "Acts past the stop its reader files, `start-run` if admitted.",

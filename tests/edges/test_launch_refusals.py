@@ -12,26 +12,39 @@ from factories import fact_root
 from fastapi.testclient import TestClient
 from offline_run import DATASET, campaign_config, stand_in_fetch, stated, synthetic_rows, text_templates
 from offline_world import Router, Said, completion
-from world import World
+from pydantic import SecretStr
+from world import Shared, World
 
 from edges.factories import revise_matcher, spend_book
 from edges.security_world import _promoted, _sent
 from edges.spend_world import _MESSAGES, _FreeFence, _Plan
 from promptpotter.application import free_tier, worker
+from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
+from promptpotter.application.commands import launching
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.commands.launching import fork_preview
 from promptpotter.application.datasets import ingest
 from promptpotter.application.datasets.draft_build import draft_wire
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.startability import dataset_reading
 from promptpotter.application.embedded_run import run_campaign
+from promptpotter.application.jobs.launcher.admission import admitted, request_jobs
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.read_params import HierarchyParams
 from promptpotter.application.scoring.formula.matchers import MATCHERS
+from promptpotter.application.views.render import answers
 from promptpotter.config import paths
 from promptpotter.config.settings import settings
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_payloads import ForkCyclePayload, StartCheckinPayload, StartRunPayload
+from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.job import CampaignLaunch
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
@@ -45,7 +58,7 @@ from promptpotter.infrastructure.llm.wallet import keyed_client
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.main import app
 from promptpotter.presentation.cli import main as cli_main
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import NoApiKeyError, PayloadInvalidError, PotterError
 
 # ---------------------------------------------------------------------------
 # A refusal is a served row
@@ -169,7 +182,9 @@ async def test_a_narrowed_schema_rides_the_wire_under_its_models_name(offline: R
 # ---------------------------------------------------------------------------
 
 
-async def test_a_draft_naming_a_model_no_list_holds_serves_the_mints_refusal(world: World) -> None:
+async def test_a_draft_naming_a_model_no_list_holds_serves_the_mints_refusal_and_its_start_raises_it(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # The draft stored an unlisted id and only the Start refused it, after the operator pressed.
     world.net.catalogue = [{"id": "minimax/minimax-m3.1-flash"}]
     snapshot_path().unlink(missing_ok=True)
@@ -180,6 +195,20 @@ async def test_a_draft_naming_a_model_no_list_holds_serves_the_mints_refusal(wor
     wire = draft_wire(world.stores, patched, served)
     code = wire.launch_refusal and wire.launch_refusal.code
     assert code == "model_unlisted", f"a draft on an unlisted id served {code}"
+    # Its Start is refused at its ask with the refusal the draft serves, and asks no job; its origin gate aside.
+    monkeypatch.setattr(launching, "assert_origin_ready", lambda _draft, _pipeline: None)
+    world.stores.drafts.write_draft(patched)
+    machine = JobRegistry(world.stores.jobs_dir, capacity=lambda _live: 2)
+    known = machine.list_all()
+    start = CommandCall(StartCheckinPayload(draft_id=patched.draft_id), door=Door.HOST)
+    pressed = await CommandDispatcher(world.stores, job_registry=machine).open(start)
+    with pytest.raises(PotterError):
+        await pressed.act
+    end = world.stores.commands.book().end(pressed.accepted.command_id)
+    assert wire.launch_refusal is not None and end is not None and end.refusal is not None, end
+    kept, offered = end.refusal, wire.launch_refusal
+    assert (kept.code, kept.details, kept.next_acts) == (offered.code, offered.details, offered.next_acts), kept
+    assert machine.list_all() == known, "a Start its draft refuses asked a job"
 
 
 # ---------------------------------------------------------------------------
@@ -256,3 +285,85 @@ async def test_a_refused_bank_is_never_graded_and_the_same_bank_less_that_row_is
         except PayloadInvalidError as exc:
             code = exc.code
         assert (code, bool(graded)) == (refused, refused is None), f"{len(bank)} rows: {code}, {len(graded)} graded"
+
+
+_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
+
+
+async def test_a_start_and_a_fork_no_key_pays_are_refused_at_their_ask_as_their_offer_serves(
+    world: World, line: Shared, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The handler raises the def its offer serves, run dry: no job is asked of the box.
+    stores, (hop, _) = world.adopt(line).stores, line.made
+    machine = JobRegistry(stores.jobs_dir, capacity=lambda _live: 2)
+    known = machine.list_all()
+    for key in _KEYS:
+        monkeypatch.setattr(settings, key, SecretStr(""))
+    at = stores.campaigns.campaign_cycle(hop)
+    offers = {
+        CommandKind.START_RUN: admitted(stores, at, stores.campaigns.run_state(hop)).refusal,
+        CommandKind.FORK_CYCLE: fork_preview(stores, hop, {}).refusal,
+    }
+    asks = [StartRunPayload(**dict(hop)), ForkCyclePayload(**dict(hop), start=CycleStart(pipeline_overlay={}))]
+    for payload in asks:
+        served = offers[payload.kind]
+        assert served is not None and served.code == "no_api_key", f"{payload.kind}: its offer served {served}"
+        pressed = await CommandDispatcher(stores, job_registry=machine).open(CommandCall(payload, door=Door.HOST))
+        with pytest.raises(PotterError):
+            await pressed.act
+        end = stores.commands.book().end(pressed.accepted.command_id)
+        assert end is not None and end.status == "rejected" and end.refusal is not None, f"{payload.kind}: {end}"
+        kept = (end.refusal.code, end.refusal.details, end.refusal.next_acts)
+        assert kept == (served.code, served.details, served.next_acts), f"{payload.kind}: {end.refusal} vs {served}"
+        assert machine.list_all() == known, f"{payload.kind}: a launch its offer refuses asked a job"
+
+
+async def test_a_cycles_last_launch_refused_is_worded_as_history_beside_the_start_it_offers(world: World) -> None:
+    hop = await world.minted()
+    stores = world.stores
+    registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 2)
+    holder = CampaignLaunch(stores.campaigns.campaign(hop.campaign_id).dataset_name, slot="machine")
+
+    def listed() -> list[str]:
+        (job,) = request_jobs(stores=stores, job_registry=registry, holder=holder, hop=hop).jobs
+        refusal = NoApiKeyError(provider="openai", key="K")
+        Opening.of(stores, job.job_id).__exit__(type(refusal), refusal, None)
+        caller, params = Caller(stores), HierarchyParams()
+        said = answers.cycles(params, params.answer(caller), caller).human
+        assert said is not None
+        return said.splitlines()
+
+    said = await asyncio.to_thread(listed)
+    [head] = [s for s in said if s.startswith(Subject.of((hop,)).address)]
+    assert "next: start" in head, f"a last launch's refusal withheld the offer: {said}"
+    assert any(s.strip().startswith("Last launch refused: ") for s in said), f"the last refusal read as a bar: {said}"
+
+
+async def test_a_last_launch_refused_as_its_offer_still_is_is_said_once_by_the_offer(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Read through the terminal's listing: the domain drops the history its offer says, so every door says it once.
+    hop = await world.minted()
+    stores = world.stores
+    for key in _KEYS:
+        monkeypatch.setattr(settings, key, SecretStr(""))
+    registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 2)
+    holder = CampaignLaunch(stores.campaigns.campaign(hop.campaign_id).dataset_name, slot="machine")
+    offer = admitted(stores, stores.campaigns.campaign_cycle(hop), stores.campaigns.run_state(hop)).refusal
+    assert offer is not None and offer.code == "no_api_key", f"no key left the Start offered: {offer}"
+    provider, key = offer.details["provider"], offer.details["key"]
+
+    def listed(refusal: PotterError) -> list[str]:
+        (job,) = request_jobs(stores=stores, job_registry=registry, holder=holder, hop=hop).jobs
+        Opening.of(stores, job.job_id).__exit__(type(refusal), refusal, None)
+        caller, params = Caller(stores), HierarchyParams()
+        said = answers.cycles(params, params.answer(caller), caller).human
+        assert said is not None
+        return said.splitlines()
+
+    other = NoApiKeyError(provider=f"not-{provider}", key="ANOTHER_KEY")
+    said = await asyncio.to_thread(listed, other)
+    assert [s for s in said if other.message in s], f"a last launch refused otherwise went unsaid: {said}"
+    same = NoApiKeyError(provider=provider, key=key)
+    said = await asyncio.to_thread(listed, same)
+    assert len([s for s in said if same.message in s]) == 1, f"one refusal said twice: {said}"
