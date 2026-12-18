@@ -47,8 +47,8 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17) | `test_lines` 18,014 · `test_facts` 246 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 6 rows | B | first: every chain pays it; next r29c |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 18,047 · `test_facts` 246 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 7 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
@@ -533,7 +533,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · next: r29c · probe: none yet; 7 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 6 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -588,9 +588,6 @@ r29, r29b) · next: r29c · probe: none yet; 7 rows stand · keys: B (`WORLD` bu
   one. Root: the world mints its own deterministic call ids, and the canon leaves them standing. Chain r29c (judge lane,
   `offline_run.py`'s canon and the world's call minting). **Re-test:** an equals-main diff of a `built_from[0].call_id`
   shows the id.
-- **A terminal leg's derived files race its interrupt** (r30k, 12-17): `capo/interrupted` and `interrupted/new` read
-  a derived `cached` of 3 or of 4 across two builds of one tree, as the SIGINT lands. Root: the world fixes where an
-  interrupt lands. **Re-test:** two builds of one tree give both legs equal derived files.
 - **A crossed leg's decisions move on a treatment move of a knob it never reads** (r30k, 12-17): capo's mating draw
   (`optimizers/capo/members.py::cross_shots`'s `rng`) is seeded through the treatment digest, so a T move of an unread
   knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
@@ -609,7 +606,8 @@ pauses on an inner cell's first send, equals-main prints the span that differs, 
 `capo-pobb/a-a`, the served presses, the resumed tail, the fence and the round files are rules, the grader is a
 captured `ByCallIdentity` row, each `run_one` knob lays itself and `step-homes` is its own check, by r30j links 1-10,
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
-manual launch's bench and a live set-aside are rules, by r30k, 12-17) · next: r29c carries its clamped-cap row ·
+manual launch's bench and a live set-aside are rules, by r30k, 12-17; a served stamp ranks by its root, by r29c2,
+12-18) · next: r29c carries its clamped-cap row ·
 probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 4 rows stand · keys: none ·
 files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
@@ -622,11 +620,11 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   coupon (`wallet_store.py::grant`) whose set-limits raise past it is clamped (`admission.py::change_budget` →
   `clamped`), on a line of two cycles. **Rides with:** R29's next chain. **Re-test:** the fact deleted; a clause red on
   a falsifying edit of the clamp.
-- **`served-values` ranks stamps across two entries by wall time** (r30k, 12-17): `scripts/build_ts_types.py:727`
-  (`_Held`) sorts the straight root's and the nested root's stamps together by build time, so a cached nested entry
-  older than a rebuilt straight one shifts the straight run's served stamps, and the check reads red with no code
-  moved (3 of 9 store pairs regenerate unchanged). Root: a check keys on the blobs it reads, never a build's time.
-  **Re-test:** `gate.py --only served-values` is green on both build orders of the two entries.
+- **A terminal leg's child runs uncapped** (r29c2, 12-18): `scripts/offline_run.py::run_legs`'s `terminal`
+  `subprocess.run` has no timeout and `.github/workflows/ci.yml` names no `timeout-minutes`, so since r29c2 a refused or mis-rung pause
+  parks `new` until the runner's own kill. Root: the gate bounds a leg's child and names the leg and its log's last
+  lines. **Rides with:** the first chain after B1 that owns `offline_run.py`. **Re-test:** a leg whose pause never
+  stands fails within its bound, named.
 - **An offline-run worker keeps what its legs held** (evj landing, 12-18): each pool worker grows from about 150 to
   about 420 MB across its legs, so the check's peak tracks leg count and leg order (Windows CI 1,233 MB on 12-05,
   1,819 on 12-18), and the cap's base was re-read at the landing (`scripts/metering.py::_OFFLINE_RUN_BASE_MB`).
