@@ -3,7 +3,7 @@ import { Button, DataTable, Said, type Column } from "@/components/ui";
 import { measured } from "@/components/measurements/columns";
 import { pinText, samePin } from "@/lib/address";
 import { SUBJECT_KIND_LABELS, type SubjectReading } from "@/lib/api/types";
-import { fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { PLACEHOLDER } from "@/lib/format";
 import { readyData } from "@/lib/hooks/useRead";
 import type { LeaderEvidence, RosterEntry } from "@/lib/hooks/useLeaderEvidence";
 import { useWithdrawn } from "@/lib/state/lineage";
@@ -68,7 +68,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
     measured("cells", (r) => (r.withdrawn ? null : (r.reading?.n_cells ?? null))),
     // Its own cycle's facts: what that branch billed up to the round it reads at, how many rounds
     // it scored, and how many of its cells replayed an archived answer.
-    { id: "spent", label: "Spent to its round", width: "10ch", align: "end", cell: (r) => fmtUnit("usd", r.reading ? (r.reading.cycle.spend_to_round[String(r.reading.round)] ?? null) : null) },
+    { id: "spent", label: "Spent to its round", width: "10ch", align: "end", cell: (r) => r.reading?.spend_to_round_text ?? PLACEHOLDER },
     { id: "rounds", label: "Rounds", width: "7ch", align: "end", cell: (r) => r.reading?.cycle.rounds_scored ?? PLACEHOLDER },
     { id: "replayed", label: "Replayed cells", width: "9ch", align: "end", cell: (r) => r.reading?.cached_samples ?? PLACEHOLDER },
     {

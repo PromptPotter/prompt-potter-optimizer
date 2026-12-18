@@ -1,9 +1,9 @@
 from collections.abc import Sequence
 from typing import Any, Literal, get_args
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
-from promptpotter.domain.paired_reading import MeasurandUnit
+from promptpotter.domain.paired_reading import MeasurandUnit, level_text
 from promptpotter.domain.ruler import DELTA_STATE_LABEL, DeltaState, RulerStanding
 from promptpotter.domain.scoring import SampleStatus, is_hit
 from promptpotter.domain.strict_model import StrictModel
@@ -112,6 +112,7 @@ class CellRow(StrictModel):
     candidate: str = Field(description="`CellCandidate.key` of the candidate that measured it.")
     status: SampleStatus
     fitness: float | None = Field(default=None, description="The graded per-cell score. Null on an ungraded row.")
+    fitness_text: str | None = Field(default=None, description="`fitness` in its scorer's unit; null beside it.")
     cached: bool = False
     predicted: str = Field(default="", description="Trimmed for display.")
 
@@ -141,6 +142,21 @@ class CellSpan(StrictModel):
     )
     estimated: bool = Field(default=False, description="Token counts from the chars/4 fallback, not the provider.")
 
+    @computed_field(description="SERVED: `seconds` worded; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def seconds_text(self) -> str | None:
+        return None if self.seconds is None else level_text(self.seconds, "seconds")
+
+    @computed_field(description="SERVED: `cost_usd` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def cost_usd_text(self) -> str | None:
+        return None if self.cost_usd is None else level_text(self.cost_usd, "usd")
+
+    @computed_field(description="SERVED: `rate_priced_usd` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def rate_priced_usd_text(self) -> str | None:
+        return None if self.rate_priced_usd is None else level_text(self.rate_priced_usd, "usd")
+
 
 class Cell(StrictModel):
     """One answer opened — the detail panel's whole read."""
@@ -159,6 +175,7 @@ class Cell(StrictModel):
     predicted: str
     status: SampleStatus
     fitness: float | None = None
+    fitness_text: str | None = Field(default=None, description="`fitness` in its scorer's unit; null beside it.")
     error: str | None = None
     terminal_node: str | None = None
     seconds: float | None = None
@@ -167,6 +184,11 @@ class Cell(StrictModel):
     other_outputs: dict[str, Any] = Field(
         default_factory=dict, description="Everything else the row banked, keyed as stored; no node declares it."
     )
+
+    @computed_field(description="SERVED: `seconds` worded; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def seconds_text(self) -> str | None:
+        return None if self.seconds is None else level_text(self.seconds, "seconds")
 
 
 class DatasetItem(StrictModel):
@@ -187,6 +209,7 @@ class DatasetItem(StrictModel):
     mean_fitness: float | None = Field(
         default=None, description="Mean graded fitness over those cells; null when none."
     )
+    mean_fitness_text: str | None = Field(default=None, description="`mean_fitness` in its scorer's unit.")
     hit_spread: HitSpread = Field(description="How often the headline's graded cells got it right, or `unmeasured`.")
 
 
@@ -224,3 +247,9 @@ class CellsResponse(StrictModel):
     always_hit: int = Field(description="`samples` whose `hit_spread` is `always`.")
     measured_samples: int = Field(description="`samples` the headline holds a graded cell of.")
     unmeasured_samples: int = Field(description="`samples` whose `hit_spread` is `unmeasured`.")
+
+    @computed_field(description="SERVED: `mean_fitness` in `fitness_unit`; null beside either.")  # type: ignore[prop-decorator]
+    @property
+    def mean_fitness_text(self) -> str | None:
+        unit, level = self.fitness_unit, self.mean_fitness
+        return None if unit is None or level is None else level_text(level, unit)

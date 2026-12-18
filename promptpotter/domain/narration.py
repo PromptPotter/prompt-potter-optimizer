@@ -480,7 +480,7 @@ class Narration:
             if prefix.state == "unreported":
                 bits.append("prefix not reported")
             elif prefix.share is not None:
-                bits.append(f"{prefix.share:.0%} prefix cached")
+                bits.append(f"{prefix.share_text} prefix cached")
         # "replayed", not "cached": OUR archive served it, and `cached` names the provider's discount.
         if replayed:
             bits.append("replayed")

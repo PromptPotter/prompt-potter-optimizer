@@ -9,15 +9,12 @@ import { GuardBadge } from "./GuardBadge";
 import {
   fmtCompact,
   fmtDuration,
-  fmtLift,
   fmtPValue,
-  fmtUnit,
-  fmtUsd,
   PLACEHOLDER,
   sideTone,
 } from "@/lib/format";
 
-import { liftOf, readPaired, refusalText } from "@/lib/derivations";
+import { readPaired, refusalText } from "@/lib/derivations";
 import { Badge, DataTable, EstimateText, Said, type Column } from "@/components/ui";
 
 export function HeadToHeadVerdict({ h2h, scorerId }: { h2h: HeadToHead; scorerId: string }) {
@@ -93,10 +90,10 @@ function BenchLift({ row }: { row: HeadToHeadRow }) {
 }
 
 function LiftPerUsd({ row }: { row: HeadToHeadRow }) {
-  const { lift_per_usd: per, absent } = row.bench.cost;
-  const lift = liftOf(row.bench.vs_origin);
+  const { absent } = row.bench.cost;
   if (absent !== null) return COST_ABSENCE_WORDS[absent];
-  return per === null || lift === null ? PLACEHOLDER : `${fmtLift(lift.measurand.unit, per)} per $`;
+  const per = row.bench.lift_per_usd_text;
+  return per === null ? PLACEHOLDER : `${per} per $`;
 }
 
 function Spent({ row }: { row: HeadToHeadRow }) {
@@ -106,8 +103,8 @@ function Spent({ row }: { row: HeadToHeadRow }) {
     <span>
       {m.bill}{" "}
       <span className="l4-dim">
-        {m.rate_priced_line ? `${m.rate_priced_line} · ` : ""}incurred {fmtUsd(m.incurred_usd)} · against the
-        cap {fmtUsd(m.metered_usd)} {m.buckets_line} · replayed {fmtUnit("rate", m.replay_share)}
+        {m.rate_priced_line ? `${m.rate_priced_line} · ` : ""}incurred {m.incurred_usd_text} · against the
+        cap {m.metered_usd_text} {m.buckets_line} · {m.replay_line}
       </span>
     </span>
   );

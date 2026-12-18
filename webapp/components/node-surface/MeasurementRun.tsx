@@ -5,7 +5,7 @@ import { ARM_END_INFO, type MeasuredUnit, type ServedArm } from "@/lib/api/types
 import type { CellsPreset } from "@/lib/hooks/useCells";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { fmtUnit, unitPlural } from "@/lib/format";
+import { unitPlural } from "@/lib/format";
 import {
   Badge,
   CopyButton,
@@ -93,7 +93,7 @@ export function MeasurementRun({
           const invalid = end === "invalid";
           // An invalid arm never started a walk: it renders as its served end below, never as a stop.
           const early = reading.walked_short ? end : null;
-          const fitness = reading.own?.fitness?.value ?? null;
+          const fitness = reading.own?.fitness?.point ?? null;
           const isCandSelected = pick?.round === arm.round && pick.arm === arm.key;
           const { cached, cached_share: cachedShare } = reading.samples;
           // Served on the arm: `""` when absent, never a placeholder read as the optimizer's words.
@@ -120,7 +120,8 @@ export function MeasurementRun({
                     <span className="rsv-tally-score">
                       {[
                         reading.samples.scored != null ? `${reading.samples.scored} scored` : null,
-                        fitness != null ? fmtUnit("score", fitness) : null,
+                        fitness,
+                        reading.launches_unreplayed ? `${reading.launches_unreplayed} launches unreplayed` : null,
                       ]
                         .filter((part) => part !== null)
                         .join(" · ")}
@@ -210,9 +211,9 @@ function segmentFor(c: ServedArm): Segment<string> {
       hint: reason ?? INVALID.sentence,
     };
   }
-  const fitness = own?.fitness?.value;
+  const fitness = own?.fitness?.point;
   return {
     value: arm.key,
-    label: fitness != null ? `${arm.label} · ${fmtUnit("score", fitness)}` : arm.label,
+    label: fitness != null ? `${arm.label} · ${fitness}` : arm.label,
   };
 }

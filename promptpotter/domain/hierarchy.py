@@ -13,7 +13,7 @@ from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger, lens_overrides
 from promptpotter.domain.opt_search_point import Variation
-from promptpotter.domain.paired_reading import ArmKey, ReadPair
+from promptpotter.domain.paired_reading import ArmKey, ReadPair, level_text
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
@@ -418,6 +418,11 @@ class CandidateFacts(FrozenModel):
     lens_rank_move: RankMove | None = Field(description="Its rank by `lens_value` vs composite; null where either is.")
     divergence: LineageDivergence | None = Field(description="On a crowned candidate the request's lens would replace.")
     divergent: bool = Field(description="Inside the counterfactual below a divergence.")
+
+    @computed_field(description="SERVED: `lens_value` as a score; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def lens_value_text(self) -> str | None:
+        return None if self.lens_value is None else level_text(self.lens_value, "score")
 
 
 class _HierarchyNode(FrozenModel):

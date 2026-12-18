@@ -1,7 +1,7 @@
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal, NamedTuple
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.domain.arms import ArmPosition, Concluded, arm_name
 from promptpotter.domain.bench import COST_ABSENCE_WORDS, LiftCost
@@ -297,6 +297,11 @@ class RunStanding(FrozenModel):
     candidates_tested: int = Field(description="Proposals those rounds scored, a re-read leader once per read.")
     search_usd: float | None = Field(description="USD the SEARCH had incurred at this close; null on unpriced tokens.")
     worked_s: float | None = Field(description="Worked seconds of the line's launches; null where none parsed.")
+
+    @computed_field(description="SERVED: `search_usd` in dollars; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def search_usd_text(self) -> str | None:
+        return None if self.search_usd is None else usd_text(self.search_usd)
 
     @property
     def selection_name(self) -> str:

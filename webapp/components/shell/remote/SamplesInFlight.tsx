@@ -1,7 +1,7 @@
 import { type ServedBackpressure, LOOKAHEAD_WORDS } from "@/lib/api/types";
 import { Said, SegmentedControl, Switch, Term } from "@/components/ui";
 import { TERMS } from "@/lib/terms";
-import { fmtDuration, fmtUsd } from "@/lib/format";
+import { fmtDuration } from "@/lib/format";
 import type { RemoteModel } from "./useRemoteModel";
 
 function providerHold(held: ServedBackpressure): string {
@@ -42,7 +42,7 @@ export function SamplesInFlight({ model: m }: { model: RemoteModel }) {
           <Term
             className="val remote-spend-warn"
             content={`Each call out holds part of the ceiling${
-              la.cell_reserve_usd != null ? `, ${fmtUsd(la.cell_reserve_usd)} here` : ""
+              la.cell_reserve_usd_text != null ? `, ${la.cell_reserve_usd_text} here` : ""
             }, so once the ceiling cannot hold another the walk runs one at a time — whatever depth is armed. Raise the budget below to widen it.`}
           >
             {la.affordable}

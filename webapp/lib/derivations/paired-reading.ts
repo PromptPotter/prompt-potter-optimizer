@@ -1,5 +1,4 @@
 import { READING_STATE_INFO, type MeasuredLift, type PairedReading } from "@/lib/api/types";
-import { fmtLift, fmtUnit } from "@/lib/format";
 
 type PairRead =
   | { read: true; lift: MeasuredLift; cells: number }
@@ -22,7 +21,6 @@ export function liftOf(reading: PairedReading | null): MeasuredLift | null {
 export type PairFacet = "rates" | "lift";
 
 export function pairText(lift: MeasuredLift, facet: PairFacet): string {
-  const { unit } = lift.measurand;
-  if (facet === "lift") return fmtLift(unit, lift.estimate.value);
-  return `${fmtUnit(unit, lift.rate_a)} → ${fmtUnit(unit, lift.rate_b)}`;
+  if (facet === "lift") return lift.estimate.point;
+  return `${lift.rate_a_text} → ${lift.rate_b_text}`;
 }

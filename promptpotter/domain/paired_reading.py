@@ -352,8 +352,8 @@ _COMPACT_STEPS = ((1_000_000.0, "M"), (1_000.0, "k"))
 
 
 def money_places(value: float) -> int:
-    """THE money rule, `webapp/lib/format.ts::moneyPlaces`'s: three significant digits under a
-    dollar, so a cheap model's cent reads, else two places."""
+    """THE money rule: three significant digits under a dollar, so a cheap model's cent reads,
+    else two places."""
     if value == 0 or abs(value) >= 1:
         return 2
     places = 2 - math.floor(math.log10(abs(value)))
@@ -505,6 +505,16 @@ class MeasuredLift(FrozenModel):
     p_floor: float = Field(description="The least p an exact sign test reaches on the differing cells.")
     flips: FlipCounts
     family: TestFamily | None
+
+    @computed_field(description="SERVED: `rate_a` in its measurand's unit.")  # type: ignore[prop-decorator]
+    @property
+    def rate_a_text(self) -> str:
+        return level_text(self.rate_a, self.measurand.unit)
+
+    @computed_field(description="SERVED: `rate_b` in its measurand's unit.")  # type: ignore[prop-decorator]
+    @property
+    def rate_b_text(self) -> str:
+        return level_text(self.rate_b, self.measurand.unit)
 
     @property
     def separated(self) -> bool:

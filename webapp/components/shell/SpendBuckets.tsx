@@ -7,18 +7,17 @@ import {
   type PrefixReading,
 } from "@/lib/api/types";
 import { spendLines } from "@/lib/derivations";
-import { fmtUsd } from "@/lib/format";
 
 interface BucketRow {
   key: string;
   label: string;
-  usd: Pick<MeteredSpend, "billed_usd" | "rate_priced_usd" | "incurred_usd">;
+  usd: Pick<MeteredSpend, "billed_usd_text" | "rate_priced_usd_text" | "incurred_usd_text">;
   // The provider's prefix cache on this kind's sends; null on the total.
   prefix: PrefixReading | null;
   total: boolean;
 }
 
-const usd = (r: BucketRow, n: number) => (r.total ? <strong>{fmtUsd(n)}</strong> : fmtUsd(n));
+const usd = (r: BucketRow, text: string) => (r.total ? <strong>{text}</strong> : text);
 
 const COLUMNS: readonly Column<BucketRow>[] = [
   {
@@ -37,20 +36,20 @@ const COLUMNS: readonly Column<BucketRow>[] = [
         </>
       ),
   },
-  { id: "billed", label: "Billed", width: "9ch", align: "end", cell: (r) => usd(r, r.usd.billed_usd) },
+  { id: "billed", label: "Billed", width: "9ch", align: "end", cell: (r) => usd(r, r.usd.billed_usd_text) },
   {
     id: "priced",
     label: RATE_PRICED_LABEL,
     width: "9ch",
     align: "end",
-    cell: (r) => usd(r, r.usd.rate_priced_usd),
+    cell: (r) => usd(r, r.usd.rate_priced_usd_text),
   },
   {
     id: "incurred",
     label: "Incurred",
     width: "9ch",
     align: "end",
-    cell: (r) => usd(r, r.usd.incurred_usd),
+    cell: (r) => usd(r, r.usd.incurred_usd_text),
   },
 ];
 
@@ -101,7 +100,7 @@ export function SpendBuckets({
         {lines
           .filter((l) => l.kind.counted)
           .map((l) => (
-            <Fact key={l.key} label={l.label} value={fmtUsd(l.kind.metered_usd)} />
+            <Fact key={l.key} label={l.label} value={l.kind.metered_usd_text} />
           ))}
         {lines
           .filter((l) => !l.kind.counted)
@@ -110,7 +109,7 @@ export function SpendBuckets({
               key={l.key}
               className="spend-buckets-beside"
               label={`${l.label}, beside the cap`}
-              value={fmtUsd(l.kind.metered_usd)}
+              value={l.kind.metered_usd_text}
             />
           ))}
       </dl>
