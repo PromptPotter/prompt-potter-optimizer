@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
 import { Button, Empty, Pane, Plot, ReadState, SegmentedControl, type PlotLane } from "@/components/ui";
 import type { ViewKeys } from "@/lib/address";
-import type { ServedDashboard } from "@/lib/api/types";
+import { ARM_BILL_UNKNOWN, type ServedDashboard } from "@/lib/api/types";
 import { costBills, costSeries, type CostSlot } from "@/components/candidates/series";
 import { plotAxis, type AxisSlot, type PlotAxis } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/poll";
@@ -35,7 +35,7 @@ export function costLane(
     const rest = round?.remainder;
     const own = slot.arm === null ? null : (bills.get(`${slot.round}/${slot.arm}`)?.spend ?? null);
     return [
-      `${label} · ${own?.reading ?? rest?.unknown ?? "no call filed"}`,
+      `${label} · ${own?.reading ?? rest?.unknown ?? ARM_BILL_UNKNOWN}`,
       ...(rest?.spend ? [`R${slot.round} beyond its arms ${rest.spend.reading}`] : []),
     ].join(" · ");
   };

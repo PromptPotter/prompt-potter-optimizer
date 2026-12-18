@@ -1047,6 +1047,18 @@
             "title": "Fitness Terms",
             "type": "object"
           },
+          "launches_unreplayed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its launch lines no scored row answered replayed, in any launch: its walks' in its round, its verify and bench passes' in any. Null where unread (off the dashboard).",
+            "title": "Launches Unreplayed"
+          },
           "on_origin_panel": {
             "anyOf": [
               {
@@ -1120,7 +1132,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null where none was filed, where its round's split is unknown (`RoundRemainder.unknown`), and off the dashboard."
+            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null where its round's split is unknown (`RoundRemainder.unknown`) and off the dashboard; where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
           },
           "state": {
             "description": "Where the arm's walk stands: proposed, being measured, or ended.",
@@ -1203,6 +1215,7 @@
           "election",
           "bench",
           "verify",
+          "launches_unreplayed",
           "spend",
           "on_origin_panel",
           "vs_reference_name"
@@ -15987,7 +16000,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why neither this nor any arm's own bill reads; null where they all do.",
+            "description": "Why neither this nor any arm's own bill reads: which arm paid a call is unknown. Null where the split is known.",
             "title": "Unknown"
           }
         },

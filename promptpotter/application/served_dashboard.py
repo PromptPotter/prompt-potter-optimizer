@@ -590,9 +590,10 @@ def _serve(
             banked["backpressure"] = ServedBackpressure.at(held, standing.at)
     verify = None if standing is None else standing.verify
     # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the
-    # fold's count of closes and graded passes, the marks a closed arm carries (an orphaned pass among them), how many
-    # passes the verify line graded (a replay reads none), each closed round's bill, which a late bill on the account's
-    # book and an inner run's ledger move, the retired set, and the pinned set's ids.
+    # fold's count of closes, graded passes and lines moving a closed arm's sends, the marks a closed arm carries (an
+    # orphaned pass among them), how many passes the verify line graded (a replay reads none), each closed round's
+    # bill, which a late bill on the account's book and an inner run's ledger move, the retired set, and the pinned
+    # set's ids.
     bills = [(r.round, spend.by_round.get(r.round)) for r in state.rounds]
     stamp = stable_hash(
         [

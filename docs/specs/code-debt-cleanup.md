@@ -34,10 +34,10 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | PARTLY | none yet · 3 rows | L, B unv. | — |
+| B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
-| B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | R13; decision: a run's budget read live |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 4 rows | B unv. | R15 |
+| B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | decision: a run's budget read live |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 1 row | L (moved once, r18c) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
@@ -47,11 +47,11 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 8 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate answers from what changed | DONE | none yet · 0 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01, R13; decision: the served-unread fields |
+| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01; decision: the served-unread fields |
 | D 3 | R26 | every pane through `Pane` and `ReadState` | PARTLY (r26a–c) | hand-read states → 0 · 3 rows | none | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
@@ -229,31 +229,13 @@ two rows.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
-Lane B, first · **PARTLY** (the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
-pair and gene sources at proposal are in) · probe: none yet; 3 rows stand, each a cell or a crash naming what it
-bought · keys: L (record kinds); B unv. where a walk's ordinal reaches the trace · files: `domain/records/`,
-`domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`, `bench/node_context.py`.
-
-- **A crash on a connector that cannot cancel names no cell billed after it** (x19-walkend, 12-03, a symptom):
-  `scoring/turns.py::_ScoringPhase.discard` names the cells its decided walks bought, but on a connector without
-  `cancel_stops_billing` it waits out no call in flight, so a cell that bills later is never named. Suspected root:
-  `run_walks` awaits `land` only on a pause or a budget stop. **Re-test:** a crash mid-walk on a non-cancelling
-  connector names every cell its walks were billed for.
-- **An L4 outer cell replayed from the archive reads its arm's spend as unknown, not a measured $0** (S2a review,
-  12-05).
-  - An outer cell's row carries no `step_tokens` on purpose (`inner/spawn.py` ~:335): its inner sends were already
-    billed.
-  - So a replay of that row files no `ReplayPart` (`scoring/walk.py` ~:411). The arm then has no billed row, and
-    `ArmReading.spend` serves null where the brief's contract is a replayed cell's $0.
-  - Root: the outer row records what its inner run billed, without `cell_billing` billing it twice, so a replay
-    files its measured $0.
-  - **Re-test:** an L4 outer resumed over its archive serves each replayed arm `spend` $0, never null.
-- **An L4 outer cell cut in flight names nothing it bought, and no L4 leg presses past one** (tw-j link 1;
-  7730e2dab): `turns.py::_ScoringPhase.discard` files a returned-fresh cell untaken on every exit
-  (`walk.py::file_untaken_bought`), but the inner connector cancels (`cancel_stops_billing`), and a cancelled cell
-  reads no row (`walk.py::Walk.untaken_bought`); only `tests/edges/test_closed_rounds.py` presses past a cell, on a patched
-  connector. **Rides with:** wave 6 (L4). **Re-test:** an L4 leg pressed past one outer cell discards one, and its
-  ledger names it untaken.
+Lane B, first · **DONE** (the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
+pair and gene sources at proposal; r13c: an arm whose whole walk replayed serves the empty bill, and `run_walks`
+has one exit, so no call outlives its phase; r13e: a walk ended ahead of its turn files its launch lines, and an
+arm serves the empty bill only where every launch line of it was answered replayed) · probe: `git grep -c "not
+phase.cancels" -- promptpotter/application/scoring/turns.py` 0; no row stands (r13c re-homed two halves under R16
+and R29) · keys: none moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`,
+`scoring/turns.py`, `bench/node_context.py`.
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
@@ -264,7 +246,7 @@ probe: none yet; no row stands · keys: L unv. · files: `campaign_store.py`,
 ## R15 · A stop is declared at one door and owns its cut
 
 Lane B, after R13 · **OPEN** · probe: none yet; 5 rows stand · keys: L; B unv. (a stop is a traced decision) ·
-files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · needs: R13; the decision whether a
+files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · needs: the decision whether a
 round reads one budget ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
 - **A pass's kept cut is said in two places and can be dropped** (x19-endings, 12-03, a symptom):
@@ -297,7 +279,7 @@ round reads one budget ([`roadmap.md`](roadmap.md) § Forks left to the operator
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 
 Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (limits are holds, `2449b2be2`) · probe:
-none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`.
 
 - **A cell is held far above its bill** (v0.9.0 preview, 11-30): all 630 cells were held at 119,112 tokens,
@@ -341,6 +323,13 @@ none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a cappe
   (`budget_stop`) and `hold` 1. So the row's target of 6 needs the step, not the door, to read once, and a cell
   launched in the step holds nothing until the loop yields. **Waits:** its cost does not pay for the growth.
   **Re-test:** cProfile of `line`: `money_on` calls per send at most 6.
+- **A replayed L4 outer cell files no replay part, so it meters no incurred ceiling** (moved from R13 by r13c, whose
+  link 1 closed its served half: an arm whose whole walk replayed serves the empty bill, `arm_reading.py::arm_bill`):
+  the outer row carries no `step_tokens` (`inner/spawn.py` ~:366, whose comment says returning it "bills the cell
+  twice", though `backend.py` ~:459–464 bills no reply of a connector that holds its own sends, and
+  `connectors/harbor.py`, `dspy_module.py` and `dbllmbench.py` rows return it), so its replay files no part
+  (`scoring/walk.py` ~:405–408). Root: the outer row records what its inner run billed. **Re-test:** a campaign's
+  first read of a banked L4 outer cell files a replay part and its incurred meter counts it.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -550,7 +539,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 7 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 8 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -611,6 +600,18 @@ r29, r29b) · probe: none yet; 7 rows stand · keys: B (`WORLD` bumps once per l
 - **A host's resumed run has no fact for its program** (carriers-go, 12-10): `embedded_run.py::run_campaign` passes
   `program` to `launching.py::job_act` at mint and resume; nothing in the suite reads it on a resume. Root: the hosted
   world (`tests/world.py`) has no program knob. **Re-test:** one `dspy_child` fact reads the program on a resume.
+- **An L4 outer cell cut in flight names nothing it bought, and no L4 leg presses past one** (tw-j link 1;
+  7730e2dab; moved from R13 by r13c, the existing row at its root, not a new defect). A cut cell files no answer, so
+  `UntakenBoughtRecord` has none to name; what stands of it is its launch line, a `sample_started` with no
+  `sample_scored` (a discard on the ledger and the dashboard; a walk ended before its first seat files the launches it
+  held as it ends, `walk.py::Walk.end`, since r13e), and its nested sends, each on its inner ledger with a
+  `RootFiling` naming the outer round and arm, so on that arm's bill.
+  `run_walks` now awaits the cut cell's inner run before the phase returns (r13c link 2). Open: one `Leg` row in
+  `scripts/offline_run.py` (the `l4` family) pressed past one outer cell, and one `tests/journeys/` fact. r13c's
+  scratch press of `run_l4` at `PRESS` cut no outer cell (every walk took its four), so the leg also needs a round
+  whose race cuts. **Rides with:** wave 6 (L4). **Re-test:** on an L4 leg pressed past one outer cell, discards on
+  the ledger and the dashboard are equal and at least 1, each cut cell has its launch line, the cut
+  arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
 
 ## R30 · The gate answers from what changed: a check keys on the blobs it reads, engine-free, and the engine's cold import is cheap
 
