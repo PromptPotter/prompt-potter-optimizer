@@ -40,7 +40,7 @@ class DrawKnobs(StrictModel):
 
 
 class RandomDraw(optimizer_contract.Sampler):
-    name: ClassVar[str] = "example_draw"
+    name: str = "example_draw"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = DrawKnobs
     sees = frozenset({Replay})
@@ -81,7 +81,7 @@ class Propose(Rewrite):
 class Keep(optimizer_contract.RankingSelector):
     """Ranks alone: the bench crowns the best where it beats the parent, and holds otherwise."""
 
-    name: ClassVar[str] = "example_keep"
+    name: str = "example_keep"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     sees = frozenset({Lineage, Replay})
     elects_on: ClassVar[DisplayMetric] = "composite"

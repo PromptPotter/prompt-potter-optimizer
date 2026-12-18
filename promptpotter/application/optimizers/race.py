@@ -1,4 +1,4 @@
-"""The eliminator kind: ONE race (`Race`), instanced per manifest node by the test it cuts on, each
+"""The eliminator kind: ONE race (`Race`), an entry per test it cuts on, named by its test, each
 round of it raced the same way (`Test.decide`); a test differs only in its statistic, where it
 files its replayable record, its priors (`p_best`) and its lock-in (`paired_t`)."""
 
@@ -24,11 +24,10 @@ from promptpotter.application.optimizer_contract import (
     Bounds,
     ClosingRound,
     CycleRead,
-    Draw,
+    Eliminator,
     Lineage,
     NodeContext,
     Progress,
-    PromptArity,
     RaceSnapshot,
     Replay,
     RoundSamples,
@@ -55,8 +54,7 @@ from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import Coupling, RowsRan
-from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
-from promptpotter.domain.pool import Pool
+from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.ruler import DeltaRuler
@@ -72,33 +70,48 @@ _SAMPLER_ORDER = RowKnobs(
 )
 
 
-class Race:
-    """The eliminator member, one instance per manifest node: its name seeds the node's draws and
-    stamps its decisions, its test (the one switch) holds every declaration that differs."""
+class Race(Eliminator):
+    """The eliminator member, one library entry per test, under the test's name: its row's name seeds
+    the node's draws and stamps its decisions, its test (the one switch) holds every declaration
+    that differs, read through."""
+
+    # Its test's (`__init__`), or its row's once built.
+    name: str = ""
+
+    def __init__(self, test: type[Test]) -> None:
+        self.name, self.test = test.name, test
+
+    @property
+    def knobs(self) -> type[StrictModel]:  # type: ignore[override]
+        return self.test.knobs
+
+    @property
+    def reads(self) -> frozenset[type[StatePart]]:  # type: ignore[override]
+        return self.test.reads
+
+    @property
+    def sees(self) -> frozenset[type[CycleRead]]:  # type: ignore[override]
+        return self.test.sees
+
+    @property
+    def consults(self) -> frozenset[type]:
+        return self.test.consults
+
+    @property
+    def abort_lenses(self) -> Mapping[str, frozenset[str]]:
+        return self.test.abort_lenses
+
+    @property
+    def stop_disqualifies(self) -> bool:
+        return self.test.stop_disqualifies
 
     kind: ClassVar[NodeKind] = NodeKind.ELIMINATOR
-    prompt_arity: ClassVar[PromptArity] = "none"
-    writes: ClassVar[frozenset[type[StatePart]]] = frozenset()
-    draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType({})
-    priced_surface: ClassVar[Mapping[str, int]] = MappingProxyType({})
-
-    def __init__(self, name: str, test: type[Test]) -> None:
-        self.name, self.test = name, test
-        self.knobs, self.reads, self.sees = test.knobs, test.reads, test.sees
-        self.consults, self.abort_lenses = test.consults, test.abort_lenses
-        self.stop_disqualifies = test.stop_disqualifies
 
     def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
         return self.test.limits(self.name, selected)
 
     def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         return self.test.round_facts(closing.round)
-
-    def refuse_pipeline(self, _schema: PipelineSchema) -> None:
-        return None
-
-    def complete(self) -> None:
-        return None
 
     def race(self, ctx: NodeContext, panel: RoundSamples) -> Test:
         return self.test(ctx, panel)
@@ -110,6 +123,8 @@ class Test:
     words a stop it made, reading a decided arm BEFORE ``admit`` makes it a prior. A test pairing
     no prior keeps none, and races on its sampler's order."""
 
+    # The library name of the race entry cutting on it (`Race`).
+    name: ClassVar[str]
     knobs: ClassVar[type[StrictModel]] = StrictModel
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset()
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset()
@@ -261,6 +276,7 @@ def _labels(labels: list[str], cap: int = 2) -> str:
 
 
 class PairedTTest(Test):
+    name: ClassVar[str] = "paired_t"
     knobs: ClassVar[type[StrictModel]] = PairedTKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({CapoObjective})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Progress, Replay})
@@ -491,6 +507,7 @@ def gate_tests(
 
 
 class BeatsBarTest(Test):
+    name: ClassVar[str] = "minibatch_gate"
     knobs: ClassVar[type[StrictModel]] = BeatsBarKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({MinibatchBars})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Replay})
@@ -947,6 +964,7 @@ def _reason(ctx: EliminationContext, labels: Mapping[ArmKey, str]) -> str:
 class PBestTest(Test):
     """Cut on the family-wise p_best (`PoBBCheck.check`) at each checkpoint the arms share."""
 
+    name: ClassVar[str] = "pobb"
     knobs: ClassVar[type[StrictModel]] = PoBBKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Progress, Replay, Target})
     abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = ABORT_LENS_SUPPRESS

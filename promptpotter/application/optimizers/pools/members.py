@@ -70,7 +70,7 @@ class _PoolInitializer(Initializer):
 
 
 class BlockPoolInitializer(_PoolInitializer):
-    name: ClassVar[str] = BlockPool.kind
+    name: str = BlockPool.kind
     knobs: ClassVar[type[StrictModel]] = BlockPoolKnobs
     pool: ClassVar[type[Pool]] = BlockPool
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({BlockPool})
@@ -125,7 +125,7 @@ class BlockPoolInitializer(_PoolInitializer):
 
 
 class DemoPoolInitializer(_PoolInitializer):
-    name: ClassVar[str] = DemoPool.kind
+    name: str = DemoPool.kind
     pool: ClassVar[type[Pool]] = DemoPool
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({DemoPool})
 

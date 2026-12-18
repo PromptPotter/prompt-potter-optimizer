@@ -90,7 +90,7 @@ def cross_shots(parents: Sequence[Sequence[str]], *, rng: random.Random) -> list
 
 
 class FewShot(optimizer_contract.Proposer):
-    name: ClassVar[str] = "few_shot"
+    name: str = "few_shot"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     prompt_arity: ClassVar[PromptArity] = "one"
     proposes: ClassVar[Proposing] = "edits"
@@ -135,7 +135,7 @@ class BlocksKnobs(StrictModel):
 class Blocks(optimizer_contract.Sampler):
     """The same cells in the same blocks every round, resume and fork: never shuffled."""
 
-    name: ClassVar[str] = "blocks"
+    name: str = "blocks"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = BlocksKnobs
     size_knob: ClassVar[str | None] = None
@@ -240,7 +240,7 @@ class CapoInit(Rewrite):
 
 
 class ShotCrossover(optimizer_contract.Proposer):
-    name: ClassVar[str] = "shot_crossover"
+    name: str = "shot_crossover"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     prompt_arity: ClassVar[PromptArity] = "one"
     proposes: ClassVar[Proposing] = "edits"
@@ -263,7 +263,7 @@ class ShotCrossover(optimizer_contract.Proposer):
 class PopulationRejoin(optimizer_contract.Proposer):
     """Members go AHEAD of the offspring: they walk first, so every offspring is raced against them."""
 
-    name: ClassVar[str] = "population_rejoin"
+    name: str = "population_rejoin"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     proposes: ClassVar[Proposing] = "adds"
     variation_mode: ClassVar[VariationMode] = "deterministic"
@@ -283,7 +283,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
     """Ranks the race's survivors as the reference ranks them (`PopulationKept.rank`); `survival`
     keeps the top μ."""
 
-    name: ClassVar[str] = "population"
+    name: str = "population"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
     elects_on: ClassVar[DisplayMetric] = "fitness"
@@ -317,7 +317,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
 MEMBERS = (
     FewShot(),
     Blocks(),
-    Race("paired_t", PairedTTest),
+    Race(PairedTTest),
     CapoInit(),
     ShotCrossover(),
     PopulationRejoin(),

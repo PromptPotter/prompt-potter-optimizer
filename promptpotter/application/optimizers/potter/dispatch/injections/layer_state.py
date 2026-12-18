@@ -85,7 +85,7 @@ def _r_rendered_prompt(b: PotterView) -> list[Item]:
 
 @signal("l1_overrides", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_l1_overrides(b: PotterView) -> list[Item]:
-    overrides = l1_overrides(b.ctx.slice(Steer))
+    overrides = l1_overrides(b.ctx.slice(Steer), b.generate_row)
     return trusted(f"CURRENT L1 CONFIG: {json.dumps(overrides)}" if overrides else "")
 
 
