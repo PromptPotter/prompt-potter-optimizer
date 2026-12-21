@@ -287,7 +287,8 @@ class JobRegistry:
 
     async def until[T](self, take: Callable[[Box], T | None]) -> T:
         """What *take* first answers of the box, read now and again at each line appended: how a job waits on
-        another's line (a head-to-head's arm on the arm before it, a terminal on its arms' ends), never on a clock."""
+        another's line (a head-to-head's arm on the arm before it, a terminal on its arms' ends), never on a clock. Its
+        waiter stands inside `reaper.py::deaths_swept`, so a dead producer's END is filed at its death."""
         return await rung_until(lambda: take(self._box()), self._log.path)
 
     def _heads(self) -> list[str]:
@@ -522,7 +523,8 @@ class JobRegistry:
         return starts
 
     def reap_orphans(self) -> None:
-        """The sweep's (`reaper.py::sweep`): a death the lock observed, which no reader waits on.
+        """The sweep's (`reaper.py::sweep`): a death the lock observed, swept as it falls where a waiter stands
+        (`reaper.py::deaths_swept`).
         Its scan is off the gate, which takes each orphan alone, asked again."""
         waited_from = iso_z(datetime.now(UTC) - timedelta(seconds=settings.QUEUE_MAX_WAIT_S))
         box = self._box()

@@ -27,6 +27,7 @@ from promptpotter.application.account import record_refusal
 from promptpotter.application.commands.dispatcher import command_answer
 from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER
 from promptpotter.application.datasets.startability import offer_faults
+from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.application.maintenance.periodic import periodic_sweep
@@ -105,7 +106,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.identity_bundle = bundle
     app.state.job_registry = registry
     sweep_task = asyncio.create_task(periodic_sweep(root))
-    async with MCP_DOOR.running():
+    async with MCP_DOOR.running(), deaths_swept(root):
         yield
     sweep_task.cancel()
     with contextlib.suppress(asyncio.CancelledError):

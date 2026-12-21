@@ -52,7 +52,7 @@ from promptpotter.infrastructure.llm.spend_book import (
 )
 from promptpotter.infrastructure.llm.wallet import cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.io import HeldLock, await_lock, rung_until
+from promptpotter.infrastructure.store.io import HeldLock, await_lock, handed_unless
 from promptpotter.shared.errors import (
     BackendAnswerError,
     CellThrottledError,
@@ -172,19 +172,12 @@ class MachineSlots:
     async def _wait(self, *names: str) -> HeldLock:
         """The first of *names* the kernel hands over as its holder lets go or dies, or a pause."""
         started, pause = loop_now(), run_scope().pause
-        handed = asyncio.ensure_future(await_lock(*(self._root / f"{name}.lock" for name in names)))
-        waits: set[asyncio.Future[Any]] = {handed}
-        if pause is not None and pause.rung_by:
-            waits.add(asyncio.ensure_future(rung_until(lambda: pause.pause_requested() or None, *pause.rung_by)))
-        try:
-            await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for waiting in waits:
-                waiting.cancel()
+        handed = await_lock(*(self._root / f"{name}.lock" for name in names))
+        held = await (handed if pause is None else handed_unless(handed, pause.pause_requested, *pause.rung_by))
         report_throttle_stall(loop_now() - started)
-        if handed.done() and not handed.cancelled():
-            return handed.result()
-        raise asyncio.CancelledError("machine-slot wait aborted")
+        if held is None:
+            raise asyncio.CancelledError("machine-slot wait aborted")
+        return held
 
     @asynccontextmanager
     async def hold(self) -> AsyncIterator[None]:

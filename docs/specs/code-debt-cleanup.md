@@ -30,7 +30,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
-| A | R03 | every holder is a job; one gate per jobs dir | PARTLY (a launch past its limit queues, ded477040, 12-18) | `hold_cycle`, `hold_pass` 0 · 1 row | none | `ring`'s bells beside their subject |
+| A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
@@ -127,16 +127,10 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
 
 ## R03 · Every holder is a job; one admission gate per jobs dir
 
-Lane A, its rest rides the link that moves `ring`'s bells beside their subject · **PARTLY** (mostly done) · probe:
-`git grep -cE "hold_cycle|hold_pass" -- promptpotter` 0; 1 row stands (ded477040, 12-18: a launch past its
+Lane A · **DONE** (r03b, 12-21) · probe:
+`git grep -cE "hold_cycle|hold_pass" -- promptpotter` 0; 0 rows stand (ded477040, 12-18: a launch past its
 account's limit waits in line, one admission rule, `JobRegistry.starts_now`) · keys: none · files:
-`jobs/interlock.py`, `jobs/registry.py`, `store/io.py::ring`.
-
-- **A doorbell rings only the tmp namespace it shares** (s0b-wake, 12-09, symptom): `store/io.py::ring` puts its bells
-  in the machine tempdir, so under `PrivateTmp=true` (`deploy-linux/hardening.sh`) another unit's waiter is not rung.
-  A claimant that dies holding its claim wakes its waiter only at the next release or a pause. Suspected root: the bell
-  lives beside the subject it rings for; a waiter also wakes when the holder's lock dies. **Re-test:** two units
-  with `PrivateTmp` on one store wake each other; killing a claimant wakes its waiter.
+`jobs/interlock.py`, `jobs/registry.py`.
 
 ## R02 · An inner run differs from a run in values, never in mechanism
 
@@ -167,7 +161,7 @@ Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`) · probe:
   makes missing parents up to a campaign, cycle or draft anchor, and an account workspace is no anchor,
   so a straggler write after `delete_account` re-opens a tree with no user in it. The self-delete's ack
   steps around it (`dispatcher.py::Handled.erases_filing`). Root: the workspace is an anchor that only
-  an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account raises
+  an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account, or a wait on its log, raises
   `NotFoundError` and leaves no directory.
 
 ## R08 · A box fact is a box line: quota mints, the release notice, notices, bulletins

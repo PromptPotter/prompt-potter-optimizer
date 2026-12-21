@@ -35,6 +35,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **An origin scored under dials shows its locked level from its first line**, instead of a level that changed once its scoring locked.
 - **A candidate's setting of the wrong type refuses that candidate** instead of ending the run, and a setting its node does not offer is refused once, before it is applied.
 - **Crossover trades only settings a search may move**: a model's route no longer passes to a candidate on another model.
+- **Two runs on the same dataset no longer stall each other** on Linux, where each could wait for an example the other was measuring and never be handed it.
+- **A run waiting on another wakes at once**, whichever service or user the other runs as, and every run waiting on one that died gets its turn.
+- **A killed run is recorded as ended when it dies**, so the next run in line or in a head-to-head starts then, not at the next 15-minute check.
 
 ## [0.9.2] — 2026-12-18
 

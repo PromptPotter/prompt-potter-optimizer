@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from promptpotter.application.jobs.registry import JobRegistry
@@ -8,8 +9,11 @@ from promptpotter.config.paths import PRODUCERS_DIR
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.phases import StopReason
+from promptpotter.domain.records.box import Box
 from promptpotter.infrastructure.docker_host import reap_dead_producers
-from promptpotter.infrastructure.store.io import refuse_on_event_loop
+from promptpotter.infrastructure.holders import read_box
+from promptpotter.infrastructure.producer_lock import producer_path, this_producer
+from promptpotter.infrastructure.store.io import await_free, refuse_on_event_loop
 from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inner_trees
 from promptpotter.infrastructure.store.read_model import file_checkpoints
 from promptpotter.infrastructure.store.root import Root
@@ -18,7 +22,7 @@ from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault
 from promptpotter.shared.identity import default_identity
 
 # The sweep's steps, each returning its faults to `recorded`, any process's.
-SWEEP_STEP, ORPHANS_STEP, CHECKPOINTS_STEP = "sweep", "orphans", "checkpoints"
+SWEEP_STEP, ORPHANS_STEP, CHECKPOINTS_STEP, DEATHS_STEP = "sweep", "orphans", "checkpoints", "deaths"
 
 
 def reclaim_orphan_inner_trees(root: Root) -> list[str]:
@@ -120,3 +124,43 @@ def sweep(root: Root) -> None:
     sweep_dead_cycles(root)
     recorded(root, ORPHANS_STEP, orphans)
     recorded(root, CHECKPOINTS_STEP, checkpoints)
+
+
+async def sweep_deaths(root: Root) -> None:
+    """The whole `sweep` at each death of a producer holding a job, told by the kernel as its lock goes: it ends the
+    cycle before the job, and a head-to-head's exit code reads that stop. Each producer is waited out once, an adopter
+    too (its box line names it), so a job its sweep leaves standing (a line nobody can read) is the next sweep's, never
+    a spin. Its fault stands in `machine-status` as the step's."""
+
+    def holding(box: Box) -> set[str]:
+        # One queued with its ask filed waits on disk for any process (`holders.py::in_flight`).
+        return {job.producer_id for job in box.jobs.values() if not job.released and job.job_id not in box.asks}
+
+    async def outlive(producer_id: str) -> None:
+        await await_free(producer_path(root.jobs_dir, producer_id))
+        if producer_id in holding(read_box(root.jobs_dir)):
+            await asyncio.to_thread(sweep, root)
+
+    await asyncio.to_thread(recorded, root, DEATHS_STEP, list)
+    waited, jobs = {await asyncio.to_thread(this_producer, root.jobs_dir), ""}, JobRegistry.attach(root.jobs_dir)
+    try:
+        async with asyncio.TaskGroup() as deaths:
+            while True:
+                for producer_id in await jobs.until(lambda box: holding(box) - waited or None):
+                    waited.add(producer_id)
+                    deaths.create_task(outlive(producer_id))
+    except* Exception as faults:  # noqa: BLE001
+        said = [fault_said(fault)[0] for fault in faults.exceptions]
+        await asyncio.to_thread(recorded, root, DEATHS_STEP, lambda: said)
+
+
+@asynccontextmanager
+async def deaths_swept(root: Root) -> AsyncIterator[None]:
+    """`sweep_deaths` for the block's span: a job whose producer dies in it ends at that death, never a clock's tick."""
+    deaths = asyncio.create_task(sweep_deaths(root))
+    try:
+        yield
+    finally:
+        deaths.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await deaths

@@ -41,6 +41,7 @@ except ModuleNotFoundError:
 from promptpotter.application import host_surface
 from promptpotter.application.caller import Caller
 from promptpotter.application.host_surface import HostAnswer, HostHold, HostSession, HostTask
+from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.config.settings import settings
 from promptpotter.domain.refusal import Refusal
 from promptpotter.shared.command_result import CommandResult
@@ -286,7 +287,7 @@ def host_server(session: HostSession) -> Server[Any]:
 async def serve_stdio(caller: Caller) -> None:
     """Until the host closes stdin; stdout is the wire, so nothing else may print to it."""
     server = host_server(HostSession(caller))
-    async with stdio_server() as (read, write):
+    async with stdio_server() as (read, write), deaths_swept(caller.stores.root):
         await server.run(read, write, server.create_initialization_options())
 
 

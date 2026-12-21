@@ -75,7 +75,6 @@ from promptpotter.infrastructure.store.io import (
     open_bytes_robust,
     read_bytes_optional,
     read_tail,
-    ring,
     stat_optional,
 )
 from promptpotter.infrastructure.store.layout import (
@@ -927,8 +926,8 @@ class Log[R]:
         self.path, self._encode, self._durable = path, encode, durable
 
     def append(self, *rows: R, check: Callable[[], object] = lambda: None) -> Appended:
-        """Each tail this process holds on the file takes its own lines, so none re-opens it for them; its waiters'
-        doorbells ring once the write lands (`io.py::rung_until`)."""
+        """Each tail this process holds on the file takes its own lines, so none re-opens it for them; the kernel tells
+        its waiters of the write as its handle closes (`io.py::rung_until`)."""
         lines = tuple(map(self._encode, rows))
         with appending(self.path, durable=any(map(self._durable, rows))) as put:
             check()
@@ -942,7 +941,6 @@ class Log[R]:
                         break
                 tail._hold_kept()
                 tail._file()
-        ring(self.path)
         return appended
 
 

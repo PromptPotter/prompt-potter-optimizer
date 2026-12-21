@@ -1,8 +1,8 @@
 import asyncio
 import contextlib
+import ctypes
 import glob
 import gzip
-import hashlib
 import itertools
 import json
 import math
@@ -10,15 +10,15 @@ import os
 import re
 import shutil
 import stat
+import struct
 import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Coroutine, Hashable, Iterable, Iterator
 from functools import partial
-from multiprocessing.connection import Client, Listener
 from pathlib import Path, PurePosixPath
-from typing import IO, Any, ClassVar, NamedTuple
+from typing import IO, Any, ClassVar, NamedTuple, cast
 
 import yaml
 
@@ -30,7 +30,6 @@ from promptpotter.shared.errors import ConflictError, NotFoundError
 from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 
 if sys.platform == "win32":
-    import ctypes
     import msvcrt
 
     class _Overlapped(ctypes.Structure):
@@ -42,12 +41,13 @@ if sys.platform == "win32":
 
     _LOCK_VIOLATION = 33
 
-    def _lock_at(fd: int, at: int, *, block: bool = False) -> bool:
+    def _lock_at(fd: int, at: int, *, block: bool = False, shared: bool = False) -> bool:
         """`LockFileEx`, whose wait blocks in the kernel until the holder lets go: the C runtime's
         blocking `_locking` retries once a second instead."""
         place = _Overlapped(offset=at & 0xFFFFFFFF, offset_high=at >> 32)
         exclusive, at_once = 0x2, 0x1
-        if _kernel32.LockFileEx(msvcrt.get_osfhandle(fd), exclusive if block else exclusive | at_once, 0, 1, 0, place):
+        flags = (0 if shared else exclusive) | (0 if block else at_once)
+        if _kernel32.LockFileEx(msvcrt.get_osfhandle(fd), flags, 0, 1, 0, place):
             return True
         if block or ctypes.get_last_error() != _LOCK_VIOLATION:
             raise ctypes.WinError(ctypes.get_last_error())
@@ -137,16 +137,30 @@ else:
     def _unlock(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
-    # A byte's lock is a POSIX record lock, the process's: `KeyedLocks` keeps one handle a process.
+    if sys.platform == "linux":
+
+        def _byte(fd: int, how: int, at: int) -> None:
+            """The open file's record lock (`F_OFD_SETLKW` 38, `F_OFD_SETLK` 37, numbered: a Python built on older
+            headers names neither): the process's lock reads two threads of two processes waiting on each other as a
+            cycle and refuses one (`EDEADLK`), and the open file's has no such refusal. Either excludes the other."""
+            kind = fcntl.F_UNLCK if how == fcntl.LOCK_UN else fcntl.F_WRLCK
+            fcntl.fcntl(fd, 38 if how == fcntl.LOCK_EX else 37, struct.pack("hhqqi4x", kind, os.SEEK_SET, at, 1, 0))
+
+    else:
+
+        def _byte(fd: int, how: int, at: int) -> None:
+            fcntl.lockf(fd, how, 1, at)
+
+    # Off Linux a byte's lock is a POSIX record lock, the process's: `KeyedLocks` keeps one handle a process.
     def _lock_at(fd: int, at: int, *, block: bool = False) -> bool:
         try:
-            fcntl.lockf(fd, fcntl.LOCK_EX if block else fcntl.LOCK_EX | fcntl.LOCK_NB, 1, at)
+            _byte(fd, fcntl.LOCK_EX if block else fcntl.LOCK_EX | fcntl.LOCK_NB, at)
         except BlockingIOError, PermissionError:
             return False
         return True
 
     def _unlock_at(fd: int, at: int) -> None:
-        fcntl.lockf(fd, fcntl.LOCK_UN, 1, at)
+        _byte(fd, fcntl.LOCK_UN, at)
 
     def _waiting_handle(_name: str) -> int | None:
         # A wait blocks no other call on the handle, and a second handle's close would drop every key the process holds.
@@ -930,115 +944,268 @@ async def await_lock(*paths: Path) -> HeldLock:
     for path in paths:
         if (lock := _take(path, block=False)) is not None:
             return lock
+    return await _first_handed({path.name: partial(_held_once_free, path) for path in paths}, HeldLock.release)
+
+
+async def _first_handed[T](takes: dict[str, Callable[[], T]], drop: Callable[[T], object]) -> T:
+    """What the first of *takes* is handed, each waited on in the kernel off the loop. A hold nobody took would stand
+    for its process's life, so *drop* gets it where the first is already handed, where its loop is closed, and where
+    the wait is cancelled in the turn that handed it."""
     loop = asyncio.get_running_loop()
-    first: asyncio.Future[HeldLock] = loop.create_future()
+    first: asyncio.Future[T] = loop.create_future()
 
-    def handed(outcome: HeldLock | OSError) -> None:
+    def hand(outcome: T | OSError) -> None:
+        if first.done():
+            if not isinstance(outcome, OSError):
+                drop(outcome)
+        elif isinstance(outcome, OSError):
+            first.set_exception(outcome)
+        else:
+            first.set_result(outcome)
+
+    def handed(outcome: T | OSError) -> None:
         try:
-            loop.call_soon_threadsafe(_first, first, outcome)
+            loop.call_soon_threadsafe(hand, outcome)
         except RuntimeError:
-            if isinstance(outcome, HeldLock):
-                outcome.release()
+            if not isinstance(outcome, OSError):
+                drop(outcome)
 
-    give_ups = [_handing(path.name, partial(_held_once_free, path), HeldLock.release, handed) for path in paths]
+    give_ups = [_handing(what, take, drop, handed) for what, take in takes.items()]
     try:
         return await first
+    except asyncio.CancelledError:
+        if first.done() and not first.cancelled() and first.exception() is None:
+            drop(first.result())
+        raise
     finally:
         for give_up in give_ups:
             give_up()
 
 
-def _first(first: asyncio.Future[HeldLock], outcome: HeldLock | OSError) -> None:
-    if first.done():
-        if isinstance(outcome, HeldLock):
-            outcome.release()
-    elif isinstance(outcome, OSError):
-        first.set_exception(outcome)
-    else:
-        first.set_result(outcome)
+async def await_free(path: Path) -> None:
+    """Once nobody holds *path*, a lock taken by `take_lock`: its thread waits on it SHARED and closes it. Never `_take`,
+    which makes a retired producer's file again, and whose exclusive hold `probe_lock` reads as a producer alive."""
 
-
-# A doorbell: a wait on another process's write listens on an address filed under its subject, and
-# the writer rings each address after its write. A ring is a hint, never the news: the waiter reads
-# its subject once it listens, so a write before it listened is seen, and a lost ring loses no write.
-
-
-def _bells(subject: Path) -> Path:
-    """The machine's, beside no data root: a waiter's address is no file the root stores. Resolved at each ask, never
-    kept: one asked before its subject, or a link to it, landed would be another address than its writer rings."""
-    named = os.path.normcase(os.path.realpath(subject)).encode("utf-8")
-    return Path(tempfile.gettempdir()) / "promptpotter-bells" / hashlib.sha256(named).hexdigest()[:32]
-
-
-def ring(subject: Path) -> None:
-    """One byte to each waiter filed under *subject*; a dead waiter's address is unfiled."""
-    try:
-        bells = os.listdir(long_form(filed := _bells(subject)))
-    except FileNotFoundError:
-        return
-    for bell in bells:
-        path = filed / bell
+    def freed() -> None:
         try:
-            with Client(path.read_text(encoding="utf-8")) as rung:
-                rung.send_bytes(b"\0")
-        except FileNotFoundError, ConnectionRefusedError:
-            _unfile(path)
-        except OSError:
-            continue
+            fd = os.open(long_form(path), os.O_RDONLY)
+        except FileNotFoundError:
+            return
+        try:
+            if sys.platform == "win32":
+                _lock_at(fd, 0, block=True, shared=True)
+                _unlock(fd)
+            else:
+                fcntl.flock(fd, fcntl.LOCK_SH)
+        finally:
+            os.close(fd)
+
+    await _first_handed({path.name: freed}, lambda _: None)
 
 
-def _file_bell(subject: Path, address: str, filed: list[Path]) -> None:
-    """Filed before its waiter's first read: a ring that meets it half-written signals a write that
-    read sees."""
-    os.makedirs(long_form(_bells(subject)), exist_ok=True)
-    bell = _bells(subject) / f"{os.urandom(8).hex()}.bell"
-    with open(long_form(bell), "x", encoding="utf-8") as at:
-        filed.append(bell)
-        at.write(address)
+async def handed_unless[T: HeldLock | KeyHold](
+    handed: Coroutine[Any, Any, T], stopped: Callable[[], object], *subjects: Path
+) -> T | None:
+    """What *handed* is handed, or ``None`` where *stopped* answers first, heard by a write to one of *subjects*; with
+    no subject, *handed* alone. Cancelled, it releases what *handed* got; a refused listen raises, never a stop."""
+    if not subjects:
+        return await handed
+    got = asyncio.ensure_future(handed)
+    stop = asyncio.ensure_future(rung_until(lambda: stopped() or None, *subjects))
+    try:
+        await asyncio.wait((got, stop), return_when=asyncio.FIRST_COMPLETED)
+    except asyncio.CancelledError:
+        if got.done() and not got.cancelled() and got.exception() is None:
+            got.result().release()
+        raise
+    finally:
+        got.cancel()
+        stop.cancel()
+    if got.done() and not got.cancelled():
+        return got.result()
+    if stop.exception() is not None:
+        raise cast(BaseException, stop.exception())
+    return None
 
 
-def _unfile(bell: Path) -> None:
-    """Gone, or left to the next ring: Windows refuses the unlink while a ringer reads the address, and
-    that ring, or the one after it, meets a dead address and unfiles it (`ring`)."""
-    with contextlib.suppress(FileNotFoundError, PermissionError):
-        os.unlink(long_form(bell))
+# What a wait listens to (a platform's place: a watch, a directory, an open file), mapped onto its waits: the name each
+# waits on and what wakes it. The kernel tells the place of a write, never its writer: a writer in any unit, user or
+# release wakes it, and nothing is filed, so a killed waiter leaves nothing behind.
+_WAITS: dict[Hashable, set[tuple[str, Callable[[], object]]]] = {}
+_WAITS_LOCK = threading.Lock()
+
+
+def _wake(at: Hashable | None, name: str = "") -> None:
+    """Every wait at *at* on *name*: an empty name wakes every wait there, and ``None`` every wait there is."""
+    with _WAITS_LOCK:
+        woken = [
+            wake
+            for place, waits in _WAITS.items()
+            if at is None or place == at
+            for waited, wake in waits
+            if not name or waited == name
+        ]
+    for wake in woken:
+        wake()
+
+
+if sys.platform == "win32":
+    _kernel32.FindFirstChangeNotificationW.restype = _kernel32.CreateEventW.restype = ctypes.c_void_p
+    _kernel32.FindFirstChangeNotificationW.argtypes = (ctypes.c_wchar_p, ctypes.c_int, ctypes.c_uint32)
+    _kernel32.CreateEventW.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_void_p)
+    _by_handles = (ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p), ctypes.c_int, ctypes.c_uint32)
+    _kernel32.WaitForMultipleObjects.argtypes = _by_handles
+    for _by_handle in ("FindNextChangeNotification", "FindCloseChangeNotification", "SetEvent", "CloseHandle"):
+        getattr(_kernel32, _by_handle).argtypes = (ctypes.c_void_p,)
+    # Each directory this process listens to, and the event that ends it.
+    _LISTENING: dict[str, int] = {}
+
+    def _listen(subject: Path) -> str:
+        """Its directory, told of each file named, sized or written there and never which: a write is told as its
+        handle closes. Its handle lets the directory be deleted or moved, never one above it moved."""
+        at = os.path.normcase(directory := long_form(subject.parent))
+        if at in _LISTENING:
+            return at
+        named, sized, written, forever = 0x1, 0x8, 0x10, 0xFFFFFFFF
+        told = _kernel32.FindFirstChangeNotificationW(directory, False, named | sized | written)
+        if told in (None, ctypes.c_void_p(-1).value):
+            raise ctypes.WinError(ctypes.get_last_error())
+        ended = _LISTENING[at] = _kernel32.CreateEventW(None, True, False, None)
+
+        def hear() -> None:
+            both = (ctypes.c_void_p * 2)(ended, told)
+            waited = partial(_kernel32.WaitForMultipleObjects, 2, both, False, forever)
+            while waited() == 1 and _kernel32.FindNextChangeNotification(told):
+                _wake(at)
+            # Ended, or refused by the kernel: each wait still here listens anew or raises.
+            with _WAITS_LOCK:
+                if _LISTENING.get(at) == ended:
+                    del _LISTENING[at]
+            _wake(at)
+            _kernel32.FindCloseChangeNotification(told)
+            _kernel32.CloseHandle(ended)
+
+        threading.Thread(target=hear, name="listening", daemon=True).start()
+        return at
+
+    def _unlisten(at: Hashable) -> None:
+        if (ended := _LISTENING.pop(str(at), None)) is not None:
+            _kernel32.SetEvent(ended)
+
+elif sys.platform == "linux":
+    _libc = ctypes.CDLL(None, use_errno=True)
+    # The process's one `inotify` handle, made by its first wait, and the one thread that reads it.
+    _INOTIFY: list[int] = []
+
+    def _refused(what: str, path: str) -> OSError:
+        """Its errno's own class: a missing directory is a `FileNotFoundError` (`_created` makes it), and a full
+        watch table is no full disk."""
+        told = ctypes.get_errno()
+        return OSError(told, f"inotify: {what}: {os.strerror(told)}", path)
+
+    def _listen(subject: Path) -> tuple[int, int]:
+        """Its directory's watch, told of a file closed after a write there or moved in, by name (`0x8 | 0x80`). Asked
+        again, the kernel answers the same watch. The place names its handle too: a watch outlives no handle."""
+        if not _INOTIFY:
+            if (fd := _libc.inotify_init1(0o2000000)) < 0:
+                raise _refused("init", "")
+            _INOTIFY.append(fd)
+            threading.Thread(target=_hear, args=(fd,), name="listening", daemon=True).start()
+        if (wd := _libc.inotify_add_watch(_INOTIFY[0], os.fsencode(at := str(subject.parent)), 0x8 | 0x80)) < 0:
+            raise _refused("watch", at)
+        return _INOTIFY[0], wd
+
+    def _unlisten(at: Hashable) -> None:
+        # A watch the kernel dropped (its directory gone) answers EINVAL, which is no error.
+        fd, wd = cast(tuple[int, int], at)
+        if _INOTIFY[:1] == [fd]:
+            _libc.inotify_rm_watch(fd, wd)
+
+    def _hear(fd: int) -> None:
+        """Each event wakes its watch's waits on its name; a lost one (`wd` -1, a full queue) wakes every wait. Ended
+        on any error, it empties its handle and wakes every wait, so each listens anew or raises."""
+        try:
+            while told := os.read(fd, 1 << 16):
+                at = 0
+                while at < len(told):
+                    wd, _, _, size = struct.unpack_from("iIII", told, at)
+                    name, at = told[at + 16 : at + 16 + size].split(b"\0", 1)[0], at + 16 + size
+                    _wake(None if wd == -1 else (fd, wd), os.fsdecode(name))
+        finally:
+            with _WAITS_LOCK:
+                _INOTIFY.remove(fd)
+            os.close(fd)
+            _wake(None)
+
+else:
+    import select
+
+    # Each file or directory this process listens to, by its open descriptor, which the one `kqueue` names.
+    _KQUEUE: list[select.kqueue] = []
+    _OPENED: dict[str, int] = {}
+
+    def _listen(subject: Path) -> str:
+        """The subject itself, or its directory until it is there: one deleted or renamed is opened anew at the next
+        read. Untested: nobody runs a macOS desk."""
+        at = str(subject if os.path.exists(subject) else subject.parent)
+        if at not in _OPENED:
+            if not _KQUEUE:
+                _KQUEUE.append(select.kqueue())
+                threading.Thread(target=_hear, args=(_KQUEUE[0],), name="listening", daemon=True).start()
+            fd = _OPENED[at] = os.open(at, 0x8000)  # O_EVTONLY
+            told = select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND | select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME
+            _KQUEUE[0].control(
+                [select.kevent(fd, select.KQ_FILTER_VNODE, select.KQ_EV_ADD | select.KQ_EV_CLEAR, told)], 0
+            )
+        return at
+
+    def _unlisten(at: Hashable) -> None:
+        if (fd := _OPENED.pop(str(at), None)) is not None:
+            os.close(fd)
+
+    def _hear(queue: select.kqueue) -> None:
+        while True:
+            for event in queue.control(None, 16):
+                with _WAITS_LOCK:
+                    at = next((at for at, fd in _OPENED.items() if fd == event.ident), None)
+                    if at is not None and event.fflags & (select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME):
+                        os.close(_OPENED.pop(at))
+                _wake(at)
 
 
 async def rung_until[T](take: Callable[[], T | None], *subjects: Path) -> T:
-    """What *take* first answers, read as the waiter listens and again at each ring of a write to
-    one of *subjects*: no clock, so a loaded desk reads as an idle one."""
-    assert subjects, "a wait no write rings never ends"
+    """What *take* first answers, read once the waiter listens to each of *subjects* and again at each write to one: no
+    clock, so a loaded desk reads as an idle one. It listens anew before every read, so no write falls between and a
+    directory made anew is heard. *take* writes nothing in a subject's directory, or it wakes itself (Windows hears
+    every write there)."""
+    assert subjects, "a wait no write wakes never ends"
     loop, rung = asyncio.get_running_loop(), asyncio.Event()
-    listener, filed = Listener(backlog=16), list[Path]()
 
-    def hear() -> None:
-        while True:
-            try:
-                listener.accept().close()
-            except OSError:
-                return
-            if not filed:
-                return
-            with contextlib.suppress(RuntimeError):
-                loop.call_soon_threadsafe(rung.set)
+    def woken() -> None:
+        # Suppressed: one closed loop would kill the one thread that wakes every wait of the process.
+        with contextlib.suppress(RuntimeError):
+            loop.call_soon_threadsafe(rung.set)
 
-    hearing = threading.Thread(target=hear, name="doorbell", daemon=True)
+    filed: set[tuple[Hashable, str]] = set()
     try:
-        for subject in subjects:
-            _file_bell(subject, str(listener.address), filed)
-        hearing.start()
-        while (got := take()) is None:
+        while True:
+            with _WAITS_LOCK:
+                for subject in subjects:
+                    place = _created(subject, partial(_listen, subject))
+                    _WAITS.setdefault(place, set()).add((subject.name, woken))
+                    filed.add((place, subject.name))
+            if (got := take()) is not None:
+                return got
             await rung.wait()
             rung.clear()
-        return got
     finally:
-        bells, filed[:] = list(filed), []
-        for bell in bells:
-            _unfile(bell)
-        if hearing.is_alive():
-            Client(listener.address).close()
-            hearing.join()
-        listener.close()
+        with _WAITS_LOCK:
+            for at, name in filed:
+                if (waits := _WAITS.get(at)) is not None:
+                    waits.discard((name, woken))
+                    if not waits:
+                        del _WAITS[at]
+                        _unlisten(at)
 
 
 # Line i of a keyed lock file names key i, and key i's lock is the byte at `_KEYED_AT + i`, past
@@ -1068,7 +1235,7 @@ class KeyHold:
 
 class KeyedLocks:
     """`take_lock` for many fixed-width keys in one file, made once: the kernel drops a key's lock
-    with its holder. POSIX's record lock is the process's (a second handle takes a held byte again,
+    with its holder. Off Linux, POSIX's record lock is the process's (a second handle takes a held byte again,
     and its close drops every one), so a process asks its own holds first and keeps one handle, on
     Windows open only while it holds a key, and a key's wait there on a handle of its own (`_waiting_handle`).
     A key is appended once, under the byte before the locks."""
@@ -1161,18 +1328,15 @@ class KeyedLocks:
                 _unlock_at(self._fd, _KEYED_AT + slot)
         self._let_go(slot)
 
-    def watched(self, key: str) -> Path:
-        """The bell *key*'s holder rings by letting go, or by dying: a daemon thread waits for it, this process's
-        holder or the kernel's, then frees it and rings, so a waiter listening there wakes for that key alone."""
-        bell = self._path.with_name(f"{self._path.name}.{key}")
+    async def once_free(self, key: str) -> KeyHold:
+        """*key*, handed over as its holder lets go or dies, this process's or the kernel's, waited on off the loop."""
 
-        def watch() -> None:
-            if (hold := self.take(key, wait_s=math.inf)) is not None:
-                hold.release()
-            ring(bell)
+        def taken() -> KeyHold:
+            hold = self.take(key, wait_s=math.inf)
+            assert hold is not None, "an endless take returns its hold"
+            return hold
 
-        threading.Thread(target=watch, name=f"watch {key}", daemon=True).start()
-        return bell
+        return await _first_handed({key: taken}, KeyHold.release)
 
     def _let_go(self, slot: int) -> None:
         with self._lock:

@@ -559,12 +559,12 @@ class ReplayFeed:
     def claim(self, sample_key: str) -> KeyHold | None:
         """An OS lock the kernel drops with its holder, so none can time a live holder out; its
         holder files the cell's answer before it releases the lock, which a waiter then replays,
-        woken by `claim_rung`."""
+        handed the claim by `claim_once_free`."""
         return self._claims().take(self.cell_key(sample_key))
 
-    def claim_rung(self, sample_key: str) -> Path:
-        """The bell its claim's release or its holder's death rings (`KeyedLocks.watched`), and no other write."""
-        return self._claims().watched(self.cell_key(sample_key))
+    async def claim_once_free(self, sample_key: str) -> KeyHold:
+        """The claim, handed over as its holder lets go or dies (`KeyedLocks.once_free`)."""
+        return await self._claims().once_free(self.cell_key(sample_key))
 
     def _claims(self) -> KeyedLocks:
         return archive_locks(self._archive.path(ArchiveFile.LOCKS).parent)
