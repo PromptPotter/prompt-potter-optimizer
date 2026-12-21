@@ -33,6 +33,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A self-optimization cell still waiting for its turn to send** no longer names a previous inner run in its progress.
 - **A check of a data root** (the upgrade's dry run, or a tool handed a data root) reads that root's own model catalogue and price lists, never those of the one its process started in.
 - **An origin scored under dials shows its locked level from its first line**, instead of a level that changed once its scoring locked.
+- **A candidate's setting of the wrong type refuses that candidate** instead of ending the run, and a setting its node does not offer is refused once, before it is applied.
+- **Crossover trades only settings a search may move**: a model's route no longer passes to a candidate on another model.
 
 ## [0.9.2] — 2026-12-18
 

@@ -27,6 +27,7 @@ from promptpotter.application.optimizers.potter.dispatch.injections.layer_state 
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids, detectable_rows
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import citable_fields
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
+    ParamOffer,
     build_l1_response_schema,
     effective_l1_field_names,
     param_offers,
@@ -68,7 +69,7 @@ from promptpotter.domain.optimizer_state import (
 )
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_overlay import overlaid
-from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pipeline_schema import PipelineSchema, never_axis
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
@@ -134,10 +135,13 @@ async def l1_generate(view: PotterView) -> L1Generation:
         return L1Generation([], reason, budget)
 
     children = ctx.read(Children)
+    offers = param_offers(pipeline_schema, schema_field_rename=schema_field_rename)
     population: list[Proposal] = []
     for i, v in enumerate(generated.said.variants[:n_variants]):
-        # Unfiltered: `bench/children.py::carried_writes` fails the child on an undeclared node or field.
+        # `bench/children.py::carried_writes` fails the child on an undeclared node, field or key.
         texts, failures = applied_edits(v.edits, opt_sp, pooled=pooled)
+        written, withheld = offered_writes(v.pipeline_overlay, offers, pipeline_schema)
+        failures += withheld
         prompt_loci: dict[Locus, Any] = dict(texts)
         prompt_loci.update(
             {Locus(node, SHOTS_KEY): [key_of[i] for i in ids if i in key_of] for node, ids in v.shots.items()}
@@ -155,7 +159,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
         population.append(
             children.child(
                 [opt_sp],
-                overlay=v.pipeline_overlay,
+                overlay=written,
                 failures=failures,
                 prompt_loci=prompt_loci,
                 changes_description=v.mechanism,
@@ -256,21 +260,39 @@ async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: Node
     return Critique(readout=cast(CritiqueReadout, result.said.model_dump()))
 
 
+def offered_writes(
+    overlay: Mapping[str, Mapping[str, Any]], offers: Mapping[str, Sequence[ParamOffer]], schema: PipelineSchema
+) -> tuple[dict[str, dict[str, Any]], list[ValidationFailure]]:
+    """*overlay* less what L1's own wire (*offers*) withheld, refused before the bench's door: the wire is L1's offer.
+    A never-axis key and a node *schema* lacks pass on, the door's to refuse; every node stays, emptied or not."""
+    written: dict[str, dict[str, Any]] = {}
+    withheld: list[ValidationFailure] = []
+    for node, params in overlay.items():
+        offered = [o.row.key for o in offers.get(node, ())]
+        written[node] = {}
+        for key, value in params.items():
+            if schema.get_node(node) is None or never_axis(key) or key in offered:
+                written[node][key] = value
+            else:
+                withheld.append(
+                    ValidationFailure(
+                        axis=f"{node}.{key}",
+                        value=str(value)[:80],
+                        allowed=offered,
+                        reason=ValidationReason.UNKNOWN_PARAM,
+                    )
+                )
+    return written, withheld
+
+
 def parse_population(
     proposals: list[Proposal],
     parent: OptSearchPoint,
     schema: PipelineSchema,
     *,
     runtime_failures: Sequence[RuntimeFailure],
-    schema_field_rename: bool,
 ) -> list[Proposal]:
-    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged on the wire (``l1.py``), where demo ids still exist.
-    A key the wire did not offer (`param_offers`, under the run's *schema_field_rename*) is convicted here: the
-    wire is L1's offer, so its parse admits nothing beyond it."""
-    offered = {
-        node: [o.row.key for o in offers]
-        for node, offers in param_offers(schema, schema_field_rename=schema_field_rename).items()
-    }
+    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged on the wire (``l1.py``), where demo ids still exist."""
     parsed: list[Proposal] = []
     for cp in proposals:
         pipeline_overlay = cp.overlay
@@ -282,25 +304,11 @@ def parse_population(
             *l1_prompt_fields_open(prompt_edit, pipeline_schema=schema),
             *l1_text_free_of_markup(prompt_edit, parent.loci()),
         ]
-        convicted = {vf.axis for vf in cp.validation_failures if vf.reason is ValidationReason.UNKNOWN_PARAM}
         if pipeline_overlay:
             # The DELTA, unlike the placeholder check below: these convict what was PROPOSED.
             failures += [
                 *l1_config_not_in_runtime_failures(
                     pipeline_overlay, runtime_failures=runtime_failures, pipeline_params=merged_pp
-                ),
-                *(
-                    ValidationFailure(
-                        axis=f"{node}.{key}",
-                        value=str(value)[:80],
-                        allowed=offered.get(node, []),
-                        reason=ValidationReason.UNKNOWN_PARAM,
-                    )
-                    for node, params in pipeline_overlay.items()
-                    if schema.get_node(node) is not None and isinstance(params, Mapping)
-                    for key, value in params.items()
-                    # A key the bench already found undeclared (`Children.child`) is not convicted twice.
-                    if key not in offered.get(node, ()) and f"{node}.{key}" not in convicted
                 ),
                 *l1_prose_within_ceiling(pipeline_overlay, schema=schema),
             ]
@@ -334,13 +342,7 @@ async def propose_l1_population(ctx: NodeContext, layout_spec: NodeLayoutSpec) -
     lineage, target = view.lineage, view.target
     generation = await l1_generate(view)
     checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
-    parsed = parse_population(
-        checked,
-        lineage.parent,
-        view.pipeline_schema,
-        runtime_failures=target.runtime_failures(),
-        schema_field_rename=ctx.knobs(L1GenerateKnobs).schema_field_rename,
-    )
+    parsed = parse_population(checked, lineage.parent, view.pipeline_schema, runtime_failures=target.runtime_failures())
     generation = replace(generation, proposals=parsed)
     ctx.emit(l1_readout(ctx, generation))
     return Proposals(proposals=generation.proposals)

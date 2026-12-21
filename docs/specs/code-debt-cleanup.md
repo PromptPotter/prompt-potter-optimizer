@@ -41,7 +41,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17; r18f, 12-18) | fates decided 5 · 1 row (a step reads the disk past its tree's listing) | L (moved r18c, r18d, r16c, r18e, r18f) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
-| C 2 | R21 | one typed node document | PARTLY (r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 1 row (an undeclared knob is refused twice) | L, P | — |
+| C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | PARTLY (r19c, 12-16; a row by r30k, 12-17) | shuffle, mtime, module digest 0 · 1 row (a cycle's export names its campaign's treatment) | T (moved by r19, r19b, r19c), L (r19c) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
@@ -447,7 +447,7 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
-Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node document, r21) · probe:
+Lane C, after R23 · **DONE** (r21e, 12-21; the read half, `10ea7c5f6`; the typed node document, r21) · probe:
 `git grep -c "dict\[str, Any\]" -- promptpotter` 606 / 125 files; the nested bags (`git grep -hE
 "(dict|Mapping)\[str, (dict|Mapping)\[str, (Any|object)\]\]"`, less `maintenance/steps.py`) 85 lines · keys: L + P ·
 files: `optimizer_manifest.py`, `llm/model_catalogue.py`, `potter/dispatch/schemas.py` · r21b (12-17): an arm is
@@ -455,13 +455,8 @@ its own layer (`outer_arm`), the selection refuses it as the optimizer's, an ope
 outer and its job's END line files it · r21c (12-18): a measured pass carries its arm's author to the seat, a seat's
 door judges and resolves its arm once and its beat reads the line the door laid, `select_optimizer` reads
 `OptimizationConfig` whole · r21d (12-18): install files are read by the home their caller's `Root` holds, and a call
-key meets its model's stated range at selection, at the arms gate and on a target node · 1 row.
-
-- **An undeclared knob is refused twice** (r21d2's report, 12-18): `application/bench/children.py::overlay_failures`
-  reports `unknown_param` for `temperature` on the served `llm_only` node (which declares no temperature axis) and
-  the range failure beside it. Root: a knob is a view on the node's typed document, so a key the node does not
-  declare is one refusal, judged before any range. **Re-test:** an overlay of `temperature: 5` on `llm_only` reports
-  one failure, `unknown_param`.
+key meets its model's stated range at selection, at the arms gate and on a target node · r21e (12-21): a key a
+node does not offer and a value off its type are refused once, at the child's door, before either is laid · 0 rows.
 
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 

@@ -4,17 +4,17 @@ from typing import Any
 
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
-from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS, PipelineParams
-from promptpotter.domain.pipeline_schema import SCHEMA_OWNED_FIELDS, PipelineSchema, json_type_admits
+from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.pipeline_schema import PipelineSchema, json_type_admits, never_axis
 from promptpotter.domain.search_point import SHOTS_KEY, missing_template_vars
 from promptpotter.domain.value_tree import Delivery, visibility_of
 from promptpotter.infrastructure.llm.model_catalogue import stated_range_breaches
 
 
-def _off_carrier(locus: Locus, value: object, allowed: list[str]) -> ValidationFailure:
-    return ValidationFailure(
-        axis=locus.name, value=str(value)[:300], allowed=allowed, reason=ValidationReason.UNKNOWN_PARAM
-    )
+def _off_carrier(
+    locus: Locus, value: object, allowed: list[str], reason: ValidationReason = ValidationReason.UNKNOWN_PARAM
+) -> ValidationFailure:
+    return ValidationFailure(axis=locus.name, value=str(value)[:300], allowed=allowed, reason=reason)
 
 
 def carried_writes(
@@ -25,7 +25,9 @@ def carried_writes(
     overlay: Mapping[str, Any],
     demo: Collection[str],
 ) -> tuple[dict[Locus, Any], dict[str, dict[str, Any]], list[ValidationFailure]]:
-    """Each carrier writes its own kind or nothing: a refused write is a failure on the child, never a config write."""
+    """Each carrier writes its own kind or nothing: a refused write is a failure on the child, never a config write.
+    A config key is asked what the node's document alone answers, before anything is laid: never an axis, offered no
+    search, or a value its row's type does not admit."""
     failures: list[ValidationFailure] = []
     ghosts: set[str] = set()
 
@@ -77,15 +79,25 @@ def carried_writes(
                 shots = [SHOTS_KEY] if node.prompt_info is not None else []
                 failures.append(_off_carrier(locus, value, [*node.prompt_fields, *shots]))
     config: dict[str, dict[str, Any]] = {}
+    movable = schema.node_param_keys()
     for name, params in overlay.items():
         if not isinstance(params, dict) or not declared(name):
             continue
+        node = schema.get_node(name)
+        assert node is not None
+        offered = movable.get(name, set())
         for key, value in params.items():
-            if schema.locus_kind(name, key) == "config":
-                config.setdefault(name, {})[key] = value
+            locus = Locus(name, key)
+            json_type = node.param_row(key).json_type if key in offered else None
+            if never_axis(key):
+                failures.append(_off_carrier(locus, value, [], ValidationReason.FORBIDDEN_AXIS))
+            elif key not in offered:
+                failures.append(_off_carrier(locus, value, sorted(offered)))
+            elif json_type and value is not None and not json_type_admits(json_type, value):
+                shown = f"{value!r} ({type(value).__name__})"
+                failures.append(_off_carrier(locus, shown, [json_type], ValidationReason.TYPE_MISMATCH))
             else:
-                emittable = sorted(schema.node_param_keys().get(name, set()))
-                failures.append(_off_carrier(Locus(name, key), value, emittable))
+                config.setdefault(name, {})[key] = value
     return prompts, config, failures
 
 
@@ -96,47 +108,28 @@ def overlay_failures(
     running: PipelineParams,
     home: Path,
 ) -> list[ValidationFailure]:
-    """The deterministic twin of a wire schema, judged on the model *running* (the child's config) answers with."""
+    """What the model decides of a laid value, judged on the model *running* (the child's config) answers with;
+    a key and its type are ``carried_writes``' to refuse, before the lay."""
     failures: list[ValidationFailure] = []
-    emittable = pipeline_schema.node_param_keys()
     for node_name, node_params in pipeline_overlay.items():
         node = pipeline_schema.get_node(node_name)
         assert node is not None, "carried_writes strips an undeclared node first"
-        node_emittable = emittable.get(node_name, set())
         proposed = running.node(node_name).model
         for param, value in node_params.items():
-            row = node.param_row(param)
-            shown, allowed = str(value), list[str]()
-            if param in SCHEMA_OWNED_FIELDS or param in PARAM_FORBIDDEN_KEYS:
-                reason = ValidationReason.FORBIDDEN_AXIS
-            # After the forbidden axes, so a leaked `provider` keeps its specific reason.
-            elif param not in node_emittable:
-                reason, allowed = ValidationReason.UNKNOWN_PARAM, sorted(node_emittable)
-            elif row.json_type and value is not None and not json_type_admits(row.json_type, value):
-                reason, allowed = ValidationReason.TYPE_MISMATCH, [row.json_type]
-                shown = f"{value!r} ({type(value).__name__})"
+            options = pipeline_schema.param_options(node, param, model=proposed if isinstance(proposed, str) else None)
             # `is not None`, never truthiness: `[]` is a declared axis.
-            elif (
-                (
-                    options := pipeline_schema.param_options(
-                        node, param, model=proposed if isinstance(proposed, str) else None
-                    )
-                )
-                is not None
-                and value is not None
-                and value not in options
-            ):
-                allowed = list(options)
-                reason = (
-                    ValidationReason.NOT_IN_AVAILABLE_MODELS
-                    if param == "model"
-                    else ValidationReason.NOT_ACCEPTED_BY_MODEL
-                    if value in (row.allowed or ())
-                    else ValidationReason.NOT_IN_PARAM_ALLOWED_VALUES
-                )
-            else:
+            if options is None or value is None or value in options:
                 continue
-            failures.append(ValidationFailure(axis=f"{node_name}.{param}", value=shown, allowed=allowed, reason=reason))
+            reason = (
+                ValidationReason.NOT_IN_AVAILABLE_MODELS
+                if param == "model"
+                else ValidationReason.NOT_ACCEPTED_BY_MODEL
+                if value in (node.param_row(param).allowed or ())
+                else ValidationReason.NOT_IN_PARAM_ALLOWED_VALUES
+            )
+            failures.append(
+                ValidationFailure(axis=f"{node_name}.{param}", value=str(value), allowed=list(options), reason=reason)
+            )
         # The running node's sent call against its running model's stated ranges: a model move is judged too.
         sent = running.node(node_name).laid_keys()
         for key, stated in (stated_range_breaches(home, proposed, sent) if isinstance(proposed, str) else {}).items():

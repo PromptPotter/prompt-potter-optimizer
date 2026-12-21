@@ -59,7 +59,7 @@ LLM nodes additionally:
 - **Prompt exposure** — `prompt_info.fields` (`domain/pipeline_schema.py::NodePromptInfo`, required) names the target prompt's parts in render order, and that order sits inside the archive key. `prompt_info.rewrite_field` names the field a whole-prompt rewrite (CAPO, GEPA, LEVI's `rewrites: prompt`) lands in; a node declaring none refuses such a peer before the mint. A connector whose backend serves none declares it in its node template.
 - **Shots are part of the target prompt, carried by key and rendered last.** `shots` name demo-pool rows (`DatasetSplit.demo`) by `Sample.key`; `OptSearchPoint.scored_prompts(schema, framing, demo=)` resolves them after the fields. The individual never carries a row's text; the export carries the resolved block. A demo row is never scored and never reaches a panel or the bench set. Editors: `l1_generate`'s `shots` slot (`k_max`, `potter/validators.py::l1_shots_in_demo_pool`); an `algorithm` member without a model call (`optimizers/capo/members.py::FewShot`, `cross_shots`).
 - **Optimizer-discoverable parameters** — declared accepted values become search axes, hardcoded on neither side.
-- **Self-healing** — a `ValidationFailure` at parse time (`bench/children.py::overlay_failures`), a `RuntimeFailure` mid-run (`application/scoring/arm_states.py::read_breakage`).
+- **Self-healing** — a `ValidationFailure` at parse time (`bench/children.py::admission_failures`), a `RuntimeFailure` mid-run (`application/scoring/arm_states.py::read_breakage`).
 
 ## Optimizer node types
 
@@ -67,7 +67,7 @@ An optimizer manifest uses `llm` and `measurement` nodes plus five types no back
 
 | Type | Reads | Returns | Binds it |
 |---|---|---|---|
-| `llm` | its prompt, filled through the dispatch hub | its parsed response — for a proposing node, individuals written through `Children.child` / `Children.edit`, the one writer of every locus | every child is admitted by the bench as it is written (`promptpotter/application/bench/children.py::admission_failures`): forbidden keys, `overlay_failures`, the node's permitted model set, the backend's mandatory placeholders |
+| `llm` | its prompt, filled through the dispatch hub | its parsed response — for a proposing node, individuals written through `Children.child` / `Children.edit`, the one writer of every locus | every child is admitted by the bench as it is written (`promptpotter/application/bench/children.py::admission_failures`): the door (`children.py::carried_writes`) refuses a key the node offers no search and a value off its type before laying either; `overlay_failures` judges a laid value on its model (the permitted model set, its stated ranges); then the backend's mandatory placeholders |
 | `measurement` | the round's candidates, the sampler's panel, the eliminator's checks | the round's rows | the bench's scoring gateway, walked unchanged; `config` stays empty |
 | `sampler` | the search split, the bench's per-sample difficulty, prior rows | the round's panel: ordered sample ids, cut into the blocks an eliminator decides between | draws from the search split alone; deterministic given its inputs and seed |
 | `eliminator` | the panel, the candidates, rows as they land | a continue or cut per arm per block, each cut a ledger decision stamped with this node | cuts on evidence about the arm, never on a technical failure — that is the bench's `DegradationCheck`; the `none` member walks every arm to the end |
