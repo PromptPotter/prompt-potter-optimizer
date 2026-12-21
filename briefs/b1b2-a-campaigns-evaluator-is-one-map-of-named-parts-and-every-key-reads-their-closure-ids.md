@@ -522,7 +522,9 @@ redesign it.**
     - each judge binding the closure reads, as `{term: Judge.fingerprint(spec)}` (`judges.py:74-83`): a model call
       is a callee, and its fingerprint is its revision. `RulerScope` (`domain/ruler.py:25-30`) and
       `views/measurement_log.py::_dataset_makers` (`:343-358`) key on the id alone, so two judges must be two ids, as
-      `auto_scorer_id`'s `judge_instrument` makes them today (`compiler.py:417-430`);
+      `auto_scorer_id`'s `judge_instrument` makes them today (`compiler.py:417-430`). **Where the closure reads no judge,
+      this clause is not hashed at all, not even empty:** chain b2 removes it, and an empty one would then move every
+      unjudged id and with it every banked L4 cell's key. Print one unjudged part's hash input in the report;
     - each bound value the closure reads, as `{text: value}`, filed or live (B15), so `median(tokens, rows=origin)`
       under two origins is two ids. It hashes as unbound only where no value exists yet;
     - one bit: whether the knob names the part, since a named part's charge reads its `lo` (B11).
