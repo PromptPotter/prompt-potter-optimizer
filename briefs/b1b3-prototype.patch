@@ -1,0 +1,2993 @@
+diff --git a/promptpotter/application/bench/difficulty.py b/promptpotter/application/bench/difficulty.py
+index cbee36bca..16da826fe 100644
+--- a/promptpotter/application/bench/difficulty.py
++++ b/promptpotter/application/bench/difficulty.py
+@@ -5,9 +5,9 @@ from typing import NamedTuple, assert_never
+ from promptpotter.application.intelligence.rasch import (
+     Observation,
+     fit_theta,
+-    graded_response,
+     graduate_ruler_model,
+     responses_binary,
++    responses_of,
+ )
+ from promptpotter.application.session import Session
+ from promptpotter.domain.arms import Concluded
+@@ -57,14 +57,14 @@ class JudgingRuler(NamedTuple):
+     def frontier(self, sheet: CellSheet) -> AbilityReading | UnreadAbility | None:
+         """The SOLE stamping site: θ, its scale and its caveat are minted together; the absence where a warm scale
+         carries none of the scored cells; ``None`` where none is scored."""
+-        scored = [cell for cell in sheet if sheet.scored(cell)]
+-        if not scored:
++        responses = responses_of(sheet)
++        if not responses:
+             return None
++        scored = [cell for cell in sheet.scoreable if cell.key in responses]
+         ruler = self.ruler
+         caveat = theta_caveat(ruler, sheet)
+         if caveat is ThetaCaveat.NO_CARRIED_CELL:
+             return UnreadAbility(cells=len(scored))
+-        responses = {cell.key: graded_response(sheet, cell) for cell in scored}
+         theta = fit_theta(responses, ruler.entries() if ruler is not None else None, binary=responses_binary(sheet))
+         assert theta is not None, "a scored cell on the scale reads a θ"
+         # The flat scale carries every cell.
+@@ -121,10 +121,15 @@ def ruler_rows(stores: Stores, sheets: Iterable[tuple[str, CellSheet]], admitted
+     replay of a weaker grade reach no ruler."""
+     out: list[RulerRow] = []
+     for address, sheet in sheets:
++        responses = responses_of(sheet)
+         for cell in sheet.scoreable:
+             filed = None if cell.facts.answer is None else stores.archive.answer(cell.facts.answer)
+-            if filed is not None and cell.key in admitted and meets_grade(filed.provenance, _RULER_GRADE):
+-                out.append((address, cell.key, graded_response(sheet, cell)))
++            if (
++                filed is not None
++                and cell.key in admitted & responses.keys()
++                and meets_grade(filed.provenance, _RULER_GRADE)
++            ):
++                out.append((address, cell.key, responses[cell.key]))
+     return out
+ 
+ 
+diff --git a/promptpotter/application/bench/node_context.py b/promptpotter/application/bench/node_context.py
+index 06d1ce058..4c8b2374d 100644
+--- a/promptpotter/application/bench/node_context.py
++++ b/promptpotter/application/bench/node_context.py
+@@ -1,5 +1,4 @@
+ import asyncio
+-import dataclasses
+ import random
+ from collections.abc import Callable, Iterable, Mapping, Sequence
+ from typing import TYPE_CHECKING, Any, Literal, cast, overload
+@@ -36,7 +35,7 @@ from promptpotter.application.optimizer_contract import (
+     Transcript,
+ )
+ from promptpotter.application.optimizer_manifest import running_prompt
+-from promptpotter.application.pipeline_resolve import configured, cycle_config
++from promptpotter.application.pipeline_resolve import configured
+ from promptpotter.application.scoring.arm_states import conclude, measuring
+ from promptpotter.application.scoring.formula.matchers import admits
+ from promptpotter.application.scoring.paired import MemberRows
+@@ -86,7 +85,6 @@ from promptpotter.domain.records.rounds import (
+     WalkRead,
+ )
+ from promptpotter.domain.records.run_phase import PhaseRecord
+-from promptpotter.domain.records.run_wiring import BoundValue, EvaluatorBoundRecord
+ from promptpotter.domain.round import Election, Round, round_document_digest
+ from promptpotter.domain.round_ending import Reelection, RoundEnding
+ from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
+@@ -198,10 +196,10 @@ async def measure_reference(
+         walk = driven.only
+     # A partial pass is kept: `RoundPairs.read` pairs each arm on the cells both scored.
+     rows = kept if walk is None else kept.filled_from(walk.sheet)
+-    # The plan's reference read, announced while the evaluator holds an aggregate over `origin` with no value, closes
+-    # the selection: its rows are re-graded under the values filed before it concludes, and its Measured line states
+-    # their fold.
+-    closes = announce and role is round_.plan.reference.role and bool(cycle.session.evaluator_setup.evaluator.pending)
++    # The root's origin closes the selection `rows=origin` names: its rows are re-graded under the values filed before
++    # it concludes, and its Measured line states their fold.
++    at_origin = rnd == 0 and session.hop == session.campaign.root_hop and role is round_.plan.reference.role
++    closes = announce and at_origin and bool(session.evaluator_setup.evaluator.pending)
+     if closes:
+         rows = _bind_origin(round_, rows)
+     read = ReadArm(key, conclude(arm, walk, round_num=rnd), rows)
+@@ -212,18 +210,13 @@ async def measure_reference(
+ 
+ 
+ def _bind_origin(round_: RoundContext, rows: CellSheet) -> CellSheet:
+-    """Filed once, on the reading that closes the selection: each pending ``rows=origin`` aggregate's value over
+-    *rows*, which are re-GRADED under it, nothing re-measured. ``pipeline_resolve.py::cycle_config`` reads the record
+-    back, so no later read files it."""
++    """*rows* re-GRADED under each ``rows=origin`` value they give (`Resolution.over_origin`), nothing re-measured."""
+     cycle = round_.cycle
+-    session = cycle.session
+-    values = session.evaluator_setup.evaluator.bind(cell.facts for cell in rows)
+-    if not values:
++    held = cycle.session.bound_resolution
++    if (res := held.over_origin([cell.facts for cell in rows])) is held:
+         return rows
+-    record = EvaluatorBoundRecord(values={k: BoundValue(value=v, n=n) for k, (v, n) in values.items()})
+-    append_record(record)
+-    laid = cycle_config(session.store, session.at)
+-    cycle.session = session = session.on(dataclasses.replace(session.bound_resolution, cycle=laid))
++    cycle.session = session = cycle.session.on(res)
++    session.file_bound_origin()
+     # The evaluator's id keys the difficulty ruler, so the round is read on the bound one's.
+     cycle.reopen_difficulty()
+     return session.evaluator_setup.evaluator.sheet(cell.facts for cell in rows)
+diff --git a/promptpotter/application/datasets/draft_patch.py b/promptpotter/application/datasets/draft_patch.py
+index 405e8856f..aed16c82b 100644
+--- a/promptpotter/application/datasets/draft_patch.py
++++ b/promptpotter/application/datasets/draft_patch.py
+@@ -13,7 +13,8 @@ from promptpotter.application.pipeline_resolve import (
+     resolved_output_schemas,
+     source_served,
+ )
+-from promptpotter.application.scoring.formula.matchers import contracts, fitting_rows
++from promptpotter.application.scoring.formula.compiler import fitness_rows
++from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, contracts, fitting_rows, is_object_gold
+ from promptpotter.domain.campaign_config import CAMPAIGN_RULE
+ from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
+ from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit
+@@ -120,20 +121,22 @@ def _columns(
+ 
+ 
+ def _drafted_evaluator(stores: Stores, columned: DraftFile, config: dict[str, Any], was: Resolution) -> dict[str, Any]:
+-    """An upload's `fitness` role part once its columns cut a bank: ``clamp(<row>(predicted, ground_truth))``,
+-    ``<row>`` the first row whose gold the bank's every truth is (`fitting_rows`); a part the operator laid
+-    (`evaluator.<name>` confirmed) is theirs, kept, and so is the running one where no row grades the bank."""
++    """An upload's `fitness` role part once its columns cut a bank: the running one while its rows grade the bank's
++    every truth (`fitting_rows`), else the first row that does, else a share per graded key of an object gold. A part
++    the operator laid (`evaluator.<name>` confirmed) is theirs, kept, and so is the running one where none grades it."""
+     part = was.cycle.config.graded_parts.fitness
+     if columned.field_provenance.get(f"evaluator.{part}") is Provenance.CONFIRMED:
+         return config
+     if (bank := draft_bank(stores, columned, None)) is None:
+         return config
+-    fit = fitting_rows([s.ground_truth or "" for s in bank.samples])
+-    if (row := next((name for name in fit if contracts((name,))[0].grades is not None), None)) is None:
++    truths = [s.ground_truth or "" for s in bank.samples]
++    fit = [name for name in fitting_rows(truths) if contracts((name,))[0].grades is not None]
++    if (running := fitness_rows(was.cycle.config)) and set(running) <= set(fit):
+         return config
+-    if (drafted := f"clamp({row}(predicted, ground_truth))") == was.cycle.config.evaluator.get(part):
++    if not fit and not all(is_object_gold(truth) for truth in truths):
+         return config
+-    return {**config, "evaluator": {**_block(config.get("evaluator")), part: drafted}}
++    grade = f"{fit[0]}(predicted, ground_truth)" if fit else FIELD_SHARE
++    return {**config, "evaluator": {**_block(config.get("evaluator")), part: f"clamp({grade})"}}
+ 
+ 
+ def _picked_mode(
+diff --git a/promptpotter/application/initialization/open_cycle.py b/promptpotter/application/initialization/open_cycle.py
+index 2e1f00712..2fe4e869a 100644
+--- a/promptpotter/application/initialization/open_cycle.py
++++ b/promptpotter/application/initialization/open_cycle.py
+@@ -189,6 +189,7 @@ def _init_cycle(session: Session) -> None:
+     """A present-but-BROKEN cycle propagates: swallowing it re-spends the campaign from scratch."""
+     # Restated on every launch: the backend may have moved its axes since.
+     session.record_resolved_run()
++    session.file_bound_origin()
+     session.store.campaigns.write_optimized_surface(
+         session.hop,
+         session.bound_resolution.chain.value_tree(
+diff --git a/promptpotter/application/initialization/wiring.py b/promptpotter/application/initialization/wiring.py
+index 2bb44c5cb..d18a7ec92 100644
+--- a/promptpotter/application/initialization/wiring.py
++++ b/promptpotter/application/initialization/wiring.py
+@@ -25,6 +25,7 @@ from promptpotter.application.pipeline_resolve import (
+     pipeline_read,
+     served_pipeline,
+ )
++from promptpotter.application.scoring.closed_rounds import origin_cells
+ from promptpotter.application.scoring.formula.compiler import campaign_bindings
+ from promptpotter.application.scoring.judges.registry import judge_instrument
+ from promptpotter.application.session import Launch, Session
+@@ -278,6 +279,13 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
+         bank=session.bank,
+         prompted_by=dataset if ships_prompts else None,
+     )
++    # A fork's own aggregate, or one a relaunch lays, reads the root's filed origin before any arm of it is ranked.
++    if (
++        isinstance(session, Session)
++        and res.evaluator.pending
++        and (cells := origin_cells(session.store, session.campaign))
++    ):
++        res = res.over_origin(cells)
+     res.refuse_unrunnable(dataset=dataset_name, ships_prompts=ships_prompts)
+     schema, params, client = res.schema, res.params, session.backend_client
+     identity = identity_layer(
+diff --git a/promptpotter/application/intelligence/rasch.py b/promptpotter/application/intelligence/rasch.py
+index fb8f922ae..9a40fcd47 100644
+--- a/promptpotter/application/intelligence/rasch.py
++++ b/promptpotter/application/intelligence/rasch.py
+@@ -8,7 +8,7 @@ from numpy.typing import NDArray
+ from promptpotter.domain.bank import Sample
+ from promptpotter.domain.round import Round
+ from promptpotter.domain.ruler import CalibrationModel, DeltaRuler, Ruler, anchor_id_of, ruler_entry
+-from promptpotter.domain.scoring import CellSheet, GradedCell
++from promptpotter.domain.scoring import CellSheet
+ from promptpotter.shared.hashing import stable_hash
+ from promptpotter.shared.statistics import logistic
+ 
+@@ -21,29 +21,18 @@ class Observation(NamedTuple):
+     response: float
+ 
+ 
+-class UnrangedResponseError(ValueError):
+-    """The `composite` role's part has no derived `lo` and `hi`: a θ reads no response off it, never a clipped one."""
+-
+-
+-def graded_response(sheet: CellSheet, cell: GradedCell) -> float:
+-    """The `composite` role's part, never `fitness`'s: the one place a formula's cost term reaches the election.
+-    Read on its derived range, so a response lies in [0, 1]."""
+-    facts = sheet.evaluator.role("composite")
+-    if facts.lo is None or facts.hi is None or facts.hi <= facts.lo:
+-        part = sheet.part("composite")
+-        raise UnrangedResponseError(
+-            f"the composite part {part!r} derives no range (lo {facts.lo}, hi {facts.hi}): a θ reads no response "
+-            "off it. Write its text bounded (`clamp(...)`)."
+-        )
+-    return (cell.value(sheet.part("composite")) - facts.lo) / (facts.hi - facts.lo)
+-
+-
+ def responses_of(sheet: CellSheet) -> dict[str, float]:
+-    return {cell.key: graded_response(sheet, cell) for cell in sheet.scoreable}
++    """The `composite` role's part on each cell holding it, never `fitness`'s: the one place a formula's cost term
++    reaches the election. Read on its derived range, so a response lies in [0, 1]."""
++    if not (held := sheet.column("composite")):
++        return {}
++    facts = sheet.evaluator.role("composite")
++    assert facts.lo is not None and facts.hi is not None, "a composite with no range compiles to no evaluator"
++    return {key: (value - facts.lo) / (facts.hi - facts.lo) for key, value in held.items()}
+ 
+ 
+ def responses_binary(sheet: CellSheet) -> bool:
+-    """Whether `graded_response` reads 0/1 on *sheet*: its evaluator's declaration, never the values."""
++    """Whether `responses_of` reads 0/1 on *sheet*: its evaluator's declaration, never the values."""
+     return sheet.evaluator.role("composite").binary
+ 
+ 
+diff --git a/promptpotter/application/maintenance/steps.py b/promptpotter/application/maintenance/steps.py
+index 1068795db..397baf332 100644
+--- a/promptpotter/application/maintenance/steps.py
++++ b/promptpotter/application/maintenance/steps.py
+@@ -17,7 +17,7 @@ import re
+ from collections import Counter
+ from collections.abc import Callable, Iterable, Iterator, Mapping
+ from pathlib import Path, PurePosixPath, PureWindowsPath
+-from typing import Any, Protocol, cast
++from typing import Any, NamedTuple, Protocol, cast
+ 
+ from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
+ from promptpotter.infrastructure.store.io import parse_yaml, prune_empty_dirs, remove_bare_dir, rmtree_robust, yaml_text
+@@ -4384,11 +4384,9 @@ def _connector_terms_are_bindings(tree: StepTree) -> None:
+ # Frozen as b1b ships them: `defaults.yaml`'s map and knob, `matchers.py::FUNCTIONS`' revisions and contract rows, and
+ # `cell_bindings.py::CELL_BINDINGS`' sources (the rank pair left out: its source is the ranking part's). Every
+ # translation lands on the map, and every id it files hashes these as `domain/evaluator.py::closure_id` does.
+-_B1B_ROLE_MAP = {
+-    "fitness": "clamp(label_match(predicted, ground_truth))",
+-    "objective": "fitness",
+-    "hit": "fitness >= 1",
+-}
++_B1B_FITNESS = "clamp(label_match(predicted, ground_truth))"
++# The two parts a map need not write (`compiler.py::_with_own_parts`), as every form of the translator's reads them.
++_B1B_OWN_PARTS = {"objective": "fitness", "hit": "fitness >= 1"}
+ # The round's parts (B20), each with its facts as the compiler derives them over the frozen table.
+ _B1B_ROUND_PARTS: dict[str, tuple[str, dict[str, Any]]] = {
+     **{
+@@ -4396,8 +4394,8 @@ _B1B_ROUND_PARTS: dict[str, tuple[str, dict[str, Any]]] = {
+         for x, u in (("latency", "seconds"), ("cost", "usd"), ("tokens", "tokens"))
+     },
+     **{
+-        f"{x}_rate": (f"average({x})", {"unit": "rate", "value_set": None, "lo": 0.0, "hi": 1.0})
+-        for x in ("error", "degraded")
++        f"{x}_rate": (f"average({of})", {"unit": "rate", "value_set": None, "lo": 0.0, "hi": 1.0})
++        for x, of in (("error", "errored"), ("degraded", "degraded"))
+     },
+     "mean_retrieval_shortfall": (
+         "average(retrieval_shortfall)",
+@@ -4407,7 +4405,14 @@ _B1B_ROUND_PARTS: dict[str, tuple[str, dict[str, Any]]] = {
+     "node_recall": ("(in_ranking(node_rankings, n, ground_truth) for n in node_rankings)", {}),
+     "cache_hit_rate": ("(field(cache_hit, n) for n in cache_hit)", {}),
+ }
+-_B1B_MAP = _B1B_ROLE_MAP | {name: text for name, (text, _) in _B1B_ROUND_PARTS.items()}
++_B1B_MAP = {"fitness": _B1B_FITNESS} | {name: text for name, (text, _) in _B1B_ROUND_PARTS.items()}
++# What `fields_match(predicted, ground_truth)` graded, a share per key of the truth.
++_B1B_FIELDS = "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
++# The dial table at the key it leaves: a term weighed against the origin's median, and one weighed as it stands.
++_B1B_ANCHORED_DIALS = frozenset({"cost", "latency", "rounds", "target_prompt_chars", "tokens", "unworked"})
++_B1B_UNIT_DIALS = {"cached": "({k} + {w} * cached)", **{x: f"(1.0 - {{w}} * {x})" for x in ("degraded", "errored")}}
++# The categories an error is charged under (`phases.py::ERROR_CATEGORY_INFO`): any other is a hole.
++_B1B_CHARGED = frozenset({"CLIENT", "HALTED", "PARAMETER_REFUSED", "PIPELINE", "UNKNOWN"})
+ _B1B_KNOB = {"fitness": "fitness", "composite": "objective", "hit": "hit"}
+ # The kinds whose kept answer is a pass's reading, its measurands filed under the cycle's map.
+ _B1B_READ_PASSES = frozenset({"verify-candidate", "held-out"})
+@@ -4514,20 +4519,33 @@ _B1B_SOURCES = {
+ _B1B_COLUMNS = ("fitness", "objective", "field_hits", "unscored")
+ _B1B_READINGS = ("span", "answer_form", "ground_truth_rank", "n_candidates")
+ _B1B_BLOCK_KEYS = frozenset({"per_sample", "matcher", "per_cell", "dials"})
++_B1B_JUDGE_KEY = "judge_instrument"
+ 
+ 
+ class _B1BUntranslatableError(Exception):
+     """An old criterion no rule of the step translates: its holder drops whole, named, never laid as the defaults'."""
+ 
+ 
+-def _b1b_text(text: str) -> str:
+-    return ast.unparse(ast.parse(text, mode="eval"))
++def _b1b_tree(text: str) -> ast.Expression:
++    try:
++        return ast.parse(text, mode="eval")
++    except SyntaxError as exc:
++        raise _B1BUntranslatableError(f"the criterion {text!r} is no expression") from exc
++
++
++class _B1BFieldsMatch(ast.NodeTransformer):
++    def visit_Call(self, node: ast.Call) -> ast.AST:
++        said = ast.unparse(node)
++        if said == "fields_match(predicted, ground_truth)":
++            return ast.parse("average(fields)", mode="eval").body
++        if said.startswith("fields_match("):
++            raise _B1BUntranslatableError(f"a field-wise criterion {said!r}")
++        return self.generic_visit(node)
+ 
+ 
+-def _b1b_fitness(text: str) -> str:
+-    if "fields_match" in text:
+-        raise _B1BUntranslatableError(f"a field-wise criterion {text!r}")
+-    return f"clamp({_b1b_text(text)})"
++def _b1b_fitness(text: str) -> dict[str, str]:
++    held = ast.unparse(_B1BFieldsMatch().visit(_b1b_tree(text)))
++    return {"fitness": f"clamp({held})"} | ({"fields": _B1B_FIELDS} if "average(fields)" in held else {})
+ 
+ 
+ class _B1BOneFitness(ast.NodeTransformer):
+@@ -4537,68 +4555,103 @@ class _B1BOneFitness(ast.NodeTransformer):
+ 
+ def _b1b_composite(text: str) -> str:
+     """A `per_cell` *text* C as the composite part: C, and a miss charged 0.2 of the step towards C at fitness 1."""
+-    held, solved = _b1b_text(text), ast.unparse(_B1BOneFitness().visit(ast.parse(text, mode="eval")))
+-    return _b1b_text(f"clamp(clamp({held}) + 0.2 * (clamp({solved}) - clamp({held})))")
++    held, solved = ast.unparse(_b1b_tree(text)), ast.unparse(_B1BOneFitness().visit(_b1b_tree(text)))
++    return f"clamp(clamp({held}) + 0.2 * (clamp({solved}) - clamp({held})))"
++
++
++def _b1b_dials(text: str) -> str:
++    """The `per_cell` text the *dials* realize: a factor per dial of a weight above 0, an anchored one against its
++    term's median over the origin (`_b1b_anchors` holds what a lock read)."""
++    factors = ["fitness"]
++    for dial in filter(None, (part.strip() for part in text.split(","))):
++        name, _, raw = (piece.strip() for piece in dial.partition("="))
++        if name not in _B1B_ANCHORED_DIALS and name not in _B1B_UNIT_DIALS:
++            raise _B1BUntranslatableError(f"a dial on {name!r}")
++        if not (weight := float(raw)):
++            continue
++        if name in _B1B_ANCHORED_DIALS:
++            factors.append(f"keep({name}, {weight}, median({name}, rows=origin))")
++        else:
++            factors.append(_B1B_UNIT_DIALS[name].format(k=round(1.0 - weight, 9), w=weight))
++    return " * ".join(factors)
++
++
++def _b1b_anchors(locked: Mapping[str, str]) -> dict[str, dict[str, Any]]:
++    """The medians a filed lock read, off the criterion it realized (`scoring_spec.py::_dial_factor` wrote each)."""
++    read = re.findall(r"/ max\(([^(),]+), (\w+)\)", locked["per_cell"])
++    return {f"median({name}, rows=origin)": {"value": float(anchor), "n": None} for anchor, name in read}
+ 
+ 
+ def _b1b_layer(scoring: object) -> dict[str, str]:
+     """One old `scoring` value as the parts it lays: a bare string the whole block (so it clears the composite), each
+-    key the one part it moves, a null key its part's correctness. A dial, a key outside the five, or a block holding
+-    both a `per_sample` and a `matcher` is untranslatable."""
++    key the one part it moves, a null key its part's correctness. A key outside the five, or a block holding both a
++    `per_sample` and a `matcher`, or both a `per_cell` and `dials`, is untranslatable."""
+     if scoring is None:
+         return {}
+     if isinstance(scoring, str):
+-        return {"fitness": _b1b_fitness(scoring), "objective": "fitness"}
++        return _b1b_fitness(scoring) | {"objective": "fitness"}
+     if not isinstance(scoring, dict) or set(scoring) - _B1B_BLOCK_KEYS:
+         raise _B1BUntranslatableError(f"a scoring block {scoring!r}")
+-    if scoring.get("dials") is not None:
+-        raise _B1BUntranslatableError(f"the dials {scoring['dials']!r}")
+     sample, matcher = scoring.get("per_sample"), scoring.get("matcher")
+-    if sample is not None and matcher is not None:
+-        raise _B1BUntranslatableError(f"a block naming both a per_sample and a matcher {scoring!r}")
++    cell, dials = scoring.get("per_cell"), scoring.get("dials")
++    if (sample is not None and matcher is not None) or (cell is not None and dials is not None):
++        raise _B1BUntranslatableError(f"a block naming one part twice {scoring!r}")
+     laid: dict[str, str] = {}
+-    if sample is not None:
+-        laid["fitness"] = _b1b_fitness(sample)
+-    if matcher is not None:
+-        laid["fitness"] = _b1b_fitness(f"{matcher}(predicted, ground_truth)")
++    if sample is not None or matcher is not None:
++        laid = _b1b_fitness(sample or f"{matcher}(predicted, ground_truth)")
+     if "per_cell" in scoring or "dials" in scoring:
+-        cell = scoring.get("per_cell")
+-        laid["objective"] = "fitness" if cell is None else _b1b_composite(cell)
++        text = _b1b_dials(dials) if dials is not None else cell or "fitness"
++        laid["objective"] = "fitness" if text == "fitness" else _b1b_composite(text)
+     return laid
+ 
+ 
++def _b1b_map(laid: Mapping[str, str]) -> dict[str, str]:
++    """*laid* over the frozen defaults' map, whole: a composite that is its fitness is the map's own, unwritten."""
++    return {n: text for n, text in (_B1B_MAP | laid).items() if (n, text) != ("objective", "fitness")}
++
++
+ def _b1b_terms(tree: ast.AST) -> tuple[frozenset[str], frozenset[str]]:
+     """The names a text reads and the rows it calls, as `compiler.py::_terms` reads them."""
+     loops = [(ast.unparse(g.generators[0].target), g.elt) for g in ast.walk(tree) if isinstance(g, ast.GeneratorExp)]
+     looped = {id(n) for target, body in loops for n in ast.walk(body) if isinstance(n, ast.Name) and n.id == target}
+     callees = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+-    read = [
+-        n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looped
+-    ]
++    apart = looped | {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.keyword)}
++    read = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in apart]
+     return frozenset(n.id for n in read if id(n) not in callees), frozenset(n.id for n in read if id(n) in callees)
+ 
+ 
+-def _b1b_ids(evaluator: Mapping[str, str]) -> tuple[dict[str, str], dict[str, frozenset[str]], str]:
+-    """Each part's closure id and the bindings its closure reads, and the map's evaluator id. A part over a selection
+-    (a dial's anchor) or reading a binding the frozen table lacks (a connector's, a judge's, the rank pair) refuses."""
+-    return _b1b_ids_of(tuple(evaluator.items()))
++class _B1BGrader(NamedTuple):
++    """What an id hashes of a line: its map's items, its judges' terms and the instrument its cells filed, and each
++    `rows=origin` value it bound so far."""
++
++    items: tuple[tuple[str, str], ...]
++    judged: frozenset[str] = frozenset()
++    instrument: str | None = None
++    bound: tuple[tuple[str, float], ...] = ()
+ 
+ 
+ @functools.cache
+-def _b1b_ids_of(items: tuple[tuple[str, str], ...]) -> tuple[dict[str, str], dict[str, frozenset[str]], str]:
+-    evaluator = dict(items)
++def _b1b_ids(grader: _B1BGrader) -> tuple[dict[str, str], dict[str, frozenset[str]], str]:
++    """Each part's closure id and the bindings its closure reads, and the map's evaluator id, as
++    `domain/evaluator.py` hashes them. A binding the frozen table lacks is a judge's term, a turn column's or an
++    observation its chain declares: the criterion compiled at the key it leaves, so its table held each."""
++    evaluator, bound = _B1B_OWN_PARTS | dict(grader.items), dict(grader.bound)
+     trees = {name: ast.parse(text, mode="eval") for name, text in evaluator.items()}
+     terms = {name: _b1b_terms(tree) for name, tree in trees.items()}
+-    if any(isinstance(k, ast.keyword) and k.arg == "rows" for tree in trees.values() for k in ast.walk(tree)):
+-        raise _B1BUntranslatableError(f"a map over a selection {evaluator!r}")
+-    named = set(_B1B_KNOB.values())
+-    ranked = [name for name in evaluator if terms[name][1] & _B1B_RANKING_ROWS]
++    ranked = {row for _, calls in terms.values() for row in calls & _B1B_RANKING_ROWS}
+     if len(ranked) > 1:
+-        raise _B1BUntranslatableError(f"the parts {ranked} each call a ranking row")
++        raise _B1BUntranslatableError(f"two rankings {sorted(ranked)}")
++    ranking = next((f"{row}/{_B1B_REVISIONS[row]}" for row in ranked), "backend_rank")
++
++    def source(binding: str) -> str:
++        if binding in _B1B_RANK_PAIR:
++            return ranking
++        said = "judge" if binding in grader.judged else "turn" if binding.endswith("_step_turns") else "observation"
++        return _B1B_SOURCES.get(binding, said)
++
+     ids: dict[str, str] = {}
+     reads: dict[str, frozenset[str]] = {}
+-    # The ranking part first: a part reading the rank pair elsewhere is sourced by its id.
+-    for name in sorted(evaluator, key=lambda n: n not in ranked):
++    for name in evaluator:
+         held, todo = set[str](), [name]
+         while todo:
+             if (part := todo.pop()) not in held:
+@@ -4606,19 +4659,16 @@ def _b1b_ids_of(items: tuple[tuple[str, str], ...]) -> tuple[dict[str, str], dic
+                 todo += sorted(terms[part][0] & evaluator.keys())
+         read = frozenset().union(*(terms[p][0] - evaluator.keys() for p in held))
+         calls = frozenset().union(*(terms[p][1] for p in held))
+-        if lost := sorted(read - _B1B_SOURCES.keys() - set(_B1B_RANK_PAIR)):
+-            raise _B1BUntranslatableError(f"the part {name!r} reads {lost}, which no frozen binding sources")
+-        sources = {b: _B1B_SOURCES[b] for b in read if b not in _B1B_RANK_PAIR}
+-        for b in set(_B1B_RANK_PAIR) & read:
+-            sources[b] = "backend_rank" if not ranked else "its own ranking" if ranked[0] in held else ids[ranked[0]]
+-        said = {
+-            "texts": {p: evaluator[p] for p in held},
++        folds = {ast.unparse(n) for p in held for n in ast.walk(trees[p]) if isinstance(n, ast.Call) and n.keywords}
++        said: dict[str, Any] = {
++            "texts": {p: ast.unparse(trees[p]) for p in held},
+             "revisions": {c: _B1B_REVISIONS[c] for c in calls if c in _B1B_REVISIONS},
+-            "sources": sources,
+-            "judges": {},
+-            "bound": {},
+-            "named": name in named,
++            "sources": {b: source(b) for b in read},
++            "named": name in _B1B_KNOB.values(),
+         }
++        judges = dict.fromkeys(read & grader.judged, grader.instrument)
++        values = {text: bound.get(text) for text in folds}
++        said |= {clause: v for clause, v in (("judges", judges), ("bound", values)) if v}
+         ids[name], reads[name] = f"part_{stable_hash(said, length=8)}", read
+     whole = {"parts": ids, "graded_parts": _B1B_KNOB}
+     return ids, reads, f"evaluator_{stable_hash(whole, length=8)}"
+@@ -4637,27 +4687,26 @@ def _b1b_reads_right(text: str) -> bool:
+     )
+ 
+ 
+-def _b1b_facts(evaluator: Mapping[str, str], two_valued: Iterable[str], fitness_unit: str) -> dict[str, Any]:
+-    """A filed fold basis's map as `EvaluatorFacts`: each value set read off the old basis's `two_valued`, the rest
+-    off the translator's three forms (a clamped fitness, a part reading `fitness` or its threshold, a composite)."""
+-    ids, reads, evaluator_id = _b1b_ids(evaluator)
++def _b1b_facts(grader: _B1BGrader, two_valued: Iterable[str], fitness_unit: str) -> dict[str, Any]:
++    """A filed fold basis's map as `EvaluatorFacts`: its fitness's value set read off the old basis's `two_valued`, the
++    rest off the translator's forms (a clamped fitness, its threshold, a composite, `fields`)."""
++    evaluator = _B1B_OWN_PARTS | dict(grader.items)
++    ids, reads, evaluator_id = _b1b_ids(grader)
+     two = "fitness" in two_valued
+     right = two and _b1b_reads_right(evaluator["fitness"])
+-    fitness: dict[str, Any] = {"value_set": [0.0, 1.0] if two else None, "unit": fitness_unit, "reads_right": right}
++    unit_interval = {"rows_fold": None, "lo": 0.0, "hi": 1.0}
++    fitness = {"value_set": [0.0, 1.0] if two else None, "unit": fitness_unit, "reads_right": right}
+     forms: dict[str, dict[str, Any]] = {
+-        "fitness": fitness,
+-        "fitness >= 1": {"value_set": [0.0, 1.0], "unit": "rate", "reads_right": right},
++        evaluator["fitness"]: unit_interval | fitness,
++        "fitness": unit_interval | fitness,
++        "fitness >= 1": unit_interval | {"value_set": [0.0, 1.0], "unit": "rate", "reads_right": right},
++        _B1B_FIELDS: unit_interval | {"value_set": [0.0, 1.0], "unit": "rate", "reads_right": False},
++        **{text: _b1b_round_facts(text) for text, _ in _B1B_ROUND_PARTS.values()},
++    }
++    composite = unit_interval | {"value_set": None, "unit": "score", "reads_right": False}
++    parts = {
++        n: {"id": ids[n], **forms.get(text, composite), "reads": sorted(reads[n])} for n, text in evaluator.items()
+     }
+-    parts = {}
+-    for name, text in evaluator.items():
+-        if name in _B1B_ROUND_PARTS and text == _B1B_ROUND_PARTS[name][0]:
+-            parts[name] = {"id": ids[name], **_b1b_round_facts(text), "reads": sorted(reads[name])}
+-            continue
+-        form = fitness if name == "fitness" else forms.get(text)
+-        if form is None and not text.startswith("clamp(clamp("):
+-            raise _B1BUntranslatableError(f"the part {name!r} {text!r}, no form the translator writes")
+-        form = form or {"value_set": None, "unit": "score", "reads_right": False}
+-        parts[name] = {"id": ids[name], "rows_fold": None, **form, "lo": 0.0, "hi": 1.0, "reads": sorted(reads[name])}
+     return {"id": evaluator_id, "parts": parts, "graded_parts": dict(_B1B_KNOB)}
+ 
+ 
+@@ -4684,7 +4733,7 @@ _B1B_NODE_RATES = {
+ _B1B_UNPREFIXED = frozenset({"source_recall", "candidate_recall", "cache_hit_rate"})
+ 
+ 
+-def _b1b_fold(old: dict[str, Any], evaluator: Mapping[str, str], did: Counter[str]) -> dict[str, Any]:
++def _b1b_fold(old: dict[str, Any], grader: _B1BGrader, did: Counter[str]) -> dict[str, Any]:
+     """A filed fold as levels (B20, § The step item 4): every band but `fitness`'s null, a mean that skipped an
+     uncharged errored cell (`walked > total`) dropped, never relabelled."""
+     unit, total, walked = old["fitness_unit"], old["total"], old["walked"]
+@@ -4694,7 +4743,7 @@ def _b1b_fold(old: dict[str, Any], evaluator: Mapping[str, str], did: Counter[st
+         levels["fitness"] = {**band, "value": old["fitness"], "unit": unit}
+     composite = _B1B_KNOB["composite"]
+     if old["composite_fitness"] is not None:
+-        held = unit if evaluator.get(composite) == "fitness" else "score"
++        held = unit if dict(grader.items).get(composite, "fitness") == "fitness" else "score"
+         levels[composite] = _b1b_level(old["composite_fitness"], None, held)
+     evaluators: dict[str, float] = dict(old["evaluators"])
+     for name in ("error_rate", "degraded_rate"):
+@@ -4735,7 +4784,7 @@ def _b1b_fold(old: dict[str, Any], evaluator: Mapping[str, str], did: Counter[st
+     else:
+         did["fold empty recall_at(s) dropped"] += 1
+     did["fold term list(s) dropped (the map derives them)"] += 1
+-    reads = _b1b_ids(evaluator)[1][composite] - {"fitness"}
++    reads = _b1b_ids(grader)[1][composite]
+     return {
+         "levels": levels,
+         "graded_parts": dict(_B1B_KNOB),
+@@ -4749,34 +4798,34 @@ def _b1b_fold(old: dict[str, Any], evaluator: Mapping[str, str], did: Counter[st
+     }
+ 
+ 
+-def _b1b_folded(fold: object, evaluator: Mapping[str, str], did: Counter[str]) -> dict[str, Any] | None:
++def _b1b_folded(fold: object, grader: _B1BGrader, did: Counter[str]) -> dict[str, Any] | None:
+     """*fold* translated where it is filed in the old shape; ``None`` where it is not."""
+     if not isinstance(fold, dict) or "composite_fitness" not in fold:
+         return None
+-    return _b1b_fold(fold, evaluator, did)
++    return _b1b_fold(fold, grader, did)
+ 
+ 
+ def _b1b_graded(result: dict[str, Any], evaluator: Mapping[str, str]) -> bool:
+-    """A cell's old grade columns as `parts`, `unscored` and `readings` (B11, B12): an errored cell's role parts read
+-    their bottom where its old column was filed (a charged one), none where it was not."""
++    """A cell's old grade columns as `parts`, `unscored` and `readings` (B11, B12). An error of a charged category
++    reads each role part's bottom where its old column was filed; any other is a hole and holds no part, whatever 0
++    its columns were filed at."""
+     if not any(key in result for key in (*_B1B_COLUMNS, *_B1B_READINGS)):
+         return False
+     old = {key: result.pop(key) for key in (*_B1B_COLUMNS, *_B1B_READINGS) if key in result}
+-    if old.get("field_hits"):
+-        raise _B1BUntranslatableError(f"a field-wise grade {old['field_hits']!r}")
+     fitness, objective = old.get("fitness"), old.get("objective")
+-    parts: dict[str, float] = {}
+     if result.get("error") is not None:
+-        parts = (
+-            {} if fitness is None else {"fitness": 0.0, "hit": 0.0} | ({} if objective is None else {"objective": 0.0})
+-        )
+-    elif fitness is not None:
+-        parts = {"fitness": fitness, "hit": 1.0 if fitness >= 1 else 0.0}
+-        if objective is not None:
+-            parts["objective"] = objective
++        charged = result.get("error_category") in _B1B_CHARGED
++        fitness, objective = (0.0 if charged and value is not None else None for value in (fitness, objective))
++    parts: dict[str, Any] = {} if fitness is None else {"fitness": fitness, "hit": 1.0 if fitness >= 1 else 0.0}
++    if objective is not None:
++        parts["objective"] = objective
++    if fields := old.get("field_hits"):
++        parts["fields"] = {key: float(hit) for key, hit in fields.items()}
+     result["parts"] = parts
+     if (reason := old.get("unscored")) is not None:
+-        result["unscored"] = dict.fromkeys(evaluator, reason)
++        result["unscored"] = dict.fromkeys(
++            [*_B1B_KNOB.values(), *(["fields"] if "fields" in evaluator else [])], reason
++        )
+     if readings := {key: old[key] for key in _B1B_READINGS if old.get(key) is not None}:
+         result["readings"] = {"fitness": readings}
+     return True
+@@ -4795,16 +4844,16 @@ def _b1b_measurand_parts(measurand: dict[str, Any], ids: Mapping[str, str]) -> d
+     }
+ 
+ 
+-def _b1b_reid(value: object, evaluator: Mapping[str, str]) -> int:
+-    """Every filed `scorer_id` under *evaluator*: a measurand's narrowed to the closure ids of the parts it reads, an
+-    origin bench pairing's to its `fitness` part's, a pass's and a bench's (each covers a sheet) and a ruler scope's
+-    `scorer` to the map's evaluator id; and a grade measurand of the old `objective` column keyed by its role,
+-    `composite`."""
+-    ids, _, evaluator_id = _b1b_ids(evaluator)
++def _b1b_reid(value: object, grader: _B1BGrader, noted: dict[str, str]) -> int:
++    """Every filed `scorer_id` under *grader*: a measurand's narrowed to the closure ids of the parts it reads, an
++    origin bench pairing's to its `fitness` part's, a pass's and a bench's (each covers a sheet), a ruler scope's
++    `scorer` and a cold ruler's `flat:<scorer>` to the map's evaluator id, each old id *noted* beside that evaluator
++    id; and a grade measurand of the old `objective` column keyed by its role, `composite`."""
++    ids, _, evaluator_id = _b1b_ids(grader)
+     moved = 0
+     if isinstance(value, dict):
+         if "scorer_id" in value:
+-            del value["scorer_id"]
++            noted[value.pop("scorer_id")] = evaluator_id
+             moved += 1
+             if value.get("kind") == "grade" and value.get("key") == "objective":
+                 value["key"] = "composite"
+@@ -4816,72 +4865,113 @@ def _b1b_reid(value: object, evaluator: Mapping[str, str]) -> int:
+             else:
+                 value["evaluator_id"] = evaluator_id
+         if isinstance(scope := value.get("scope"), dict) and "scorer" in scope:
+-            del scope["scorer"]
++            noted[scope.pop("scorer")] = evaluator_id
+             scope["evaluator"] = evaluator_id
+             moved += 1
++            if str(value.get("id", "")).startswith("flat:"):
++                value["id"] = f"flat:{evaluator_id}"
+         held: Iterable[Any] = value.values()
+     elif isinstance(value, list):
+         held = value
+     else:
+         return 0
+-    return moved + sum(_b1b_reid(one, evaluator) for one in held)
++    return moved + sum(_b1b_reid(one, grader, noted) for one in held)
+ 
+ 
+-def _b1b_declared(manifest: dict[str, Any]) -> tuple[dict[str, str], bool]:
+-    """A campaign manifest's two declared layers (the environment target's, then the loop's) translated in place,
+-    and the parts they lay."""
++def _b1b_rulers(tree: StepTree, noted: Mapping[str, Mapping[str, str]]) -> None:
++    """Each line of a tenant's ruler on its own campaign's id, else on the one any ledger noted for its old one. A
++    line of a scorer no ledger files keeps its place (a version is a count of lines) and gives up its rows."""
++    every = {old: new for held in noted.values() for old, new in held.items()}
++    for ruler in tree.files(*(f"{ws}/ruler.jsonl" for ws in _WORKSPACES)):
++        lines, moved = tree.lines(ruler), False
++        for line in lines:
++            if (old := line["scope"].pop("scorer", None)) is None:
++                continue
++            moved = True
++            new = noted.get(line["campaign"], {}).get(old) or every.get(old)
++            line["scope"]["evaluator"] = new or old
++            if new is None:
++                line["rows"] = []
++            tree.did[f"ruler line(s) {'carried' if new else 'emptied: no ledger files their scorer ' + old}"] += 1
++        if moved:
++            tree.write_lines(ruler, lines)
++
++
++def _b1b_declared(manifest: dict[str, Any]) -> tuple[dict[str, str], frozenset[str], bool]:
++    """A campaign manifest's two declared layers (the environment target's, then the loop's) translated in place, the
++    parts they lay and the terms its judges grade."""
+     spec = manifest["declaration"]["spec"]
+     laid: dict[str, str] = {}
++    judged = frozenset[str]()
+     moved = False
+     for layer in ((spec.get("environment") or {}).get("target"), spec.get("loop")):
+-        if isinstance(layer, dict) and "scoring" in layer:
++        if not isinstance(layer, dict):
++            continue
++        judged = judged.union(layer.get("judges") or {})
++        if "scoring" in layer:
+             layer["evaluator"] = _b1b_layer(layer.pop("scoring"))
+-            laid |= layer["evaluator"]
+             moved = True
+-        elif isinstance(layer, dict):
+-            laid |= layer.get("evaluator") or {}
+-    return laid, moved
++        laid |= layer.get("evaluator") or {}
++    return laid, judged, moved
+ 
+ 
+ class _B1BLine:
+     """One ledger's lines, read in order, under the parts its line's layers lay over the frozen defaults' map: a
+-    mint's overrides lay theirs, and every id it files is that map's."""
++    mint's overrides lay theirs, and every id it files is that map's, over each value its line bound so far."""
+ 
+-    def __init__(self, laid: dict[str, str], did: Counter[str]) -> None:
+-        self.laid, self.did = laid, did
++    def __init__(self, laid: dict[str, str], judged: frozenset[str], tree: StepTree, noted: dict[str, str]) -> None:
++        self.laid, self.judged, self.tree, self.did, self.noted = laid, judged, tree, tree.did, noted
++        self.instrument: str | None = None
++        self.bound: dict[str, float] = {}
++        # A fork's own lock, realized: its anchors are its own reference read's, which `rows=origin` names no more.
++        self.realized: dict[str, str] | None = None
+ 
+     @property
+-    def evaluator(self) -> dict[str, str]:
+-        return _B1B_MAP | self.laid
++    def grader(self) -> _B1BGrader:
++        items = tuple(_b1b_map(self.laid).items())
++        return _B1BGrader(items, self.judged, self.instrument, tuple(self.bound.items()))
+ 
+-    def mended(self, line: dict[str, Any]) -> bool:
++    def mended(self, line: dict[str, Any]) -> bool | None:
+         moved = False
+         match line["record_type"]:
+             case "cycle_minted":
+                 overrides = (line.get("start") or {}).get("config_overrides")
+                 if isinstance(overrides, dict) and "scoring" in overrides:
+-                    overrides["evaluator"] = _b1b_layer(overrides.pop("scoring"))
++                    overrides["evaluator"] = _b1b_layer(overrides.pop("scoring")) | (self.realized or {})
+                     moved = True
+                 if isinstance(overrides, dict):
+                     self.laid = self.laid | (overrides.get("evaluator") or {})
++            case "bank_partition":
++                held = [keys[_B1B_JUDGE_KEY] for keys in line["cell_identity"].values() if _B1B_JUDGE_KEY in keys]
++                self.instrument = held[0] if held else None
++            case "scoring_locked":
++                if self.realized is not None:
++                    return None
++                values = _b1b_anchors(line.pop("locked"))
++                del line["declared"]
++                line |= {"record_type": "evaluator_bound", "values": values}
++                self.bound = {text: value["value"] for text, value in values.items()}
++                return True
+             case "sample_scored":
+-                moved = _b1b_graded(line["result"], self.evaluator)
++                moved = _b1b_graded(line["result"], self.laid)
+             case "fold_basis" if "scorer_id" in line["basis"]:
+                 old = line["basis"]
+-                facts = _b1b_facts(self.evaluator, old["two_valued"], old["fitness_unit"])
++                facts = _b1b_facts(self.grader, old["two_valued"], old["fitness_unit"])
++                self.noted[old["scorer_id"]] = facts["id"]
+                 line["basis"] = {"evaluator": facts, "chain": old["chain"]}
+                 return True
+             case "round_closed":
+                 start = line.get("start") or {}
+-                if start.get("constant_floor") is not None and not _b1b_reads_right(self.evaluator["fitness"]):
++                right = _b1b_reads_right(dict(self.grader.items)["fitness"])
++                if start.get("constant_floor") is not None and not right:
+                     start["constant_floor"] = None
+                     moved = True
+                 for arm, fold in (line.get("folds") or {}).items():
+-                    if (levels := _b1b_folded(fold, self.evaluator, self.did)) is not None:
++                    if (levels := _b1b_folded(fold, self.grader, self.did)) is not None:
+                         line["folds"][arm] = levels
+                         moved = True
+             case "arm":
+-                if (levels := _b1b_folded(line.get("fold"), self.evaluator, self.did)) is not None:
++                if (levels := _b1b_folded(line.get("fold"), self.grader, self.did)) is not None:
+                     line["fold"] = levels
+                     moved = True
+             case "cycle_final" if "fitness_unit" in line["final"]:
+@@ -4891,7 +4981,7 @@ class _B1BLine:
+                 moved = self._laid_stamps(line)
+             case "run_wiring" if isinstance(line.get("default_laid"), dict):
+                 moved = self._default_laid(line["default_laid"])
+-        return _b1b_reid(line, self.evaluator) > 0 or moved
++        return _b1b_reid(line, self.grader, self.noted) > 0 or moved
+ 
+     def _laid_stamps(self, line: dict[str, Any]) -> bool:
+         moved = False
+@@ -4913,37 +5003,55 @@ class _B1BLine:
+         laid |= {f"graded_parts.{role}": part for role, part in _B1B_KNOB.items()}
+         return True
+ 
+-    def forked(self, _ledger: Path, /) -> _B1BLine:
+-        return _B1BLine(dict(self.laid), self.did)
++    def forked(self, ledger: Path, /) -> _B1BLine:
++        fork = _B1BLine(dict(self.laid), self.judged, self.tree, self.noted)
++        fork.instrument, fork.bound = self.instrument, dict(self.bound)
++        for line in self.tree.lines(ledger):
++            if line["record_type"] == "scoring_locked":
++                fork.realized = _b1b_layer(line["locked"])
++        return fork
+ 
+ 
+ def _b1b_refusal(tree: StepTree, campaign: Path) -> str | None:
+-    """Why *campaign* cannot translate: a lock (its anchors read off a reference read `origin` no longer names), a
+-    declared or laid criterion no rule translates, or a map whose ids the frozen tables cannot read; else ``None``."""
++    """Why *campaign* cannot translate: a declared or laid criterion no rule translates; else ``None``."""
+     try:
+-        laid, _ = _b1b_declared(copy.deepcopy(tree.json(campaign / "campaign.json")))
++        laid, _, _ = _b1b_declared(copy.deepcopy(tree.json(campaign / "campaign.json")))
+         maps = [laid]
+         for ledger in tree.files(f"{campaign.relative_to(tree.home).as_posix()}/cycles/*/{_RUNTIME}/{_LEDGER}"):
+             for line in tree.lines(ledger):
+-                if line["record_type"] == "scoring_locked":
+-                    raise _B1BUntranslatableError("a scoring lock")
+                 overrides = (line.get("start") or {}).get("config_overrides") or {}
+                 if line["record_type"] == "cycle_minted" and overrides.get("scoring") is not None:
+                     maps.append(laid | _b1b_layer(overrides["scoring"]))
+-                if line["record_type"] == "sample_scored" and line["result"].get("field_hits"):
+-                    raise _B1BUntranslatableError("a field-wise grade")
+         for held in maps:
+-            _b1b_ids(_B1B_MAP | held)
++            _b1b_ids(_B1BGrader(tuple(_b1b_map(held).items())))
+     except _B1BUntranslatableError as exc:
+         return str(exc)
+     return None
+ 
+ 
++def _b1b_joined(cycles: Mapping[Path, _MintedCycle], campaigns: dict[Path, str]) -> dict[Path, str]:
++    """*campaigns* and every one a fork edge joins to them, either way: a cut stands on its parent's lines."""
++    joined = dict(campaigns)
++    edges = [
++        (cycle.dir.parents[1], cycles[cycle.parent].dir.parents[1])
++        for cycle in cycles.values()
++        if cycle.parent in cycles
++    ]
++    while grown := {
++        one: f"cut with {other.name}, which no rule translates"
++        for pair in edges
++        for one, other in (pair, pair[::-1])
++        if other in joined and one not in joined
++    }:
++        joined |= grown
++    return joined
++
++
+ def _b1b_inner(inner: object) -> bool:
+-    """A panel's `inner_campaign`: laid over a seat whose map it clears, so its translation is a whole map."""
++    """A panel's `inner_campaign`: laid over the defaults' map, which its seat is cleared back to."""
+     if not isinstance(inner, dict) or "scoring" not in inner:
+         return False
+-    inner["evaluator"] = _B1B_MAP | _b1b_layer(inner.pop("scoring"))
++    inner["evaluator"] = _b1b_layer(inner.pop("scoring"))
+     return True
+ 
+ 
+@@ -4951,44 +5059,45 @@ def _b1b_whole(config: dict[str, Any]) -> bool:
+     """A whole laid config (a mint's, a draft's) on the frozen map, gaining the knob."""
+     if "scoring" not in config:
+         return False
+-    config["evaluator"] = _B1B_MAP | _b1b_layer(config.pop("scoring"))
++    config["evaluator"] = _b1b_map(_b1b_layer(config.pop("scoring")))
+     config["graded_parts"] = dict(_B1B_KNOB)
+     return True
+ 
+ 
+-def _b1b_commands(tree: StepTree, maps: Mapping[Path, dict[str, str]], declared: Mapping[Path, dict[str, str]]) -> None:
++def _b1b_commands(tree: StepTree, ended: Mapping[Path, _B1BLine], declared: Mapping[Path, _B1BLine]) -> None:
+     """Each kept command's payload and answer: a mint's `campaign_config` and a resolve's draft config whole, a
+     start's `config_overrides` and a draft edit's config as the layers they are, and a pass's kept reading (a
+-    verify's, a held-out's) re-id'd under its cycle's map, else its campaign's declared one. An untranslatable one
+-    refuses."""
++    verify's, a held-out's) re-id'd under its cycle's last grader, else its campaign's declared one. An ask no rule
++    translates goes with its acks, as the campaign or the draft it names does."""
+     for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+         rows = list(_raw_rows(tree, log))
+         sent = {row["command_id"]: row for _, _, row in rows if row and row["record_type"] == "command"}
+         kinds = {key: row.get("kind") for key, row in sent.items()}
+-        lines, moved = [], False
+-        for at, line, row in rows:
+-            asked = sent.get(row.get("command_id")) if row else None
+-            if row and row["record_type"] == "command_ack" and asked and asked.get("kind") in _B1B_READ_PASSES:
+-                address = asked.get("payload") or {}
+-                campaigns = log.parents[1] / "campaigns"
+-                held = maps.get(campaigns / str(address.get("campaign_id")) / "cycles" / str(address.get("cycle_id")))
+-                if held is None and (campaigns / str(address.get("campaign_id"))) in declared:
+-                    held = _B1B_MAP | declared[campaigns / str(address.get("campaign_id"))]
+-                if held is not None and _b1b_reid(row.get("answer"), held):
+-                    line, moved = json.dumps(row, separators=(",", ":"), ensure_ascii=False), True
++        lines: list[tuple[str | None, str]] = []
++        lost: dict[str, str] = {}
++        for _, line, row in rows:
++            asked = row.get("command_id") if row else None
++            command = sent.get(asked) if asked is not None else None
++            if row and row["record_type"] == "command_ack" and command and command.get("kind") in _B1B_READ_PASSES:
++                address = command.get("payload") or {}
++                campaign = log.parents[1] / "campaigns" / str(address.get("campaign_id"))
++                held = ended.get(campaign / "cycles" / str(address.get("cycle_id"))) or declared.get(campaign)
++                if held is not None and _b1b_reid(row.get("answer"), held.grader, held.noted):
++                    line = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+                     tree.did["kept pass reading(s) re-id'd"] += 1
+-                    lines.append(line)
++                    lines.append((asked, line))
+                     continue
+             try:
+-                said = row and _b1b_command(row, kinds.get(row.get("command_id")))
++                if row and _b1b_command(row, kinds.get(asked)):
++                    line = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
++                    tree.did["command line(s) given an evaluator"] += 1
+             except _B1BUntranslatableError as exc:
+-                raise StepRefusedError(log, f"line {at}: {exc}") from exc
+-            if said:
+-                line, moved = json.dumps(row, separators=(",", ":"), ensure_ascii=False), True
+-                tree.did["command line(s) given an evaluator"] += 1
+-            lines.append(line)
+-        if moved:
+-            tree.write(log, "\n".join(lines).encode("utf-8"))
++                lost[asked] = str(exc)
++            lines.append((asked, line))
++        for why in lost.values():
++            tree.did[f"command(s) dropped with their acks: {why}"] += 1
++        if (kept := [line for asked, line in lines if asked not in lost]) != [line for _, line, _ in rows]:
++            tree.write(log, "\n".join(kept).encode("utf-8"))
+ 
+ 
+ def _b1b_command(row: dict[str, Any], kind: str | None) -> bool:
+@@ -5031,19 +5140,19 @@ def _b1b_authored(tree: StepTree) -> None:
+ 
+ 
+ def _b1b_archive(tree: StepTree) -> None:
+-    """Each archive cell row's `grading` on the frozen map and knob; a row whose criterion no rule translates drops,
+-    counted: it re-grades under nothing a reader reads."""
++    """Each archive cell row's `grading` on the frozen map and knob. A row IS the answer somebody paid for, and its
++    `grading` the stamp it is opened by: a stamp no rule translates is the defaults', counted, and the row stands."""
+     for path in _archived(tree, _CELL_FILES):
+-        rows, kept, moved = tree.lines(path), [], False
++        rows, moved = tree.lines(path), False
+         for row in rows:
+             grading = row.get("grading")
+             if isinstance(grading, dict) and "scoring" in grading:
+                 moved = True
+                 try:
+-                    evaluator = _B1B_MAP | _b1b_layer(grading["scoring"])
++                    evaluator = _b1b_map(_b1b_layer(grading["scoring"]))
+                 except _B1BUntranslatableError as exc:
+-                    tree.did[f"archive row(s) dropped: {exc}"] += 1
+-                    continue
++                    evaluator = dict(_B1B_MAP)
++                    tree.did[f"archive row(s) kept, opened under the defaults' map: {exc}"] += 1
+                 judges = grading.get("judges") or {}
+                 row["grading"] = {
+                     "evaluator": evaluator,
+@@ -5052,9 +5161,8 @@ def _b1b_archive(tree: StepTree) -> None:
+                     "bound": {},
+                 }
+                 tree.did["archive row(s) given an evaluator"] += 1
+-            kept.append(row)
+         if moved:
+-            tree.write_lines(path, kept)
++            tree.write_lines(path, rows)
+ 
+ 
+ def _b1b_sample_folds(tree: StepTree) -> None:
+@@ -5072,18 +5180,15 @@ def _b1b_sample_folds(tree: StepTree) -> None:
+             tree.did["sample fold row(s) keyed by no part"] += moved
+ 
+ 
+-def _b1b_derived(tree: StepTree, maps: Mapping[Path, dict[str, str]], declared: Mapping[Path, dict[str, str]]) -> None:
++def _b1b_derived(tree: StepTree, lines: Mapping[Path, _B1BLine], declared: Mapping[Path, _B1BLine]) -> None:
+     """A cycle's and a draft's `export.json` and a cycle's `index.json` (the fold written out): every id their
+     ledger's map files (a cycle holding no ledger, its campaign's declared map's), and the index's composite text."""
+     for export in tree.files(
+         *(f"{ws}/campaigns/*/cycles/*/export.json" for ws in _WORKSPACES),
+         *(f"{ws}/drafts/*/export.json" for ws in _WORKSPACES),
+     ):
+-        campaign = export.parents[2]
+-        held = maps.get(export.parent)
+-        if held is None and campaign in declared:
+-            held = _B1B_MAP | declared[campaign]
+-        if held is not None and _b1b_reid(doc := tree.json(export), held):
++        held = lines.get(export.parent) or declared.get(export.parents[2])
++        if held is not None and _b1b_reid(doc := tree.json(export), held.grader, held.noted):
+             tree.write_json(export, doc)
+             tree.did["export(s) carried"] += 1
+     for index in tree.files(*(f"{ws}/campaigns/*/cycles/*/index.json" for ws in _WORKSPACES)):
+@@ -5096,8 +5201,9 @@ def _b1b_derived(tree: StepTree, maps: Mapping[Path, dict[str, str]], declared:
+ 
+ 
+ def _evaluator_is_one_map(tree: StepTree) -> None:
+-    """b1b: a campaign's evaluator is one map of named parts. A campaign no rule translates is wiped whole, named;
+-    the rest carry key by key (`_b1b_layer`), every grade as parts, every id the translated map's."""
++    """b1b: a campaign's evaluator is one map of named parts. A campaign no rule translates is wiped whole, named, with
++    each one a fork joins to it; the rest carry key by key (`_b1b_layer`), every grade as parts, every id the
++    translated map's."""
+     campaigns = {
+         manifest.parent: why
+         for manifest in tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES))
+@@ -5109,25 +5215,28 @@ def _evaluator_is_one_map(tree: StepTree) -> None:
+             for ledger in tree.files(*(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}" for ws in _WORKSPACES))
+         }
+         boxes = {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")}
+-        _wipe_campaigns(tree, cycles, campaigns, boxes)
+-    declared: dict[Path, dict[str, str]] = {}
++        _wipe_campaigns(tree, cycles, _b1b_joined(cycles, campaigns), boxes)
++    declared: dict[Path, _B1BLine] = {}
++    noted: dict[str, dict[str, str]] = {}
+     for manifest in tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)):
+         doc = tree.json(manifest)
+-        declared[manifest.parent], moved = _b1b_declared(doc)
++        laid, judged, moved = _b1b_declared(doc)
++        declared[manifest.parent] = _B1BLine(laid, judged, tree, noted.setdefault(manifest.parent.name, {}))
+         if moved:
+             tree.write_json(manifest, doc)
+             tree.did["campaign manifest(s) given an evaluator"] += 1
+-    maps: dict[Path, dict[str, str]] = {}
++    ended: dict[Path, _B1BLine] = {}
+ 
+     def start(ledger: Path) -> _B1BNoted:
+-        return _B1BNoted(_B1BLine(dict(declared.get(ledger.parents[3], {})), tree.did), ledger, maps)
++        held = declared.get(ledger.parents[3])
++        laid, judged = ({}, frozenset[str]()) if held is None else (dict(held.laid), held.judged)
++        mend = _B1BLine(laid, judged, tree, noted.setdefault(ledger.parents[3].name, {}))
++        return _B1BNoted(mend, ledger, ended)
+ 
+-    try:
+-        _mend_ledgers(tree, _LEDGER, start)
+-    except _B1BUntranslatableError as exc:
+-        raise StepRefusedError(tree.last_read, str(exc)) from exc
+-    _b1b_derived(tree, maps, declared)
+-    _b1b_commands(tree, maps, declared)
++    _mend_ledgers(tree, _LEDGER, start)
++    _b1b_derived(tree, ended, declared)
++    _b1b_rulers(tree, noted)
++    _b1b_commands(tree, ended, declared)
+     _b1b_authored(tree)
+     _b1b_archive(tree)
+     _b1b_sample_folds(tree)
+@@ -5136,25 +5245,26 @@ def _evaluator_is_one_map(tree: StepTree) -> None:
+         try:
+             moved = isinstance(config := draft.get("config"), dict) and _b1b_whole(config)
+         except _B1BUntranslatableError as exc:
+-            raise StepRefusedError(path, str(exc)) from exc
++            tree.did[f"draft(s) dropped whole: {path.parent.name}: {exc}"] += 1
++            _remove_trees(tree, [path.parent])
++            continue
+         if moved:
+             tree.write_json(path, draft)
+             tree.did["draft(s) carried"] += 1
+ 
+ 
+ class _B1BNoted:
+-    """A ledger's mend that notes the map its last line read under, by its cycle's directory."""
++    """A ledger's mend, kept by its cycle's directory: a derived file reads the grader its last line stood under."""
+ 
+-    def __init__(self, mend: _B1BLine, ledger: Path, maps: dict[Path, dict[str, str]]) -> None:
+-        self._mend, self._ledger, self._maps = mend, ledger, maps
++    def __init__(self, mend: _B1BLine, ledger: Path, ended: dict[Path, _B1BLine]) -> None:
++        self._mend, self._ended = mend, ended
++        ended[ledger.parent.parent] = mend
+ 
+-    def mended(self, line: dict[str, Any]) -> bool:
+-        said = self._mend.mended(line)
+-        self._maps[self._ledger.parent.parent] = self._mend.evaluator
+-        return said
++    def mended(self, line: dict[str, Any]) -> bool | None:
++        return self._mend.mended(line)
+ 
+     def forked(self, ledger: Path, /) -> _B1BNoted:
+-        return _B1BNoted(self._mend.forked(ledger), ledger, self._maps)
++        return _B1BNoted(self._mend.forked(ledger), ledger, self._ended)
+ 
+ 
+ STEPS: tuple[Step, ...] = (
+diff --git a/promptpotter/application/mask/load.py b/promptpotter/application/mask/load.py
+index aca42122a..c83aa8c65 100644
+--- a/promptpotter/application/mask/load.py
++++ b/promptpotter/application/mask/load.py
+@@ -7,7 +7,7 @@ from promptpotter.application.mask.record import (
+     SpineCycle,
+ )
+ from promptpotter.application.pipeline_resolve import resolved
+-from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
++from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank, origin_cells
+ from promptpotter.domain.arms import ArmState, arm_elimination, is_electable
+ from promptpotter.domain.campaign import CampaignCycle
+ from promptpotter.domain.campaign_config import start_layer
+@@ -21,6 +21,7 @@ from promptpotter.domain.paired_reading import ArmKey
+ from promptpotter.domain.round import Round
+ from promptpotter.domain.scoring import NO_CELLS, CellSheet, measured_cells
+ from promptpotter.infrastructure.store.stores import Stores
++from promptpotter.shared.errors import OperatorInputError
+ 
+ 
+ def mask_reading(sheet: CellSheet, evaluator: Evaluator) -> MaskReading | None:
+@@ -135,6 +136,7 @@ def load_mask_record(
+ 
+     part = lens_part(lens.body) if lens is not None and lens.kind == "evaluator" else None
+     overrides = lens_overrides(part)
++    origin = [] if part is None else origin_cells(stores, campaign)
+ 
+     cycles: list[MaskCycle] = []
+     for cid, index in indexes.items():
+@@ -143,7 +145,15 @@ def load_mask_record(
+         crowns = lines[cid].crowns
+         at = CampaignCycle(campaign, cid)
+         hop = at.hop
+-        evaluator = resolved(stores, at).overlaid(start_layer(overrides)).evaluator
++        res = resolved(stores, at)
++        if part is not None:
++            if part[0] not in (held := res.evaluator.texts):
++                raise OperatorInputError(
++                    f"a lens lays a part this run's evaluator names, {sorted(held)}: not {part[0]!r}"
++                )
++            res = res.overlaid(start_layer(overrides))
++            res = res.over_origin(origin) if origin else res
++        evaluator = res.evaluator
+         # The mask names slots in the bank the cycle drew; its rows pair on keys.
+         keys = (
+             None
+diff --git a/promptpotter/application/pipeline_resolve.py b/promptpotter/application/pipeline_resolve.py
+index 9a16b694f..30689e961 100644
+--- a/promptpotter/application/pipeline_resolve.py
++++ b/promptpotter/application/pipeline_resolve.py
+@@ -1,5 +1,5 @@
+ import functools
+-from collections.abc import Mapping
++from collections.abc import Mapping, Sequence
+ from contextlib import aclosing
+ from dataclasses import dataclass, field, replace
+ from pathlib import Path
+@@ -26,12 +26,7 @@ from promptpotter.application.datasets.startability import draft_bank
+ from promptpotter.application.datasets.tabular_ingest import closed_label_set
+ from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
+ from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
+-from promptpotter.application.scoring.formula.compiler import (
+-    EVAL_BUILTIN_NAMES,
+-    campaign_bindings,
+-    evaluator_of,
+-    fitness_rows,
+-)
++from promptpotter.application.scoring.formula.compiler import campaign_bindings, evaluator_of, fitness_rows
+ from promptpotter.application.scoring.formula.matchers import (
+     admits,
+     contracts,
+@@ -91,6 +86,7 @@ from promptpotter.domain.prompt_block import Presumption
+ from promptpotter.domain.records.lineage import CycleStart
+ from promptpotter.domain.records.partition import PartitionRecord
+ from promptpotter.domain.records.run_wiring import (
++    BoundValue,
+     DefaultsDrift,
+     EvaluatorBoundRecord,
+     MintLaid,
+@@ -98,7 +94,7 @@ from promptpotter.domain.records.run_wiring import (
+     PipelineRead,
+     RunWiringRecord,
+ )
+-from promptpotter.domain.scoring import ScoringFormulaError
++from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError
+ from promptpotter.domain.search_point import strip_rendered_prompt
+ from promptpotter.domain.treatment import Treatment
+ from promptpotter.infrastructure.backend import BackendClient
+@@ -507,19 +503,39 @@ class Resolution:
+             raise OperatorInputError(str(exc), code="pipeline_config_invalid") from exc
+ 
+     def proven_evaluator(self) -> Evaluator:
+-        """`evaluator`, each name its roles' parts read held by a row of this campaign's table (`bindings`): asked
++        """`evaluator`, each name its parts read held by a row of this campaign's table (`bindings`): asked
+         where the resolution meets its connector (a launch's bind, `session.py::Launch.on`; a draft's evaluator
+         patch), before an answer is filed under its grading, so `open_cell` compiles a grading proven once."""
+         rows = self.bindings.values()
+-        parts = self.cycle.config.evaluator.keys()
+-        held = EVAL_BUILTIN_NAMES | parts
+-        # A part's name no row holds would compile, then refuse at every cell it grades.
+-        if unowned := sorted(t for t in self.evaluator.terms if t not in held and bound(rows, t) is None):
++        read = frozenset().union(*(part.reads for part in self.evaluator.facts.parts.values()))
++        # A name no row holds would compile, then leave its part off every cell.
++        if unowned := sorted(name for name in read if bound(rows, name) is None):
+             said = f"the evaluator names {unowned}, which no cell of this campaign carries"
+             raise OperatorInputError(said, code="pipeline_config_invalid", details={"unowned_terms": unowned})
+         refuse_gold_outside_contract(self.evaluator.contract_rows, self.bank)
+         return self.evaluator
+ 
++    def over_origin(self, cells: Sequence[MeasuredCell]) -> Resolution:
++        """THE bind of ``rows=origin``: itself with each pending aggregate at its value over *cells*, the root's filed
++        origin rows, one reading another's part after it. Refused by name, before anything files it, where a role's
++        part reads one the rows give no value, or where a value breaks that part on those rows."""
++        if not self.evaluator.pending:
++            return self
++        res = self
++        while found := res.evaluator.bind(cells):
++            values = {text: BoundValue(value=v, n=n) for text, (v, n) in found.items()}
++            res = replace(res, cycle=res.cycle.binding(values))
++        roles = frozenset(res.evaluator.graded_parts.model_dump().values())
++        if unread := sorted(text for text, readers in res.evaluator.pending.items() if readers & roles):
++            said = f"the evaluator reads {unread}, which no unerrored cell of the origin gives a value"
++            raise OperatorInputError(said, code="pipeline_config_invalid", details={"pending": unread})
++        try:
++            res.evaluator.sheet(cells)
++        except ScoringFormulaError as exc:
++            said = f"its `rows=origin` values break the evaluator on the origin's own cells: {exc}"
++            raise OperatorInputError(said, code="pipeline_config_invalid", details=exc.details) from exc
++        return res
++
+     def refuse_unrunnable(self, *, dataset: str, ships_prompts: bool) -> None:
+         """What run init refuses before its first row read (`wiring.py::bind_resolution`), asked as well
+         where no bank is held: so a channel the connector cannot run stops init, not every cell of the origin,
+diff --git a/promptpotter/application/scoring/closed_rounds.py b/promptpotter/application/scoring/closed_rounds.py
+index d09929af3..093a173f8 100644
+--- a/promptpotter/application/scoring/closed_rounds.py
++++ b/promptpotter/application/scoring/closed_rounds.py
+@@ -3,7 +3,7 @@ from dataclasses import replace
+ 
+ from promptpotter.application.pipeline_resolve import drawn_partition, resolved
+ from promptpotter.domain.bank import Bank
+-from promptpotter.domain.campaign import CampaignCycle
++from promptpotter.domain.campaign import Campaign, CampaignCycle
+ from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
+ from promptpotter.domain.cycle_paths import CycleHop
+ from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS
+@@ -73,6 +73,12 @@ def cycle_bank(stores: Stores, hop: CycleHop) -> Bank:
+     return bank
+ 
+ 
++def origin_cells(stores: Stores, campaign: Campaign) -> list[MeasuredCell]:
++    """The root's origin as its round 0 filed it: what ``rows=origin`` names on every cycle; empty before it closed."""
++    close = stores.campaigns.standing_rounds(campaign.root_hop, moment=None).rounds.get(0)
++    return [] if close is None else [cell for cells in close.cells.values() for cell in walked_answers(stores, cells)]
++
++
+ def closed_rounds(
+     stores: Stores, hop: CycleHop, evaluator: Evaluator, *, before_round: int | None = None, moment: Moment | None
+ ) -> list[Round]:
+diff --git a/promptpotter/application/scoring/formula/compiler.py b/promptpotter/application/scoring/formula/compiler.py
+index e5305886b..98275dc4b 100644
+--- a/promptpotter/application/scoring/formula/compiler.py
++++ b/promptpotter/application/scoring/formula/compiler.py
+@@ -1,24 +1,24 @@
+ """Restricted ``eval`` alone is bypassable: the AST allowlist is the actual boundary."""
+ 
+ import ast
++import contextlib
+ import functools
+-import itertools
++import keyword
+ import math
+ import operator
+ import types
+ from collections.abc import Callable, Iterable, Mapping, Sequence
+ from typing import Any, NamedTuple, NoReturn, cast, get_args
+ 
+-from promptpotter.application.scoring.formula.functions import bounded, numeric
+-from promptpotter.application.scoring.formula.matchers import FUNCTIONS, backend_rank, one_reading
+-from promptpotter.application.scoring.judges.registry import JUDGES, judge_bindings
++from promptpotter.application.scoring.formula.functions import Range, bounded, either, monotone, numeric, two_valued
++from promptpotter.application.scoring.formula.matchers import FUNCTIONS, backend_rank, contracts, one_reading
++from promptpotter.application.scoring.judges.registry import JUDGES, judge_bindings, judge_instrument
+ from promptpotter.connectors.protocol import Connector
+ from promptpotter.domain.archive_row import Grading
+ from promptpotter.domain.campaign_config import CampaignConfig
+ from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding, bound, one_table
+ from promptpotter.domain.evaluator import ROW_SELECTIONS, Evaluator, closure_id, evaluator_id
+ from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of, cell_record
+-from promptpotter.domain.paired_reading import MeasurandUnit
+ from promptpotter.domain.pipeline_schema import PipelineNode
+ from promptpotter.domain.scoring import (
+     PIPELINE_KEYS,
+@@ -212,39 +212,130 @@ def _terms(tree: ast.AST) -> tuple[frozenset[str], frozenset[str]]:
+     return frozenset(n.id for n in read if id(n) not in callees), frozenset(n.id for n in read if id(n) in callees)
+ 
+ 
++def _aggregates(tree: ast.AST) -> dict[str, ast.Call]:
++    """Each call over a named selection (`rows=<name>`) by its text, whose value the selection's close files."""
++    calls = (n for n in ast.walk(tree) if isinstance(n, ast.Call) and any(k.arg == _ROWS for k in n.keywords))
++    return {ast.unparse(call): call for call in calls}
++
++
++class _Bound(ast.NodeTransformer):
++    """Each aggregate over a selection replaced by its filed (or live) value."""
++
++    def __init__(self, values: Mapping[str, float]) -> None:
++        self.values = values
++
++    def visit_Call(self, node: ast.Call) -> ast.expr:
++        if any(k.arg == _ROWS for k in node.keywords) and (value := self.values.get(ast.unparse(node))) is not None:
++            return ast.copy_location(ast.Constant(value), node)
++        self.generic_visit(node)
++        return node
++
++
++def _keyed(items: Iterable[object]) -> dict[str, object]:
++    """A map-valued part's value: each loop key with its number."""
++    return {str(k): v for k, v in cast("Iterable[tuple[object, object]]", bounded(items))}
++
++
++_HELPERS: dict[str, Any] = {_NUMERIC: numeric, _BOUNDED: bounded, _KEYED: _keyed}
++
++
+ class CompiledExpression(NamedTuple):
+-    # The names it reads off the record.
++    """One formula, parsed and compiled once (`compile_expression`): what it reads off a record, and its value on one."""
++
++    source: str
++    text: str
++    tree: ast.Expression
++    code: types.CodeType
++    # The names it reads off the record, and the rows it calls.
+     names: frozenset[str]
+-    # The rows it calls.
+     calls: frozenset[str]
+-    evaluate: Callable[[dict[str, Any], str], float]
++    aggregates: Mapping[str, ast.Call]
+ 
++    @property
++    def mapped(self) -> bool:
++        """Its text is one parenthesized generator, so its value is a number per key (B14)."""
++        return isinstance(self.tree.body, ast.GeneratorExp)
+ 
+-class Range(NamedTuple):
+-    """What an expression evaluates to (`_range`): its closed value set and its bounds, ``None`` where not
+-    derived."""
++    def bound(self, values: Mapping[str, float]) -> CompiledExpression:
++        """Itself with each aggregate *values* holds read as its value."""
++        return self._replace(code=_code(self.text, self.source, values)) if self.aggregates else self
+ 
+-    value_set: frozenset[float] | None
+-    lo: float | None
+-    hi: float | None
++    def evaluate(self, record: Mapping[str, Any], subject: str) -> PartValue:
++        """Its value on one *record*: a name the record lacks raises `BindingAbsentError`, any other raise is loud."""
++        try:
++            # One globals dict, its rows read at each call, so a swapped row is the one called.
++            rows = {name: row.call for name, row in FUNCTIONS.table.items()}
++            raw = eval(self.code, {**record, "__builtins__": rows | _HELPERS})
++        except BindingAbsentError:
++            raise
++        except NameError as exc:
++            said = f"names a term {subject} does not carry: {exc}. {subject} carries {sorted(record)}"
++            raise BindingAbsentError(f"The {self.source} {said}.", details=self._said) from exc
++        except Exception as exc:
++            self._refuse(f"raised on {subject}: {type(exc).__name__}: {exc}", exc)
++        if self.mapped:
++            return {key: self._number(value, subject) for key, value in cast("dict[str, object]", raw).items()}
++        return self._number(raw, subject)
++
++    def number(self, record: Mapping[str, Any], subject: str) -> float:
++        """`evaluate` where one number is asked for: a map-valued text is refused."""
++        if isinstance(value := self.evaluate(record, subject), dict):
++            self._refuse("reads a number per key, where one number is asked for")
++        return value
+ 
+-    @property
+-    def binary(self) -> bool:
+-        return self.value_set is not None and self.value_set <= TWO_VALUES
++    def _number(self, raw: object, subject: str) -> float:
++        try:
++            value = float(cast("float", raw))
++        except (TypeError, ValueError) as exc:
++            self._refuse(f"returned non-numeric {raw!r} on {subject}: it must evaluate to a number", exc)
++        if not math.isfinite(value):
++            self._refuse(
++                f"evaluated to {value!r} on {subject}: a non-finite result is missing data (a division by zero, or a "
++                "term that was never measured), not a perfect one"
++            )
++        return value
+ 
+     @property
+-    def settled(self) -> float | None:
+-        """Its one value, where it has one."""
+-        return self.lo if self.lo is not None and self.lo == self.hi else None
++    def _said(self) -> dict[str, str]:
++        return {"formula": self.text, "source": self.source}
++
++    def _refuse(self, said: str, exc: Exception | None = None) -> NoReturn:
++        raise ScoringFormulaError(f"The {self.source} {said}.", details=self._said) from exc
++
++
++def _code(text: str, source: str, values: Mapping[str, float]) -> types.CodeType:
++    tree = _Bound(values).visit(ast.parse(text, mode="eval"))
++    if isinstance(loop := tree.body, ast.GeneratorExp):
++        key = ast.Name(id=cast("ast.Name", loop.generators[0].target).id, ctx=ast.Load())
++        loop.elt = ast.Tuple(elts=[key, loop.elt], ctx=ast.Load())
++        tree.body = ast.Call(func=ast.Name(id=_KEYED, ctx=ast.Load()), args=[loop], keywords=[])
++    return compile(ast.fix_missing_locations(_NumericOperands().visit(tree)), f"<{source}>", "eval")
+ 
+ 
+-def _of(values: frozenset[float] | None) -> Range:
+-    return Range(values, min(values), max(values)) if values else Range(None, None, None)
++# Pure over its two strings, and every read of a campaign's bench or rows compiles its formulas.
++@functools.lru_cache(maxsize=512)
++def compile_expression(text: str, *, source: str) -> CompiledExpression:
++    """THE parse of a formula: a part's, a measurand's, a metric's. A refusal names it by its *source*; its details
++    carry the text."""
++    said = {"formula": text, "source": source}
++    try:
++        tree = ast.parse(text, f"<{source}>", "eval")
++        validate_ast(tree, source=source)
++        return CompiledExpression(source, text, tree, _code(text, source, {}), *_terms(tree), _aggregates(tree))
++    except (SyntaxError, ValueError) as exc:  # ValueError: a null byte
++        raise ScoringFormulaError(
++            f"Scoring formula rejected — the {source} does not parse: {exc}.", details=said
++        ) from exc
++    except (RecursionError, MemoryError) as exc:
++        nests = f"Scoring formula rejected — the {source} nests past what this server parses."
++        raise ScoringFormulaError(nests, details=said) from exc
+ 
+ 
+-# The widest finite set the walk carries through an operator; past it, bounds alone.
+-_SET_CAP = 64
+-_OPERATORS: dict[type, Callable[..., float]] = {ast.Add: float.__add__, ast.Sub: float.__sub__, ast.Mult: float.__mul__}
++_OPERATORS: dict[type, Callable[..., Range]] = {
++    ast.Add: monotone(float.__add__),
++    ast.Sub: monotone(float.__sub__),
++    ast.Mult: monotone(float.__mul__),
++}
+ _COMPARES: dict[type, Callable[[float, float], bool]] = {
+     ast.Lt: operator.lt,
+     ast.LtE: operator.le,
+@@ -255,134 +346,44 @@ _COMPARES: dict[type, Callable[[float, float], bool]] = {
+ }
+ 
+ 
+-def _combined(ranges: list[Range], op: Callable[..., float]) -> Range:
+-    """*op*, monotone in each argument, over *ranges*: their sets combined where each is closed and small, else
+-    their bounds' corners where each is bounded."""
+-    sets = [r.value_set or frozenset() for r in ranges]
+-    if all(sets) and math.prod(map(len, sets)) <= _SET_CAP:
+-        return _of(frozenset(op(*combo) for combo in itertools.product(*sets)))
+-    if any(r.lo is None or r.hi is None for r in ranges):
+-        return _of(None)
+-    corners = [op(*combo) for combo in itertools.product(*((r.lo, r.hi) for r in ranges))]
+-    return Range(None, min(corners), max(corners))
+-
+-
+-def _either(ranges: list[Range]) -> Range:
+-    """One of *ranges*' values: their sets' union, else their bounds' hull."""
+-    if all(r.value_set for r in ranges):
+-        return _of(frozenset().union(*(r.value_set or () for r in ranges)))
+-    los, his = [r.lo for r in ranges], [r.hi for r in ranges]
+-    return Range(None, *((None, None) if None in los or None in his else (min(los), max(his))))  # type: ignore[type-var]
+-
+-
+ def _compared(node: ast.Compare, ranges: Mapping[str, Range]) -> Range:
+     """B3a: a comparison is its one value where its sides' bounds settle it, else either of 0 and 1."""
+     if len(node.ops) != 1 or (test := _COMPARES.get(type(node.ops[0]))) is None:
+-        return _of(TWO_VALUES)
++        return two_valued()
+     left, right = _range(node.left, ranges), _range(node.comparators[0], ranges)
+-    if None in (left.lo, left.hi, right.lo, right.hi):
+-        return _of(TWO_VALUES)
+-    corners = {test(a, b) for a in (left.lo, left.hi) for b in (right.lo, right.hi)}  # type: ignore[arg-type]
+-    if left.settled is None or right.settled is None:
+-        # Only an order test is monotone in its sides' bounds.
+-        corners = corners if isinstance(node.ops[0], ast.Lt | ast.LtE | ast.Gt | ast.GtE) else {False, True}
+-    return _of(frozenset(float(c) for c in corners))
++    # Only an order test is monotone in its sides' bounds.
++    if (left.settled is None or right.settled is None) and isinstance(node.ops[0], ast.Eq | ast.NotEq):
++        return two_valued()
++    return Range.of(frozenset(float(test(a, b)) for a in (left.lo, left.hi) for b in (right.lo, right.hi)))
+ 
+ 
+ def _range(node: ast.expr, ranges: Mapping[str, Range]) -> Range:
++    """What *node* answers off what its names answer (*ranges*): arithmetic here, every call its row's `answers`."""
+     if isinstance(node, ast.Constant):
+-        return _of(frozenset({float(node.value)}) if isinstance(node.value, int | float) else None)
++        return Range.of(frozenset({float(node.value)})) if isinstance(node.value, int | float) else Range()
+     if isinstance(node, ast.Name):
+-        return ranges.get(node.id, _of(None))
++        return ranges.get(node.id, Range())
++    if isinstance(node, ast.GeneratorExp):
++        return _range(node.elt, ranges)
++    if isinstance(node, ast.List):
++        return either(*(_range(e, ranges) for e in node.elts))
+     if isinstance(node, ast.Compare):
+         return _compared(node, ranges)
+     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+-        return _of(TWO_VALUES)
++        return two_valued()
+     if isinstance(node, ast.UnaryOp):
+-        return _combined([_range(node.operand, ranges)], float.__neg__ if isinstance(node.op, ast.USub) else float)
++        return monotone(float.__neg__ if isinstance(node.op, ast.USub) else float)(_range(node.operand, ranges))
+     if isinstance(node, ast.BinOp) and (op := _OPERATORS.get(type(node.op))) is not None:
+-        return _combined([_range(node.left, ranges), _range(node.right, ranges)], op)
++        return op(_range(node.left, ranges), _range(node.right, ranges))
+     if isinstance(node, ast.IfExp):
+         if (test := _range(node.test, ranges)).settled is not None:
+             return _range(node.body if test.settled else node.orelse, ranges)
+-        return _either([_range(node.body, ranges), _range(node.orelse, ranges)])
++        return either(_range(node.body, ranges), _range(node.orelse, ranges))
+     if isinstance(node, ast.BoolOp):
+-        return _either([_range(b, ranges) for b in node.values])
+-    row = FUNCTIONS.table.get(node.func.id) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else None
+-    if row is None or not isinstance(node, ast.Call) or not node.args:
+-        return _of(None)
+-    if row.value_set is not None:
+-        return _of(row.value_set)
+-    args = [_range(a.elt if isinstance(a, ast.GeneratorExp) else a, ranges) for a in node.args]
+-    if row.name == "clamp":
+-        held = args[0]
+-        if held.value_set is not None:
+-            return _of(frozenset(max(0.0, min(1.0, v)) for v in held.value_set))
+-        lo = 0.0 if held.lo is None else max(0.0, min(1.0, held.lo))
+-        hi = 1.0 if held.hi is None else max(0.0, min(1.0, held.hi))
+-        return Range(None, lo, hi)
+-    if row.name == "field":
+-        # A value read off a mapping a binding holds takes that binding's range.
+-        return args[0]
+-    if row.name in ("min", "max"):
+-        return args[0] if len(args) == 1 else _combined(args, min if row.name == "min" else max)
+-    # A mean or a median lies within its values' hull, and takes none of their set: two-valued values average to a
+-    # share.
+-    return Range(None, *_either(args)[1:]) if row.series else _of(None)
+-
+-
+-# Pure over its two strings, and every read of a campaign's bench or rows compiles its formula.
+-@functools.lru_cache(maxsize=256)
+-def compile_expression(formula: str, *, source: str) -> CompiledExpression:
+-    """A name the record lacks raises ``BindingAbsentError``, which a read side reports as *unscorable*.
+-    A refusal's sentence names the formula by its *source*; its details carry the text."""
+-    said = {"formula": formula}
+-    try:
+-        tree = ast.parse(formula, f"<{source}>", "eval")
+-        validate_ast(tree, source=source)
+-        names, calls = _terms(tree)
+-        numeric = ast.fix_missing_locations(_NumericOperands().visit(tree))
+-        code = compile(numeric, f"<{source}>", "eval")
+-    except (SyntaxError, ValueError) as exc:  # ValueError: a null byte
+-        raise ScoringFormulaError(
+-            f"Scoring formula rejected — the {source} does not parse: {exc}.", details=said
+-        ) from exc
+-    except (RecursionError, MemoryError) as exc:
+-        nests = f"Scoring formula rejected — the one in {source} nests past what this server parses."
+-        raise ScoringFormulaError(nests, details=said) from exc
+-
+-    def _evaluate(namespace: dict[str, Any], subject: str) -> float:
+-        try:
+-            # One globals dict, its rows read at each call, so a swapped row is the one called.
+-            rows = {name: row.call for name, row in FUNCTIONS.table.items()}
+-            raw = eval(code, {**namespace, "__builtins__": rows | _HELPERS})
+-        except BindingAbsentError:
+-            raise
+-        except NameError as exc:
+-            carried = sorted(namespace)
+-            raise BindingAbsentError(
+-                f"The {source} names a term {subject} does not carry: {exc}. {subject} carries {carried}.", details=said
+-            ) from exc
+-        except Exception as exc:
+-            raise ScoringFormulaError(
+-                f"The {source} raised on {subject}: {type(exc).__name__}: {exc}.", details=said
+-            ) from exc
+-        try:
+-            value = float(raw)
+-        except (TypeError, ValueError) as exc:
+-            raise ScoringFormulaError(
+-                f"The {source} returned non-numeric {raw!r} on {subject} — it must evaluate to a number.", details=said
+-            ) from exc
+-        if not math.isfinite(value):
+-            raise ScoringFormulaError(
+-                f"The {source} evaluated to {value!r} on {subject} — a non-finite "
+-                "result is missing data (a division by zero, or a term that was never measured), "
+-                "not a perfect one. Fix the formula or exclude the measurement.",
+-                details=said,
+-            )
+-        return value
+-
+-    return CompiledExpression(names=names, calls=calls, evaluate=_evaluate)
++        return either(*(_range(b, ranges) for b in node.values))
++    if isinstance(node, ast.Call) and node.args:
++        return FUNCTIONS.get(ast.unparse(node.func)).answers(*(_range(a, ranges) for a in node.args))
++    return Range()
+ 
+ 
+ def campaign_bindings(
+@@ -433,90 +434,27 @@ assert {n for n, row in CELL_BINDINGS.items() if row.source == "turn" and not ro
+     "the `turn` rows drifted from the projected turn scalars"
+ )
+ 
+-_LABEL_TERM = "ground_truth"
+-_PREDICTED = "predicted"
+-# Bindings that hold many values on one cell: a series row handed one folds the cell's own run (B4).
+-_RUN_VALUED = frozenset(
+-    {"result_ranking", "turns", "step_phases", "step_timings", "step_tokens", "diagnostics", "judge_readings"}
+-)
+-# The two bindings a ranking reading binds (B13).
+-_RANK_NAMES = ("ground_truth_rank", "n_candidates")
++# The two bindings a ranking binds, in the order a ranking states them (B13).
++_RANK_NAMES = tuple(name for name, row in CELL_BINDINGS.items() if row.tells == "rank")
++_OF_LABEL = frozenset(name for name, row in CELL_BINDINGS.items() if row.tells in ("label", "rank"))
+ 
+ 
+-def _refuse_label_formula(formula: str, names: frozenset[str], *, source: str) -> None:
++def _tells(node: ast.expr) -> str | None:
++    row = CELL_BINDINGS.get(node.id) if isinstance(node, ast.Name) else None
++    return None if row is None else row.tells
++
++
++def _refuse_label_formula(part: CompiledExpression, names: frozenset[str]) -> None:
+     """``label_match`` scores an empty prediction against the empty label as a PERFECT 1.0."""
+-    if _LABEL_TERM not in names:
++    if not (of_label := sorted(names & _OF_LABEL)):
+         return
+-    said = f"the {source} {formula!r} compares against {_LABEL_TERM}, but these cells carry no label"
++    said = f"the {part.source} {part.text!r} reads {of_label}, but these cells carry no label"
+     fix = "score an observation the connector declares, clamped as `clamp(<key>)`"
+-    details = {"formula": formula, "source": source}
++    details = {"formula": part.text, "source": part.source}
+     raise OperatorInputError(f"{said}; {fix}.", code="pipeline_config_invalid", details=details)
+ 
+ 
+-def _aggregates(tree: ast.AST) -> list[ast.Call]:
+-    """Each call of a series row over a named selection (`rows=<name>`), whose value the selection's close files."""
+-    return [
+-        node for node in ast.walk(tree) if isinstance(node, ast.Call) and any(k.arg == _ROWS for k in node.keywords)
+-    ]
+-
+-
+-class _Bound(ast.NodeTransformer):
+-    """Each aggregate over a selection replaced by its filed (or live) value."""
+-
+-    def __init__(self, values: Mapping[str, float]) -> None:
+-        self.values = values
+-
+-    def visit_Call(self, node: ast.Call) -> ast.expr:
+-        if any(k.arg == _ROWS for k in node.keywords) and (value := self.values.get(ast.unparse(node))) is not None:
+-            return ast.copy_location(ast.Constant(value), node)
+-        self.generic_visit(node)
+-        return node
+-
+-
+-def _keyed(items: Iterable[object]) -> dict[str, object]:
+-    """A map-valued part's value: each loop key with its number."""
+-    return {str(k): v for k, v in cast("Iterable[tuple[object, object]]", bounded(items))}
+-
+-
+-_HELPERS: dict[str, Any] = {_NUMERIC: numeric, _BOUNDED: bounded, _KEYED: _keyed}
+-
+-
+-class _MapPart(NamedTuple):
+-    name: str
+-    text: str
+-    tree: ast.Expression
+-    # A map-valued part's text is one parenthesized generator (B14).
+-    mapped: bool
+-    names: frozenset[str]
+-    calls: frozenset[str]
+-    aggregates: tuple[str, ...]
+-
+-
+-def _parsed_part(name: str, text: str) -> _MapPart:
+-    source = f"evaluator part {name!r}"
+-    said = {"formula": text, "part": name}
+-    try:
+-        tree = ast.parse(text, f"<{source}>", "eval")
+-        validate_ast(tree, source=source)
+-    except (SyntaxError, ValueError) as exc:
+-        raise ScoringFormulaError(
+-            f"Scoring formula rejected — the {source} does not parse: {exc}.", details=said
+-        ) from exc
+-    except (RecursionError, MemoryError) as exc:
+-        raise ScoringFormulaError(f"Scoring formula rejected — {source} nests too deep.", details=said) from exc
+-    names, calls = _terms(tree)
+-    return _MapPart(
+-        name,
+-        text,
+-        tree,
+-        isinstance(tree.body, ast.GeneratorExp),
+-        names,
+-        calls,
+-        tuple(dict.fromkeys(ast.unparse(call) for call in _aggregates(tree))),
+-    )
+-
+-
+-def _order(parts: Mapping[str, _MapPart]) -> list[str]:
++def _order(parts: Mapping[str, CompiledExpression]) -> list[str]:
+     """Each part after every part its text reads; a part reading itself, through any chain, is refused."""
+     done: dict[str, None] = {}
+     walking: list[str] = []
+@@ -537,7 +475,7 @@ def _order(parts: Mapping[str, _MapPart]) -> list[str]:
+     return list(done)
+ 
+ 
+-def _closure(name: str, parts: Mapping[str, _MapPart]) -> list[str]:
++def _closure(name: str, parts: Mapping[str, CompiledExpression]) -> list[str]:
+     """*name* and every part its text reads, through any chain, in the evaluator's order."""
+     held: dict[str, None] = {}
+     todo = [name]
+@@ -548,24 +486,36 @@ def _closure(name: str, parts: Mapping[str, _MapPart]) -> list[str]:
+     return [p for p in _order(parts) if p in held]
+ 
+ 
+-def _rows_scoped(part: _MapPart, parts: Mapping[str, _MapPart], scoped: Mapping[str, bool]) -> bool:
+-    """B4: a part folding a scalar per cell over its reader's rows (a series row handed one number per cell, with
+-    no generator and no closed selection) is rows scope, and so is a part reading one."""
+-    if any(scoped.get(read, False) for read in part.names & parts.keys()):
+-        return True
+-    for node in ast.walk(part.tree):
+-        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+-            continue
+-        row = FUNCTIONS.table.get(node.func.id)
+-        if row is None or not row.series or any(k.arg == _ROWS for k in node.keywords) or len(node.args) != 1:
+-            continue
+-        arg = node.args[0]
+-        if isinstance(arg, ast.Name) and arg.id not in _RUN_VALUED and not (arg.id in parts and parts[arg.id].mapped):
+-            return True
+-    return False
+-
+-
+-def _inlined(part: str, parts: Mapping[str, _MapPart]) -> ast.expr:
++def _holds(node: ast.expr, parts: Mapping[str, CompiledExpression], bindings: Mapping[str, CellBinding]) -> str:
++    """Whether *node* is one ``number`` a cell, or its ``text`` or ``many`` values."""
++    if isinstance(node, ast.Name) and node.id in parts:
++        return "many" if parts[node.id].mapped else "number"
++    if isinstance(node, ast.Name):
++        return "number" if (row := bound(bindings.values(), node.id)) is None else row.kind
++    if isinstance(node, ast.Call) and FUNCTIONS.get(ast.unparse(node.func)).many:
++        return "many"
++    return "many" if isinstance(node, ast.GeneratorExp | ast.List) else "number"
++
++
++def _rows_scoped(
++    part: CompiledExpression,
++    parts: Mapping[str, CompiledExpression],
++    bindings: Mapping[str, CellBinding],
++    scoped: Mapping[str, bool],
++) -> bool:
++    """B4: a part folding one number per cell over its reader's rows (a series row handed one, over no closed
++    selection) is rows scope, and so is a part reading one."""
++    return any(scoped.get(read, False) for read in part.names) or any(
++        isinstance(node, ast.Call)
++        and FUNCTIONS.get(ast.unparse(node.func)).series
++        and not node.keywords
++        and len(node.args) == 1
++        and _holds(node.args[0], parts, bindings) == "number"
++        for node in ast.walk(part.tree)
++    )
++
++
++def _inlined(part: str, parts: Mapping[str, CompiledExpression]) -> ast.expr:
+     """*part*'s body with every scalar part it reads replaced by that part's own body, through any chain."""
+ 
+     class _Inline(ast.NodeTransformer):
+@@ -576,7 +526,7 @@ def _inlined(part: str, parts: Mapping[str, _MapPart]) -> ast.expr:
+     return cast("ast.expr", _Inline().visit(ast.parse(ast.unparse(parts[part].tree.body), mode="eval").body))
+ 
+ 
+-def _reads_right(part: str, parts: Mapping[str, _MapPart], ranges: Mapping[str, Range]) -> bool:
++def _reads_right(part: str, parts: Mapping[str, CompiledExpression], ranges: Mapping[str, Range]) -> bool:
+     """B3a: two-valued, applying at least one contract row to ``(predicted, ground_truth)`` alone, and reading 1 where
+     every such call reads 1 and 0 where every one reads 0. A contract row called on anything else stays."""
+     body = _inlined(part, parts)
+@@ -588,7 +538,7 @@ def _reads_right(part: str, parts: Mapping[str, _MapPart], ranges: Mapping[str,
+             and (row := FUNCTIONS.table.get(node.func.id)) is not None
+             and row.contract is not None
+             and not node.keywords
+-            and [ast.unparse(a) for a in node.args] == [_PREDICTED, _LABEL_TERM]
++            and [_tells(a) for a in node.args] == ["answer", "label"]
+         )
+ 
+     if not any(judged(node) for node in ast.walk(body)):
+@@ -620,65 +570,43 @@ def _target_rows(tree: ast.AST) -> set[str]:
+         for node in ast.walk(tree)
+         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+         if (row := FUNCTIONS.table.get(node.func.id)) is not None and row.contract is not None
+-        if any(isinstance(a, ast.Name) and a.id == _PREDICTED for a in node.args)
++        if any(_tells(a) == "answer" for a in node.args)
+     }
+ 
+ 
+-def _calls_in(tree: ast.AST, rows: Iterable[str]) -> set[str]:
+-    called = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+-    return called & set(rows)
++def _shown(value: float) -> str:
++    return str(int(value)) if value.is_integer() else repr(value)
+ 
+ 
+-def _evaluated(part: _MapPart, code: types.CodeType, record: dict[str, Any], subject: str) -> PartValue:
+-    """*part* on one cell's *record*: a name the record lacks raises `BindingAbsentError`; any other raise is loud."""
+-    said = {"formula": part.text, "part": part.name}
+-    try:
+-        rows = {name: row.call for name, row in FUNCTIONS.table.items()}
+-        raw = eval(code, {**record, "__builtins__": rows | _HELPERS})
+-    except BindingAbsentError:
+-        raise
+-    except NameError as exc:
+-        raise BindingAbsentError(
+-            f"The part {part.name!r} names a binding {subject} does not carry: {exc}. {subject} carries "
+-            f"{sorted(record)}.",
+-            details=said,
+-        ) from exc
+-    except Exception as exc:
+-        raise ScoringFormulaError(
+-            f"The part {part.name!r} raised on {subject}: {type(exc).__name__}: {exc}.", details=said
+-        ) from exc
+-    if part.mapped:
+-        return {key: _number(value, part, subject) for key, value in cast("dict[str, object]", raw).items()}
+-    return _number(raw, part, subject)
+-
+-
+-def _number(raw: object, part: _MapPart, subject: str) -> float:
+-    said = {"formula": part.text, "part": part.name}
+-    try:
+-        value = float(cast("float", raw))
+-    except (TypeError, ValueError) as exc:
+-        raise ScoringFormulaError(
+-            f"The part {part.name!r} returned non-numeric {raw!r} on {subject} — it must evaluate to a number.",
+-            details=said,
+-        ) from exc
+-    if not math.isfinite(value):
+-        raise ScoringFormulaError(
+-            f"The part {part.name!r} evaluated to {value!r} on {subject} — a non-finite result is missing data (a "
+-            "division by zero, or a term that was never measured), not a perfect one.",
+-            details=said,
+-        )
+-    return value
++def _ranges(
++    order: Iterable[str], parts: Mapping[str, CompiledExpression], bindings: Mapping[str, CellBinding]
++) -> dict[str, Range]:
++    """What each binding, then each part of *order*, answers (B3)."""
++    out = {b: Range(unit=r.unit) if r.value_set is None else Range.of(r.value_set) for b, r in bindings.items()}
++    for name in order:
++        out[name] = _range(parts[name].tree.body, out)
++    return out
+ 
+ 
+-def _code(part: _MapPart, values: Mapping[str, float]) -> types.CodeType:
+-    tree = _Bound(values).visit(ast.parse(part.text, mode="eval"))
+-    if part.mapped:
+-        loop = cast("ast.GeneratorExp", tree.body)
+-        key = ast.Name(id=cast("ast.Name", loop.generators[0].target).id, ctx=ast.Load())
+-        loop.elt = ast.Tuple(elts=[key, loop.elt], ctx=ast.Load())
+-        tree.body = ast.Call(func=ast.Name(id=_KEYED, ctx=ast.Load()), args=[loop], keywords=[])
+-    numeric = ast.fix_missing_locations(_NumericOperands().visit(tree))
+-    return compile(numeric, f"<evaluator part {part.name!r}>", "eval")
++def _with_own_parts(
++    texts: Mapping[str, str], graded_parts: GradedParts, bindings: Mapping[str, CellBinding]
++) -> dict[str, CompiledExpression]:
++    """Each part of the map, and the two it need not write, where the knob names them: `objective` reads the `fitness`
++    role's part, and `hit` reads it at its derived top, so a moved role leaves no text behind."""
++    parts = {name: compile_expression(text, source=f"evaluator part {name!r}") for name, text in texts.items()}
++    fitness = graded_parts.fitness
++    if fitness not in parts:
++        return parts
++    own: dict[str, str] = {}
++    if graded_parts.composite == "objective" and "objective" not in parts:
++        own["objective"] = fitness
++    if graded_parts.hit == "hit" and "hit" not in parts:
++        closure = _closure(fitness, parts)
++        top = _ranges(closure, parts, bindings)[fitness].hi
++        own["hit"] = f"{fitness} >= {_shown(top)}" if math.isfinite(top) else fitness
++    # Beside the part they read, before the parts no role names.
++    held = {name: compile_expression(text, source=f"evaluator part {name!r}") for name, text in own.items()}
++    return {fitness: parts[fitness], **held} | parts
+ 
+ 
+ def compile_evaluator(
+@@ -695,185 +623,214 @@ def compile_evaluator(
+     each judge binding's fingerprint, *bound_values* each aggregate over a selection with a value (filed, or live for
+     a lens), *nodes* the chain's running nodes a cell's record reads (`cell_record`). ``verifier_graded`` has no
+     default: ``False`` would read as armed wherever a caller forgot it."""
+-    parts = {name: _parsed_part(name, text) for name, text in texts.items()}
++    _refuse_names(texts, bindings)
++    parts = _with_own_parts(texts, graded_parts, bindings)
+     knob = dict.fromkeys(graded_parts.model_dump().values())
+     _refuse_shape(parts, knob, bindings)
+     order = _order(parts)
++    ranges = _ranges(order, parts, bindings)
+     scoped: dict[str, bool] = {}
+-    ranges: dict[str, Range] = {name: _of(row.value_set) for name, row in bindings.items()}
+     for name in order:
+-        scoped[name] = _rows_scoped(parts[name], parts, scoped)
+-        body = parts[name].tree.body
+-        ranges[name] = _range(body.elt if isinstance(body, ast.GeneratorExp) else body, ranges)
+-    ranked = sorted(n for n in order if _calls_in(parts[n].tree, _RANKING_ROWS))
+-    if len(ranked) > 1:
+-        _refused(f"the parts {ranked} each call a ranking row: which one binds the truth's rank is unstated")
++        scoped[name] = _rows_scoped(parts[name], parts, bindings, scoped)
+     closures = {name: _closure(name, parts) for name in order}
+-    role_reads = frozenset().union(*(parts[p].names | parts[p].calls for n in knob for p in closures[n]))
++    reads = {n: frozenset().union(*(parts[p].names - parts.keys() for p in closures[n])) for n in order}
+     if verifier_graded:
+         for n in knob:
+-            _refuse_label_formula(
+-                texts[n], frozenset().union(*(parts[p].names for p in closures[n])), source=f"part {n!r}"
+-            )
++            _refuse_label_formula(parts[n], reads[n])
+     _refuse_roles(graded_parts, parts, scoped, ranges)
+-    rank_part = ranked[0] if ranked else None
+-    ranking = (
+-        one_reading(tuple(sorted(_calls_in(parts[rank_part].tree, _RANKING_ROWS))), lambda c: c.ranking, "ranking")
+-        if rank_part
+-        else None
+-    )
+-    ids: dict[str, str] = {}
+-    facts: dict[str, PartFacts] = {}
+-    for name in order:
+-        read = frozenset().union(*(parts[p].names - parts.keys() for p in closures[name]))
+-        ids[name] = _part_id(name, closures[name], read, parts, bindings, rank_part, ids, judges, bound_values, knob)
+-        span = ranges[name]
+-        facts[name] = PartFacts(
+-            id=ids[name],
+-            rows_fold=_rows_fold(parts[name]) if scoped[name] else None,
+-            value_set=span.value_set,
+-            lo=span.lo,
+-            hi=span.hi,
+-            unit=_unit_of(parts[name], ranges, bindings),
++    ranking = _ranking_row(parts)
++    facts = {
++        name: PartFacts(
++            id=_part_id(
++                {p: parts[p] for p in closures[name]},
++                reads[name],
++                bindings,
++                ranking,
++                judges,
++                bound_values,
++                named=name in knob,
++            ),
++            rows_fold=_rows_fold(name, parts[name]) if scoped[name] else None,
++            value_set=(span := ranges[name]).value_set,
++            lo=span.lo if math.isfinite(span.lo) else None,
++            hi=span.hi if math.isfinite(span.hi) else None,
++            unit=span.unit or "score",
+             reads_right=not parts[name].mapped and _reads_right(name, parts, ranges),
+-            reads=read,
++            reads=reads[name],
+         )
+-    target = sorted(frozenset().union(*(_target_rows(parts[p].tree) for n in knob for p in closures[n])))
+-    pending = frozenset(a for p in parts.values() for a in p.aggregates if a not in bound_values)
++        for name in order
++    }
++    graded = frozenset().union(*(closures[n] for n in knob))
++    pending = {
++        text: frozenset(n for n in order if any(text in parts[p].aggregates for p in closures[n]))
++        for part in parts.values()
++        for text in part.aggregates
++        if text not in bound_values
++    }
+     read_cell = _cell_reader(
+-        parts,
+-        closures,
+-        {n: _code(parts[n], bound_values) for n in order if not scoped[n]},
+-        pending,
+-        {n: cast("float", facts[n].lo) for n in knob},
++        {n: parts[n].bound(bound_values) for n in order if not scoped[n]},
++        facts,
++        frozenset().union(*pending.values()),
+         # A rank is a position against a LABEL: a labelless cell sits in no ranking.
+-        None if verifier_graded else backend_rank if ranking is None else ranking,
+-        rank_part or graded_parts.fitness,
+-        frozenset().union(*(closures[n] for n in knob)),
++        None if verifier_graded else backend_rank if ranking is None else contracts((ranking,))[0].ranking,
++        next((n for n in (graded_parts.fitness, *order) if ranking in parts[n].calls), graded_parts.fitness),
++        graded,
++        frozenset(knob),
+         tuple(nodes),
+     )
+     return Evaluator(
+-        facts=EvaluatorFacts(id=evaluator_id(ids, graded_parts), parts=facts, graded_parts=graded_parts),
+-        texts=dict(texts),
+-        contract_rows=tuple(target),
+-        terms=role_reads,
++        facts=EvaluatorFacts(
++            id=evaluator_id({n: f.id for n, f in facts.items()}, graded_parts), parts=facts, graded_parts=graded_parts
++        ),
++        texts={name: part.text for name, part in parts.items()},
++        contract_rows=tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in graded)))),
+         pending=pending,
+-        reads_cell=read_cell,
+-        binds_rows=_row_binder(parts, pending, read_cell, tuple(nodes)),
++        reads_cell=lambda cell: read_cell(cell)[0],
++        binds_rows=_row_binder(parts, pending, read_cell),
+     )
+ 
+ 
+-def _rows_fold(part: _MapPart) -> RowsFold:
+-    """A rows-scope part's fold (B20): one series row over one binding; any other shape is refused."""
++def _ranking_row(parts: Mapping[str, CompiledExpression]) -> str | None:
++    """The one row of the map placing the truth in a ranking of its own (B13)."""
++    held = sorted(frozenset().union(*(part.calls for part in parts.values())) & _RANKING_ROWS)
++    if len(held) > 1:
++        _refused(f"the evaluator calls the ranking rows {held}: which one binds the truth's rank is unstated")
++    return held[0] if held else None
++
++
++def _rows_fold(name: str, part: CompiledExpression) -> RowsFold:
++    """A rows-scope part's fold (B20): one series row over one name; any other shape is refused."""
+     body = part.tree.body
+     if (
+         isinstance(body, ast.Call)
+-        and isinstance(body.func, ast.Name)
+-        and body.func.id in ROWS_FOLD_ROWS
++        and (row := ast.unparse(body.func)) in ROWS_FOLD_ROWS
+         and not body.keywords
+         and len(body.args) == 1
+         and isinstance(arg := body.args[0], ast.Name)
+     ):
+-        return RowsFold(row=cast("RowsFoldRow", body.func.id), of=arg.id)
+-    _refused(f"the rows-scope part {part.name!r} is not one of {sorted(ROWS_FOLD_ROWS)} over one binding")
++        return RowsFold(row=cast("RowsFoldRow", row), of=arg.id)
++    _refused(
++        f"the part {name!r} folds one number per cell over an arm's rows, which only {sorted(ROWS_FOLD_ROWS)} of one "
++        "name does: write what it folds as a part of its own and fold that part, or fold a cell's own run as "
++        "`average(x for x in <binding>)`"
++    )
++
++
++def _refuse_names(texts: Mapping[str, str], bindings: Mapping[str, CellBinding]) -> None:
++    if unreadable := sorted(
++        name for name in texts if not name.isidentifier() or keyword.iskeyword(name) or name in EVAL_BUILTIN_NAMES
++    ):
++        _refused(f"a part's name is one word a formula reads and no function's, not {unreadable}")
++    if both := sorted(name for name in texts if bound(bindings.values(), name) is not None):
++        _refused(f"{both} is both a part of the evaluator and a binding of its cells; a name is one or the other")
+ 
+ 
+-def _refuse_shape(parts: Mapping[str, _MapPart], knob: Iterable[str], bindings: Mapping[str, CellBinding]) -> None:
++def _refuse_shape(
++    parts: Mapping[str, CompiledExpression], knob: Iterable[str], bindings: Mapping[str, CellBinding]
++) -> None:
+     if missing := sorted(set(knob) - parts.keys()):
+         _refused(f"the evaluator names no part {missing}, which `graded_parts` names")
+-    if both := sorted(parts.keys() & bindings.keys()):
+-        _refused(f"{both} is both a part of the evaluator and a binding of its cells; a name is one or the other")
+-    for part in parts.values():
+-        for call in _aggregates(part.tree):
+-            rows = next(k for k in call.keywords if k.arg == _ROWS).value
+-            if not (isinstance(rows, ast.Name) and rows.id in ROW_SELECTIONS):
+-                _refused(f"{ast.unparse(call)!r} in part {part.name!r} reads no selection of {sorted(ROW_SELECTIONS)}")
++    for name, part in parts.items():
++        for loop in (n for n in ast.walk(part.tree) if isinstance(n, ast.comprehension)):
++            if (looped := ast.unparse(loop.target)) in parts or bound(bindings.values(), looped) is not None:
++                _refused(f"the generator in part {name!r} loops over {looped!r}, a name already bound")
++        for text, call in part.aggregates.items():
++            row, selection = FUNCTIONS.get(ast.unparse(call.func)), call.keywords[0].value
++            if not (isinstance(selection, ast.Name) and selection.id in ROW_SELECTIONS):
++                _refused(f"{text!r} in part {name!r} reads no selection of {sorted(ROW_SELECTIONS)}")
++            one = len(call.keywords) == len(call.args) == 1 and _holds(call.args[0], parts, bindings) == "number"
++            if not (row.series and one):
++                folds = sorted(name for name, held in FUNCTIONS.table.items() if held.series)
++                _refused(f"{text!r} in part {name!r}: only {folds} of one number per cell reads a selection's rows")
+ 
+ 
+ def _refuse_roles(
+-    graded_parts: GradedParts, parts: Mapping[str, _MapPart], scoped: Mapping[str, bool], ranges: Mapping[str, Range]
++    graded_parts: GradedParts,
++    parts: Mapping[str, CompiledExpression],
++    scoped: Mapping[str, bool],
++    ranges: Mapping[str, Range],
+ ) -> None:
+     for word in ("fitness", "composite", "hit"):
+-        name = graded_parts.part(word)
++        name, held = graded_parts.part(word), ranges[graded_parts.part(word)]
+         if scoped[name] or parts[name].mapped:
+             _refused(f"the {word} role's part {name!r} is not one number per cell")
+-        if ranges[name].lo is None:
+-            _refused(f"the {word} role's part {name!r} has no derived bottom: write `clamp` or `max` in its text")
++        if not math.isfinite(held.lo) or not math.isfinite(held.hi):
++            end = "top" if math.isfinite(held.lo) else "bottom"
++            _refused(f"the {word} role's part {name!r} has no derived {end}: write `clamp(...)` around its text")
++        if word != "hit" and held.settled is not None:
++            _refused(f"the {word} role's part {name!r} reads {_shown(held.lo)} on every cell")
+     if not ranges[graded_parts.hit].binary:
+         _refused(f"the hit role's part {graded_parts.hit!r} takes values outside 0 and 1")
+ 
+ 
+ def _part_id(
+-    name: str,
+-    closure: Sequence[str],
++    closure: Mapping[str, CompiledExpression],
+     read: frozenset[str],
+-    parts: Mapping[str, _MapPart],
+     bindings: Mapping[str, CellBinding],
+-    rank_part: str | None,
+-    ids: Mapping[str, str],
++    ranking: str | None,
+     judges: Mapping[str, str],
+     bound_values: Mapping[str, float],
+-    knob: Iterable[str],
++    *,
++    named: bool,
+ ) -> str:
+-    """*name*'s closure id: its closure's texts, its rows' revisions, where each binding it reads is bound from."""
+-    calls = frozenset().union(*(parts[p].calls for p in closure))
+-    sources = {b: bindings[b].source if b in bindings else "unbound" for b in read}
+-    for b in _RANK_NAMES:
+-        if b in read:
+-            # Bound off the reading of the part whose row ranks, else the backend's: its own closure, where in it.
+-            own = rank_part is not None and rank_part in closure
+-            sources[b] = "backend_rank" if rank_part is None else "its own ranking" if own else ids[rank_part]
++    """A part's closure id: its closure's texts as Python spells them, its rows' revisions, where each binding it
++    reads is bound from: the rank pair, by the row placing it."""
++    ranked = "backend_rank" if ranking is None else f"{ranking}/{FUNCTIONS.get(ranking).revision}"
++    held = {b: "unbound" if (row := bound(bindings.values(), b)) is None else row.source for b in read}
+     return closure_id(
+-        {p: parts[p].text for p in closure},
+-        {c: FUNCTIONS.get(c).revision for c in calls if c in FUNCTIONS.table},
+-        sources,
++        {name: ast.unparse(part.tree.body) for name, part in closure.items()},
++        {c: FUNCTIONS.get(c).revision for part in closure.values() for c in part.calls},
++        {b: ranked if b in _RANK_NAMES else source for b, source in held.items()},
+         {b: judges[b] for b in read if b in judges},
+-        {a: bound_values.get(a) for p in closure for a in parts[p].aggregates},
+-        named=name in knob,
++        {a: bound_values.get(a) for part in closure.values() for a in part.aggregates},
++        named=named,
+     )
+ 
+ 
+ def _cell_reader(
+-    parts: Mapping[str, _MapPart],
+-    closures: Mapping[str, Sequence[str]],
+-    codes: Mapping[str, types.CodeType],
+-    pending: frozenset[str],
+-    charged_lo: Mapping[str, float],
++    parts: Mapping[str, CompiledExpression],
++    facts: Mapping[str, PartFacts],
++    awaited: frozenset[str],
+     rank_of: Callable[[MeasuredCell], tuple[int | None, int] | None] | None,
+     rank_under: str,
+     graded: frozenset[str],
++    knob: frozenset[str],
+     nodes: tuple[PipelineNode, ...],
+-) -> Callable[[MeasuredCell], Grade]:
+-    """*graded* is every part a role reads: a binding absent on a cell leaves it unscored there; any other part it
+-    leaves absent, a cell it does not read."""
+-    span_rows = {n: tuple(sorted(_calls_in(parts[n].tree, _SPAN_ROWS))) for n in codes}
++) -> Callable[[MeasuredCell], tuple[Grade, dict[str, Any]]]:
++    """Each cell-scope part on one cell, and the record its parts were read off. *awaited* are the parts over a
++    selection not yet closed, *graded* every part a role's part reads: a binding a cell lacks leaves such a part
++    unscored there, and any other part absent, a cell it does not read."""
++    span_rows = {n: tuple(sorted(part.calls & _SPAN_ROWS)) for n, part in parts.items()}
+     spans = {n: one_reading(rows, lambda c: c.answer, "answer span") for n, rows in span_rows.items() if rows}
+ 
+-    def read_cell(cell: MeasuredCell) -> Grade:
++    def read_cell(cell: MeasuredCell) -> tuple[Grade, dict[str, Any]]:
+         subject = f"query {cell.query[:80]!r}"
+         rank = None if cell.errored or rank_of is None else rank_of(cell)
+         record = cell_record(cell, rank, nodes)
+         values: dict[str, PartValue] = {}
+         unscored: dict[str, str] = {}
+         readings: dict[str, dict[str, object]] = {}
+-        for name, code in codes.items():
+-            part = parts[name]
+-            if any(a in pending for p in closures[name] for a in parts[p].aggregates):
++        for name, part in parts.items():
++            if name in awaited:
++                continue
++            if cell.errored and not facts[name].reads <= record.keys():
++                # A charged error is the configuration's answer: a role's part reads its bottom.
++                if cell.charged and name in knob:
++                    values[name] = cast("float", facts[name].lo)
+                 continue
+             if (lost := next((unscored[r] for r in sorted(part.names & unscored.keys())), None)) is not None:
+                 unscored[name] = lost
+                 continue
+-            if any(r in parts and r not in values for r in part.names):
+-                if cell.errored and cell.charged and name in charged_lo:
+-                    values[name] = charged_lo[name]
+-                continue
+             try:
+-                values[name] = _evaluated(part, code, {**record, **values}, subject)
++                values[name] = part.evaluate({**record, **values}, subject)
+             except BindingAbsentError as exc:
+-                if not cell.errored and name in graded:
++                if name in graded:
+                     unscored[name] = str(exc)
+-                elif cell.charged and name in charged_lo:
+-                    values[name] = charged_lo[name]
++                continue
++            except ScoringFormulaError as exc:
++                if name in graded:
++                    raise
++                unscored[name] = str(exc)
+                 continue
+             if cell.errored:
+                 continue
+@@ -882,70 +839,36 @@ def _cell_reader(
+                 readings.setdefault(name, {}).update(span=said.text, answer_form=carried_form(cell, said))
+             if name == rank_under and rank is not None:
+                 readings.setdefault(name, {}).update(zip(_RANK_NAMES, rank, strict=True))
+-        return Grade(values, unscored, readings)
++        return Grade(values, unscored, readings), {**record, **values}
+ 
+     return read_cell
+ 
+ 
+ def _row_binder(
+-    parts: Mapping[str, _MapPart],
+-    pending: frozenset[str],
+-    read_cell: Callable[[MeasuredCell], Grade],
+-    nodes: tuple[PipelineNode, ...],
++    parts: Mapping[str, CompiledExpression],
++    pending: Iterable[str],
++    read_cell: Callable[[MeasuredCell], tuple[Grade, dict[str, Any]]],
+ ) -> Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]:
+-    aggregated = {ast.unparse(a): a for p in parts.values() for a in _aggregates(p.tree)}
++    calls = {text: call for part in parts.values() for text, call in part.aggregates.items() if text in pending}
+ 
+     def bind_rows(cells: Sequence[MeasuredCell]) -> dict[str, tuple[float, int]]:
+         """Each pending aggregate over *cells*, the selection's rows: its row's fold of its argument on every unerrored
+         cell that carries it. An aggregate no row carries stays pending."""
++        records = [read_cell(cell)[1] for cell in cells if not cell.errored]
+         out: dict[str, tuple[float, int]] = {}
+-        for text in sorted(pending):
+-            call = aggregated[text]
+-            arg = ast.Expression(ast.parse(ast.unparse(call.args[0]), mode="eval").body)
+-            code = compile(ast.fix_missing_locations(_NumericOperands().visit(arg)), f"<{text}>", "eval")
+-            rows = {name: row.call for name, row in FUNCTIONS.table.items()}
++        for text, call in calls.items():
++            folded = compile_expression(ast.unparse(call.args[0]), source=f"argument of {text!r}")
+             read: list[float] = []
+-            for cell in cells:
+-                if cell.errored:
+-                    continue
+-                record = {**cell_record(cell, None, nodes), **read_cell(cell).parts}
+-                try:
+-                    read.append(float(eval(code, {**record, "__builtins__": rows | _HELPERS})))
+-                except BindingAbsentError, NameError:
+-                    continue
++            for record in records:
++                with contextlib.suppress(BindingAbsentError):
++                    read.append(folded.number(record, "an origin row"))
+             if read:
+-                out[text] = (float(FUNCTIONS.get(cast("ast.Name", call.func).id).call(read)), len(read))
++                out[text] = (float(FUNCTIONS.get(ast.unparse(call.func)).call(read)), len(read))
+         return out
+ 
+     return bind_rows
+ 
+ 
+-def _unit_of(part: _MapPart, ranges: Mapping[str, Range], bindings: Mapping[str, CellBinding]) -> MeasurandUnit:
+-    """THE unit rule (B3) for a part's level: (1) a binding's own unit where the part is an `average` or `median` of
+-    that binding; (2) a ``rate`` where its value set is within 0 and 1, or where it is an `average` of one value
+-    whose set is; else a ``score``."""
+-    body = part.tree.body
+-    if (
+-        isinstance(body, ast.Call)
+-        and ast.unparse(body.func) in ROWS_FOLD_ROWS
+-        and len(body.args) == 1
+-        and isinstance(of := body.args[0], ast.Name)
+-        and (row := bindings.get(of.id)) is not None
+-        and row.unit is not None
+-    ):
+-        return row.unit
+-    if isinstance(body, ast.GeneratorExp):
+-        body = body.elt
+-    if isinstance(body, ast.Call) and ast.unparse(body.func) == "clamp" and len(body.args) == 1:
+-        inner = body.args[0]
+-    else:
+-        inner = body
+-    averaged = inner.args if isinstance(inner, ast.Call) and ast.unparse(inner.func) == "average" else []
+-    run = [a.elt if isinstance(a, ast.GeneratorExp) else a for a in averaged]
+-    shared = len(run) == 1 and _range(run[0], ranges).binary
+-    return "rate" if shared or _range(body, ranges).binary else "score"
+-
+-
+ def evaluator_of(
+     grading: Grading, bindings: Mapping[str, CellBinding], *, verifier_graded: bool, nodes: Sequence[PipelineNode]
+ ) -> Evaluator:
+@@ -956,20 +879,25 @@ def evaluator_of(
+         grading.graded_parts,
+         bindings,
+         verifier_graded=verifier_graded,
+-        judges={term: JUDGES.get(spec.name).fingerprint(spec) for term, spec in grading.judges.items()},
++        judges={term: judge_instrument({term: spec}) or "" for term, spec in grading.judges.items()},
+         bound_values=grading.bound,
+         nodes=nodes,
+     )
+ 
+ 
+-def fitness_rows(config: CampaignConfig) -> tuple[str, ...]:
+-    """The contract rows the `fitness` role's part and its closure apply to `predicted` (`contract_rows`): what a
+-    reply must be for the campaign's grade to read it."""
+-    parts = {name: _parsed_part(name, text) for name, text in config.evaluator.items()}
++def _fitness_closure(config: CampaignConfig) -> list[CompiledExpression]:
++    """The `fitness` role's part and every part it reads, asked before the chain a full compile reads is known."""
++    parts = {
++        name: compile_expression(text, source=f"evaluator part {name!r}") for name, text in config.evaluator.items()
++    }
+     name = config.graded_parts.fitness
+-    if name not in parts:
+-        return ()
+-    return tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in _closure(name, parts)))))
++    return [parts[p] for p in _closure(name, parts)] if name in parts else []
++
++
++def fitness_rows(config: CampaignConfig) -> tuple[str, ...]:
++    """The contract rows the `fitness` role's part and its closure apply to `predicted`: what a reply must be for the
++    campaign's grade to read it."""
++    return tuple(sorted(frozenset().union(*(_target_rows(part.tree) for part in _fitness_closure(config)))))
+ 
+ 
+ def _unbound(grading: Grading) -> Evaluator:
+@@ -991,7 +919,9 @@ def part_closures(grading: Grading) -> dict[str, dict[str, Any]]:
+     """Each part's closure id read unbound, beside what it hashes: its closure's texts (by digest), each function it
+     calls at its revision and each judge it reads by fingerprint (`build_specs.py`'s freeze check)."""
+     evaluator = _unbound(grading)
+-    parts = {name: _parsed_part(name, text) for name, text in grading.evaluator.items()}
++    parts = {
++        name: compile_expression(text, source=f"evaluator part {name!r}") for name, text in evaluator.texts.items()
++    }
+     judges = {term: JUDGES.get(spec.name).fingerprint(spec) for term, spec in grading.judges.items()}
+     out: dict[str, dict[str, Any]] = {}
+     for name, facts in evaluator.facts.parts.items():
+diff --git a/promptpotter/application/scoring/formula/functions.py b/promptpotter/application/scoring/formula/functions.py
+index 9f97cea7d..f52b1bb5b 100644
+--- a/promptpotter/application/scoring/formula/functions.py
++++ b/promptpotter/application/scoring/formula/functions.py
+@@ -6,11 +6,13 @@ import math
+ import statistics
+ from collections.abc import Callable, Iterable, Mapping
+ from dataclasses import dataclass
+-from typing import NoReturn
++from typing import NamedTuple, NoReturn
+ 
++from promptpotter.domain.paired_reading import MeasurandUnit
+ from promptpotter.domain.prompt_block import Presumption
+ from promptpotter.domain.scoring import BindingAbsentError, MeasuredCell, ScoringFormulaError
+ from promptpotter.shared.answer_text import AnswerSpan
++from promptpotter.shared.statistics import TWO_VALUES
+ 
+ 
+ @dataclass(frozen=True, kw_only=True)
+@@ -51,6 +53,94 @@ class AnswerContract:
+         return f"{self.reads} {self.form}".strip()
+ 
+ 
++class Range(NamedTuple):
++    """What an expression answers (`compiler.py::_range`): its closed value set where it has one, its bounds, and the
++    unit a level of it reads in where its text says one."""
++
++    value_set: frozenset[float] | None = None
++    lo: float = -math.inf
++    hi: float = math.inf
++    unit: MeasurandUnit | None = None
++
++    @classmethod
++    def of(cls, values: frozenset[float]) -> Range:
++        return cls(values, min(values), max(values), "rate" if values <= TWO_VALUES else None)
++
++    @property
++    def binary(self) -> bool:
++        return self.value_set is not None and self.value_set <= TWO_VALUES
++
++    @property
++    def settled(self) -> float | None:
++        """Its one value, where it has one."""
++        return self.lo if self.lo == self.hi else None
++
++
++def two_valued(*_: Range) -> Range:
++    return Range.of(TWO_VALUES)
++
++
++def unit_interval(*_: Range) -> Range:
++    return Range(lo=0.0, hi=1.0)
++
++
++def _from_zero(*_: Range) -> Range:
++    return Range(lo=0.0)
++
++
++# The widest finite set the walk carries through an operator; past it, bounds alone.
++_SET_CAP = 64
++
++
++def monotone(op: Callable[..., float]) -> Callable[..., Range]:
++    """The range of *op*, monotone in each argument: its arguments' sets combined where each is closed and small, else
++    their bounds' corners (``0 * inf`` and ``inf - inf`` name no corner)."""
++
++    def answers(*args: Range) -> Range:
++        sets = [r.value_set or () for r in args]
++        if all(sets) and math.prod(map(len, sets)) <= _SET_CAP:
++            return Range.of(frozenset(float(op(*combo)) for combo in itertools.product(*sets)))
++        corners = [c for combo in itertools.product(*((r.lo, r.hi) for r in args)) if (c := op(*combo)) == c]
++        return Range(None, min(corners, default=0.0), max(corners, default=0.0))
++
++    return answers
++
++
++def either(*args: Range) -> Range:
++    """One of *args*' values: their sets' union, else their bounds' hull; the unit they share."""
++    sets = [r.value_set or frozenset() for r in args]
++    if args and all(sets):
++        return Range.of(frozenset().union(*sets))
++    units = {r.unit for r in args}
++    return Range(
++        None,
++        min((r.lo for r in args), default=-math.inf),
++        max((r.hi for r in args), default=math.inf),
++        units.pop() if len(units) == 1 else None,
++    )
++
++
++def _least_or_most(pick: Callable[..., float]) -> Callable[..., Range]:
++    return lambda *args: args[0] if len(args) == 1 else monotone(pick)(*args)
++
++
++def _hull(*args: Range) -> Range:
++    """A mean or a median lies within its values' hull, and takes none of their set."""
++    held = either(*args)
++    return Range(None, held.lo, held.hi, held.unit)
++
++
++def _median_of(*args: Range) -> Range:
++    """A median of two-valued values may fall between them: no share, so its unit is no `rate`."""
++    held = _hull(*args)
++    return held._replace(unit=None) if held.unit == "rate" else held
++
++
++def _clamped(held: Range) -> Range:
++    inside = monotone(lambda v: max(0.0, min(1.0, v)))(held)
++    return inside if inside.unit is not None else inside._replace(unit="rate" if held.unit == "rate" else None)
++
++
+ @dataclass(frozen=True, kw_only=True)
+ class Function:
+     """A callable a formula names; a row reading an answer against a gold states its ``contract``."""
+@@ -60,10 +150,12 @@ class Function:
+     # Which version of `call` (and of its contract's `answer`) this is, from 1: it rises when either would read
+     # some gold and reply otherwise, so a reading keyed under another revision is another grader's.
+     revision: int
+-    # It folds a run of numbers, so it may take a formula's one generator.
++    # It folds a run of numbers, so it may take a formula's one generator, and one argument over a selection (`rows=`).
+     series: bool = False
+-    # DECLARED: every value `call` answers, where that is a closed set; `None` where it is not.
+-    value_set: frozenset[float] | None = None
++    # What it answers off what its arguments answer; unbounded where its row states nothing.
++    answers: Callable[..., Range] = lambda *_: Range()
++    # It may answer many values: a series row handed one folds the cell's own run.
++    many: bool = False
+     contract: AnswerContract | None = None
+ 
+ 
+@@ -137,20 +229,24 @@ def _clamp(value: object) -> float:
+ def _keep(value: object, weight: object, anchor: object) -> float:
+     """At *anchor* or below a cell keeps its score, at twice it loses half of *weight*."""
+     x, w, a = numeric(value), numeric(weight), numeric(anchor)
+-    if a <= 0.0:
+-        raise ValueError(f"keep reads against an anchor of {a}: a cost nobody measured above zero")
++    if a <= 0.0 or not 0.0 <= w <= 1.0:
++        raise ValueError(f"keep reads a weight in 0..1 against an anchor above 0, not {w} against {a}")
+     return round(1 - w, 9) + w * a / max(a, x)
+ 
+ 
+-_ARITHMETIC: dict[str, Callable[..., float]] = {"min": min, "max": max, "float": float, "int": int, "bool": bool}
+-_ARITHMETIC |= {"abs": abs, "round": round, "log": math.log, "sqrt": math.sqrt, "exp": math.exp, "pow": _pow}
++_PLAIN: dict[str, Callable[..., float]] = {"float": float, "int": int, "round": round, "log": math.log, "pow": _pow}
++_FROM_ZERO: dict[str, Callable[..., float]] = {"abs": abs, "sqrt": math.sqrt, "exp": math.exp}
+ ARITHMETIC: tuple[Function, ...] = (
+-    *(Function(name=name, call=call, series=name in ("min", "max"), revision=1) for name, call in _ARITHMETIC.items()),
+-    Function(name="clamp", call=_clamp, revision=1),
+-    Function(name="keep", call=_keep, revision=1),
++    Function(name="min", call=min, series=True, answers=_least_or_most(min), revision=1),
++    Function(name="max", call=max, series=True, answers=_least_or_most(max), revision=1),
++    Function(name="bool", call=bool, answers=two_valued, revision=1),
++    *(Function(name=name, call=call, revision=1) for name, call in _PLAIN.items()),
++    *(Function(name=name, call=call, answers=_from_zero, revision=1) for name, call in _FROM_ZERO.items()),
++    Function(name="clamp", call=_clamp, answers=_clamped, revision=1),
++    Function(name="keep", call=_keep, answers=unit_interval, revision=1),
+ )
+ # The rows folding a run, each of which may read a selection's rows (`rows=`).
+ SERIES_ROWS: tuple[Function, ...] = (
+-    Function(name="average", call=_average, series=True, revision=1),
+-    Function(name="median", call=_median, series=True, revision=1),
++    Function(name="average", call=_average, series=True, answers=_hull, revision=1),
++    Function(name="median", call=_median, series=True, answers=_median_of, revision=1),
+ )
+diff --git a/promptpotter/application/scoring/formula/matchers.py b/promptpotter/application/scoring/formula/matchers.py
+index d40609e26..f94193012 100644
+--- a/promptpotter/application/scoring/formula/matchers.py
++++ b/promptpotter/application/scoring/formula/matchers.py
+@@ -1,12 +1,19 @@
+ """The LABEL arm only: the backend destructures ``answer_fields`` first, outside this repo."""
+ 
+-import ast
+ import json
+ import re
+ import string
+ from collections.abc import Callable, Mapping, Sequence
+ 
+-from promptpotter.application.scoring.formula.functions import ABSENT, ARITHMETIC, SERIES_ROWS, AnswerContract, Function
++from promptpotter.application.scoring.formula.functions import (
++    ABSENT,
++    ARITHMETIC,
++    SERIES_ROWS,
++    AnswerContract,
++    Function,
++    two_valued,
++    unit_interval,
++)
+ from promptpotter.domain.bank import Bank
+ from promptpotter.domain.pipeline_schema import PipelineSchema, ReplyForm
+ from promptpotter.domain.prompt_block import Presumption
+@@ -27,7 +34,6 @@ from promptpotter.shared.answer_text import (
+ )
+ from promptpotter.shared.errors import OperatorInputError
+ from promptpotter.shared.plugin_registry import Registry
+-from promptpotter.shared.statistics import TWO_VALUES
+ 
+ 
+ def _number_match(reply: Callable[[str], AnswerSpan]) -> Callable[[str, str], float]:
+@@ -313,6 +319,15 @@ def _keys(text: str) -> list[str]:
+     return list(accepted)
+ 
+ 
++def is_object_gold(text: str) -> bool:
++    """Whether *text* lists each graded field's accepted values, as `keys` and `field` read it."""
++    return _graded_fields(_json(text)) is not None
++
++
++# The share of an object gold's fields a JSON reply spells: what a draft grades such a bank by.
++FIELD_SHARE = "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
++
++
+ def _same(said: object, accepted: object) -> float:
+     """1.0 where *said* spells *accepted*, or one of its list of spellings, as `_field_value` spells them."""
+     if said is ABSENT or accepted is ABSENT or (spelled := _field_value(said)) is None:
+@@ -367,7 +382,7 @@ _BUILTIN: tuple[Function, ...] = (
+         name="label_match",
+         revision=1,
+         call=_label_match,
+-        value_set=TWO_VALUES,
++        answers=two_valued,
+         contract=AnswerContract(
+             gold="one label or short answer its own last bold span reads back: one line, no closing full stop",
+             grades=lambda gold: _scalar(gold) and _label_match(f"**{gold}**", gold) == 1.0,
+@@ -385,7 +400,7 @@ _BUILTIN: tuple[Function, ...] = (
+         name="em_match",
+         revision=2,
+         call=_em_match,
+-        value_set=TWO_VALUES,
++        answers=two_valued,
+         contract=AnswerContract(
+             gold="one answer span holding a word or a number, never a bare article (a, an, the) or punctuation alone",
+             grades=lambda gold: _scalar(gold) and bool(_squad_normalize(gold)),
+@@ -406,7 +421,7 @@ _BUILTIN: tuple[Function, ...] = (
+         name="math_match",
+         revision=1,
+         call=_math_match,
+-        value_set=TWO_VALUES,
++        answers=two_valued,
+         contract=AnswerContract(
+             gold="one LaTeX answer",
+             grades=_scalar,
+@@ -424,7 +439,7 @@ _BUILTIN: tuple[Function, ...] = (
+         name="gsm8k_match",
+         revision=2,
+         call=_number_match(extract_gsm8k_number),
+-        value_set=TWO_VALUES,
++        answers=two_valued,
+         contract=AnswerContract(
+             gold="a solution ending '#### N', or the number N alone: an integer, a decimal or a fraction p/q",
+             grades=lambda gold: gold_number(gold).form != "none",
+@@ -440,7 +455,7 @@ _BUILTIN: tuple[Function, ...] = (
+         name="aime_match",
+         revision=2,
+         call=_number_match(extract_boxed_number),
+-        value_set=TWO_VALUES,
++        answers=two_valued,
+         contract=AnswerContract(
+             gold="one integer",
+             grades=lambda gold: gold.strip().removeprefix("-").isdigit(),
+@@ -456,6 +471,7 @@ _BUILTIN: tuple[Function, ...] = (
+         name="list_rr",
+         revision=1,
+         call=_list_rr,
++        answers=unit_interval,
+         contract=AnswerContract(
+             gold="the one item an ordered list should hold: one line that opens on no bullet and closes on no full stop",
+             grades=lambda gold: _scalar(gold) and _list_rr(gold, gold) == 1.0,
+@@ -471,7 +487,7 @@ _BUILTIN: tuple[Function, ...] = (
+         name="meeting_plan_match",
+         revision=1,
+         call=_meeting_plan_match,
+-        value_set=TWO_VALUES,
++        answers=two_valued,
+         contract=AnswerContract(
+             gold="a NaturalPlan meeting instance (constraints, dist_matrix, golden_plan)",
+             grades=_object_of("constraints", "dist_matrix", "golden_plan"),
+@@ -490,7 +506,7 @@ _BUILTIN: tuple[Function, ...] = (
+         name="blocksworld_plan_match",
+         revision=1,
+         call=_blocksworld_plan_match,
+-        value_set=TWO_VALUES,
++        answers=two_valued,
+         contract=AnswerContract(
+             gold="a Blocksworld instance (below, goal)",
+             grades=_object_of("below", "goal"),
+@@ -507,6 +523,7 @@ _BUILTIN: tuple[Function, ...] = (
+         name="rr",
+         revision=1,
+         call=_rr,
++        answers=unit_interval,
+         contract=AnswerContract(
+             gold="no gold text: the truth's rank among the backend's candidates",
+             ranking=_ranking_rank,
+@@ -516,11 +533,11 @@ _BUILTIN: tuple[Function, ...] = (
+ )
+ # The cell-time rows over a JSON reply and gold: they read a value off a record, so none states a contract.
+ _FIELD_ROWS: tuple[Function, ...] = (
+-    Function(name="field", call=_field, revision=1),  # type: ignore[arg-type]
+-    Function(name="keys", call=_keys, revision=1),  # type: ignore[arg-type]
+-    Function(name="same", call=_same, value_set=TWO_VALUES, revision=1),
+-    Function(name="rank_within", call=_rank_within, value_set=TWO_VALUES, revision=1),
+-    Function(name="in_ranking", call=_in_ranking, value_set=TWO_VALUES, revision=1),
++    Function(name="field", call=_field, answers=lambda held, *_: held, many=True, revision=1),  # type: ignore[arg-type]
++    Function(name="keys", call=_keys, many=True, revision=1),  # type: ignore[arg-type]
++    Function(name="same", call=_same, answers=two_valued, revision=1),
++    Function(name="rank_within", call=_rank_within, answers=two_valued, revision=1),
++    Function(name="in_ranking", call=_in_ranking, answers=two_valued, revision=1),
+ )
+ 
+ 
+@@ -570,29 +587,11 @@ def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None
+             )
+ 
+ 
+-def contract_rows(formula: str | None) -> tuple[str, ...]:
+-    """The rows stating a contract *formula* calls, sorted: each one's contract shapes what a reply must be."""
+-    called = (
+-        node.func.id
+-        for node in (ast.walk(parsed_formula(formula)) if formula else ())
+-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+-    )
+-    return tuple(sorted({name for name in called if (row := FUNCTIONS.table.get(name)) and row.contract}))
+-
+-
+ def contracts(rows: Sequence[str]) -> tuple[AnswerContract, ...]:
+     """The contracts *rows* (`contract_rows`) state, in their order."""
+     return tuple(c for name in rows if (c := FUNCTIONS.get(name).contract) is not None)
+ 
+ 
+-def parsed_formula(formula: str) -> ast.Expression:
+-    """A formula that does not parse is refused typed, naming it, so a landing step names the file it read."""
+-    try:
+-        return ast.parse(formula, mode="eval")
+-    except SyntaxError as exc:
+-        raise ScoringFormulaError(f"the scoring formula {formula!r} does not parse: {exc.msg}") from exc
+-
+-
+ def one_reading[T](rows: Sequence[str], read: Callable[[AnswerContract], T | None], what: str) -> T | None:
+     """The one *what* the contracts of *rows* state; ``None`` where none does. Two that differ are refused: a reply
+     read two ways is graded by neither."""
+diff --git a/promptpotter/application/scoring/paired.py b/promptpotter/application/scoring/paired.py
+index c140ad51e..4244974fd 100644
+--- a/promptpotter/application/scoring/paired.py
++++ b/promptpotter/application/scoring/paired.py
+@@ -366,7 +366,7 @@ class _Reader:
+         assert self._expression is not None
+         try:
+             channels = cell_channels_of(cell.facts, cell.grade, fitness=self._fitness)
+-            return self._expression.evaluate(channels, "this cell")
++            return self._expression.number(channels, "this cell")
+         except ScoringFormulaError:
+             return None
+ 
+diff --git a/promptpotter/application/session.py b/promptpotter/application/session.py
+index 80c191f17..25912bacb 100644
+--- a/promptpotter/application/session.py
++++ b/promptpotter/application/session.py
+@@ -19,6 +19,7 @@ from promptpotter.domain.bank import Bank
+ from promptpotter.domain.bench import BankPartition
+ from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceiling_meter
+ from promptpotter.domain.command_kinds import MINT_FRESH
++from promptpotter.domain.cycle_line import CYCLE, last
+ from promptpotter.domain.cycle_paths import CycleHop
+ from promptpotter.domain.cycle_state import RESOLVED_RUN, RUN_LIMITS, STANDING_ROSTER
+ from promptpotter.domain.evaluator import Evaluator
+@@ -30,7 +31,7 @@ from promptpotter.domain.pipeline_params import PipelineParams
+ from promptpotter.domain.records.lineage import ArmAct
+ from promptpotter.domain.records.partition import PartitionRecord
+ from promptpotter.domain.records.run_phase import RunPhaseRecord
+-from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
++from promptpotter.domain.records.run_wiring import BackendRevision, EvaluatorBoundRecord, PipelineRead
+ from promptpotter.domain.refusal import Refusal
+ from promptpotter.domain.search_point import TaskDecomposition
+ from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
+@@ -168,6 +169,12 @@ class Session(Launch):
+     # What the bound cycle's chain drew.
+     drawn: BankPartition
+ 
++    def file_bound_origin(self) -> None:
++        """Each ``rows=origin`` value the resolution holds and its ledger does not, filed once (`over_origin`)."""
++        own = self.bound_resolution.cycle.spans[-1].bound
++        if own is not None and own != self.store.campaigns.read(self.hop, last(EvaluatorBoundRecord, CYCLE)):
++            self.store.campaigns.append(self.hop, own)
++
+     def record_resolved_run(self) -> None:
+         """The launch's roster, filed whole, and whether it moved off the standing one: equal documents
+         did not; an L4 panel's is read as its seats resolve, the standing one read back through its model
+diff --git a/promptpotter/assets/datasets/defaults.yaml b/promptpotter/assets/datasets/defaults.yaml
+index f1a9f0990..d5763a264 100644
+--- a/promptpotter/assets/datasets/defaults.yaml
++++ b/promptpotter/assets/datasets/defaults.yaml
+@@ -11,8 +11,6 @@ campaign:
+   # (`draft_patch.py::_drafted_evaluator`).
+   evaluator:
+     fitness: clamp(label_match(predicted, ground_truth))
+-    objective: fitness
+-    hit: fitness >= 1
+     mean_latency: average(latency)
+     mean_cost: average(cost)
+     mean_tokens: average(tokens)
+diff --git a/promptpotter/domain/campaign_config.py b/promptpotter/domain/campaign_config.py
+index 50e4e47b9..15ad9fa9f 100644
+--- a/promptpotter/domain/campaign_config.py
++++ b/promptpotter/domain/campaign_config.py
+@@ -629,6 +629,12 @@ class CycleConfig(FrozenModel):
+         """Each ``rows=origin`` aggregate's value as its line bound it, a later span's over an earlier's."""
+         return {k: v for span in self.spans if span.bound is not None for k, v in span.bound.values.items()}
+ 
++    def binding(self, values: Mapping[str, BoundValue]) -> CycleConfig:
++        """Itself with *values* bound on its own ledger, whose last record states every value its line holds."""
++        *above, own = self.spans
++        held = own.model_copy(update={"bound": EvaluatorBoundRecord(values={**self.bound, **values})})
++        return self.model_copy(update={"spans": (*above, held)})
++
+     @property
+     def own_start(self) -> CycleStart | None:
+         """The start the cycle's own ledger holds; ``None`` where it wrote none."""
+diff --git a/promptpotter/domain/cell_bindings.py b/promptpotter/domain/cell_bindings.py
+index 4e20a24a9..c29227d2e 100644
+--- a/promptpotter/domain/cell_bindings.py
++++ b/promptpotter/domain/cell_bindings.py
+@@ -18,6 +18,13 @@ class CellBinding(FrozenModel):
+     name: str
+     source: BindingSource
+     description: str
++    # One number a cell, its text, or many values (a list, or a map by key), which a series row folds on the cell.
++    kind: Literal["number", "text", "many"] = "number"
++    # What it says of the answer or of its label: absent where the cells carry none (`compiler.py`).
++    tells: Literal["answer", "label", "rank"] | None = None
++    # Measured where the cell errored: its health, its inputs, its error and what was billed. Every other binding is
++    # read off a reply that never came.
++    on_error: bool = False
+     # The values a binding takes where it takes only those.
+     value_set: frozenset[float] | None = None
+     # The row names every binding ending in its `name`.
+@@ -48,42 +55,80 @@ _UNIT = frozenset({0.0, 1.0})
+ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
+     one_table(
+         (
+-            _row("ground_truth_rank", "cell", "Where the truth landed in the ranking; 1 is the top.", unit="rank"),
+-            _row("latency", "channel", "Seconds the cell took when measured; a replay keeps them.", unit="seconds"),
+-            _row("unworked", "channel", "Seconds the cell sat blocked (suspend, rate-limit queue).", unit="seconds"),
+-            _row("cost", "channel", "USD the cell cost.", unit="usd"),
+-            _row("tokens", "channel", "Input plus output tokens the cell spent.", unit="tokens"),
+-            _row("target_prompt_chars", "pipeline", "Characters of the candidate's prompt template."),
+-            _row("errored", "row health", "1 where the cell errored, else 0.", value_set=_UNIT),
+-            _row("degraded", "row health", "1 where a pipeline node did not finish cleanly, else 0.", value_set=_UNIT),
+-            _row("cached", "row health", "1 where the cell was replayed from the archive, else 0.", value_set=_UNIT),
+-            _row("error", "cell", "The cell's error message, else None."),
+-            _row("predicted", "cell", "The answer the cell's reply carried."),
+-            _row("ground_truth", "cell", "The sample's label."),
+-            _row("n_candidates", "cell", "How wide the ranking the truth sat in was."),
+-            _row("input_tokens", "cell", "Input tokens the cell's steps spent.", unit="tokens"),
+-            _row("output_tokens", "cell", "Output tokens the cell's steps spent.", unit="tokens"),
++            _row(
++                "ground_truth_rank",
++                "cell",
++                "Where the truth landed in the ranking; 1 is the top.",
++                unit="rank",
++                tells="rank",
++            ),
++            _row(
++                "latency",
++                "channel",
++                "Seconds the cell took when measured; a replay keeps them.",
++                unit="seconds",
++                on_error=True,
++            ),
++            _row(
++                "unworked",
++                "channel",
++                "Seconds the cell sat blocked (suspend, rate-limit queue).",
++                unit="seconds",
++                on_error=True,
++            ),
++            _row("cost", "channel", "USD the cell cost.", unit="usd", on_error=True),
++            _row("tokens", "channel", "Input plus output tokens the cell spent.", unit="tokens", on_error=True),
++            _row("target_prompt_chars", "pipeline", "Characters of the candidate's prompt template.", on_error=True),
++            _row("errored", "row health", "1 where the cell errored, else 0.", value_set=_UNIT, on_error=True),
++            _row(
++                "degraded",
++                "row health",
++                "1 where a pipeline node did not finish cleanly, else 0.",
++                value_set=_UNIT,
++                on_error=True,
++            ),
++            _row(
++                "cached",
++                "row health",
++                "1 where the cell was replayed from the archive, else 0.",
++                value_set=_UNIT,
++                on_error=True,
++            ),
++            _row("error", "cell", "The cell's error message, else None.", kind="text", on_error=True),
++            _row("predicted", "cell", "The answer the cell's reply carried.", kind="text", tells="answer"),
++            _row("ground_truth", "cell", "The sample's label.", kind="text", tells="label", on_error=True),
++            _row("n_candidates", "cell", "How wide the ranking the truth sat in was.", tells="rank"),
++            _row("input_tokens", "cell", "Input tokens the cell's steps spent.", unit="tokens", on_error=True),
++            _row("output_tokens", "cell", "Output tokens the cell's steps spent.", unit="tokens", on_error=True),
+             _row(
+                 "node_rankings",
+                 "cell",
+                 "Each ranking node that ran on the cell, with the items it ranked; unbound where the cell carries no "
+                 "label.",
++                kind="many",
++                tells="label",
++            ),
++            _row(
++                "cache_hit",
++                "cell",
++                "Each cache node, with 1 where it answered the cell, else 0.",
++                value_set=_UNIT,
++                kind="many",
+             ),
+-            _row("cache_hit", "cell", "Each cache node, with 1 where it answered the cell, else 0.", value_set=_UNIT),
+-            _row("cell_report", "pipeline", "The connector's report, bound key by key."),
+-            _row("diagnostics", "pipeline", "The backend's diagnostics of the cell."),
+-            _row("judge_readings", "pipeline", "What each judge read off the cell."),
+-            _row("outcome_note", "pipeline", "The backend's note on the cell's outcome."),
+-            _row("question", "pipeline", "The question the pipeline was asked."),
+-            _row("reasoning_trace", "pipeline", "The reasoning the reply carried."),
+-            _row("reply_slot", "pipeline", "The JSON slot the reply was asked in."),
+-            _row("result_ranking", "pipeline", "The ranking the pipeline returned."),
+-            _row("step_phases", "pipeline", "Each step's phases."),
+-            _row("step_timings", "pipeline", "Seconds each step took."),
+-            _row("step_tokens", "pipeline", "Tokens and price each step spent."),
+-            _row("terminal_node", "pipeline", "The node that answered."),
++            _row("cell_report", "pipeline", "The connector's report, bound key by key.", kind="many"),
++            _row("diagnostics", "pipeline", "The backend's diagnostics of the cell.", kind="many"),
++            _row("judge_readings", "pipeline", "What each judge read off the cell.", kind="many"),
++            _row("outcome_note", "pipeline", "The backend's note on the cell's outcome.", kind="text"),
++            _row("question", "pipeline", "The question the pipeline was asked.", kind="text", on_error=True),
++            _row("reasoning_trace", "pipeline", "The reasoning the reply carried.", kind="text"),
++            _row("reply_slot", "pipeline", "The JSON slot the reply was asked in.", kind="text"),
++            _row("result_ranking", "pipeline", "The ranking the pipeline returned.", kind="many"),
++            _row("step_phases", "pipeline", "Each step's phases.", kind="many"),
++            _row("step_timings", "pipeline", "Seconds each step took.", kind="many"),
++            _row("step_tokens", "pipeline", "Tokens and price each step spent.", kind="many"),
++            _row("terminal_node", "pipeline", "The node that answered.", kind="text"),
+             _row("total_time", "pipeline", "Seconds the backend took over the cell."),
+-            _row("turns", "pipeline", "The cell's agent turns."),
++            _row("turns", "pipeline", "The cell's agent turns.", kind="many"),
+             _row("unread_sends", "pipeline", "Sends the backend made and never read."),
+             _row("unworked_s", "pipeline", "Seconds the cell sat blocked, as filed."),
+             _row("n_turns", "turn", "Agent turns the cell took."),
+diff --git a/promptpotter/domain/dashboard_rows.py b/promptpotter/domain/dashboard_rows.py
+index cda284ea2..c7fa47ba5 100644
+--- a/promptpotter/domain/dashboard_rows.py
++++ b/promptpotter/domain/dashboard_rows.py
+@@ -77,7 +77,7 @@ def sample_status(cell: GradedCell, graded_parts: GradedParts) -> SampleStatus:
+         return "ERR"
+     if not cell.scored(graded_parts.hit):
+         return "UNSC"
+-    return "HIT" if cell.value(graded_parts.hit) >= 1.0 else "MISS"
++    return "HIT" if cell.value(graded_parts.hit) else "MISS"
+ 
+ 
+ class DashboardSample(StrictModel):
+diff --git a/promptpotter/domain/evaluator.py b/promptpotter/domain/evaluator.py
+index b03b345b2..208d7072c 100644
+--- a/promptpotter/domain/evaluator.py
++++ b/promptpotter/domain/evaluator.py
+@@ -45,14 +45,9 @@ def closure_id(
+     """Everything a part's value depends on, and nothing a reader does not read: its closure's texts, the revision of
+     each function it calls, the source of each binding it reads, each judge's fingerprint, each bound value it reads
+     (``None`` where none is filed yet), and whether the knob names it (its charge reads its `lo`)."""
+-    said = {
+-        "texts": dict(sorted(texts.items())),
+-        "revisions": dict(sorted(revisions.items())),
+-        "sources": dict(sorted(sources.items())),
+-        "judges": dict(sorted(judges.items())),
+-        "bound": dict(sorted(bound.items())),
+-        "named": named,
+-    }
++    said: dict[str, object] = {"texts": texts, "revisions": revisions, "sources": sources, "named": named}
++    # A clause its closure reads nothing of is not said, not even empty: one changing shape re-keys its readers alone.
++    said |= {clause: held for clause, held in (("judges", judges), ("bound", bound)) if held}
+     return f"part_{stable_hash(said, length=8)}"
+ 
+ 
+@@ -72,10 +67,8 @@ class Evaluator:
+     texts: Mapping[str, str]
+     # The contract rows the knob's parts' closures apply to `predicted`: what shapes the target.
+     contract_rows: tuple[str, ...]
+-    # The names the knob's parts' closures read (bindings and calls): what a campaign's table must hold.
+-    terms: frozenset[str]
+-    # Each aggregate text over a selection with no value yet: the parts reading one are absent on every cell.
+-    pending: frozenset[str]
++    # Each aggregate over a selection with no value yet, with the parts reading it, absent on every cell.
++    pending: Mapping[str, frozenset[str]]
+     reads_cell: Callable[[MeasuredCell], Grade]
+     # Each pending aggregate's value and row count over a selection's cells (`bind`).
+     binds_rows: Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]
+diff --git a/promptpotter/domain/fitness_fold.py b/promptpotter/domain/fitness_fold.py
+index c83f3fb52..034641331 100644
+--- a/promptpotter/domain/fitness_fold.py
++++ b/promptpotter/domain/fitness_fold.py
+@@ -98,13 +98,7 @@ def cell_channels_of(
+     return out
+ 
+ 
+-# What a cell's record binds where its reply never came (an errored cell): its health, its inputs, its error and
+-# what was billed (B11). Every other binding is read off a reply.
+-_MEASURED_ON_ERROR = (
+-    frozenset({"error", "ground_truth", "question", "input_tokens", "output_tokens", "target_prompt_chars"})
+-    | frozenset(ROW_HEALTH)
+-    | frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "channel")
+-)
++_ON_ERROR = frozenset(name for name, row in CELL_BINDINGS.items() if row.on_error)
+ _RANKING_ROLES = frozenset({NodeRole.CANDIDATE_SOURCE, NodeRole.RANKER})
+ 
+ 
+@@ -140,7 +134,7 @@ def cell_record(
+             record[key] = val
+     health = {name: read(facts) for name, read in ROW_HEALTH.items()}
+     record = {**cell_channels_of(facts), **health, **record}
+-    return {k: v for k, v in record.items() if k in _MEASURED_ON_ERROR} if facts.errored else record
++    return {k: v for k, v in record.items() if k in _ON_ERROR} if facts.errored else record
+ 
+ 
+ _LIMIT_KEY_SUFFIXES = ("max_sites", "num_results", "max_token_candidates", "max_tokens")
+@@ -181,13 +175,11 @@ def pooled_band(sheets: Iterable[CellSheet], role: RoleWord) -> Estimate | None:
+ def _graded(held: tuple[CellSheet, ...], role: RoleWord) -> Sequence[float]:
+     """The standing scored cells' *role* part, pooled; a part two-valued by its text that holds another value
+     refuses (`within_value_set`), whether its band is solved or only its mean read. A part no scored cell
+-    holds (one over a selection not yet closed) has no level; one some hold and others lack raises."""
++    holds (one over a selection not yet closed) has no level."""
+     if len({s.evaluator.id for s in held}) > 1:
+         raise ValueError("a level pools only sheets graded under one evaluator")
+-    if not held or not any(cell.scored(s.part(role)) for s in held for cell in s.scoreable):
+-        return []
+     values = [v for s in held for v in s.column(role).values()]
+-    return within_value_set(values, TWO_VALUES) if held[0].evaluator.role(role).binary else values
++    return within_value_set(values, TWO_VALUES) if values and held[0].evaluator.role(role).binary else values
+ 
+ 
+ def level_band(sheet: CellSheet, role: RoleWord) -> Estimate | None:
+diff --git a/promptpotter/domain/scoring.py b/promptpotter/domain/scoring.py
+index c05bcbc99..294004bef 100644
+--- a/promptpotter/domain/scoring.py
++++ b/promptpotter/domain/scoring.py
+@@ -608,13 +608,13 @@ class CellSheet:
+         return tuple(cell for cell in self.by_key().values() if self.scored(cell))
+ 
+     def column(self, role: RoleWord) -> dict[str, float]:
+-        """The *role*'s part on each scoreable cell; a cell lacking it raises (`UngradedCellError`)."""
++        """The *role*'s part on each scoreable cell holding it (B12): a level's own n."""
+         part = self.part(role)
+-        return {cell.key: cell.value(part) for cell in self.scoreable}
++        return {cell.key: cell.value(part) for cell in self.scoreable if cell.scored(part)}
+ 
+     def hit(self, cell: GradedCell) -> bool:
+         part = self.part("hit")
+-        return cell.scored(part) and cell.value(part) >= 1.0
++        return cell.scored(part) and bool(cell.value(part))
+ 
+     def where(self, keep: Callable[[GradedCell], bool]) -> CellSheet:
+         return replace(self, cells=tuple(cell for cell in self.cells if keep(cell)))
+diff --git a/tests/rules/test_search_point.py b/tests/rules/test_search_point.py
+index 5dc3e458e..c3c324bf2 100644
+--- a/tests/rules/test_search_point.py
++++ b/tests/rules/test_search_point.py
+@@ -9,7 +9,7 @@ from factories import PROMPT_INFO, evaluator_over, fact_root, pipeline_schema, p
+ from promptpotter.application.datasets.loaders import archive_entry
+ from promptpotter.application.initialization.wiring import identity_layer
+ from promptpotter.application.pipeline_resolve import ParamLayers, configured, laid_reply_form
+-from promptpotter.application.scoring.formula.matchers import contract_rows, reply_form
++from promptpotter.application.scoring.formula.matchers import reply_form
+ from promptpotter.domain.arms import PointContext
+ from promptpotter.domain.bank import Sample
+ from promptpotter.domain.judges import JudgeSpec, JudgeStage
+@@ -117,7 +117,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() ->
+     chain = pipeline_schema([PipelineNode(name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True)])
+     tagged = configured(fact_root().home, prompted("llm_only", instruction="Tag the row."), chain)
+     parts = (("label_match(predicted, ground_truth)", ("FALSE", "TRUE")), ("em_match(predicted, ground_truth)", None))
+-    forms = [_filed_under(laid_reply_form(chain, reply_form(contract_rows(s), labels)), tagged) for s, labels in parts]
++    forms = [_filed_under(laid_reply_form(chain, reply_form((s.split("(")[0],), labels)), tagged) for s, labels in parts]
+ 
+     def asked(**lever: Any) -> str:
+         return hash_call(ChatRequest(messages=[{"role": "user", "content": "q"}], model="m", **lever), provider="p")
