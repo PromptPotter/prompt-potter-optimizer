@@ -1,0 +1,6 @@
+llm_only:
+  persona: ''
+  task_intent: 'Answer the medical exam question.'
+  problem_description: ''
+  instruction: 'Choose the correct option.'
+  thinking_style: ''
