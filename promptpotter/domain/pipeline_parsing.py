@@ -29,6 +29,7 @@ from promptpotter.domain.pipeline_schema import (
     PipelineViewNode,
     ViewKind,
     json_type_admits,
+    param_arm,
     typed_arm,
 )
 from promptpotter.domain.search_point import missing_template_vars
@@ -390,18 +391,19 @@ def _parsed(
         allowed = dict(opt.param_allowed_values or {})
         schemas = dict(opt.param_schemas or {})
         stated = dict(opt.param_types or {})
-        # Refused at load: a stated schema's `type` IS the key's type, so it holds one and agrees with `param_types`.
+        # Refused at load: a stated schema's typed arm IS the key's type, so it holds one and agrees with `param_types`.
+        arms = {k: arm for k, s in schemas.items() if (arm := param_arm(s)) is not None}
         if clash := sorted(
-            k for k, s in schemas.items() if s.get("type") is None or stated.get(k, s["type"]) != s["type"]
+            k for k in schemas if k not in arms or stated.get(k, arms[k].json_type) != arms[k].json_type
         ):
             _refuse(
-                f"node {name!r}: the `optimizer.param_schemas` of {clash} state no `type`, or one its "
+                f"node {name!r}: the `optimizer.param_schemas` of {clash} state no one type, or one its "
                 "`optimizer.param_types` contradicts.",
                 node=name,
                 mistyped=clash,
                 author=author,
             )
-        types = _infer_param_types({k: s["type"] for k, s in schemas.items()} | stated, named, call)
+        types = _infer_param_types({k: arm.json_type for k, arm in arms.items()} | stated, named, call)
         step_kwargs: dict[str, Any] = {
             "name": name,
             "kind": kind,
