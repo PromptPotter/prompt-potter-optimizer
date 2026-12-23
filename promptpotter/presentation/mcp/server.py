@@ -1,4 +1,4 @@
-"""The host registry served over MCP: list and call it, read its resources, get its prompts, over
+"""The host registry served over MCP: list and call it and get its prompts, over
 stdio to a local host and over Streamable HTTP (`HttpDoor`) on the API.
 
 Every answer is `application/host_surface.py`'s `HostSession`; this module only words it in MCP's
@@ -222,32 +222,6 @@ def host_server(session: HostSession) -> Server[Any]:
         task = await _rpc_answer(session, host_surface.CancelTask(params.task_id))
         return types.CancelTaskResult(**_task(task).model_dump())
 
-    async def list_resources(_ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListResourcesResult:
-        listed = await _rpc_answer(session, host_surface.ListResources())
-        return types.ListResourcesResult(
-            resources=[
-                types.Resource(uri=r.uri, name=r.name, description=r.description, mime_type="application/json")
-                for r in listed
-            ]
-        )
-
-    async def list_resource_templates(
-        _ctx: Ctx, _params: types.PaginatedRequestParams | None
-    ) -> types.ListResourceTemplatesResult:
-        template = types.ResourceTemplate(
-            uri_template=host_surface.RESOURCE_TEMPLATE,
-            name="hierarchy",
-            description="Any entry by its hierarchy address: a campaign, cycle, round or candidate.",
-            mime_type="application/json",
-        )
-        return types.ListResourceTemplatesResult(resource_templates=[template])
-
-    async def read_resource(_ctx: Ctx, params: types.ReadResourceRequestParams) -> types.ReadResourceResult:
-        text = json.dumps(await _rpc_answer(session, host_surface.ReadResource(params.uri)), ensure_ascii=False)
-        return types.ReadResourceResult(
-            contents=[types.TextResourceContents(uri=params.uri, mime_type="application/json", text=text)]
-        )
-
     async def list_prompts(_ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListPromptsResult:
         return types.ListPromptsResult(
             prompts=[
@@ -271,9 +245,6 @@ def host_server(session: HostSession) -> Server[Any]:
         "promptpotter",
         on_list_tools=list_tools,
         on_call_tool=call_tool,
-        on_list_resources=list_resources,
-        on_list_resource_templates=list_resource_templates,
-        on_read_resource=read_resource,
         on_list_prompts=list_prompts,
         on_get_prompt=get_prompt,
     )

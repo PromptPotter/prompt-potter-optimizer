@@ -728,7 +728,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "mcp.server:cmd_mcp",
         terminal_only="it is the host door, over this terminal's stdio",
         help="Serve this workspace to a local host assistant over MCP stdio: every command and read as a tool, "
-        "campaigns and cycles as resources, the check-in as a prompt — each call as this terminal's own principal. "
+        "the check-in as a prompt — each call as this terminal's own principal. "
         "Runs until the host closes stdin. Needs the `mcp` extra.",
     ),
     Verb(

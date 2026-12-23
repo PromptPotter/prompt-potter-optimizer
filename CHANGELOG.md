@@ -33,6 +33,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
 - **When a release reshapes a dataset's campaign settings, card or starting prompts, the upgrade migrates your datasets** instead of refusing them.
 - **A connector declares every key its cells bind in one table**: reported keys, pipeline fields and judge names share it, so a draft that names a judge the same as one of the connector's keys is refused (422), naming the clash.
+- **The host door lists no resources; every value is read by its tool.** `promptpotter mcp` and the API's MCP door no longer serve campaigns and cycles as `promptpotter://hierarchy/` resources; a host reads a subtree with its tool.
 - **A grade's unit and band follow the values its formula can take**: a 0/1 grade reads as a rate with a hit rate's band even when the formula turns it around (`1 - label_match(...)`), and a rank grade (`rr`, `list_rr`) reads as a score.
 
 ### Fixed

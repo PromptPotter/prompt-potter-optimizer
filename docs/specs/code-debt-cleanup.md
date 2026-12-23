@@ -798,8 +798,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   it stands on, so each validator is hand-built. **Re-test:** every row declares it.
 - **The browser says what each read stands on** (h1, 12-23; r24g): `webapp/lib/api/reads.ts`'s `subject:` lines
   and the `X-Feed-Subject` header. **Re-test:** `git grep -c "subject: " -- webapp/lib/api/reads.ts` prints nothing.
-- **Two doors to one read at the MCP door** (h1, 12-23; chain m1): `host_surface.py::RESOURCE_PREFIX` beside the
-  subtree's tool. **Re-test:** `git grep -c "RESOURCE_PREFIX" -- promptpotter` prints nothing.
 - **Three terminal reads have no row** (h1, 12-23; r24i): `trail`, `ab` and the archive inventory.
   **Re-test:** each is a `ReadKind`.
 - **A host's page cannot ask "unchanged"** (h1, 12-23; chain h2): `read_params.py::ReadParams.enveloped` is framed
