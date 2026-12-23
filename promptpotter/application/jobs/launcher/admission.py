@@ -63,10 +63,10 @@ from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget, CeilingMet
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, paying_key, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_version, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_files, resolve_dataset
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError, PotterError
+from promptpotter.shared.errors import ConflictError, DatasetAccessError, NotFoundError, PotterError
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -81,11 +81,11 @@ def _definition_read(stores: Stores, name: str) -> tuple[str, str | None]:
         except DEFINITION_READ_ERRORS as unread:
             return "", str(unread)
 
-    return derived(
-        ("definition_read", str(stores.identity.tenant_id), name, stores.root.research_datasets_root),
-        sig=definition_version(stores, name),
-        compute=read,
-    )
+    try:
+        files = definition_files(resolve_dataset(stores, name))
+    except DatasetAccessError as unread:
+        return "", str(unread)
+    return derived(("definition_read", *files), of=files, compute=read)
 
 
 def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError | None:

@@ -217,62 +217,68 @@ def feed_fold[T](fold: _Feeds[T], record: T, *, ledger: Path, offset: int, kind:
 
 logger = logging.getLogger(__name__)
 
-LEDGER_INDEX_MAX = 256
-# A fold grows with its file, so a registry's count alone bounds no memory: what its unpinned tails have read, its
-# last-used ones spared, since a holder joins its projection to a tail only once it has it.
-_TAILS_MAX_BYTES = 32 << 20
-_TAILS_SPARED = 16
+# What a process keeps of the files it read, by the bytes it read of them: one weight over every line file's tail and every
+# whole file a `derived` answer stands on, and what one answer adds (its mean over the journeys' legs, 12-23).
+KEPT_MAX_BYTES = 64 << 20
+ANSWER_BYTES = 32 << 10
 # How many lines a cold read folds at most past a file's checkpoint (`_CheckpointedTail`).
 CHECKPOINT_EVERY_LINES = 500
 PREFIXES_MAX = 16
-DERIVED_MAX = 4096
 
 
-def _registered[K, I: _LineTail](registry: OrderedDict[K, I], key: K, make: Callable[[], I]) -> I:
-    """The tail *registry* holds at *key*, a cold one made outside `_REGISTRIES_LOCK` (its checkpoint's load, its
-    code's hash) and the first made kept: the lock guards the dicts alone, never a file."""
-    with _REGISTRIES_LOCK:
-        if (index := registry.get(key)) is not None:
-            registry.move_to_end(key)
-            return index
-        held = list(registry.items())
-    made = make()
-    # No fold outlives its ledger: a deleted tree's indexes leave before another joins; a pinned one stays.
-    absent = {at for at, tail in held if not tail._path.exists()}
-    with _REGISTRIES_LOCK:
-        if (index := registry.get(key)) is not None:
-            return index
-        for gone in [at for at in absent if at in registry and not registry[at].pinned]:
-            _unfed(registry.pop(gone))
-        registry[key] = made
-        _fed_on(made)
-        unpinned = [(at, tail._mark.end) for at, tail in registry.items() if not tail.pinned]
-        weight = sum(size for _, size in unpinned)
-        for gone, size in unpinned[:-_TAILS_SPARED]:
-            if len(registry) <= LEDGER_INDEX_MAX and weight <= _TAILS_MAX_BYTES:
-                break
-            weight -= size
-            _unfed(registry.pop(gone))
-        return made
+class _Answer(NamedTuple):
+    sig: Hashable
+    # The reply store's signature it awaits a reply under; ``None`` where it awaits none.
+    awaited: Hashable
+    value: Any
+    of: tuple[Path, ...]
 
 
-def _fed_on(tail: _LineTail) -> None:
-    """Under `_REGISTRIES_LOCK`: *tail* joins its file's fed tails, those gone with their holders leaving."""
-    _FED[tail._path] = (*(held for held in _FED.get(tail._path, ()) if held() is not None), weakref.ref(tail))
-
-
-def _unfed(left: _LineTail) -> None:
-    if fed := tuple(held for held in _FED[left._path] if held() not in (left, None)):
-        _FED[left._path] = fed
-    else:
-        del _FED[left._path]
-
-
-# Guards both registries and `_FED`, only while a dict moves.
-_REGISTRIES_LOCK = threading.Lock()
+# Guards the four dicts below, only while one moves: never a file.
+_KEPT_LOCK = threading.Lock()
+# The last used last: a tail at its key, its path or (path, fold), and at its path the size of a file no tail reads.
+_KEPT: OrderedDict[Hashable, _LineTail | int] = OrderedDict()
+# Every tail any holder still has, kept or not: a key has one tail while one lives, so what a holder joins to its tail
+# (a projection) is on the tail the next append is given.
+_LIVING: weakref.WeakValueDictionary[Hashable, _LineTail] = weakref.WeakValueDictionary()
+_DERIVED: dict[tuple[Hashable, ...], _Answer] = {}
 # Each file's tails this process holds, which its appends feed (`Log.append`): a tuple replaced whole under the lock,
 # so an append reads it with no lock; held weakly, so a tail its holder dropped is fed no more.
 _FED: dict[Path, tuple[weakref.ref[_LineTail], ...]] = {}
+
+
+def _tail_at[I: _LineTail](key: Hashable, make: Callable[[], I]) -> I:
+    """The tail at *key*, a cold one made outside `_KEPT_LOCK` (its checkpoint's load, its code's hash) and the first
+    made kept."""
+    with _KEPT_LOCK:
+        held = _LIVING.get(key)
+    made = make() if held is None else held
+    with _KEPT_LOCK:
+        tail = _LIVING.setdefault(key, made)
+        _KEPT[key] = tail
+        _KEPT.move_to_end(key)
+        if tail is made and held is None:
+            _fed_on(made)
+            _lighten()
+    return cast("I", tail)
+
+
+def _lighten() -> None:
+    """Under `_KEPT_LOCK`: past the weight the least used files leave, each with every answer standing on it."""
+    weight = sum(held if isinstance(held, int) else held.size for held in _KEPT.values())
+    while weight + ANSWER_BYTES * len(_DERIVED) > KEPT_MAX_BYTES and len(_KEPT) > 1:
+        key, held = _KEPT.popitem(last=False)
+        weight -= held if isinstance(held, int) else held.size
+        path = key[0] if isinstance(key, tuple) else key
+        for answer in [at for at, answer in _DERIVED.items() if path in answer.of]:
+            del _DERIVED[answer]
+        for gone in [path for path, tails in _FED.items() if all(tail() is None for tail in tails)]:
+            del _FED[gone]
+
+
+def _fed_on(tail: _LineTail) -> None:
+    """Under `_KEPT_LOCK`: *tail* joins its file's fed tails, those gone with their holders leaving."""
+    _FED[tail._path] = (*(held for held in _FED.get(tail._path, ()) if held() not in (None, tail)), weakref.ref(tail))
 
 
 class _LineTail:
@@ -300,7 +306,12 @@ class _LineTail:
         return _fresh(make, None)
 
     @property
-    def pinned(self) -> bool:
+    def size(self) -> int:
+        return self._mark.end
+
+    @property
+    def projects(self) -> bool:
+        """Whether a projection waits on each line it reads."""
         return False
 
     def _feed(self, raw: bytes) -> None:
@@ -355,7 +366,7 @@ class RowTail[R](_LineTail):
         self._read = read
         super().__init__(_Feeder(path, {}, FileKind.STORE))
         self._whole = False
-        with _REGISTRIES_LOCK:
+        with _KEPT_LOCK:
             _fed_on(self)
 
     def _reset(self) -> None:
@@ -366,10 +377,6 @@ class RowTail[R](_LineTail):
     def _feed(self, raw: bytes) -> None:
         self._fresh += parse_rows(self._path, [raw], self._read, at=self._at)
         self._at += len(raw)
-
-    @property
-    def size(self) -> int:
-        return self._mark.end
 
     def past(self) -> Rows[R] | None:
         """``None`` while unchanged; a ``whole`` read is the file's every row, the rows held before gone."""
@@ -383,6 +390,26 @@ class RowTail[R](_LineTail):
                 return None
             read, self._fresh, self._whole = Rows(self._fresh, self._whole), [], False
             return read
+
+
+class KeptRows[R](RowTail[tuple[str, R]]):
+    """The rows themselves by the key *read* names each by, a key's last line standing."""
+
+    def __init__(self, path: Path, read: Callable[[bytes], tuple[str, R]]) -> None:
+        super().__init__(path, read)
+        self._held: dict[str, R] = {}
+        self._holding = threading.Lock()
+
+    @classmethod
+    def of(cls, path: Path, read: Callable[[bytes], tuple[str, R]]) -> KeptRows[R]:
+        return _tail_at(path, lambda: cls(path, read))
+
+    def held(self) -> dict[str, R]:
+        """A NEW dict per change: a reader still iterating the shared one must not see it grow."""
+        with self._holding:
+            if (read := self.past()) is not None:
+                self._held = {**({} if read.whole else self._held), **dict(read.rows)}
+            return self._held
 
 
 type _Checkpoint = tuple[Any, FileUnreadableError | None, FileMark, int, object]
@@ -784,13 +811,14 @@ class _CheckpointedTail(_LineTail):
         since its catch-up. A tail that has read nothing stands where the largest group stands."""
         held = self._feeder.folds
         caught = [group for group in caught if not group.folds.keys() & held.keys()]
-        if caught and not held and self._mark == ABSENT and not self.pinned:
+        if caught and not held and self._mark == ABSENT and not self.projects:
             group = max(caught, key=lambda group: len(group.folds))
             caught.remove(group)
             self._mark, self._lines = group.mark, group.lines
             self._feeder = self._held_from(group)
-        # A whole read restarts every held fold, adopted ones included.
+        # A whole read restarts every held fold, adopted ones included: those held are read after it.
         self._refresh()
+        held = self._feeder.folds
         for group in caught:
             if group.lines > self._lines or not self._fold_from(
                 joiner := self._held_from(group), group.mark, group.lines
@@ -1136,7 +1164,6 @@ class LedgerIndex(_CheckpointedTail):
     seeded with a fork's parent at its cut. Its projections are fed outside its lock, so one may view this index
     while it is fed."""
 
-    _registry: ClassVar[OrderedDict[Path, LedgerIndex]] = OrderedDict()
     # Every fold a reader declares (`readers`), whichever index it is read on.
     _readers: ClassVar[list[type[Any] | LastOf | EachOf[Any]]] = []
     # The declared folds that write nothing: every index folds them together.
@@ -1145,7 +1172,7 @@ class LedgerIndex(_CheckpointedTail):
     @classmethod
     def readers(cls, *folds: type[Any] | LastOf | EachOf[Any]) -> None:
         """The roster every reader of a ledger declares its folds on, a `Projection` by subclassing."""
-        with _REGISTRIES_LOCK:
+        with _KEPT_LOCK:
             cls._readers.extend(fold for fold in folds if fold not in cls._readers)
             cls._screened.extend(fold for fold in folds if not hasattr(fold, "drain") and fold not in cls._screened)
 
@@ -1173,7 +1200,7 @@ class LedgerIndex(_CheckpointedTail):
         super().__init__(_Feeder(path, {}), self._screened)
 
     @property
-    def pinned(self) -> bool:
+    def projects(self) -> bool:
         return bool(self._held)
 
     def projecting(self) -> Projecting:
@@ -1272,7 +1299,7 @@ class LedgerIndex(_CheckpointedTail):
 
     @classmethod
     def of(cls, path: Path) -> LedgerIndex:
-        return _registered(cls._registry, path, lambda: cls(path))
+        return _tail_at(path, lambda: cls(path))
 
     def _reset(self) -> None:
         self._chain: CycleState | None | object = _UNREAD
@@ -1333,7 +1360,7 @@ class LedgerIndex(_CheckpointedTail):
         joined under it; two asks of it share the one catch-up."""
         if fold in self._feeder.folds:
             return
-        with _REGISTRIES_LOCK:
+        with _KEPT_LOCK:
             catching = self._catching.setdefault(fold, threading.Lock())
         with catching:
             if fold not in self._feeder.folds:
@@ -1560,13 +1587,10 @@ def charge_book_fold(raw: bytes) -> Money:
     return fold.value()
 
 
-_LINE_TAILS: OrderedDict[tuple[Path, type[LineFold[Any]]], _CheckpointedTail] = OrderedDict()
-
-
 def line_view[V](path: Path, fold: type[LineFold[V]]) -> V:
     """*path*'s *fold*, one tail per (file, fold) fed from the last byte it read, a cold one from its
     checkpoint (`_CheckpointedTail`): a line file is no ledger, so its folds share no screened index."""
-    tail = _registered(_LINE_TAILS, (path, fold), lambda: _CheckpointedTail(_Feeder(path, {}, fold.kind), {fold}))
+    tail = _tail_at((path, fold), lambda: _CheckpointedTail(_Feeder(path, {}, fold.kind), {fold}))
     with tail._lock:
         tail._open([fold])
         tail._feeder.vouch(fold)
@@ -1576,8 +1600,8 @@ def line_view[V](path: Path, fold: type[LineFold[V]]) -> V:
 def file_checkpoints() -> None:
     """Each tail this process holds files what an append to it would file now. A file no process appends to (a finished
     run's ledger, once the code that folded it moved) has no other writer: the sweep's step (`reaper.py::sweep`)."""
-    with _REGISTRIES_LOCK:
-        held = [*LedgerIndex._registry.values(), *_LINE_TAILS.values()]
+    with _KEPT_LOCK:
+        held = [tail for tail in _KEPT.values() if isinstance(tail, _LineTail)]
     for tail in held:
         with tail._lock:
             tail._file()
@@ -1608,52 +1632,40 @@ class Moment(NamedTuple):
         return out
 
 
-_DERIVED: OrderedDict[Hashable, tuple[Hashable, Any]] = OrderedDict()
-_DERIVED_LOCK = threading.Lock()
-
-
-def derived[T](key: Hashable, *, sig: Hashable, compute: Callable[[], T]) -> T:
-    """The answer is shared between callers, so read-only; *compute* runs outside the lock and may run twice.
-    An absent file's ``None`` is a signature like any other: its compute answers what absent reads as."""
-    with _DERIVED_LOCK:
-        hit = _DERIVED.get(key)
-        if hit is not None and hit[0] == sig:
-            _DERIVED.move_to_end(key)
-            return cast("T", hit[1])
-    value = compute()
-    with _DERIVED_LOCK:
-        _DERIVED[key] = (sig, value)
-        _DERIVED.move_to_end(key)
-        while len(_DERIVED) > DERIVED_MAX:
-            _DERIVED.popitem(last=False)
-    return value
-
-
-def derived_awaiting[T](
-    key: Hashable,
+def derived[T](
+    key: tuple[Hashable, ...],
     *,
-    sig: Hashable,
+    of: Iterable[Path],
     compute: Callable[[], T],
-    awaits: Callable[[T], bool],
-    replies: Callable[[], Hashable],
+    sig: Hashable = None,
+    awaits: Callable[[T], bool] = lambda _: False,
+    replies: Callable[[], Hashable] = lambda: None,
 ) -> T:
-    """`derived` for a value that may await a reply: one that *awaits* nothing is kept under *sig* alone, any
-    other under *sig* and the reply store's (*replies*), the one thing that moves when its reply lands."""
-    with _DERIVED_LOCK:
-        hit = _DERIVED.get(key)
-    signed = cast("tuple[Hashable, Hashable] | None", None if hit is None else hit[0])
-    if hit is not None and signed is not None and signed[0] == sig and (signed[1] is None or signed[1] == replies()):
-        with _DERIVED_LOCK:
-            if key in _DERIVED:
-                _DERIVED.move_to_end(key)
-        return cast("T", hit[1])
-    held = replies()
+    """The answer is shared between callers, so read-only; *compute* runs outside the lock and may run twice. It stands
+    on the files *of* and leaves with the first of them that does (`_lighten`), signed by *sig*, else by the files
+    themselves, whose move then ends every answer of its kind on them. One that *awaits* a reply is kept under the reply
+    store's signature too (*replies*), the one thing that moves when its reply lands."""
+    of = tuple(of)
+    signed = (of, *map(file_sig, of)) if sig is None else sig
+    with _KEPT_LOCK:
+        if (hit := _DERIVED.get(key)) is not None:
+            for path in of:
+                if path in _KEPT:
+                    _KEPT.move_to_end(path)
+    if hit is not None and hit.sig == signed and (hit.awaited is None or hit.awaited == replies()):
+        return cast("T", hit.value)
+    asked = replies()
     value = compute()
-    with _DERIVED_LOCK:
-        _DERIVED[key] = ((sig, held if awaits(value) else None), value)
-        _DERIVED.move_to_end(key)
-        while len(_DERIVED) > DERIVED_MAX:
-            _DERIVED.popitem(last=False)
+    sizes = {path: 0 if (at := file_sig(path)) is None else at[1] for path in of}
+    with _KEPT_LOCK:
+        if sig is None:
+            for dead in [k for k, a in _DERIVED.items() if k[0] == key[0] and a.of == of and a.sig != signed]:
+                del _DERIVED[dead]
+        _DERIVED[key] = _Answer(signed, asked if awaits(value) else None, value, of)
+        for path, size in sizes.items():
+            if not isinstance(_KEPT.get(path), _LineTail):
+                _KEPT[path] = size
+        _lighten()
     return value
 
 

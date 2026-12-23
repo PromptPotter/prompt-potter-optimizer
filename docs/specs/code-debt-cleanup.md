@@ -697,18 +697,14 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   terminal leg's kill takes the detached job worker (`jobs/spawning.py`), and a pool leg's its worker, was read on
   Linux alone. Root: a leg's state dies with its leg. **Re-test:** on Windows, a leg hung past its bound fails by
   name and leaves no process of its own alive.
-- **An offline-run worker keeps what its legs held** (evj landing, 12-18): each pool worker grows from about 150 to
-  about 420 MB across its legs, so the check's peak tracks leg count and leg order (Windows CI 1,233 MB on 12-05,
-  1,819 on 12-18), and the cap's base was re-read at the landing (`scripts/metering.py::_OFFLINE_RUN_BASE_MB`).
-  `RamBudget.offline_run_children` sizes the pool as free memory over the slope alone, blind to the base and the
-  growth. Unread: whether the retained state is the engine's per-campaign state, which the long-lived API server
-  would keep the same way (a `tracemalloc` across two legs in one worker settles it). Root: a leg's state dies with
-  its leg. **Re-test:** a worker's commit after its last leg is within its first leg's.
-- **A process keeps 4096 derived answers of any size** (r30l, 12-23; in flight by r30m): `infrastructure/store/read_model.py::_DERIVED`
-  is bounded by count (`DERIVED_MAX`), and the journeys end at 3359 entries, so nothing ever leaves; most are
-  `walked_rows` and `dataset_sheet`. Capped at 512 in a probe, the journeys' peak fell from 816 to 605 MB, wall unmoved
-  (152 s, 153 s). A server holds the same. Root: a derived answer leaves with what it was read from, or is bounded by
-  weight. **Re-test:** the journeys' peak RSS on Linux is within 150 MB of its first leg's.
+- **An offline-run worker keeps what its legs held** (evj landing, 12-18; read by r30m, 12-23): each pool worker
+  grows from about 155 to 425-485 MB across its legs, so the check's peak tracks leg count and leg order (Windows CI
+  1,233 MB on 12-05, 1,819 on 12-18), and the cap's base was re-read at the landing
+  (`scripts/metering.py::_OFFLINE_RUN_BASE_MB`). `RamBudget.offline_run_children` sizes the pool as free memory over
+  the slope alone, blind to the base and the growth. What it retains is the read model's kept files and answers,
+  which r30m bounds by one weight, for a server too; a leg's do not die with it. Dropping them returns 10-20 MB:
+  pymalloc keeps 340 MB of arenas, 87 MB of it live (Linux). Root: a leg's state dies with its leg, which only its
+  process's end returns to the machine. **Re-test:** a worker's commit after its last leg is within its first leg's.
 - **A journey fixture re-reads its leg's logs per fact** (r18f+r21d2 landing, 12-18): `tests/journeys/served_leg.py`
   (`lines`, `_chain`, `_inner_scored` through `scripts/offline_run.py::_jsonl`) parses a leg's JSONL again for each
   fact that asks, so once evj's legs grew the logs, one fixture ran past pytest's 5-minute timeout on two loaded desk

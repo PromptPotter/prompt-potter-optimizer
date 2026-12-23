@@ -231,8 +231,7 @@ pythonpath = ["tests", "scripts"]
 # prefix. A bare run takes the two tiers that need no leg; `tests/journeys/` judges the stored legs, so it
 # runs only when named (its gate check, `journeys`).
 addopts = "-q --tb=short --no-header"
-# A passing test's tree is deleted at its teardown, as a finished run's is: its ledgers' read models
-# then leave the process (`read_model.py::_registered`) instead of riding the rest of the suite.
+# A passing test's tree is deleted at its teardown, as a finished run's is.
 tmp_path_retention_policy = "failed"
 filterwarnings = ["ignore::RuntimeWarning"]
 # A fact phase stuck this long is hung, never slow: every thread's stack prints and the suite exits,
