@@ -267,9 +267,9 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
         reported = ReportedSpend(tuple(parts), unread=unread or search.left_unreported)
         if node is None:
             return reported, CellBill(row, undeclared_search=usd or None)
-        # No row reads a NaN or an infinity back, so its bill alone keeps one as said.
-        filed = search if isfinite(usd) else replace(search, cost_usd=None)
-        return reported, CellBill(replace(row, step_tokens={**row.step_tokens, node: filed}))
+        # No row reads a NaN or an infinity back: its bill alone keeps one, and the row's replay leaves it out.
+        steps = {**row.step_tokens, node: search} if isfinite(usd) else row.step_tokens
+        return reported, CellBill(replace(row, step_tokens=steps))
 
     return billed
 
