@@ -355,9 +355,9 @@ class UsdTally(NamedTuple):
         return float(self.exact)
 
 
-def parts_sum(*counts: int | None) -> int | None:
-    """THE sum of counts of parts: one not counted makes the sum not counted, never a partial sum."""
-    return None if None in counts else sum(c for c in counts if c is not None)
+def tokens_sum(*parts: int | None) -> int | None:
+    """THE sum of token parts, a bound's or a meter's: an unknown part makes the sum unknown, never a smaller figure."""
+    return None if None in parts else sum(p for p in parts if p is not None)
 
 
 # A float sum of billed parts leaves a residue under 1e-13, and the finest billed part is about 5e-7.
@@ -418,7 +418,7 @@ class MeterAmount(FrozenModel):
         return Budget(tokens=self.tokens).token_amount
 
     def plus(self, other: MeterAmount) -> MeterAmount:
-        return MeterAmount(usd=usd_sum(self.usd, other.usd), tokens=parts_sum(self.tokens, other.tokens))
+        return MeterAmount(usd=usd_sum(self.usd, other.usd), tokens=tokens_sum(self.tokens, other.tokens))
 
     @classmethod
     def of(cls, amount: Amount) -> MeterAmount:
@@ -562,9 +562,9 @@ class HeldBudget(FrozenModel):
     share: Budget
 
 
-def bill_is_floor(unpriced: int | None) -> bool:
-    """A sum leaving out *unpriced* parts nothing priced is a floor; ``None``, not counted, is one too."""
-    return unpriced is None or unpriced > 0
+def bill_is_floor(unpriced: int) -> bool:
+    """A sum leaving out *unpriced* parts nothing priced is a floor."""
+    return unpriced > 0
 
 
 def calls_rate_priced(rate_priced_usd: float) -> bool:
@@ -577,9 +577,9 @@ class UserSpend(NamedTuple):
     used: Fraction = Fraction()
     used_tokens: int = 0
     unpriced_tokens: int = 0
-    # How many bills went at no price, a token counted or not; ``None``, not counted. Every wording of a floor reads
-    # `bill_floor`; the lending keeps reading `unpriced_tokens` (`money_admit.py::Coupon.drew_unpriced_tokens`).
-    unpriced_parts: int | None = 0
+    # How many bills went at no price, a token counted or not. Every wording of a floor reads `bill_floor`; the
+    # lending keeps reading `unpriced_tokens` (`money_admit.py::Coupon.drew_unpriced_tokens`).
+    unpriced_parts: int = 0
     unreported: Fraction = Fraction()
     rate_priced: Fraction = Fraction()
 
@@ -618,13 +618,13 @@ class UserSpend(NamedTuple):
 
     @classmethod
     def sum(cls, spends: Iterable[UserSpend]) -> UserSpend:
-        """THE sum of spends; a count of parts one does not count is not counted."""
+        """THE sum of spends."""
         used, tokens, unpriced, parts, unreported, rated = zip(cls(), *spends, strict=True)
-        return cls(sum(used), sum(tokens), sum(unpriced), parts_sum(*parts), sum(unreported), sum(rated))
+        return cls(sum(used), sum(tokens), sum(unpriced), sum(parts), sum(unreported), sum(rated))
 
     def less(self, other: UserSpend) -> UserSpend:
-        """Each figure netted; a count not counted stays not counted, never negated."""
-        return UserSpend.sum((self, UserSpend._make(None if part is None else -part for part in other)))
+        """Each figure netted."""
+        return UserSpend.sum((self, UserSpend._make(-part for part in other)))
 
 
 ZERO_SPEND = UserSpend()

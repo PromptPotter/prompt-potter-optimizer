@@ -47,7 +47,7 @@ from promptpotter.domain.spend import (
     TokenAccount,
     TokenUsageKind,
     draws_coupon,
-    parts_sum,
+    tokens_sum,
     usd_room,
     usd_sum,
 )
@@ -154,7 +154,7 @@ class Booked(NamedTuple):
         held = [send.bound for send in self.sends if send.bound is not None]
         if len(held) < len(self.sends):
             return None
-        return Budget(usd=usd_sum(*(b.usd for b in held)), tokens=parts_sum(*(b.tokens for b in held)))
+        return Budget(usd=usd_sum(*(b.usd for b in held)), tokens=tokens_sum(*(b.tokens for b in held)))
 
     def plus(self, other: Booked) -> Booked:
         return Booked((*self.sends, *other.sends))
@@ -686,9 +686,8 @@ class SpendBook:
         if self.enclosing is None:
             return None
         host = self.root_pass
-        return RootFiling(
-            round=self.root_round, role=None if host is None else host.role, arm=None if host is None else host.arm.key
-        )
+        assert host is not None, "a nested book names its host's pass"
+        return RootFiling(round=self.root_round, role=host.role, arm=host.arm.key)
 
     def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice, bound: Budget | None) -> None:
         """The price of a replay its run filed on *ledger*, and the bound it meters at where that is unread: the

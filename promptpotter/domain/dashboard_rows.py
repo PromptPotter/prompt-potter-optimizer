@@ -141,9 +141,8 @@ class ServedArm(DashboardCandidate):
     resolved_params: dict[str, Any] | None = None
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
     evidence_grounding: EvidenceGrounding | None = None
-    built_from: list[ReplyItem] | None = Field(
-        description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed"
-        " before arms named them."
+    built_from: list[ReplyItem] = Field(
+        description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did."
     )
 
     @classmethod
@@ -396,36 +395,13 @@ class RoundHealth(FrozenModel):
         )
 
 
-ARM_SPLIT_UNKNOWN = (
-    "A call of an arm's pass in this round was filed before calls named their arm, so which arm paid it is unknown."
-)
-
-
-class RoundRemainder(FrozenModel):
-    """What a round billed beyond its arms' own (`ArmReading.spend`)."""
-
-    spend: BilledSpend | None = Field(
-        description="The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of "
-        "it (a parent re-read, a displaced arm); null where `unknown` says why."
-    )
-    unknown: str | None = Field(
-        description="Why neither this nor any arm's own bill reads: which arm paid a call is unknown. Null where the "
-        "split is known."
-    )
-
-
-# A closed arm served no bill where the split is known: no call names it, and a line of it may have sent.
+# A closed arm served no bill: no call names it, and a line of it may have sent.
 ARM_BILL_UNKNOWN = "unknown: no call names it, it may have paid"
 
 
-def round_spend_lines(rnd: int, remainder: RoundRemainder | None, arms: Sequence[DashboardCandidate]) -> list[str]:
+def round_spend_lines(rnd: int, remainder: BilledSpend | None, arms: Sequence[DashboardCandidate]) -> list[str]:
     """A closed round's remainder, then each arm's own bill, a null one unknown: the terminal's rendering."""
-    if remainder is None:
-        head = "no call filed"
-    elif remainder.spend is None:
-        return [f"round {rnd} · {remainder.unknown}"]
-    else:
-        head = f"beyond its arms {remainder.spend.reading}"
+    head = "no call filed" if remainder is None else f"beyond its arms {remainder.reading}"
     return [f"round {rnd} · {head}", *(arm.spend_line(ARM_BILL_UNKNOWN) for arm in arms)]
 
 
@@ -459,9 +435,10 @@ class ServedRound(FrozenModel):
         description="The caveat that withholds a promotion's `hold_up` (its level's or the adopted's, worded by "
         "`THETA_CAVEAT_INFO`); null where the hold is read or the round promoted none."
     )
-    remainder: RoundRemainder | None = Field(
-        description="What it billed beyond its arms' own; null where its ledger filed no call in it, and off the "
-        "dashboard."
+    remainder: BilledSpend | None = Field(
+        description="What it billed beyond its arms' own: the calls they share (L1 generate, critique, L2, a panel's) "
+        "and every pass on no arm of it (a parent re-read, a displaced arm); null where its ledger filed no call in "
+        "it, and off the dashboard."
     )
     rows_ran: RowsRan | None = Field(description="How its last measure's rows ran; null where it recorded none.")
 
@@ -469,14 +446,7 @@ class ServedRound(FrozenModel):
         """Each candidate with its arm's verify reading and its own calls' bill, the round with the rest of
         *spent* (its calls priced on the account's book; ``None`` where it filed none): only the serving seam
         holds them."""
-        remainder = (
-            None
-            if spent is None
-            else RoundRemainder(
-                spend=spent.bill_beyond({row.reading.arm.key for row in self.candidates}),
-                unknown=ARM_SPLIT_UNKNOWN if spent.arm_unknown else None,
-            )
-        )
+        remainder = None if spent is None else spent.bill_beyond({row.reading.arm.key for row in self.candidates})
         candidates = [
             DashboardCandidate(reading=row.reading.served(verify.get(row.reading.arm.key), spent))
             for row in self.candidates

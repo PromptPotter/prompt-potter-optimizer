@@ -378,7 +378,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null where its round's split is unknown (`RoundRemainder.unknown`) and off the dashboard; where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
+            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null off the dashboard; where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
           },
           "state": {
             "description": "Where the arm's walk stands: proposed, being measured, or ended.",
@@ -1473,35 +1473,14 @@
       },
       "DefaultsDrift": {
         "additionalProperties": false,
-        "description": "What the run's declaration is a delta over that moved since the launch before, so this launch\nruns today's value under the same declaration; filed at that launch alone.",
+        "description": "What the run's treatment lays that moved since the launch before, so this launch runs today's\nvalue under the same declaration, whose bench defaults it filed; filed at that launch alone.",
         "properties": {
-          "bench": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MovedDefault"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bench"
-          },
           "manifest": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MovedDefault"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Manifest"
+            "items": {
+              "$ref": "#/components/schemas/MovedDefault"
+            },
+            "title": "Manifest",
+            "type": "array"
           },
           "parts": {
             "items": {
@@ -1512,7 +1491,6 @@
           }
         },
         "required": [
-          "bench",
           "manifest",
           "parts"
         ],
@@ -2730,19 +2708,12 @@
         "description": "A candidate of the round in flight, with its sample tape beside its served arm.",
         "properties": {
           "built_from": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ReplyItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed before arms named them.",
-            "title": "Built From"
+            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did.",
+            "items": {
+              "$ref": "#/components/schemas/ReplyItem"
+            },
+            "title": "Built From",
+            "type": "array"
           },
           "evidence_grounding": {
             "anyOf": [
@@ -4442,41 +4413,6 @@
         "title": "RoundHealth",
         "type": "object"
       },
-      "RoundRemainder": {
-        "additionalProperties": false,
-        "description": "What a round billed beyond its arms' own (`ArmReading.spend`).",
-        "properties": {
-          "spend": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BilledSpend"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of it (a parent re-read, a displaced arm); null where `unknown` says why."
-          },
-          "unknown": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why neither this nor any arm's own bill reads: which arm paid a call is unknown. Null where the split is known.",
-            "title": "Unknown"
-          }
-        },
-        "required": [
-          "spend",
-          "unknown"
-        ],
-        "title": "RoundRemainder",
-        "type": "object"
-      },
       "RunAdmission": {
         "additionalProperties": false,
         "description": "What the one run control offers: a cycle's run verbs, its campaign's refusal and its reader's kinds.",
@@ -5111,7 +5047,7 @@
               }
             ],
             "default": null,
-            "description": "Set where a leaf the bench defaults or the optimizer's manifest laid, or another part of the treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: the launch before filed no values, so what moved is unknown."
+            "description": "Set where a leaf the optimizer's manifest laid, or another part of the treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: the launch before filed no values, so what moved is unknown."
           },
           "display_metric": {
             "$ref": "#/components/schemas/BenchColumn"
@@ -5550,13 +5486,13 @@
           "remainder": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RoundRemainder"
+                "$ref": "#/components/schemas/BilledSpend"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "What it billed beyond its arms' own; null where its ledger filed no call in it, and off the dashboard."
+            "description": "What it billed beyond its arms' own: the calls they share (L1 generate, critique, L2, a panel's) and every pass on no arm of it (a parent re-read, a displaced arm); null where its ledger filed no call in it, and off the dashboard."
           },
           "round": {
             "title": "Round",

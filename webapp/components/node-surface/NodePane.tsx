@@ -463,11 +463,9 @@ function CallRun({
       label: "arms built this round",
       value: !block
         ? ""
-        : built === null
-          ? "not filed for this round"
-          : built.length === 0
-            ? "none"
-            : [...new Set(built.map((b) => b.arm.reading.arm.label))].join(" "),
+        : built.length === 0
+          ? "none"
+          : [...new Set(built.map((b) => b.arm.reading.arm.label))].join(" "),
     },
     { label: "template", value: block?.input.template_name ?? "" },
     { label: "ts", value: block?.timestamp ?? "" },

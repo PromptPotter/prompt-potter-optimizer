@@ -6,13 +6,12 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from promptpotter.application.config_map import bench_defaults_pin, measured_address
+from promptpotter.application.config_map import measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     RunnableDefinition,
     campaign_framing,
     declare_run,
-    default_laid,
     draft_definition,
     effective_config,
 )
@@ -191,7 +190,6 @@ def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose 
         root=session.store.root,
         dataset_hash=session.bank.dataset_hash,
         connector=session.dataset.connector,
-        bench_defaults_pin=bench_defaults_pin(session.store.root),
     )
 
 
@@ -327,12 +325,7 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
     drift = ConfigDriftError(
         campaign,
         current_hash=checked.origin_hash,
-        drift=defaults_drift(
-            wired,
-            ran.treatment,
-            default_laid(declared.spec, session.store.root),
-            ran.session.bound_resolution.optimizer.manifest_laid(),
-        ),
+        drift=defaults_drift(wired, ran.treatment, ran.session.bound_resolution.optimizer.manifest_laid()),
         floors_moved=[]
         if recorded is None
         else moved_leaves(laid_calls(recorded.model_floors), laid_calls(ran.session.bound_resolution.model_floors)),

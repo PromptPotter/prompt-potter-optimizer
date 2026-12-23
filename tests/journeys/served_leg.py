@@ -476,23 +476,18 @@ def _near(a: list[float], b: list[float]) -> bool:
 
 class FiledSends(NamedTuple):
     """A cycle's sends as its spend reads them (`ServedCycle.sends`): each reported bill by round,
-    arm (an inner run's its host's) and kind; each (round, arm) that filed a send; and each round
-    where an arm's pass filed a send naming no arm, so no arm's bill can be read."""
+    arm (an inner run's its host's) and kind; and each (round, arm) that filed a send."""
 
     billed: defaultdict[tuple[int, str | None, str], float]
     filed: set[tuple[int, str | None]]
-    unknown: set[int]
 
     @classmethod
     def of(cls, cycle: ServedCycle) -> FiledSends:
         nested = {id(line) for line in cycle.nested}
-        read = cls(defaultdict(float), set(), set())
+        read = cls(defaultdict(float), set())
         for n, kind, send, bill in cycle.sends():
             arm = send["root_filing"]["arm"] if id(send) in nested else send["arm"]
             read.filed.add((n, arm))
-            role = send["role"]
-            if arm is None and (id(send) in nested or (role is not None and MeasurementRole(role).is_proposal)):
-                read.unknown.add(n)
             if bill is not None and bill["price"]["read"] == "reported":
                 read.billed[n, arm, kind] += bill["price"]["usd"]
         return read
@@ -546,12 +541,10 @@ def _sums_wrong(where: str, parts: list[list[float]], whole: list[float]) -> Ite
 def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A closed round's arm is served, by kind, the bill of the sends filed on it in that round (an inner
     run's on its host), where none was the empty bill if it `sent_nothing`, else null; the remainder every
-    other send's, so with the arms it sums to the round's bill; and where an arm's pass filed a send naming
-    no arm, no arm's bill and no remainder. A live arm is the same at each pause inside a round
-    (`ServedCycle.paused`), as it then stood: with the sends naming no live arm it sums to the live round's
-    bill, and where an arm's pass filed a send naming no arm, every arm is served null. `ARRIVED`'s root
-    bills its cells and pauses inside a walk: there a pause serving no billed live arm holds the rule
-    vacuously."""
+    other send's, so with the arms it sums to the round's bill. A live arm is the same at each pause inside a
+    round (`ServedCycle.paused`), as it then stood: with the sends naming no live arm it sums to the live
+    round's bill. `ARRIVED`'s root bills its cells and pauses inside a walk: there a pause serving no billed
+    live arm holds the rule vacuously."""
     billed = 0
     for cycle in leg.cycles:
         for moment in cycle.paused:
@@ -560,10 +553,6 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             live, sends = moment.dashboard.current_round, FiledSends.of(moment)
             where = f"{cycle.entry.address}@{len(moment.own) - 1}/r{live.round}"
             served = [(c.reading.arm.key, c.reading.spend) for c in live.candidates]
-            if live.round in sends.unknown:
-                if any(spend is not None for _, spend in served):
-                    yield f"{where} filed a send of an arm's pass naming no arm, served a split"
-                continue
             billed += any(spend is not None and any(spend.billed_usd) for _, spend in served)
             yield from sends.arms_wrong(where, live.round, served, sent_nothing_of(live.candidates))
             rest = sends.beyond(live.round, {key for key, _ in served})
@@ -583,12 +572,9 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
                     if (spend is None) == (key in empty) or (spend is not None and any(spend.billed_usd)):
                         yield f"{where}/{key} filed no send, {'replayed' if key in empty else 'not'}, served {spend}"
                 continue
-            if r.round in sends.unknown:
-                if r.remainder.unknown is None or any(spend is not None for _, spend in served):
-                    yield f"{where} filed a send of an arm's pass naming no arm, served a split"
-                continue
             rest = sends.beyond(r.round, keys)
-            if (spent := r.remainder.spend) is None or not _near(spent.billed_usd, rest):
+            spent = r.remainder
+            if not _near(spent.billed_usd, rest):
                 yield f"{where} filed {rest} beyond its arms, served {spent}"
                 continue
             yield from sends.arms_wrong(where, r.round, served, empty)

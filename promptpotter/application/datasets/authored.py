@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -14,16 +14,7 @@ from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.draft_edit import CampaignLayer
-from promptpotter.domain.layer_fold import (
-    UNBOUNDED,
-    Folded,
-    Lay,
-    Layer,
-    fold_layers,
-    laid_by,
-    patch_between,
-    untyped_rule,
-)
+from promptpotter.domain.layer_fold import UNBOUNDED, Folded, Layer, fold_layers, patch_between, untyped_rule
 from promptpotter.domain.pipeline_parsing import merge_node_blocks
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.search_point import TaskDecomposition
@@ -99,10 +90,8 @@ def defaults_config(root: Root) -> CampaignConfig:
 _ENVIRONMENT_KEYS = frozenset({"pipeline_overlay", "exclude_nodes", "task_framing", "evaluator"})
 
 
-def declare_run(
-    config: CampaignConfig, *, root: Root, dataset_hash: str, connector: str, bench_defaults_pin: str
-) -> RunSpec:
-    """Every door's config becomes ONE spec: the fold patch it lays over today's defaults."""
+def declare_run(config: CampaignConfig, *, root: Root, dataset_hash: str, connector: str) -> RunSpec:
+    """Every door's config becomes ONE spec: the fold patch it lays over today's defaults, which it files whole."""
     defaults = defaults_config(root)
     named = patch_between(CAMPAIGN_RULE, _unbudgeted(defaults), _unbudgeted(config))
     budget, standing = config.optimization.budget, defaults.optimization.budget
@@ -117,48 +106,20 @@ def declare_run(
             )
         ),
         environment=Environment(connector=connector, target={k: v for k, v in named.items() if k in _ENVIRONMENT_KEYS}),
-        bench_defaults_pin=bench_defaults_pin,
-    )
-
-
-def _effective_fold(declaration: RunSpec, root: Root) -> Folded[ParamLayer]:
-    defaults = defaults_config(root)
-    seed = {} if declaration.run_seed is None else {"run_seed": declaration.run_seed}
-    sent = {**declaration.loop, **declaration.environment.target, **seed}
-    # A lift over the defaults leaves no bound beneath it: the run's budget names its bounds alone.
-    standing, stated = defaults.optimization.budget.model_dump(), declaration.budget.model_dump()
-    return fold_layers(
-        CAMPAIGN_RULE,
-        [
-            Layer("default", _unbudgeted(defaults)),
-            Layer("default", {"optimization": {"budget": {a: v for a, v in standing.items() if a not in stated}}}),
-            Layer("campaign", sent),
-            Layer("campaign", {"optimization": {"budget": {a: v for a, v in stated.items() if v != UNBOUNDED}}}),
-        ],
+        bench_defaults=defaults.model_dump(mode="json"),
     )
 
 
 def effective_config(declaration: RunSpec, root: Root) -> CampaignConfig:
-    """The ONE derivation of what a declaration runs: its patch laid over today's defaults."""
-    return CampaignConfig.model_validate(_effective_fold(declaration, root).document)
-
-
-def default_laid(declaration: RunSpec, root: Root) -> dict[str, Any]:
-    """By dotted path, the value of each leaf of what *declaration* runs that today's defaults lay:
-    what a launch files (`RunWiringRecord.default_laid`) and the next one's drift compares
-    (`pipeline_resolve.py::defaults_drift`)."""
-    folded = _effective_fold(declaration, root)
-
-    def leaves(at: tuple[str, ...], held: Mapping[str, Any]) -> Iterator[tuple[tuple[str, ...], Any]]:
-        for key, value in held.items():
-            keyed = CAMPAIGN_RULE((*at, key)).lay in (Lay.KEYS, Lay.CALL) and isinstance(value, Mapping)
-            yield from leaves((*at, key), value) if keyed else [((*at, key), value)]
-
-    return {
-        ".".join(path): value
-        for path, value in leaves((), folded.document)
-        if laid_by(CAMPAIGN_RULE, folded.stamps, path) == "default"
-    }
+    """The ONE derivation of what a declaration runs: its patch laid over the defaults it filed. Today's supply a knob
+    added since, whole, and never a key of one it filed: an evaluator's new part is no part of an older campaign's."""
+    today, filed = defaults_config(root).model_dump(mode="json"), declaration.bench_defaults
+    budget = declaration.whole_budget.model_dump()
+    standing = {**today, **filed, "optimization": {**today["optimization"], **filed["optimization"], "budget": budget}}
+    seed = {} if declaration.run_seed is None else {"run_seed": declaration.run_seed}
+    sent = {**declaration.loop, **declaration.environment.target, **seed}
+    laid = fold_layers(CAMPAIGN_RULE, [Layer("default", standing), Layer("campaign", sent)])
+    return CampaignConfig.model_validate(laid.document)
 
 
 def _unbudgeted(config: CampaignConfig) -> dict[str, Any]:

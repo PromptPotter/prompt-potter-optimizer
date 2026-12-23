@@ -2,6 +2,7 @@
 
 from collections.abc import Collection, Iterable, Mapping
 from functools import reduce
+from operator import add
 from typing import Literal, NamedTuple, get_args
 
 from pydantic import Field, PrivateAttr, computed_field, field_validator
@@ -39,7 +40,6 @@ from promptpotter.domain.spend import (
     UsdTally,
     bill_is_floor,
     meter_usd,
-    parts_sum,
     prefix_reading,
     reported_sum,
     spend_slot,
@@ -73,14 +73,13 @@ class SpendBucket(StrictModel):
     cache_write_tokens: int | None = None
     # No wire cost AND no rate on file: the USD cap is blind to these, and the token cap backstops.
     unpriced_tokens: int = 0
-    # The parts billed at no price, a token counted or not: >0 ⇒ the bill UNDERSTATES. ``None``: not counted (an
-    # export landed with no ledger to count it from), read as a floor too.
-    unpriced_parts: int | None = 0
+    # The parts billed at no price, a token counted or not: >0 ⇒ the bill UNDERSTATES.
+    unpriced_parts: int = 0
 
     incurred_usd: float = 0.0
-    # As `unpriced_parts`, a replay's included: >0 or ``None`` ⇒ ``incurred_usd`` UNDERSTATES, so anything dividing by
-    # it reads cheapness that never happened.
-    incurred_unpriced_parts: int | None = 0
+    # As `unpriced_parts`, a replay's included: >0 ⇒ ``incurred_usd`` UNDERSTATES, so anything dividing by it reads
+    # cheapness that never happened.
+    incurred_unpriced_parts: int = 0
 
     # No filed document keeps either: each USD figure's exact sum, whose rounding the field is; the replays' tokens.
     _exact: dict[UsdFigure, UsdTally] = PrivateAttr(default={})
@@ -131,12 +130,12 @@ class SpendBucket(StrictModel):
 
     @property
     def bill_floor(self) -> bool:
-        """The bill leaves out a part nothing priced, or how many is not counted."""
+        """The bill leaves out a part nothing priced."""
         return bill_is_floor(self.unpriced_parts)
 
     @property
     def incurred_floor(self) -> bool:
-        """`incurred_usd` leaves out a part nothing priced, or how many is not counted."""
+        """`incurred_usd` leaves out a part nothing priced."""
         return bill_is_floor(self.incurred_unpriced_parts)
 
     @property
@@ -154,7 +153,7 @@ class SpendBucket(StrictModel):
         if usd is not None:
             self._tallied("incurred_usd", self.tally("incurred_usd").plus(usd))
         else:
-            self.incurred_unpriced_parts = parts_sum(self.incurred_unpriced_parts, 1)
+            self.incurred_unpriced_parts += 1
 
         if billed:
             self.input_tokens += in_tok
@@ -167,7 +166,7 @@ class SpendBucket(StrictModel):
             elif price.rate_priced_usd is not None:
                 self._tallied("rate_priced_usd", self.tally("rate_priced_usd").plus(price.rate_priced_usd))
             if usd is None:
-                self.unpriced_parts = parts_sum(self.unpriced_parts, 1)
+                self.unpriced_parts += 1
                 self.unpriced_tokens += in_tok + out_tok
         else:
             self._replayed += TokenAccount(input=in_tok, output=out_tok)
@@ -176,7 +175,7 @@ class SpendBucket(StrictModel):
         for figure in (*_SENT, *_INCURRED):
             self._tallied(figure, self.tally(figure).absorb(other.tally(figure)))
         for name in SpendBucket.model_fields.keys() - {*_SENT, *_INCURRED}:
-            total = reported_sum if name in _REPORTED else parts_sum
+            total = reported_sum if name in _REPORTED else add
             setattr(self, name, total(getattr(self, name), getattr(other, name)))
         self._replayed += other._replayed
 
@@ -207,7 +206,7 @@ class SpendRollup(StrictModel):
     total_tokens_used: int = 0
     unpriced_tokens: int = 0
     # As `SpendBucket.unpriced_parts`, over every kind: the bill is a floor (`bill_floor`).
-    unpriced_parts: int | None = 0
+    unpriced_parts: int = 0
 
     # Outside every total and off the wire: only the readout's stop reads them. A `{}` default, never
     # `default_factory`: pydantic signature-inspects a private factory on every instance.
@@ -215,7 +214,6 @@ class SpendRollup(StrictModel):
     _by_node: dict[str, SpendBucket] = PrivateAttr(default={})
     _by_nested_node: dict[str, SpendBucket] = PrivateAttr(default={})
     _by_arm: dict[ArmKey | None, dict[TokenUsageKind, SpendBucket]] = PrivateAttr(default={})
-    _arm_unknown: bool = PrivateAttr(default=False)
 
     @field_validator("by_kind")
     @classmethod
@@ -226,16 +224,12 @@ class SpendRollup(StrictModel):
         """*part* (a sent part, priced by its bill on the account's book, or a replay) at *price*,
         filed as *kind*; *billed* where a bill closed it."""
         buckets = [self.by_kind[kind]]
-        nested = part.node.startswith(NESTED_NODE_PREFIX)
-        if nested:
+        if part.node.startswith(NESTED_NODE_PREFIX):
             node = part.node.removeprefix(NESTED_NODE_PREFIX)
             buckets.append(spend_slot(self._by_nested_node, node, SpendBucket))
         else:
             buckets.append(spend_slot(self._by_node, part.node, SpendBucket))
             buckets.append(spend_slot(self._by_role, part.role, SpendBucket))
-        # Every nested send ran in a host's pass; a parent re-read is never one of its round's arms.
-        if part.arm is None and (nested or (part.role is not None and part.role.is_proposal)):
-            self._arm_unknown = True
         buckets.append(spend_slot(self._by_arm, part.arm, _bucket_per_kind)[kind])
         for bucket in buckets:
             bucket.bank(part, price, billed=billed)
@@ -248,20 +242,15 @@ class SpendRollup(StrictModel):
         _absorb_into(self._by_nested_node, other.by_nested_node)
         for key, theirs in other._by_arm.items():
             _absorb_into(spend_slot(self._by_arm, key, _bucket_per_kind), theirs)
-        self._arm_unknown = self._arm_unknown or other.arm_unknown
         self._retotal()
 
     def own_bill(self, arm: ArmKey) -> BilledSpend | None:
-        """*arm*'s own calls' bill, a nested one by its host's; ``None`` where it filed none, or
-        where which arm paid a call is unknown (`arm_unknown`)."""
+        """*arm*'s own calls' bill, a nested one by its host's; ``None`` where it filed none."""
         kinds = self._by_arm.get(arm)
-        return None if kinds is None or self._arm_unknown else BilledSpend.of(kinds)
+        return None if kinds is None else BilledSpend.of(kinds)
 
-    def bill_beyond(self, arms: Collection[ArmKey]) -> BilledSpend | None:
-        """Every call on none of *arms*, a call no arm names included; ``None`` where which arm paid a
-        call is unknown."""
-        if self._arm_unknown:
-            return None
+    def bill_beyond(self, arms: Collection[ArmKey]) -> BilledSpend:
+        """Every call on none of *arms*, a call no arm names included."""
         rest = _bucket_per_kind()
         for key, kinds in self._by_arm.items():
             if key not in arms:
@@ -275,7 +264,7 @@ class SpendRollup(StrictModel):
         self.total_incurred_usd = _usd_over(buckets, _INCURRED)
         self.total_tokens_used = sum(b.input_tokens + b.output_tokens for b in buckets)
         self.unpriced_tokens = sum(b.unpriced_tokens for b in buckets)
-        self.unpriced_parts = parts_sum(*(b.unpriced_parts for b in buckets))
+        self.unpriced_parts = sum(b.unpriced_parts for b in buckets)
 
     @property
     def bill_floor(self) -> bool:
@@ -299,11 +288,6 @@ class SpendRollup(StrictModel):
     def by_nested_node(self) -> Mapping[str, SpendBucket]:
         """What nested runs billed onto this ledger, by THEIR node (``NESTED_NODE_PREFIX`` off)."""
         return self._by_nested_node
-
-    @property
-    def arm_unknown(self) -> bool:
-        """A call an arm's pass made names no arm (filed before arms were): which arm paid it is unknown."""
-        return self._arm_unknown
 
     def metered_usd(self, meter: CeilingMeter) -> float:
         """The dollar figure of what *meter* counts, a part nothing priced left out."""

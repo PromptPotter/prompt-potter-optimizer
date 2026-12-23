@@ -203,7 +203,7 @@ class ArmReading(FrozenModel):
     )
     spend: BilledSpend | None = Field(
         description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "
-        "never split in. Null where its round's split is unknown (`RoundRemainder.unknown`) and off the dashboard; "
+        "never split in. Null off the dashboard; "
         "where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or "
         "bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
     )
@@ -304,7 +304,7 @@ def sent_nothing(
 def arm_bill(arm: ArmKey, spent: SpendRollup | None, *, sent_nothing: bool) -> BilledSpend | None:
     """What *arm* billed in its round, off its round's calls (*spent*, ``None`` where it filed none):
     where none names it, the empty bill if it sent nothing (`sent_nothing`), else unknown."""
-    filed = None if spent is None else spent.own_bill(arm)  # null where which arm paid is unknown
-    if filed is not None or (spent is not None and spent.arm_unknown):
+    filed = None if spent is None else spent.own_bill(arm)
+    if filed is not None:
         return filed
     return BilledSpend.empty() if sent_nothing else None
