@@ -417,9 +417,7 @@ class CompiledExpression(NamedTuple):
         except BindingAbsentError:
             raise
         except NameError as exc:
-            said = (
-                f"names a term {subject} does not carry: {exc.name!r}. {subject.capitalize()} carries {sorted(record)}"
-            )
+            said = f"names a term {subject} does not carry: {exc.name!r}"
             raise BindingAbsentError(f"The {self.source} {said}.", details=self._said) from exc
         except Exception as exc:
             said = f"raised on {subject}: {type(exc).__name__}: {exc}"
