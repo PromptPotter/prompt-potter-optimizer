@@ -194,11 +194,8 @@ class _UnpairedLine(NamedTuple):
 
     @property
     def outcomes(self) -> UnpairedOutcomes:
-        return UnpairedOutcomes(
-            self.origin.outcome,
-            None if self.selected is None else self.selected.outcome,
-            (_level(self.origin), _level(self.selected)),
-        )
+        selected = None if self.selected is None else self.selected.outcome
+        return UnpairedOutcomes(self.origin.outcome, selected, (_level(self.origin), _level(self.selected)))
 
 
 class LineReading(NamedTuple):
@@ -427,7 +424,9 @@ def _grade_line(
         measurands=tuple(grade_measurands(evaluator)),
     )
     origin = read(passes.origin, reelection=None)
-    standing = line.run.selection if line.run.rounds_closed else None
+    # Ended unfailed, a run decided under either purpose: at no round closed it stands on the origin, read as adopted.
+    ended = line.run.ending is not None and STOP_REASON_INFO[line.run.ending].outcome.exit_code == 0
+    standing = line.run.selection if line.run.rounds_closed or ended else None
     selected_pass = None if standing is None else passes.pass_of(standing.key)
     # One pass read twice is one member: the pair says `same_individual`, never a 0.0 lift.
     selected = (
