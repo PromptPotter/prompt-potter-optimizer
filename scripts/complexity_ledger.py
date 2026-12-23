@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 114854,
+    "package_lines": 115055,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 131,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -87,7 +87,7 @@ BASELINE = {
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
     # outside the declaring module reads by name, nor the config map by path (`_served_unread`).
-    "p_served": 7,
+    "p_served": 3,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
     "p_unread_fields": 1,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.

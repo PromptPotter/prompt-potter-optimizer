@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18) | none yet · 18 rows | B unv. | R15; next r16h |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, 12-23) | none yet · 18 rows | B unv. | R15; next r16h |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17; r18f, 12-18) | fates decided 5 · 1 row (a step reads the disk past its tree's listing) | L (moved r18c, r18d, r16c, r18e, r18f) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
@@ -53,7 +53,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 7 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 3 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -250,7 +250,7 @@ never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an 
 (`Money.of_subject`, filed through `Money.refiling`), and a delete releases its campaign's ceiling in the same act, a
 second append on the account's book after the tombstone, an inner tree's cycleless campaign's too; open by design and
 inert: the step door (history behind `ceb9298d6c14fd05`), a reset (reads no ledger) and every ceiling filed before
-r16j, desk 4, box not counted) · next: r16h · probe: none yet; 18 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+r16j, desk 4, box not counted; r16f, 12-23: a figure states what was counted) · next: r16h · probe: none yet; 18 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
@@ -314,37 +314,30 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   `_ScoringPhase.waited`, unless r16f's first step, counting its entries over the whole offline run, finds one: then
   that sender is the leg to add. Chain r16f. **Re-test:** `git grep -c "self.waited" --
   promptpotter/application/scoring/turns.py` prints nothing, every leg UNMOVED.
-- **A served USD sum depends on how its parts were grouped** (r13f, 12-16): a fork's served `spend_metered` sums read
-  `0.0035999999999999995` on one home and `0.0036` on a cold copy of the same ledger, as
-  `spend_rollup.py::SpendBucket.absorb` and `SpendRollup.absorb` sum sums and `SpendRollup` re-sums its buckets,
-  where `domain/spend.py::usd_sum` is exact only over one call's parts. Root: a served sum is `usd_sum` over its
-  parts, never a sum of sums. Chain r16f (`spend_rollup.py`, `served_dashboard.py`), after r16e2. **Re-test:** one
-  ledger read cold and read over checkpoints another read wrote serves equal `spend_metered` digits.
-- **`SpendBook._spent` states 0 parts for a count it never took** (r16g, 12-17): `spend_book.py:343` builds
-  `UserSpend(metered.usd_amount, metered.token_amount, 0)`, and `unpriced_parts` defaults to 0, so a run's spend says
-  no part went unpriced where nothing counted; its one reader, `node_context.py:395`, reads `.sent_usd` alone. Root:
-  a count not taken reads `None`, never 0. Chain r16f. **Re-test:** the count reads `None` there, or is taken from
-  the book.
-- **`l4/proxies.py:237` reads `bucket.unpriced_parts or 0`** (r16g, 12-17): a count that was not kept reads as 0.
-  Root: as the row above. Chain r16f, which owns `SpendBucket`'s `None` counts. **Re-test:** `git grep -c
-  "unpriced_parts or 0" -- promptpotter` prints nothing.
-- **Four rollup fields are served and read nowhere** (r16e2, 12-16; the fourth from r24f-2, 12-17):
-  `SpendRollup.total_tokens_used` (its one reader, `InnerCellFacts.tokens`, went with r16e2 link 3),
-  `incurred_unpriced_tokens` (its browser reader, `HeadToHeadVerdict.tsx`, went with link 2),
-  `incurred_unpriced_parts` (served with no webapp reader) and `total_incurred_usd` (its readers sit in its own file,
-  which the counter ignores). All four ride `HeadToHeadRow.spend`, the raw `SpendRollup` served beside
-  `spend_metered`: two wire models for one subject, whose one browser reader is `HeadToHeadVerdict.tsx::Tokens`.
-  Root: `HeadToHeadRow.spend` leaves the wire and `Tokens` reads `spend_metered`; a served field has a reader, or it
-  leaves the wire (moves `SERVED_CONTRACT` and the export and charges kinds: L, one step). Chain r16f. **Re-test:**
-  `p_served` 7 → 3.
-- **A bucket's token parts read 0 where none was reported** (r16e2, 12-16): `SpendBucket`'s token parts are `int`,
-  default 0, so a fresh L4 row's reasoning and cache 0 cannot be told from unreported. Root: an unreported part is
-  `None`, never a 0. Chain r16f (`spend_rollup.py`). **Re-test:** a bucket with no reasoning part reported serves
-  `null` there.
-- **An unknown amount has no home in `Budget`** (r16c, 12-17): `Budget.plus` raises on `usd=None`; an unpriced bill
-  whose hold holds no USD counts none, and the bench reserve folds unknown as `0.0`; a replay's bound is served inside
-  `billed`; unread lines with no USD bound meter none while their ledger's count is unknown. Root: a meter amount can
-  be unknown. Chain r16f. **Re-test:** a dollar cap armed after such a line reads its ledger's count unknown.
+- **A prompt's "spend X of cap" leaves out holds the cap counts** (r16f, 12-23): `bench/node_context.py::BenchBounds`
+  gives an optimizer's prompt `spent.sent_usd`, without what unpriced bills still hold, so the prompt states a smaller
+  spend than the run stops on (`potter/capped-unmeasured`: $0.113 where the cap has counted $0.904), and
+  `domain/money_admit.py::CampaignShare` leaves the same holds out. Root: a spend read beside a cap is the count that
+  cap stops on. Moves prompt text. **Re-test:** on `potter/capped-unmeasured` the prompt's figure is its book's count.
+- **`None` says both "unbounded" and "never learnt"** (r16f, 12-23): `domain/spend.py::Amount` spells the two alike, so
+  a hold out with no USD bound makes `spend_book.py::SpendBook.left` null and `_room` skips the dollar axis. Root: an
+  amount names which of the two it is. **Re-test:** `left`, under a dollar cap with an unbounded hold out, does not
+  read as no bound.
+- **A total does not say what it left out** (r16f, 12-23): `spend_book.py::SpendBook.spent` states `unpriced_tokens` 0
+  for a count it never took, and `bench/line.py::_bench_counted`'s set-aside leaves out a bench part nothing priced.
+  Root: a total carries its unknown part. **Re-test:** the count reads `None` there, and a set-aside over an unpriced
+  bench part reads unknown.
+- **`UserSpend.plus` sums rounded sums pairwise** (r16f, 12-23): `domain/spend.py::UserSpend`'s total can move in its
+  last digits with the grouping. Root: a sum is `usd_sum` over its parts. **Re-test:** one set of bills, added in two
+  groupings, gives equal digits.
+- **One word, `waiting`, names two concepts** (r16f, 12-23): `domain/records/provider.py::FlightRecord` files the
+  throttled flight under it, `domain/cycle_state.py::CycleState` the sends held out by others' holds. Root: one name
+  each. **Re-test:** `git grep -nE "\bwaiting:" -- promptpotter/domain/records/provider.py
+  promptpotter/domain/cycle_state.py` names one of the two.
+- **A refused ask's exception is never retrieved** (r16f, 12-23): in `scoring/turns.py` an `asking:<sid>` task ending in
+  `SendRefusedError` as the phase stops on another row's refused ask logs "Task exception was never retrieved". Root:
+  the phase reads the end of every task it started. **Re-test:** a phase stopping on one of two refused asks logs no
+  such line.
 - **A cell row a raise filed carries no count of its unread sends** (r16c, 12-17): a charged error after a dropped
   request files a cell row with no `unread_sends`, so its replay is refused like an older row's. Root: a raised send
   carries what its cell's sends closed. Chain r16f. **Re-test:** a charged error after a dropped request files
@@ -726,8 +719,8 @@ stream resumes on a cursor, the fork and start previews serve the press, the des
 12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
 served field has a reader; r24f-2, 12-17: a run's spend is one served sentence every surface reads; r24h, 12-17: a
 narrowing states only what differs from the layer it is laid over, and the word heading a spend figure or a facet
-is served) · next: r24g, r24i · probe: `complexity_ledger.py`'s `p_served` 7 (survivors R16's four rollup fields
-r16f, and `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
+is served) · next: r24g, r24i · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
+`BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
 `p_unread_fields` 1 (`SendWaiting.waits_on`, r16f's reader); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).

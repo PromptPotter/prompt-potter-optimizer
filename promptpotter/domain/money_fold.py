@@ -24,12 +24,11 @@ from promptpotter.domain.records.money import (
 from promptpotter.domain.spend import (
     NO_OVERSHOOT,
     NOTHING,
-    NOTHING_METERED,
     NOTHING_PAID,
     ZERO_SPEND,
     Amount,
-    Budget,
     CeilingMeter,
+    MeterAmount,
     Overshoot,
     PaidSpend,
     TokenUsageKind,
@@ -39,26 +38,31 @@ from promptpotter.domain.spend import (
     usd_room,
     usd_sum,
 )
-from promptpotter.domain.spend_rollup import SpendRollup, metered
+from promptpotter.domain.spend_rollup import FiledMeter, SpendRollup, metered
 
 
 def bill_paid(bill: Bill) -> PaidSpend:
     price, tokens = bill.price, bill.tokens
     if price.usd is None:
-        return PaidSpend.of(bill.key_source, UserSpend(0.0, tokens, tokens, unpriced_parts=1))
+        return PaidSpend.of(bill.key_source, UserSpend(0.0, tokens, tokens, 1))
     usd, rate_priced = price.cost_usd or 0.0, price.rate_priced_usd or 0.0
-    return PaidSpend.of(bill.key_source, UserSpend(usd, tokens, 0, rate_priced_usd=rate_priced))
+    return PaidSpend.of(bill.key_source, UserSpend(usd, tokens, 0, 0, rate_priced_usd=rate_priced))
 
 
 def _unpriced_of(hold: Hold) -> PaidSpend:
     """Its bill already filed the tokens, as residue (:func:`bill_paid`); only the money is kept."""
     usd = hold.bound.usd
-    return NOTHING_PAID if usd is None else PaidSpend.of(hold.key_source, UserSpend(0.0, 0, 0, usd))
+    return NOTHING_PAID if usd is None else PaidSpend.of(hold.key_source, UserSpend(0.0, 0, 0, 0, usd))
 
 
 def still_held(unpriced: Iterable[Hold]) -> PaidSpend:
     """What *unpriced* bills' holds keep of their bound."""
     return reduce(PaidSpend.plus, map(_unpriced_of, unpriced), NOTHING_PAID)
+
+
+def unpriced_usd(unpriced: Iterable[Hold]) -> float | None:
+    """What *unpriced* bills count toward a ceiling, each at its hold's bound; ``None`` where one holds no USD."""
+    return usd_sum(*(hold.bound.usd for hold in unpriced))
 
 
 MoneyRecord = Hold | Bill | Release | Refund | Granted | ReplayMetered | TokenUsageRecord
@@ -77,7 +81,7 @@ class Filed(NamedTuple):
     and the calls among them a bill closed unpriced (`Money.unpriced`)."""
 
     spent: PaidSpend
-    metered: dict[CeilingMeter, Budget]
+    metered: dict[CeilingMeter, FiledMeter]
     unpriced: frozenset[str]
 
     def plus(self, other: Filed) -> Filed:
@@ -88,7 +92,7 @@ class Filed(NamedTuple):
         )
 
 
-NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), NOTHING_METERED), frozenset())
+NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), FiledMeter()), frozenset())
 
 
 class UsageLine(NamedTuple):
@@ -261,7 +265,7 @@ class Money(NamedTuple):
         drawn = self.drawn_under(hold.hold_id, host=False).drawn
         return hold.bound.as_amount.less(drawn).less(self._below(hold.hold_id, False))
 
-    def held_back(self, excluding: Collection[str]) -> Budget:
+    def held_back(self, excluding: Collection[str]) -> MeterAmount:
         """What the open holds on the account still hold of its coupon, from each root but those
         *excluding* names (`kept`): a bill past a bound is drawn all the same."""
         roots = (
@@ -269,7 +273,7 @@ class Money(NamedTuple):
             for hold in self.open.values()
             if hold.parent is None and hold.on == "account" and hold.hold_id not in excluding
         )
-        return Budget.amount(*reduce(Amount.plus, roots, NOTHING))
+        return MeterAmount.of(reduce(Amount.plus, roots, NOTHING))
 
 
 class Claimants:

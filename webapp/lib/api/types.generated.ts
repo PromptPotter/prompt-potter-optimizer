@@ -2470,6 +2470,10 @@ export interface KindSpend {
   rate_priced_usd: number;
   incurred_usd: number;
   tokens: number;
+  /** The part of `tokens` spent reasoning; null if none was reported. */
+  reasoning_tokens: number | null;
+  /** Input written to the prefix cache; null if none was reported. */
+  cache_write_tokens: number | null;
   prefix: PrefixReading;
   /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
   billed_usd_text: string;
@@ -2513,7 +2517,7 @@ export interface CapReading {
   asked: number | null;
   /** The cap the next launch binds at; null is no cap. */
   armed: number | null;
-  /** What the axis's book has used; null where it reads nothing now. */
+  /** What the axis's book has used; null where nothing reads it, or it is unknown. */
   used: number | null;
   /** What a money axis's book counts; null on rounds and the clock. */
   meter: 'bill' | 'search_incurred' | null;
@@ -2529,13 +2533,22 @@ export interface CapReading {
  * `counted`, a send's room `out` too. */
 export interface SpendCount {
   /** Sent and billed, or priced off the rate table. */
-  billed: Budget;
-  /** Unpriced sends billed in tokens, each at the bound it was held at. */
-  unreported: Budget;
+  billed: MeterAmount;
+  /** Parts at no known price, each at its hold's or replay's bound; null where
+   * nothing bounds one. */
+  unreported: MeterAmount;
   /** Held back for the bench's passes. */
-  set_aside: Budget;
+  set_aside: MeterAmount;
   /** What the calls and cells still out hold. */
-  out: Budget;
+  out: MeterAmount;
+}
+
+/** What a meter counted on both money axes, filed as counted; ``None`` where the
+ * count is unknown, through every sum: never the lift a `Budget`'s ``None``
+ * is. */
+export interface MeterAmount {
+  usd: number | null;
+  tokens: number | null;
 }
 
 /** `Overshoot` as the dashboard serves it: its numbers, and their sentence beside
@@ -3014,7 +3027,6 @@ export interface HeadToHeadRow {
   /** The campaign part its electing round chose on, by name; null before one. */
   elects_on: string | null;
   bench: ReadBench | UnreadBench;
-  spend: SpendRollup | null;
   calls: number | null;
   worked_s: number | null;
   rounds: number;
@@ -3087,36 +3099,6 @@ export interface PairGuard {
    * beyond noise (a difference), `alike`, or `unread` where any such pair
    * filed no reading; null where no two share a bench set. */
   origins: 'alike' | 'apart' | 'unread' | null;
-}
-
-/** A cycle's spend: a bucket per spend kind, and the totals every consumer reads
- * off them. */
-export interface SpendRollup {
-  by_kind: Record<string, SpendBucket>;
-  total_used_usd: number;
-  total_rate_priced_usd: number;
-  total_incurred_usd: number;
-  total_tokens_used: number;
-  unpriced_tokens: number;
-  unpriced_parts: number | null;
-}
-
-/** A spend kind's, or one node's: ``used_usd`` is the BILL providers reported,
- * ``rate_priced_usd`` our rate's price of the calls none billed,
- * ``incurred_usd`` both and cache hits too. */
-export interface SpendBucket {
-  used_usd: number;
-  rate_priced_usd: number;
-  input_tokens: number;
-  output_tokens: number;
-  reasoning_tokens: number;
-  cache_read_tokens: number;
-  cache_write_tokens: number;
-  unpriced_tokens: number;
-  unpriced_parts: number | null;
-  incurred_usd: number;
-  incurred_unpriced_tokens: number;
-  incurred_unpriced_parts: number | null;
 }
 
 /** A head-to-head's arm that minted no campaign, by its seat's key: the refusal
@@ -5682,7 +5664,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "6a3f2e02a4acefb4";
+export const SERVED_CONTRACT = "81e073b56ceaddcf";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

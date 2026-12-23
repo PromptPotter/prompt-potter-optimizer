@@ -43,9 +43,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **LEVI's descriptors are texts of your evaluator**, shipped as `average(target_prompt_chars)` and `objective`.
 - **The webapp marks the column whose part the round elected on**, and none where no column holds it.
 - **A grade's unit and band follow the values its formula can take**: a 0/1 grade reads as a rate with a hit rate's band even when the formula turns it around (`1 - label_match(...)`), and a rank grade (`rr`, `list_rr`) reads as a score.
+- **The head-to-head's token column shows `?`** where a model never reported reasoning or cache tokens, instead of 0.
+- **A dollar spend cap now stops a run with a clear reason** when some of what it has counted has no known dollar figure, instead of counting that part as free.
 
 ### Fixed
 
+- **A spend total no longer changes in its last digits** depending on whether the run was read fresh or from a saved checkpoint.
 - **A campaign paused inside a round resumes after an upgrade instead of forking**, and an export names the optimizer that ran the round its prompt was measured in.
 - **A self-optimization seat runs the same whether its outer run optimizes or compares.**
 - **Machine status shows one ceiling**: a throttled scoring pass, check-in or exiting run no longer holds a launch back; each sender still slows its own sends.

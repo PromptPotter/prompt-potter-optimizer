@@ -40,7 +40,8 @@ from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
-from promptpotter.domain.spend import Budget, CeilingMeter
+from promptpotter.domain.spend import Budget, CeilingMeter, MeterAmount
+from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.value_tree import ValueLeaf
 from promptpotter.infrastructure.holders import CycleHolder, holder_of, read_box
@@ -301,14 +302,18 @@ class CampaignStore:
     def campaign_cycle_hops(self, campaign_id: str) -> list[CycleHop]:
         return [CycleHop(campaign_id=campaign_id, cycle_id=d.name) for d in self.campaign_cycle_dirs(campaign_id)]
 
-    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Budget:
-        """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
-        return self._metered(self.campaign_root_dir(campaign_id), meter)
+    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> MeterAmount:
+        """What each priced send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
+        return self._metered(self.campaign_root_dir(campaign_id), meter).billed
 
-    def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Budget:
-        return self._metered(self.ledger(hop), meter)
+    def unread_replays_usd(self, campaign_id: str, meter: CeilingMeter) -> float | None:
+        """Beside `metered_spend`, its unread replays at their bounds; ``None`` where one has none."""
+        return self._metered(self.campaign_root_dir(campaign_id), meter).unreported_usd
 
-    def _metered(self, root: Path, meter: CeilingMeter) -> Budget:
+    def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> MeterAmount:
+        return self._metered(self.ledger(hop), meter).admitted
+
+    def _metered(self, root: Path, meter: CeilingMeter) -> FiledMeter:
         """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""
         held = self._charges.held_on(root)
         return money_on(self._charges.path).filings_under(held).metered[meter]

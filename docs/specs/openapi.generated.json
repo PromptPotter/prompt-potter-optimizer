@@ -3173,7 +3173,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the axis's book has used; null where it reads nothing now.",
+            "description": "What the axis's book has used; null where nothing reads it, or it is unknown.",
             "title": "Used"
           }
         },
@@ -9161,16 +9161,6 @@
             "title": "Rounds",
             "type": "integer"
           },
-          "spend": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SpendRollup"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "spend_metered": {
             "anyOf": [
               {
@@ -9225,7 +9215,6 @@
           "status",
           "elects_on",
           "bench",
-          "spend",
           "calls",
           "worked_s",
           "rounds"
@@ -10185,6 +10174,18 @@
             "title": "Billed Usd Text",
             "type": "string"
           },
+          "cache_write_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Input written to the prefix cache; null if none was reported.",
+            "title": "Cache Write Tokens"
+          },
           "counted": {
             "title": "Counted",
             "type": "boolean"
@@ -10221,6 +10222,18 @@
             "title": "Rate Priced Usd Text",
             "type": "string"
           },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part of `tokens` spent reasoning; null if none was reported.",
+            "title": "Reasoning Tokens"
+          },
           "sent": {
             "title": "Sent",
             "type": "boolean"
@@ -10238,6 +10251,8 @@
           "rate_priced_usd",
           "incurred_usd",
           "tokens",
+          "reasoning_tokens",
+          "cache_write_tokens",
           "prefix",
           "billed_usd_text",
           "incurred_usd_text",
@@ -12003,6 +12018,36 @@
           "pass_role"
         ],
         "title": "MemberAddress",
+        "type": "object"
+      },
+      "MeterAmount": {
+        "additionalProperties": false,
+        "description": "What a meter counted on both money axes, filed as counted; ``None`` where the count is unknown, through every\nsum: never the lift a `Budget`'s ``None`` is.",
+        "properties": {
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          },
+          "usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usd"
+          }
+        },
+        "title": "MeterAmount",
         "type": "object"
       },
       "MeteredSpend": {
@@ -19101,88 +19146,6 @@
         "title": "SnippetVersion",
         "type": "object"
       },
-      "SpendBucket": {
-        "additionalProperties": false,
-        "description": "A spend kind's, or one node's: ``used_usd`` is the BILL providers reported,\n``rate_priced_usd`` our rate's price of the calls none billed, ``incurred_usd`` both and cache\nhits too.",
-        "properties": {
-          "cache_read_tokens": {
-            "default": 0,
-            "title": "Cache Read Tokens",
-            "type": "integer"
-          },
-          "cache_write_tokens": {
-            "default": 0,
-            "title": "Cache Write Tokens",
-            "type": "integer"
-          },
-          "incurred_unpriced_parts": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 0,
-            "title": "Incurred Unpriced Parts"
-          },
-          "incurred_unpriced_tokens": {
-            "default": 0,
-            "title": "Incurred Unpriced Tokens",
-            "type": "integer"
-          },
-          "incurred_usd": {
-            "default": 0.0,
-            "title": "Incurred Usd",
-            "type": "number"
-          },
-          "input_tokens": {
-            "default": 0,
-            "title": "Input Tokens",
-            "type": "integer"
-          },
-          "output_tokens": {
-            "default": 0,
-            "title": "Output Tokens",
-            "type": "integer"
-          },
-          "rate_priced_usd": {
-            "default": 0.0,
-            "title": "Rate Priced Usd",
-            "type": "number"
-          },
-          "reasoning_tokens": {
-            "default": 0,
-            "title": "Reasoning Tokens",
-            "type": "integer"
-          },
-          "unpriced_parts": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 0,
-            "title": "Unpriced Parts"
-          },
-          "unpriced_tokens": {
-            "default": 0,
-            "title": "Unpriced Tokens",
-            "type": "integer"
-          },
-          "used_usd": {
-            "default": 0.0,
-            "title": "Used Usd",
-            "type": "number"
-          }
-        },
-        "title": "SpendBucket",
-        "type": "object"
-      },
       "SpendByRound": {
         "additionalProperties": false,
         "description": "The cycle's bill per round, keyed by kind across rounds, in round order.",
@@ -19237,20 +19200,20 @@
         "description": "A spend book's count by part, each an amount: the ceiling's stop reads `counted`, a send's room `out` too.",
         "properties": {
           "billed": {
-            "$ref": "#/components/schemas/Budget",
+            "$ref": "#/components/schemas/MeterAmount",
             "description": "Sent and billed, or priced off the rate table."
           },
           "out": {
-            "$ref": "#/components/schemas/Budget",
+            "$ref": "#/components/schemas/MeterAmount",
             "description": "What the calls and cells still out hold."
           },
           "set_aside": {
-            "$ref": "#/components/schemas/Budget",
+            "$ref": "#/components/schemas/MeterAmount",
             "description": "Held back for the bench's passes."
           },
           "unreported": {
-            "$ref": "#/components/schemas/Budget",
-            "description": "Unpriced sends billed in tokens, each at the bound it was held at."
+            "$ref": "#/components/schemas/MeterAmount",
+            "description": "Parts at no known price, each at its hold's or replay's bound; null where nothing bounds one."
           }
         },
         "required": [
@@ -19260,61 +19223,6 @@
           "out"
         ],
         "title": "SpendCount",
-        "type": "object"
-      },
-      "SpendRollup": {
-        "additionalProperties": false,
-        "description": "A cycle's spend: a bucket per spend kind, and the totals every consumer reads off them.",
-        "properties": {
-          "by_kind": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/SpendBucket"
-            },
-            "propertyNames": {
-              "$ref": "#/components/schemas/TokenUsageKind"
-            },
-            "title": "By Kind",
-            "type": "object"
-          },
-          "total_incurred_usd": {
-            "default": 0.0,
-            "title": "Total Incurred Usd",
-            "type": "number"
-          },
-          "total_rate_priced_usd": {
-            "default": 0.0,
-            "title": "Total Rate Priced Usd",
-            "type": "number"
-          },
-          "total_tokens_used": {
-            "default": 0,
-            "title": "Total Tokens Used",
-            "type": "integer"
-          },
-          "total_used_usd": {
-            "default": 0.0,
-            "title": "Total Used Usd",
-            "type": "number"
-          },
-          "unpriced_parts": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 0,
-            "title": "Unpriced Parts"
-          },
-          "unpriced_tokens": {
-            "default": 0,
-            "title": "Unpriced Tokens",
-            "type": "integer"
-          }
-        },
-        "title": "SpendRollup",
         "type": "object"
       },
       "StallEffect": {

@@ -859,6 +859,8 @@ class FakeBackend:
         # Every cell out, in the order sent: a walk takes its rows in that order, so the first one out is
         # the one cell whose answer lands on its own.
         self.out: list[object] = []
+        # Whether the cell *before_answer* is awaited before is that first one: the next row its walk reads.
+        self.at_head = False
         # How far apart, in loop turns, cells out at once land: each its own draw of 0 to 3 times this.
         self.lag = 1
         # Each cell reports, by its draw of six, a cost that is no measurement on one of five doors (the sixth as
@@ -944,7 +946,8 @@ class FakeBackend:
                             await asyncio.sleep(0)
                         if self.acting is not None:
                             await asyncio.shield(self.acting)
-                        between = self.between if self.out[0] is cell else None
+                        self.at_head = self.out[0] is cell
+                        between = self.between if self.at_head else None
                         if hook is not None and (rest := _acted(hook, between)) is not None:
                             self.acting = asyncio.ensure_future(rest)
                         return _json(200, answer, request)

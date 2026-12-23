@@ -34,7 +34,7 @@ from promptpotter.domain.paired_reading import Measurand, MeasuredLift, PairedRe
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
+from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
@@ -261,7 +261,6 @@ class HeadToHeadRow(StrictModel):
         description="The campaign part its electing round chose on, by name; null before one."
     )
     bench: BenchScore
-    spend: SpendRollup | None
     calls: int | None
     worked_s: float | None
     rounds: int
@@ -485,7 +484,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: Group | None) ->
     # Live off the line's ledgers once a launch has ended: before one, nothing is banked to read.
     launches = line_launches(stores, campaign)
     cost = stores.campaigns.spend(campaign.root_hop, LINE_SPEND) if launches else None
-    spend = None if cost is None else cost.spend
     windows = [
         (start, end)
         for run in launches
@@ -523,12 +521,11 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: Group | None) ->
             guard=pair_guard([member], record, origins=None, root=stores.root),
             treatment_digest=campaign.treatment.digest,
             spend_metered=None
-            if spend is None
-            else MeteredSpend.of(spend, ceiling_meter(campaign.declaration.purpose)),
+            if cost is None
+            else MeteredSpend.of(cost.spend, ceiling_meter(campaign.declaration.purpose)),
             status=campaign_status(stores, campaign),
             elects_on=None if election is None else election.elects_on,
             bench=bench,
-            spend=spend,
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
             rounds=run.rounds_closed,
