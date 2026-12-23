@@ -5,7 +5,7 @@ reading an arm against a reference (`PAIR_ROWS`), and the rows reading a field o
 import itertools
 import math
 import statistics
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple, NoReturn, cast
 
@@ -307,13 +307,18 @@ PAIR_ROWS: tuple[Function, ...] = (
 )
 
 
+# A member's values of a field row's argument, and its reference's, each by cell key.
+type FieldPair = tuple[Mapping[str, float], Mapping[str, float]]
+
+
 class FieldArgs(NamedTuple):
     """What a field row reads (`compiler.py::CompiledExpression.read_field`): by member, its argument's values and
-    its reference's by cell key; how many cells the members were handed, valued or not; the admission its reader
+    its reference's by cell key, and the pairs it carries from earlier rounds, a key free to repeat; how many cells the members were handed, valued or not; the admission its reader
     hands; the family it counts (``None``: the members); and the argument's derived bounds. A row answers, by member,
     its value and the cells it read, ``None`` where absent."""
 
-    members: Mapping[str, tuple[Mapping[str, float], Mapping[str, float]]]
+    members: Mapping[str, FieldPair]
+    earlier: Mapping[str, Sequence[FieldPair]]
     handed: int
     admission: float | None
     counted: int | None
@@ -325,12 +330,14 @@ type MemberReads = dict[str, tuple[float, int] | None]
 
 
 def _counts(field: FieldArgs) -> dict[str, tuple[int, int, int] | None]:
-    """Each member's wins and losses over its reference on the cells both hold, and their count; ``None`` on none."""
+    """Each member's wins and losses over its reference on the cells both hold, its earlier pairs' added (each a
+    fresh draw), and their count; ``None`` on none."""
     out: dict[str, tuple[int, int, int] | None] = {}
-    for key, (own, ref) in field.members.items():
-        shared = [cell for cell in own if cell in ref]
-        counted = discordant_counts([own[c] for c in shared], [ref[c] for c in shared])
-        out[key] = (*counted, len(shared)) if shared else None
+    for key, pair in field.members.items():
+        both = [
+            (own[cell], ref[cell]) for own, ref in (pair, *field.earlier.get(key, ())) for cell in own if cell in ref
+        ]
+        out[key] = (*discordant_counts([a for a, _ in both], [b for _, b in both]), len(both)) if both else None
     return out
 
 

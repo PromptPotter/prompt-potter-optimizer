@@ -117,13 +117,14 @@ nodes:
       shape: per_round
       dispatch: rolling
       read_order: launch
-  # The next parent: the arm `crown` ranks first of those it crowns (`election.py::crowned`), else
-  # the round's leader where the adopted did not beat it.
+  # The next parent: the arm ranked first on `elects_on` of those `crown` reads true for
+  # (`election.py::RoundWinner.decide`), else the round's leader where the adopted did not beat it.
   paired_election:
     member: paired_election
     config:
       admission: 0.85
-      crown: paired_point
+      elects_on: fitness
+      crown: "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)"
       next_parent: not_lost
       pool_parent: false
   l1_critique:

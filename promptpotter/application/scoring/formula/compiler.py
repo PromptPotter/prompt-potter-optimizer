@@ -12,6 +12,7 @@ from typing import Any, NamedTuple, NoReturn, cast, get_args
 from promptpotter.application.scoring.formula.functions import (
     FIELD_SCOPE_ROWS,
     FieldArgs,
+    FieldPair,
     MemberReads,
     Range,
     bounded,
@@ -353,6 +354,11 @@ class CompiledExpression(NamedTuple):
             for text, call in calls.items()
         }
 
+    @property
+    def at_admission(self) -> bool:
+        """Whether a row it calls reads at its reader's admission (`Function.at_admission`)."""
+        return any(FUNCTIONS.get(name).at_admission for name in self.calls)
+
     def bound(self, values: Mapping[str, float]) -> CompiledExpression:
         """Itself with each aggregate *values* holds read as its value."""
         return self._replace(code=_code(self.text, self.source, values)) if self.closed else self
@@ -384,11 +390,13 @@ class CompiledExpression(NamedTuple):
         admission: float | None = None,
         turned: bool = False,
         counted: int | None = None,
+        earlier: Mapping[K, Sequence[tuple[CellSheet, CellSheet]]] = types.MappingProxyType({}),
     ) -> dict[K, PartReading]:
         """Its number for each member of a field (*rows*, by arm), read once for the whole field: each field row over
         every member against `adopted` (*selections*), at the reader's *admission*, adjusting by *counted* members
         where the reader hands fewer than it counts; each pair row over the member against `adopted`. *turned* swaps
-        each member's two sides (the adopted's cells read as the member's). A pair-scope text reads each member."""
+        each member's two sides (the adopted's cells read as the member's). A pair-scope text reads each member.
+        *earlier* is a member's rows beside the adopted's in rounds before, which a confidence row alone counts."""
         if self.mapped:
             self._refuse("reads a number per key, where one number is asked for")
         if isinstance(adopted := selections.get("adopted"), tuple):
@@ -396,9 +404,11 @@ class CompiledExpression(NamedTuple):
         sides: dict[K, tuple[CellSheet | None, CellSheet | None]] = {
             key: (adopted, sheet) if turned else (sheet, adopted) for key, sheet in rows.items()
         }
+        if turned:
+            earlier = {key: [(over, own) for own, over in held] for key, held in earlier.items()}
         calls = _terms_read(self.tree)
         fields = {
-            text: _field_folded(call, sides, selections, admission, counted)
+            text: _field_folded(call, sides, selections, admission, counted, earlier)
             for text, call in calls.items()
             if ast.unparse(call.func) in _FIELD_ROWS
         }
@@ -536,17 +546,19 @@ def _field_folded[K: str](
     selections: Mapping[str, Selected],
     admission: float | None,
     counted: int | None,
+    earlier: Mapping[K, Sequence[tuple[CellSheet, CellSheet]]],
 ) -> dict[K, BoundValue | None]:
     """One field row over every member at once: its argument on each member's cells and its reference's, by key,
     read on the argument's derived bounds. ``None`` is absent, never 0: a member the row reads nothing of."""
     row, text = FUNCTIONS.get(ast.unparse(call.func)), ast.unparse(call)
     argument = compile_expression(ast.unparse(call.args[0]), source=f"argument of {text!r}")
-    values: dict[str, tuple[Mapping[str, float], Mapping[str, float]]] = {
-        key: (
-            {} if own is None else argument.cells(own, **selections),
-            {} if reference is None else argument.cells(reference, **selections),
-        )
-        for key, (own, reference) in sides.items()
+
+    def valued(side: CellSheet | None) -> Mapping[str, float]:
+        return {} if side is None else argument.cells(side, **selections)
+
+    values: dict[str, FieldPair] = {key: (valued(own), valued(over)) for key, (own, over) in sides.items()}
+    blocks: dict[str, list[FieldPair]] = {
+        key: [(valued(own), valued(over)) for own, over in held] for key, held in earlier.items()
     }
     sheet = next((own for own, _ in sides.values() if own is not None), None)
     facts = {} if sheet is None else sheet.evaluator.parts
@@ -558,7 +570,7 @@ def _field_folded[K: str](
         },
     )
     handed = len({cell.key for own, _ in sides.values() if own is not None for cell in own})
-    read = cast("MemberReads", row.call(FieldArgs(values, handed, admission, counted, span.lo, span.hi)))
+    read = cast("MemberReads", row.call(FieldArgs(values, blocks, handed, admission, counted, span.lo, span.hi)))
     return {key: None if (held := read[key]) is None else BoundValue(value=held[0], n=held[1]) for key in sides}
 
 

@@ -20,6 +20,7 @@ from promptpotter.application.optimizer_contract import (
     NodeContext,
     OptimizerPhase,
     Parent,
+    Parts,
     Progress,
     PromptArity,
     Proposals,
@@ -348,11 +349,10 @@ class PairedElection(optimizer_contract.Selector):
     name: str = "paired_election"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = ElectionKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Parts, Replay})
 
-    def elects_on(self, _selected: SelectedOptimizer, graded: GradedParts) -> str:
-        """Every crown reads the paired fitness verdicts."""
-        return graded.fitness
+    def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
+        return selected.knobs_of(self.name, ElectionKnobs).elects_on
 
     def pools_parent(self, selected: SelectedOptimizer) -> bool:
         return selected.knobs_of(self.name, ElectionKnobs).pools_parent
