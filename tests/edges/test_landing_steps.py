@@ -397,7 +397,7 @@ def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no
 # The window-c step, then the one that reads what it files (a bar's statistic) into today's crown texts.
 _WINDOW_C = (
     *steps_from("b8dc6f35352bd8bf", "973c27ee2973b68d", STEPS),
-    *(step for step in STEPS if step.leaves == "c23a15ce771c9bbd"),
+    *(step for step in STEPS if step.leaves == "2a71371244721ad2"),
 )
 # Potter's two rows the window-c step reads as the key it leaves shipped them (`2512d0bab`, the commit before
 # `9308002ca` cut the window: the race's on/off switch, no `pool_parent`), `-` and `+` as `_WINDOW_2`'s.
