@@ -476,6 +476,8 @@ class _ScoringPhase[K: Hashable]:
             self.decide()
         self.pass_unwalked(self.sent[0][0])
         self.seat(self.sent[0][0])
+        # An ended walk's reads left the calls out: the rows back behind them are asked now, no call left to land.
+        self.ask_ready()
         return True
 
     def seat(self, i: int) -> None:
