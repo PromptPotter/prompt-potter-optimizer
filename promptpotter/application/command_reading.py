@@ -76,6 +76,8 @@ class LaunchStanding(FrozenModel):
 
     job_id: str
     started: bool
+    # The cycle it STARTed on, null until it did: a root one, since an inner run refuses every launch.
+    address: str | None
     refusal: Refusal | None
 
 
@@ -232,7 +234,12 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
         read = [_on_cycle(stores, jobs, job) for job in launched]
         holds = [job.hold for job in read if job.hold is not None and answers]
         standings = [
-            LaunchStanding(job_id=j.job_id, started=j.started_at is not None, refusal=r.refusal)
+            LaunchStanding(
+                job_id=j.job_id,
+                started=j.started_at is not None,
+                address=None if j.started_at is None or j.hop is None else j.hop.address,
+                refusal=r.refusal,
+            )
             for j, r in zip(launched, read, strict=True)
         ]
         status = next(s for s in _PRECEDENCE if s in {job.status for job in read})
