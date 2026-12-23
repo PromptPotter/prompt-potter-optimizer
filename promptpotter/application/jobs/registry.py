@@ -5,7 +5,6 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
-from itertools import count
 from pathlib import Path
 from typing import IO
 
@@ -97,19 +96,15 @@ class JobRegistry:
 
     @classmethod
     def attach(cls, jobs_dir: Path) -> JobRegistry:
-        return cls(jobs_dir, capacity=lambda _live: settings.MACHINE_RUN_CAPACITY)
+        return cls(jobs_dir, capacity=settings.MACHINE_RUN_CAPACITY)
 
-    def __init__(self, jobs_dir: Path, *, capacity: Callable[[int], int]) -> None:
+    def __init__(self, jobs_dir: Path, *, capacity: int) -> None:
         self.jobs_dir = jobs_dir
         # Made by its first write (a line, a lock), never here: a landing's plan reads it and writes nothing.
         self._log = BoxLog(jobs_dir)
         # Every thread's and process's, reentrant: under `admission_gate`, `release` retakes it.
         self._gate = AdmissionGate.over(jobs_dir)
         self._capacity = capacity
-
-    def capacity(self, live: int) -> int:
-        """The slots the machine admits with *live* held."""
-        return self._capacity(live)
 
     def _box(self) -> Box:
         return self._log.box()
@@ -192,8 +187,7 @@ class JobRegistry:
     def has_room(self, count: int) -> bool:
         """Whether *count* slots asked together all start now; ask it under the gate that takes them."""
         with self.admission_gate():
-            live = self.occupied()
-            return all(live + i < self._capacity(live + i) for i in range(count))
+            return self.occupied() + count <= self._capacity
 
     def starts_now(self, holder: JobHolder, user_id: str, workspace: WorkspaceDir, count: int = 1) -> bool:
         """THE admission rule, every door's and `machine-status`'s: *count* jobs on *holder*'s slot asked together
@@ -296,8 +290,7 @@ class JobRegistry:
         with self.admission_gate():
             if self.admission_closed() is not None:
                 return []
-            live, asks = self.occupied(), self._box().asks
-            free = next(i for i in count() if live + i >= self._capacity(live + i))
+            free, asks = max(0, self._capacity - self.occupied()), self._box().asks
             heads: list[str] = []
             promised: Counter[str] = Counter()
             for job in self.queue_order():
