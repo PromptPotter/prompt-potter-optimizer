@@ -45,7 +45,7 @@ class NodeOptimizerBlock(FrozenModel):
     """A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as
     `pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored. On an optimizer manifest's row,
     `param_keys` are its levers, what an outer run may write there: a knob of its member or a key it renders
-    (`NodeMember.lever_schemas`). A permission, so no measurement identity reads the block."""
+    (`NodeMember.lever_schemas`), and `param_allowed_values` on a lever its menu, each value as text. A permission, so no measurement identity reads the block."""
 
     model_config = ConfigDict(extra="ignore")
 
