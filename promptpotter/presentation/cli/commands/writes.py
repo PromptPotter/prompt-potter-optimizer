@@ -23,6 +23,7 @@ from promptpotter.application.views.render.maintenance import (
     render_landing,
     render_reset,
 )
+from promptpotter.application.views.traces import send_finished
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CompactArchivePayload, CyclePayload
@@ -182,6 +183,16 @@ async def cmd_reindex(args: argparse.Namespace) -> CommandResult:
     if not apply:
         human += "\nDry run. Re-run with --apply to write."
     return CommandResult(data={**counts, "applied": apply}, human=human)
+
+
+async def cmd_send_traces(args: argparse.Namespace) -> CommandResult:
+    sent = await asyncio.to_thread(send_finished, args.stores, args.campaign)
+    if sent.refusal is not None:
+        return CommandResult(
+            data={"refusal": sent.refusal}, human=f"send-traces refused: {sent.refusal}", exit_code=REFUSED
+        )
+    human = [f"{name}: {said}" for name, said in sent.by_viewer.items()]
+    return CommandResult(data={"viewers": sent.by_viewer}, human="\n".join(human), exit_code=1 if sent.failed else 0)
 
 
 async def cmd_offer_extras(args: argparse.Namespace) -> CommandResult:

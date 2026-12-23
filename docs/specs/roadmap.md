@@ -639,22 +639,21 @@ it; the tool set scopes along [`../decisions.md`](../decisions.md) § 0005's cap
 
 **We write a file and provide a reader; we never load, host, route or hot-swap**
 ([`../developer/stable-api.md`](../developer/stable-api.md) § 5c). Owed: `to_dspy` on the `[dspy]` extra;
-Langfuse write-back to Prompt Management; a DSPy listing PR; MLflow as a second viewer (below).
+Langfuse write-back to Prompt Management; a DSPy listing PR; MLflow's prompt registry (below).
 
 ### MLflow interop
 
 MLflow is the operator's server, never our dependency beyond the client; nothing here hosts, routes or
-swaps. batch/22 deleted the mirror with `infrastructure/tracing/`: the ledger is the trace
-([`../operations/observability.md`](../operations/observability.md)), so each step below builds on a
-sink's return as a ledger projection. Verify against a real `mlflow server`, never the offline run. In order:
-(1) a campaign opts in, one config field off by default at all five entry points; (2) the winning model
+swaps. A run's traces and grades reach it as a ledger projection, on by its settings
+([`../operations/observability.md`](../operations/observability.md) § Langfuse and MLflow); each step below writes back
+or reads in, which that projection never does. Verify against a real `mlflow server`, never the offline run. In order:
+(1) that projection against a real MLflow and a real Langfuse; (2) the winning model
 in `register_prompt`'s `model_config`; (3) a campaign that starts from a registry prompt, fetched once at
 mint and pinned in the start (`CycleStart.origin_prompts`, the registry version read at its cut), whose winner
 registers as version N+1 of that prompt, `origin_override` one typed field on `MintCampaignPayload` and
 `EditDraftPatch` (open: whether a restored origin carries its node's `shots`); (4) a `promptpotter.delivery` tag saying how the connector delivers the text; (5)
-cells as traces and grades as feedback, folded off the records the bench writes; (6) PromptPotter as an
-`mlflow.genai.optimize_prompts` optimizer, an extra beside `presentation/teleprompter.py`; (7) MLflow's
-meta-prompt optimizer on the bench, low priority; (8) a push/pull store only for a host that cannot mount.
+PromptPotter as an `mlflow.genai.optimize_prompts` optimizer, an extra beside `presentation/teleprompter.py`; (6) MLflow's
+meta-prompt optimizer on the bench, low priority; (7) a push/pull store only for a host that cannot mount.
 
 ## Judged and turn-structured scoring
 

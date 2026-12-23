@@ -78,6 +78,7 @@ from promptpotter.infrastructure.data_root import (
     unloadable_why,
 )
 from promptpotter.infrastructure.landed import landed_as_stamped, landed_stamp, landing_key
+from promptpotter.infrastructure.projections.trace_sender import viewer_projections
 from promptpotter.infrastructure.store.account_spend import billed_under
 from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
 from promptpotter.infrastructure.store.command_log import COMMAND_LOG_FILE
@@ -142,6 +143,7 @@ def complete_registries() -> None:
         lambda s: CycleIndexProjection(s.store.campaigns, s.hop),
         lambda s: RoundFileProjection(s.store, s.at),
         lambda s: ExportProjection(s.store, s.at, s.dataset),
+        *viewer_projections(),
     )
     complete_durable(tuple(p for kind in KINDS if kind.durable for p in kind.patterns))
     walked(projections)
