@@ -439,7 +439,7 @@ def _ran_where(
     campaigns = inner_tree(stores, (buyer,)).campaigns
     if (campaign := campaigns.load_campaign(campaign_id)) is None or campaign.lifecycle_status == "deleted":
         return TranscriptUnread.GONE
-    return campaigns, campaigns.live_cycle(campaign.root_hop)
+    return campaigns, campaign.root_hop
 
 
 def _cell_transcript(workload: InProcessWorkload, buyer: CycleHop | None, pipeline: PipelineData) -> str | None:
