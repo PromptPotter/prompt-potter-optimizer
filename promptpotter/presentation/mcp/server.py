@@ -8,12 +8,15 @@ everywhere else, since a client MUST reject a claimed result its request did not
 handshake-era wire carries none. `tasks/get`, `tasks/result` and `tasks/cancel` serve both. A
 task held at its arms gate asks for its input as one form elicitation per hold: on a 2026-era wire
 as `tasks/get`'s input requests, answered by `tasks/update`; on a handshake-era one sent on
-`tasks/result`'s stream, tied to the task, where the client declares elicitation. A refusal is its `domain/refusal.py::Refusal` on every answer: a call's error result, every other
+`tasks/result`'s stream, tied to the task, where the client declares elicitation. A client declaring
+the UI extension is offered the run's page, once it is built: one resource and two tools
+(`host_surface.py::PAGE_TOOLS`), absent for every other. A refusal is its `domain/refusal.py::Refusal` on every answer: a call's error result, every other
 request's JSON-RPC error data.
 """
 
 import argparse
 import asyncio
+import inspect
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -40,16 +43,27 @@ except ModuleNotFoundError:
 
 from promptpotter.application import host_surface
 from promptpotter.application.caller import Caller
-from promptpotter.application.host_surface import HostAnswer, HostHold, HostSession, HostTask
+from promptpotter.application.host_surface import HostAnswer, HostHold, HostSession, HostTask, ShownRun
 from promptpotter.application.jobs.reaper import deaths_swept
+from promptpotter.application.read_params import ReadEnvelope
+from promptpotter.application.read_workers import off_loop
 from promptpotter.config.settings import settings
 from promptpotter.domain.refusal import FAILURE_KINDS, Refusal
 from promptpotter.shared.command_result import CommandResult
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import NotFoundError, OperatorInputError, PotterError
 from promptpotter.shared.identity import acting_principal
 
 TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
 _ACCEPTS_TASKS = types.ClientCapabilities(extensions={TASKS_EXTENSION: {}})
+UI_EXTENSION = "io.modelcontextprotocol/ui"
+_DRAWS = types.ClientCapabilities(extensions={UI_EXTENSION: {}})
+_PAGE_MIME = "text/html;profile=mcp-app"
+_PAGE_META = {"ui": {"availableDisplayModes": ["inline", "fullscreen"]}}
+# `show-run` carries the page; `read` is the page's own, hidden from the model.
+_PAGE_TOOL_META: dict[str, dict[str, Any]] = {
+    "show-run": {"ui": {"resourceUri": host_surface.HOST_PAGE}},
+    "read": {"ui": {"visibility": ["app"]}},
+}
 _ELICITS = types.ClientCapabilities(elicitation=types.ElicitationCapability())
 # The Tasks spec's tie of a message to the task it serves.
 _RELATED_TASK = "io.modelcontextprotocol/related-task"
@@ -170,10 +184,40 @@ def _answered(name: str, answer: HostAnswer) -> types.CallToolResult:
     return types.CallToolResult(content=_text(answer.value), structured_content=structured)
 
 
+def _page_tools() -> list[types.Tool]:
+    return [
+        types.Tool(
+            name=name,
+            description=inspect.cleandoc(asked.__doc__ or ""),
+            input_schema=asked.model_json_schema(),
+            annotations=types.ToolAnnotations(read_only_hint=True),
+            meta=_PAGE_TOOL_META[name],
+        )
+        for name, asked in host_surface.PAGE_TOOLS.items()
+    ]
+
+
+async def _page_answer(session: HostSession, name: str, arguments: dict[str, Any]) -> types.CallToolResult:
+    """Sent once, as text: a read's body is spliced in as the bytes its route serves."""
+    answer: ShownRun | ReadEnvelope = await session.answer(
+        OperatorInputError.validating(host_surface.PAGE_TOOLS[name], arguments)
+    )
+    if isinstance(answer, ReadEnvelope):
+        body = "null" if answer.body is None else answer.body.decode()
+        said = f'{{"body":{body},"validator":{json.dumps(answer.validator)}}}'
+    else:
+        said = answer.model_dump_json()
+    return types.CallToolResult(content=[types.TextContent(text=said)])
+
+
 def host_server(session: HostSession) -> Server[Any]:
     """One server per `HostSession`: every request it answers runs as that session's one identity."""
+    page = host_surface.host_page()
 
-    async def list_tools(_ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListToolsResult:
+    def draws(ctx: Ctx) -> bool:
+        return page is not None and ctx.session.check_client_capability(_DRAWS)
+
+    async def list_tools(ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListToolsResult:
         return types.ListToolsResult(
             tools=[
                 types.Tool(
@@ -188,10 +232,13 @@ def host_server(session: HostSession) -> Server[Any]:
                 )
                 for tool in await session.answer(host_surface.ListTools())
             ]
+            + (_page_tools() if draws(ctx) else [])
         )
 
     async def call_tool(ctx: Ctx, params: types.CallToolRequestParams) -> Any:
         try:
+            if params.name in host_surface.PAGE_TOOLS and draws(ctx):
+                return await _page_answer(session, params.name, params.arguments or {})
             answer = await session.answer(host_surface.CallTool(params.name, params.arguments or {}))
         except PotterError as exc:
             return refusal_result(exc)
@@ -241,13 +288,33 @@ def host_server(session: HostSession) -> Server[Any]:
             messages=[types.PromptMessage(role="user", content=types.TextContent(text=text))],
         )
 
+    async def list_resources(ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListResourcesResult:
+        run = types.Resource(uri=host_surface.HOST_PAGE, name="run", mime_type=_PAGE_MIME, meta=_PAGE_META)
+        return types.ListResourcesResult(resources=[run] if draws(ctx) else [])
+
+    async def read_resource(ctx: Ctx, params: types.ReadResourceRequestParams) -> types.ReadResourceResult:
+        if page is None or not draws(ctx) or str(params.uri) != host_surface.HOST_PAGE:
+            raise _refused(NotFoundError(f"no resource {str(params.uri)!r}"))
+        drawn = types.TextResourceContents(
+            uri=host_surface.HOST_PAGE,
+            mime_type=_PAGE_MIME,
+            meta=_PAGE_META,
+            text=await off_loop(page.read_text, "utf-8"),
+        )
+        return types.ReadResourceResult(contents=[drawn])
+
+    # Served only where there is a page: the SDK advertises `resources` by the handler alone.
     server: Server[Any] = Server(
         "promptpotter",
         on_list_tools=list_tools,
         on_call_tool=call_tool,
         on_list_prompts=list_prompts,
         on_get_prompt=get_prompt,
+        on_list_resources=None if page is None else list_resources,
+        on_read_resource=None if page is None else read_resource,
     )
+    if page is not None:
+        server.extensions[UI_EXTENSION] = {}
     server.add_request_handler("tasks/get", types.GetTaskRequestParams, get_task)
     server.add_request_handler("tasks/result", types.GetTaskPayloadRequestParams, task_result)
     server.add_request_handler("tasks/cancel", types.CancelTaskRequestParams, cancel_task)
