@@ -491,8 +491,9 @@ Lane C · **PARTLY** (cmp2a2, 12-23: membership in a root's id, alike checked by
 counting members, two origins on one side and a search fact apart read as `differs` are gone; cmp2b, 12-23: a start
 and an edit are a campaign's two writers, so a root started apart joins in place, a copy re-types nothing, one act
 starts roots of several origins, a comparison with no held-out rows names its way on, every door starts a named
-campaign, a named start is refused as unrunnable before its job, and joined roots are one sidebar row) ·
-next: cmp2c (the head-to-head command dissolves) · probe: `git grep -lw campaign_id -- "promptpotter/*.py"` 71 files ·
+campaign, a named start is refused as unrunnable before its job, and joined roots are one sidebar row; cmp2c, 12-23:
+the head-to-head command, its payloads, plan, price read and check-in step are a start's roots, at every door) ·
+next: the rename below · probe: `git grep -lw campaign_id -- "promptpotter/*.py"` 71 files ·
 keys: L. Roots never share a directory, so joining, leaving and copying move no file and no measured row.
 
 - **`campaign_id` names a root's tree, and "campaign" names the set of roots** (cmp2a2, 12-23). Root: one rename over
@@ -916,8 +917,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   the split reader (`from_hub`); a hub `path:` definition's `source_extra` is `None`
 - `promptpotter/application/optimizers/potter/knobs.py` · `EscalationKnobs.couplings` lists its knobs by hand → the
   rung a knob is read under is declared on the field; a new field without a rung fails at import (R09's leftover)
-- `promptpotter/domain/head_to_head_plan.py` · `_Key` refuses `-` where `ArmRequest.arm_key` takes it → one key
-  grammar; a `capo-b5` arm is priced
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
   `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
 - `tests/edges/test_reset.py` · `git grep -c "def _pass_started" -- tests` 1 → 0: named for the asked pass it builds
