@@ -4,7 +4,7 @@ measurement plan, never the application's selection of it."""
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import Field, JsonValue, ValidationError
 
@@ -25,8 +25,6 @@ class Seat(FrozenModel):
     """One fresh inner campaign, declared off its panel. ``id`` labels it in its panel and keys
     nothing a row files; omitted overrides inherit the panel's benchmark and model."""
 
-    # In every pin, so in every banked cell's `Sample.key`: dropping it re-keys them all.
-    kind: Literal["seat"]
     id: str = Field(min_length=1)
     # Graded, never elected on: where the cell sits this campaign, not what it measures.
     held_out: bool = False

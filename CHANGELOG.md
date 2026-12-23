@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Per-node recall and cache hits are parts keyed by node**, `node_recall[<node>]` and `cache_hit_rate[<node>]`.
 - **Two campaigns graded by different judge models never share a ruler.**
 - **Self-optimization cells banked before this release are measured again**, because every part's id changed.
+- **A self-optimization dataset lists its inner runs with no `kind:` line.** A self-optimization campaign started before this version does not resume: start a fresh one. A resume whose panel no longer holds a task it drew is refused before anything is sent.
 - **Every built-in optimizer's behaviour key changes once with this release**; no stored self-optimization result is voided by that. From here, renaming a function, constant, table, local or module, or rewording a docstring, leaves the key as it was; an edit to code an unreached branch reads now moves it.
 - **A candidate you write at a self-optimization run's arms gate stops the run if an inner optimizer later refuses it** (its settings changed since you wrote it), and says so, as any problem in your own settings does. It was recorded as a failed candidate before.
 - **A plugin that adds a scoring matcher registers under `promptpotter.functions`** (was `promptpotter.matchers`), and its object is a `Function` whose `call` scores (was a `Matcher` with `score`). A plugin still on the old group no longer loads.

@@ -75,7 +75,7 @@ class InnerTasks(FrozenModel):
             raise ValueError("`axes:` must be a non-empty mapping of cell field → list of levels")
         # A route order belongs to ONE model, so it is declared on the cell and never crossed; a
         # held-out seat is a role in the panel, which a factorial has no level for.
-        griddable = set(Seat.model_fields) - {"kind", "id", "inner_route_order", "held_out"}
+        griddable = set(Seat.model_fields) - {"id", "inner_route_order", "held_out"}
         for key, levels in axes.items():
             if key not in griddable:
                 raise ValueError(f"`axes.{key}` is no griddable cell field: one of {', '.join(sorted(griddable))}")
@@ -85,7 +85,7 @@ class InnerTasks(FrozenModel):
                 raise ValueError(f"`axes.{key}` repeats a level: two spellings of one value are one cell")
         keys = list(axes)
         raw["tasks"] = [
-            {"kind": "seat", "id": "__".join(_level_slug(v) for v in combo), **dict(zip(keys, combo, strict=True))}
+            {"id": "__".join(_level_slug(v) for v in combo), **dict(zip(keys, combo, strict=True))}
             for combo in itertools.product(*(axes[k] for k in keys))
         ]
         return raw

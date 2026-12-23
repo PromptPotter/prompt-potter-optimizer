@@ -488,6 +488,7 @@ CONNECTOR = Connector(
     cells_priced=True,
     cell_transcript=_cell_transcript,
     measured_unit="cell",
+    panel_entry=lambda workload, row: panel_cell(row, workload.experiment.inner_panel.tasks),
     required_observation_keys=(INNER_RESULT_KEY,),
     cell_bindings=INNER_CELL_BINDINGS,
     cell_report_model=InnerCellReport,
