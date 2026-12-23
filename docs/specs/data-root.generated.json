@@ -6719,7 +6719,7 @@
                 "type": "string"
               }
             ],
-            "description": "The most characters of one row's transcript, its head and tail kept around an elided middle; ``unbounded`` shows each whole.",
+            "description": "The most characters of the run one row's transcript quotes, its head and tail kept around an elided middle, the row's query, gold answer, reply and grader's reason cut beside it; ``unbounded`` shows the row whole. A run that loops is head and tail at either.",
             "title": "Transcript Chars"
           },
           "transcript_rounds": {
@@ -6843,7 +6843,7 @@
                 "type": "string"
               }
             ],
-            "description": "The most characters of one row's transcript, its head and tail kept around an elided middle; ``unbounded`` shows each whole.",
+            "description": "The most characters of the run one row's transcript quotes, its head and tail kept around an elided middle, the row's query, gold answer, reply and grader's reason cut beside it; ``unbounded`` shows the row whole. A run that loops is head and tail at either.",
             "title": "Transcript Chars"
           },
           "transcript_rounds": {
