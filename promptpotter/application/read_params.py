@@ -52,10 +52,10 @@ from promptpotter.application.cycle_reads import (
 )
 from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
 from promptpotter.application.datasets.startability import offered_dataset
-from promptpotter.application.evidence.read import Evidence, evidence_version, select_evidence
+from promptpotter.application.evidence.read import Evidence, evidence_logs, located, select_evidence
 from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, StartPreview, dataset_price
-from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
+from promptpotter.application.hierarchy_listing import FoldedLogs, entry_logs, list_hierarchy
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
 from promptpotter.application.jobs.launcher.admission import account_wallet
 from promptpotter.application.jobs.machine_status import MachineStatusResponse, machine_status
@@ -92,7 +92,7 @@ from promptpotter.application.views.measurement_log import CellsScope, cells_sco
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.domain.campaign import ArmName
 from promptpotter.domain.cell_rows import Cell, CellsResponse
-from promptpotter.domain.command_kinds import ReadKind
+from promptpotter.domain.command_kinds import ReadKind, filable
 from promptpotter.domain.command_payloads import (
     ArmRequest,
     CampaignAddressed,
@@ -141,13 +141,8 @@ PARAMS_FOR_READ: dict[ReadKind, type[ReadParams]] = {}
 type Framing = Literal["answer", "hashed", "file"]
 
 
-@dataclass(frozen=True, slots=True)
-class Validated:
-    """A row's input stamp, on which "unchanged" is answered before *build* runs: an input left out of
-    *version* goes stale."""
-
-    version: tuple[object, ...]
-    build: Callable[[], BaseModel]
+# What a row folds, and its build over what naming them located, run only where they moved.
+type Folds[M: BaseModel = BaseModel] = tuple[FoldedLogs, Callable[[], M]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,7 +171,7 @@ class ReadParams(StrictModel):
     is the read's one description, a host tool's and the route's alike; `route` is where
     `api/routers/reads.py` mounts it (a GET's fields not in the route ride the query, a POST's its
     body), `framing` how HTTP frames its answer, `frame` the one frame a stream documents and
-    `validated` the input stamp its envelope answers "unchanged" on (`enveloped`); `render` names its terminal text
+    `folds` the logs its envelope answers "unchanged" on (`enveloped`); `render` names its terminal text
     (`module:function` under `promptpotter`, each keyword-only parameter a flag of its verb),
     `relayed` has the host's admin bot relay its verb, and `host` whether a host calls it
     (`host_surface.py::HOST_TOOLS`, `embedded_run.py::answer_read`), as `Press.host` says of a
@@ -219,16 +214,16 @@ class ReadParams(StrictModel):
 
     @classmethod
     def validates(cls) -> bool:
-        """Whether the row's answer carries a validator: an input stamp (its own `validated`) or
-        its body's hash (`hashed`)."""
-        return cls.framing == "hashed" or cls.validated is not ReadParams.validated
+        """Whether the row's answer carries a validator: the version of what it `folds` or its
+        body's hash (`hashed`)."""
+        return cls.framing == "hashed" or cls.folds is not ReadParams.folds
 
     def answer(self, caller: Caller) -> object:
         """Overridden by each row's model; the override's return is the read's answer model."""
         raise NotImplementedError(type(self).__name__)
 
-    def validated(self, caller: Caller) -> Validated:
-        """The row's input stamp, declared by a row whose answer one covers (`validates`)."""
+    def folds(self, caller: Caller) -> Folds:
+        """The logs the row's answer folds, and beside them each fact no write marks: one left out goes stale."""
         raise NotImplementedError(type(self).__name__)
 
     def enveloped(self, caller: Caller, held: str | None) -> ReadEnvelope:
@@ -241,9 +236,12 @@ class ReadParams(StrictModel):
             return ReadEnvelope(None if _holds(held, validator) else body, validator)
         if not self.validates():
             return ReadEnvelope(cast(BaseModel, self.answer(caller)), None)
-        stamp = self.validated(caller)
-        validator = _weak("\x1f".join(map(repr, (SERVING_PROCESS, *stamp.version))))
-        return ReadEnvelope(None if _holds(held, validator) else stamp.build(), validator)
+        folded, build = self.folds(caller)
+        # A grant or a token's scope moves no log, yet every offer the body serves: the caller's kinds are stamped.
+        reader = caller.stores.identity
+        stood = (SERVING_PROCESS, str(reader.user_id), filable(reader), self, *folded.version)
+        validator = _weak("\x1f".join(map(repr, stood)))
+        return ReadEnvelope(None if _holds(held, validator) else build(), validator)
 
     async def answered(self, caller: Caller) -> object:
         """`answer`, awaited by every door alike: a sync answer reads the disk, so it runs off the
@@ -262,16 +260,15 @@ class _CycleRead(CycleAddressed, ReadParams):
 
 
 class _LeafServed(_CycleRead):
-    """A read served off its viewed cycle, stamped by its campaign's version in the leaf store,
-    whose feed frame re-asks it: it covers the derived phase's edges."""
+    """A read served off its viewed cycle, folding its campaign in the leaf store, whose feed frame
+    re-asks it: it covers the derived phase's edges."""
 
     def served(self, cycle: ViewedCycle) -> BaseModel:
         raise NotImplementedError(type(self).__name__)
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds:
         cycle = self.viewed(caller)
-        read = {Path(cycle.stores.base_dir): frozenset({cycle.hop.campaign_id})}
-        return Validated((entries_version([cycle.stores], read), self), lambda: self.served(cycle))
+        return entry_logs(cycle.stores, [cycle.hop.campaign_id]), lambda: self.served(cycle)
 
 
 def _addressed(caller: Caller, address: str) -> Stores:
@@ -506,9 +503,8 @@ class HierarchyParams(
         inside = self.inside
         return read_stores(caller.stores, inside[0].campaign_id if inside else self.campaign)
 
-    def validated(self, caller: Caller) -> Validated:
-        version = entries_version([inner_tree(self.stores(caller), self.inside)])
-        return Validated((version, self), lambda: self.answer(caller))
+    def folds(self, caller: Caller) -> Folds:
+        return entry_logs(inner_tree(self.stores(caller), self.inside)), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> HierarchyResponse:
         stores, inside = self.stores(caller), self.inside
@@ -545,9 +541,9 @@ class HierarchyStepsParams(ReadParams, read=ReadKind.HIERARCHY_STEPS, route="/hi
             before=self.before,
         )
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds:
         steps = self.opened(caller)
-        return Validated(steps.validator, steps.window)
+        return steps.folds, steps.window
 
     def answer(self, caller: Caller) -> HierarchySteps:
         return self.opened(caller).window()
@@ -577,7 +573,7 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     def stores(self, caller: Caller) -> Stores:
         return _addressed(caller, self.address)
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds:
         """The stores the body reads for its address, a scoring pass on one among its live jobs
         (`hierarchy_listing.py::store_version`): its own campaign's family, which it builds, and each campaign
         enclosing it, down whose lines it is placed (`hierarchy_subtree.py::_Build.holding`); a sibling's is none."""
@@ -591,11 +587,10 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
             ),
             *((c.store, c.path[-1].campaign_id) for c in iter_family_cycles(stores, (*subject.inside, own))),
         ]
-        campaigns: dict[Path, frozenset[str]] = {}
+        campaigns: dict[Path, tuple[Stores, set[str]]] = {}
         for store, campaign_id in read:
-            campaigns[store.base_dir] = campaigns.get(store.base_dir, frozenset()) | {campaign_id}
-        version = entries_version([store for store, _ in read], campaigns)
-        return Validated((version, self), lambda: self.answer(caller))
+            campaigns.setdefault(store.base_dir, (store, set()))[1].add(campaign_id)
+        return FoldedLogs.of(entry_logs(*held) for held in campaigns.values()), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> HierarchyEntry:
         stores = self.stores(caller)
@@ -751,26 +746,27 @@ class EvidenceParams(
     decomposition, then a merged interval per subject with every pairwise test under the selected
     metric."""
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds[Evidence]:
         stores = caller.stores
+        subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in self.subject]
         # The grading subject's campaign is read too: its evaluator decides what the rest read under.
-        named = [*self.subject, self.graded_by] if self.graded_by else self.subject
-        subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in named]
-        return Validated((evidence_version(stores, subjects, self.dataset), self), lambda: self.answer(caller))
-
-    def answer(self, caller: Caller) -> Evidence:
-        stores = caller.stores
-        return select_evidence(
+        graded_by = resolve_subject(stores, Subject.parse(self.graded_by)) if self.graded_by else None
+        held = located(stores, subjects if graded_by is None else [*subjects, graded_by])
+        return evidence_logs(stores, held, self.dataset), lambda: select_evidence(
             stores,
-            subjects=[resolve_subject(stores, Subject.parse(raw)) for raw in self.subject],
+            subjects=subjects,
             dataset=self.dataset,
             grid=self.grid,
             include_ranking=self.ranking,
             include_winner_chain=self.winner_chain,
             include_config=self.config,
             metric=self.metric,
-            graded_by=resolve_subject(stores, Subject.parse(self.graded_by)) if self.graded_by else None,
+            graded_by=graded_by,
+            held=held,
         )
+
+    def answer(self, caller: Caller) -> Evidence:
+        return self.folds(caller)[1]()
 
 
 class HeadToHeadPriceParams(
@@ -944,7 +940,7 @@ class DatasetCellsParams(
         return cells_scope(stores, self.name, scope=self.scope, at=self.at, address=self.address)
 
     def logged(self, cells: CellsScope) -> CellsResponse:
-        """Resolved here, lazily: `validated` builds the scope on every poll, an unmoved one
+        """Resolved here, lazily: `folds` builds the scope on every poll, an unmoved one
         reads nothing more."""
         return measurement_log(
             cells,
@@ -956,9 +952,9 @@ class DatasetCellsParams(
             status=self.status,
         )
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds:
         cells = self.scoped(caller.stores)
-        return Validated((cells.version(), self), lambda: self.logged(cells))
+        return cells.folds, lambda: self.logged(cells)
 
     def answer(self, caller: Caller) -> CellsResponse:
         return self.logged(self.scoped(caller.stores))
