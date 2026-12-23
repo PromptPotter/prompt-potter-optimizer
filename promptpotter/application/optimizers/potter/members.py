@@ -128,7 +128,6 @@ from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import StrictModel
 
-
 # The most blocks a round's draw is read in (`docs/methods/candidate-elimination.md` § The θ rule).
 DRAW_BLOCKS = 10
 
