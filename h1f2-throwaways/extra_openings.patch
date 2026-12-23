@@ -1,0 +1,40 @@
+diff --git a/tests/edges/test_bearer_tokens.py b/tests/edges/test_bearer_tokens.py
+index 1824d38..1425317 100644
+--- a/tests/edges/test_bearer_tokens.py
++++ b/tests/edges/test_bearer_tokens.py
+@@ -18,6 +18,7 @@ from promptpotter.domain.command_kinds import CommandKind
+ from promptpotter.infrastructure.identity.accounts import IdentityBundle, account_identity, identity_of_carrier
+ from promptpotter.infrastructure.identity.grants import grant_principal, revoke_principal
+ from promptpotter.infrastructure.identity.tokens import mint_token
++from promptpotter.infrastructure.store.io import make_workspace
+ from promptpotter.infrastructure.store.layout import tenant_workspace
+ from promptpotter.infrastructure.store.stores import build_stores
+ from promptpotter.infrastructure.store.user_store import User, UserStore
+@@ -101,6 +102,7 @@ async def test_a_revoked_token_or_one_of_a_revoked_sub_principal_acts_on_nothing
+         revoke_principal(paths.grants, sub_principal_user_id=writer.user_id, actor="h", audit_path=paths.grants_audit)
+ 
+     def delegated(_: str) -> dict[str, Any]:
++        make_workspace(tenant_workspace(paths.projects_root, "owner-9"))
+         UserStore(tenant_workspace(paths.projects_root, "owner-9")).save(
+             User(user_id="owner-9", tenant_id="owner-9", email="owner-9@x.com", created_at="2026")
+         )
+diff --git a/tests/edges/test_mint.py b/tests/edges/test_mint.py
+index 6af1697..415fe32 100644
+--- a/tests/edges/test_mint.py
++++ b/tests/edges/test_mint.py
+@@ -18,6 +18,7 @@ from promptpotter.domain.bank import Bank
+ from promptpotter.domain.campaign import Optimize
+ from promptpotter.domain.cycle_paths import CycleHop
+ from promptpotter.infrastructure.store.dataset_access import resolve_dataset
++from promptpotter.infrastructure.store.io import make_workspace
+ from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
+ from promptpotter.shared.identity import default_identity
+ 
+@@ -75,6 +76,7 @@ def test_an_inner_treeed_mint_moves_no_account_label(built_stores: Stores, decla
+     assert "decl" in labelled, "a campaign's mint named no bank"
+     stores.campaigns.mint_cycle(owner := CycleHop(campaign_id="outer__000000", cycle_id="cycle_outer"))
+     in_tree = inner_tree(stores, (owner,))
++    make_workspace(in_tree.base_dir)
+     inner_rows = rows_30[:-1]
+     inner, _ = _opened(in_tree, "decl", inner_rows)
+     inner_declared = declaration_of(inner, door, Optimize())
