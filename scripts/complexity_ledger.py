@@ -56,7 +56,7 @@ BASELINE = {
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
     "config_leaf_fields": 115,
     # `Settings` fields — what the environment can set.
-    "settings_env": 32,
+    "settings_env": 36,
     # Parameters annotated `Any`.
     "any_params": 30,
     # `dict[str, Any]` maps declared in `domain/`.
@@ -82,7 +82,7 @@ BASELINE = {
     # falls. `--edges` prints each under its pieces' pair.
     "piece_edges": 367,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    "p_record": 12,
+    "p_record": 13,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site

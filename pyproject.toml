@@ -372,6 +372,9 @@ extend_exclude = [
 # `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name.
 known_first_party = ["gate_upkeep", "gatehouse", "last_green", "leg_store", "metering", "offline_world", "processes"]
 
+[tool.deptry.package_module_name_map]
+mlflow-skinny = "mlflow"
+
 [tool.deptry.per_rule_ignores]
 # CLI/tool deps — invoked by command, not imported.
 DEP002 = [

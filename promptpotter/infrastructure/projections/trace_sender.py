@@ -10,7 +10,6 @@ from typing import Any, ClassVar, NamedTuple
 
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundEnteredRecord
-from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.projections.run_trace import segments, trace_of
 from promptpotter.infrastructure.projections.trace_viewers import Langfuse, Mlflow, Viewer
@@ -103,7 +102,7 @@ class _SentTrace(Projection):
     """A viewer's copy of its ledger: a round's entry sends the one before it, the drain the rest, each on a thread no
     line waits for. A fault is raised at the next line fed, so its ledger says it once (`LedgerIndex.shielded`)."""
 
-    takes = (RoundEnteredRecord, RoundClosedRecord, RunPhaseRecord)
+    takes = (RoundEnteredRecord, RoundClosedRecord)
     viewer: ClassVar[type[Viewer]]
 
     def __init__(self, stores: Stores, cycle_dir: Path) -> None:

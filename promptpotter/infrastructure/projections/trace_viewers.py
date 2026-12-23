@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from promptpotter.config.settings import APP_VERSION, settings
 from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.projections.run_trace import Span, Trace
 from promptpotter.shared.extras import Extra, require_extra
 from promptpotter.shared.hashing import stable_hash
@@ -50,7 +51,7 @@ def _said(span: Span) -> dict[str, object]:
         if call.usd is None:
             said["model"] = call.model
         if call.replayed:
-            said["replayed_tokens"] = call.tokens.model_dump(exclude_computed_fields=True)
+            said["replayed_tokens"] = filed_dump(call.tokens)
     return said
 
 
