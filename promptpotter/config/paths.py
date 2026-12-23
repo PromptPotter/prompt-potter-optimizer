@@ -90,8 +90,7 @@ FOLD_CHECKPOINTS_DIR = f"{INSTALL_CACHE_DIR}/fold-checkpoints"
 READOUT_POINTER = "logs/latest-readout-path.txt"
 
 
-# Under the projects root: held while an account opens. Taken INSIDE the admission gate (`ADMISSION_LOCK`) by whoever
-# holds both, never before it: a launch opens its account under the gate.
+# Under the projects root: held while an account opens, taken inside the admission gate (`ADMISSION_LOCK`) by who holds both.
 ACCOUNTS_LOCK = ".accounts.lock"
 
 JOBS_DIR = "jobs"

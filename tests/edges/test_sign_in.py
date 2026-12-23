@@ -88,9 +88,7 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
         holder=ScoringPass(MeasurementRole.BENCH),
         hop=live,
     )
-    assert claim() is not None and (projects / "default").is_dir(), (
-        "the host's claim moved a tree a registered pass scores"
-    )
+    assert claim() is not None and (projects / "default").is_dir(), "a claim moved a tree a pass scores"
     JobRegistry.attach(terminal.jobs_dir).release(scoring.jobs[0].job_id)
     assert host_user_id(projects) is None, "a refused claim named a host"
     assert claim() is None and (projects / "owner-9" / "campaigns" / live.campaign_id).is_dir()

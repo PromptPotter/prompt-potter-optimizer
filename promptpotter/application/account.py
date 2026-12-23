@@ -138,9 +138,8 @@ class AccountCeilingError(ForbiddenError):
 
 
 def arrive(stores: Stores, *, device: Device | None, signing_in: bool = False, claiming: bool = False) -> Arrival:
-    """The ONE place an account comes into being, whichever request reaches it first. Its workspace is made here too,
-    past the ceiling and for a sign-in alone, so a refusal leaves nothing and no act in flight re-makes an erased
-    account. *claiming*: its caller holds the accounts lock already (`browser_sign_in.py::claim_box`)."""
+    """The ONE place an account comes into being, whichever request reaches it first; its workspace too, but for a
+    sign-in alone, so no act in flight re-makes an erased one. *claiming*: `browser_sign_in.py::claim_box` holds the lock."""
     existing = stores.users.load()
     if existing is not None:
         return Arrival(existing, opened=False)

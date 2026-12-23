@@ -51,10 +51,9 @@ logger = logging.getLogger(__name__)
 
 
 def claim_default(*, projects_root: Path, user_id: str, email: str | None) -> str | None:
-    """The host's account takes the terminal's: its caller holds the admission gate over the terminal's
-    cycles and the accounts lock (`application/browser_sign_in.py::claim_box`), so no sign-in opens either
-    directory meanwhile. ``None`` once claimed; else why it refused, the terminal's tree left in place so
-    the host's next sign-in asks again."""
+    """The host's account takes the terminal's, under the admission gate over its cycles and the accounts lock
+    (`application/browser_sign_in.py::claim_box` holds both). ``None`` once claimed; else why it refused, the
+    terminal's tree left in place so the host's next sign-in asks again."""
     user_dir = projects_root / user_id
     default_dir = projects_root / TERMINAL_IDENTITY_ID
     if not default_dir.is_dir():

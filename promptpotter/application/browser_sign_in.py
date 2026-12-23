@@ -35,12 +35,11 @@ def claim_box(root: Root, *, user_id: str, email: str | None) -> Iterator[str | 
     run or pass takes a cycle of the tree it moves: ``None`` once claimed, else why it refused. The
     accounts lock stays held inside, where the host's record is written, so no entry reads a box without a host."""
     terminal = build_stores(default_identity(tenant_id=TERMINAL_IDENTITY_ID), root=root)
-    registry = JobRegistry.attach(terminal.jobs_dir)
     refused = None
     with ExitStack() as held:
         try:
             for campaign_id in terminal.campaigns.list_campaign_ids():
-                held.enter_context(destroying(terminal, registry, campaign_id))
+                held.enter_context(destroying(terminal, JobRegistry.attach(terminal.jobs_dir), campaign_id))
         except CycleBusyError:
             refused = f"a run holds a cycle under {terminal.base_dir}: pause it or let it end, then sign in"
         held.enter_context(held_lock(root.projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT))
