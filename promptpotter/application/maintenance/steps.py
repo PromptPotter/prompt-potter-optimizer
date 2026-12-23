@@ -6549,12 +6549,15 @@ _L4W_LABEL = re.compile(r"^([ \t]*- )kind: seat[ \t]*\r?\n[ \t]+(?=\w+:)|(\{)kin
 
 
 def _l4w_unlabelled(path: Path, panel: object) -> int:
-    """A *panel*'s tasks less their label, and how many held one; another value there refuses."""
+    """A *panel*'s tasks less their label, and how many held it; a second value beside it refuses, and a panel that
+    never spells it is another connector's."""
     tasks = panel.get("tasks") if isinstance(panel, dict) else None
-    labels = [task.pop("kind") for task in tasks or () if isinstance(task, dict) and "kind" in task]
-    if other := [label for label in labels if label != "seat"]:
-        raise StepRefusedError(path, f"a panel task of kind {other[0]!r}, which no code wrote")
-    return len(labels)
+    labelled = [task for task in tasks or () if isinstance(task, dict) and "kind" in task]
+    if "seat" not in (kinds := {str(task["kind"]) for task in labelled}):
+        return 0
+    if len(kinds) > 1:
+        raise StepRefusedError(path, f"panel tasks of kinds {', '.join(sorted(kinds))}, where L4 wrote `seat` alone")
+    return sum(task.pop("kind") == "seat" for task in labelled)
 
 
 def _l4_rows_voided(tree: StepTree, outers: Iterable[Path]) -> None:
@@ -6566,7 +6569,7 @@ def _l4_rows_voided(tree: StepTree, outers: Iterable[Path]) -> None:
         at = workspace.relative_to(tree.home).as_posix()
         void: dict[str, str] = {}
         for bank in tree.files(f"{at}/banks/*.json"):
-            for row in tree.json(bank).get("items") or ():
+            for row in items if isinstance(items := tree.json(bank).get("items"), list) else ():
                 if (instrument := (row.get("source_pin") or {}).get("instrument")) is None:
                     continue
                 asked = {"query": row["query"], "ground_truth": row.get("ground_truth") or ""}
@@ -6576,10 +6579,11 @@ def _l4_rows_voided(tree: StepTree, outers: Iterable[Path]) -> None:
         for dataset in sorted(set(void.values())):
             campaigns = f".inner/*/{workspace.name}/campaigns/{dataset.replace('/', '.')}__*"
             billed = [
-                line["result"].get("cost_usd")
+                node.get("cost_usd")
                 for ledger in tree.files(f"{campaigns}/cycles/*/{_RUNTIME}/{_LEDGER}")
                 for line in tree.lines(ledger)
-                if line["record_type"] == "sample_scored"
+                if line["record_type"] == "sample_scored" and not line["result"].get("cached")
+                for node in ((line["result"].get("pipeline_data") or {}).get("step_tokens") or {"": {}}).values()
             ]
             cost = "cost unknown" if not billed or None in billed else f"${sum(billed):.6f} billed"
             tree.did[f"dataset(s) of void L4 rows: {dataset}, {cost}"] += 1
@@ -6596,33 +6600,17 @@ def _l4_rows_voided(tree: StepTree, outers: Iterable[Path]) -> None:
 
 
 def _l4w_authored(tree: StepTree) -> None:
-    """An account's own L4 panels lose the label by line, every comment kept; a shape the lines do not hold refuses."""
-    for path in tree.files("projects/*/datasets/**/dataset.yaml", "projects/*/datasets/**/family.yaml"):
-        text = tree.read(path).decode("utf-8")
-        doc = parse_yaml(text)
-        if not isinstance(doc, dict) or "panel" not in doc or _l4w_connector(tree, path) not in (None, "promptpotter"):
+    """An account's own and materialized L4 panels lose the label by line, every comment kept; a shape the lines do
+    not hold refuses."""
+    own = [f"projects/*/datasets/**/{name}.yaml" for name in ("dataset", "family")]
+    for path in tree.files(*own, "projects/*/materialized/*/panel.yaml"):
+        doc = parse_yaml(text := tree.read(path).decode("utf-8"))
+        if not (held := _l4w_unlabelled(path, doc.get("panel", doc) if isinstance(doc, dict) else None)):
             continue
-        if not (held := _l4w_unlabelled(path, doc["panel"])):
-            continue
-        new = _L4W_LABEL.sub(lambda found: found[1] or found[2], text)
-        if parse_yaml(new) != doc:
-            raise StepRefusedError(
-                path, "a panel task's `kind: seat` in a shape no rule edits: delete it and land again"
-            )
+        if parse_yaml(new := _L4W_LABEL.sub(lambda found: found[1] or found[2], text)) != doc:
+            raise StepRefusedError(path, "a panel task spells `kind: seat` where no rule edits it: delete it by hand")
         tree.write(path, new.encode("utf-8"))
         tree.did["authored panel task(s) without a label"] += held
-
-
-def _l4w_connector(tree: StepTree, path: Path) -> object:
-    """The connector *path*'s definition names, its own file's or the nearest family's above it."""
-    chain = [path, *(up / "family.yaml" for up in path.parents if up.is_relative_to(tree.home))]
-    for layer in chain:
-        if layer == path or layer in tree.files(layer.relative_to(tree.home).as_posix()):
-            doc = parse_yaml(tree.read(layer).decode("utf-8"))
-            pipeline = doc.get("pipeline") if isinstance(doc, dict) else None
-            if isinstance(pipeline, dict) and pipeline.get("connector"):
-                return pipeline["connector"]
-    return None
 
 
 def _pins_hold_no_label(tree: StepTree) -> None:
