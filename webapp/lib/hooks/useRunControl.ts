@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { commands, cycleAddress } from "@/lib/api";
+import { commands } from "@/lib/api";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { REFUSED_WITH_WORDS, type RunAdmission } from "@/lib/api/types";
 import { phaseWalks, refusalText, stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useViewed } from "@/lib/state/workspace";
+import { encodeCyclePath } from "@/lib/ids";
 
 interface RunControl {
   action: RunAdmission["offers"];
@@ -52,20 +53,20 @@ export function useRunControl(): RunControl | null {
     if (action === null) return;
     if (action === "pause") {
       setPausedAt(address);
-      void cmd.run("pause", () => commands["pause"](cycleAddress(viewedPath)));
+      void cmd.run("pause", () => commands["pause"]({ address: encodeCyclePath(viewedPath) }));
       return;
     }
     // A paused cycle's worker has exited, so resume is a relaunch: the same branch as start.
     // Sent as served: a diverged cycle's relaunch forks (`RunAdmission.payload`).
     void launch.send("start-run", () =>
-      commands["start-run"]({ ...cycleAddress(viewedPath), ...admission?.payload }),
+      commands["start-run"]({ address: encodeCyclePath(viewedPath), ...admission?.payload }),
     );
   };
 
   const step = (rounds: number) =>
     void launch.send("start-run", () =>
       commands["start-run"]({
-        ...cycleAddress(viewedPath),
+        address: encodeCyclePath(viewedPath),
         ...admission?.payload,
         step_rounds: rounds,
       }),

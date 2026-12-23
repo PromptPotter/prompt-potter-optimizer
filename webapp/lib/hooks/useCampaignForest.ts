@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { commands, cycleAddress } from "@/lib/api";
+import { commands } from "@/lib/api";
 import type { HierarchyCycle, HierarchyCampaign, BenchColumn } from "@/lib/api/types";
 import {
   candidatesAtPath,
@@ -8,7 +8,7 @@ import {
   primaryMetric,
   shownMetrics,
 } from "@/lib/derivations";
-import { encodeCyclePath, pathOfAddress, type CyclePath } from "@/lib/ids";
+import { encodeCyclePath, type CyclePath } from "@/lib/ids";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useViewedLineage } from "@/lib/state/lineage";
@@ -142,8 +142,8 @@ export function useCampaignForest({
     confirm: () => {
       if (!tree) return;
       const pressedOn = tree.address;
-      const root = cycleAddress(pathOfAddress(tree.facts.root));
-      void cmd.run("cleanup-empty-cycles", () => commands["cleanup-empty-cycles"](root), () => {
+      const root = tree.facts.root;
+      void cmd.run("cleanup-empty-cycles", () => commands["cleanup-empty-cycles"]({ address: root }), () => {
         setAckedOn(pressedOn);
         setOpenOn(null);
       });
@@ -166,7 +166,7 @@ export function useCampaignForest({
     cleanup,
     deleteViewed:
       path && spawn && !viewedHasRounds && files("delete-cycle")
-        ? (then) => void del.run("delete-cycle", () => commands["delete-cycle"](cycleAddress(path)), then)
+        ? (then) => void del.run("delete-cycle", () => commands["delete-cycle"]({ address: encodeCyclePath(path) }), then)
         : null,
     deleting: del.pending !== null,
     deleteFailure: del.failure,

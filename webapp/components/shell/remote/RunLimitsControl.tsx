@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { commands, cycleAddress } from "@/lib/api";
+import { commands } from "@/lib/api";
 import {
   type Budget,
   type CapReading,
@@ -12,6 +12,7 @@ import { useFiles } from "@/lib/hooks/useFiles";
 import { capInput, parseCapIn, type Cap } from "@/lib/run-limits";
 import { useViewed } from "@/lib/state/workspace";
 import { Button, Dialog, FailureLine, Switch } from "@/components/ui";
+import { encodeCyclePath } from "@/lib/ids";
 
 type Drafts = Record<CapAxis, string>;
 
@@ -83,7 +84,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
     setConfirmingHalt(false);
     setNote(null);
     const r = await cmd.run("set-limits", () =>
-      commands["set-limits"]({ ...cycleAddress(viewedPath), ...change }),
+      commands["set-limits"]({ address: encodeCyclePath(viewedPath), ...change }),
     );
     if (r.ok) setNote({ at: address, text: applied });
   };

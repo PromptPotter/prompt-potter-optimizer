@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { commands, cycleAddress, forkPreviewRead, type ForkAsk, type RunLimitOverrides } from "@/lib/api";
+import { commands, forkPreviewRead, type ForkAsk, type RunLimitOverrides } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import {
@@ -90,7 +90,7 @@ export function SteerForkPanel({
 
   const confirm = () => {
     if (press === null) return;
-    void launch.send("steer-fork", () => commands["fork-cycle"]({ ...cycleAddress(path), ...press }));
+    void launch.send("steer-fork", () => commands["fork-cycle"](press));
   };
 
   return (

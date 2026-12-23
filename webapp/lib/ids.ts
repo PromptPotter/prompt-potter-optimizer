@@ -74,8 +74,3 @@ export function pathRoot(path: CyclePath): PathHop {
 export function pathLeaf(path: CyclePath): PathHop {
   return path[path.length - 1]!;
 }
-
-// The `?descend=` query the dashboard route walks into `.inner/`; empty at depth 1.
-export function encodeDescend(path: CyclePath): string {
-  return encodeCyclePath(path.slice(1));
-}

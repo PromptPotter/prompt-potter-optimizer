@@ -10,6 +10,7 @@ import bisect
 import copy
 import functools
 import gzip
+import hashlib
 import itertools
 import json
 import math
@@ -6542,6 +6543,39 @@ def _b2_readdressed(tree: StepTree, moved: Mapping[str, str]) -> None:
             raise StepRefusedError(path, f"still holds {stray} after the walk")
 
 
+# ---- b4a64a69 → r24g: a cycle command names its cycle by its address ----------------------------------------------
+
+
+def _act_digest(kind: str, payload: Mapping[str, Any]) -> str:
+    """A cycle command's idempotency digest, as both keys the step joins cut it: its kind, then its payload as filed."""
+    filed = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(f"{kind}\0{filed}".encode()).hexdigest()
+
+
+def _commands_take_the_address(tree: StepTree) -> None:
+    """Each filed cycle command's two ids become its cycle's address, read off the subject it was filed on: the chain
+    its `in=` segment spells, then the cycle. Its digest is cut again, so a retry of its press answers it; one its
+    payload does not yield (an earlier step reshaped the payload) stands, named."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows, lines = list(_raw_rows(tree, log)), []
+        for at, line, row in rows:
+            if row and row["record_type"] == "command" and "cycle_id" in (payload := row["payload"]):
+                hop, chain = (payload.pop("campaign_id"), payload.pop("cycle_id")), row["subject"].partition(";in=")[2]
+                if row["subject"].partition(";")[0] != f"cycle:{'/'.join(hop)}":
+                    raise StepRefusedError(log, f"line {at} is filed on {row['subject']!r}, not the cycle it names")
+                was = {"campaign_id": hop[0], "cycle_id": hop[1], **payload}
+                row["payload"] = {"address": _spelled((*_cycle_path(chain), hop)), **payload}
+                if row["act_digest"] == _act_digest(row["kind"], was):
+                    row["act_digest"] = _act_digest(row["kind"], row["payload"])
+                    tree.did["cycle command(s) given their address, the digest cut again"] += 1
+                else:
+                    tree.did[f"cycle command given its address, its digest kept: {row['command_id']}"] += 1
+                line = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+            lines.append(line)
+        if lines != [line for _, line, _ in rows]:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -6890,5 +6924,11 @@ STEPS: tuple[Step, ...] = (
         "b4a64a69a794c846",
         "b2: a grader is a part that sends; an answer names no grader",
         _graders_are_parts,
+    ),
+    Step(
+        "b4a64a69a794c846",
+        "9a4e58f35a06b620",
+        "r24g: a cycle command names its cycle by its address",
+        _commands_take_the_address,
     ),
 )

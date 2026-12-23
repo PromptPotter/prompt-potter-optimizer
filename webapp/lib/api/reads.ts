@@ -7,7 +7,6 @@ import {
   encodeCyclePath,
   pathLeaf,
   pathOfAddress,
-  pathRoot,
   type CyclePath,
 } from "../ids";
 import { heldRead, readThrough, type ReadDescriptor, type ReadResult } from "../read-cache";
@@ -469,12 +468,11 @@ export function configMapRead(campaignId: string): ReadDescriptor<ReadAnswers["c
   return { ...read("config-map", readUrl("config-map", { campaign_id: campaignId })), subject: ACCOUNT };
 }
 
-export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "campaign_id" | "cycle_id">;
+export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "address">;
 
 // A read despite the POST: its subject is a fork asked as the editor holds it, which exists nowhere on disk yet.
 export function forkPreviewRead(path: CyclePath, ask: ForkAsk): ReadDescriptor<ReadAnswers["cycle-fork-preview"]> {
-  const root = pathRoot(path);
-  const url = readUrl("cycle-fork-preview", { campaign_id: root.campaignId, cycle_id: root.cycleId });
+  const url = readUrl("cycle-fork-preview", { address: encodeCyclePath(path) });
   return {
     id: `fork-preview${SEP}${url}${SEP}${JSON.stringify(ask)}`,
     load: async (signal) => ({

@@ -212,7 +212,7 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.cycle_index import CycleIndex
-from promptpotter.domain.cycle_paths import CycleHop, Subject, encode_cycle_path, sibling_cycle_id
+from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
 from promptpotter.domain.cycle_state import (
     CYCLE_FACTS,
     CYCLE_INDEX,
@@ -789,9 +789,7 @@ async def forked_twice(stores: Stores, fork: CycleHop, rounds: int) -> None:
     """An operator fork off the divergence fork, then one off that: one campaign, four cycles."""
     # Each cut leaves the fork a round of its own to close under the campaign's rounds cap.
     for from_round in (rounds - 2, rounds - 1):
-        asked = ForkCyclePayload(
-            campaign_id=fork.campaign_id, cycle_id=fork.cycle_id, round=from_round, keep_rounds=True
-        )
+        asked = ForkCyclePayload(address=fork.address, round=from_round, keep_rounds=True)
         cut = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(asked, door=Door.TERMINAL, here=True))
         (launch,) = cut.result.launches
         session, result = await run_job(launch.job_id, stores, job_act(), readout_sink=print)
@@ -1133,7 +1131,7 @@ def _walk_banked(stores: Stores, at: int | None, from_round: int) -> bool:
 
 
 def _paused(hop: CycleHop, reason: str) -> PauseCyclePayload:
-    return PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason=reason)
+    return PauseCyclePayload(address=hop.address, reason=reason)
 
 
 def stepping(stores: Stores, between: list[int]) -> Between:
@@ -1207,7 +1205,7 @@ def skipping(stores: Stores, skip_at: int, *, then_pause: bool) -> Callable[[], 
         answered += 1
         hop = _run_hop(stores)
         if answered == skip_at:
-            await _pressed(stores, SkipSearchpointPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id))
+            await _pressed(stores, SkipSearchpointPayload(address=hop.address))
             if then_pause:
                 await _pressed(stores, _paused(hop, "offline: past a skip"))
 
@@ -1224,9 +1222,7 @@ def pressing(stores: Stores) -> Callable[[], Awaitable[None]]:
             return
         pressed = True
         hop = _run_hop(stores)
-        await _pressed(
-            stores, SetSampleLookaheadPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, **PRESS.model_dump())
-        )
+        await _pressed(stores, SetSampleLookaheadPayload(address=hop.address, **PRESS.model_dump()))
 
     return press
 
@@ -1274,7 +1270,7 @@ def capping(
         usd = count.counted.usd_amount + (out + CAPPED_CELLS) * backend.cell_usd
         if hold_room:
             usd += HOLD_ROOM * (count.out.usd or 0.0) / out
-        await _pressed(stores, ChangeRunLimitsPayload(**_run_hop(stores).model_dump(), budget=Budget(usd=usd)))
+        await _pressed(stores, ChangeRunLimitsPayload(address=_run_hop(stores).address, budget=Budget(usd=usd)))
 
     return cap
 
@@ -1504,7 +1500,7 @@ def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> list
             past = lines[:at]
             if not any(r.get("record_type") == "round_closed" and crowned(r) for r in past):
                 continue
-            log = DatasetCellsParams(name=DATASET, scope="cycle", address=encode_cycle_path((hop,)), at=at, limit=1000)
+            log = DatasetCellsParams(name=DATASET, scope="cycle", address=hop.address, at=at, limit=1000)
             logged = log.logged(log.scoped(stores))
             label = {c.key: c.label for c in logged.candidates}
             seen: dict[int, set[str]] = {}
@@ -1526,8 +1522,8 @@ async def hold_up_doors(stores: Stores, hop: CycleHop, line: list[CycleHop]) -> 
     """What each door reads of a promotion's θ hold, or of its ruler's withholding: the embedded and
     MCP reads of *hop*'s served rounds, and whether the readouts of *line* name every hold the
     promoting rounds serve (a close's round block reads its own) and every caveat that withholds one."""
-    embedded = cast(ServedDashboard, await answer_read(CycleDashboardParams(address=encode_cycle_path((hop,))), stores))
-    asked = {"address": encode_cycle_path((hop,))}
+    embedded = cast(ServedDashboard, await answer_read(CycleDashboardParams(address=hop.address), stores))
+    asked = {"address": hop.address}
     mcp = await HostSession(Caller(stores)).answer(CallTool(ReadKind.CYCLE_DASHBOARD, asked))
     readout = "".join(stores.campaigns.layout(at).readout.read_text("utf-8") for at in line)
     fields = {"hold_up", "hold_withheld"}
@@ -1766,7 +1762,7 @@ async def run_gate_lost(workspace: Path, *, rows: int) -> None:
     if not opened.is_set():
         await resume
         raise SystemExit("offline run: the resume ended before it opened the arms gate")
-    await _pressed(stores, SubmitArmsPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, keep=[0]))
+    await _pressed(stores, SubmitArmsPayload(address=hop.address, keep=[0]))
     session, result = await resume
     if len(gates) != 1:
         raise SystemExit(f"offline run: the resume opened the arms gate {len(gates)} times")
@@ -1795,7 +1791,7 @@ async def run_banked_arms(workspace: Path, *, rows: int) -> None:
     origin = session.hop
 
     async def press() -> None:
-        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, keep=[0]))
+        await _pressed(stores, SubmitArmsPayload(address=origin.address, keep=[0]))
 
     hop = await lost_child(
         workspace, banked_answer, rows=rows, harness=harness, stores=stores, resumes=True, tells=at_gate, on_told=press
@@ -1832,7 +1828,7 @@ async def answer_gate(stores: Stores, workspace: Path, origin: CycleHop, arm: Su
         if resume.done() and gates.empty():
             break
         answer = {"arms": [arm]} if answered == 0 else {"keep": [0]}
-        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, **answer))
+        await _pressed(stores, SubmitArmsPayload(address=origin.address, **answer))
         answered += 1
     if not answered:
         await resume
@@ -1922,12 +1918,7 @@ async def run_forked_origins(workspace: Path, *, rows: int) -> None:
     edited = {node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})}
     for start in (CycleStart(), CycleStart(origin_prompts=edited)):
         asked = ForkCyclePayload(
-            campaign_id=hop.campaign_id,
-            cycle_id=hop.cycle_id,
-            round=1,
-            candidate_id=str(key),
-            start=start,
-            budget=Budget(rounds=0),
+            address=hop.address, round=1, candidate_id=str(key), start=start, budget=Budget(rounds=0)
         )
         forked = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(asked, door=Door.TERMINAL, here=True))
         (launch,) = forked.result.launches
@@ -1952,8 +1943,7 @@ async def run_forked_drifted(workspace: Path, *, rows: int) -> None:
     )
     hop = session.hop
     steer = ForkCyclePayload(
-        campaign_id=hop.campaign_id,
-        cycle_id=hop.cycle_id,
+        address=hop.address,
         start=CycleStart(pipeline_overlay={"llm_only": {"temperature": 0.3}}),
         budget=Budget(rounds=0),
     )
@@ -2220,7 +2210,7 @@ async def broken_at_gate(
             break
         if answered == 0:
             breaking()
-        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, keep=[0]))
+        await _pressed(stores, SubmitArmsPayload(address=origin.address, keep=[0]))
         answered += 1
     if not answered:
         await resume
@@ -2562,7 +2552,7 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     forked = await CommandDispatcher(stores).answer(
         fork_cycle,
         CommandCall(
-            ForkCyclePayload(campaign_id=cid, cycle_id=cycle.name, round=1, keep_rounds=True),
+            ForkCyclePayload(address=CycleHop(campaign_id=cid, cycle_id=cycle.name).address, round=1, keep_rounds=True),
             door=Door.TERMINAL,
             here=True,
         ),
@@ -2723,7 +2713,7 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
     }
     presses: dict[str, Any] = {}
     for name, asked in forks.items():
-        body = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=1, **asked)
+        body = ForkCyclePayload(address=hop.address, round=1, **asked)
         presses[name] = await served_answer(ForkPreviewParams, body.model_dump(mode="json"), stores)
     # A draft of the dataset, opened as the terminal opens one; its start preview asked, nothing started.
     dispatcher = CommandDispatcher(stores)
@@ -2760,13 +2750,7 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
         presses=presses,
         moved={"node": node, "field": field, "key": moved_key, "from": served, "to": moved_to},
         sent_head_to_head_id=alone,
-        addressed={
-            "campaign_id": hop.campaign_id,
-            "cycle_id": hop.cycle_id,
-            "candidate_id": str(key),
-            "draft_id": draft_id,
-            "dataset": DATASET,
-        },
+        addressed={"address": hop.address, "candidate_id": str(key), "draft_id": draft_id, "dataset": DATASET},
     )
 
 
@@ -2809,7 +2793,7 @@ async def run_resumed_tail(workspace: Path, *, rows: int) -> None:
     if strayed := harness.llm.off_script():
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
     # Asked after the run's every write, so the ledger the facts read raw is the one the asks met.
-    at = {"address": encode_cycle_path((session.hop,))}
+    at = {"address": session.hop.address}
     lines = len(leg_ledger(workspace))
     head = lines - 1
     opened = await tailed_answer(at, head, stores)

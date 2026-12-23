@@ -36,7 +36,7 @@ from promptpotter.domain.command_payloads import (
     LiveCyclePayload,
     LoopPayload,
 )
-from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path
+from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_dump
@@ -208,19 +208,15 @@ type Handler = Callable[[Any], object]
 
 def addressed[P: CommandPayload](stores: Stores, payload: P) -> P:
     """*payload* as the dispatcher acts on it: its addressed campaign id and a cycle command's
-    cycle id — the leaf's, below its ``descend`` chain — resolved from the prefixes any door sent by the one rule every
-    read takes (`resolve_subject`). A door that tracks what it sent holds this."""
-    if not isinstance(payload, CampaignPayload):
-        return payload
+    address resolved from the prefixes any door sent, by the one rule every read takes (`resolve_subject`). A door that
+    tracks what it sent holds this."""
     if isinstance(payload, CyclePayload):
-        subject = Subject.below(payload.campaign_id, payload.cycle_id, payload.descend)
-        resolved = resolve_cycle(stores, subject)
-        fields: dict[str, str | None] = {"descend": None, **resolved.command_fields}
+        fields = {"address": resolve_cycle(stores, Subject.of(payload.path)).address}
+    elif isinstance(payload, CampaignPayload):
+        fields = {"campaign_id": resolve_subject(stores, Subject(payload.campaign_id)).campaign_id}
     else:
-        subject = Subject(payload.campaign_id)
-        resolved = resolve_subject(stores, subject)
-        fields = {"campaign_id": resolved.campaign_id}
-    return payload if resolved == subject else payload.model_copy(update=fields)
+        return payload
+    return payload.model_copy(update=fields)
 
 
 def _rungs(stores: Stores, payload: CommandPayload) -> list[str]:
@@ -239,11 +235,6 @@ def _rungs(stores: Stores, payload: CommandPayload) -> list[str]:
 # The act as its filing keeps it, the digest its key names (`CommandPayload.act_digest`) and the
 # subject it is filed on (`_filed_on`), which a retry's key is looked up under.
 type _Recorded = tuple[CommandPayload, str, str]
-
-
-def _at_leaf[P: CyclePayload](payload: P, leaf: CycleHop) -> P:
-    """A payload sent down a ``descend`` chain as its leaf files it."""
-    return payload.model_copy(update={"campaign_id": leaf.campaign_id, "cycle_id": leaf.cycle_id, "descend": None})
 
 
 def _rejected(command_id: str, detail: str, refused: Exception) -> CommandAckRecord:
@@ -364,14 +355,12 @@ class CommandDispatcher:
         the filing is a loop press's hold (`_on_cycle`), which refuses nothing."""
         kind = call.kind
         await self.require_rung(call.payload)
-        acted = await asyncio.to_thread(addressed, self.stores, call.payload)
-        if acted is not call.payload:
-            call = replace(call, payload=acted)
+        call = replace(call, payload=await asyncio.to_thread(addressed, self.stores, call.payload))
         if not kind.pressed_at(call.door):
             raise BadRequestError(
                 f"command {kind.value!r} is not pressed at the {call.door} door.", code="command_door_refused"
             )
-        if isinstance(call.payload, CyclePayload) and call.payload.descend and kind.on_inner:
+        if isinstance(call.payload, CyclePayload) and len(call.payload.path) > 1 and kind.on_inner:
             raise OperatorInputError(kind.on_inner, code="inner_cycle_unaddressed")
         filed_as, subject = await asyncio.to_thread(self._filed_on, call.payload)
         # Off the loop: an upload's act hashes its bytes.
@@ -424,15 +413,12 @@ class CommandDispatcher:
         return CommandOutcome(payload=payload, accepted=accepted, result=result, ack=end.status)
 
     def _filed_on(self, payload: CommandPayload) -> tuple[CommandPayload, str]:
-        """*payload* as it is filed and the subject it is filed on, both read off its address alone."""
+        """*payload* as it is filed, a cycle's address whole from the account's tree, and the subject it is filed on,
+        both read off its address alone."""
         match payload:
-            case CyclePayload(descend=descend) if descend:
-                *_, leaf = decode_cycle_path(descend)
-                below = Subject.below(payload.campaign_id, payload.cycle_id, descend)
-                return _at_leaf(payload, leaf), below.key
             case CyclePayload():
-                hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
-                return payload, self.stores.campaigns.subject(hop).key
+                at = Subject.of((*self.stores.campaigns.inside, *payload.path))
+                return payload.model_copy(update={"address": at.address}), at.key
             case LiveCyclePayload():
                 campaign = self.stores.campaigns.campaign(payload.campaign_id)
                 holder = self.stores.campaigns.live_cycle(campaign.root_hop)
@@ -457,24 +443,19 @@ class CommandDispatcher:
         return await self._filed(DispatchedToCycle(self, call, at), recorded)
 
     async def _on_cycle(self, call: CommandCall[CyclePayload], recorded: _Recorded) -> Opened[object, CyclePayload]:
-        payload = call.payload
-        hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
-        tail = decode_cycle_path(payload.descend)
-        leaf_stores, leaf = resolve_cycle_path(self.stores, (hop, *tail))
-        if tail:
-            return await CommandDispatcher(leaf_stores, job_registry=self._attached)._on_cycle(
-                replace(call, payload=_at_leaf(payload, leaf)), recorded
-            )
-        at = self.stores.campaigns.campaign_cycle(hop)
-        if self.stores.campaigns.load(hop, moment=None) is None:
+        """Acted on by the dispatcher of the tree that holds the cycle: an inner run's is its owner's inner tree's."""
+        stores, hop = resolve_cycle_path(self.stores, call.payload.path)
+        acting = self if stores is self.stores else CommandDispatcher(stores, job_registry=self._attached)
+        at = stores.campaigns.campaign_cycle(hop)
+        if stores.campaigns.load(hop, moment=None) is None:
             raise NotFoundError(f"cycle not found: {hop.campaign_id}/{hop.cycle_id}", code="command_target_not_found")
-        if isinstance(payload, LoopPayload):
+        if isinstance(call.payload, LoopPayload):
             # The one read for a handler before its filing; it refuses nothing, and a holder gone since only makes the
             # stamp older than the filing.
-            held = self.stores.campaigns.holder(hop)
+            held = stores.campaigns.holder(hop)
             hold = None if held is None else held.job.job_id
-            return await self._filed(DispatchedToLoop(self, call, at, hold), recorded)
-        return await self._filed(DispatchedToCycle(self, call, at), recorded)
+            return await acting._filed(DispatchedToLoop(acting, call, at, hold), recorded)
+        return await acting._filed(DispatchedToCycle(acting, call, at), recorded)
 
     async def _on_draft(self, call: CommandCall[DraftPayload], recorded: _Recorded) -> Opened[Any, DraftPayload]:
         # Under the draft's claim, which a Start holds until its mint closed: no command lands inside

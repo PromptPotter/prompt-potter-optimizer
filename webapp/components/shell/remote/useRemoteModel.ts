@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { commands, cycleAddress } from "@/lib/api";
+import { commands } from "@/lib/api";
 import type { LookaheadAbreastStep, LookaheadDepth } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
@@ -44,7 +44,7 @@ export function useRemoteModel() {
   const arm = (cells: Cells, abreast: Abreast, auto: boolean) => {
     void cmd.run("sample-lookahead", () =>
       // `cells: 1, abreast: 1` disarms; sent unclamped, the walk clamps it to `lookahead.ceiling`.
-      commands["set-sample-lookahead"]({ ...cycleAddress(viewedPath), cells, abreast, auto }),
+      commands["set-sample-lookahead"]({ address: encodeCyclePath(viewedPath), cells, abreast, auto }),
     );
   };
   // A press on one row keeps the other row and the every-round switch where they stand.
@@ -85,7 +85,7 @@ export function useRemoteModel() {
     armAbreast,
     toggleMaxSpeed,
     skip: () =>
-      void cmd.run("skip", () => commands["skip-searchpoint"](cycleAddress(viewedPath))),
+      void cmd.run("skip", () => commands["skip-searchpoint"]({ address: encodeCyclePath(viewedPath) })),
     pending: cmd.pending,
     failure: cmd.failure,
   };

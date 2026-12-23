@@ -315,9 +315,7 @@ class LensFork(FrozenModel):
         press = None
         if hop is not None and lensed:
             start = CycleStart(config_overrides=lens_overrides(lensed))
-            press = ForkCyclePayload(
-                campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_, start=start, keep_rounds=True
-            )
+            press = ForkCyclePayload(address=hop.address, round=round_, start=start, keep_rounds=True)
         return cls(round=round_, parts=parts, lede=lede, press=press)
 
 

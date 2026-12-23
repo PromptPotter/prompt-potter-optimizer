@@ -855,7 +855,7 @@ class ForkPreviewParams(
     ForkCyclePayload,
     ReadParams,
     read=ReadKind.CYCLE_FORK_PREVIEW,
-    route="/campaigns/{campaign_id}/cycles/{cycle_id}/fork-preview",
+    route="/cycles/{address}/fork-preview",
     method="POST",
 ):
     """The `fork-cycle` press of this ask, with what the fork would meet: its steer's verdict on the
@@ -866,8 +866,7 @@ class ForkPreviewParams(
     """
 
     def answer(self, caller: Caller) -> ForkPreviewResponse:
-        path = Subject.below(self.campaign_id, self.cycle_id, self.descend).path
-        cycle = view_cycle(read_stores(caller.stores, self.campaign_id), path)
+        cycle = view_cycle(_addressed(caller, self.address), self.path)
         asked = ForkCyclePayload(**{name: getattr(self, name) for name in ForkCyclePayload.model_fields})
         return fork_preview(cycle.stores, cycle.hop, asked)
 

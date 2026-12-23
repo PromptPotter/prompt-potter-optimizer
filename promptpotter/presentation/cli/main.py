@@ -25,12 +25,12 @@ from promptpotter.domain.command_payloads import (
     PAYLOAD_MODELS,
     SET_GRAMMAR,
     ArchiveMode,
+    CampaignAddressed,
     CliSpelled,
     CommandAddressed,
     CommandPayload,
     CompactArchivePayload,
     CycleAddressed,
-    CyclePayload,
     ForkCyclePayload,
     LaunchPayload,
     LookaheadAbreast,
@@ -397,10 +397,10 @@ def _model_args(model: type[CliSpelled], *skip: str) -> tuple[Arg, ...]:
 def _addressed(model: type[CliSpelled], *, implied: bool = True) -> tuple[Arg, ...]:
     """*model*'s arguments, a cycle's address as the terminal names one: the active cycle's
     unless not *implied*."""
-    if not issubclass(model, (CycleAddressed, CyclePayload)):
+    if not issubclass(model, CycleAddressed):
         return _model_args(model)
     cycle = ACTIVE_CYCLE if implied else Arg(*ACTIVE_CYCLE.flags, required=True)
-    return (ACTIVE_CAMPAIGN, cycle, *_model_args(model, *CycleAddressed.model_fields, *CyclePayload.model_fields))
+    return (ACTIVE_CAMPAIGN, cycle, *_model_args(model, *CycleAddressed.model_fields))
 
 
 _WRITTEN_VERBS: tuple[Verb, ...] = (
@@ -619,7 +619,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "'candidate:<campaign>/<cycle>/r<round>/<candidate_id>', with ';in=<c::y~…>' for an L4 inner "
                 "cycle. The id is the key of its row in the round file's `arms`.",
             ),
-            *_model_args(VerifyCandidatePayload, *CyclePayload.model_fields, "candidate_id"),
+            *_model_args(VerifyCandidatePayload, *CycleAddressed.model_fields, "candidate_id"),
         ),
     ),
     Verb(
@@ -791,7 +791,7 @@ def _unsaid(verb: Verb) -> list[str]:
         name: field
         for model in models
         for name, field in _paths(model).items()
-        if name.split(".")[0] not in CyclePayload.model_fields
+        if name.split(".")[0] not in {*CampaignAddressed.model_fields, *CycleAddressed.model_fields}
     }
     taken = {flag for arg in verb.args for flag in arg.flags}
     spelled = {name for name in fields if any(m.cli_spelling(name) in taken for m in models)}

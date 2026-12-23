@@ -204,7 +204,7 @@ def cut_run_fork(
 def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, cut: CutRead) -> CycleHop:
     """The operator's cut: its mint files the start as *payload* sent it, beside what its cut read (*cut*,
     `launching.py::cut_read`)."""
-    hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
+    hop = payload.hop
     keep, at = payload.keep_rounds, payload.round
     ask = ForkSpec(
         trigger=ForkTrigger.OPERATOR_REWIND if keep else ForkTrigger.OPERATOR_STEERED,

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { SelectedCandidate } from "@/lib/types";
 import { encodeCyclePath, type CyclePath } from "@/lib/ids";
-import { commands, cycleAddress, mintCommandId, type VerifyStrategy } from "@/lib/api/commands";
+import { commands, mintCommandId, type VerifyStrategy } from "@/lib/api/commands";
 import {
   PASS_REFUSAL_INFO,
   READING_STATE_INFO,
@@ -79,7 +79,7 @@ export function VerifyAction({
           // `samples` omitted is the server's count (`verify.py::derive_verify_samples`).
           commands["verify-candidate"](
             {
-              ...cycleAddress(path),
+              address: encodeCyclePath(path),
               candidate_id: candidate.arm,
               strategy,
               ...(samples === "" ? {} : { samples: Number(samples) }),

@@ -1,8 +1,8 @@
-import { commands, cycleAddress } from "@/lib/api";
+import { commands } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
-import type { CyclePath } from "@/lib/ids";
+import { encodeCyclePath, type CyclePath } from "@/lib/ids";
 import { FailureLine, Said } from "@/components/ui";
 import type { ActivityDecision, Said as SaidRow } from "@/lib/api/types";
 
@@ -29,7 +29,7 @@ export function LiveSegment({
 
   // The activity is the viewed leaf's, so its decision is addressed there like any command.
   const decide = (path: CyclePath, a: DecisionAction) =>
-    void cmd.run(a.label, () => commands[a.kind]({ ...cycleAddress(path), ...a.payload }));
+    void cmd.run(a.label, () => commands[a.kind]({ address: encodeCyclePath(path), ...a.payload }));
   const busy = cmd.pending !== null || viewedPath === null;
 
   return (

@@ -1,7 +1,7 @@
 import { FailureLine, Said } from "@/components/ui";
 import { BACKEND_REACHABILITY_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
 import { healthRead, meRead } from "@/lib/api";
-import { commands, cycleAddress } from "@/lib/api/commands";
+import { commands } from "@/lib/api/commands";
 import { cx } from "@/lib/cx";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useBackend } from "@/lib/hooks/useConnector";
@@ -9,6 +9,7 @@ import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
 import { connectionSaid, useViewedDashboard } from "@/lib/state/poll";
 import { useActivePointer, useRegistry } from "@/lib/hooks/useRegistry";
 import { useChosen, useGoneAddress, useViewed } from "@/lib/state/workspace";
+import { encodeCyclePath } from "@/lib/ids";
 
 // The pinned line: the connection's own row, else the loudest of the run's served `said`, its
 // backend probe's, the page's own build and a security release. A connection row is the one said row the client makes.
@@ -62,7 +63,7 @@ export function CriticalAlertBanner() {
             disabled={pause.pending !== null}
             onClick={() =>
               void pause.run("pause", () =>
-                commands["pause"](cycleAddress(viewedPath)),
+                commands["pause"]({ address: encodeCyclePath(viewedPath) }),
               )
             }
             aria-label="Pause the campaign"
