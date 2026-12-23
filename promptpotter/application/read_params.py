@@ -70,6 +70,7 @@ from promptpotter.application.hierarchy_listing import (
     list_hierarchy,
     machine_version,
     producer_of,
+    spend_logs,
     store_logs,
     store_subject,
     store_version,
@@ -359,20 +360,23 @@ class _CycleRead(CycleAddressed, ReadParams):
         return view_cycle(self.stores(caller), self.path)
 
     def folds(self, caller: Caller) -> Folds:
-        cycle = self.viewed(caller)
-        return entry_logs(cycle.stores, [cycle.hop.campaign_id]), lambda: self.answer(caller)
+        return _leaf_logs(self.viewed(caller)), lambda: self.answer(caller)
+
+
+def _leaf_logs(cycle: ViewedCycle) -> FoldedLogs:
+    """The viewed cycle's campaign in the leaf store: it covers the derived phase's edges."""
+    return entry_logs(cycle.stores, [cycle.hop.campaign_id])
 
 
 class _LeafServed(_CycleRead):
-    """A read served off its viewed cycle, folding its campaign in the leaf store, whose feed frame
-    re-asks it: it covers the derived phase's edges."""
+    """A read served off its viewed cycle."""
 
     def served(self, cycle: ViewedCycle) -> BaseModel | None:
         raise NotImplementedError(type(self).__name__)
 
     def folds(self, caller: Caller) -> Folds:
         cycle = self.viewed(caller)
-        return entry_logs(cycle.stores, [cycle.hop.campaign_id]), lambda: self.served(cycle)
+        return _leaf_logs(cycle), lambda: self.served(cycle)
 
 
 def _addressed(caller: Caller, address: str) -> Stores:
@@ -751,6 +755,11 @@ class CycleDashboardParams(
     route="/cycles/{address}/dashboard",
     render="application.views.render.answers:dashboard",
 ):
+    def folds(self, caller: Caller) -> Folds:
+        cycle = self.viewed(caller)
+        spent = spend_logs(cycle.stores, [cycle.hop.campaign_id])
+        return FoldedLogs.of((_leaf_logs(cycle), spent)), lambda: self.served(cycle)
+
     def served(self, cycle: ViewedCycle) -> ServedDashboard | WarmingDashboard:
         """Off a cycle already viewed, which a door reads its validator from first."""
         return served_dashboard(

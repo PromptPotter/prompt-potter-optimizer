@@ -573,6 +573,14 @@ def store_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> F
     return FoldedLogs((store_subject(stores),), tuple(dict.fromkeys((*campaigns, *own, stores.archive_home.root))))
 
 
+def spend_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
+    """What a read of its campaigns' spend folds (`CampaignStore.spend`): its logs, and each inner tree's at any depth
+    under a cycle of theirs, whose own ledgers its sends are filed on."""
+    held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
+    trees = (inner_tree(stores, (hop,)) for cid in held for hop in stores.campaigns.campaign_cycle_hops(cid))
+    return FoldedLogs.of((store_logs(stores, campaign_ids), *(spend_logs(t) for t in trees if t.base_dir.is_dir())))
+
+
 def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
     """Every file each definition named reads, in the tier its name resolves to; a name no tier holds is itself a fact.
     It names no subject: the store or the account it is read for does."""
