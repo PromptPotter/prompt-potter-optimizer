@@ -503,11 +503,7 @@ def compute_round_health(
         none_right=wrong and constant_floor is not None and constant_floor.below,
         headroom=sum(scored) / len(scored) < 1.0 if scored else None,
         misses=len(misses),
-        misses_out_of_form=_out_of_form(misses),
+        misses_out_of_form=sum(r.grade.out_of_form for r in misses),
         hits=len(hits),
-        hits_out_of_form=_out_of_form(hits),
+        hits_out_of_form=sum(r.grade.out_of_form for r in hits),
     )
-
-
-def _out_of_form(rows: Sequence[GradedCell]) -> int:
-    return sum(1 for r in rows if r.grade.reading("answer_form") not in (None, "in_form"))

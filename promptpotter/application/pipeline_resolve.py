@@ -25,7 +25,6 @@ from promptpotter.application.datasets.authored import (
 from promptpotter.application.datasets.draft_campaign import UPLOAD_DEFINITION_KEYS, upload_pipeline_json
 from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.startability import draft_bank
-from promptpotter.application.datasets.tabular_ingest import closed_label_set
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.application.scoring.formula.compiler import (
@@ -440,10 +439,12 @@ def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
 class Resolution:
     """A run's ONE resolution: bound once for a launch (`wiring.py::bind_resolution`), read off a cycle's records
     (`resolved`) or before any mint (`merge_outside_run`). It grades by its config and its bank's recorded answer to
-    whether it carries no label (`bank.py::Bank.verifier_graded`), and runs the params and optimizer the ONE fold
+    whether it carries no label (`bank.py::Bank.verifier_graded`) and which closed set its labels are, and runs the params and optimizer the ONE fold
     (`ParamLayers`) lays over *recorded*. A ledger that lost its read still grades: only its pipeline refuses."""
 
     verifier_graded: bool
+    # `Bank.closed_labels` of the bank it grades; ``None`` where it is open, or no bank is drawn yet.
+    closed_labels: tuple[str, ...] | None
     # `Connector.two_valued_observations` of the experiment it grades.
     two_valued_observations: frozenset[str]
     recorded: PipelineRead | FileUnreadableError
@@ -473,6 +474,7 @@ class Resolution:
                 config.graded_parts,
                 self.bindings,
                 verifier_graded=self.verifier_graded,
+                labels=self.closed_labels,
                 bound_values={text: held.value for text, held in self.cycle.bound.items()},
                 nodes=self.chain.running_nodes,
                 replies=self.replies,
@@ -610,7 +612,7 @@ class Resolution:
     @functools.cached_property
     def declared(self) -> PipelineSchema:
         """The read's pipeline, its evaluator's reply form laid (`laid_reply_form`) with the closed
-        labels of the bank it grades, where held."""
+        labels of the bank it grades."""
         form = reply_form(fitness_rows(self.cycle.config), self.labels)
         return laid_reply_form(self.read.declared_schema(), form)
 
@@ -629,12 +631,9 @@ class Resolution:
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
-        """The bank's closed label set, where its evaluator reads one (`AnswerContract.closed_form`)."""
+        """The bank's closed label set, where its `fitness` reads one (`AnswerContract.equates`)."""
         read = contracts(fitness_rows(self.cycle.config))
-        if self.bank is None or not any(c.closed_form for c in read):
-            return None
-        truths = [s.ground_truth or "" for s in self.bank.samples]
-        return closed_label_set(truths, n_rows=len(truths))
+        return self.closed_labels if any(c.equates for c in read) else None
 
     @functools.cached_property
     def _laid(self) -> LaidParams:
@@ -733,6 +732,7 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
     drawn = drawn_partition(stores.campaigns, hop)
     return Resolution(
         verifier_graded=drawn.verifier_graded,
+        closed_labels=stores.tenant_datasets.closed_labels(drawn.dataset_hash),
         two_valued_observations=drawn.two_valued_observations,
         recorded=_recorded_read(stores, hop),
         cycle=cycle,
@@ -760,6 +760,7 @@ def refuse_origin_as_resolved(stores: Stores, dataset: RunnableDefinition, name:
         return False
     Resolution(
         verifier_graded=False,
+        closed_labels=None,
         two_valued_observations=frozenset(),
         recorded=_recorded_read(stores, max(campaigns, key=lambda campaign: campaign.created_at).root_hop),
         cycle=CycleConfig.laid(load_dataset_campaign_config(dataset), ()),
@@ -819,6 +820,7 @@ def merge_outside_run(
     read = pipeline_read(declaration, templated, laid=laid)
     return Resolution(
         verifier_graded=bank is not None and bank.verifier_graded,
+        closed_labels=None if bank is None else bank.closed_labels,
         two_valued_observations=served.two_valued_observations,
         recorded=read,
         cycle=CycleConfig.laid(config, ()),

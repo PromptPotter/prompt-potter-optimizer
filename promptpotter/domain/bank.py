@@ -77,6 +77,13 @@ class Bank:
         """The ONE answer to whether the bank carries no label; its mint records it (`PartitionRecord`)."""
         return all_verifier_graded(s.ground_truth for s in self.samples)
 
+    @property
+    def closed_labels(self) -> tuple[str, ...] | None:
+        """THE closed label set its truths are, sorted; ``None`` where they are open."""
+        distinct = sorted({truth for s in self.samples if (truth := (s.ground_truth or "").strip())})
+        # A taxonomy repeats its labels at any size; sums and spans repeat too, only less (0.44 distinct a row, measured).
+        return tuple(distinct) if 2 <= len(distinct) <= len(self.samples) // 3 else None
+
 
 def banked_row(slot: int, row: Mapping[str, object]) -> Sample:
     """A banked row is this build's own write, so a key ``Sample`` does not declare is refused, never

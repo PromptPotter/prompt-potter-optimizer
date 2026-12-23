@@ -24,6 +24,7 @@ from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError, extra
 from promptpotter.shared.answer_text import (
     NO_SPAN,
     AnswerSpan,
+    committed_label,
     extract_boxed_number,
     extract_gsm8k_number,
     extract_last_bold,
@@ -73,9 +74,10 @@ def _line_rank(facts: MeasuredCell) -> tuple[int | None, int]:
     return text_list_rank(facts.predicted, facts.ground_truth), len(lines)
 
 
-def _label_match(predicted: str, ground_truth: str) -> float:
-    """The tolerances are google-deepmind/bbeh ``evaluate.py``'s (``preprocess_sample`` + ``fuzzy_match``)."""
-    p = extract_last_bold(predicted).text.strip().strip("_").strip().lower()
+def _bbeh_equates(span: str, ground_truth: str) -> bool:
+    """The tolerances are google-deepmind/bbeh ``evaluate.py``'s (``preprocess_sample`` + ``fuzzy_match``). Ours: over a
+    closed label set it is asked of each label a span may commit (`answer_text.py::committed_label`)."""
+    p = span.strip().strip("_").strip().lower()
     p = p.replace(", ", ",").replace("**", "").split("\n")[0].removesuffix(".")
     if p.startswith("$") and p.endswith("$"):
         p = p[1:-1]
@@ -84,23 +86,18 @@ def _label_match(predicted: str, ground_truth: str) -> float:
             p = p[:-1].split(wrapper)[1]
     g = extract_last_bold(ground_truth).text.strip().lower().replace(", ", ",")
     if p == g:
-        return 1.0
+        return True
     if len(p) == 3 and p[0] == "(" and p[-1] == ")":
-        return 1.0 if p[1] == g else 0.0
+        return p[1] == g
     if len(g) == 3 and g[0] == "(" and g[-1] == ")":
-        return 1.0 if g[1] == p else 0.0
+        return g[1] == p
     try:
         if float(p) == float(g):
-            return 1.0
+            return True
     except ValueError:
         pass
     return (
-        1.0
-        if p.replace("'", "") == g.replace("'", "")
-        or f"[{g}]" == p
-        or f"[{p}]" == g
-        or (p.endswith("?") and p[:-1] == g)
-        else 0.0
+        p.replace("'", "") == g.replace("'", "") or f"[{g}]" == p or f"[{p}]" == g or (p.endswith("?") and p[:-1] == g)
     )
 
 
@@ -115,9 +112,13 @@ def _squad_normalize(text: str) -> str:
     return " ".join(_ARTICLES_RE.sub(" ", kept).split())
 
 
-def _em_match(predicted: str, ground_truth: str) -> float:
-    """SQuAD's ``normalize_answer`` on both sides, off the span ``label_match`` reads; no span misses a graded gold."""
-    return 1.0 if _squad_normalize(extract_last_bold(predicted).text) == _squad_normalize(ground_truth) else 0.0
+def _squad_equates(span: str, ground_truth: str) -> bool:
+    """SQuAD's ``normalize_answer`` on both sides; an empty span misses a graded gold."""
+    return _squad_normalize(span) == _squad_normalize(ground_truth)
+
+
+def _span_match(equates: Callable[[str, str], bool]) -> Callable[[str, str], float]:
+    return lambda predicted, ground_truth: float(equates(extract_last_bold(predicted).text, ground_truth))
 
 
 _MATH_TEXT_RE = re.compile(r"\\(?:text|textbf|mathrm|mbox)\{([^{}]*)\}")
@@ -376,7 +377,12 @@ def _object_of(*keys: str) -> Callable[[str], bool]:
 
 
 _LAST_LINE = frozenset({Presumption.LAST_LINE_ANSWER})
-_BOLD_LABEL = "Commit the final answer on its own last line wrapped in double asterisks."
+# What a row reading a closed label set (`AnswerContract.equates`) asks of a reply, and reads of it.
+_CLOSED_FORM = "Commit the final answer on its own last line wrapped in double asterisks."
+_CLOSED_READS = (
+    "Scoring reads the LAST bolded span, else the last line, and takes the one label it commits: the label alone, or "
+    "standing first and closed by ')', '.' or ':' before other text; a span committing no label scores as a miss."
+)
 ENTRY_POINT_GROUP = "promptpotter.functions"
 """Published: renaming it un-registers every third-party function at once."""
 
@@ -384,26 +390,27 @@ ENTRY_POINT_GROUP = "promptpotter.functions"
 _BUILTIN: tuple[Function, ...] = (
     Function(
         name="label_match",
-        revision=1,
-        call=_label_match,
+        revision=2,
+        call=_span_match(_bbeh_equates),
         answers=two_valued,
         contract=AnswerContract(
             gold="one label or short answer its own last bold span reads back: one line, no closing full stop",
-            grades=lambda gold: _scalar(gold) and _label_match(f"**{gold}**", gold) == 1.0,
+            grades=lambda gold: _scalar(gold) and _bbeh_equates(extract_last_bold(f"**{gold}**").text, gold),
             answer=extract_last_bold,
             reads="Scoring matches the LAST bolded span (the last **…** run) of the output, lowercased; an "
             "unbolded answer stays buried in the reasoning and scores as a miss.",
             form="Commit the final answer on its own last line wrapped in double asterisks — e.g. **TRUE**.",
-            closed_form=_BOLD_LABEL,
+            equates=_bbeh_equates,
             admits=_LAST_LINE,
             ports="google-deepmind/bbeh evaluate.py (preprocess_sample, fuzzy_match) on the last bold span; "
-            "departs: an unbolded reply falls back to its last line",
+            "departs: an unbolded reply falls back to its last line; over a bank's closed label set, the label the span "
+            "commits",
         ),
     ),
     Function(
         name="em_match",
-        revision=2,
-        call=_em_match,
+        revision=3,
+        call=_span_match(_squad_equates),
         answers=two_valued,
         contract=AnswerContract(
             gold="one answer span holding a word or a number, never a bare article (a, an, the) or punctuation alone",
@@ -415,10 +422,11 @@ _BUILTIN: tuple[Function, ...] = (
             form="Commit the final answer on its own last line wrapped in double asterisks, as the exact "
             "span the source states — e.g. **Arthur's Magazine**.",
             # A closed gold set is the answers an exact match reads (trec's classes).
-            closed_form=_BOLD_LABEL,
+            equates=_squad_equates,
             admits=_LAST_LINE,
             ports="SQuAD normalize_answer exact match; departs: a number keeps its point and sign, read off "
-            "the last bold span, else the last line; a gold SQuAD normalization empties is not graded",
+            "the last bold span, else the last line; over a bank's closed label set, the label the "
+            "span commits; a gold SQuAD normalization empties is not graded",
         ),
     ),
     Function(
@@ -605,17 +613,54 @@ def one_reading[T](rows: Sequence[str], read: Callable[[AnswerContract], T | Non
     return next(iter(held.values()), None)
 
 
+def reply_reader(rows: Sequence[str], labels: tuple[str, ...] | None) -> Callable[[str], AnswerSpan] | None:
+    """THE read of a reply by the contracts of *rows*, over a bank holding the closed *labels* or an open one
+    (``None``); ``None`` where none reads a span."""
+    answer = one_reading(rows, lambda c: c.answer, "answer span")
+    if answer is None or labels is None or (equates := one_reading(rows, lambda c: c.equates, "equality")) is None:
+        return answer
+    return lambda text: committed_label(answer(text), labels, equates)
+
+
+def closed_calls(labels: tuple[str, ...] | None) -> dict[str, Callable[..., float]]:
+    """Each row reading a closed label set, as a cell of a bank holding *labels* calls it: its own `call` on the label
+    the reply commits (`reply_reader`), a miss where it commits none. A gold outside *labels* is read as on an open
+    bank."""
+    if labels is None:
+        return {}
+
+    def over(row: Function) -> Callable[..., float]:
+        read = reply_reader((row.name,), labels)
+        assert read is not None, "a row reading a closed label set reads a span"
+
+        def call(predicted: str, ground_truth: str) -> float:
+            if ground_truth.strip() not in labels:
+                return row.call(predicted, ground_truth)
+            said = read(predicted)
+            return row.call(f"**{said.text}**" if said.form == "in_form" else "", ground_truth)
+
+        return call
+
+    return {name: over(row) for name, row in FUNCTIONS.table.items() if row.contract and row.contract.equates}
+
+
+def reads_said(rows: Sequence[str], form: ReplyForm | None) -> str:
+    """What scoring reads of a reply asked *form*, to an optimizer: over a closed label set, the label it commits."""
+    closed = form is not None and bool(form.one_of)
+    return " ".join(said for c in contracts(rows) if (said := _CLOSED_READS if closed and c.equates else c.reads))
+
+
 def reply_form(rows: Sequence[str], labels: tuple[str, ...] | None) -> ReplyForm | None:
     """THE form a reply takes for the contracts of *rows* (`contract_rows`) to read it of a bank holding the closed
-    *labels* (`tabular_ingest.py::closed_label_set`), or an open one (``None``); ``None`` where none states one, so
+    *labels* (`Bank.closed_labels`), or an open one (``None``); ``None`` where none states one, so
     the field stays authored."""
     if (form := one_reading(rows, lambda c: c.form or None, "form")) is None:
         return None
     spans = any(c.answer is not None for c in contracts(rows) if c.form == form)
-    if not labels or (closed := one_reading(rows, lambda c: c.closed_form or None, "closed form")) is None:
+    if not labels or not any(c.equates for c in contracts(rows)):
         return ReplyForm(text=form, spans=spans)
     one_of = f" It is exactly one of these labels, as spelled: {' | '.join(labels)}"
-    return ReplyForm(text=closed, spans=spans, one_of=one_of)
+    return ReplyForm(text=_CLOSED_FORM, spans=spans, one_of=one_of)
 
 
 def admits(schema: PipelineSchema, rows: Sequence[str]) -> frozenset[Presumption]:

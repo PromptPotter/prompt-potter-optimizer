@@ -43,9 +43,9 @@ class AnswerContract:
     # The sentence a text-mode target prompt carries so scoring reads its reply (`reply_form`);
     # `""` where scoring declares no form.
     form: str = ""
-    # Where the reply commits its answer to a bank holding a closed label set, its labels following
-    # (`reply_form`); `""` where the row reads none.
-    closed_form: str = ""
+    # Its equality of a span and a gold, by which a reply commits one label of a bank's closed set
+    # (`answer_text.py::committed_label`); `None` where the row reads no such set.
+    equates: Callable[[str, str], bool] | None = None
     # What a prompt block may presume of a reply this row reads.
     admits: frozenset[Presumption] = frozenset()
     # Where the truth sits in a ranking the row reads of its own, and its width; `None` where it
@@ -55,8 +55,8 @@ class AnswerContract:
     def __post_init__(self) -> None:
         if not self.gold or not self.ports:
             raise ValueError("an answer contract states the gold it grades and the grader it ports")
-        if self.closed_form and not self.form:
-            raise ValueError("an answer contract reading a closed label set declares the form an open bank is asked")
+        if self.equates and not (self.answer and self.form):
+            raise ValueError("an answer contract reading a closed label set declares its span and an open bank's form")
 
 
 class Range(NamedTuple):

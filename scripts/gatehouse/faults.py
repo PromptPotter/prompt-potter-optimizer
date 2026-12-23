@@ -29,7 +29,7 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/optimizers/rewrite.py::listed::ValueError": (
         "a reply out of form answers None, by contract; the call's record keeps it"
     ),
-    "application/scoring/formula/matchers.py::_label_match::ValueError": (
+    "application/scoring/formula/matchers.py::_bbeh_equates::ValueError": (
         "a non-numeric label falls through to the exact match"
     ),
     "application/scoring/formula/matchers.py::_json::json.JSONDecodeError": (
