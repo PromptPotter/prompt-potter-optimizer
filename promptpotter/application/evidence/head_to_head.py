@@ -4,7 +4,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Literal, NamedTuple
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
 from promptpotter.application.command_reading import RefusedArm, refused_arms
@@ -46,7 +46,6 @@ from promptpotter.domain.command_payloads import HeldOutPayload, MintCampaignPay
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
-from promptpotter.domain.draft_edit import OptimizationOverrides
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import (
     LIFT_SIDE_INFO,
@@ -311,15 +310,14 @@ def _uncontrolled(
     members: Sequence[GuardMember], record: ReadCampaign | None, uncontrolled_on: Sequence[GuardDifference]
 ) -> str:
     """The first thing *members* searched apart on, in words."""
-    match uncontrolled_on:
-        case []:
-            return "no campaign declared this comparison"
-        case [GuardDifference.UNFENCED, *_] if record is not None:
-            return _unfenced(members, record)
-        case [GuardDifference.BENCH_ROWS_SEEN, *_]:
-            return str(next(seen for m in members for seen in m.seen))
-        case [first, *_]:
-            return GUARD_DIFFERENCE_INFO[first]
+    first = next(iter(uncontrolled_on), None)
+    if first is None:
+        return "no campaign declared this comparison"
+    if first is GuardDifference.UNFENCED and record is not None:
+        return _unfenced(members, record)
+    if first is GuardDifference.BENCH_ROWS_SEEN:
+        return str(next(seen for m in members for seen in m.seen))
+    return GUARD_DIFFERENCE_INFO[first]
 
 
 def pair_guard(
@@ -919,10 +917,10 @@ async def campaign_answer(stores: Stores, campaign: str | None) -> CampaignAnswe
             continue
         command = " ".join(filter(None, (_typed(line.press), line.unfilled)))
         price, admitted = ("", False) if line.unfilled else await _priced(stores, line.press)
-        after = line.after if price else line.after.lstrip(":; ").capitalize()
-        said.append(
-            f"{line.before}{command}.{' ' if price or after else ''}{price}{after}{'.' if price or after else ''}"
-        )
+        # A command its preview refuses runs nothing, so what it would grade goes unsaid.
+        after = line.after.lstrip(":; ").capitalize() if line.unfilled else line.after if admitted else ""
+        ends = f" {price}{after}." if price or after else ""
+        said.append(f"{line.before}{command}.{ends}")
         if admitted:
             press = line.press.model_dump(mode="json", exclude_unset=True)
             acts.append(NextAct(kind=line.press.kind, press=press))
@@ -935,8 +933,12 @@ def _typed(press: MintCampaignPayload | HeldOutPayload) -> str:
     if isinstance(press, HeldOutPayload):
         return f"{press.kind.cli_verb} {press.campaign_id}"
     into = [] if press.into is None else [f"--into {press.into}"]
-    laid = {"optimization": press.optimization, "dataset_split": press.dataset_split}
-    sets = path_sets({"config": {name: sent(part) for name, part in laid.items() if part is not None}})
+    config: dict[str, JsonValue] = {}
+    if budget := sent(press.budget):
+        config["optimization"] = {"budget": budget}
+    if press.dataset_split is not None:
+        config["dataset_split"] = sent(press.dataset_split)
+    sets = path_sets({"config": config}) if config else ()
     roots = [f"--root {root_spec(root)}" for root in press.roots]
     return " ".join([f"{press.kind.cli_verb} {press.dataset_name}", *into, *roots, *(f"--set {said}" for said in sets)])
 
@@ -965,12 +967,12 @@ def _campaign_fold(stores: Stores, campaign: str) -> tuple[AnswerState, list[str
     standing = stores.campaigns.roots(campaign)
     record = _campaign_read([(stores, root) for root in standing.values()])
     read = []
-    for root in standing.values():
-        index = stores.campaigns.load(root.root_hop, moment=None)
+    for filed in standing.values():
+        index = stores.campaigns.load(filed.root_hop, moment=None)
         entry = HeadToHeadEntry(
-            Subject(root.campaign_id).key, index is not None and index.human_intervened, stores, root.campaign_id
+            Subject(filed.campaign_id).key, index is not None and index.human_intervened, stores, filed.campaign_id
         )
-        read.append(_read(entry, resolved(stores, root.root_cycle).evaluator, record))
+        read.append(_read(entry, resolved(stores, filed.root_cycle).evaluator, record))
     replaced = {source for g in read for source in g.sources}
     reading = [g for g in read if g.row.campaign_id not in replaced]
     graded_first = sorted(reading, key=lambda g: not isinstance(g.row.bench, ReadBench))
@@ -1075,20 +1077,18 @@ def _rows_asks(
     unelected = [_called(g) for g in measured if g.elected is None]
     origins = (
         f"; {_listed(unelected)} elected no candidate, so {'its' if len(unelected) == 1 else 'each'} origin is graded"
+        if unelected
+        else ""
     )
     two = len(measured) == 2
     return [
         _Ask(
             f"Not comparable yet: {fact}. Run: ",
             MintCampaignPayload(
-                dataset_name=dataset,
-                into=campaign,
-                roots=list(held.values()),
-                optimization=OptimizationOverrides(budget=Budget(rounds=0)),
-                **split,
+                dataset_name=dataset, into=campaign, roots=list(held.values()), budget=Budget(rounds=0), **split
             ),
             f": one bench pass per root on {rows or 'N'} rows, which {'both searches' if two else 'every search'} may have "
-            f"seen{origins if unelected else ''}",
+            f"seen{origins}",
             unfilled,
         ),
         _Ask(

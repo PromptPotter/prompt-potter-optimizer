@@ -99,7 +99,8 @@ def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | Non
     with dispatched.dispatcher.job_registry.admission_gate():
         held = stores.campaigns.standing(root)
         stood = None if held is None else (held.campaign, held.name)
-        campaign = sent.campaign if "campaign" in sent.model_fields_set else held and held.campaign
+        stands_in = None if held is None else held.campaign
+        campaign = sent.campaign if "campaign" in sent.model_fields_set else stands_in
         own = root.label if sent.label is None else sent.label
         name = held.name if held is not None and sent.label is None else own or root.campaign_id
         stands = None if campaign is None else (campaign, name)

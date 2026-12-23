@@ -226,18 +226,27 @@ def _planned(
     res = configured.bound_resolution
     schema, pipeline_params = res.declared, configured.pipeline_params
     partition = runnable_partition(res, dataset, stores=session.store)
+    origin = resolve_origin_opt_search_point(
+        session.store.root.home,
+        dataset=session.dataset,
+        start=cycle.origin,
+        pipeline_params=pipeline_params,
+        schema=schema,
+    )
+    # `partition_bank` ranks its bench rows ahead of its demo rows, so a split that moved may hold a shot out.
+    shots = {key for prompt in origin.prompts.values() for key in prompt.shots}
+    if strays := shots - {row.key for row in partition.demo}:
+        raise OperatorInputError(
+            f"the prompt this starts from quotes {len(strays)} example row(s) this split keeps outside its demo pool, "
+            "where they may be graded: start it on the split it was found on",
+            code="pipeline_config_invalid",
+        )
     return CyclePlan(
         spec=spec,
         purpose=purpose,
         schema=schema,
         pipeline_params=pipeline_params,
-        origin=resolve_origin_opt_search_point(
-            session.store.root.home,
-            dataset=session.dataset,
-            start=cycle.origin,
-            pipeline_params=pipeline_params,
-            schema=schema,
-        ),
+        origin=origin,
         framing=campaign_framing(session.store, cycle.config, session.dataset),
         admits=campaign_admits(cycle.config, res.chain),
         partition=partition,
