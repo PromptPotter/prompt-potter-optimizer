@@ -46,6 +46,7 @@ from promptpotter.domain.hierarchy import (
     HierarchyState,
     HierarchyTag,
     ListingLifecycle,
+    StartedCampaign,
     UnstartedCampaign,
 )
 from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text, usd_text
@@ -664,7 +665,7 @@ def list_hierarchy(
     attached = [c for entry in started for c in entry.children if c.state.attached]
     attached.sort(key=lambda c: RUN_PHASE_INFO[c.state.status.run_phase].dock_priority)
     return HierarchyResponse(
-        entries=[*unstarted, *started],
+        entries=[*unstarted, *(StartedCampaign(**dict(entry)) for entry in started)],
         docked=[cycle.address for cycle in attached],
         unreadable=[u.entry() for u in walk.unreadable if campaign_id in (None, u.campaign_id)],
     )

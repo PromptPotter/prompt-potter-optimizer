@@ -2,14 +2,13 @@ import { useMemo } from "react";
 import { activeRead, hierarchyRead } from "@/lib/api/reads";
 import type {
   ActiveSessionResponse,
-  HierarchyCampaign,
   HierarchyCycle,
   HierarchyResponse,
   ListedCampaign,
   RunEntry,
+  StartedCampaign,
   UnstartedCampaign,
 } from "@/lib/api/types";
-import { campaignAt } from "@/lib/derivations";
 import type { ReadResult } from "@/lib/read-cache";
 import { shownData, useRead } from "./useRead";
 
@@ -17,7 +16,7 @@ interface RegistryIndex {
   // Every lifecycle, so an address resolves whatever the filter lists; the unstarted lead.
   entries: readonly ListedCampaign[];
   // `entries` with a run: the ones `byAddress` holds, with their cycles.
-  started: readonly HierarchyCampaign[];
+  started: readonly StartedCampaign[];
   // The open check-ins, most recently edited first; each `address` is its draft id.
   unstarted: readonly UnstartedCampaign[];
   // Campaigns whose manifest the server could not read: an id and its fault, no entry.
@@ -44,7 +43,7 @@ export function registryOf(body: HierarchyResponse | null): RegistryIndex {
   const hit = indexed.get(body);
   if (hit) return hit;
   const entries = body.entries;
-  const started = entries.filter((c): c is HierarchyCampaign => c.entry_kind === "campaign");
+  const started = entries.filter((c): c is StartedCampaign => c.entry_kind === "campaign");
   const byAddress = new Map<string, RunEntry>();
   for (const campaign of started) {
     byAddress.set(campaign.address, campaign);
@@ -76,11 +75,6 @@ export function useRegistry(): RegistryIndex & { read: ReadResult<HierarchyRespo
 export function useEntry(address: string | null): RunEntry | null {
   const { byAddress } = useRegistry();
   return address === null ? null : (byAddress.get(address) ?? null);
-}
-
-export function useCampaign(address: string | null): HierarchyCampaign | null {
-  const { byAddress } = useRegistry();
-  return address === null ? null : campaignAt(byAddress, address);
 }
 
 interface ActivePointer {
