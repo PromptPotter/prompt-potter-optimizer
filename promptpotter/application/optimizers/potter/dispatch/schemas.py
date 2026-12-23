@@ -136,7 +136,12 @@ class L1Variant(OptimizerResponseModel):
     # The child's `changes_description`: decided before the edits, it can only state what they carry.
     mechanism: Annotated[
         str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
-    ] = Field(description="The failure mechanism this variant tests and the change that tests it.")
+    ] = Field(
+        description=(
+            "The change this variant makes, FIRST, then the failure mechanism it tests: "
+            f"at most {VARIANT_PROSE_MAX} characters, the rest is cut."
+        )
+    )
     # Rows, never a label: a name is coined freely, an id is checked against the prompt.
     targets_rows: list[int] = Field(
         default_factory=list,
@@ -269,7 +274,8 @@ class L1CritiqueOutput(OptimizerResponseModel):
         str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
     ] = Field(
         description=(
-            "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before "
+            "The single strongest steer, as `<axis>: <concrete change>`, any reason after it: at most "
+            f"{VARIANT_PROSE_MAX} characters, the rest is cut. The axis leads, before "
             "the colon, named VERBATIM from the axis list this node's prompt states. One you "
             "invent is dropped downstream and takes the steer's axis menu with it, so the next "
             "round reads a fix naming no lever it can pull."
