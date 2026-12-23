@@ -22,8 +22,8 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores, inner
 from promptpotter.shared.identity import default_identity
 
 
-def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() -> None:
-    # A seat's own discount or patience reaching its inner run reads its lift on another scale.
+def test_every_seat_of_a_panel_runs_its_panels_one_ladder() -> None:
+    # A seat's own patience reaching its inner run reads its lift on another scale.
     # A checkout resolves every tier the panel's seats sit in.
     stores = build_stores(default_identity(), root=fact_root())
     member = read_dataset_definition(resolve_dataset(stores, "promptpotter-self/multistep-gen"))
@@ -35,17 +35,15 @@ def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() ->
     assert len(cells.by_dataset) > 1, "vacuous — the panel spans one benchmark"
     laid = {
         (
-            json.dumps(cell.campaign.evaluator, sort_keys=True),
             json.dumps(cell.campaign.model_dump(mode="json")["optimization"]["nodes"]["escalation"]),
-            json.dumps(cell.optimizer.levers[cell.optimizer.measurement]["evaluator"], sort_keys=True),
             cell.optimizer.levers["escalation"]["ladder"]["l1_patience"],
         )
         for cell in cells.by_dataset.values()
     }
-    assert len(laid) == 1, "a seat's own evaluator or stall ladder reached its inner run"
-    ((evaluator, escalation, named, patience),) = laid
-    assert (named, json.loads(escalation)["config"]["l1_patience"]) == (evaluator, patience), (
-        "the outer's levers name another measurand or ladder than the inner runs"
+    assert len(laid) == 1, "a seat's own stall ladder reached its inner run"
+    ((escalation, patience),) = laid
+    assert json.loads(escalation)["config"]["l1_patience"] == patience, (
+        "the outer's levers name another ladder than the inner runs"
     )
     some, cell = next(iter(cells.by_dataset.items()))
     levers = cell.optimizer.levers

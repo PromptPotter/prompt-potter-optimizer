@@ -134,17 +134,11 @@ panel:
   # - `partition_bank` ranks rows by `stable_hash([seed, key])`, so the seats draw other rows than
   #   the seed screens below read: those screens no longer describe the seats.
   #
-  # ONE inner measurand and ONE stall ladder for every seat, declared here and nowhere else: a
-  # seat's own `evaluator` and ladder never reach its inner run (`tasks.py::InnerTasks._laid`),
-  # so a lift on one benchmark and on another are read on one scale. Here, beside the round
-  # budget, because this block is laid over every seat once; a seat file would spell it per
-  # benchmark. `em_match` reads the last bolded span under SQuAD normalization: hotpotqa's own
-  # grader, and on a label (TRUE / FALSE / Uncertain, a legal role) the label compared as text.
-  # The ladder is the manifest's at the time of writing, pinned so tuning the manifest's moves
-  # no inner cell.
+  # A seat is graded by its own dataset's `evaluator`; resolve refuses one named here. The scale two
+  # benchmarks share is the held-out lift of a fitness in 0 to 1. ONE stall ladder for every seat: a
+  # seat's own never reaches its inner run (`tasks.py::InnerTasks._laid`). It is the manifest's at the
+  # time of writing, pinned so tuning the manifest's moves no inner cell.
   inner_campaign:
-    # Laid over the defaults' map: `_laid` clears the seat's back to it.
-    evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}
     sp_budget_origin: 120
     # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. A 20-row bench
     # moved 5 points a row, under the spread of every inner crown it graded; tolerance holds its
