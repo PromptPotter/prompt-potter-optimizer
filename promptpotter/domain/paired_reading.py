@@ -553,7 +553,7 @@ class Coverage(FrozenModel):
 
     state: CoverageState
     shared: int = Field(description="Cells of the set both members hold a row on.")
-    scored: int = Field(description="Shared cells both scored — the n of every lift here.")
+    scored: int = Field(description="Shared cells both scored — the n of the headline.")
     excluded_unscored: int = Field(
         description="Shared cells dropped because the formula could not grade a member's row."
     )
@@ -583,7 +583,10 @@ class ReadPair(_Paired):
     )
     coverage: Coverage
     headline: MeasuredLift
-    beside: tuple[MeasuredLift, ...] = Field(description="Other measurands over the SAME scored cells as `headline`.")
+    beside: tuple[MeasuredLift, ...] = Field(
+        description="Other measurands, each over the headline's cells both members state it on; one stated on under "
+        "two is absent."
+    )
 
     @property
     def on_whole_set(self) -> MeasuredLift | None:
@@ -607,8 +610,9 @@ class ReadPair(_Paired):
         )
 
     def reference_level(self, key: str) -> float | None:
-        lift = self.lift(key) if self.on_whole_set is not None else None
-        return None if lift is None else lift.rate_a
+        """``None`` where *key* is not stated on every cell of the set: its mean there is no level of it."""
+        lift = self.lift(key)
+        return lift.rate_a if lift is not None and lift.estimate.n == self.cell_set.size else None
 
     @model_validator(mode="after")
     def _lifts_read_off_their_tests(self) -> Self:
@@ -623,8 +627,10 @@ class ReadPair(_Paired):
                 or lift.side != interval_side(lift.estimate.value, lift.p_value, self.spec.alpha)
             ):
                 raise ValueError("a lift's side is read off its own test, and its p is never below its floor")
-            if lift.flips.gained + lift.flips.lost + lift.flips.unchanged != self.coverage.scored:
-                raise ValueError("flips partition the scored cells")
+            if lift.flips.gained + lift.flips.lost + lift.flips.unchanged != lift.estimate.n:
+                raise ValueError("flips partition the cells their lift is read on")
+            if not lift.estimate.n <= self.coverage.scored == self.headline.estimate.n:
+                raise ValueError("the headline is read on every scored cell, and no lift on more")
         return self
 
 

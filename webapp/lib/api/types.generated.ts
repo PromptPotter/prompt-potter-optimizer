@@ -813,7 +813,8 @@ export interface ReadPair {
   instrument_id: string;
   coverage: Coverage;
   headline: MeasuredLift;
-  /** Other measurands over the SAME scored cells as `headline`. */
+  /** Other measurands, each over the headline's cells both members state it on; one
+   * stated on under two is absent. */
   beside: MeasuredLift[];
 }
 
@@ -861,7 +862,7 @@ export interface Coverage {
   state: 'complete' | 'partial' | 'selected_by_stop' | 'incidental';
   /** Cells of the set both members hold a row on. */
   shared: number;
-  /** Shared cells both scored — the n of every lift here. */
+  /** Shared cells both scored — the n of the headline. */
   scored: number;
   /** Shared cells dropped because the formula could not grade a member's row. */
   excluded_unscored: number;
@@ -5691,7 +5692,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "e1bd6778f07c651d";
+export const SERVED_CONTRACT = "67ceda69132b50ef";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

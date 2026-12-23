@@ -68,10 +68,10 @@ class TokenAccount(FrozenModel):
 
     @classmethod
     def from_step_tokens(cls, step_tokens: Mapping[str, StepUsage]) -> TokenAccount | None:
-        """``None`` where the row carries no entries, or where a step reported no count (`reported_no_count`), mixed
+        """``None`` where the row carries no entries, or where a step reported no count (`StepUsage.counted`), mixed
         with counted steps or not: "reported nothing" is not "reported zero", and a sum with an unknown part is
         unknown, never the partial sum."""
-        if not step_tokens or any(usage.reported_no_count for usage in step_tokens.values()):
+        if not step_tokens or any(usage.counted is None for usage in step_tokens.values()):
             return None
         return reduce(operator.add, (usage.tokens for usage in step_tokens.values()))
 
@@ -100,6 +100,8 @@ class StepUsage:
     # step, what its node's calls incurred, replays and our rate's prices included; absent where one held no price.
     cost_usd: float | None = None
     rate_priced_usd: float | None = None
+    # The cost its reply said that reads as none, as `CallPrice.said` keeps one: its bill is unread, its count is not.
+    said: str | None = None
     model: str | None = None
     provider: str | None = None
     # The upstream host that answered, where `provider` names a gateway.
@@ -112,15 +114,20 @@ class StepUsage:
     unreported_attempts: int = 0
 
     @property
-    def left_unreported(self) -> bool:
-        """An attempt of this step left and reported no usage: its bill is short."""
-        return self.unreported_attempts > 0
+    def closed_unread(self) -> bool:
+        """An attempt of this step left and reported no usage, or said a cost no bill can be: its bill is short."""
+        return self.unreported_attempts > 0 or self.said is not None
 
     @property
-    def reported_no_count(self) -> bool:
-        """Every attempt left unreported: its zero counts are no count, never a measured zero. An attempt that said a
-        cost no bill can be reported its count."""
-        return self.left_unreported and not self.tokens.total and (self.cost_usd or 0) >= 0
+    def counted(self) -> TokenAccount | None:
+        """``None`` where every attempt left unreported: its zero counts are no count, never a measured zero."""
+        return None if self.unreported_attempts and self.said is None and not self.tokens.total else self.tokens
+
+    @property
+    def usd(self) -> float | None:
+        """Its bill, else our rate's price, as `CallPrice.usd` reads one; ``None`` where unread or uncounted."""
+        priced = self.rate_priced_usd if self.cost_usd is None else self.cost_usd
+        return None if self.counted is None else priced
 
     @classmethod
     def from_wire(cls, entry: Mapping[str, object]) -> StepUsage:
@@ -565,11 +572,6 @@ class HeldBudget(FrozenModel):
 def bill_is_floor(unpriced: int | None) -> bool:
     """A sum leaving out *unpriced* parts nothing priced is a floor; ``None``, not counted, is one too."""
     return unpriced is None or unpriced > 0
-
-
-def bill_or_rate_usd(cost_usd: float | None, rate_priced_usd: float | None) -> float | None:
-    """What a ceiling counts ONE call at; the two figures are never added into one called spent."""
-    return cost_usd if cost_usd is not None else rate_priced_usd
 
 
 def calls_rate_priced(rate_priced_usd: float) -> bool:

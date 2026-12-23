@@ -189,14 +189,11 @@ class RoundPairs(FrozenModel):
                 for value, cell in ((read_a[k], held_a[k]), (read_b[k], held_b[k]))
             )
         )
+        # A cell that states the headline and not another measurand is left out of that one's lift alone.
         lifts = [
-            _lift(
-                measurand,
-                [_owed(on_a.get(k), measurand) for k in scored],
-                [_owed(on_b.get(k), measurand) for k in scored],
-                ROUND_LIFT_SPEC,
-            )
+            _lift(measurand, [on_a[k] for k in stated], [on_b[k] for k in stated], ROUND_LIFT_SPEC)
             for measurand, on_a, on_b in zip(measurands, values_a, values_b, strict=True)
+            if len(stated := [k for k in scored if k in on_a and k in on_b]) >= 2
         ]
         return ReadPair(
             a=member_a,
@@ -355,13 +352,6 @@ def _values(measurand: Measurand, sheet: CellSheet) -> dict[str, float]:
         raise ValueError(f"{measurand.key!r} is not a role a part is read under")
     part = sheet.part(cast("RoleWord", measurand.key))
     return {key: value for key, cell in sheet.by_key().items() if (value := _graded(part, cell)) is not None}
-
-
-def _owed(value: float | None, measurand: Measurand) -> float:
-    if value is None:
-        said = f"measurand {measurand.key!r} misses a cell the headline scored"
-        raise ValueError(f"{said}: it is its own reading")
-    return value
 
 
 def origin_floor(rows: CellSheet) -> ConstantFloor | None:

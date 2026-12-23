@@ -5118,7 +5118,7 @@
             "type": "integer"
           },
           "scored": {
-            "description": "Shared cells both scored — the n of every lift here.",
+            "description": "Shared cells both scored — the n of the headline.",
             "title": "Scored",
             "type": "integer"
           },
@@ -15992,7 +15992,7 @@
             "$ref": "#/components/schemas/PairMember"
           },
           "beside": {
-            "description": "Other measurands over the SAME scored cells as `headline`.",
+            "description": "Other measurands, each over the headline's cells both members state it on; one stated on under two is absent.",
             "items": {
               "$ref": "#/components/schemas/MeasuredLift"
             },

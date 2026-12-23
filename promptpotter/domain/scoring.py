@@ -171,7 +171,7 @@ class PipelineData:
     def step_closed_unread(self, step: StepUsage) -> bool:
         """THE reading of whether *step*, one of this row's, may have billed with its bill unread: a send of the
         cell closed unread (which step it reached is unknown), an unknown count included, or the step's own."""
-        return self.unread_sends != 0 or step.left_unreported
+        return self.unread_sends != 0 or step.closed_unread
 
     def replay_bound(self, send: Budget | None) -> Budget | None:
         """What an unread step's replay meters at, *send* one send's bound on its node."""

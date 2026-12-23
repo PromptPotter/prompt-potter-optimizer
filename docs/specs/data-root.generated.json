@@ -332,6 +332,10 @@
                 "title": "Reasoning",
                 "type": "integer"
               },
+              "said": {
+                "title": "Said",
+                "type": "string"
+              },
               "served_by": {
                 "title": "Served By",
                 "type": "string"
