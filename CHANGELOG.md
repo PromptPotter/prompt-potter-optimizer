@@ -34,7 +34,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.
 - **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
 - **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
-- **Upgrading resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). No release migrates data any more; one on other data refuses to start and names that command.
+- **No release migrates data any more, and upgrading from v0.9.2 resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). A release starts on what an earlier one wrote where every file of it loads; where run data does not, it refuses to start and names that command.
 - **A connector declares every key its cells bind in one table**: reported keys, pipeline fields and judge names share it, so a draft that names a judge the same as one of the connector's keys is refused (422), naming the clash.
 - **An LLM judge is a model call inside an evaluator part**, so the `judges:` block is gone. Adding or changing a grader reads the stored answers again and buys only the grader's own calls.
 - **API clients: every cycle route and every cycle command's body takes `address`**, the cycle's hierarchy address; `campaign_id`, `cycle_id` and `?descend=` are gone.

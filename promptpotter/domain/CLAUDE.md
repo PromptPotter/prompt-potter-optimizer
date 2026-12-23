@@ -17,4 +17,4 @@ No I/O, no async (`scripts/gatehouse/layering.py::_LADDER`). Every model inherit
 
 ## Tolerance is scoped by what a payload is FOR
 
-`extra="forbid"` reaches every model nested in a `RoundClosedRecord`, `CampaignConfig` and `Campaign`, so **renaming a field moves the landing key, and a root written before it is refused until reset**. A file written before the rename meets: **scoring** (`ArmState`, `StopSignal`, `OptSearchPoint`), required, since a tolerant read hands back a silently defaulted winner; **ledger** (`CycleRecord` subclasses, `records/__init__.py::RECORDS`, read through `record_kinds.py`), never tolerant (`FileKind.LEDGER`).
+`extra="forbid"` reaches every model nested in a `RoundClosedRecord`, `CampaignConfig` and `Campaign`, so **renaming a field moves the landing key, and a root holding a file it no longer loads is refused until reset**. A file written before the rename meets: **scoring** (`ArmState`, `StopSignal`, `OptSearchPoint`), required, since a tolerant read hands back a silently defaulted winner; **ledger** (`CycleRecord` subclasses, `records/__init__.py::RECORDS`, read through `record_kinds.py`), never tolerant (`FileKind.LEDGER`).

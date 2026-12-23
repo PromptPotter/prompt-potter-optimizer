@@ -15,7 +15,13 @@ from promptpotter.application.maintenance.archive_maintenance import (
     inventory_measurement_archive,
     reindex_measurement_archive,
 )
-from promptpotter.application.maintenance.landing import Landing, holding_landing, land, landed_elsewhere, last_landing
+from promptpotter.application.maintenance.landing import (
+    Landing,
+    holding_landing,
+    land,
+    landed_on_another_key,
+    last_landing,
+)
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
 from promptpotter.application.views.render.maintenance import (
     render_compaction,
@@ -87,8 +93,8 @@ REFUSED = 3
 
 async def cmd_reset(args: argparse.Namespace) -> CommandResult:
     # It plans by today's rows and drops every file none names, a survivor under another release's name among them.
-    if (unlanded := landed_elsewhere(args.stores.root.projects_root, reset=False)) is not None:
-        said = unlanded.said
+    if landed_on_another_key(args.stores.root):
+        said = "this code has not landed the root: `land-data --reset` drops its run data"
         return CommandResult(data={"refusal": said}, human=f"reset refused: {said}", exit_code=REFUSED)
     plan = plan_reset(args.stores.root.projects_root, tenant_id=None if args.all_tenants else args.stores.tenant_id)
     roots = [str(root) for root in plan.roots]

@@ -278,10 +278,10 @@ _OTHER_KEY = "0" * 16
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_root_another_key_wrote_is_refused_unread_and_a_dry_run_writes_nothing(
+def test_a_root_another_key_wrote_is_refused_on_run_data_that_does_not_load_and_a_dry_run_writes_nothing(
     unread: _Unread, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    root, events = unread.stores.root, unread.events
+    root = unread.stores.root
     # Each row: its door (an entry's landing, or a verb's argv), the key its root was landed at (None: never), its exit
     # and what it says. The deploy asks a dry reset with its old API still serving the root (`deploy-linux/update.sh`).
     rows = (
@@ -303,7 +303,6 @@ def test_a_root_another_key_wrote_is_refused_unread_and_a_dry_run_writes_nothing
         else:
             exited, said = _verb(monkeypatch, unread.stores, *argv), capsys.readouterr().out
         assert exited == exit_code and says in said, f"{name}: exited {exited}: {said}"
-        assert str(events) not in said, f"{name}: it read another shape's file: {said}"
         after = {path: path.read_bytes() for path, _st in store_io.iter_files(root.home)}
         assert after == before, f"{name}: it wrote the root"
 

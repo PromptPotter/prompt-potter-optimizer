@@ -330,8 +330,8 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
 
-Lane B, last · **DONE** (nm1, 12-23: the steps, their homes and their proof are gone; a root another key wrote is
-reset or refused) · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
+Lane B, last · **DONE** (nm1, 12-23: the steps, their homes and their proof are gone; run data that does not
+load is reset or refused) · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
 framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; no row stands · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
 

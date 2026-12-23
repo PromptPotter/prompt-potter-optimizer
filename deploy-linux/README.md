@@ -220,11 +220,11 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
 - **A refusal changes nothing; what is left is stop → land → switch → start.** The new release's
   `land-data --dry-run` loads every file under the data root (a survivor is pinned in
   `docs/specs/data-root.generated.json`), writing nothing; the API still serving is named, not refused,
-  but a job still running or queued refuses. On a root another landing key wrote, an `unloadable` line (a survivor's or a run's), a file no
+  but a job still running or queued refuses a `--reset`. On an `unloadable` line (a survivor's or a run's), a file no
   row names, a failed build or a held lock, the script removes the release and exits 1: the old release
   never stopped serving. Only a cache that will not load is dropped unasked. No data is ever migrated:
-  a release on another key lands with `--reset` (`update.sh v0.8.19 --reset`), which drops every account's
-  run data and keeps the accounts, refused while a run is live.
+  where run data does not load under the release, it lands with `--reset` (`update.sh v0.8.19 --reset`), which
+  drops every account's run data and keeps the accounts, refused while a run is live.
   Last, with the API and the admin bot stopped, `land-data` plans again and writes (exit 3: nothing
   written, the old services start again, exit 1); from then on nothing rolls back. A `land-data` that
   crashed leaves the services stopped, naming the release.
