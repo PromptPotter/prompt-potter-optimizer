@@ -60,9 +60,11 @@ def dataset_campaign_block(dataset: DatasetDefinition) -> dict[str, Any]:
 
 
 def campaign_file_block(path: Path) -> dict[str, Any]:
-    """A definition FILE's own ``campaign`` section, laid over nothing."""
-    parsed = read_file(path, parse_yaml, FileKind.STORED_CONFIG)
-    block = (parsed or {}).get("campaign") or {}
+    """A definition FILE's own ``campaign`` section, laid over nothing; a file holding none is refused, never empty."""
+    parsed = read_file(path, parse_yaml, FileKind.STORED_CONFIG) or {}
+    if "campaign" not in parsed:
+        raise FileUnreadableError(FileKind.STORED_CONFIG, path=str(path), reason="it has no `campaign` section")
+    block = parsed["campaign"]
     if not isinstance(block, dict):
         raise FileUnreadableError(FileKind.STORED_CONFIG, path=str(path), reason="`campaign` must be a mapping")
     return block
