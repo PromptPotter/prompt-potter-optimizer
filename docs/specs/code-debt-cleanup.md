@@ -423,10 +423,7 @@ promptpotter` 0 · 10 rows · keys: L (moved), T, P, B (moved) · A root of its 
 identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
 
 - **No spend knob is a lever** (`adaptive_queue.sp_budget_round`, `l1_generate.{n_variants, recombine}`,
-  `mating.offspring`). Not until L4 is read per dollar; `sp_budget_round` first needs
-  `application/inner/tasks.py::overrun_split` asked of the ARMED plan at the arm's door: asked of the unarmed one, an
-  arm above the split would crown on rows its line read. **Re-test:** `git grep -n "overrun_split(" -- promptpotter`
-  names no call at the arm's door.
+  `mating.offspring`). Not until L4 is read per dollar. **Re-test:** no shipped row's `param_keys` names one.
 - **The behaviour key has two halves**: a knob's field, and the branch that reads it at a new value. Root: new
   behaviour ships as a new member, picked by the row, in a file the roster does not reach (R19's successor, its own
   chain). **Re-test:** a new value on a potter knob, with its branch, moves potter's fingerprint in
