@@ -449,12 +449,15 @@ AUTHORED_ARM = "authored-arm"
 AUTHORED_TEMPERATURE = 0.2
 # Marked as the world marks its own, so its backend reads the arm as another prompt (`FakeBackend.decided`).
 AUTHORED_TEXT = "Variant quillfeather: close every answer with the single word zephyr."
-# The declared knobs the L4 authored leg's second press lays, an arm each: an election, a union and a race knob.
+# The declared knobs an L4 authored leg presses, an arm each: an election knob, a union knob, and that union knob beside
+# a race knob, so the last two arms' seats send one request and whichever asks second replays it.
 LEVER_ARMS: tuple[dict[str, dict[str, Any]], ...] = (
     {"paired_election": {"next_parent": "crowned"}},
     {"l1_generate": {"transcript_rounds": 2}},
-    {"pobb": {"stops_on": "off"}},
+    {"l1_generate": {"transcript_rounds": 2}, "pobb": {"stops_on": "off"}},
 )
+# Its twin pressing them in the other order, so the other arm's seats ask first (`test_resume.py`).
+L4_LEVERS_REVERSED = f"{L4}-levers-reversed"
 # Potter's straight campaign with a reply cut at its ceiling or stopped on a provider error (`CUT_HEALS`).
 HEALED_CUT = "healed-cut"
 # `REPLICATED`'s origin whose second replicate is refused: its noise floor scored cells and reads no band.
@@ -1904,17 +1907,27 @@ async def run_authored_arm(workspace: Path, *, rows: int) -> None:
     await banked(stores, session, result, harness, workspace, name=AUTHORED_ARM, bench_trigger="at_end")
 
 
-async def run_authored_outer(dataset: str, config: CampaignConfig, stores: Stores, workspace: Path) -> tuple[Any, Any]:
+async def run_authored_outer(
+    dataset: str, config: CampaignConfig, stores: Stores, workspace: Path, *, reverse: bool
+) -> tuple[Any, Any]:
     """An L4 outer paused after its origin and resumed once to round 1's arms gate, where the operator files an arm of
     their own that rewrites `l1_generate`'s `answer_format` with `AUTHORED_TEXT`; at round 2's, `LEVER_ARMS`, each on
-    the origin: the outer moves on a crown alone, and round 1 crowns nothing."""
-    crowned = {"optimization": {"nodes": {"paired_election": {"config": {"next_parent": "crowned"}}}}}
-    origin = await paused_origin(dataset, config.overlaid(Layer("held", crowned)), stores)
+    the origin: the outer moves on a crown alone, and round 1 crowns nothing. *reverse* (`L4_LEVERS_REVERSED`): one
+    round, its gate answered with `LEVER_ARMS` last first. Its inner runs fire L2 before their second round, so the
+    outer's L1 is offered `l2_context.layout`."""
+    panel = stores.tenant_datasets.materialized_panel_dir(dataset) / MATERIALIZED_PANEL_FILE
+    held = read_yaml(panel)
+    held["inner_nodes"]["potter"]["escalation"] = {"config": {"l1_patience": 0}}
+    write_yaml(panel, held)
+    laid: dict[str, Any] = {"nodes": {"paired_election": {"config": {"next_parent": "crowned"}}}}
+    if reverse:
+        laid["budget"] = {"rounds": 1}
+    origin = await paused_origin(dataset, config.overlaid(Layer("held", {"optimization": laid})), stores)
     text = SubmittedArm(
         prompt_fields={"l1_generate": {"answer_format": AUTHORED_TEXT}}, changes_description="the operator's arm"
     )
-    levers = [SubmittedArm(pipeline_overlay=laid, changes_description=f"laid {laid}") for laid in LEVER_ARMS]
-    return await answer_gate(stores, workspace, origin, [text], levers)
+    levers = [SubmittedArm(pipeline_overlay=lever, changes_description=f"laid {lever}") for lever in LEVER_ARMS]
+    return await answer_gate(stores, workspace, origin, *([levers[::-1]] if reverse else [[text], levers]))
 
 
 async def run_criteria(workspace: Path, *, rows: int) -> None:
@@ -2067,10 +2080,12 @@ def l4_world(
     return dataset, config, harness, stores
 
 
-async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = False, replayed: bool = False) -> None:
+async def run_l4(
+    workspace: Path, member: str, *, rows: int, authored: bool = False, reverse: bool = False, replayed: bool = False
+) -> None:
     """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
     optimizer code a change touches, and the outer trace reads what they measured. Where *authored*, the outer holds
-    each round's arms gate and the operator answers it with arms of their own (`run_authored_outer`). Where
+    each round's arms gate and the operator answers it with arms of their own (`run_authored_outer`, and *reverse*). Where
     *replayed*, its origin alone, then a second campaign on the same dataset and config replaying its outer cells."""
     if authored and replayed:
         raise SystemExit("offline run: --authored-outer and --replayed-outer run different outers")
@@ -2078,7 +2093,7 @@ async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = Fa
     throttled: list[str] = []
     harness.router.llm.says = throttled_once(harness.router.llm.says, throttled)
     if authored:
-        session, result = await run_authored_outer(dataset, config, stores, workspace)
+        session, result = await run_authored_outer(dataset, config, stores, workspace, reverse=reverse)
     else:
         session, result = await run_campaign(
             dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
@@ -4368,6 +4383,12 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", f"{L4}-authored", (f"--l4={L4_PIN}", "--authored-outer"), "an L4 outer's authored arm"),
         Leg(
             "potter",
+            L4_LEVERS_REVERSED,
+            (f"--l4={L4_PIN}", "--authored-outer", "--levers-reversed"),
+            "an L4 outer's lever arms asked in the other order",
+        ),
+        Leg(
+            "potter",
             f"{L4}-replayed",
             (f"--l4={L4_PIN}", "--replayed-outer"),
             "a second L4 campaign replaying the first's outer cells",
@@ -4599,6 +4620,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--banked-arms", {"action": "store_true"}),
         ("--authored-arm", {"action": "store_true"}),
         ("--authored-outer", {"action": "store_true"}),
+        ("--levers-reversed", {"action": "store_true"}),
         ("--replayed-outer", {"action": "store_true"}),
         ("--criteria", {"action": "store_true"}),
         ("--forked-origins", {"action": "store_true"}),
@@ -4658,7 +4680,14 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_forked_drifted(workspace, rows=args.rows))
         elif args.l4:
             asyncio.run(
-                run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer, replayed=args.replayed_outer)
+                run_l4(
+                    workspace,
+                    args.l4,
+                    rows=args.rows,
+                    authored=args.authored_outer,
+                    reverse=args.levers_reversed,
+                    replayed=args.replayed_outer,
+                )
             )
         elif args.l4_renamed_rows:
             asyncio.run(run_l4_renamed_rows(workspace, rows=args.rows))

@@ -724,7 +724,7 @@ class ByCallIdentity:
         assert cites in prompt, f"offline run: no {cites!r} panel to cite"
         start = prompt.index(cites) + len(cites) + draw("cite", generation, i) % 20
         cited = prompt[start : start + 40].split()[1:-1]
-        # A model re-types a word now and then: the second turn's last variant does, so its arm is refused.
+        # A model re-types a word now and then: round 2's last variant does, so its grounding scores `in_no_panel`.
         if generation == 1 and i == 2 and cited:
             cited[-1] = "retyped"
         v["evidence_grounding"] = {"citation": " ".join(cited)}
@@ -735,16 +735,17 @@ class ByCallIdentity:
             rng = random.Random(f"l1:{generation}:{i}:{node}{tag and f':{tag}'}")
             return _variant(f"g{generation}v{i}{node}{tag}", rng)
 
+        def anchor(locus: str) -> str:
+            shown = shown_text(prompt, locus)
+            # A model also quotes too little: round 3's second variant anchors on a letter its field holds more than
+            # once, so its arm is refused before its walk (`edit_anchor_not_one_span`).
+            return max("aeiou", key=shown.count) if (generation, i) == (2, 1) else shown
+
         edits = filler.said(item["properties"]["edits"])
         at = filler.resolve(edits["items"])["properties"]["at"]["enum"]
         nodes = [locus.split(".")[0] for locus in at if locus.endswith(".instruction")]
         v["edits"] = [
-            {
-                "at": f"{node}.{field}",
-                "op": "replace",
-                "anchor": shown_text(prompt, f"{node}.{field}"),
-                "text": text(node, tag),
-            }
+            {"at": f"{node}.{field}", "op": "replace", "anchor": anchor(f"{node}.{field}"), "text": text(node, tag)}
             for node in nodes
             for field, tag in (("instruction", ""), *((f, f) for f in second))
             if f"{node}.{field}" in at
