@@ -82,6 +82,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A candidate stopped early no longer leads a round**: potter neither crowns it nor moves on to it, so a lift read on a few samples never beats a sibling's on the whole draw. A fork is refused where only such candidates remain, and says so.
+- **The optimizer's prompt now shows every field it may edit**, an empty one included.
+- **A rewound or forked potter campaign tests on samples its line has not read yet**, the replaced rounds' included, while the dataset has any.
+- **Resuming, or replaying with `ab`, after an upgrade that revised a scoring function no longer reads a crowned round as held.**
+- **`new --config FILE` refuses a file with no `campaign` section**, naming it; it ran on the defaults and said nothing.
 - **A server that stays up no longer keeps every ledger and answer it has read.**
 - **The spend an optimizer is shown now matches what its cap has counted.**
 - **In a self-optimization run, a seat's token count no longer depends on which seat asked first**, its reasoning tokens included.

@@ -50,7 +50,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 2 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 15 rows | L, T, P, B | next C1 and C2 |
+| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 15 rows | L, T, P, B | next C1 and C2 |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,691 · `test_facts` 227 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
@@ -572,7 +572,11 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   - **The legs nobody wrote**, each a `run_one` knob on a standing leg first: a dataset with two prompt nodes; a
     parent on fewer rows than its frontier; the `replicated` leg with a row gone and a replicate that stops or
     raises; the `every-adoption` leg with a moved member and its set-aside; an `arm_gate=author` leg; a GEPA
-    round proposing two arms; a world LLM naming `stand_on`. And, verbatim: the authored-arms hold (it reads the live `Cycle`'s `PotterView`, `replay_priors` and
+    round proposing two arms; a world LLM naming `stand_on`. Not an arm of a standing leg (pl1, 12-23; read by ln13),
+    each with a fact of its own: a close whose first-ranked arm is eliminated, which needs a scripted trajectory
+    (**re-test:** a leg's close where the cut arm ranks first and its uncut sibling leads); a rewind fork that
+    discards a round on a bank with unread rows, which needs more rows than the legs' bank (**re-test:** the fork's
+    first draw shares no row with the round it replaces). And, verbatim: the authored-arms hold (it reads the live `Cycle`'s `PotterView`, `replay_priors` and
     `L3Memory`); a Compare leg
     paused mid-walk and resumed (`search_incurred`; mutating `claim_price` leaves every leg green); a pause while a
     prior's catch-up is out past the sure rows (deleted at `af224d3bd`).

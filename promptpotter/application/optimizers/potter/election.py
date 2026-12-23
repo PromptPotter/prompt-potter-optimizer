@@ -4,7 +4,7 @@ from typing import NamedTuple, cast
 from promptpotter.application.optimizer_contract import Lineage, MeasuredRound, NodeContext, Parts, Replay, Selection
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, NextParent
 from promptpotter.application.scoring.formula.compiler import compile_expression
-from promptpotter.application.scoring.paired import MemberRows, RoundPairs
+from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.domain.arms import ArmState, arm_name, is_leader_eligible, walked_short
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.records.decision import ReplayContext, Replayed
@@ -50,18 +50,29 @@ class RoundWinner(Replayed, kind="round_winner"):
     pairs: RoundPairs
 
     def pairings(self, rr: Round) -> dict[ArmKey, PairedReading]:
-        """Each arm (`b`) over the adopted (`a`) as the round filed it (`RoundPairs.over_reference`)."""
+        """Each arm (`b`) over the adopted (`a`) as the round paired it (`RoundPairs.over_reference`), on the roles
+        it filed, as *rr*'s rows are graded: a replay re-grades them, and a filed id names the evaluator then."""
+        adopted, filed = rr.rows(self.adopted), self.pairs
+        roles = {m.key for m in filed.measurands}
+        pairs = RoundPairs(
+            path=filed.path,
+            instrument_id=filed.instrument_id,
+            dataset_hash=filed.dataset_hash,
+            measurands=tuple(m for m in grade_measurands(adopted.evaluator) if m.key in roles)
+            if adopted
+            else filed.measurands,
+        )
 
         def member(key: ArmKey) -> MemberRows:
             # An arm the round never banked pairs on no row: its pairing reads unread.
             if (arm := rr.arms.get(key)) is None:
-                return self.pairs.member(key, rr.rows(key), name=None, role=None, cut=False)
+                return pairs.member(key, rr.rows(key), name=None, role=None, cut=False)
             name = arm_name(key, arm, rr.round)
-            return self.pairs.member(key, rr.rows(key), name=name, role=arm.role, cut=walked_short(arm))
+            return pairs.member(key, rr.rows(key), name=name, role=arm.role, cut=walked_short(arm))
 
         against = member(self.adopted)
         read = self.arms if self.parent is None else [*self.arms, self.parent]
-        return {key: self.pairs.over_reference(against, member(key)) for key in read}
+        return {key: pairs.over_reference(against, member(key)) for key in read}
 
     def subjects(self, pairings: Mapping[ArmKey, PairedReading]) -> dict[ArmKey, int]:
         """The crown's field: every arm its pairing read on two cells or more and the coverage floor reads, by the
