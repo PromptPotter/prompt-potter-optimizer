@@ -1,5 +1,6 @@
 import math
 import re
+import sys
 import zlib
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -246,10 +247,10 @@ def _head_at_line(text: str, cap: int) -> str:
     return head + "\n[…truncated]"
 
 
-def _query_excerpt(cell: GradedCell) -> str:
+def _query_excerpt(cell: GradedCell, cap: int) -> str:
     """The head, where a context-carrying query states its question, and below the cut the ONE line naming the gold answer."""
     text = re.sub(r"\n\s*\n+", "\n", cell.facts.query.strip())
-    head = _head_at_line(text, TRANSCRIPT_QUERY_CAP)
+    head = _head_at_line(text, cap)
     truth = cell.facts.ground_truth.strip()
     if head == text or not truth:
         return head
@@ -257,8 +258,8 @@ def _query_excerpt(cell: GradedCell) -> str:
     gold = [line for line in text.split("\n") if line not in head and names.search(line)]
     if len(gold) != 1:
         return head
-    line = _head_at_line(gold[0], TRANSCRIPT_QUERY_CAP // 2)
-    head = _head_at_line(text, TRANSCRIPT_QUERY_CAP - len(line))
+    line = _head_at_line(gold[0], cap // 2)
+    head = _head_at_line(text, cap - len(line))
     return f"{head}\nBELOW THE CUT, THE ONE LINE NAMING THE GOLD ANSWER:\n{line}"
 
 
@@ -278,6 +279,27 @@ def _edges_at_line(text: str, cap: int, head_frac: float = 0.55) -> str:
     return f"{head}\n[…middle elided]\n{tail}"
 
 
+def _limit(knob: int | Unbounded) -> int | None:
+    """A transcript knob as a slice's end: ``None`` takes all."""
+    return None if knob == UNBOUNDED else knob
+
+
+class _RowCuts(NamedTuple):
+    """The most characters of each text a transcript's row shows: the one reading of `transcript_chars`."""
+
+    query: int
+    run: int
+    answer: int
+    gold: int
+    reason: int
+
+    @classmethod
+    def of(cls, knob: int | Unbounded) -> _RowCuts:
+        if knob == UNBOUNDED:
+            return cls(*[sys.maxsize] * len(cls._fields))
+        return cls(TRANSCRIPT_QUERY_CAP, knob, TRANSCRIPT_PREDICTED_CAP, GROUND_TRUTH_CAP, JUDGE_REASON_CAP)
+
+
 class _TranscriptPlan(NamedTuple):
     shown: list[GradedCell]
     losses: dict[str, _Loss]
@@ -293,8 +315,7 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     rows = [r for r in (*_misses(b), *(r for _, r in earlier.values())) if r.key not in lost_keys]
     if not rows and not lost:
         return None
-    knob = b.ctx.knobs(TranscriptKnobs).transcripts
-    shown = None if knob == UNBOUNDED else knob
+    shown = _limit(b.ctx.knobs(TranscriptKnobs).transcripts)
     # Ties rotate by round: the pool's order froze at round 0, so a fixed one serves one head forever.
     latest = b.latest_sample_keys
     fresh = [r for r in rows if r.key in latest]
@@ -310,11 +331,13 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
 
 
 def _earlier_misses(b: PotterView) -> dict[str, tuple[str, GradedCell]]:
-    """With `earlier_runs` on, each row the line read (`line_reads`) the parent does not miss, its newest earlier
-    candidate's miss: the rows stay the line's, so no transcript buys one."""
-    read = line_reads(b.lineage.rounds) if b.ctx.knobs(TranscriptKnobs).earlier_runs else {}
+    """Each row the line read (`line_reads`) the parent does not miss, its newest miss by a candidate of the line's
+    newest `transcript_rounds` rounds: the rows stay the line's, so no transcript buys one."""
+    rounds = b.lineage.rounds
+    window = rounds[::-1][: _limit(b.ctx.knobs(TranscriptKnobs).transcript_rounds)]
+    read = line_reads(rounds) if window else {}
     out: dict[str, tuple[str, GradedCell]] = {r.key: ("", r) for r in _misses(b)}
-    for rr, (key, cand) in ((on, arm) for on in reversed(b.lineage.rounds) for arm in on.proposed.items()):
+    for rr, (key, cand) in ((on, arm) for on in window for arm in on.proposed.items()):
         sheet = rr.rows(key)
         missed = (r for r in sheet if not sheet.hit(r) and not r.facts.errored)
         out |= {r.key: (cand.label, r) for r in missed if r.key in read.keys() - out}
@@ -329,16 +352,17 @@ def _looping(trace: str) -> bool:
     return added / (len(trace) - half) < LOOP_NOVELTY
 
 
-def _trace_excerpt(trace: str, cap: int | Unbounded) -> str:
+def _trace_excerpt(trace: str, cap: int) -> str:
     if _looping(trace):
         return "[looping — head and tail only]\n" + _edges_at_line(trace, DEGENERATE_TRACE_CAP)
-    return trace if cap == UNBOUNDED else _edges_at_line(trace, cap)
+    return _edges_at_line(trace, cap)
 
 
 @signal("sample_transcripts", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_sample_transcripts(b: PotterView) -> list[Item]:
     if (plan := _transcript_plan(b)) is None:
         return []
+    cuts = _RowCuts.of(b.ctx.knobs(TranscriptKnobs).transcript_chars)
     unit = unit_plural(b.target.measured_unit)
     pools = [
         text
@@ -356,7 +380,7 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
     )
     sections = trusted(header)
     for r in plan.shown:
-        parts = [f"[{sample_tag(b.ruler.position_of[r.key])}] QUERY:\n{_query_excerpt(r)}"]
+        parts = [f"[{sample_tag(b.ruler.position_of[r.key])}] QUERY:\n{_query_excerpt(r, cuts.query)}"]
         if (loss := plan.losses.get(r.key)) is not None:
             parts.append(
                 f"THE PARENT'S RUN HIT THIS — {loss.lost} of {loss.tried} edits missed it; this is {loss.by}'s run."
@@ -364,20 +388,19 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
         if (by := plan.earlier.get(r.key)) is not None:
             parts.append(f"AN EARLIER CANDIDATE'S RUN — {by}'s, not the parent's.")
         if (said := b.target.transcript(r)) is not None:
-            excerpt = _trace_excerpt(said.text, b.ctx.knobs(TranscriptKnobs).transcript_chars)
-            parts.append(f"{said.heading}:\n{excerpt}")
+            parts.append(f"{said.heading}:\n{_trace_excerpt(said.text, cuts.run)}")
         if r.facts.verifier_graded:
             parts.append(f"VERIFIER SCORE: {r.grade.parts.get(b.parent_rows.part('fitness'))}")
         else:
-            scored, reply = _answer_read(r, TRANSCRIPT_PREDICTED_CAP)
+            scored, reply = _answer_read(r, cuts.answer)
             lines = [] if scored is None else [f"SCORED: {scored}"]
-            lines.append(f"GROUND TRUTH: {truncate(r.facts.ground_truth, GROUND_TRUTH_CAP)}")
+            lines.append(f"GROUND TRUTH: {truncate(r.facts.ground_truth, cuts.gold)}")
             if reply is not None:
                 lines.append(f"REPLY ENDS: {reply}")
             parts.append("\n".join(lines))
         if ran_to_output_ceiling(r.facts):
             parts.append("RAN TO THE OUTPUT CEILING — the reply hit its token limit before it finished.")
-        if verdict := _judge_verdict(r):
+        if verdict := _judge_verdict(r, cuts.reason):
             parts.append(verdict)
         sections.append(Item(UntrustedText("\n".join(parts)), row=b.ruler.position_of[r.key], whole=True))
     return sections
@@ -392,12 +415,12 @@ def _answer_read(cell: GradedCell, cap: int) -> tuple[str | None, str | None]:
     return scored, None if reply == " ".join(span.split()) else reply
 
 
-def _judge_verdict(cell: GradedCell) -> str:
+def _judge_verdict(cell: GradedCell, cap: int) -> str:
     readings = grader_readings(cell)
     if not readings:
         return ""
     name, label, why = readings[0]
-    return f"JUDGE ({name}): {label} — {truncate(why, JUDGE_REASON_CAP)}"
+    return f"JUDGE ({name}): {label} — {truncate(why, cap)}"
 
 
 def clustered_sample_ids(b: PotterView) -> list[int]:
