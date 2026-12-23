@@ -80,8 +80,9 @@ class SpendBucket(StrictModel):
     # it reads cheapness that never happened.
     incurred_unpriced_parts: int | None = 0
 
-    # Each USD figure's exact sum, whose rounding the field is; none kept on a bucket read off a filed document.
+    # No filed document keeps either: each USD figure's exact sum, whose rounding the field is; the replays' tokens.
     _exact: dict[UsdFigure, UsdTally] = PrivateAttr(default={})
+    _replayed: TokenAccount = PrivateAttr(default=TokenAccount())
 
     def tally(self, figure: UsdFigure) -> UsdTally:
         return self._exact.get(figure) or UsdTally().plus(getattr(self, figure))
@@ -97,6 +98,18 @@ class SpendBucket(StrictModel):
 
     def metered_usd(self, meter: CeilingMeter) -> float:
         return _usd_over([self], meter_usd(meter, sent=_SENT, incurred=_INCURRED))
+
+    @property
+    def incurred_tokens(self) -> TokenAccount:
+        """What the calls read and wrote, a replay's input and output included, as `incurred_usd` holds its price."""
+        billed = TokenAccount(
+            input=self.input_tokens,
+            output=self.output_tokens,
+            reasoning=self.reasoning_tokens,
+            cache_read=self.cache_read_tokens,
+            cache_write=self.cache_write_tokens,
+        )
+        return billed + self._replayed
 
     @property
     def cache_share(self) -> float | None:
@@ -154,6 +167,8 @@ class SpendBucket(StrictModel):
             if usd is None:
                 self.unpriced_parts = parts_sum(self.unpriced_parts, 1)
                 self.unpriced_tokens += in_tok + out_tok
+        else:
+            self._replayed += TokenAccount(input=in_tok, output=out_tok)
 
     def absorb(self, other: SpendBucket) -> None:
         for figure in (*_SENT, *_INCURRED):
@@ -161,6 +176,7 @@ class SpendBucket(StrictModel):
         for name in SpendBucket.model_fields.keys() - {*_SENT, *_INCURRED}:
             total = reported_sum if name in _REPORTED else parts_sum
             setattr(self, name, total(getattr(self, name), getattr(other, name)))
+        self._replayed += other._replayed
 
 
 def _usd_over(buckets: Iterable[SpendBucket], figures: Iterable[UsdFigure]) -> float:

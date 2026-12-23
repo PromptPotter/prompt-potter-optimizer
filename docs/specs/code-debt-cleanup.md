@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, 12-23) | none yet · 16 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, 12-23) | none yet · 15 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17; r18f, 12-18) | fates decided 5 · 1 row (a step reads the disk past its tree's listing) | L (moved r18c, r18d, r16c, r18e, r18f) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
@@ -50,7 +50,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 8 rows | B | first: every chain pays it; next r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 10 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -252,7 +252,8 @@ never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an 
 second append on the account's book after the tombstone, an inner tree's cycleless campaign's too; open by design and
 inert: the step door (history behind `ceb9298d6c14fd05`), a reset (reads no ledger) and every ceiling filed before
 r16j, desk 4, box not counted; r16f, 12-23: a figure states what was counted; r16m, 12-23: a seat states no money, and its every send asks each
-enclosing book; r16h, 12-23: a cell's parts are read once) · probe: none yet; 16 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+enclosing book; r16h, 12-23: a cell's parts are read once; r16k, 12-23: a figure beside a cap is the cap's count, and an L4 seat's
+step is what its run read and wrote, replays included) · probe: none yet; 15 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A run passes its ceiling with no overshoot served** (desk test, 12-17): a $0.002 ceiling stopped
@@ -312,19 +313,17 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   `_ScoringPhase.waited`, unless r16f's first step, counting its entries over the whole offline run, finds one: then
   that sender is the leg to add. Chain r16f. **Re-test:** `git grep -c "self.waited" --
   promptpotter/application/scoring/turns.py` prints nothing, every leg UNMOVED.
-- **A prompt's "spend X of cap" leaves out holds the cap counts** (r16f, 12-23): `bench/node_context.py::BenchBounds`
-  gives an optimizer's prompt `spent.sent_usd`, without what unpriced bills still hold, so the prompt states a smaller
-  spend than the run stops on (`potter/capped-unmeasured`: $0.113 where the cap has counted $0.904), and
-  `domain/money_admit.py::CampaignShare` leaves the same holds out. Root: a spend read beside a cap is the count that
-  cap stops on. Moves prompt text. **Re-test:** on `potter/capped-unmeasured` the prompt's figure is its book's count.
+- **A campaign's share leaves out holds the cap counts** (r16f, 12-23; its prompt half closed by r16k, 12-23; chain
+  r16p): `domain/money_admit.py::CampaignShare` leaves out what unpriced bills still hold, so it states a smaller spend
+  than the run stops on. Root: a spend read beside a cap is the count that cap stops on. **Re-test:** on
+  `potter/capped-unmeasured` the share's figure is its book's count.
 - **`None` says both "unbounded" and "never learnt"** (r16f, 12-23): `domain/spend.py::Amount` spells the two alike, so
   a hold out with no USD bound makes `spend_book.py::SpendBook.left` null and `_room` skips the dollar axis. Root: an
   amount names which of the two it is. **Re-test:** `left`, under a dollar cap with an unbounded hold out, does not
   read as no bound.
-- **A total does not say what it left out** (r16f, 12-23): `spend_book.py::SpendBook.spent` states `unpriced_tokens` 0
-  for a count it never took, and `bench/line.py::_bench_counted`'s set-aside leaves out a bench part nothing priced.
-  Root: a total carries its unknown part. **Re-test:** the count reads `None` there, and a set-aside over an unpriced
-  bench part reads unknown.
+- **A total does not say what it left out** (r16f, 12-23): `bench/line.py::_bench_counted`'s set-aside leaves out a
+  bench part nothing priced. Root: a total carries its unknown part. **Re-test:** a set-aside over an unpriced bench
+  part reads unknown.
 - **`UserSpend.plus` sums rounded sums pairwise** (r16f, 12-23): `domain/spend.py::UserSpend`'s total can move in its
   last digits with the grouping. Root: a sum is `usd_sum` over its parts. **Re-test:** one set of bills, added in two
   groupings, gives equal digits.
@@ -332,11 +331,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   throttled flight under it, `domain/cycle_state.py::CycleState` the sends held out by others' holds. Root: one name
   each. **Re-test:** `git grep -nE "\bwaiting:" -- promptpotter/domain/records/provider.py
   promptpotter/domain/cycle_state.py` names one of the two.
-- **A replayed inner call lowers its seat's token count, and the outer's prompt shows it** (r16m, 12-23): sibling seats
-  that reach one byte-identical request share its banked reply, so which of two sibling seats reads fewer tokens
-  follows the scheduling (`potter/l4-authored`: `7k tokens` → `6k tokens`). Root: the outer reads what a seat was billed
-  where it means what the seat's run read and wrote. **Re-test:** two sibling seats sharing a request show the outer one
-  token count.
 - **A refused ask's exception is never retrieved** (r16f, 12-23): in `scoring/turns.py` an `asking:<sid>` task ending in
   `SendRefusedError` as the phase stops on another row's refused ask logs "Task exception was never retrieved". Root:
   the phase reads the end of every task it started. **Re-test:** a phase stopping on one of two refused asks logs no
@@ -602,7 +596,7 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 8 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 10 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -662,6 +656,14 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   leg stores or step homes holds a `resolve-origin` ack, so that half of the step bites on no home. Root: the step-home
   set holds a check-in draft's command log. **Re-test:** a step home's `commands.jsonl` holds a `resolve-origin` ack,
   and the step's translation of it is read in a step fact.
+- **The offline world's reply names its asker** (r16k, 12-23): `scripts/offline_world.py::ByCallIdentity` writes the
+  asking seat into a critique's text, so a sibling's replay carries the first asker's tag into an inner `l1_generate`
+  request and the outer's prompts. Root: a reply's text follows its request, as `hash_call` does. A holdout change.
+  **Re-test:** `l4-authored` with seat `e70b7ffe` replaying, and missing, the banked critique: every inner request
+  byte-equal.
+- **No leg runs sibling seats in two orders** (r16k, 12-23): `l4-authored` walks its seats in sequence, so
+  `FakeBackend.lag` cannot change which one asks first. Root: a leg knob that makes one seat ask first. **Re-test:**
+  two builds of the leg differ in which seat replays.
 - **A crossed leg's decisions move on a treatment move of a knob it never reads** (r30k, 12-17): capo's mating draw
   (`optimizers/capo/members.py::cross_shots`'s `rng`) is seeded through the treatment digest, so a T move of an unread
   knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
