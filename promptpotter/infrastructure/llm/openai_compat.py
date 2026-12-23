@@ -308,8 +308,7 @@ def _llm_response(landed: _ParsedReply, provider_name: str) -> LLMResponse:
         tool_calls=[call.parsed(provider_name) for call in choice.tool_calls or ()],
         model=response.model,
         usage=_plus(response.tokens, landed.earlier),
-        cost_usd=landed.booked.usd,
-        unread_sends=landed.booked.unread_sends,
+        sends=landed.booked.sends,
         served_by=response.served_by,
         finish_reason=response.finish_reason,
         parsed=landed.parsed,
@@ -362,7 +361,7 @@ def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: 
 
 async def request_bound(home: Path, spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
     """THE bound of one send of *request*, unsent and keyless: its body as `_chat` builds it, held as its door
-    holds it. A replay of its reply is metered at it."""
+    holds it."""
     ceiling = await hold_ceiling(home, request.model, provider)
     return _sent_bound(spec, _request_params(spec, provider, request, ceiling), ceiling)
 

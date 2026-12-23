@@ -4013,6 +4013,115 @@
       ],
       "shape": {
         "$defs": {
+          "BankedSend": {
+            "additionalProperties": false,
+            "description": "One send of a banked reply, as its admission closed.",
+            "properties": {
+              "bound": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Budget"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The most it may have cost, as its door was handed it."
+              },
+              "closed_unread": {
+                "description": "It may have billed with its bill unread (`SendOutcome.closed_unread`).",
+                "title": "Closed Unread",
+                "type": "boolean"
+              },
+              "usd": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The bill its provider reported, 0 where it could not have billed.",
+                "title": "Usd"
+              }
+            },
+            "required": [
+              "usd",
+              "closed_unread",
+              "bound"
+            ],
+            "title": "BankedSend",
+            "type": "object"
+          },
+          "Budget": {
+            "additionalProperties": false,
+            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
+            "properties": {
+              "rounds": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "Closed rounds after the origin, per cycle, read at each round boundary; 0 measures the origin only.",
+                "title": "Rounds"
+              },
+              "tokens": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "The campaign's billed tokens, shared like `usd`; the axis that still binds where a model has no rate on file.",
+                "title": "Tokens"
+              },
+              "usd": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "The campaign's USD, in its ceiling meter: one book its live cycles share.",
+                "title": "Usd"
+              },
+              "wall_clock_s": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "Seconds ONE launch runs, its clock afresh at every launch; a remote cell still open at the edge is cut and the run stops `wall_clock`.",
+                "title": "Wall Clock S"
+              }
+            },
+            "title": "Budget",
+            "type": "object"
+          },
           "RepairAttempt": {
             "additionalProperties": false,
             "description": "One attempt a call's repair ladder re-asked past: why it stopped, what it spent, never its text.",
@@ -4161,19 +4270,6 @@
             "title": "Content",
             "type": "string"
           },
-          "cost_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "What the call's admissions BOOKED across every send it made (a resend, a repair rung): each send at the bill its provider reported, one that could not have billed at nothing. Its own field rather than a ``usage`` key because ``usage`` counts tokens and this is money. ``None`` where any send's bill is unknown, never a smaller price; our rate prices it in its own field (``telemetry.py::rate_priced_usd``).",
-            "title": "Cost Usd"
-          },
           "finish_reason": {
             "anyOf": [
               {
@@ -4218,6 +4314,14 @@
             "title": "Schema Repair Errors",
             "type": "array"
           },
+          "sends": {
+            "description": "What the call's admissions BOOKED, one entry for every send it made over every rung (a resend, a repair): a replay meters each at its own read price, or at its own bound where its bill was never read.",
+            "items": {
+              "$ref": "#/$defs/BankedSend"
+            },
+            "title": "Sends",
+            "type": "array"
+          },
           "served_by": {
             "anyOf": [
               {
@@ -4239,11 +4343,6 @@
             },
             "title": "Tool Calls",
             "type": "array"
-          },
-          "unread_sends": {
-            "description": "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` ``None`` alone cannot say so.",
-            "title": "Unread Sends",
-            "type": "integer"
           },
           "usage": {
             "anyOf": [
@@ -4269,7 +4368,7 @@
         "required": [
           "content",
           "model",
-          "unread_sends"
+          "sends"
         ],
         "title": "LLMResponse",
         "type": "object"
@@ -5793,6 +5892,115 @@
       ],
       "shape": {
         "$defs": {
+          "BankedSend": {
+            "additionalProperties": false,
+            "description": "One send of a banked reply, as its admission closed.",
+            "properties": {
+              "bound": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Budget"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The most it may have cost, as its door was handed it."
+              },
+              "closed_unread": {
+                "description": "It may have billed with its bill unread (`SendOutcome.closed_unread`).",
+                "title": "Closed Unread",
+                "type": "boolean"
+              },
+              "usd": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The bill its provider reported, 0 where it could not have billed.",
+                "title": "Usd"
+              }
+            },
+            "required": [
+              "usd",
+              "closed_unread",
+              "bound"
+            ],
+            "title": "BankedSend",
+            "type": "object"
+          },
+          "Budget": {
+            "additionalProperties": false,
+            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
+            "properties": {
+              "rounds": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "Closed rounds after the origin, per cycle, read at each round boundary; 0 measures the origin only.",
+                "title": "Rounds"
+              },
+              "tokens": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "The campaign's billed tokens, shared like `usd`; the axis that still binds where a model has no rate on file.",
+                "title": "Tokens"
+              },
+              "usd": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "The campaign's USD, in its ceiling meter: one book its live cycles share.",
+                "title": "Usd"
+              },
+              "wall_clock_s": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "Seconds ONE launch runs, its clock afresh at every launch; a remote cell still open at the edge is cut and the run stops `wall_clock`.",
+                "title": "Wall Clock S"
+              }
+            },
+            "title": "Budget",
+            "type": "object"
+          },
           "RepairAttempt": {
             "additionalProperties": false,
             "description": "One attempt a call's repair ladder re-asked past: why it stopped, what it spent, never its text.",
@@ -5941,19 +6149,6 @@
             "title": "Content",
             "type": "string"
           },
-          "cost_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "What the call's admissions BOOKED across every send it made (a resend, a repair rung): each send at the bill its provider reported, one that could not have billed at nothing. Its own field rather than a ``usage`` key because ``usage`` counts tokens and this is money. ``None`` where any send's bill is unknown, never a smaller price; our rate prices it in its own field (``telemetry.py::rate_priced_usd``).",
-            "title": "Cost Usd"
-          },
           "finish_reason": {
             "anyOf": [
               {
@@ -5998,6 +6193,14 @@
             "title": "Schema Repair Errors",
             "type": "array"
           },
+          "sends": {
+            "description": "What the call's admissions BOOKED, one entry for every send it made over every rung (a resend, a repair): a replay meters each at its own read price, or at its own bound where its bill was never read.",
+            "items": {
+              "$ref": "#/$defs/BankedSend"
+            },
+            "title": "Sends",
+            "type": "array"
+          },
           "served_by": {
             "anyOf": [
               {
@@ -6019,11 +6222,6 @@
             },
             "title": "Tool Calls",
             "type": "array"
-          },
-          "unread_sends": {
-            "description": "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` ``None`` alone cannot say so.",
-            "title": "Unread Sends",
-            "type": "integer"
           },
           "usage": {
             "anyOf": [
@@ -6049,7 +6247,7 @@
         "required": [
           "content",
           "model",
-          "unread_sends"
+          "sends"
         ],
         "title": "LLMResponse",
         "type": "object"

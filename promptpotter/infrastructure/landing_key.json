@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "b4a64a69a794c846",
+  "key": "e5a2f3e1d49e22cc",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -96,7 +96,7 @@
     "draft readout": "9a6e8d6bc8389107",
     "draft rounds": "bcb15ce789d0bff5",
     "environment": "a1cf1ca3ebb3b57c",
-    "evaluator_reuse": "8f7702f59e5cf833",
+    "evaluator_reuse": "7bb47b4210a514e8",
     "fold checkpoint": "12218fad66670662",
     "free tier": "f84c7c7c3d6f065a",
     "grant": "4fb8305ca7d698f3",
@@ -115,7 +115,7 @@
     "model rates": "37044fbfb82740bb",
     "operator notices": "830173b6577e429e",
     "optimizer manifest": "1fac34890491c569",
-    "optimizer_reuse": "6564a0d3a6c574cb",
+    "optimizer_reuse": "4d00d665d581bc65",
     "producer lock": "4985c772892e97db",
     "readout pointer": "90f9b7ff4e9a399f",
     "route ceilings": "a26a0bc89bb98b03",
