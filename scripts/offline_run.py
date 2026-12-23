@@ -2001,11 +2001,11 @@ def mixed_panel(stores: Stores, dataset: str) -> None:
     if definition is None or definition.panel is None:
         raise KeyError(f"{dataset} owns no panel")
     search = [
-        {"kind": "seat", "id": f"{name.replace('/', '-')}/seed-{seed}", "inner_dataset": name, "run_seed": seed}
+        {"id": f"{name.replace('/', '-')}/seed-{seed}", "inner_dataset": name, "run_seed": seed}
         for name in L4_BENCHMARKS
         for seed in (0, 1)
     ]
-    held = {"kind": "seat", "id": "justlogic-d234/seed-2", "held_out": True, "run_seed": 2}
+    held = {"id": "justlogic-d234/seed-2", "held_out": True, "run_seed": 2}
     panel = {**definition.panel, "tasks": [*search, held]}
     materialized = stores.tenant_datasets.materialized_panel_dir(dataset)
     write_yaml(materialized / MATERIALIZED_PANEL_FILE, panel)
