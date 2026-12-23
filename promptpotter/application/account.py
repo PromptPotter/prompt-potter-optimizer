@@ -5,7 +5,7 @@ its record; a write that fails between the two repeats the record on the retry, 
 never as one missing. A terms acceptance is its consent line alone (`user_store.py::UserStore.accepted_terms`).
 """
 
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Literal, NamedTuple
@@ -296,12 +296,47 @@ def record_upload(stores: Stores, *, filename: str, kept: Path) -> None:
     _record(stores, "uploaded", subject=f"{filename} -> uploads/{kept.name}")
 
 
-class Trail(NamedTuple):
-    # Whose it is: empty where no readable account carries the email asked for.
-    own: frozenset[str]
-    lines: list[TrailLine]
-    # Workspaces that could not be read, so what they hold is missing from ``lines``.
-    unreadable: list[str]
+class TrailEntry(StrictModel):
+    """One `account_trail.py::TrailLine`, a blank where it has nothing to say."""
+
+    at: str
+    what: str
+    subject: str
+    campaign: str = Field(description="The campaign it acted on.")
+    dataset: str = Field(description="That campaign's dataset, while it still exists.")
+    by: str = Field(description="Who acted, where it is somebody else.")
+    device: str
+
+
+class AccountTrail(StrictModel):
+    """What an account did, oldest first."""
+
+    accounts: list[str] = Field(description="Whose it is: empty where no readable account carries the email asked for.")
+    lines: list[TrailEntry]
+    unreadable: list[str] = Field(
+        description="Workspaces that could not be read, so what they hold is missing from `lines`."
+    )
+
+
+def _trail(
+    own: Collection[str], lines: Iterable[TrailLine], datasets: Mapping[str, str], unreadable: list[str]
+) -> AccountTrail:
+    return AccountTrail(
+        accounts=sorted(own),
+        lines=[
+            TrailEntry(
+                at=line.at,
+                what=line.what,
+                subject=line.subject,
+                campaign=line.campaign_id,
+                dataset=datasets.get(line.campaign_id, ""),
+                by="" if line.actor in own else line.actor,
+                device=line.device or "",
+            )
+            for line in in_time_order(lines)
+        ],
+        unreadable=unreadable,
+    )
 
 
 OPERATOR_NOTIFIED = "operator_notified"
@@ -316,12 +351,13 @@ def _notice_lines(notices: Iterable[FiledNotice], about: Collection[str]) -> lis
     ]
 
 
-def tenant_trail(stores: Stores) -> Trail:
-    """The terminal's own trail. Whoever holds the terminal runs the box, so the box's own notices
-    (blank ``about``) are on it too."""
-    own = acting_principal(stores.identity).id
-    lines = [*workspace_lines(stores), *_notice_lines(filed_notices(stores.root), {own, ""})]
-    return Trail(frozenset({own}), in_time_order(lines), [])
+def tenant_trail(stores: Stores) -> AccountTrail:
+    """The caller's own trail; the operator's notices, about it or about no account, are the host's alone to read."""
+    own = {acting_principal(stores.identity).id}
+    lines = list(workspace_lines(stores))
+    if stores.identity.host:
+        lines += _notice_lines(filed_notices(stores.root), {*own, ""})
+    return _trail(own, lines, _datasets(stores.campaigns, lines), [])
 
 
 def _scanned(
@@ -344,7 +380,7 @@ def _who(account: AccountDir) -> str:
     return account.workspace.name if isinstance(account.user, Torn) else (account.user.email or account.user.user_id)
 
 
-def trail_by_email(root: Root, email: str) -> Trail:
+def trail_by_email(root: Root, email: str) -> AccountTrail:
     """The operator-admin read (decisions.md § 0004) of what one PERSON did, across every workspace on the box.
 
     Everything in a workspace they own, whoever did it, and their own lines in anyone else's: a
@@ -360,15 +396,18 @@ def trail_by_email(root: Root, email: str) -> Trail:
     )
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
     lines: list[TrailLine] = []
+    datasets: dict[str, str] = {}
     for account, found in _scanned(root, accounts if own else (), unreadable):
         if not isinstance(account.user, Torn) and account.user.user_id in own:
-            lines += found
+            theirs = found
         else:
-            lines += [
+            theirs = [
                 line._replace(subject=f"{account.workspace.name}:{line.subject}") for line in found if line.actor in own
             ]
+        lines += theirs
+        datasets |= _datasets(_campaigns_of(root, account), theirs)
     lines += _notice_lines(filed_notices(root), own)
-    return Trail(own, in_time_order(lines), unreadable)
+    return _trail(own, lines, datasets, unreadable)
 
 
 def _dataset_of(store: CampaignStore, campaign_id: str) -> str | None:
@@ -380,21 +419,27 @@ def _dataset_of(store: CampaignStore, campaign_id: str) -> str | None:
     return None if campaign is None else campaign.dataset_name
 
 
-class AccountTrail(NamedTuple):
-    who: str  # `_who`
-    trail: Trail
-    # Campaign id -> the dataset it optimizes, for each campaign a line names that still exists.
-    datasets: dict[str, str]
+def _campaigns_of(root: Root, account: AccountDir) -> CampaignStore:
+    return build_stores(default_identity(tenant_id=account.workspace.name), root=root).campaigns
 
 
-def trails_since(root: Root, since: float) -> tuple[list[AccountTrail], list[str]]:
+def _datasets(store: CampaignStore, lines: Iterable[TrailLine]) -> dict[str, str]:
+    """Campaign id -> the dataset it optimizes, for each campaign a line names that still exists."""
+    return {
+        campaign_id: dataset
+        for campaign_id in {line.campaign_id for line in lines if line.campaign_id}
+        if (dataset := _dataset_of(store, campaign_id)) is not None
+    }
+
+
+def trails_since(root: Root, since: float) -> tuple[list[tuple[str, AccountTrail]], list[str]]:
     """The operator-admin read (decisions.md § 0004) of what EVERY account did from ``since`` (epoch) on.
 
-    One trail per workspace that has a line, whoever acted in it, then the workspaces that could not be read.
+    One trail per workspace that has a line, whoever acted in it, by `_who`, then the workspaces that could not be read.
     """
     accounts = read_accounts(root.projects_root)
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
-    trails: list[AccountTrail] = []
+    trails: list[tuple[str, AccountTrail]] = []
     notices = filed_notices(root)
     for account, found in _scanned(root, accounts, unreadable):
         if isinstance(account.user, Torn):
@@ -402,18 +447,8 @@ def trails_since(root: Root, since: float) -> tuple[list[AccountTrail], list[str
         found += _notice_lines(notices, {account.user.user_id})
         recent = [line for line in found if (epoch_seconds(line.at) or 0.0) >= since]
         if recent:
-            store = build_stores(default_identity(tenant_id=account.workspace.name), root=root).campaigns
-            trails.append(
-                AccountTrail(
-                    _who(account),
-                    Trail(frozenset({account.user.user_id}), in_time_order(recent), []),
-                    {
-                        campaign_id: dataset
-                        for campaign_id in {line.campaign_id for line in recent if line.campaign_id}
-                        if (dataset := _dataset_of(store, campaign_id)) is not None
-                    },
-                )
-            )
+            datasets = _datasets(_campaigns_of(root, account), recent)
+            trails.append((_who(account), _trail({account.user.user_id}, recent, datasets, [])))
     return trails, unreadable
 
 

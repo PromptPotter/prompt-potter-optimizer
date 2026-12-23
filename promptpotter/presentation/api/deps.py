@@ -1,5 +1,4 @@
 import inspect
-import re
 from typing import Annotated, Any, get_origin
 
 from fastapi import Depends, Header, Query, Request, UploadFile
@@ -112,7 +111,7 @@ def read_input(model: type[ReadParams]) -> Any:
     the model's `route` names it, else a query one on a GET (a list repeats) and a field of one
     `RequestBody` named for the model on a POST. Each keeps its field's own constraints and
     description, so a value the model refuses is refused before the route runs."""
-    in_path = set(re.findall(r"\{(\w+)", model.route))
+    in_path = model.route_slots()
     params: list[inspect.Parameter] = []
     carried: dict[str, Any] = {}
     for name, field in model.model_fields.items():

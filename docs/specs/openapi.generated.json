@@ -213,6 +213,42 @@
         "title": "AccountTokens",
         "type": "object"
       },
+      "AccountTrail": {
+        "additionalProperties": false,
+        "description": "What an account did, oldest first.",
+        "properties": {
+          "accounts": {
+            "description": "Whose it is: empty where no readable account carries the email asked for.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TrailEntry"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "unreadable": {
+            "description": "Workspaces that could not be read, so what they hold is missing from `lines`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unreadable",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts",
+          "lines",
+          "unreadable"
+        ],
+        "title": "AccountTrail",
+        "type": "object"
+      },
       "ActValue": {
         "anyOf": [
           {
@@ -588,6 +624,54 @@
           "labels"
         ],
         "title": "ArchiveDatasets",
+        "type": "object"
+      },
+      "ArchiveInventory": {
+        "additionalProperties": false,
+        "description": "What the archive HOLDS, cut three ways — never what a pass would do to it.\n\nApart from :class:`ArchiveReport` because the two answer different questions: that one is a plan over the answers a\nmode is eligible to touch, this one is a census over every answer there is.",
+        "properties": {
+          "archive_writers": {
+            "default": 0,
+            "title": "Archive Writers",
+            "type": "integer"
+          },
+          "by_age": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryRow"
+            },
+            "title": "By Age",
+            "type": "array"
+          },
+          "by_dataset": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryRow"
+            },
+            "title": "By Dataset",
+            "type": "array"
+          },
+          "by_role": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryRow"
+            },
+            "title": "By Role",
+            "type": "array"
+          },
+          "orphan_index_rows": {
+            "default": 0,
+            "title": "Orphan Index Rows",
+            "type": "integer"
+          },
+          "total": {
+            "$ref": "#/components/schemas/InventoryRow"
+          }
+        },
+        "required": [
+          "by_dataset",
+          "by_role",
+          "by_age",
+          "total"
+        ],
+        "title": "ArchiveInventory",
         "type": "object"
       },
       "ArchiveMode": {
@@ -9924,6 +10008,41 @@
           "children"
         ],
         "title": "InnerCycleOutline",
+        "type": "object"
+      },
+      "InventoryRow": {
+        "additionalProperties": false,
+        "description": "One cut of the archive — a dataset, a pass role, or an age band.",
+        "properties": {
+          "answers": {
+            "title": "Answers",
+            "type": "integer"
+          },
+          "cold_bytes": {
+            "title": "Cold Bytes",
+            "type": "integer"
+          },
+          "configurations": {
+            "title": "Configurations",
+            "type": "integer"
+          },
+          "hot_bytes": {
+            "title": "Hot Bytes",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "configurations",
+          "answers",
+          "hot_bytes",
+          "cold_bytes"
+        ],
+        "title": "InventoryRow",
         "type": "object"
       },
       "JsonValue": {},
@@ -20414,6 +20533,54 @@
         ],
         "type": "string"
       },
+      "TrailEntry": {
+        "additionalProperties": false,
+        "description": "One `account_trail.py::TrailLine`, a blank where it has nothing to say.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "description": "Who acted, where it is somebody else.",
+            "title": "By",
+            "type": "string"
+          },
+          "campaign": {
+            "description": "The campaign it acted on.",
+            "title": "Campaign",
+            "type": "string"
+          },
+          "dataset": {
+            "description": "That campaign's dataset, while it still exists.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "what",
+          "subject",
+          "campaign",
+          "dataset",
+          "by",
+          "device"
+        ],
+        "title": "TrailEntry",
+        "type": "object"
+      },
       "TriggeredReading": {
         "additionalProperties": false,
         "description": "Fired once, re-read every round the panel reads: a later cut or lost election takes none back.",
@@ -22234,6 +22401,51 @@
           }
         },
         "summary": "Quota-Status",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/auth/trail": {
+      "get": {
+        "description": "What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt the server\nrefused and every command, the terminal's own included. Bare, the caller's own account's; with an ``email``, every\naccount on the box that carries it, which only whoever runs the box may ask.",
+        "operationId": "trail_api_v1_auth_trail_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "email",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "An account's email address.",
+              "title": "Email",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountTrail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Trail",
         "tags": [
           "Reads"
         ]
@@ -27315,6 +27527,57 @@
           }
         },
         "summary": "Archive-Datasets",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/workspace/archive/inventory": {
+      "get": {
+        "description": "What the measurement archive holds: configurations, answers and bytes by dataset, role and age, with the index\nrows no answer stands behind, which make every other count an upper bound. What a reclaim is sized against, so it is\nread before one, which destroys its own evidence. An archive the install owns only whoever runs the box may count.",
+        "operationId": "archive_inventory_api_v1_workspace_archive_inventory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scope to one dataset (default: every dataset).",
+              "title": "Dataset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveInventory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Archive-Inventory",
         "tags": [
           "Reads"
         ]

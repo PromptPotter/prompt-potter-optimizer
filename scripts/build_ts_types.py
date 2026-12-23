@@ -227,7 +227,7 @@ def _emit_read_queries() -> str:
     for kind, model in sorted(PARAMS_FOR_READ.items(), key=lambda kv: kv[0].value):
         if model.method != "GET":
             continue
-        slots = set(re.findall(r"\{(\w+)", model.route))
+        slots = model.route_slots()
         hints = typing.get_type_hints(model, include_extras=True)
         fields = [
             _emit_field(name, info, hints.get(name, info.annotation), omittable=not info.is_required())

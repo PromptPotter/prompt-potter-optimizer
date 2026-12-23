@@ -11,18 +11,10 @@ from promptpotter.application.commands.cycle_acts import read_payload_file
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.startability import offer_extras
-from promptpotter.application.maintenance.archive_maintenance import (
-    inventory_measurement_archive,
-    reindex_measurement_archive,
-)
+from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
 from promptpotter.application.maintenance.landing import Landing, holding_landing, land, last_landing, reset_refusal
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
-from promptpotter.application.views.render.maintenance import (
-    render_compaction,
-    render_inventory,
-    render_landing,
-    render_reset,
-)
+from promptpotter.application.views.render.maintenance import render_compaction, render_landing, render_reset
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CompactArchivePayload, CyclePayload
@@ -155,20 +147,13 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
-    stores = args.stores
-    mode = str(args.mode)
-    dataset: str | None = getattr(args, "dataset", None)
-    # A read, so off the command highway: a census filed as a `CommandRecord` bills a no-op.
-    if mode == "inventory":
-        inventory = inventory_measurement_archive(stores, dataset=dataset)
-        return CommandResult(data=inventory.model_dump(mode="json"), human=render_inventory(inventory, dataset=dataset))
     payload = OperatorInputError.validating(CompactArchivePayload, given_fields(args, CompactArchivePayload))
-    sent = await CommandDispatcher(stores).answer(
+    sent = await CommandDispatcher(args.stores).answer(
         campaign_acts.compact_archive, CommandCall(payload, door=Door.TERMINAL)
     )
     report = sent.result
     return CommandResult(
-        data=report.model_dump(mode="json"), human=render_compaction(payload.mode, report, dataset=dataset)
+        data=report.model_dump(mode="json"), human=render_compaction(payload.mode, report, dataset=payload.dataset)
     )
 
 
