@@ -188,11 +188,11 @@ class GuardMember(FrozenModel):
     bench_defaults_pin: str
     optimizer_models: tuple[str, ...]
     human_intervened: bool
-    # The root's `ArmActRecord` acts, on any line: one with any is read as no fenced search.
+    # The root's `ArmActRecord` acts, on any line: one with any is read as a human's.
     left_comparison: tuple[ArmAct, ...]
     # The campaign its last membership line joined.
     campaign: str | None = None
-    # What its cells were graded under beside their bench set (`PartitionRecord.cell_identity`).
+    # What its cells were graded under beside their bench set, as its mint drew them.
     cell_identity: CellIdentity = Field(default_factory=dict)
     treatment_digest: str = ""
     # As declared, `None` where no layer named one; with `draw`, which measurement of its origin and treatment it is.
@@ -277,11 +277,11 @@ def pair_guard(
         state = GuardState.UNCONTROLLED
         first = next(iter(uncontrolled_on), None)
         why = (
-            _unfenced(members, record)
+            "no campaign declared this comparison"
+            if first is None
+            else _unfenced(members, record)
             if first is GuardDifference.UNFENCED and record is not None
             else GUARD_DIFFERENCE_INFO[first]
-            if first is not None
-            else "no campaign declared this comparison"
         )
         sentence = f"{GUARD_STATE_INFO[state].label}: {why}."
     if left := sorted({act.value for m in members for act in m.left_comparison}):
@@ -459,7 +459,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     refused = [] if record is None else refused_arms(entries[0].stores, [record.name])
     verdict_absent = (
         ReadingState.UNDER_TWO_CELLS
-        if len(measured) < 2
+        if len(graded) < 2
         else ReadingState.PENDING
         if (ungraded_arms or refused) and guard.state is not GuardState.DIFFERS
         else None
@@ -483,7 +483,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
         verdict=verdict,
         refused_arms=refused,
         contrasts=_contrasts(measured, record, evaluator, origins, root),
-        verdict_line=_verdict_line(guard, verdict_absent, len(measured), ungraded_arms, refused),
+        verdict_line=_verdict_line(guard, verdict_absent, len(graded), ungraded_arms, refused),
         notes=_notes(
             verdict,
             guard,

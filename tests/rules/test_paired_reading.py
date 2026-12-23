@@ -427,8 +427,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         ({}, OriginsRead.APART, [GuardDifference.ORIGIN_READING], []),
     ):
         guard = pair_guard([base, _guarded(**moved)], None, origins=origins, root=fact_root())
-        apart = (guard.differs_on, guard.uncontrolled_on, guard.origins)
-        assert apart == (differs_on, uncontrolled_on, origins), f"{moved}, origins read {origins}"
+        assert (guard.differs_on, guard.uncontrolled_on, guard.origins) == (differs_on, uncontrolled_on, origins), moved
         assert guard.state is (GuardState.DIFFERS if differs_on else GuardState.UNCONTROLLED)
 
 
