@@ -7545,7 +7545,7 @@ STEPS: tuple[Step, ...] = (
     ),
     Step(
         "df6608f60ed0cc25",
-        "a6845094915e7745",
+        "ca2f8d73e407661b",
         "sp1: a campaign files its defaults whole; its shapes hold only fields always filed",
         translate=None,
     ),

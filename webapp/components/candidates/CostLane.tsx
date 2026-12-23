@@ -6,8 +6,7 @@ import { setViewKeys } from "@/lib/state/workspace";
 import { costBills, costSeries, type CostSlot } from "./series";
 
 // The cost lane on *axis*, whose i-th slot is `slots[i]`: the served bill at the address's grain,
-// every word of its reading the server's (`SpendByRound.readings`, `BilledSpend.reading`,
-// `RoundRemainder.unknown`).
+// every word of its reading the server's (`SpendByRound.readings`, `BilledSpend.reading`).
 export function costLane(
   dash: ServedDashboard,
   axis: PlotAxis,
@@ -28,7 +27,7 @@ export function costLane(
     const rest = round?.remainder;
     const own = slot.arm === null ? null : (bills.get(`${slot.round}/${slot.arm}`)?.spend ?? null);
     return [
-      `${label} · ${own?.reading ?? rest?.unknown ?? ARM_BILL_UNKNOWN}`,
+      `${label} · ${own?.reading ?? ARM_BILL_UNKNOWN}`,
       ...(rest?.spend ? [`${roundLabel(slot.round)} beyond its arms ${rest.spend.reading}`] : []),
     ].join(" · ");
   };

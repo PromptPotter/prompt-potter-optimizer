@@ -562,9 +562,9 @@ class HeldBudget(FrozenModel):
     share: Budget
 
 
-def bill_is_floor(unpriced: int | None) -> bool:
-    """A sum leaving out *unpriced* parts nothing priced is a floor; ``None``, not counted, is one too."""
-    return unpriced is None or unpriced > 0
+def bill_is_floor(unpriced: int) -> bool:
+    """A sum leaving out *unpriced* parts nothing priced is a floor."""
+    return unpriced > 0
 
 
 def bill_or_rate_usd(cost_usd: float | None, rate_priced_usd: float | None) -> float | None:
@@ -580,9 +580,8 @@ class UserSpend(NamedTuple):
     used_usd: float
     used_tokens: int
     unpriced_tokens: int
-    # How many bills went at no price, a token counted or not; ``None``, not counted. Every wording of a floor reads
-    # `bill_floor`; the lending keeps reading `unpriced_tokens` (`money_admit.py::Coupon.drew_unpriced_tokens`).
-    unpriced_parts: int | None
+    # How many bills went at no price, a token counted or not. Every wording of a floor reads `bill_floor`; the lending keeps reading `unpriced_tokens` (`money_admit.py::Coupon.drew_unpriced_tokens`).
+    unpriced_parts: int
     unreported_usd: float = 0.0
     rate_priced_usd: float = 0.0
 
@@ -612,14 +611,14 @@ class UserSpend(NamedTuple):
             usd_sum(self.used_usd, other.used_usd),
             self.used_tokens + other.used_tokens,
             self.unpriced_tokens + other.unpriced_tokens,
-            parts_sum(self.unpriced_parts, other.unpriced_parts),
+            self.unpriced_parts + other.unpriced_parts,
             usd_sum(self.unreported_usd, other.unreported_usd),
             usd_sum(self.rate_priced_usd, other.rate_priced_usd),
         )
 
     def less(self, other: UserSpend) -> UserSpend:
-        """Each figure netted; a count not counted stays not counted, never negated."""
-        return self.plus(UserSpend._make(None if part is None else -part for part in other))
+        """Each figure netted."""
+        return self.plus(UserSpend._make(-part for part in other))
 
 
 ZERO_SPEND = UserSpend(0.0, 0, 0, 0)
