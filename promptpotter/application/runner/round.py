@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import ruler_clock
 from promptpotter.application.bench.held_out import verify_on_saturation
-from promptpotter.application.bench.line import line_outlay, reserve_selection_pass
+from promptpotter.application.bench.line import line_outlay, line_reads, reserve_selection_pass
 from promptpotter.application.bench.node_context import (
     BenchChildren,
     BenchContext,
@@ -498,7 +498,9 @@ def closing_round(cycle: Cycle, stood: Round) -> ClosingRound:
     before = [rr for rr in cycle.rounds if rr.round < stood.round]
     cycle_dir = cycle.session.store.campaigns.cycle_dir(cycle.session.hop)
     audits = [*round_audits(cycle_dir, [rr.round for rr in before]), closing_audit(cycle_dir, stood.round)]
-    return ClosingRound(round=stood, line=[*before, stood], audits=audits, framing=cycle.framing)
+    return ClosingRound(
+        round=stood, line=[*before, stood], audits=audits, line_reads=line_reads(cycle.session), framing=cycle.framing
+    )
 
 
 async def close_round(cycle: Cycle, round_result: Round, round_num: int, session: Session) -> Round:

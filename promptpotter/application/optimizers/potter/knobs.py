@@ -114,7 +114,7 @@ class TranscriptKnobs(PanelShareKnobs):
     transcript_rounds: Annotated[Annotated[int, Field(ge=0)] | Unbounded, Knob(Estimand.SEARCH)] = Field(
         description=(
             "How many of the line's newest rounds ``sample_transcripts`` reads past the parent's own run: on each "
-            "row the line already read (`facade.py::line_reads`) that the parent does not miss, the newest miss by "
+            "row the line already read (`bench/line.py::line_reads`) that the parent does not miss, the newest miss by "
             "a candidate those rounds proposed. ``0`` is the parent's run alone; ``unbounded`` is every round. No "
             "transcript buys a row."
         )

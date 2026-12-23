@@ -255,6 +255,10 @@ class Lineage(CycleRead, Protocol):
     def rounds(self) -> Sequence[Round]:
         """Sealed: a round's optimizer state opens only through ``recall`` / ``slice``, which check what the node declares."""
 
+    @property
+    def line_reads(self) -> Mapping[str, int]:
+        """Each search row the line read, in the order last read (`bench/line.py::line_reads`)."""
+
     def stood_on_reading(self, at: RoundArm) -> PairedReading:
         """*at*'s arm (`b`) over the arm the line stands on (`a`), on the cells both hold."""
 
@@ -624,6 +628,8 @@ class ClosingRound:
     """The line's rounds through this one: the origin first, this one last."""
     audits: Sequence[RoundAudit | None]
     """One per round of ``line``; ``None`` where the round made no optimizer call."""
+    line_reads: Mapping[str, int]
+    """The rows the line had read before this round opened (`Lineage.line_reads`)."""
     framing: TaskDecomposition
 
 

@@ -98,7 +98,7 @@ BASELINE = {
     # and the public members of each object one of its properties exposes.
     "p_member": 13,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
-    "p_reads": 283,
+    "p_reads": 284,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
     "test_files": 86,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:

@@ -14,6 +14,7 @@ from promptpotter.application.bench.children import (
     placeholder_failures,
     skill_body_failures,
 )
+from promptpotter.application.bench.line import line_reads
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call, routed
 from promptpotter.application.intelligence.earned_blocks import answer_space_signature, earned_blocks_for
 from promptpotter.application.mask.backprop import select_branch_round
@@ -313,6 +314,10 @@ class BenchLineage(_BenchRead, Lineage):
     @property
     def rounds(self) -> Sequence[Round]:
         return self._cycle.sealed_rounds
+
+    @property
+    def line_reads(self) -> Mapping[str, int]:
+        return line_reads(self._cycle.session)
 
     def stood_on_reading(self, at: RoundArm) -> PairedReading:
         cycle = self._cycle
