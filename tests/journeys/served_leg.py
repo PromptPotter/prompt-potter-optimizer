@@ -1084,7 +1084,7 @@ def a_lever_arm_runs_its_overlay(leg: ServedLeg) -> Iterator[str]:
 
 def lever_seats(workspace: Path) -> dict[tuple[str, str], tuple[Any, bool]]:
     """Each lever arm's cell of an L4 outer, by overlay and seat: what it reads of its inner run (its parts, and each
-    step's input, output and cost), and whether that run sent an optimizer call of its own."""
+    step's input, output, reasoning and cost), and whether that run sent an optimizer call of its own."""
     ledger = leg_ledger(workspace)
     laid = {r["arm"]: str(r["state"]["overlay"]) for r in ledger if r["record_type"] == "arm" and r["state"]["overlay"]}
     inner = {path.parents[3].name: _jsonl(path) for path in inner_cycle_ledgers(leg_ledger_path(workspace))}
@@ -1092,7 +1092,9 @@ def lever_seats(workspace: Path) -> dict[tuple[str, str], tuple[Any, bool]]:
     for line in ledger:
         if line["record_type"] == "sample_scored" and (arm := laid.get(line["individual_id"])):
             result, data = line["result"], line["result"]["pipeline_data"]
-            steps = {n: (s["input"], s["output"], s["cost_usd"]) for n, s in data["step_tokens"].items()}
+            steps = {
+                n: (s["input"], s["output"], s.get("reasoning"), s["cost_usd"]) for n, s in data["step_tokens"].items()
+            }
             calls = [r for r in inner[data["cell_report"][INNER_CAMPAIGN_KEY]] if r["record_type"] == "llm_call"]
             sent = any(not call["payload"].get("cached") for call in calls)
             seats[arm, result["query"]] = (result["parts"], steps), sent
