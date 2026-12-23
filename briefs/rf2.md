@@ -26,7 +26,8 @@ set is closed, and whether it is short enough to list.
 **Decided**
 1. `closed_label_set` answers whether the set is closed and returns it whole. The 40 goes from that def; whatever guard keeps an open-answer
    bank from reading as closed stays (`len(distinct) > n_rows // 2`) and is printed with the banks in the tree it classifies each way.
-   **The lead's addition:** half the rows is a loose guard once the 40 is gone: a bank of 1,200 sums can repeat enough golds to pass it. If the census shows any open
+   **The lead's addition:** half the rows is a loose guard once the 40 is gone: `bigbench-multistep-arithmetic-two` holds 531 distinct golds in 1,200 rows and would read as
+   closed. TREC fine holds 50 in 1,695 (its definition is on no branch yet; test with a made bank of that shape). If the census shows any open
    or numeric bank in the tree reading as closed, tighten that one guard to a share of the rows that sorts every bank right, print each bank's share and the margin, and
    keep one number, not two. If no share sorts them, stop and report the shares.
 2. `reply_form` sends the closed sentence to every closed bank. No closed bank is sent a span example, at any size.
