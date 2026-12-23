@@ -10,14 +10,17 @@ from promptpotter.domain.paired_reading import ArmKey, Estimate, MeasurandUnit
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
 from promptpotter.domain.results_health import is_degraded, is_deprecated
 from promptpotter.domain.scoring import (
+    NO_RESULT,
     CellSheet,
     EvaluatorFacts,
     Grade,
     GradedCell,
     GradedParts,
     MeasuredCell,
+    PipelineData,
     RoleWord,
     RowsFold,
+    TurnRecord,
     is_verifier_graded,
 )
 from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
@@ -98,6 +101,26 @@ _ON_ERROR = frozenset(name for name, row in CELL_BINDINGS.items() if row.on_erro
 _RANKING_ROLES = frozenset({NodeRole.CANDIDATE_SOURCE, NodeRole.RANKER})
 
 
+def _rendered(turns: Sequence[TurnRecord]) -> str:
+    """The turns as a grader reads them: one head line a turn, then what it thought, said and saw."""
+    out: list[str] = []
+    for turn in turns:
+        head = f"[{turn.get('index', '?')}] {turn.get('source') or 'agent'}"
+        if step := turn.get("step"):
+            head += f" | step={step}"
+        if tools := turn.get("tools"):
+            head += f" | used {', '.join(str(t) for t in tools)}"
+        out.append(head)
+        for label, key in (("thought", "reasoning"), ("say", "message"), ("saw", "observation")):
+            if text := str(turn.get(key) or "").strip():
+                out.append(f"  {label}: {text}")
+    return "\n".join(out)
+
+
+def _trace(pipeline: PipelineData) -> str:
+    return (_rendered(pipeline.turns) if pipeline.turns else pipeline.reasoning_trace or "").strip()
+
+
 def _ran(facts: MeasuredCell, node: PipelineNode) -> bool:
     return facts.pipeline.terminal_node == node.name or node.name in facts.pipeline.step_timings
 
@@ -111,6 +134,11 @@ def cell_record(
     where the cell has a label. An errored cell binds only what was measured on it; an absent binding stays unbound,
     never a 0."""
     record: dict[str, object] = {"error": facts.error, "predicted": facts.predicted, "ground_truth": facts.ground_truth}
+    record["question"] = facts.pipeline.question or facts.query
+    if (answer := facts.predicted.strip()) and answer != NO_RESULT:
+        record["answer"] = answer
+    if trace := _trace(facts.pipeline):
+        record["trace"] = trace
     if rank is not None:
         record["ground_truth_rank"], record["n_candidates"] = rank
     if account := TokenAccount.from_step_tokens(facts.pipeline.step_tokens):

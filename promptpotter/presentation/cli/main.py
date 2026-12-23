@@ -52,7 +52,7 @@ from promptpotter.domain.read_inputs import (
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import OnDivergence
-from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS
+from promptpotter.domain.scoring import COLD_PIPELINE_KEYS
 from promptpotter.domain.spend import Budget
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PotterError
@@ -643,7 +643,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "the index rows carrying no detail file, which is what makes every other count an upper bound. It is what a "
         "reclaim is sized against, so it is taken BEFORE a bulk delete — the delete destroys its own evidence. A "
         "measurement row is paid LLM spend, so `compact` never drops a field — it moves pipeline_data's "
-        + ", ".join(f"`{key}`" for key in sorted(UNREAD_PIPELINE_KEYS))
+        + ", ".join(f"`{key}`" for key in sorted(COLD_PIPELINE_KEYS))
         + ", and stamps the "
         "run header with what left. Only `panel` runs (a candidate's own walk) are touched: `origin` and `parent` "
         "serve the overwhelming majority of cache replays. Refuses while any cycle can still append. Dry-run by "

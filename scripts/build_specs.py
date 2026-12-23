@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -24,7 +25,6 @@ from promptpotter.application.maintenance.landing import shipped_members
 from promptpotter.application.optimizer_contract import NodeMember
 from promptpotter.application.scoring.formula.compiler import part_closures
 from promptpotter.connectors import CONNECTORS
-from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.command_events import recorded_shape
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.kinds import KindTable
@@ -259,6 +259,18 @@ def function_verdicts_document() -> dict[str, Any]:
 _KEEP_TOKENS = "keep(tokens, 0.5, median(tokens, rows=origin))"
 _KEPT = "keep(tokens, 0.5, median(tokens, rows=origin)) * keep(latency, 0.25, median(latency, rows=origin))"
 _HALVED = "clamp(clamp(fitness / 2) + 0.2 * (clamp(1.0 / 2) - clamp(fitness / 2)))"
+_GRADERS = yaml.safe_load((_REPO / "promptpotter/assets/checkin/graders.yaml").read_text("utf-8"))
+
+
+def _grader_parts(grader: str, part: str) -> dict[str, str]:
+    """A shipped *grader*'s two parts named for *part*, at the legs' reply cap (`offline_run.py::grader_parts`)."""
+    asked = _GRADERS[grader][grader].replace(f"{grader}_rubric", f"{part}_rubric")
+    return {
+        f"{part}_rubric": _GRADERS[grader][f"{grader}_rubric"],
+        part: re.sub(r"max_tokens=\w+", "max_tokens=16", asked),
+    }
+
+
 _LEG_MAPS = {
     "leg criterion": {
         "fitness": "clamp(1 - label_match(predicted, ground_truth))",
@@ -270,7 +282,7 @@ _LEG_MAPS = {
     "leg lens kept": {
         "objective": f"clamp(clamp(fitness * {_KEPT}) + 0.2 * (clamp(1.0 * {_KEPT}) - clamp(fitness * {_KEPT})))"
     },
-    "leg graded": {"fitness": "clamp(graded)"},
+    "leg graded": {**_grader_parts("simpleqa", "graded"), "fitness": "clamp(graded)"},
 }
 
 
@@ -323,11 +335,8 @@ def map_freeze(filed: Mapping[str, Any]) -> dict[str, Any]:
     everything the id hashes; a part whose id moved while all of that stands refuses: its id was computed otherwise."""
     read: dict[str, Any] = {}
     for label, spec in shipped_maps().items():
-        grading = Grading(
-            evaluator=spec["evaluator"], graded_parts=GradedParts(**spec["graded_parts"]), judges={}, bound={}
-        )
         held = () if spec["connector"] is None else CONNECTORS.get(spec["connector"]).cell_bindings
-        read[label] = part_closures(grading, held)
+        read[label] = part_closures(spec["evaluator"], GradedParts(**spec["graded_parts"]), held)
         for name, now in read[label].items():
             before = (filed.get(label) or {}).get(name)
             if before is not None and before["id"] != now["id"] and {**before, "id": None} == {**now, "id": None}:

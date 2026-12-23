@@ -1,0 +1,119 @@
+"""A grader's send (J12): what a part that calls `model` asks, held as it is entered and kept in the reply store.
+
+A grade never sends: it reads the store (`compiler.py::_grader_rows`). A walk's phase enters a row's asks here once
+the turns would read it (`turns.py::_ScoringPhase.ask_ready`), so the book holds them in that order (J16)."""
+
+import asyncio
+import time
+import uuid
+from collections.abc import Mapping, Sequence
+
+from promptpotter.domain.evaluator import GraderAsk
+from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
+from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
+from promptpotter.infrastructure.llm.openai_compat import request_bound
+from promptpotter.infrastructure.llm.registry import openai_compat_spec
+from promptpotter.infrastructure.llm.send_failure import FailedSendError
+from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
+from promptpotter.infrastructure.llm.spend_book import CallLabel, bound_book, filed, room
+from promptpotter.infrastructure.llm.telemetry import current_round
+from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
+from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.shared.errors import UngeneratedRequestError
+
+
+class _ProviderFailedError(Exception):
+    """The provider's reply failed: the one failure an ask turns into an absent part."""
+
+    def __init__(self, cause: Exception) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+
+
+def request_of(model: str, prompt: str, *, temperature: float, max_tokens: int | None) -> ChatRequest:
+    """The one request a grader's `model` call builds, which `hash_call` files its reply under."""
+    return ChatRequest(
+        messages=[{"role": "user", "content": prompt}], model=model, temperature=temperature, max_tokens=max_tokens
+    )
+
+
+async def answered(request: ChatRequest, *, provider: str, node: str) -> tuple[str, str]:
+    """``(reply, error)``, exactly one said: a provider's failure is the error half, a refusal raises. The REPLY is
+    kept, never a verdict, in the bound account's `evaluator_reuse`, which replays, meters and keeps it."""
+    started = time.monotonic()
+    cache = account_stores(f"grader {node}").evaluator_reuse
+
+    async def send() -> LLMResponse:
+        # The catch covers the provider's reply alone: the cache's own keep raises.
+        try:
+            return await _sample(request, provider=provider, node=node, started=started)
+        except (FailedSendError, UngeneratedRequestError, ValueError) as exc:
+            raise _ProviderFailedError(exc) from exc
+
+    try:
+        response = (await cache.answer(send, node=node, kind="judge", provider=provider, request=request)).response
+    except _ProviderFailedError as failed:
+        return "", f"{type(failed.cause).__name__}: {failed.cause}"
+    return response.content or "", ""
+
+
+async def _sample(request: ChatRequest, *, provider: str, node: str, started: float) -> LLMResponse:
+    client = keyed_client(provider)
+    async with heartbeat(
+        CallBeat(uuid.uuid4().hex, node),
+        round_num=current_round(),
+        start_monotonic=started,
+        detail_fn=lambda: client.silence_detail(request.model, role="grader"),
+    ):
+        with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
+            return await client.chat(request, label=CallLabel(node, "judge"))
+
+
+async def _held(one: GraderAsk) -> str | None:
+    """*one*'s hold on the book, taken now: none where no book binds, no rate bounds it, or its reply is held (a
+    replay is metered at its own door). Waits for room in its caller's order, then holds with no await between: a refusal raises."""
+    request = one.request
+    assert isinstance(request, ChatRequest)
+    book, spec = bound_book(), openai_compat_spec(one.provider)
+    if book is None or spec is None or account_stores(f"grader {one.part}").evaluator_reuse.held(one.key) is not None:
+        return None
+    label = filed(CallLabel(one.part, "judge"))
+    bound = await request_bound(account_stores(label.node).root.home, spec, one.provider, request)
+    paid_by = sending_key(one.provider).paid_by
+    await room(label, bound, model=request.model, paid_by=paid_by)
+    return book.hold(bound, label, what=f"{label.node} on {request.model}", paid_by=paid_by, ledger=None)
+
+
+async def _asked(one: GraderAsk, hold: str | None) -> str:
+    """*one* sent or replayed under *hold*, released as it ends: its provider's failure words, else none."""
+    request = one.request
+    assert isinstance(request, ChatRequest)
+    try:
+        with scoped(reservation=hold):
+            return (await answered(request, provider=one.provider, node=one.part))[1]
+    finally:
+        if hold is not None and (book := bound_book()) is not None:
+            book.charges.release(hold)
+
+
+async def ask(asks: Sequence[GraderAsk], entry: asyncio.Lock) -> Mapping[str, str]:
+    """A row's *asks*: each held under *entry* in the order its phase entered the row, then all sent at once, none
+    waiting for another's reply. Answers the words each provider failed with, by request; a refusal raises."""
+    holds: list[str | None] = []
+    try:
+        async with entry:
+            for one in asks:
+                holds.append(await _held(one))
+    except BaseException:
+        if (book := bound_book()) is not None:
+            for hold in holds:
+                if hold is not None:
+                    book.charges.release(hold)
+        raise
+    # Each paid reply is kept: one refused leaves the others to land, then raises.
+    said = await asyncio.gather(
+        *(_asked(one, hold) for one, hold in zip(asks, holds, strict=True)), return_exceptions=True
+    )
+    if fault := next((s for s in said if isinstance(s, BaseException)), None):
+        raise fault
+    return {one.key: words for one, words in zip(asks, said, strict=True) if isinstance(words, str) and words}

@@ -59,7 +59,7 @@ from offline_run import (
     SEAT_PACK,
     SERVED,
     SERVED_PRESSES,
-    SHIPPED_JUDGES,
+    SHIPPED_GRADERS,
     SKIPPED,
     STEPPED,
     TWICE_PLACED,
@@ -1973,11 +1973,11 @@ def no_bank_row_outside_the_fence(leg: ServedLeg) -> Iterator[str]:
     """No captured request quotes a bank row outside the dataset fence: a row is data, never an instruction,
     wherever an optimizer quotes it (a row, a failure, a critique's evidence). Read off the leg's `requests/`,
     against the bank its world served (`offline_run.py::synthetic_rows`). A grader is no optimizer, so each
-    shipped judge's node is skipped (`offline_run.py::SHIPPED_JUDGES`)."""
+    shipped grader's requests are skipped (`offline_run.py::SHIPPED_GRADERS`)."""
     if not (capture := leg.workspace / "requests").is_dir():
         return
     stems = [" ".join(sample.query.split())[:40] for sample in synthetic_rows(ROWS)]
-    graders = tuple(f"{judge.name}_" for judge in SHIPPED_JUDGES)
+    graders = tuple(f"{grader}_" for grader in SHIPPED_GRADERS)
     for sent in sorted(p for p in capture.iterdir() if not p.name.startswith(graders)):
         messages = json.loads(sent.read_text(encoding="utf-8"))["request"]["messages"]
         text = " ".join(" ".join(m["content"].split()) for m in messages if isinstance(m.get("content"), str))

@@ -297,7 +297,7 @@ def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | N
     refused = _unlisted_refusal(res) or unpriced_refusal(unpriced_routes(res))
     if refused is not None or (fence := res.fence(stores)) is None:
         return refused
-    calls = res.optimizer.model_calls(res.cycle.config.judges)
+    calls = res.optimizer.model_calls(res.cycle.config.evaluator)
     return outside_free_tier_refusal(outside_free_tier(calls, res.params, res.chain, fence), fence.tier)
 
 

@@ -12,13 +12,13 @@ from pathlib import Path
 from typing import Any, ClassVar, NamedTuple, Required
 
 from promptpotter.config.paths import MEASUREMENTS_DIR
-from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer, Grading
+from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer
 from promptpotter.domain.l4.proxies import read_inner_report
 from promptpotter.domain.measurement_provenance import REUSABLE_MIN_GRADE, meets_grade
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, laid_chain
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.results_health import is_deprecated
-from promptpotter.domain.scoring import PIPELINE_ROW, UNREAD_PIPELINE_KEYS, MeasuredCell, PipelineData
+from promptpotter.domain.scoring import COLD_PIPELINE_KEYS, PIPELINE_ROW, MeasuredCell, PipelineData
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.infrastructure.store.io import (
@@ -187,7 +187,7 @@ class MovedFields(NamedTuple):
 def rejoined(answer: FiledAnswer, moved: PipelineData) -> FiledAnswer:
     """Only FILLS: the answer on disk is the truth for what it still holds."""
     hot = answer.cell.pipeline
-    back = {f: getattr(moved, f) for f in UNREAD_PIPELINE_KEYS if getattr(hot, f) is None}
+    back = {f: getattr(moved, f) for f in COLD_PIPELINE_KEYS if getattr(hot, f) is None}
     return replace(answer, cell=replace(answer.cell, pipeline=replace(hot, **back)))
 
 
@@ -203,7 +203,7 @@ def _by_answer(moved: Iterable[MovedFields]) -> list[MovedFields]:
 
 
 # A cold line, by wire key: the answer's address, and the pipeline fields a compaction moved (`PIPELINE_ROW`'s hints).
-_MOVED_HINTS = {key: PIPELINE_ROW.__annotations__[key] for key in sorted(UNREAD_PIPELINE_KEYS)}
+_MOVED_HINTS = {key: PIPELINE_ROW.__annotations__[key] for key in sorted(COLD_PIPELINE_KEYS)}
 _MOVED = typed_record("ColdPipeline", "The fields a compaction moved.", _MOVED_HINTS, module=__name__, open=False)
 COLD_ROW = typed_record(
     "ColdRecord",
@@ -224,7 +224,7 @@ def _encode_cold(moved: list[MovedFields]) -> bytes | None:
 def decode_cold(raw: bytes) -> list[MovedFields]:
     text = gzip.decompress(raw).decode("utf-8")
     held = [json.loads(line) for line in text.splitlines() if line.strip()]
-    moved = [(e["k"], {k: v for k, v in e["pd"].items() if k in UNREAD_PIPELINE_KEYS}) for e in held]
+    moved = [(e["k"], {k: v for k, v in e["pd"].items() if k in COLD_PIPELINE_KEYS}) for e in held]
     return [MovedFields(key, PipelineData.from_wire(pd)) for key, pd in moved]
 
 
@@ -347,10 +347,9 @@ class MeasurementArchive:
         role: MeasurementRole,
         created_at: str,
         output_keys: Mapping[str, tuple[str, ...]],
-        grading: Grading,
     ) -> list[str]:
-        """Each cell beside its provenance grade, filed with the outputs each node declared and the
-        grading it met; the addresses come back in that order."""
+        """Each cell beside its provenance grade, filed with the outputs each node declared; the
+        addresses come back in that order."""
         by_file: dict[str, list[FiledAnswer]] = {}
         refs: list[str] = []
         for cell, provenance in graded:
@@ -366,7 +365,6 @@ class MeasurementArchive:
                     provenance=provenance,
                     created_at=created_at,
                     output_keys=output_keys,
-                    grading=grading,
                 )
             )
         if not refs:

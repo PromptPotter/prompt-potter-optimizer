@@ -79,7 +79,7 @@ def answer_space_signature(labels: Iterable[Any], *, dataset: str) -> str:
 def _answer_space_signature(stores: Stores, closed: RoundClosedRecord, dataset: str) -> str:
     walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells}
     return answer_space_signature(
-        (cell.ground_truth for cell in walked_answers(stores, walked.values())), dataset=dataset
+        (cell.ground_truth for cell in walked_answers(stores, walked.values(), cold=False)), dataset=dataset
     )
 
 

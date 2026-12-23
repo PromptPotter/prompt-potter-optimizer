@@ -11,7 +11,7 @@ from pydantic import Field, computed_field
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.archive_row import FiledAnswer
-from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS, PipelineData
+from promptpotter.domain.scoring import COLD_PIPELINE_KEYS, PipelineData
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import inner_trees
 from promptpotter.infrastructure.store.measurement_archive import (
@@ -382,7 +382,7 @@ def _compacted(
 
         pipeline = answer.cell.pipeline
         moved: dict[str, Any] = {
-            f: value for f in sorted(UNREAD_PIPELINE_KEYS) if (value := getattr(pipeline, f)) is not None
+            f: value for f in sorted(COLD_PIPELINE_KEYS) if (value := getattr(pipeline, f)) is not None
         }
         if not moved:
             out.append(line)

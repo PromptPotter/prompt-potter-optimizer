@@ -1,5 +1,5 @@
 """Every name a graded cell binds, one row each with the source that binds it: the core's here, a connector's in its
-declaration (`Connector.cell_bindings`), a campaign's observations and judges beside them
+declaration (`Connector.cell_bindings`), a campaign's observations beside them
 (`compiler.py::campaign_bindings`)."""
 
 from collections import Counter
@@ -11,7 +11,7 @@ from promptpotter.domain.scoring import TURN_STEP_SUFFIX
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.worded import Worded
 
-BindingSource = Literal["cell", "channel", "row health", "pipeline", "turn", "observation", "connector", "judge"]
+BindingSource = Literal["cell", "channel", "row health", "pipeline", "turn", "observation", "connector"]
 
 
 class CellBinding(FrozenModel):
@@ -31,6 +31,9 @@ class CellBinding(FrozenModel):
     suffix: bool = False
     # The unit a level of it reads in (`compiler.py::_range`); ``None`` where its value set or `score` says it.
     unit: MeasurandUnit | None = None
+    # Read off what a compaction moves (`COLD_PIPELINE_KEYS`): a read handing answers to a part that reads it rejoins
+    # them (`MeasurementArchive.whole`), and no other pays.
+    cold: bool = False
 
     def holds(self, name: str) -> bool:
         return name.endswith(self.name) if self.suffix else name == self.name
@@ -96,6 +99,10 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             ),
             _row("error", "cell", "The cell's error message, else None.", kind="text", on_error=True),
             _row("predicted", "cell", "The answer the cell's reply carried.", kind="text", tells="answer"),
+            _row("answer", "cell", "The answer, stripped; unbound where blank or no result.", kind="text"),
+            _row(
+                "trace", "cell", "The cell's turns as a grader reads them, else its reasoning.", kind="text", cold=True
+            ),
             _row("ground_truth", "cell", "The sample's label.", kind="text", tells="label", on_error=True),
             _row("n_candidates", "cell", "How wide the ranking the truth sat in was.", tells="rank"),
             _row("input_tokens", "cell", "Input tokens the cell's steps spent.", unit="tokens", on_error=True),
@@ -117,18 +124,17 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             ),
             _row("cell_report", "pipeline", "The connector's report, bound key by key.", kind="many"),
             _row("diagnostics", "pipeline", "The backend's diagnostics of the cell.", kind="many"),
-            _row("judge_readings", "pipeline", "What each judge read off the cell.", kind="many"),
             _row("outcome_note", "pipeline", "The backend's note on the cell's outcome.", kind="text"),
             _row("question", "pipeline", "The question the pipeline was asked.", kind="text", on_error=True),
-            _row("reasoning_trace", "pipeline", "The reasoning the reply carried.", kind="text"),
+            _row("reasoning_trace", "pipeline", "The reasoning the reply carried.", kind="text", cold=True),
             _row("reply_slot", "pipeline", "The JSON slot the reply was asked in.", kind="text"),
             _row("result_ranking", "pipeline", "The ranking the pipeline returned.", kind="many"),
-            _row("step_phases", "pipeline", "Each step's phases.", kind="many"),
+            _row("step_phases", "pipeline", "Each step's phases.", kind="many", cold=True),
             _row("step_timings", "pipeline", "Seconds each step took.", kind="many"),
             _row("step_tokens", "pipeline", "Tokens and price each step spent.", kind="many"),
             _row("terminal_node", "pipeline", "The node that answered.", kind="text"),
-            _row("total_time", "pipeline", "Seconds the backend took over the cell."),
-            _row("turns", "pipeline", "The cell's agent turns.", kind="many"),
+            _row("total_time", "pipeline", "Seconds the backend took over the cell.", cold=True),
+            _row("turns", "pipeline", "The cell's agent turns.", kind="many", cold=True),
             _row("unread_sends", "pipeline", "Sends the backend made and never read."),
             _row("unworked_s", "pipeline", "Seconds the cell sat blocked, as filed."),
             _row("n_turns", "turn", "Agent turns the cell took."),

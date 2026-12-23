@@ -1,0 +1,761 @@
+{
+  "round": 0,
+  "arms": {
+    "8d64e9434366d178": {
+      "role": "origin",
+      "position": {
+        "round": 0,
+        "idx": 0,
+        "total": 1
+      },
+      "individual": {
+        "prompts": {
+          "llm_only": {
+            "fields": {
+              "persona": "You evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.",
+              "task_intent": "Decide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.",
+              "instruction": "Work the problem step-by-step. Identify each premise. Track negations, quantifiers (`all`, `some`, `no`), and conditionals (`if … then …`) explicitly. Trace the logical chain from premises to claim before you commit.",
+              "thinking_style": "Deliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on."
+            },
+            "shots": []
+          }
+        },
+        "pipeline_params": {
+          "steps": [
+            "llm_only"
+          ],
+          "llm_only": {
+            "provider": "openrouter",
+            "model": "openai/gpt-oss-20b:nitro",
+            "temperature": 0.0,
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "reasoning": {
+                  "type": "string",
+                  "description": "At most five short steps, one line each."
+                },
+                "answer": {
+                  "type": "string",
+                  "enum": [
+                    "TRUE",
+                    "FALSE",
+                    "Uncertain"
+                  ],
+                  "description": "The label."
+                }
+              },
+              "required": [
+                "reasoning",
+                "answer"
+              ],
+              "additionalProperties": false
+            },
+            "answer_fields": [
+              "answer"
+            ],
+            "reasoning_effort": "low",
+            "route_order": [
+              "Groq"
+            ]
+          }
+        },
+        "lineage": {
+          "parent_ids": [],
+          "changes_description": "Origin from the dataset's origin.yaml (llm_only)",
+          "variations": [],
+          "evidence_grounding": null
+        }
+      },
+      "overlay": {},
+      "validation_failures": [],
+      "built_from": [],
+      "sp_hash": "8b44c24606a22a62",
+      "config_key": "4e134430bbdb60f712f99c2b7a7ffd6d",
+      "resolved_params": {
+        "steps": [
+          "llm_only"
+        ],
+        "llm_only": {
+          "provider": "openrouter",
+          "model": "openai/gpt-oss-20b:nitro",
+          "temperature": 0.0,
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "reasoning": {
+                "type": "string",
+                "description": "At most five short steps, one line each."
+              },
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "TRUE",
+                  "FALSE",
+                  "Uncertain"
+                ],
+                "description": "The label."
+              }
+            },
+            "required": [
+              "reasoning",
+              "answer"
+            ],
+            "additionalProperties": false
+          },
+          "answer_fields": [
+            "answer"
+          ],
+          "reasoning_effort": "low",
+          "route_order": [
+            "Groq"
+          ]
+        }
+      },
+      "expected_samples": 4,
+      "walk": 0,
+      "state": "measured",
+      "locked_in": null
+    }
+  },
+  "folds": {
+    "8d64e9434366d178": {
+      "levels": {
+        "fitness": {
+          "value": 0.75,
+          "ci_lo": 0.19412044968324338,
+          "ci_hi": 0.9936905367902901,
+          "n": 4,
+          "se": null,
+          "unit": "rate",
+          "form": "level"
+        },
+        "hit": {
+          "value": 0.75,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "rate",
+          "form": "level"
+        },
+        "mean_latency": {
+          "value": 1.0,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "seconds",
+          "form": "level"
+        },
+        "mean_cost": {
+          "value": 0.0,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "usd",
+          "form": "level"
+        },
+        "mean_tokens": {
+          "value": 945.0,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "tokens",
+          "form": "level"
+        },
+        "error_rate": {
+          "value": 0.0,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "rate",
+          "form": "level"
+        },
+        "degraded_rate": {
+          "value": 0.0,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "rate",
+          "form": "level"
+        },
+        "mean_retrieval_shortfall": {
+          "value": 0.0001220703125,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "score",
+          "form": "level"
+        },
+        "node_recall": {
+          "llm_only": {
+            "value": 0.75,
+            "ci_lo": null,
+            "ci_hi": null,
+            "n": 4,
+            "se": null,
+            "unit": "rate",
+            "form": "level"
+          }
+        },
+        "length": {
+          "value": 0.9785820105820107,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "score",
+          "form": "level"
+        },
+        "objective": {
+          "value": 0.7828656084656085,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "score",
+          "form": "level"
+        },
+        "tokens": {
+          "value": 945.0,
+          "ci_lo": null,
+          "ci_hi": null,
+          "n": 4,
+          "se": null,
+          "unit": "tokens",
+          "form": "level"
+        }
+      },
+      "graded_parts": {
+        "fitness": "fitness",
+        "composite": "objective",
+        "hit": "hit"
+      },
+      "criterion_reads": [
+        "tokens"
+      ],
+      "total": 4,
+      "walked": 4,
+      "cached": 0,
+      "deprecated": 0,
+      "degraded": 0,
+      "tokens": {
+        "input": 2856,
+        "output": 924,
+        "reasoning": 0,
+        "cache_read": null,
+        "cache_write": 0
+      }
+    }
+  },
+  "caught": {},
+  "election": {
+    "leading": "8d64e9434366d178",
+    "ending": "adopted",
+    "adopted": {
+      "round": 0,
+      "arm": "8d64e9434366d178"
+    },
+    "electable": [],
+    "vs_reference": {},
+    "elects_on": "fitness",
+    "deciding_pair": null,
+    "reelection": null,
+    "crowned_on": null,
+    "stall": "starts"
+  },
+  "origin_panel": {
+    "positions": [
+      1,
+      2,
+      4,
+      15
+    ],
+    "lead": {
+      "scope": "report",
+      "spec": {
+        "alpha": 0.05
+      },
+      "state": "same_individual",
+      "a": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__c659f1",
+              "cycle_id": "cycle_395bce4d114d"
+            }
+          ],
+          "individual_id": "8d64e9434366d178",
+          "arm": {
+            "key": "8d64e9434366d178",
+            "round": 0,
+            "label": "C0"
+          },
+          "pass_role": null
+        },
+        "n": 4,
+        "bought": 0
+      },
+      "b": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__c659f1",
+              "cycle_id": "cycle_395bce4d114d"
+            }
+          ],
+          "individual_id": "8d64e9434366d178",
+          "arm": {
+            "key": "8d64e9434366d178",
+            "round": 0,
+            "label": "C0"
+          },
+          "pass_role": null
+        },
+        "n": 4,
+        "bought": 0
+      },
+      "cell_set": {
+        "name": "origin_panel",
+        "basis": "declared",
+        "id": "2e56336bb1fcb7c3",
+        "dataset_hash": "c506948c63c90bc694648e0e8aa43860",
+        "size": 4
+      },
+      "instrument_id": "c506948c63c90bc694648e0e8aa43860",
+      "ranked_by": null
+    },
+    "earlier": [],
+    "triggered": []
+  },
+  "health": {
+    "grade": "healthy",
+    "cause": null,
+    "samples": 4,
+    "structural_count": 0,
+    "hole_count": 0,
+    "no_result_count": 0,
+    "not_attempted": 0,
+    "unscored": 0,
+    "degraded_rate": 0.0,
+    "consecutive_degraded_rounds": 0,
+    "prior_clean_rounds": 0,
+    "dominant_node": null,
+    "node_failure_rates": {},
+    "node_warnings": {},
+    "last_error": null
+  },
+  "start": {
+    "constant_floor": {
+      "label": "FALSE",
+      "floor": 0.5,
+      "lift": {
+        "value": 0.25,
+        "ci_lo": -0.5456115763209268,
+        "ci_hi": 1.0456115763209268,
+        "n": 4,
+        "se": 0.25,
+        "unit": "score",
+        "form": "lift"
+      },
+      "below": false
+    },
+    "none_right": false,
+    "headroom": true,
+    "misses": 1,
+    "misses_out_of_form": 0,
+    "hits": 3,
+    "hits_out_of_form": 0
+  },
+  "optimizer_state": {
+    "manifest": "potter",
+    "population": [],
+    "prompt_hashes": {
+      "l1_generate": "121171738f20a59a",
+      "l1_critique": "ada00ce63e95be21",
+      "l2_context": "8d168e20d4d04771",
+      "l3_plan": "d2ddafc9bf47e0fa"
+    },
+    "slices": {
+      "l2_memory": {
+        "recombinations": [],
+        "for_round": null,
+        "guard_breaches": []
+      },
+      "l3_memory": {
+        "plan": "",
+        "note": "",
+        "guard_breaches": []
+      },
+      "ladder": {
+        "l1_stall_count": 0,
+        "l2": {
+          "fires": 0,
+          "stall_count": 0,
+          "entered_round": null
+        },
+        "l3": {
+          "fires": 0,
+          "stall_count": 0,
+          "entered_round": null
+        }
+      },
+      "steer": {
+        "nodes": {}
+      },
+      "block_pool": {
+        "entries": []
+      },
+      "demo_pool": {
+        "keys": [
+          "b06285049ac4e024",
+          "43e70bba536329f2",
+          "91575d5010094a0a",
+          "5f136c5d49e6fd78",
+          "b1aca124f4c8d14b",
+          "b706f6b5c0ee0f21",
+          "f78b0ca9c5028503",
+          "dde008857dca6bd9",
+          "934963be7f9730ac",
+          "b66c5771edc376db"
+        ]
+      }
+    },
+    "outputs": {
+      "critique": {
+        "readout": null
+      },
+      "l1_readout": {
+        "l1_yield": null,
+        "l1_proposed": 0,
+        "l1_rejected": {},
+        "l1_exploration_budget": null,
+        "l1_parse_failure": null,
+        "axis_memory_peaked": []
+      }
+    }
+  },
+  "optimizer_facts": [
+    {
+      "key": "seen_rows",
+      "label": "draw rows the line had read",
+      "text": "0",
+      "value": 0.0,
+      "kind": "stat"
+    }
+  ],
+  "controller_rule": null,
+  "at_offset": 122,
+  "sheets": {
+    "cells": {
+      "8d64e9434366d178": [
+        {
+          "sample_key": "3e5e56beee8fa770",
+          "query": "Premises:\npremise answer conjunction count tollens modus. tollens backward case decide stated restate. table answer tollens parity derive claim.\n\nClaim: row 4 disjunction enumerate conditional quantifier rewrite.\n\nIs the claim TRUE, FALSE, or Uncertain given the premises?",
+          "ground_truth": "FALSE",
+          "predicted": "FALSE",
+          "error": null,
+          "pipeline_data": {
+            "total_time": 1.0,
+            "terminal_node": "llm_only",
+            "step_timings": {
+              "llm_only": 1.0
+            },
+            "step_tokens": {
+              "llm_only": {
+                "input": 714,
+                "output": 231,
+                "reasoning": 0,
+                "cache_write": 0,
+                "estimated": false,
+                "cost_usd": 0.0,
+                "model": "openai/gpt-oss-20b:nitro",
+                "provider": "openrouter",
+                "served_by": "OfflineHost",
+                "finish_reason": "stop"
+              }
+            },
+            "unread_sends": 0,
+            "diagnostics": {
+              "step_statuses": {
+                "llm_only": "success"
+              }
+            },
+            "unworked_s": 0.0,
+            "result_ranking": [
+              {
+                "candidate": "FALSE",
+                "relevance_score": 1.0
+              }
+            ],
+            "reasoning_trace": "offline trace for k=7",
+            "judge_readings": {
+              "graded": {
+                "label": "CORRECT",
+                "why": "graded CORRECT by openai/gpt-oss-120b"
+              }
+            },
+            "target_prompt_chars": 1256,
+            "final_ranking": [
+              {
+                "candidate": "FALSE",
+                "relevance_score": 1.0
+              }
+            ],
+            "retrieval_shortfall": 0.0001220703125,
+            "graded": 1.0,
+            "reply_slot": "answer"
+          },
+          "cached": false,
+          "answer": "4e134430bbdb60f712f99c2b7a7ffd6d.80c807df10e1",
+          "parts": {
+            "fitness": 1.0,
+            "hit": 1.0,
+            "node_recall": {
+              "llm_only": 1.0
+            },
+            "length": 0.9785820105820107,
+            "objective": 0.9785820105820107
+          },
+          "readings": {
+            "fitness": {
+              "span": "FALSE",
+              "answer_form": "in_form"
+            }
+          }
+        },
+        {
+          "sample_key": "2ea98a97ce017664",
+          "query": "Premises:\nclosed modus backward case conditional each. evidence entail proven conditional commit scope. quantifier closed case decide table disjunction.\n\nClaim: row 15 negation split track facts restate.\n\nIs the claim TRUE, FALSE, or Uncertain given the premises?",
+          "ground_truth": "FALSE",
+          "predicted": "FALSE",
+          "error": null,
+          "pipeline_data": {
+            "total_time": 1.0,
+            "terminal_node": "llm_only",
+            "step_timings": {
+              "llm_only": 1.0
+            },
+            "step_tokens": {
+              "llm_only": {
+                "input": 714,
+                "output": 231,
+                "reasoning": 0,
+                "cache_write": 0,
+                "estimated": false,
+                "cost_usd": 0.0,
+                "model": "openai/gpt-oss-20b:nitro",
+                "provider": "openrouter",
+                "served_by": "OfflineHost",
+                "finish_reason": "stop"
+              }
+            },
+            "unread_sends": 0,
+            "diagnostics": {
+              "step_statuses": {
+                "llm_only": "success"
+              }
+            },
+            "unworked_s": 0.0,
+            "result_ranking": [
+              {
+                "candidate": "FALSE",
+                "relevance_score": 1.0
+              }
+            ],
+            "reasoning_trace": "offline trace for k=7",
+            "judge_readings": {
+              "graded": {
+                "label": "CORRECT",
+                "why": "graded CORRECT by openai/gpt-oss-120b"
+              }
+            },
+            "target_prompt_chars": 1256,
+            "final_ranking": [
+              {
+                "candidate": "FALSE",
+                "relevance_score": 1.0
+              }
+            ],
+            "retrieval_shortfall": 0.0001220703125,
+            "graded": 1.0,
+            "reply_slot": "answer"
+          },
+          "cached": false,
+          "answer": "4e134430bbdb60f712f99c2b7a7ffd6d.7a08b62bddea",
+          "parts": {
+            "fitness": 1.0,
+            "hit": 1.0,
+            "node_recall": {
+              "llm_only": 1.0
+            },
+            "length": 0.9785820105820107,
+            "objective": 0.9785820105820107
+          },
+          "readings": {
+            "fitness": {
+              "span": "FALSE",
+              "answer_form": "in_form"
+            }
+          }
+        },
+        {
+          "sample_key": "2637ae0898a7b9f7",
+          "query": "Premises:\nrestate entail ponens track premise chain. parity trace literals lemma rewrite case. conjunction audit step parity check resolve.\n\nClaim: row 1 conditional symbol confirm entail modus.\n\nIs the claim TRUE, FALSE, or Uncertain given the premises?",
+          "ground_truth": "TRUE",
+          "predicted": "FALSE",
+          "error": null,
+          "pipeline_data": {
+            "total_time": 1.0,
+            "terminal_node": "llm_only",
+            "step_timings": {
+              "llm_only": 1.0
+            },
+            "step_tokens": {
+              "llm_only": {
+                "input": 714,
+                "output": 231,
+                "reasoning": 0,
+                "cache_write": 0,
+                "estimated": false,
+                "cost_usd": 0.0,
+                "model": "openai/gpt-oss-20b:nitro",
+                "provider": "openrouter",
+                "served_by": "OfflineHost",
+                "finish_reason": "stop"
+              }
+            },
+            "unread_sends": 0,
+            "diagnostics": {
+              "step_statuses": {
+                "llm_only": "success"
+              }
+            },
+            "unworked_s": 0.0,
+            "result_ranking": [
+              {
+                "candidate": "FALSE",
+                "relevance_score": 1.0
+              }
+            ],
+            "reasoning_trace": "offline trace for k=3",
+            "judge_readings": {
+              "graded": {
+                "label": "CORRECT",
+                "why": "graded CORRECT by openai/gpt-oss-120b"
+              }
+            },
+            "target_prompt_chars": 1256,
+            "final_ranking": [
+              {
+                "candidate": "FALSE",
+                "relevance_score": 1.0
+              }
+            ],
+            "retrieval_shortfall": 0.0001220703125,
+            "graded": 1.0,
+            "reply_slot": "answer"
+          },
+          "cached": false,
+          "answer": "4e134430bbdb60f712f99c2b7a7ffd6d.b8438916f3fb",
+          "parts": {
+            "fitness": 0.0,
+            "hit": 0.0,
+            "node_recall": {
+              "llm_only": 0.0
+            },
+            "length": 0.9785820105820107,
+            "objective": 0.19571640211640215
+          },
+          "readings": {
+            "fitness": {
+              "span": "FALSE",
+              "answer_form": "in_form"
+            }
+          }
+        },
+        {
+          "sample_key": "f973e91051272f66",
+          "query": "Premises:\nexhaust trace literals confirm commit count. modus claim count negation isolate confirm. goal confirm parity quantifier audit ponens.\n\nClaim: row 2 consistent conjunction restate contradict quantifier.\n\nIs the claim TRUE, FALSE, or Uncertain given the premises?",
+          "ground_truth": "TRUE",
+          "predicted": "TRUE",
+          "error": null,
+          "pipeline_data": {
+            "total_time": 1.0,
+            "terminal_node": "llm_only",
+            "step_timings": {
+              "llm_only": 1.0
+            },
+            "step_tokens": {
+              "llm_only": {
+                "input": 714,
+                "output": 231,
+                "reasoning": 0,
+                "cache_write": 0,
+                "estimated": false,
+                "cost_usd": 0.0,
+                "model": "openai/gpt-oss-20b:nitro",
+                "provider": "openrouter",
+                "served_by": "OfflineHost",
+                "finish_reason": "stop"
+              }
+            },
+            "unread_sends": 0,
+            "diagnostics": {
+              "step_statuses": {
+                "llm_only": "success"
+              }
+            },
+            "unworked_s": 0.0,
+            "result_ranking": [
+              {
+                "candidate": "TRUE",
+                "relevance_score": 1.0
+              }
+            ],
+            "reasoning_trace": "offline trace for k=7",
+            "judge_readings": {
+              "graded": {
+                "label": "CORRECT",
+                "why": "graded CORRECT by openai/gpt-oss-120b"
+              }
+            },
+            "target_prompt_chars": 1256,
+            "final_ranking": [
+              {
+                "candidate": "TRUE",
+                "relevance_score": 1.0
+              }
+            ],
+            "retrieval_shortfall": 0.0001220703125,
+            "graded": 1.0,
+            "reply_slot": "answer"
+          },
+          "cached": false,
+          "answer": "4e134430bbdb60f712f99c2b7a7ffd6d.128d9020def4",
+          "parts": {
+            "fitness": 1.0,
+            "hit": 1.0,
+            "node_recall": {
+              "llm_only": 1.0
+            },
+            "length": 0.9785820105820107,
+            "objective": 0.9785820105820107
+          },
+          "readings": {
+            "fitness": {
+              "span": "TRUE",
+              "answer_form": "in_form"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -527,26 +527,51 @@
         "texts": "62babe43"
       },
       "fitness": {
-        "id": "part_8141eafb",
+        "id": "part_c6bd6cfc",
         "named": true,
         "revisions": {
-          "clamp": 1
+          "clamp": 1,
+          "model": 1,
+          "render": 1,
+          "score_of": 1
         },
         "sources": {
-          "graded": "unbound"
+          "answer": "cell",
+          "ground_truth": "cell",
+          "question": "pipeline"
         },
-        "texts": "3304d622"
+        "texts": "9a66f4f8"
+      },
+      "graded": {
+        "id": "part_22b397f2",
+        "named": false,
+        "revisions": {
+          "model": 1,
+          "render": 1,
+          "score_of": 1
+        },
+        "sources": {
+          "answer": "cell",
+          "ground_truth": "cell",
+          "question": "pipeline"
+        },
+        "texts": "ad1689e8"
       },
       "hit": {
-        "id": "part_d902b063",
+        "id": "part_d0aef51d",
         "named": true,
         "revisions": {
-          "clamp": 1
+          "clamp": 1,
+          "model": 1,
+          "render": 1,
+          "score_of": 1
         },
         "sources": {
-          "graded": "unbound"
+          "answer": "cell",
+          "ground_truth": "cell",
+          "question": "pipeline"
         },
-        "texts": "b9a7cbdd"
+        "texts": "23fbe947"
       },
       "length": {
         "id": "part_e684d1c9",
@@ -617,17 +642,22 @@
         "texts": "6c4d0b45"
       },
       "objective": {
-        "id": "part_22a6d77b",
+        "id": "part_3bf0adfe",
         "named": true,
         "revisions": {
           "clamp": 1,
-          "keep": 1
+          "keep": 1,
+          "model": 1,
+          "render": 1,
+          "score_of": 1
         },
         "sources": {
-          "graded": "unbound",
+          "answer": "cell",
+          "ground_truth": "cell",
+          "question": "pipeline",
           "tokens": "channel"
         },
-        "texts": "9f06fbde"
+        "texts": "03e89f46"
       },
       "recall_at": {
         "id": "part_5401b89b",

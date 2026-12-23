@@ -6,7 +6,7 @@
 
 ```
 shared < domain < config < infrastructure/ (store) < llm/ < projections/, backend.py < data_root.py < connectors/
-  < G   grading: scoring/{formula,judges}/, scoring/{classification,paired,race_protocol,row_diagnostics,round_analysis}.py,
+  < G   grading: scoring/formula/, scoring/{classification,paired,race_protocol,replies,row_diagnostics,round_analysis}.py,
         intelligence/{rasch,adaptive_queue_mechanism}.py
   < A0  optimizer_contract.py
   < A1  pipeline_resolve.py, optimizer_manifest.py, config_map.py, free_tier.py, the datasets/ readers
@@ -43,6 +43,7 @@ A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, 
 - **A served read is a `ReadKind` row plus its `read_params.py::ReadParams` model, which holds every per-read fact** (route, method, HTTP framing and input stamp, terminal renderer, the bot's relay, whether a host calls it) but its wire fields, the `domain/read_inputs.py` model it extends, from which its terminal verb, the row's in `presentation/cli/main.py::READ_VERBS`, derives its flags (the lazy `--help` imports no application model); `api/routers/reads.py` mounts it, so no route is written, and no surface keeps a per-read table. Address it by the id of the entity it is a fact ABOUT, resolve it here, never in the router, serve the provenance a client would otherwise diff, and give it its row in [`webapp/lib/CLAUDE.md`](../../webapp/lib/CLAUDE.md) § Display-data sources.
 - **`commands/dispatcher.py` is the sole filer of a `CommandRecord`** <!-- probe: git grep -cE "CommandRecord\(" -- promptpotter/application/*.py == 1 --> **and imports no handler** <!-- probe: git grep -cE "^from promptpotter\.application\.commands\." -- promptpotter/application/commands/dispatcher.py == 0 -->: a `CommandKind` row names its `module:handler`, imported at dispatch. **A handler is its act**, one function `(dispatched) -> R` run after the filing, so what it raises ends the command `rejected`, its refusal kept; the dispatcher refuses, unfiled, only what the kind's row and the payload's address say (`dispatcher.py::CommandDispatcher.open`). Its one read for a handler before the filing is a loop press's hold (`dispatcher.py::DispatchedToLoop.hold`): a press is asked of the run that held its cycle then, and refused by its handler where none did.
 - **Every ingress edits an origin through an `EditDraftPatch`, applied in `datasets/draft_patch.py`**, never in `api/routers/`. A projection reading the draft's connector or criterion lives in `datasets/draft_campaign.py`, never in `jobs/launcher/` (an import cycle through `pipeline_resolve`). A draft is kept only once its response is built.
+- **A grader emits absence, never zero**: a provider's failure is an absent part, costing the measurement nothing; any other exception, and a refused send, raises, so the cell is an error row, never a no-grade.
 - **A schemaless pipeline (no `connector`, no nodes) is a typed 422**, never a 500, which reads as `transient` and the webapp retries.
 
 ## The bench

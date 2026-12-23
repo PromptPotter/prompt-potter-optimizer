@@ -177,6 +177,7 @@ class Cell(StrictModel):
     ground_truth_text: str = Field(description="That label as a surface shows it (`scoring::ground_truth_text`).")
     predicted: str
     status: SampleStatus
+    ungraded: str | None = Field(default=None, description="Why no evaluator reads it: no held campaign bought it.")
     fitness: float | None = None
     fitness_text: str | None = Field(default=None, description="`fitness` in its fitness part's unit; null beside it.")
     error: str | None = None

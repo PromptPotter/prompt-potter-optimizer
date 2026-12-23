@@ -16,8 +16,34 @@ from promptpotter.domain.scoring import (
     PartFacts,
     RoleWord,
 )
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.hashing import stable_hash
+
+# A grade's read of the reply store: the reply filed under a request's key, else ``None`` (J10).
+type ReplyRead = Callable[[str], str | None]
+
+
+class GraderAsk(NamedTuple):
+    """One grader's request on one cell (J15): the part that sends it, its `hash_call` key, the request, its gateway."""
+
+    part: str
+    key: str
+    request: object
+    provider: str
+
+
+class GraderCall(StrictModel):
+    """A grader's one `model` call (J7), read off its part's text alone (J18): what admission prices, the free tier
+    fences and a mint's routes list."""
+
+    part: str
+    model: str
+    provider: str
+    temperature: float
+    max_tokens: int | None
+
+    def answered_by(self) -> tuple[str, str]:  # As `NodeCall.answered_by` names a call's.
+        return self.provider, self.model
 
 
 class RowSelection(NamedTuple):
@@ -83,18 +109,18 @@ def closure_said(
     texts: Mapping[str, str],
     revisions: Mapping[str, int],
     sources: Mapping[str, str],
-    judges: Mapping[str, str],
     bound: Mapping[str, float | None],
     *,
     named: bool,
 ) -> dict[str, object]:
     """Everything a part's value depends on, and nothing a reader does not read: its closure's texts as Python spells
-    them, the revision of each function it calls, the source of each binding it reads, each judge's instrument, each
+    them, the revision of each function it calls, the source of each binding it reads, each
     bound value it reads (``None`` where none is filed yet), and whether the knob names it (its charge reads its `lo`).
     What `closure_id` hashes, and what the freeze (`build_specs.py::map_freeze`) files and compares."""
     said: dict[str, object] = {"texts": texts, "revisions": revisions, "sources": sources, "named": named}
     # A clause its closure reads nothing of is not said, not even empty: one changing shape re-keys its readers alone.
-    said |= {clause: held for clause, held in (("judges", judges), ("bound", bound)) if held}
+    if bound:
+        said["bound"] = bound
     return said
 
 
@@ -123,9 +149,19 @@ class Evaluator:
     contract_rows: tuple[str, ...]
     # Each aggregate over a selection with no value yet, with the parts reading it, absent on every cell.
     pending: Mapping[str, frozenset[str]]
-    reads_cell: Callable[[MeasuredCell], Grade]
+    # A cell's grade, beside the words each grader request its provider failed on, by key.
+    reads_cell: Callable[[MeasuredCell, Mapping[str, str]], Grade]
     # Each pending aggregate's value and row count over a selection's cells (`bind`).
     binds_rows: Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]
+    # The parts whose own text calls a row that sends (`Function.sends`).
+    sending: frozenset[str]
+    # Whether a part reads what a compaction moves (`CellBinding.cold`): its answers are graded rejoined.
+    reads_cold: bool
+    asks_cell: Callable[[MeasuredCell], tuple[GraderAsk, ...]]
+
+    def asks(self, facts: MeasuredCell) -> tuple[GraderAsk, ...]:
+        """The calls every sending part makes on *facts*: none on an errored cell, nor where a binding is absent."""
+        return self.asks_cell(facts)
 
     def bind(self, cells: Iterable[MeasuredCell]) -> dict[str, tuple[float, int]]:
         """Each pending aggregate as *cells*, its selection's rows, read it: what the selection's close files."""
@@ -148,8 +184,8 @@ class Evaluator:
     def text(self, role: RoleWord) -> str:
         return self.texts[self.part(role)]
 
-    def grade(self, facts: MeasuredCell) -> GradedCell:
-        return GradedCell(facts, self.reads_cell(facts))
+    def grade(self, facts: MeasuredCell, failed: Mapping[str, str] | None = None) -> GradedCell:
+        return GradedCell(facts, self.reads_cell(facts, failed or {}))
 
     def sheet(self, facts: Iterable[MeasuredCell]) -> CellSheet:
         return self.graded(self.grade(cell) for cell in facts)

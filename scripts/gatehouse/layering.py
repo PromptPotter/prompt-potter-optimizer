@@ -57,10 +57,10 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                 f"{_APP}scoring/{m}"
                 for m in (
                     "formula/",
-                    "judges/",
                     "classification.py",
                     "paired.py",
                     "race_protocol.py",
+                    "replies.py",
                     "row_diagnostics.py",
                     "round_analysis.py",
                 )
@@ -244,7 +244,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
                 "domain/",
                 *("pipeline_manifest", "pipeline_overlay", "pipeline_params", "pipeline_parsing", "pipeline_schema"),
                 *("optimizer_template", "opt_search_point", "search_point", "prompt_block", "scoring", "evaluator"),
-                *("judges", "validators", "connector", "backend", "crowning_bar", "treatment", "value_tree", "kinds"),
+                *("validators", "connector", "backend", "crowning_bar", "treatment", "value_tree", "kinds"),
                 *("round", "arms", "paired_reading", "pool", "optimizer_state", "campaign_config", "layer_fold"),
                 *("phase_acts", "failures", "bank", "dataset_source", "dataset_start", "checkin_draft", "draft_edit"),
                 *("records/llm_calls", "records/provider", "round_ending", "cell_bindings"),

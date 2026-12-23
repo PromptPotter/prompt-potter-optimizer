@@ -128,152 +128,6 @@
             "title": "ErrorCategory",
             "type": "string"
           },
-          "GradedParts": {
-            "additionalProperties": false,
-            "description": "The readers' one choice of parts, role word to part name (`CampaignConfig.graded_parts`).",
-            "properties": {
-              "composite": {
-                "minLength": 1,
-                "title": "Composite",
-                "type": "string"
-              },
-              "fitness": {
-                "minLength": 1,
-                "title": "Fitness",
-                "type": "string"
-              },
-              "hit": {
-                "minLength": 1,
-                "title": "Hit",
-                "type": "string"
-              }
-            },
-            "required": [
-              "fitness",
-              "composite",
-              "hit"
-            ],
-            "title": "GradedParts",
-            "type": "object"
-          },
-          "Grading": {
-            "additionalProperties": false,
-            "description": "What a cell was graded under: a config's ``evaluator`` and ``graded_parts``, the ``judges`` its parts read and\nthe ``rows=origin`` values its line bound.",
-            "properties": {
-              "bound": {
-                "additionalProperties": {
-                  "type": "number"
-                },
-                "title": "Bound",
-                "type": "object"
-              },
-              "evaluator": {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "title": "Evaluator",
-                "type": "object"
-              },
-              "graded_parts": {
-                "$ref": "#/$defs/GradedParts"
-              },
-              "judges": {
-                "additionalProperties": {
-                  "$ref": "#/$defs/JudgeSpec"
-                },
-                "title": "Judges",
-                "type": "object"
-              }
-            },
-            "required": [
-              "evaluator",
-              "graded_parts",
-              "judges",
-              "bound"
-            ],
-            "title": "Grading",
-            "type": "object"
-          },
-          "JudgeReadingRecord": {
-            "description": "A :class:`JudgeReading` on the wire; a key is absent where the judge said nothing.",
-            "properties": {
-              "label": {
-                "title": "Label",
-                "type": "string"
-              },
-              "why": {
-                "title": "Why",
-                "type": "string"
-              }
-            },
-            "title": "JudgeReadingRecord",
-            "type": "object"
-          },
-          "JudgeSpec": {
-            "additionalProperties": false,
-            "description": "What a campaign declares to put a judge in its scoring: which judge, on which models.",
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "stages": {
-                "items": {
-                  "$ref": "#/$defs/JudgeStage"
-                },
-                "title": "Stages",
-                "type": "array"
-              }
-            },
-            "required": [
-              "name",
-              "stages"
-            ],
-            "title": "JudgeSpec",
-            "type": "object"
-          },
-          "JudgeStage": {
-            "additionalProperties": false,
-            "description": "One model call in a judge's composition, on a model declared here and never inherited.",
-            "properties": {
-              "max_tokens": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Max Tokens"
-              },
-              "model": {
-                "title": "Model",
-                "type": "string"
-              },
-              "provider": {
-                "title": "Provider",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "string"
-              },
-              "temperature": {
-                "title": "Temperature",
-                "type": "number"
-              }
-            },
-            "required": [
-              "role",
-              "model",
-              "provider",
-              "temperature"
-            ],
-            "title": "JudgeStage",
-            "type": "object"
-          },
           "MeasurementRole": {
             "description": "Why a scoring pass ran, stamped on every answer it files: provenance an id cannot carry.",
             "enum": [
@@ -343,13 +197,6 @@
               "error": {
                 "title": "Error",
                 "type": "string"
-              },
-              "judge_readings": {
-                "additionalProperties": {
-                  "$ref": "#/$defs/JudgeReadingRecord"
-                },
-                "title": "Judge Readings",
-                "type": "object"
               },
               "outcome_note": {
                 "title": "Outcome Note",
@@ -596,9 +443,6 @@
               }
             ]
           },
-          "grading": {
-            "$ref": "#/$defs/Grading"
-          },
           "ground_truth": {
             "title": "Ground Truth",
             "type": "string"
@@ -671,8 +515,7 @@
           "role",
           "provenance",
           "created_at",
-          "output_keys",
-          "grading"
+          "output_keys"
         ],
         "title": "FiledAnswerRecord",
         "type": "object"
@@ -990,6 +833,28 @@
             },
             "title": "Parts",
             "type": "object"
+          },
+          "replies": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Replies"
           },
           "sig": {
             "items": {
@@ -3245,7 +3110,7 @@
                 "anyOf": [
                   {
                     "additionalProperties": {
-                      "maxLength": 2048,
+                      "maxLength": 16384,
                       "type": "string"
                     },
                     "type": "object"
@@ -3301,22 +3166,6 @@
                 "default": null,
                 "description": "Which key ranks the hard-sample leaderboard — the heatmap, the table and the `readout.log` heatmap, which all read ONE served rank. `info_gain` sorts by the queue mechanism's acquisition score (`pick_value`: decision-information gain + δ learning gain) read on the cycle's ruler at the frontier's stamped ability, contested-at-the-frontier samples first; `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a scope with no stamped ability (dataset scope) is served whatever this says. DISPLAY config: it picks the order the human READS and never what the engine scores, which is the round's draw (`AdaptiveQueue.draw`). Client-overridable per session, like `display_metric`.",
                 "title": "Hard Sample Order"
-              },
-              "judges": {
-                "anyOf": [
-                  {
-                    "additionalProperties": {
-                      "$ref": "#/$defs/_JudgeSpecFields"
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "LLM-as-judge graders for datasets whose answer is free text, where no deterministic matcher can grade a cell. Each value names a registered judge (`promptpotter.judges`) and the models to run it on; its verdict is banked as a per-sample observation the `evaluator`'s parts read. **The KEY is the name a part reads, not the judge's name** — so one cell can carry several graded terms, which is what a multi-step schema (retrieve -> ground -> answer) is, and two terms may run the same rubric on different models without one verdict landing on top of the other. Declaration order is the step order. Swapping a judge invalidates every verdict taken under the old one, so a resume must run divergence detection rather than carry them forward. **Their models are declared here and inherited from nowhere** — not from the permitted model set, not from the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved with whatever the search was last steered to would not be one.",
-                "title": "Judges"
               },
               "optimization": {
                 "anyOf": [
@@ -3581,48 +3430,6 @@
               }
             },
             "title": "DeterminismClamp",
-            "type": "object"
-          },
-          "JudgeStage": {
-            "additionalProperties": false,
-            "description": "One model call in a judge's composition, on a model declared here and never inherited.",
-            "properties": {
-              "max_tokens": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Max Tokens"
-              },
-              "model": {
-                "title": "Model",
-                "type": "string"
-              },
-              "provider": {
-                "title": "Provider",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "string"
-              },
-              "temperature": {
-                "title": "Temperature",
-                "type": "number"
-              }
-            },
-            "required": [
-              "role",
-              "model",
-              "provider",
-              "temperature"
-            ],
-            "title": "JudgeStage",
             "type": "object"
           },
           "ManifestNodeOverlay": {
@@ -4038,40 +3845,6 @@
             "title": "_GradedPartsFields",
             "type": "object"
           },
-          "_JudgeSpecFields": {
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Name"
-              },
-              "stages": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "$ref": "#/$defs/JudgeStage"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Stages"
-              }
-            },
-            "title": "_JudgeSpecFields",
-            "type": "object"
-          },
           "_LivesConfigFields": {
             "additionalProperties": false,
             "properties": {
@@ -4231,6 +4004,276 @@
         ".env"
       ],
       "shape": null
+    },
+    "evaluator_reuse": {
+      "fate": "CACHE",
+      "patterns": [
+        "projects/*/evaluator_reuse/*.json",
+        ".archives/*/evaluator_reuse/*.json"
+      ],
+      "shape": {
+        "$defs": {
+          "RepairAttempt": {
+            "additionalProperties": false,
+            "description": "One attempt a call's repair ladder re-asked past: why it stopped, what it spent, never its text.",
+            "properties": {
+              "broke": {
+                "description": "The schema rules it broke, and the head of what it emitted.",
+                "title": "Broke",
+                "type": "string"
+              },
+              "chars": {
+                "description": "The length of its visible content.",
+                "title": "Chars",
+                "type": "integer"
+              },
+              "finish_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "``length`` is a ``max_tokens`` hit.",
+                "title": "Finish Reason"
+              },
+              "reasoning_chars": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The length of the reasoning it returned; null where the host returned none, so unobserved.",
+                "title": "Reasoning Chars"
+              },
+              "usage": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TokenAccount"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its own token account; null where the provider reported none."
+              }
+            },
+            "required": [
+              "finish_reason",
+              "usage",
+              "chars",
+              "reasoning_chars",
+              "broke"
+            ],
+            "title": "RepairAttempt",
+            "type": "object"
+          },
+          "TokenAccount": {
+            "additionalProperties": false,
+            "description": "What ONE metered thing consumed: a provider round-trip, a measured row or a searchpoint.\n\n``reasoning`` is a subset of ``output`` and both cache counts of ``input``, never further\ntotals. A null part means no breakdown was reported; ``0`` means one was, and it was zero. A sum\nadds the parts reported and stays null only where neither side reported one.",
+            "properties": {
+              "cache_read": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Cache Read"
+              },
+              "cache_write": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Cache Write"
+              },
+              "input": {
+                "default": 0,
+                "title": "Input",
+                "type": "integer"
+              },
+              "output": {
+                "default": 0,
+                "title": "Output",
+                "type": "integer"
+              },
+              "reasoning": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reasoning"
+              }
+            },
+            "title": "TokenAccount",
+            "type": "object"
+          },
+          "ToolCall": {
+            "additionalProperties": false,
+            "description": "One call a model asked for: ``arguments`` parsed, never the wire's JSON string.",
+            "properties": {
+              "arguments": {
+                "additionalProperties": true,
+                "title": "Arguments",
+                "type": "object"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "arguments"
+            ],
+            "title": "ToolCall",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "description": "Response content",
+            "title": "Content",
+            "type": "string"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What the call's admissions BOOKED across every send it made (a resend, a repair rung): each send at the bill its provider reported, one that could not have billed at nothing. Its own field rather than a ``usage`` key because ``usage`` counts tokens and this is money. ``None`` where any send's bill is unknown, never a smaller price; our rate prices it in its own field (``telemetry.py::rate_priced_usd``).",
+            "title": "Cost Usd"
+          },
+          "finish_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why the provider stopped the FINAL attempt, in the OpenAI spelling every client normalizes to — ``length`` is a ``max_tokens`` hit. An earlier attempt's own reason is its ``schema_repair_errors`` entry's. ``None`` where the provider reported none.",
+            "title": "Finish Reason"
+          },
+          "model": {
+            "description": "Model used",
+            "title": "Model",
+            "type": "string"
+          },
+          "parsed": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Parsed response: the typed Pydantic instance when ``chat`` was called with ``response_model``; ``None`` for text-mode.",
+            "title": "Parsed"
+          },
+          "reasoning": {
+            "default": "",
+            "description": "The model's own thinking channel (``message.reasoning`` on the OpenAI-compat wire); empty for non-reasoning models. A CORE field: a model with nowhere to put its internal process answers without one, so the slot is part of the ask and capturing it is part of the contract. Strictly ANALYTICAL — it rides the ledger to the audit trail and the operator's node detail, and must NEVER feed a gate, metric, validator, evaluator, or cache key. Having no code reader is by design; do not delete it as dead surface.",
+            "title": "Reasoning",
+            "type": "string"
+          },
+          "schema_repair_errors": {
+            "default": [],
+            "description": "Each attempt retried past, one entry per paid retry before the parsed response landed — empty on a clean first parse. Its length is the retry count: bad templates produce schema-noncompliant JSON and silently double-up the LLM spend; an entry says which rule the prompt fails to teach, or that the budget ran out and on what.",
+            "items": {
+              "$ref": "#/$defs/RepairAttempt"
+            },
+            "title": "Schema Repair Errors",
+            "type": "array"
+          },
+          "served_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "WHICH upstream host answered, where the provider is a gateway that routes onward; ``None`` where it is its own host. Distinct from the provider, which names who we called and so reads the same for every route through it. Analytical like ``reasoning`` — never a gate, metric or cache key.",
+            "title": "Served By"
+          },
+          "tool_calls": {
+            "default": [],
+            "description": "The calls the model asked for, in its order; empty where it answered in text or was offered no tools. A tool call's ``content`` may be empty: the calls are the answer.",
+            "items": {
+              "$ref": "#/$defs/ToolCall"
+            },
+            "title": "Tool Calls",
+            "type": "array"
+          },
+          "unread_sends": {
+            "description": "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` ``None`` alone cannot say so.",
+            "title": "Unread Sends",
+            "type": "integer"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TokenAccount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": {
+              "cache_read": null,
+              "cache_write": null,
+              "input": 0,
+              "input_text": "0 tok",
+              "output": 0,
+              "output_text": "0 tok",
+              "reasoning": null
+            },
+            "description": "What this call consumed. A provider's own spelling stops at the client that parses it: every client normalizes to this account, and no consumer converts. ``None``: the provider reported no count, never a 0 nor an estimate."
+          }
+        },
+        "required": [
+          "content",
+          "model",
+          "unread_sends"
+        ],
+        "title": "LLMResponse",
+        "type": "object"
+      }
     },
     "fold checkpoint": {
       "fate": "CACHE",
@@ -4766,276 +4809,6 @@
           "snippets"
         ],
         "title": "BlockPack",
-        "type": "object"
-      }
-    },
-    "judge_reuse": {
-      "fate": "CACHE",
-      "patterns": [
-        "projects/*/judge_reuse/*.json",
-        ".archives/*/judge_reuse/*.json"
-      ],
-      "shape": {
-        "$defs": {
-          "RepairAttempt": {
-            "additionalProperties": false,
-            "description": "One attempt a call's repair ladder re-asked past: why it stopped, what it spent, never its text.",
-            "properties": {
-              "broke": {
-                "description": "The schema rules it broke, and the head of what it emitted.",
-                "title": "Broke",
-                "type": "string"
-              },
-              "chars": {
-                "description": "The length of its visible content.",
-                "title": "Chars",
-                "type": "integer"
-              },
-              "finish_reason": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "``length`` is a ``max_tokens`` hit.",
-                "title": "Finish Reason"
-              },
-              "reasoning_chars": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The length of the reasoning it returned; null where the host returned none, so unobserved.",
-                "title": "Reasoning Chars"
-              },
-              "usage": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/TokenAccount"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Its own token account; null where the provider reported none."
-              }
-            },
-            "required": [
-              "finish_reason",
-              "usage",
-              "chars",
-              "reasoning_chars",
-              "broke"
-            ],
-            "title": "RepairAttempt",
-            "type": "object"
-          },
-          "TokenAccount": {
-            "additionalProperties": false,
-            "description": "What ONE metered thing consumed: a provider round-trip, a measured row or a searchpoint.\n\n``reasoning`` is a subset of ``output`` and both cache counts of ``input``, never further\ntotals. A null part means no breakdown was reported; ``0`` means one was, and it was zero. A sum\nadds the parts reported and stays null only where neither side reported one.",
-            "properties": {
-              "cache_read": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Read"
-              },
-              "cache_write": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Write"
-              },
-              "input": {
-                "default": 0,
-                "title": "Input",
-                "type": "integer"
-              },
-              "output": {
-                "default": 0,
-                "title": "Output",
-                "type": "integer"
-              },
-              "reasoning": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Reasoning"
-              }
-            },
-            "title": "TokenAccount",
-            "type": "object"
-          },
-          "ToolCall": {
-            "additionalProperties": false,
-            "description": "One call a model asked for: ``arguments`` parsed, never the wire's JSON string.",
-            "properties": {
-              "arguments": {
-                "additionalProperties": true,
-                "title": "Arguments",
-                "type": "object"
-              },
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "name": {
-                "title": "Name",
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "name",
-              "arguments"
-            ],
-            "title": "ToolCall",
-            "type": "object"
-          }
-        },
-        "additionalProperties": false,
-        "properties": {
-          "content": {
-            "description": "Response content",
-            "title": "Content",
-            "type": "string"
-          },
-          "cost_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "What the call's admissions BOOKED across every send it made (a resend, a repair rung): each send at the bill its provider reported, one that could not have billed at nothing. Its own field rather than a ``usage`` key because ``usage`` counts tokens and this is money. ``None`` where any send's bill is unknown, never a smaller price; our rate prices it in its own field (``telemetry.py::rate_priced_usd``).",
-            "title": "Cost Usd"
-          },
-          "finish_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Why the provider stopped the FINAL attempt, in the OpenAI spelling every client normalizes to — ``length`` is a ``max_tokens`` hit. An earlier attempt's own reason is its ``schema_repair_errors`` entry's. ``None`` where the provider reported none.",
-            "title": "Finish Reason"
-          },
-          "model": {
-            "description": "Model used",
-            "title": "Model",
-            "type": "string"
-          },
-          "parsed": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Parsed response: the typed Pydantic instance when ``chat`` was called with ``response_model``; ``None`` for text-mode.",
-            "title": "Parsed"
-          },
-          "reasoning": {
-            "default": "",
-            "description": "The model's own thinking channel (``message.reasoning`` on the OpenAI-compat wire); empty for non-reasoning models. A CORE field: a model with nowhere to put its internal process answers without one, so the slot is part of the ask and capturing it is part of the contract. Strictly ANALYTICAL — it rides the ledger to the audit trail and the operator's node detail, and must NEVER feed a gate, metric, validator, evaluator, or cache key. Having no code reader is by design; do not delete it as dead surface.",
-            "title": "Reasoning",
-            "type": "string"
-          },
-          "schema_repair_errors": {
-            "default": [],
-            "description": "Each attempt retried past, one entry per paid retry before the parsed response landed — empty on a clean first parse. Its length is the retry count: bad templates produce schema-noncompliant JSON and silently double-up the LLM spend; an entry says which rule the prompt fails to teach, or that the budget ran out and on what.",
-            "items": {
-              "$ref": "#/$defs/RepairAttempt"
-            },
-            "title": "Schema Repair Errors",
-            "type": "array"
-          },
-          "served_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "WHICH upstream host answered, where the provider is a gateway that routes onward; ``None`` where it is its own host. Distinct from the provider, which names who we called and so reads the same for every route through it. Analytical like ``reasoning`` — never a gate, metric or cache key.",
-            "title": "Served By"
-          },
-          "tool_calls": {
-            "default": [],
-            "description": "The calls the model asked for, in its order; empty where it answered in text or was offered no tools. A tool call's ``content`` may be empty: the calls are the answer.",
-            "items": {
-              "$ref": "#/$defs/ToolCall"
-            },
-            "title": "Tool Calls",
-            "type": "array"
-          },
-          "unread_sends": {
-            "description": "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` ``None`` alone cannot say so.",
-            "title": "Unread Sends",
-            "type": "integer"
-          },
-          "usage": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/TokenAccount"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": {
-              "cache_read": null,
-              "cache_write": null,
-              "input": 0,
-              "input_text": "0 tok",
-              "output": 0,
-              "output_text": "0 tok",
-              "reasoning": null
-            },
-            "description": "What this call consumed. A provider's own spelling stops at the client that parses it: every client normalizes to this account, and no consumer converts. ``None``: the provider reported no count, never a 0 nor an estimate."
-          }
-        },
-        "required": [
-          "content",
-          "model",
-          "unread_sends"
-        ],
-        "title": "LLMResponse",
         "type": "object"
       }
     },

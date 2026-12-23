@@ -1,14 +1,12 @@
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
-from functools import cached_property, lru_cache
+from functools import cached_property
 from typing import Required, get_type_hints
 
-from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.pipeline_params import NodeChain, PipelineParams
 from promptpotter.domain.pipeline_schema import config_key
-from promptpotter.domain.scoring import CELL_ROW, GradedParts, MeasuredCell
-from promptpotter.domain.strict_model import FrozenModel, filed_dump
+from promptpotter.domain.scoring import CELL_ROW, MeasuredCell
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -62,28 +60,11 @@ def _output_keys(row: Mapping[str, object]) -> dict[str, tuple[str, ...]]:
     return {node: tuple(keys) for node, keys in value.items()}
 
 
-class Grading(FrozenModel):
-    """What a cell was graded under: a config's ``evaluator`` and ``graded_parts``, the ``judges`` its parts read and
-    the ``rows=origin`` values its line bound."""
-
-    evaluator: dict[str, str]
-    graded_parts: GradedParts
-    judges: dict[str, JudgeSpec]
-    bound: dict[str, float]
-
-
-@lru_cache(maxsize=256)
-def _grading(filed: str) -> Grading:
-    """One value for every row that files it, as its walk filed one (`walk.py`): a held archive holds a config's
-    evaluator once, never once an answer. Keyed on the text in its order, which `FiledAnswer.wire` writes back."""
-    return Grading.model_validate(json.loads(filed))
-
-
 @dataclass(frozen=True, slots=True)
 class FiledAnswer:
     """Filed under ``(config_key, cell.sample_key)``; ``dataset_hash`` is the bank that measured it, ``output_keys``
-    each node's outputs as the pipeline that answered declared them, ``grading`` the scoring it was graded under: a read
-    opens the answer by what was filed, never today's declaration or a dataset's."""
+    each node's outputs as the pipeline that answered declared them: a read opens the answer by what was filed, never
+    today's declaration or a dataset's. It names no grader: a grade is its reader's (`open_cell`)."""
 
     cell: MeasuredCell
     config_key: str
@@ -92,7 +73,6 @@ class FiledAnswer:
     provenance: str
     created_at: str
     output_keys: Mapping[str, tuple[str, ...]]
-    grading: Grading
     compaction: str | None = None
     purged: str | None = None
 
@@ -109,7 +89,6 @@ class FiledAnswer:
             provenance=_stated(row, "provenance"),
             created_at=_stated(row, "created_at"),
             output_keys=_output_keys(row),
-            grading=_grading(json.dumps(row.get("grading"))),
             compaction=_stamp(row, "compaction"),
             purged=_stamp(row, "purged"),
         )
@@ -123,7 +102,6 @@ class FiledAnswer:
             "provenance": self.provenance,
             "created_at": self.created_at,
             "output_keys": {node: list(keys) for node, keys in self.output_keys.items()},
-            "grading": filed_dump(self.grading),
         }
         if self.compaction is not None:
             out["compaction"] = self.compaction

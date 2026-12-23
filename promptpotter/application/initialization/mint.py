@@ -162,7 +162,9 @@ class CyclePlan:
     def treatment(self) -> Treatment:
         """The selection every refusal was asked of, hashed into `Campaign.treatment`."""
         session = self.session
-        return session.optimizer.treatment(self.admits, session.store.block_packs, session.bound_resolution.grading)
+        return session.optimizer.treatment(
+            self.admits, session.store.block_packs, session.bound_resolution.cycle.config
+        )
 
 
 def resumed_session(plan: CyclePlan) -> Session:

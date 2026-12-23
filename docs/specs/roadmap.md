@@ -659,7 +659,7 @@ meta-prompt optimizer on the bench, low priority; (8) a push/pull store only for
 
 ## Judged and turn-structured scoring
 
-What is live is [`../../promptpotter/application/scoring/judges/CLAUDE.md`](../../promptpotter/application/scoring/judges/CLAUDE.md)'s.
+What is live is [`../operations/datasets.md`](../operations/datasets.md) § The step schema's.
 Open: per-step difficulty under a testlet model, each step's term banked as its own `pipeline_data` key;
 a declared step as a NODE, so `campaign_config.exclude_nodes` selects steps.
 

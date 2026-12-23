@@ -154,7 +154,8 @@ class LLMReuseCache:
                         finish_reason=response.finish_reason,
                         usage=response.usage,
                     ) from refused
-                if response.content.strip() or response.parsed is not None:
+                # A grader's blank reply was paid and is its answer: kept, so the grade reads no verdict.
+                if response.content.strip() or response.parsed is not None or kind == "judge":
                     self._save(key, response)
                 return Answered(response, reply, filed, replayed=False, duration_s=round(time.monotonic() - started, 2))
         banked, reply, filed = replayed
@@ -184,6 +185,21 @@ class LLMReuseCache:
         else:
             claim_call_price(key)
         return Answered(banked, reply, filed, replayed=True, duration_s=duration_s)
+
+    def held(self, key: str) -> str | None:
+        """The banked reply's text under *key*, read unmetered, or none: what a grade reads, never sends."""
+        try:
+            raw = read_bytes_optional(self._path(key))
+            return None if raw is None else LLMResponse.model_validate_json(raw).content
+        except OSError, ValueError:
+            return None
+
+    def signature(self) -> tuple[int, int]:
+        """The store as it stands: its entry count and its directory's ``st_mtime_ns``, which a landed reply moves."""
+        try:
+            return sum(1 for _ in self._dir.iterdir()), self._dir.stat().st_mtime_ns
+        except FileNotFoundError:
+            return 0, 0
 
     def _save(self, key: str, response: LLMResponse) -> None:
         write_text(self._path(key), filed_json(response, indent=2))

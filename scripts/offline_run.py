@@ -179,9 +179,7 @@ from promptpotter.application.read_params import (
 )
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.scoring.closed_rounds import closed_round
-from promptpotter.application.scoring.formula.compiler import knob_part_ids, unbound_grading
-from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING, EVIDENCE_RETRIEVAL
-from promptpotter.application.scoring.judges.simpleqa import SEALQA, SIMPLEQA
+from promptpotter.application.scoring.formula.compiler import knob_part_ids
 from promptpotter.application.served_dashboard import ServedDashboard, current_caps
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
@@ -225,7 +223,6 @@ from promptpotter.domain.cycle_state import (
     CycleState,
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
-from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.l4.cells import cell_key
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
@@ -342,13 +339,13 @@ CAPPED_UNMEASURED = "capped-unmeasured"
 CAPPED_ROOM = "capped-room"
 # `CAPPED_ROOM`'s twin, its cells landing `CAPPED_LAG` apart: both latencies count the same.
 CAPPED_ROOM_APART = "capped-room-apart"
-# `CAPPED`'s run under one `simpleqa` judge, its grader a row the world answers CORRECT (`ByCallIdentity.grading`),
-# captured as every call is: a judge's send, made in its
-# cell's task while sibling cells hold, is the one node send beside cells' holds, so a lowered cap files its wait.
+# `CAPPED`'s run under one `simpleqa` grader, a row the world answers CORRECT (`ByCallIdentity.grading`), captured as
+# every call is: a grader's send, made while sibling cells hold, is the one node send beside cells' holds, so a
+# lowered cap files its wait.
 CAPPED_GRADED = "capped-graded"
-# The judges the package ships, spelled here so a judge dropped from the registry under judgement drops from no leg.
-SHIPPED_JUDGES = (SIMPLEQA, SEALQA, EVIDENCE_RETRIEVAL, ANSWER_GROUNDING)
-# Every shipped judge its own term on one campaign, over every answer and trace form a judge reads apart.
+# The graders `graders.yaml` ships, spelled here so a grader dropped from it under judgement drops from no leg.
+SHIPPED_GRADERS = ("simpleqa", "sealqa", "evidence_retrieval", "answer_grounding")
+# Every shipped grader its own part on one campaign, over every answer and trace form a grader reads apart.
 EVERY_JUDGE = "every-judge"
 # A `simpleqa` verdict as the fitness every decision reads (`--graded-fitness`).
 GRADED_FITNESS = "graded-fitness"
@@ -835,6 +832,13 @@ class Harness:
         return cls(llm, router.backend, router)
 
 
+def grader_parts(grader: str, part: str) -> list[tuple[str, str]]:
+    """The two parts of a shipped *grader*, as `graders.yaml` states them, named for *part*, at the legs' reply cap."""
+    shipped = yaml.safe_load((PACKAGE_ROOT / "assets/checkin/graders.yaml").read_text(encoding="utf-8"))[grader]
+    asked = shipped[grader].replace(f"{grader}_rubric", f"{part}_rubric")
+    return [(f"{part}_rubric", shipped[f"{grader}_rubric"]), (part, re.sub(r"max_tokens=\w+", "max_tokens=16", asked))]
+
+
 @dataclass(frozen=True)
 class Knobs:
     """A leg's script: each field its default and its line, a leg's flag spelled off it (`leg_flags`). Each lays
@@ -909,10 +913,10 @@ class Knobs:
     """Runs potter's config on its rows renamed (`lay_renamed_rows`), an ending with an exit code filed as its
     `READ`, untraced."""
     graded: bool = False
-    """Lays one `simpleqa` judge on the world's cell model, its grader a row answered CORRECT
+    """Lays one `simpleqa` grader on the world's cell model as the part `graded`, a row answered CORRECT
     (`ByCallIdentity.grading`)."""
     every_judge: bool = False
-    """Lays each of `SHIPPED_JUDGES` as its own term, named by the judge (`EVERY_JUDGE`)."""
+    """Lays each of `SHIPPED_GRADERS` as its own part, named by the grader (`EVERY_JUDGE`)."""
     varied_grades: bool = False
     """Its graders answer each of `GRADER_REPLIES`, drawn by the call (`ByCallIdentity.grader_replies`)."""
     varied_answers: bool = False
@@ -939,24 +943,29 @@ class Knobs:
             self.pause_after is not None or self.pause_in_walk is not None or self.skip_resumed or self.pause_in_bench
         )
 
+    @property
+    def graders(self) -> dict[str, str]:
+        """The shipped grader each part it lays is, by the part's name."""
+        return ({"graded": "simpleqa"} if self.graded else {}) | (
+            {name: name for name in SHIPPED_GRADERS} if self.every_judge else {}
+        )
+
     def config(self, optimizer: str, rounds: int) -> CampaignConfig:
         arrival = ARRIVAL if self.arrival else None
         config = campaign_config(
             optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=arrival
         )
         config = lay_renamed_rows(config) if self.renamed_rows else config
-        # A measurement banked beside the row: unless `--graded-fitness`, the formula reads no judge's term, so no
-        # decision reads it.
-        grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
-        judges = {"graded": SIMPLEQA} if self.graded else {}
-        judges |= {judge.name: judge for judge in SHIPPED_JUDGES} if self.every_judge else {}
+        # A measurement banked beside the row: unless `--graded-fitness`, no role part reads a grader, so no
+        # decision does.
+        parts = {name: text for part, grader in self.graders.items() for name, text in grader_parts(grader, part)}
+        # One role part laid: every other part of the config's map, a composite among them, stands.
+        parts |= {"fitness": "clamp(graded)"} if self.graded_fitness else {}
         laid = {
             "task_framing": None if self.framing else "off",
             "origin_replicates": self.origin_replicates,
             "run_seed": self.run_seed,
-            "judges": {term: JudgeSpec(name=j.name, stages=[grade]) for term, j in judges.items()} or None,
-            # One name laid: every other part of the config's map, a composite among them, stands.
-            "evaluator": {**config.evaluator, "fitness": "clamp(graded)"} if self.graded_fitness else None,
+            "evaluator": {**config.evaluator, **parts} if parts else None,
         }
         return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
 
@@ -970,8 +979,8 @@ class Knobs:
             hardness=self.hardness,
             cell_usd=self.cell_usd,
         )
-        for spec in config.judges.values():
-            harness.llm.grading(next(judge for judge in SHIPPED_JUDGES if judge.name == spec.name))
+        for part, grader in self.graders.items():
+            harness.llm.grading(grader, ast.literal_eval(config.evaluator[f"{part}_rubric"]))
         if self.varied_grades:
             harness.llm.grader_replies = GRADER_REPLIES
         harness.backend.varied_answers = self.varied_answers
@@ -3563,9 +3572,7 @@ def digests() -> dict[str, str]:
     for name in optimizer_names(root):
         selected = select_optimizer(bench_choice(root, name), root)
         out[f"treatment:{name}"] = selected.treatment(
-            frozenset(Presumption),
-            PackShelf(install=root.block_packs, account=None),
-            unbound_grading(defaults_config(root)),
+            frozenset(Presumption), PackShelf(install=root.block_packs, account=None), defaults_config(root)
         ).digest
     return out
 

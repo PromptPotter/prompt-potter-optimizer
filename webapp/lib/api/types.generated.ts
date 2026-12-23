@@ -3457,22 +3457,6 @@ export interface CampaignLayer {
   /** Which evaluator part each role reads: `fitness` (a cell's score, a number per
    * cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit). */
   graded_parts: _GradedPartsFields | null;
-  /** LLM-as-judge graders for datasets whose answer is free text, where no
-   * deterministic matcher can grade a cell. Each value names a registered
-   * judge (`promptpotter.judges`) and the models to run it on; its verdict is
-   * banked as a per-sample observation the `evaluator`'s parts read. **The
-   * KEY is the name a part reads, not the judge's name** — so one cell can
-   * carry several graded terms, which is what a multi-step schema (retrieve
-   * -> ground -> answer) is, and two terms may run the same rubric on
-   * different models without one verdict landing on top of the other.
-   * Declaration order is the step order. Swapping a judge invalidates every
-   * verdict taken under the old one, so a resume must run divergence
-   * detection rather than carry them forward. **Their models are declared
-   * here and inherited from nowhere** — not from the permitted model set, not
-   * from the pipeline's node config, not from the optimizer's own LLMs. A
-   * judge is a ruler, and a ruler that moved with whatever the search was
-   * last steered to would not be one. */
-  judges: Record<string, _JudgeSpecFields> | null;
   /** Which fitness number the operator's round and candidate views display first
    * (lineage node value, Best tile, sidebar). DISPLAY config, not search
    * state — the optimizer's selector decides on the part its `elects_on`
@@ -3530,21 +3514,6 @@ export interface _GradedPartsFields {
   fitness: string | null;
   composite: string | null;
   hit: string | null;
-}
-
-export interface _JudgeSpecFields {
-  name: string | null;
-  stages: JudgeStage[] | null;
-}
-
-/** One model call in a judge's composition, on a model declared here and never
- * inherited. */
-export interface JudgeStage {
-  role: string;
-  model: string;
-  provider: string;
-  temperature: number;
-  max_tokens: number | null;
 }
 
 export interface _DatasetSplitFields {
@@ -3893,22 +3862,6 @@ export interface CampaignConfig {
   /** Which evaluator part each role reads: `fitness` (a cell's score, a number per
    * cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit). */
   graded_parts: GradedParts;
-  /** LLM-as-judge graders for datasets whose answer is free text, where no
-   * deterministic matcher can grade a cell. Each value names a registered
-   * judge (`promptpotter.judges`) and the models to run it on; its verdict is
-   * banked as a per-sample observation the `evaluator`'s parts read. **The
-   * KEY is the name a part reads, not the judge's name** — so one cell can
-   * carry several graded terms, which is what a multi-step schema (retrieve
-   * -> ground -> answer) is, and two terms may run the same rubric on
-   * different models without one verdict landing on top of the other.
-   * Declaration order is the step order. Swapping a judge invalidates every
-   * verdict taken under the old one, so a resume must run divergence
-   * detection rather than carry them forward. **Their models are declared
-   * here and inherited from nowhere** — not from the permitted model set, not
-   * from the pipeline's node config, not from the optimizer's own LLMs. A
-   * judge is a ruler, and a ruler that moved with whatever the search was
-   * last steered to would not be one. */
-  judges: Record<string, JudgeSpec>;
   /** Which fitness number the operator's round and candidate views display first
    * (lineage node value, Best tile, sidebar). DISPLAY config, not search
    * state — the optimizer's selector decides on the part its `elects_on`
@@ -3952,13 +3905,6 @@ export interface CampaignConfig {
    * `manual`: its comparison is the bench score. */
   bench_trigger: 'manual' | 'at_end' | 'every_adoption';
   optimization: OptimizationConfig;
-}
-
-/** What a campaign declares to put a judge in its scoring: which judge, on which
- * models. */
-export interface JudgeSpec {
-  name: string;
-  stages: JudgeStage[];
 }
 
 /** The bench's own loop config, plus which optimizer runs and its overlay. An
@@ -4377,7 +4323,7 @@ export interface NestedPipelineRef {
 
 export interface CellBinding {
   name: string;
-  source: 'cell' | 'channel' | 'row health' | 'pipeline' | 'turn' | 'observation' | 'connector' | 'judge';
+  source: 'cell' | 'channel' | 'row health' | 'pipeline' | 'turn' | 'observation' | 'connector';
   description: string;
   kind: 'number' | 'text' | 'many';
   tells: 'answer' | 'label' | 'rank' | null;
@@ -4385,6 +4331,7 @@ export interface CellBinding {
   value_set: number[] | null;
   suffix: boolean;
   unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | null;
+  cold: boolean;
 }
 
 /** One pipeline the connector declares, as a check-in's Mode offers it. */
@@ -4566,22 +4513,6 @@ export interface ConfigEdit {
   /** Which evaluator part each role reads: `fitness` (a cell's score, a number per
    * cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit). */
   graded_parts: _GradedPartsFields | null;
-  /** LLM-as-judge graders for datasets whose answer is free text, where no
-   * deterministic matcher can grade a cell. Each value names a registered
-   * judge (`promptpotter.judges`) and the models to run it on; its verdict is
-   * banked as a per-sample observation the `evaluator`'s parts read. **The
-   * KEY is the name a part reads, not the judge's name** — so one cell can
-   * carry several graded terms, which is what a multi-step schema (retrieve
-   * -> ground -> answer) is, and two terms may run the same rubric on
-   * different models without one verdict landing on top of the other.
-   * Declaration order is the step order. Swapping a judge invalidates every
-   * verdict taken under the old one, so a resume must run divergence
-   * detection rather than carry them forward. **Their models are declared
-   * here and inherited from nowhere** — not from the permitted model set, not
-   * from the pipeline's node config, not from the optimizer's own LLMs. A
-   * judge is a ruler, and a ruler that moved with whatever the search was
-   * last steered to would not be one. */
-  judges: Record<string, _JudgeSpecFields> | null;
   /** Which fitness number the operator's round and candidate views display first
    * (lineage node value, Best tile, sidebar). DISPLAY config, not search
    * state — the optimizer's selector decides on the part its `elects_on`
@@ -4742,7 +4673,7 @@ export interface WorkspaceStorageResponse {
    * every account on the install shares, counted in no account's total */
   archive_home_owner: 'tenant' | 'install';
   /** The home's cross-campaign reuse caches (measurements/, optimizer_reuse/,
-   * judge_reuse/) — survive delete; under an install-owned home, every
+   * evaluator_reuse/) — survive delete; under an install-owned home, every
    * account's */
   archive_home_bytes: number;
   /** Everything else under the tenant: sessions, workspace ledger, dataset/backend
@@ -4963,6 +4894,8 @@ export interface Cell {
   ground_truth_text: string;
   predicted: string;
   status: 'HIT' | 'MISS' | 'ERR' | 'UNSC';
+  /** Why no evaluator reads it: no held campaign bought it. */
+  ungraded: string | null;
   fitness: number | null;
   /** `fitness` in its fitness part's unit; null beside it. */
   fitness_text: string | null;
@@ -5749,7 +5682,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "321b623195de4705";
+export const SERVED_CONTRACT = "6a3f2e02a4acefb4";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6493,43 +6426,44 @@ export const LIFECYCLE_STATUS_LABELS: Record<LifecycleStatus, string> = {
 
 // Mirror of domain/cell_bindings.py::CELL_BINDINGS, in display order.
 export const CELL_BINDINGS: Record<string, CellBinding> = {
-  "ground_truth_rank": { name: "ground_truth_rank", source: "cell", description: "Where the truth landed in the ranking; 1 is the top.", kind: "number", tells: "rank", on_error: false, value_set: null, suffix: false, unit: "rank" },
-  "latency": { name: "latency", source: "channel", description: "Seconds the cell took when measured; a replay keeps them.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "seconds" },
-  "unworked": { name: "unworked", source: "channel", description: "Seconds the cell sat blocked (suspend, rate-limit queue).", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "seconds" },
-  "cost": { name: "cost", source: "channel", description: "USD the cell cost.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "usd" },
-  "tokens": { name: "tokens", source: "channel", description: "Input plus output tokens the cell spent.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "tokens" },
-  "target_prompt_chars": { name: "target_prompt_chars", source: "pipeline", description: "Characters of the candidate's prompt template.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: null },
-  "errored": { name: "errored", source: "row health", description: "1 where the cell errored, else 0.", kind: "number", tells: null, on_error: true, value_set: [0.0, 1.0], suffix: false, unit: null },
-  "degraded": { name: "degraded", source: "row health", description: "1 where a pipeline node did not finish cleanly, else 0.", kind: "number", tells: null, on_error: true, value_set: [0.0, 1.0], suffix: false, unit: null },
-  "cached": { name: "cached", source: "row health", description: "1 where the cell was replayed from the archive, else 0.", kind: "number", tells: null, on_error: true, value_set: [0.0, 1.0], suffix: false, unit: null },
-  "error": { name: "error", source: "cell", description: "The cell's error message, else None.", kind: "text", tells: null, on_error: true, value_set: null, suffix: false, unit: null },
-  "predicted": { name: "predicted", source: "cell", description: "The answer the cell's reply carried.", kind: "text", tells: "answer", on_error: false, value_set: null, suffix: false, unit: null },
-  "ground_truth": { name: "ground_truth", source: "cell", description: "The sample's label.", kind: "text", tells: "label", on_error: true, value_set: null, suffix: false, unit: null },
-  "n_candidates": { name: "n_candidates", source: "cell", description: "How wide the ranking the truth sat in was.", kind: "number", tells: "rank", on_error: false, value_set: null, suffix: false, unit: null },
-  "input_tokens": { name: "input_tokens", source: "cell", description: "Input tokens the cell's steps spent.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "tokens" },
-  "output_tokens": { name: "output_tokens", source: "cell", description: "Output tokens the cell's steps spent.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "tokens" },
-  "node_rankings": { name: "node_rankings", source: "cell", description: "Each ranking node that ran on the cell, with the items it ranked; unbound where the cell carries no label.", kind: "many", tells: "label", on_error: false, value_set: null, suffix: false, unit: null },
-  "cache_hit": { name: "cache_hit", source: "cell", description: "Each cache node, with 1 where it answered the cell, else 0.", kind: "many", tells: null, on_error: false, value_set: [0.0, 1.0], suffix: false, unit: null },
-  "cell_report": { name: "cell_report", source: "pipeline", description: "The connector's report, bound key by key.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "diagnostics": { name: "diagnostics", source: "pipeline", description: "The backend's diagnostics of the cell.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "judge_readings": { name: "judge_readings", source: "pipeline", description: "What each judge read off the cell.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "outcome_note": { name: "outcome_note", source: "pipeline", description: "The backend's note on the cell's outcome.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "question": { name: "question", source: "pipeline", description: "The question the pipeline was asked.", kind: "text", tells: null, on_error: true, value_set: null, suffix: false, unit: null },
-  "reasoning_trace": { name: "reasoning_trace", source: "pipeline", description: "The reasoning the reply carried.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "reply_slot": { name: "reply_slot", source: "pipeline", description: "The JSON slot the reply was asked in.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "result_ranking": { name: "result_ranking", source: "pipeline", description: "The ranking the pipeline returned.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "step_phases": { name: "step_phases", source: "pipeline", description: "Each step's phases.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "step_timings": { name: "step_timings", source: "pipeline", description: "Seconds each step took.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "step_tokens": { name: "step_tokens", source: "pipeline", description: "Tokens and price each step spent.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "terminal_node": { name: "terminal_node", source: "pipeline", description: "The node that answered.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "total_time": { name: "total_time", source: "pipeline", description: "Seconds the backend took over the cell.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "turns": { name: "turns", source: "pipeline", description: "The cell's agent turns.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "unread_sends": { name: "unread_sends", source: "pipeline", description: "Sends the backend made and never read.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "unworked_s": { name: "unworked_s", source: "pipeline", description: "Seconds the cell sat blocked, as filed.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "n_turns": { name: "n_turns", source: "turn", description: "Agent turns the cell took.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "n_tool_calls": { name: "n_tool_calls", source: "turn", description: "Tool calls the cell's turns made.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
-  "_step_turns": { name: "_step_turns", source: "turn", description: "Turns one named step took, per step.", kind: "number", tells: null, on_error: false, value_set: null, suffix: true, unit: null },
-  "retrieval_shortfall": { name: "retrieval_shortfall", source: "observation", description: "Per-sample min(observed/target, 1.0) across nodes with max_*/num_* limits on list-valued outputs. 1.0 = target met or exceeded.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null },
+  "ground_truth_rank": { name: "ground_truth_rank", source: "cell", description: "Where the truth landed in the ranking; 1 is the top.", kind: "number", tells: "rank", on_error: false, value_set: null, suffix: false, unit: "rank", cold: false },
+  "latency": { name: "latency", source: "channel", description: "Seconds the cell took when measured; a replay keeps them.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "seconds", cold: false },
+  "unworked": { name: "unworked", source: "channel", description: "Seconds the cell sat blocked (suspend, rate-limit queue).", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "seconds", cold: false },
+  "cost": { name: "cost", source: "channel", description: "USD the cell cost.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "usd", cold: false },
+  "tokens": { name: "tokens", source: "channel", description: "Input plus output tokens the cell spent.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "tokens", cold: false },
+  "target_prompt_chars": { name: "target_prompt_chars", source: "pipeline", description: "Characters of the candidate's prompt template.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false },
+  "errored": { name: "errored", source: "row health", description: "1 where the cell errored, else 0.", kind: "number", tells: null, on_error: true, value_set: [0.0, 1.0], suffix: false, unit: null, cold: false },
+  "degraded": { name: "degraded", source: "row health", description: "1 where a pipeline node did not finish cleanly, else 0.", kind: "number", tells: null, on_error: true, value_set: [0.0, 1.0], suffix: false, unit: null, cold: false },
+  "cached": { name: "cached", source: "row health", description: "1 where the cell was replayed from the archive, else 0.", kind: "number", tells: null, on_error: true, value_set: [0.0, 1.0], suffix: false, unit: null, cold: false },
+  "error": { name: "error", source: "cell", description: "The cell's error message, else None.", kind: "text", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false },
+  "predicted": { name: "predicted", source: "cell", description: "The answer the cell's reply carried.", kind: "text", tells: "answer", on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "answer": { name: "answer", source: "cell", description: "The answer, stripped; unbound where blank or no result.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "trace": { name: "trace", source: "cell", description: "The cell's turns as a grader reads them, else its reasoning.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true },
+  "ground_truth": { name: "ground_truth", source: "cell", description: "The sample's label.", kind: "text", tells: "label", on_error: true, value_set: null, suffix: false, unit: null, cold: false },
+  "n_candidates": { name: "n_candidates", source: "cell", description: "How wide the ranking the truth sat in was.", kind: "number", tells: "rank", on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "input_tokens": { name: "input_tokens", source: "cell", description: "Input tokens the cell's steps spent.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "tokens", cold: false },
+  "output_tokens": { name: "output_tokens", source: "cell", description: "Output tokens the cell's steps spent.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "tokens", cold: false },
+  "node_rankings": { name: "node_rankings", source: "cell", description: "Each ranking node that ran on the cell, with the items it ranked; unbound where the cell carries no label.", kind: "many", tells: "label", on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "cache_hit": { name: "cache_hit", source: "cell", description: "Each cache node, with 1 where it answered the cell, else 0.", kind: "many", tells: null, on_error: false, value_set: [0.0, 1.0], suffix: false, unit: null, cold: false },
+  "cell_report": { name: "cell_report", source: "pipeline", description: "The connector's report, bound key by key.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "diagnostics": { name: "diagnostics", source: "pipeline", description: "The backend's diagnostics of the cell.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "outcome_note": { name: "outcome_note", source: "pipeline", description: "The backend's note on the cell's outcome.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "question": { name: "question", source: "pipeline", description: "The question the pipeline was asked.", kind: "text", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false },
+  "reasoning_trace": { name: "reasoning_trace", source: "pipeline", description: "The reasoning the reply carried.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true },
+  "reply_slot": { name: "reply_slot", source: "pipeline", description: "The JSON slot the reply was asked in.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "result_ranking": { name: "result_ranking", source: "pipeline", description: "The ranking the pipeline returned.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "step_phases": { name: "step_phases", source: "pipeline", description: "Each step's phases.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true },
+  "step_timings": { name: "step_timings", source: "pipeline", description: "Seconds each step took.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "step_tokens": { name: "step_tokens", source: "pipeline", description: "Tokens and price each step spent.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "terminal_node": { name: "terminal_node", source: "pipeline", description: "The node that answered.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "total_time": { name: "total_time", source: "pipeline", description: "Seconds the backend took over the cell.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true },
+  "turns": { name: "turns", source: "pipeline", description: "The cell's agent turns.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true },
+  "unread_sends": { name: "unread_sends", source: "pipeline", description: "Sends the backend made and never read.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "unworked_s": { name: "unworked_s", source: "pipeline", description: "Seconds the cell sat blocked, as filed.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "n_turns": { name: "n_turns", source: "turn", description: "Agent turns the cell took.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "n_tool_calls": { name: "n_tool_calls", source: "turn", description: "Tool calls the cell's turns made.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "_step_turns": { name: "_step_turns", source: "turn", description: "Turns one named step took, per step.", kind: "number", tells: null, on_error: false, value_set: null, suffix: true, unit: null, cold: false },
+  "retrieval_shortfall": { name: "retrieval_shortfall", source: "observation", description: "Per-sample min(observed/target, 1.0) across nodes with max_*/num_* limits on list-valued outputs. 1.0 = target met or exceeded.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
 };
 
 // Mirror of domain/cell_rows.py::HARD_SAMPLE_ORDER_LABELS, in display order.
@@ -7033,7 +6967,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [COST_ABSENCE_WORDS, ["no_lift", "search_parts_unpriced", "zero_spend"]],
   [PASS_REFUSAL_INFO, ["inner", "no_manifest", "held_elsewhere", "campaign_not_active", "definition_unread", "connector_moved", "no_holdout", "in_flight", "selecting", "origin_unscored", "graded", "no_selection", "read_only"]],
   [LIFECYCLE_STATUS_LABELS, ["active", "archived", "deleted"]],
-  [CELL_BINDINGS, ["ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "error", "predicted", "ground_truth", "n_candidates", "input_tokens", "output_tokens", "node_rankings", "cache_hit", "cell_report", "diagnostics", "judge_readings", "outcome_note", "question", "reasoning_trace", "reply_slot", "result_ranking", "step_phases", "step_timings", "step_tokens", "terminal_node", "total_time", "turns", "unread_sends", "unworked_s", "n_turns", "n_tool_calls", "_step_turns", "retrieval_shortfall"]],
+  [CELL_BINDINGS, ["ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "error", "predicted", "answer", "trace", "ground_truth", "n_candidates", "input_tokens", "output_tokens", "node_rankings", "cache_hit", "cell_report", "diagnostics", "outcome_note", "question", "reasoning_trace", "reply_slot", "result_ranking", "step_phases", "step_timings", "step_tokens", "terminal_node", "total_time", "turns", "unread_sends", "unworked_s", "n_turns", "n_tool_calls", "_step_turns", "retrieval_shortfall"]],
   [HARD_SAMPLE_ORDER_LABELS, ["info_gain", "difficulty"]],
   [HEATMAP_SCOPE_LABELS, ["cycle", "campaign", "dataset"]],
   [HIT_SPREAD_LABELS, ["unmeasured", "never", "partly", "always"]],

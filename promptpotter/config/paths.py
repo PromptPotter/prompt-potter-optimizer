@@ -148,6 +148,6 @@ def webapp_static_root() -> Path:
 
 MEASUREMENTS_DIR = "measurements"
 OPTIMIZER_REUSE_DIR = "optimizer_reuse"
-JUDGE_REUSE_DIR = "judge_reuse"
+EVALUATOR_REUSE_DIR = "evaluator_reuse"
 
-SHARED_CACHE_DIRS: tuple[str, ...] = (MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)
+SHARED_CACHE_DIRS: tuple[str, ...] = (MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, EVALUATOR_REUSE_DIR)

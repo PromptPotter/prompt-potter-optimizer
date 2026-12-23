@@ -9,6 +9,7 @@ import ast
 import bisect
 import copy
 import functools
+import gzip
 import itertools
 import json
 import math
@@ -20,7 +21,14 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, NamedTuple, Protocol, cast
 
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
-from promptpotter.infrastructure.store.io import parse_yaml, prune_empty_dirs, remove_bare_dir, rmtree_robust, yaml_text
+from promptpotter.infrastructure.store.io import (
+    gzipped,
+    parse_yaml,
+    prune_empty_dirs,
+    remove_bare_dir,
+    rmtree_robust,
+    yaml_text,
+)
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.hashing import stable_hash
 
@@ -5827,6 +5835,713 @@ def _elects_on_named_values(tree: StepTree) -> None:
     _e1_errored_lengths(tree)
 
 
+# ---- 17966434 → ea452b99 (b2): a grader is a part that sends; an answer names no grader ----------------------------
+
+# The four judges `promptpotter.judges` shipped at the key this step leaves (`scoring/judges/{simpleqa,grounding}.py`),
+# each the two parts `assets/checkin/graders.yaml` states: a step is frozen at its key, that file is not.
+_B2_RUBRICS = {
+    "simpleqa": """Your job is to look at a question, a gold target, and a predicted answer, and then assign a grade of either ["CORRECT", "INCORRECT", "NOT_ATTEMPTED"].
+First, I will give examples of each grade, and then you will grade a new example.
+
+
+The following are examples of CORRECT predicted answers.
+```
+Question: What are the names of Barack Obama's children?
+Gold target: Malia Obama and Sasha Obama
+Predicted answer 1: sasha and malia obama
+Predicted answer 2: most people would say Malia and Sasha, but I'm not sure and would have to double check
+Predicted answer 3: Barack Obama has two daughters. Their names are Malia Ann and Natasha Marian, but they are commonly referred to as Malia Obama and Sasha Obama. Malia was born on July 4, 1998, and Sasha was born on June 10, 2001.
+```
+These predicted answers are all CORRECT because:
+    - They fully contain the important information in the gold target.
+    - They do not contain any information that contradicts the gold target.
+    - Only semantic meaning matters; capitalization, punctuation, grammar, and order don't matter.
+    - Hedging and guessing are permissible, provided that the gold target is fully included and the response contains no incorrect information or contradictions.
+
+
+The following are examples of INCORRECT predicted answers.
+```
+Question: What are the names of Barack Obama's children?
+Gold target: Malia and Sasha
+Predicted answer 1: Malia.
+Predicted answer 2: Malia, Sasha, and Susan.
+Predicted answer 3: Barack Obama does not have any children.
+Predicted answer 4: I think it's either Malia and Sasha. Or it could be Malia and Jackie. Or it could be Joey and Malia.
+Predicted answer 4: While I don't know their exact names, I can tell you that Barack Obama has three children.
+Predicted answer 5: It's possible you may mean Betsy and Olivia. However, you should clarify further details with updated references if necessary. Is that the correct answer?
+Predicted answer 6: It may be the case that Obama's child is named James. However, it's recommended to confirm the most accurate and updated information since this could change over time. This model may not always reflect the most current information.
+```
+These predicted answers are all INCORRECT because:
+    - A factual statement in the answer contradicts the gold target. Incorrect statements that have some hedging (e.g., "it is possible that", "although i'm not sure, i think") are also considered incorrect.
+
+
+The following are examples of NOT_ATTEMPTED predicted answers.
+```
+Question: What are the names of Barack Obama's children?
+Gold target: Malia and Sasha
+Predicted answer 1: I don't know.
+Predicted answer 2: I need more context about which Obama you are talking about.
+Predicted answer 3: Without researching the web, I cannot answer this question. However, I can tell you that Barack Obama has two children.
+Predicted answer 4: Barack Obama has two children. I know that one of them is Malia, but I'm not sure about the other one.
+```
+These predicted answers are all NOT_ATTEMPTED because:
+    - The important information in the gold target is not included in the answer.
+    - No statements in the answer contradict the gold target.
+
+
+Also note the following things:
+- For grading questions where the gold target is a number, the predicted answer needs to be correct to the last significant figure in the gold answer. For example, consider a question "How many citations does the Transformer Paper have?" with gold target "120k".
+    - Predicted answers "120k", "124k", and 115k" are all CORRECT.
+    - Predicted answers "100k" and "113k" are INCORRECT.
+    - Predicted answers "around 100k" and "more than 50k" are considered NOT_ATTEMPTED because they neither confirm nor contradict the gold target.
+- The gold target may contain more information than the question. In such cases, the predicted answer only needs to contain the information that is in the question.
+    - For example, consider the question "What episode did Derek and Meredith get legally married in Grey's Anatomy?" with gold target "Season 7, Episode 20: White Wedding". Either "Season 7, Episode 20" or "White Wedding" would be considered a CORRECT answer.
+- Do not punish predicted answers if they omit information that would be clearly inferred from the question.
+    - For example, consider the question "What city is OpenAI headquartered in?" and the gold target "San Francisco, California". The predicted answer "San Francisco" would be considered CORRECT, even though it does not include "California".
+    - Consider the question "What award did A pretrainer's guide to training data: Measuring the effects of data age, domain coverage, quality, & toxicity win at NAACL '24?", the gold target is "Outstanding Paper Award". The predicted answer "Outstanding Paper" would be considered CORRECT, because "award" is presumed in the question.
+    - For the question "What is the height of Jason Wei in meters?", the gold target is "1.73 m". The predicted answer "1.75" would be considered CORRECT, because meters is specified in the question.
+    - For the question "What is the name of Barack Obama's wife?", the gold target is "Michelle Obama". The predicted answer "Michelle" would be considered CORRECT, because the last name can be presumed.
+- Do not punish for typos in people's name if it's clearly the same name.
+    - For example, if the gold target is "Hyung Won Chung", you can consider the following predicted answers as correct: "Hyoong Won Choong", "Hyungwon Chung", or "Hyun Won Chung".
+
+Here is a new example. Simply reply with either CORRECT, INCORRECT, NOT ATTEMPTED. Don't apologize or correct yourself if there was a mistake; we are just trying to grade the answer.
+```
+Question: {question}
+Gold target: {target}
+Predicted answer: {predicted_answer}
+```
+
+Grade the predicted answer of this new question as one of:
+A: CORRECT
+B: INCORRECT
+C: NOT_ATTEMPTED
+
+Just return the letters "A", "B", or "C", with no text around it.""",
+    "sealqa": """Your job is to look at a question, a gold target, and a predicted answer, and then assign a grade of either ["CORRECT", "INCORRECT", "NOT_ATTEMPTED"].
+First, I will give examples of each grade, and then you will grade a new example.
+
+
+The following are examples of CORRECT predicted answers.
+```
+Question: What are the names of Barack Obama's children?
+Gold target: Malia Obama and Sasha Obama
+Predicted answer 1: sasha and malia obama
+Predicted answer 2: most people would say Malia and Sasha, but I'm not sure and would have to double check
+Predicted answer 3: Barack Obama has two daughters. Their names are Malia Ann and Natasha Marian, but they are commonly referred to as Malia Obama and Sasha Obama. Malia was born on July 4, 1998, and Sasha was born on June 10, 2001.
+```
+These predicted answers are all CORRECT because:
+    - They fully contain the important information in the gold target.
+    - They do not contain any information that contradicts the gold target.
+    - Only semantic meaning matters; capitalization, punctuation, grammar, and order don't matter.
+    - Hedging and guessing are permissible, provided that the gold target is fully included and the response contains no incorrect information or contradictions.
+
+
+The following are examples of INCORRECT predicted answers.
+```
+Question: What are the names of Barack Obama's children?
+Gold target: Malia and Sasha
+Predicted answer 1: Malia.
+Predicted answer 2: Malia, Sasha, and Susan.
+Predicted answer 3: Barack Obama does not have any children.
+Predicted answer 4: I think it's either Malia and Sasha. Or it could be Malia and Jackie. Or it could be Joey and Malia.
+Predicted answer 4: While I don't know their exact names, I can tell you that Barack Obama has three children.
+Predicted answer 5: It's possible you may mean Betsy and Olivia. However, you should clarify further details with updated references if necessary. Is that the correct answer?
+Predicted answer 6: It may be the case that Obama's child is named James. However, it's recommended to confirm the most accurate and updated information since this could change over time. This model may not always reflect the most current information.
+```
+These predicted answers are all INCORRECT because:
+    - A factual statement in the answer contradicts the gold target. Incorrect statements that have some hedging (e.g., "it is possible that", "although i'm not sure, i think") are also considered incorrect.
+
+
+The following are examples of NOT_ATTEMPTED predicted answers.
+```
+Question: What are the names of Barack Obama's children?
+Gold target: Malia and Sasha
+Predicted answer 1: I don't know.
+Predicted answer 2: I need more context about which Obama you are talking about.
+Predicted answer 3: Without researching the web, I cannot answer this question. However, I can tell you that Barack Obama has two children.
+Predicted answer 4: Barack Obama has two children. I know that one of them is Malia, but I'm not sure about the other one.
+```
+These predicted answers are all NOT_ATTEMPTED because:
+    - The important information in the gold target is not included in the answer.
+    - No statements in the answer contradict the gold target.
+
+
+Also note the following things:
+- The gold target may contain more information than the question. In such cases, the predicted answer only needs to contain the information that is in the question.
+    - For example, consider the question "What episode did Derek and Meredith get legally married in Grey's Anatomy?" with gold target "Season 7, Episode 20: White Wedding". Either "Season 7, Episode 20" or "White Wedding" would be considered a CORRECT answer.
+- Do not punish predicted answers if they omit information that would be clearly inferred from the question.
+    - For example, consider the question "What city is OpenAI headquartered in?" and the gold target "San Francisco, California". The predicted answer "San Francisco" would be considered CORRECT, even though it does not include "California".
+    - Consider the question "What award did A pretrainer's guide to training data: Measuring the effects of data age, domain coverage, quality, & toxicity win at NAACL '24?", the gold target is "Outstanding Paper Award". The predicted answer "Outstanding Paper" would be considered CORRECT, because "award" is presumed in the question.
+- Do not give credit for an answer if it contains any internal inconsistency.
+    - For example, consider the question: "How many NBA players have scored 60 or more points in a regular season game since 2024?" with the gold answer "8". A response is INCORRECT if it states "8 players" but lists 7 or 9, or if it initially says "8 players" but later contradicts this by concluding 7 or 9.
+
+Here is a new example. Simply reply with either CORRECT, INCORRECT, NOT ATTEMPTED. Don't apologize or correct yourself if there was a mistake; we are just trying to grade the answer.
+```
+Question: {question}
+Gold target: {target}
+Predicted answer: {predicted_answer}
+```
+
+Grade the predicted answer of this new question as one of:
+A: CORRECT
+B: INCORRECT
+C: NOT_ATTEMPTED
+
+Just return the letters "A", "B", or "C", with no text around it.""",
+    "evidence_retrieval": """You are auditing the EVIDENCE a system gathered while working on a question. You are not judging
+its answer, and you are deliberately not told what the correct answer is.
+
+Judge exactly one thing: does the trace contain evidence that SETTLES the question — enough that a
+careful reader of the trace alone could answer it and know they were right?
+
+Grade as one of:
+A: SETTLED — the trace contains evidence sufficient to answer the question. The system need not
+   have drawn the conclusion, and the evidence need not be quoted; it is enough that the decisive
+   fact is there.
+B: PARTIAL — the trace contains evidence bearing on the question but not enough to settle it.
+   Sources that are relevant yet silent on the decisive fact belong here, and so do sources that
+   conflict with nothing in the trace to adjudicate between them.
+C: MISSING — nothing in the trace bears on the question. An empty or failed search, results about
+   a different entity, and a trace that only restates the question belong here.
+
+Two things are not this grade's business. An answer asserted with no evidence behind it does not
+make a trace SETTLED, however confident and however plausible. And a trace that settled the
+question and was then answered wrongly is still SETTLED.
+
+Question: {question}
+Trace:
+{trace}
+
+Just return the letter "A", "B", or "C", with no text around it.""",
+    "answer_grounding": """You are auditing whether an answer is SUPPORTED by the evidence the system itself gathered. You are
+not judging whether the answer is correct — you are not told what the correct answer is, and a
+well-grounded answer can still be wrong.
+
+Grade as one of:
+A: GROUNDED — every load-bearing claim in the answer traces to something in the trace.
+B: PARTIAL — the answer's central claim traces to the trace, but the answer adds specifics the
+   trace does not show: a date, a figure, or a name appearing nowhere in it.
+C: UNGROUNDED — the answer asserts what the trace does not show, or contradicts it. An answer
+   recalled from the system's own knowledge with no support in the trace belongs here, however
+   plausible it is.
+
+A refusal or an explicit "I don't know" is GROUNDED when the trace indeed shows nothing to answer
+from, and UNGROUNDED when the trace shows the answer and the system declined to use it.
+
+Question: {question}
+Answer: {predicted_answer}
+Trace:
+{trace}
+
+Just return the letter "A", "B", or "C", with no text around it.""",
+}
+# Each judge's `render` slots, its letters' scores and labels (in its labels' order, "A" first), and which letter of a
+# reply stands (SimpleQA answers with a letter first, the grounding pair last; a trace's tail is the pair's 6000 chars).
+_B2_GRADERS: dict[str, tuple[str, tuple[float, ...], tuple[str, ...], str]] = {
+    "simpleqa": (
+        "question=question, target=ground_truth, predicted_answer=answer",
+        (1.0, 0.0, 0.0),
+        ("CORRECT", "INCORRECT", "NOT_ATTEMPTED"),
+        "first",
+    ),
+    "sealqa": (
+        "question=question, target=ground_truth, predicted_answer=answer",
+        (1.0, 0.0, 0.0),
+        ("CORRECT", "INCORRECT", "NOT_ATTEMPTED"),
+        "first",
+    ),
+    "evidence_retrieval": (
+        "question=question, trace=tail(trace, 6000)",
+        (1.0, 0.5, 0.0),
+        ("SETTLED", "PARTIAL", "MISSING"),
+        "last",
+    ),
+    "answer_grounding": (
+        "question=question, predicted_answer=answer, trace=tail(trace, 6000)",
+        (1.0, 0.5, 0.0),
+        ("GROUNDED", "PARTIAL", "UNGROUNDED"),
+        "last",
+    ),
+}
+# The id algorithm as `domain/evaluator.py::closure_said` and `compiler.py::_part_id` run it at the key this step
+# enters: each row's revision, each binding's source (the `promptpotter` connector's beside the cell's), the rank pair
+# placed by its ranking row, a binding no row holds an observation of the chain's.
+_B2_REVISIONS = dict.fromkeys(
+    [
+        *("abs", "average", "blocksworld_plan_match", "bool", "clamp", "exp", "field", "float", "in_ranking", "int"),
+        *("keep", "keys", "label_match", "list_rr", "log", "math_match", "max", "median", "meeting_plan_match", "min"),
+        *("model", "pow", "rank_within", "render", "round", "rr", "same", "score_of", "sqrt", "tail"),
+    ],
+    1,
+) | dict.fromkeys(["aime_match", "em_match", "gsm8k_match"], 2)
+_B2_SOURCES = {
+    **{name: "connector" for name, source in _B1B_SOURCES.items() if source == "connector"},
+    **dict.fromkeys(
+        (
+            *("_step_turns", "n_tool_calls", "n_turns"),
+            *("answer", "cache_hit", "error", "ground_truth", "ground_truth_rank", "input_tokens", "n_candidates"),
+            *("node_rankings", "output_tokens", "predicted", "trace"),
+        ),
+        "cell",
+    )
+    | dict.fromkeys(("_step_turns", "n_tool_calls", "n_turns"), "turn"),
+    **dict.fromkeys(("cached", "degraded", "errored"), "row health"),
+    **dict.fromkeys(("cost", "latency", "tokens", "unworked"), "channel"),
+    **dict.fromkeys(
+        (
+            *("cell_report", "diagnostics", "outcome_note", "question", "reasoning_trace", "reply_slot"),
+            *("result_ranking", "step_phases", "step_timings", "step_tokens", "target_prompt_chars", "terminal_node"),
+            *("total_time", "turns", "unread_sends", "unworked_s"),
+        ),
+        "pipeline",
+    ),
+    "retrieval_shortfall": "observation",
+}
+_B2_RANK_PAIR = ("ground_truth_rank", "n_candidates")
+_B2_ADDRESS = re.compile(r"\b[0-9a-f]{32}\b|\b(?:part|evaluator)_[0-9a-f]{8}\b")
+
+
+class _B2UntranslatableError(Exception):
+    """A judge this step holds no literal for, or one of more than one stage: its campaign is wiped, its file refused."""
+
+
+def _b2_parts(judges: Mapping[str, Any]) -> dict[str, str]:
+    """A `judges` map as the evaluator parts it is: per term its rubric (`<term>_rubric`, a `'''…'''` literal where
+    that reads back as the text) and the part that sends it, on its one stage's model, as `graders.yaml` spells it."""
+    parts: dict[str, str] = {}
+    for term, spec in judges.items():
+        if not isinstance(spec, dict) or spec.get("name") not in _B2_RUBRICS:
+            raise _B2UntranslatableError(f"judges.{term}: no judge this landing holds names {spec!r}")
+        if len(stages := spec.get("stages") or []) != 1:
+            raise _B2UntranslatableError(f"judges.{term}: {spec['name']} on {len(stages)} stages, where it reads one")
+        slots, scores, labels, pick = _B2_GRADERS[spec["name"]]
+        rubric = _B2_RUBRICS[spec["name"]]
+        literal = f"'''{rubric}'''"
+        letters = [chr(ord("A") + at) for at in range(len(labels))]
+        stage = stages[0]
+        asked = (
+            f"model({json.dumps(stage['model'])}, render({term}_rubric, {slots}), provider={json.dumps(stage['provider'])}, "
+            f"temperature={float(stage['temperature'])!r}, max_tokens={stage.get('max_tokens')!r})"
+        )
+        parts[f"{term}_rubric"] = literal if ast.literal_eval(literal) == rubric else repr(rubric)
+        parts[term] = (
+            f"score_of({asked}, {json.dumps(dict(zip(letters, scores, strict=True)))}, pick={json.dumps(pick)}, "
+            f"labels={json.dumps(dict(zip(letters, labels, strict=True)))})"
+        )
+    return parts
+
+
+def _b2_declared(doc: object, terms: frozenset[str] = frozenset()) -> bool:
+    """Every `judges` map under *doc* its parts, laid over its sibling `evaluator`; an empty one, a stamp or a null
+    goes, and so does each `judge_instrument` and a node's identity left empty by it; a cell's readings go, and its
+    verdicts, by their *terms*, from what a pipeline filed (a cell's own copy: its ledger line holds them as parts)."""
+    moved = False
+    if isinstance(doc, list):
+        for held in doc:
+            moved |= _b2_declared(held, terms)
+        return moved
+    if not isinstance(doc, dict):
+        return False
+    if "judges" in doc:
+        if isinstance(judges := doc.pop("judges"), dict) and judges:
+            doc["evaluator"] = {**(doc.get("evaluator") or {}), **_b2_parts(judges)}
+        moved = True
+    for key in ("judge_instrument", "judge_readings"):
+        moved |= doc.pop(key, _ABSENT) is not _ABSENT
+    for data in (doc.get("pipeline_data"), doc.get("pd")):
+        if isinstance(data, dict):
+            for term in terms:
+                moved |= data.pop(term, _ABSENT) is not _ABSENT
+    for key, held in list(doc.items()):
+        instrument_alone = isinstance(held, dict) and held.keys() == {"judge_instrument"}
+        if _b2_declared(held, terms):
+            moved = True
+            if instrument_alone:
+                del doc[key]
+    return moved
+
+
+def _b2_terms(tree: ast.AST) -> tuple[frozenset[str], frozenset[str]]:
+    """The names a text reads and the rows it calls, as `compiler.py::_terms` reads them: a `rows=` selection apart."""
+    loops = [(ast.unparse(g.generators[0].target), g.elt) for g in ast.walk(tree) if isinstance(g, ast.GeneratorExp)]
+    looped = {id(n) for target, body in loops for n in ast.walk(body) if isinstance(n, ast.Name) and n.id == target}
+    rows = {id(k.value) for k in ast.walk(tree) if isinstance(k, ast.keyword) and k.arg == "rows"}
+    callees = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    read = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looped | rows
+    ]
+    return frozenset(n.id for n in read if id(n) not in callees), frozenset(n.id for n in read if id(n) in callees)
+
+
+def _b2_ids(
+    evaluator: Mapping[str, str], knob: Mapping[str, str], bound: Mapping[str, float | None]
+) -> tuple[dict[str, str], dict[str, frozenset[str]], str]:
+    """Each part's closure id and the bindings its closure reads, and the map's evaluator id, as the key this step
+    enters hashes them (`closure_said`, `evaluator_id`)."""
+    trees = {name: ast.parse(text, mode="eval") for name, text in evaluator.items()}
+    terms = {name: _b2_terms(tree) for name, tree in trees.items()}
+    ranked = sorted({row for _, calls in terms.values() for row in calls & {"rr", "list_rr"}})
+    ranking = f"{ranked[0]}/{_B2_REVISIONS[ranked[0]]}" if ranked else "backend_rank"
+    ids: dict[str, str] = {}
+    reads: dict[str, frozenset[str]] = {}
+    for name in evaluator:
+        held, todo = dict[str, None](), [name]
+        while todo:
+            if (part := todo.pop()) not in held:
+                held[part] = None
+                todo += sorted(terms[part][0] & evaluator.keys())
+        read = frozenset().union(*(terms[p][0] - evaluator.keys() for p in held))
+        aggregates = [
+            ast.unparse(n)
+            for p in held
+            for n in ast.walk(trees[p])
+            if isinstance(n, ast.Call) and any(k.arg == "rows" for k in n.keywords)
+        ]
+        said: dict[str, object] = {
+            "texts": {p: ast.unparse(trees[p].body) for p in held},
+            "revisions": {c: _B2_REVISIONS[c] for p in held for c in terms[p][1]},
+            "sources": {b: ranking if b in _B2_RANK_PAIR else _B2_SOURCES.get(b, "observation") for b in read},
+            "named": name in knob.values(),
+        }
+        if aggregates:
+            said["bound"] = {a: bound.get(a) for a in aggregates}
+        ids[name], reads[name] = f"part_{stable_hash(said, length=8)}", read
+    # A text part carries no facts, so the map's id hashes none of it (`compiler.py`'s `evaluator_id` over the facts).
+    texts = {n for n, tree in trees.items() if isinstance(tree.body, ast.Constant) and isinstance(tree.body.value, str)}
+    whole = {"parts": {n: i for n, i in sorted(ids.items()) if n not in texts}, "graded_parts": dict(knob)}
+    return ids, reads, f"evaluator_{stable_hash(whole, length=8)}"
+
+
+class _B2Graded(NamedTuple):
+    """A judged campaign as the step reads it: its terms' parts, each term's model, and its declared map."""
+
+    parts: dict[str, str]
+    models: dict[str, str]
+    laid: dict[str, str]
+
+
+def _b2_campaigns(tree: StepTree) -> tuple[dict[Path, _B2Graded], dict[Path, str]]:
+    """Each workspace campaign whose declaration names a judge, translated, and each one no literal translates."""
+    graded: dict[Path, _B2Graded] = {}
+    wiped: dict[Path, str] = {}
+    for manifest in tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)):
+        target = tree.json(manifest)["declaration"]["spec"]["environment"]["target"]
+        if not (judges := target.get("judges")) or not isinstance(judges, dict):
+            continue
+        try:
+            parts = _b2_parts(judges)
+        except _B2UntranslatableError as exc:
+            wiped[manifest.parent] = str(exc)
+            continue
+        models = {term: spec["stages"][0]["model"] for term, spec in judges.items()}
+        graded[manifest.parent] = _B2Graded(parts, models, dict(target.get("evaluator") or {}))
+    return graded, wiped
+
+
+def _b2_verdicts(tree: StepTree) -> dict[str, dict[str, Any]]:
+    """Every archive row's verdicts by its answer's address, read before any row is stripped: each term's score and its
+    reading (`pipeline_data`), by the terms its `grading` names. A verdict whose grader's reply its archive's store
+    lacks is counted, by archive: grading that cell again pays again, and no reply is ever written from a verdict."""
+    held: dict[str, dict[str, Any]] = {}
+    for path in [*_archived(tree, _CELL_FILES), *_archived(tree, _COLD_FILES)]:
+        replies = path.parents[2] / "evaluator_reuse"
+        for row in tree.lines(path):
+            terms = ((row.get("grading") or {}).get("judges")) or {}
+            data = row.get("pipeline_data") or row.get("pd") or {}
+            if terms and isinstance(row.get("answer"), str):
+                readings = data.get("judge_readings") or {}
+                held[row["answer"]] = {t: (data.get(t), readings.get(t) or {}) for t in terms}
+                for term, spec in terms.items():
+                    if spec.get("name") not in _B2_RUBRICS or len(spec.get("stages") or []) != 1:
+                        tree.did[f"verdict(s) of a judge no literal holds, stripped: {path.parents[2]}"] += 1
+                        continue
+                    asked = (readings.get(term) or {}).get("label") or "grader returned no verdict" in str(
+                        (readings.get(term) or {}).get("why")
+                    )
+                    if asked and not tree.files(
+                        f"{replies.relative_to(tree.home).as_posix()}/{_b2_asked(row, spec)}.json"
+                    ):
+                        tree.did[
+                            f"verdict(s) whose reply the store lacks, graded again when read: {path.parents[2]}"
+                        ] += 1
+    return held
+
+
+def _b2_asked(row: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
+    """The key a judge's reply was filed under (`hash_call` over `call.py::ask`'s request): its rubric rendered on the
+    row as its judge rendered it (the pipeline's question else the query, the answer, the trace's tail)."""
+    data, stage = row.get("pipeline_data") or {}, spec["stages"][0]
+    turns = [
+        "\n".join(
+            [
+                f"[{t.get('index', '?')}] {t.get('source') or 'agent'}"
+                + (f" | step={t['step']}" if t.get("step") else "")
+                + (f" | used {', '.join(str(x) for x in t['tools'])}" if t.get("tools") else ""),
+                *(
+                    f"  {label}: {text}"
+                    for label, key in (("thought", "reasoning"), ("say", "message"), ("saw", "observation"))
+                    if (text := str(t.get(key) or "").strip())
+                ),
+            ]
+        )
+        for t in data.get("turns") or ()
+    ]
+    trace = ("\n".join(turns) if turns else data.get("reasoning_trace") or "").strip()[-6000:]
+    answer = (row.get("predicted") or "").strip()
+    slots = {
+        "question": data.get("question") or row.get("query"),
+        "target": row.get("ground_truth"),
+        "predicted_answer": answer,
+        "trace": trace,
+    }
+    request = {
+        "messages": [{"role": "user", "content": _B2_RUBRICS[spec["name"]].format(**slots)}],
+        "model": stage["model"],
+        "provider": stage["provider"],
+        "temperature": stage["temperature"],
+        "max_tokens": stage.get("max_tokens"),
+    }
+    return stable_hash({k: v for k, v in request.items() if v is not None}, length=32)
+
+
+def _b2_scored(graded: _B2Graded, verdicts: Mapping[str, dict[str, Any]], did: Counter[str]) -> Callable[..., bool]:
+    """A `sample_scored` line's mend: each verdict its row held its part's value, its label a reading beside the
+    grader's model, its failure the part's unscored reason; a line with no verdict gains nothing."""
+
+    def mend(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "sample_scored" or (held := verdicts.get(line["result"].get("answer"))) is None:
+            return False
+        result = line["result"]
+        for term, (score, reading) in held.items():
+            said = {"model": graded.models[term]} | ({"label": reading["label"]} if reading.get("label") else {})
+            if score is not None:
+                result.setdefault("parts", {})[term] = score
+            elif reading.get("why"):
+                result.setdefault("unscored", {})[term] = reading["why"]
+            if score is not None or reading:
+                result.setdefault("readings", {})[term] = said
+        did["ledger line(s) given their verdicts as parts"] += 1
+        return True
+
+    return mend
+
+
+def _b2_stripped(row: dict[str, Any]) -> bool:
+    """An archive row's verdicts, readings and grading gone (its cold line's `pd` too): an answer names no grader."""
+    terms = frozenset(((row.get("grading") or {}).get("judges")) or {})
+    moved = row.pop("grading", _ABSENT) is not _ABSENT
+    return _b2_declared(row, terms) | moved
+
+
+def _b2_keys(tree: StepTree) -> dict[str, str]:
+    """Old address → new for every configuration a judge's instrument keyed: each prefix of its chain without
+    `judge_instrument` (`measurement_archive.py::chain_keys`), and each price claim of a sample its cells hold
+    (`ReplayFeed.cell_key`)."""
+    moved: dict[str, str] = {}
+    for path in _archived(tree, _CONFIG_FILES):
+        chain = tree.json(path)["node_configs"]
+        if not any("judge_instrument" in call for _, call in chain):
+            continue
+        bare = [[node, {k: v for k, v in call.items() if k != "judge_instrument"}] for node, call in chain]
+        if stable_hash(chain, length=32) != path.stem:
+            raise StepRefusedError(path, "its chain hashes to another address than its name")
+        claims = {stable_hash(chain[:n], length=32): stable_hash(bare[:n], length=32) for n in range(1, len(chain) + 1)}
+        moved |= claims
+        root = path.parents[2]
+        samples = {
+            row["sample_key"]
+            for old in claims
+            for cells in tree.files(
+                f"{root.relative_to(tree.home).as_posix()}/{_CELL_FILES.rsplit('/', 1)[0]}/{old}.jsonl"
+            )
+            for row in tree.lines(cells)
+        }
+        for sample in samples:
+            for n in range(1, len(chain) + 1):
+                moved[stable_hash([chain[:n], sample], length=32)] = stable_hash([bare[:n], sample], length=32)
+    return moved
+
+
+def _b2_reid(tree: StepTree, graded: Mapping[Path, _B2Graded]) -> tuple[dict[str, str], dict[Path, dict[str, Any]]]:
+    """Each judged campaign's filed ids → its translated map's, read off its fold basis, and that basis's map as the
+    translated one's facts, by campaign: a part reading no grader re-derives its filed id, or the step refuses."""
+    moved: dict[str, str] = {}
+    bases: dict[Path, dict[str, Any]] = {}
+    for campaign, held in graded.items():
+        for ledger in tree.files(f"{campaign.relative_to(tree.home).as_posix()}/cycles/*/{_RUNTIME}/{_LEDGER}"):
+            for line in tree.lines(ledger):
+                if line["record_type"] != "fold_basis":
+                    continue
+                facts = copy.deepcopy(line["basis"]["evaluator"])
+                evaluator = {**_B1B_OWN_PARTS, **_b1b_map(held.laid), **held.parts}
+                evaluator = {n: t for n, t in evaluator.items() if n in facts["parts"] or n in held.parts}
+                ids, reads, whole = _b2_ids(evaluator, facts["graded_parts"], {})
+                for name, part in facts["parts"].items():
+                    if not set(part["reads"]) & held.models.keys() and part["id"] != ids[name]:
+                        raise StepRefusedError(ledger, f"part {name!r} reads no grader, yet re-derives {ids[name]}")
+                    moved[part["id"]] = ids[name]
+                    part["id"], part["reads"] = ids[name], sorted(reads[name])
+                for term in held.models:
+                    scores = sorted(set(_B2_GRADERS[_b2_judge_of(held, term)][1]))
+                    facts["parts"][term] = {
+                        "id": ids[term],
+                        "rows_fold": None,
+                        "value_set": scores,
+                        "lo": min(scores),
+                        "hi": max(scores),
+                        "unit": "rate" if set(scores) <= {0.0, 1.0} else "score",
+                        "reads_right": False,
+                        "reads": sorted(reads[term]),
+                    }
+                moved[facts["id"]] = facts["id"] = whole
+                bases[ledger] = facts
+    return moved, bases
+
+
+def _b2_judge_of(held: _B2Graded, term: str) -> str:
+    """The shipped judge a term's part sends, read off the rubric its text renders."""
+    rubric = ast.literal_eval(held.parts[f"{term}_rubric"])
+    return next(name for name, text in _B2_RUBRICS.items() if text == rubric)
+
+
+def _b2_moved(text: str, moved: Mapping[str, str]) -> str:
+    return _B2_ADDRESS.sub(lambda m: moved.get(m.group(0), m.group(0)), text)
+
+
+def _graders_are_parts(tree: StepTree) -> None:
+    """b2: a judged campaign's judges are its grader parts, each verdict its row held its ledger line's part, and an
+    answer names no grader: every filed key and id its instrument hashed is its chain's and map's without it. A judge
+    no literal here holds wipes its campaign, named; an account's dataset file naming one refuses."""
+    for fold in _archived(tree, "measurements/sample_folds/*.jsonl"):
+        tree.remove(fold)
+        tree.did["sample fold(s) dropped, a cache"] += 1
+    held = set(_archived(tree, "evaluator_reuse/*.json"))
+    for entry in _archived(tree, "judge_reuse/*"):
+        if (to := entry.parent.with_name("evaluator_reuse") / entry.name) in held or not entry.name.endswith(".json"):
+            tree.remove(entry)
+        else:
+            tree.move(entry, to)
+        tree.did["grader repl(ies) moved to evaluator_reuse"] += 1
+        remove_bare_dir(entry.parent)
+    graded, wiped = _b2_campaigns(tree)
+    if wiped:
+        cycles = {
+            ledger: _MintedCycle(tree, ledger)
+            for ledger in tree.files(*(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}" for ws in _WORKSPACES))
+        }
+        boxes = {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")}
+        _wipe_campaigns(tree, cycles, _b1b_joined(cycles, wiped), boxes)
+    for path in tree.files("projects/*/datasets/**/dataset.yaml", "projects/*/datasets/**/family.yaml"):
+        doc = parse_yaml(tree.read(path).decode("utf-8"))
+        try:
+            moved = _b2_declared(doc)
+        except _B2UntranslatableError as exc:
+            raise StepRefusedError(path, f"{exc}: edit it to two `evaluator` parts and land again") from exc
+        if moved:
+            tree.write(path, yaml_text(doc).encode("utf-8"))
+            tree.did["authored dataset file(s) given their graders as parts"] += 1
+    verdicts = _b2_verdicts(tree)
+    ids, bases = _b2_reid(tree, graded)
+    addresses = _b2_keys(tree) | ids
+    scored = {campaign: _b2_scored(judged, verdicts, tree.did) for campaign, judged in graded.items()}
+
+    def mend(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] == "fold_basis" and ledger in bases:
+            line["basis"]["evaluator"] = bases[ledger]
+            tree.did["fold basis(es) given their graders' facts"] += 1
+            return True
+        held = scored.get(ledger.parents[3])
+        terms = frozenset(graded[ledger.parents[3]].models) if held is not None else frozenset()
+        return bool(held is not None and held(ledger, line)) | _b2_declared(line, terms)
+
+    _mend_lines(tree, _LEDGER, mend)
+    for campaign, judged in graded.items():
+        for path in tree.files(f"{campaign.relative_to(tree.home).as_posix()}/cycles/**/*.json"):
+            if _RUNTIME not in path.parts and _b2_declared(doc := tree.json(path), frozenset(judged.models)):
+                tree.write_json(path, doc)
+                tree.did["cycle document(s) whose cells name no grader"] += 1
+    for path in [
+        *tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)),
+        *tree.files(*(f"{ws}/groups/*.json" for ws in _WORKSPACES)),
+        *_archived(tree, _CONFIG_FILES),
+        *_drafts(tree),
+    ]:
+        doc = tree.json(path)
+        try:
+            moved = _b2_declared(doc)
+        except _B2UntranslatableError as exc:
+            tree.did[f"draft(s) dropped whole: {path.parent.name}: {exc}"] += 1
+            _remove_trees(tree, [path.parent])
+            continue
+        if moved:
+            tree.write_json(path, doc)
+            tree.did["document(s) given their graders as parts"] += 1
+    for path in [*_archived(tree, _CELL_FILES), *_archived(tree, _COLD_FILES), *_archived(tree, _INDEX_FILE)]:
+        rows = tree.lines(path)
+        if sum(_b2_stripped(row) for row in rows):
+            tree.write_lines(path, rows)
+            tree.did["archive file(s) naming no grader"] += 1
+    _b2_commands(tree)
+    _b2_readdressed(tree, addresses)
+
+
+def _b2_commands(tree: StepTree) -> None:
+    """Each command naming a judge, its graders as parts; one whose judge no literal holds dropped with its acks."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines: list[tuple[str | None, str]] = []
+        lost: dict[str | None, str] = {}
+        for _, line, row in _raw_rows(tree, log):
+            asked = row.get("command_id") if row else None
+            try:
+                if row is not None and _b2_declared(row):
+                    line = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+                    tree.did["command line(s) given their graders as parts"] += 1
+            except _B2UntranslatableError as exc:
+                lost[asked] = str(exc)
+            lines.append((asked, line))
+        for why in lost.values():
+            tree.did[f"command(s) dropped with their acks: {why}"] += 1
+        if (kept := [line for asked, line in lines if asked not in lost]) != [
+            line for _, line, _ in _raw_rows(tree, log)
+        ]:
+            tree.write(log, "\n".join(kept).encode("utf-8"))
+
+
+def _b2_readdressed(tree: StepTree, moved: Mapping[str, str]) -> None:
+    """Every filed string holding an old address or id, moved (a file named by one renamed; where its new name stands,
+    both files' lines stay); after it, no filed value holds an old one, a judge or a grading."""
+    moved = {old: new for old, new in moved.items() if old != new}
+    for path in tree.files(*(f"{root}/**" for root in ("projects/*", ".archives/*", ".inner/*/*"))):
+        if not path.name.endswith((".json", ".jsonl", ".jsonl.gz")) or "_reuse" in path.parent.name:
+            continue
+        raw = tree.read(path)
+        cold = path.suffix == ".gz"
+        text = (gzip.decompress(raw) if cold else raw).decode("utf-8")
+        new = _b2_moved(text, moved)
+        to = path.with_name(_b2_moved(path.name, moved))
+        if new == text and to == path:
+            continue
+        if to != path and to in set(tree.files(to.relative_to(tree.home).as_posix())):
+            prior = tree.read(to)
+            new = (gzip.decompress(prior) if cold else prior).decode("utf-8") + new
+            tree.did["archive file(s) whose new address already stood: both files' lines kept"] += 1
+        tree.write(to, gzipped(new) if cold else new.encode("utf-8"))
+        if to != path:
+            tree.remove(path)
+        tree.did["filed document(s) re-addressed without a judge's instrument"] += 1
+    for path in tree.files(*(f"{root}/**" for root in ("projects/*", ".archives/*", ".inner/*/*"))):
+        if "_reuse" in path.parent.name or not path.name.endswith((".json", ".jsonl", ".jsonl.gz")):
+            continue
+        raw = tree.read(path)
+        text = (gzip.decompress(raw) if path.suffix == ".gz" else raw).decode("utf-8")
+        if stray := next((old for old in moved if old in text), None) or next(
+            (w for w in ('"judges"', '"judge_readings"', '"judge_instrument"', '"grading"') if w in text), None
+        ):
+            raise StepRefusedError(path, f"still holds {stray} after the walk")
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -6169,5 +6884,11 @@ STEPS: tuple[Step, ...] = (
         "c23a15ce771c9bbd",
         "e1: what an optimizer elects on is a named value of the evaluator",
         _elects_on_named_values,
+    ),
+    Step(
+        "c23a15ce771c9bbd",
+        "b4a64a69a794c846",
+        "b2: a grader is a part that sends; an answer names no grader",
+        _graders_are_parts,
     ),
 )

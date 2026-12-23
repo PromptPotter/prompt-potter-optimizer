@@ -9,19 +9,31 @@ import types
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple, NoReturn, cast, get_args
 
-from promptpotter.application.scoring.formula.functions import Range, bounded, either, monotone, numeric, two_valued
+from promptpotter.application.scoring.formula.functions import (
+    Range,
+    bounded,
+    either,
+    letter_of,
+    monotone,
+    numeric,
+    score_of,
+    slots_of,
+    two_valued,
+)
 from promptpotter.application.scoring.formula.matchers import FUNCTIONS, backend_rank, contracts, one_reading
-from promptpotter.application.scoring.judges.registry import judge_bindings, judge_instrument
+from promptpotter.application.scoring.replies import request_of
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding, bound, one_table
 from promptpotter.domain.evaluator import (
     ROW_SELECTIONS,
     BoundValue,
     Evaluator,
+    GraderAsk,
+    GraderCall,
     PartReading,
     PartText,
+    ReplyRead,
     closure_id,
     closure_said,
     evaluator_id,
@@ -40,12 +52,14 @@ from promptpotter.domain.scoring import (
     MeasuredCell,
     PartFacts,
     PartValue,
+    ReplyAbsentError,
     RoleWord,
     RowsFold,
     RowsFoldRow,
     ScoringFormulaError,
     carried_form,
 )
+from promptpotter.infrastructure.llm.reuse_cache import hash_call
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.statistics import TWO_VALUES
@@ -104,6 +118,7 @@ _ALLOWED_AST_NODES: frozenset[type[ast.AST]] = frozenset(
         ast.Gt,
         ast.GtE,
         ast.List,
+        ast.Dict,
         ast.GeneratorExp,
         ast.comprehension,
         ast.Store,
@@ -112,14 +127,18 @@ _ALLOWED_AST_NODES: frozenset[type[ast.AST]] = frozenset(
 
 
 def _arguments(tree: ast.AST) -> set[int]:
-    """Each direct argument of a call, and each element of a list that is one: where a string may sit."""
+    """Each direct argument of a call, each element of a list that is one and each key and value of a dict that is
+    one, and a part's whole text where it is one string (a text part, J5): where a string may sit."""
     direct = [
         arg
         for node in ast.walk(tree)
         if isinstance(node, ast.Call)
         for arg in (*node.args, *(k.value for k in node.keywords))
     ]
-    return {id(arg) for arg in direct} | {id(e) for arg in direct if isinstance(arg, ast.List) for e in arg.elts}
+    held = {id(e) for arg in direct if isinstance(arg, ast.List) for e in arg.elts}
+    held |= {id(e) for arg in direct if isinstance(arg, ast.Dict) for e in (*arg.keys, *arg.values)}
+    whole = {id(tree.body)} if isinstance(tree, ast.Expression) else set()
+    return {id(arg) for arg in direct} | held | whole
 
 
 def _series_runs(tree: ast.AST) -> set[int]:
@@ -149,7 +168,9 @@ def _refused(said: str) -> NoReturn:
     raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
 
 
-def validate_ast(tree: ast.AST, *, source: str) -> None:
+def validate_ast(tree: ast.AST, *, source: str, sends: bool = False) -> None:
+    """The AST allowlist. A call of a row that sends is refused unless *sends*: only a campaign's map, compiled where
+    a reply store is held, may ask a model (J19)."""
     runs = _series_runs(tree)
     # A list of constants argues a function, or is the run a generator loops over.
     runs_of = [loop.iter for loop in ast.walk(tree) if isinstance(loop, ast.comprehension)]
@@ -174,6 +195,10 @@ def validate_ast(tree: ast.AST, *, source: str) -> None:
                 f"the list {ast.unparse(node)!r} in {source}; a list of constants only argues a function or is a "
                 "generator's run"
             )
+        if isinstance(node, ast.Dict) and (
+            id(node) not in arguments or not all(isinstance(e, ast.Constant) for e in (*node.keys, *node.values))
+        ):
+            _refused(f"the dict {ast.unparse(node)!r} in {source}; a dict of constants only argues a function")
         if isinstance(node, ast.GeneratorExp):
             _refuse_generator(node, runs, source=source)
         if isinstance(node, ast.keyword) and node.arg is None:
@@ -187,6 +212,10 @@ def validate_ast(tree: ast.AST, *, source: str) -> None:
             _refused(f"{ast.unparse(node.func)!r} in {source} is none of {sorted(FUNCTIONS.table)}")
         if isinstance(node, ast.Call):
             _refuse_pairing(node, source)
+        if isinstance(node, ast.Call) and FUNCTIONS.get(ast.unparse(node.func)).sends and not sends:
+            _refused(
+                f"{source} calls {ast.unparse(node.func)!r}, which sends: only a campaign's evaluator asks a model"
+            )
 
 
 def _refuse_selection(node: ast.keyword, source: str) -> None:
@@ -317,6 +346,16 @@ class CompiledExpression(NamedTuple):
     aggregates: Mapping[str, Mapping[str, ast.Call]]
 
     @property
+    def is_text(self) -> bool:
+        """Its text is one string literal: a text part, read by name inside other parts (J5)."""
+        return isinstance(self.tree.body, ast.Constant) and isinstance(self.tree.body.value, str)
+
+    @property
+    def sends(self) -> bool:
+        """Its own text calls a row that sends (`Function.sends`)."""
+        return any(FUNCTIONS.get(call).sends for call in self.calls)
+
+    @property
     def mapped(self) -> bool:
         """Its text is one parenthesized generator, so its value is a number per key (B14)."""
         return isinstance(self.tree.body, ast.GeneratorExp)
@@ -366,16 +405,21 @@ class CompiledExpression(NamedTuple):
             value = None
         return PartReading(value=value, terms=terms)
 
-    def evaluate(self, record: Mapping[str, Any], subject: str) -> PartValue:
-        """Its value on one *record*: a name the record lacks raises `BindingAbsentError`, any other raise is loud."""
+    def evaluate(
+        self, record: Mapping[str, Any], subject: str, bound: Mapping[str, Callable[..., Any]] | None = None
+    ) -> PartValue:
+        """Its value on one *record*, each row of *bound* called in its row's place (a grade's `model`, which reads
+        a reply store): a name the record lacks raises `BindingAbsentError`, any other raise is loud."""
         try:
             # One globals dict, its rows read at each call, so a swapped row is the one called.
-            rows = {name: row.call for name, row in FUNCTIONS.table.items()}
+            rows = {name: row.call for name, row in FUNCTIONS.table.items()} | dict(bound or {})
             raw = eval(self.code, {**record, "__builtins__": rows | _HELPERS})
         except BindingAbsentError:
             raise
         except NameError as exc:
-            said = f"names a term {subject} does not carry: {exc}. {subject} carries {sorted(record)}"
+            said = (
+                f"names a term {subject} does not carry: {exc.name!r}. {subject.capitalize()} carries {sorted(record)}"
+            )
             raise BindingAbsentError(f"The {self.source} {said}.", details=self._said) from exc
         except Exception as exc:
             said = f"raised on {subject}: {type(exc).__name__}: {exc}"
@@ -473,13 +517,13 @@ def _code(text: str, source: str, values: Mapping[str, float]) -> types.CodeType
 
 # Pure over its two strings, and every read of a campaign's bench or rows compiles its formulas.
 @functools.lru_cache(maxsize=512)
-def compile_expression(text: str, *, source: str) -> CompiledExpression:
+def compile_expression(text: str, *, source: str, sends: bool = False) -> CompiledExpression:
     """THE parse of a formula: a part's, a measurand's, a metric's. A refusal names it by its *source*; its details
-    carry the text."""
+    carry the text. Only a campaign map's part may call a row that sends (*sends*, J19)."""
     said = {"formula": text, "source": source}
     try:
         tree = ast.parse(text, f"<{source}>", "eval")
-        validate_ast(tree, source=source)
+        validate_ast(tree, source=source, sends=sends)
         return CompiledExpression(source, text, tree, _code(text, source, {}), *_terms(tree), _aggregates(tree))
     except (SyntaxError, ValueError) as exc:  # ValueError: a null byte
         raise ScoringFormulaError(
@@ -526,6 +570,8 @@ def _range(node: ast.expr, ranges: Mapping[str, Range]) -> Range:
         return _range(node.elt, ranges)
     if isinstance(node, ast.List):
         return either(*(_range(e, ranges) for e in node.elts))
+    if isinstance(node, ast.Dict):
+        return either(*(_range(v, ranges) for v in node.values))
     if isinstance(node, ast.Compare):
         return _compared(node, ranges)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
@@ -546,12 +592,9 @@ def _range(node: ast.expr, ranges: Mapping[str, Range]) -> Range:
 
 
 def campaign_bindings(
-    connector: Connector,
-    observation_keys: Iterable[str],
-    judged: Iterable[CellBinding],
-    two_valued_observations: frozenset[str],
+    connector: Connector, observation_keys: Iterable[str], two_valued_observations: frozenset[str]
 ) -> dict[str, CellBinding]:
-    """Every name a campaign's cells bind: the core's rows, its connector's, its pipeline's observations, its judges'.
+    """Every name a campaign's cells bind: the core's rows, its connector's, its pipeline's observations.
     Refuses (``ValueError``) a name declared twice and one a suffix row or a function holds. An observation named
     like a `pipeline` row lands on that `PipelineData` field (`_observations`): that row binds it."""
     observed = tuple(
@@ -564,7 +607,7 @@ def campaign_bindings(
         for key in observation_keys
         if key not in _PIPELINE_NAMES
     )
-    own = (*connector.cell_bindings, *observed, *judged)
+    own = (*connector.cell_bindings, *observed)
     suffixed = [row for row in CELL_BINDINGS.values() if row.suffix]
     refused = [
         f"{row.name!r} ({row.source}) is a function a formula calls" for row in own if row.name in EVAL_BUILTIN_NAMES
@@ -582,7 +625,12 @@ _PROBE_NODES = tuple(
     PipelineNode(name=role.value, role=role, tunes_llm=False) for role in (NodeRole.CACHE, NodeRole.RANKER)
 )
 _INTRINSIC_PROBE = MeasuredCell.from_wire(
-    {"sample_key": "_", "ground_truth": "_", "pipeline_data": {"step_tokens": {"_": {}}}}
+    {
+        "sample_key": "_",
+        "ground_truth": "_",
+        "predicted": "_",
+        "pipeline_data": {"step_tokens": {"_": {}}, "question": "_", "reasoning_trace": "_"},
+    }
 )
 _RECORD_PROBE = (
     set(cell_record(_INTRINSIC_PROBE, (None, 0), _PROBE_NODES))
@@ -599,6 +647,8 @@ assert {n for n, row in CELL_BINDINGS.items() if row.source == "turn" and not ro
 )
 
 # The two bindings a ranking binds, in the order a ranking states them (B13).
+# A cell's reason names it so: its row holds its `sample_key`, so no dataset text is filed in a reason.
+_CELL = "its cell"
 _RANK_NAMES = tuple(name for name, row in CELL_BINDINGS.items() if row.tells == "rank")
 _OF_LABEL = frozenset(name for name, row in CELL_BINDINGS.items() if row.tells in ("label", "rank"))
 
@@ -757,7 +807,9 @@ def _with_own_parts(
 ) -> dict[str, CompiledExpression]:
     """Each part of the map, and the two it need not write, where the knob names them: `objective` reads the `fitness`
     role's part, and `hit` reads it at its derived top, so a moved role leaves no text behind."""
-    parts = {name: compile_expression(text, source=f"evaluator part {name!r}") for name, text in texts.items()}
+    parts = {
+        name: compile_expression(text, source=f"evaluator part {name!r}", sends=True) for name, text in texts.items()
+    }
     fitness = graded_parts.fitness
     if fitness not in parts:
         return parts
@@ -779,18 +831,19 @@ def compile_evaluator(
     bindings: Mapping[str, CellBinding],
     *,
     verifier_graded: bool,
-    judges: Mapping[str, str],
     bound_values: Mapping[str, float],
     nodes: Sequence[PipelineNode],
+    replies: ReplyRead | None = None,
 ) -> Evaluator:
-    """THE compile of a campaign's map (B16), once per run. *bindings* is its table (`campaign_bindings`), *judges*
-    each judge binding's fingerprint, *bound_values* each aggregate over a selection with a value (filed, or live for
+    """THE compile of a campaign's map (B16), once per run. *bindings* is its table (`campaign_bindings`), *bound_values* each aggregate over a selection with a value (filed, or live for
     a lens), *nodes* the chain's running nodes a cell's record reads (`cell_record`). ``verifier_graded`` has no
     default: ``False`` would read as armed wherever a caller forgot it."""
     _refuse_names(texts, bindings)
     parts = _with_own_parts(texts, graded_parts, bindings)
     knob = dict.fromkeys(graded_parts.model_dump().values())
     _refuse_shape(parts, knob, bindings)
+    texts_held = frozenset(name for name, part in parts.items() if part.is_text)
+    _refuse_texts(parts, texts_held, knob)
     order = _order(parts)
     ranges = _ranges(order, parts, bindings)
     scoped: dict[str, bool] = {}
@@ -805,16 +858,16 @@ def compile_evaluator(
     ranking = _ranking_row(parts)
     said = {
         name: _part_id(
-            {p: parts[p] for p in closures[name]},
-            reads[name],
-            bindings,
-            ranking,
-            judges,
-            bound_values,
-            named=name in knob,
+            {p: parts[p] for p in closures[name]}, reads[name], bindings, ranking, bound_values, named=name in knob
         )
         for name in order
     }
+    numbered = [name for name in order if name not in texts_held]
+    # Each grader by the model its one `model` call names (J7): a reading of its part, scored or absent (J21).
+    models = {name: _model_of(parts[name]) for name in numbered if parts[name].sends}
+    sending = frozenset(models)
+    # A grader's absence is filed, and so is that of each part reading one, whether or not a role reads it (J10).
+    filed = frozenset(knob).union(*(closures[n] for n in knob), (n for n in numbered if sending & set(closures[n])))
     facts = {
         name: PartFacts(
             id=closure_id(said[name]),
@@ -826,7 +879,7 @@ def compile_evaluator(
             reads_right=not parts[name].mapped and _reads_right(name, parts, ranges),
             reads=reads[name],
         )
-        for name in order
+        for name in numbered
     }
     graded = frozenset().union(*(closures[n] for n in knob))
     pending = {
@@ -836,13 +889,16 @@ def compile_evaluator(
         if text not in bound_values
     }
     read_cell = _cell_reader(
-        {n: parts[n].bound(bound_values) for n in order if not scoped[n]},
+        {n: parts[n].bound(bound_values) for n in numbered if not scoped[n]},
+        {n: cast("str", cast("ast.Constant", parts[n].tree.body).value) for n in texts_held},
+        replies,
+        models,
         facts,
         frozenset().union(*pending.values()),
         # A rank is a position against a LABEL: a labelless cell sits in no ranking.
         None if verifier_graded else backend_rank if ranking is None else contracts((ranking,))[0].ranking,
         next((n for n in (graded_parts.fitness, *order) if ranking in parts[n].calls), graded_parts.fitness),
-        graded,
+        filed,
         frozenset(knob),
         tuple(nodes),
     )
@@ -854,8 +910,11 @@ def compile_evaluator(
         said=said,
         contract_rows=tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in graded)))),
         pending=pending,
-        reads_cell=lambda cell: read_cell(cell)[0],
+        reads_cell=lambda cell, failed: read_cell(cell, failed)[0],
         binds_rows=_row_binder(parts, pending, read_cell),
+        sending=sending,
+        reads_cold=any(row.cold for name in frozenset().union(*reads.values()) if (row := bindings.get(name))),
+        asks_cell=_asker({n: parts[n] for n in numbered if not scoped[n]}, read_cell),
     )
 
 
@@ -974,6 +1033,45 @@ def proven_text(
     return compiled
 
 
+def _refuse_texts(parts: Mapping[str, CompiledExpression], texts: frozenset[str], knob: Iterable[str]) -> None:
+    """A text part is read by name as the template `render` fills and nowhere else, never a role's part (J5); a
+    template's slots are its keywords, each stated once; a part asks one model, its name, gateway, temperature and
+    reply cap stated as constants, and reads its reply by one `score_of` (J7)."""
+    if roled := sorted(texts & set(knob)):
+        _refused(f"the text part(s) {roled} are no role's part: a text is read inside a part, never graded")
+    for name, part in parts.items():
+        calls = [(ast.unparse(n.func), n) for n in ast.walk(part.tree) if isinstance(n, ast.Call)]
+        templates = {id(c.args[0]) for row, c in calls if FUNCTIONS.get(row).takes_text and c.args}
+        for node in ast.walk(part.tree):
+            if isinstance(node, ast.Name) and node.id in texts and id(node) not in templates:
+                _refused(f"part {name!r} reads the text part {node.id!r} outside a template `render` fills")
+        for row, call in calls:
+            if FUNCTIONS.get(row).takes_text:
+                _refuse_render(name, call, parts, texts)
+            stated = {k.arg: k.value for k in call.keywords}
+            held = [*call.args[:1], *(stated.get(k) for k in ("provider", "temperature", "max_tokens"))]
+            if FUNCTIONS.get(row).sends and (
+                len(call.args) != 2 or len(stated) != 3 or not all(isinstance(v, ast.Constant) for v in held)
+            ):
+                _refused(
+                    f"`{row}` in part {name!r} takes its model and prompt, and states `provider`, `temperature` and "
+                    "`max_tokens` (None: no cap), each a constant"
+                )
+        for once in ("model", "score_of"):
+            if sum(row == once for row, _ in calls) > 1:
+                _refused(f"part {name!r} calls {once!r} twice: one reply, one reading, per part")
+
+
+def _refuse_render(name: str, call: ast.Call, parts: Mapping[str, CompiledExpression], texts: frozenset[str]) -> None:
+    template = call.args[0] if len(call.args) == 1 else None
+    if not isinstance(template, ast.Name) or template.id not in texts:
+        _refused(f"`{ast.unparse(call)}` in part {name!r} renders no text part")
+    slots = slots_of(cast("str", cast("ast.Constant", parts[template.id].tree.body).value))
+    said = [str(k.arg) for k in call.keywords]
+    if set(said) != slots or len(said) != len(set(said)):
+        _refused(f"part {name!r} fills {sorted(said)} into {template.id!r}, whose slots are {sorted(slots)}")
+
+
 def _refuse_roles(
     graded_parts: GradedParts,
     parts: Mapping[str, CompiledExpression],
@@ -998,7 +1096,6 @@ def _part_id(
     read: frozenset[str],
     bindings: Mapping[str, CellBinding],
     ranking: str | None,
-    judges: Mapping[str, str],
     bound_values: Mapping[str, float],
     *,
     named: bool,
@@ -1011,35 +1108,105 @@ def _part_id(
         {name: ast.unparse(part.tree.body) for name, part in closure.items()},
         {c: FUNCTIONS.get(c).revision for part in closure.values() for c in part.calls},
         {b: ranked if b in _RANK_NAMES else source for b, source in held.items()},
-        {b: judges[b] for b in read if b in judges},
         {a: bound_values.get(a) for part in closure.values() for a in part.closed},
         named=named,
     )
 
 
+class _AskingError(BindingAbsentError):
+    """A grader's request, built and never sent: what `Evaluator.asks` collects. Its reply is absent while asked, so
+    the part's evaluation lets it through."""
+
+    def __init__(self, ask: GraderAsk) -> None:
+        super().__init__(ask.key)
+        self.ask = ask
+
+
+def _grader_rows(
+    part: str, replies: ReplyRead | None, failed: Mapping[str, str], said: dict[str, object]
+) -> dict[str, Callable[..., Any]]:
+    """`model` and `score_of` as a grade calls them: `model` reads the reply its request is filed under, never sends
+    (J10), and each files its reading under *part* (J21)."""
+
+    def model(name: str, prompt: object, *, provider: str, temperature: float, max_tokens: int | None) -> str:
+        request = request_of(name, _text_of(prompt), temperature=temperature, max_tokens=max_tokens)
+        key = hash_call(request, provider=provider)
+        if (words := failed.get(key)) is not None:
+            raise BindingAbsentError(words)
+        if replies is None or (reply := replies(key)) is None:
+            raise ReplyAbsentError(f"no reply is filed for {part}'s request {key}")
+        return reply
+
+    def scored(
+        reply: object, table: Mapping[str, float], *, pick: str = "first", labels: Mapping[str, str] | None = None
+    ) -> float:
+        value = score_of(reply, table, pick=pick, labels=labels)
+        letter = cast("str", letter_of(cast("str", reply), table, pick))
+        said["label"] = (labels or {}).get(letter, letter)
+        return value
+
+    return {"model": model, "score_of": scored}
+
+
+def _model_call(part: CompiledExpression) -> ast.Call:
+    """A grader's one `model` call (J7)."""
+    return next(
+        node
+        for node in ast.walk(part.tree)
+        if isinstance(node, ast.Call) and FUNCTIONS.get(ast.unparse(node.func)).sends
+    )
+
+
+def _model_of(part: CompiledExpression) -> str:
+    return cast("str", cast("ast.Constant", _model_call(part).args[0]).value)
+
+
+def grader_calls(texts: Mapping[str, str]) -> tuple[GraderCall, ...]:
+    """Each grader's call, by its part, off the map's texts alone (J18): asked before any pipeline resolves (a mint's
+    ask, its routes, admission and the free tier), its constants stated (J7)."""
+    out: list[GraderCall] = []
+    for name, text in texts.items():
+        part = compile_expression(text, source=f"evaluator part {name!r}", sends=True)
+        if part.sends:
+            call = _model_call(part)
+            stated = {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords if kw.arg is not None}
+            out.append(GraderCall(part=name, model=_model_of(part), **stated))
+    return tuple(out)
+
+
+def _text_of(value: object) -> str:
+    if not isinstance(value, str):
+        raise BindingAbsentError("a model is asked a text")
+    return value
+
+
 def _cell_reader(
     parts: Mapping[str, CompiledExpression],
+    texts: Mapping[str, str],
+    replies: ReplyRead | None,
+    models: Mapping[str, str],
     facts: Mapping[str, PartFacts],
     awaited: frozenset[str],
     rank_of: Callable[[MeasuredCell], tuple[int | None, int] | None] | None,
     rank_under: str,
-    graded: frozenset[str],
+    filed: frozenset[str],
     knob: frozenset[str],
     nodes: tuple[PipelineNode, ...],
-) -> Callable[[MeasuredCell], tuple[Grade, dict[str, Any]]]:
+) -> Callable[[MeasuredCell, Mapping[str, str]], tuple[Grade, dict[str, Any]]]:
     """Each cell-scope part on one cell, and the record its parts were read off. *awaited* are the parts over a
-    selection not yet closed, *graded* every part a role's part reads: a binding a cell lacks leaves such a part
-    unscored there, and any other part absent, a cell it does not read."""
+    selection not yet closed, *filed* every part a role's part reads, every grader and every part reading one: a
+    binding a cell lacks leaves such a part unscored there, and any other part absent, a cell it does not read. A
+    grader reads its reply off *replies*, or the words its provider failed with (*failed*, by request)."""
     span_rows = {n: tuple(sorted(part.calls & _SPAN_ROWS)) for n, part in parts.items()}
     spans = {n: one_reading(rows, lambda c: c.answer, "answer span") for n, rows in span_rows.items() if rows}
 
-    def read_cell(cell: MeasuredCell) -> tuple[Grade, dict[str, Any]]:
-        subject = f"query {cell.query[:80]!r}"
+    def read_cell(cell: MeasuredCell, failed: Mapping[str, str]) -> tuple[Grade, dict[str, Any]]:
         rank = None if cell.errored or rank_of is None else rank_of(cell)
-        record = cell_record(cell, rank, nodes)
+        record = {**cell_record(cell, rank, nodes), **texts}
         values: dict[str, PartValue] = {}
         unscored: dict[str, str] = {}
         readings: dict[str, dict[str, object]] = {}
+        awaits: set[str] = set()
         for name, part in parts.items():
             if name in awaited:
                 continue
@@ -1048,43 +1215,86 @@ def _cell_reader(
                 if cell.charged and name in knob:
                     values[name] = cast("float", facts[name].lo)
                 continue
-            if (lost := next((unscored[r] for r in sorted(part.names & unscored.keys())), None)) is not None:
-                unscored[name] = lost
+            if (lost := next((r for r in sorted(part.names & unscored.keys())), None)) is not None:
+                unscored[name] = unscored[lost]
+                if lost in awaits:
+                    awaits.add(name)
                 continue
+            # A grader's part names its model, scored or absent: what a printer reads it as (J21).
+            said: dict[str, object] = {} if (model := models.get(name)) is None else {"model": model}
+            bound = None if model is None else _grader_rows(name, replies, failed, said)
             try:
-                values[name] = part.evaluate({**record, **values}, subject)
+                values[name] = part.evaluate({**record, **values}, _CELL, bound)
             except BindingAbsentError as exc:
-                if name in graded:
+                if name in filed:
                     unscored[name] = str(exc)
+                    if isinstance(exc, ReplyAbsentError):
+                        awaits.add(name)
+                if said and not cell.errored:
+                    readings[name] = said
                 continue
             except ScoringFormulaError as exc:
-                if name in graded:
+                if name in filed:
                     raise
                 unscored[name] = str(exc)
                 continue
+            if said:
+                readings[name] = said
             if cell.errored:
                 continue
             if (reader := spans.get(name)) is not None:
-                said = reader(cell.predicted)
-                readings.setdefault(name, {}).update(span=said.text, answer_form=carried_form(cell, said))
+                reading = reader(cell.predicted)
+                readings.setdefault(name, {}).update(span=reading.text, answer_form=carried_form(cell, reading))
             if name == rank_under and rank is not None:
                 readings.setdefault(name, {}).update(zip(_RANK_NAMES, rank, strict=True))
-        return Grade(values, unscored, readings), {**record, **values}
+        return Grade(values, unscored, readings, frozenset(awaits)), {**record, **values}
 
     return read_cell
+
+
+def _asker(
+    parts: Mapping[str, CompiledExpression],
+    read_cell: Callable[[MeasuredCell, Mapping[str, str]], tuple[Grade, dict[str, Any]]],
+) -> Callable[[MeasuredCell], tuple[GraderAsk, ...]]:
+    """What a cell's graders ask (J15): each sending part's request, built off the record its earlier parts read, in
+    the map's order. None for an errored cell, nor where a binding it reads is absent."""
+    sending = {name: part for name, part in parts.items() if part.sends}
+
+    def asks(cell: MeasuredCell) -> tuple[GraderAsk, ...]:
+        if cell.errored or not sending:
+            return ()
+        _, record = read_cell(cell, {})
+        out: list[GraderAsk] = []
+        for name, part in sending.items():
+
+            def model(
+                model: str, prompt: object, *, provider: str, temperature: float, max_tokens: int | None, _n: str = name
+            ) -> str:
+                request = request_of(model, _text_of(prompt), temperature=temperature, max_tokens=max_tokens)
+                raise _AskingError(GraderAsk(_n, hash_call(request, provider=provider), request, provider))
+
+            try:
+                part.evaluate(record, _CELL, {"model": model})
+            except _AskingError as asking:
+                out.append(asking.ask)
+            except BindingAbsentError:
+                continue
+        return tuple(out)
+
+    return asks
 
 
 def _row_binder(
     parts: Mapping[str, CompiledExpression],
     pending: Iterable[str],
-    read_cell: Callable[[MeasuredCell], tuple[Grade, dict[str, Any]]],
+    read_cell: Callable[[MeasuredCell, Mapping[str, str]], tuple[Grade, dict[str, Any]]],
 ) -> Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]:
     calls = {text: call for part in parts.values() for text, call in part.closed.items() if text in pending}
 
     def bind_rows(cells: Sequence[MeasuredCell]) -> dict[str, tuple[float, int]]:
         """Each pending aggregate over *cells*, the selection's rows: its row's fold of its argument on every unerrored
         cell that carries it. An aggregate no row carries stays pending."""
-        records = [read_cell(cell)[1] for cell in cells if not cell.errored]
+        records = [read_cell(cell, {})[1] for cell in cells if not cell.errored]
         out: dict[str, tuple[float, int]] = {}
         for text, call in calls.items():
             folded = compile_expression(ast.unparse(call.args[0]), source=f"argument of {text!r}")
@@ -1101,26 +1311,11 @@ def _row_binder(
     return bind_rows
 
 
-def evaluator_of(
-    grading: Grading, bindings: Mapping[str, CellBinding], *, verifier_graded: bool, nodes: Sequence[PipelineNode]
-) -> Evaluator:
-    """*grading*'s map compiled over its campaign's *bindings* and its chain's running *nodes*: its judges'
-    fingerprints read off its own `judges`, each value its line bound read in."""
-    return compile_evaluator(
-        grading.evaluator,
-        grading.graded_parts,
-        bindings,
-        verifier_graded=verifier_graded,
-        judges={term: judge_instrument({term: spec}) or "" for term, spec in grading.judges.items()},
-        bound_values=grading.bound,
-        nodes=nodes,
-    )
-
-
 def _fitness_closure(config: CampaignConfig) -> list[CompiledExpression]:
     """The `fitness` role's part and every part it reads, asked before the chain a full compile reads is known."""
     parts = {
-        name: compile_expression(text, source=f"evaluator part {name!r}") for name, text in config.evaluator.items()
+        name: compile_expression(text, source=f"evaluator part {name!r}", sends=True)
+        for name, text in config.evaluator.items()
     }
     name = config.graded_parts.fitness
     return [parts[p] for p in _closure(name, parts)] if name in parts else []
@@ -1132,19 +1327,19 @@ def fitness_rows(config: CampaignConfig) -> tuple[str, ...]:
     return tuple(sorted(frozenset().union(*(_target_rows(part.tree) for part in _fitness_closure(config)))))
 
 
-def _unbound(grading: Grading) -> Evaluator:
-    """*grading*'s map compiled unbound over the core's and its judges' bindings. An id reads no bank, so the compile
-    is the labelled one."""
-    table = one_table((*CELL_BINDINGS.values(), *judge_bindings(grading.judges)))
-    return evaluator_of(grading, table, verifier_graded=False, nodes=())
+def _unbound(texts: Mapping[str, str], graded_parts: GradedParts, bindings: Iterable[CellBinding] = ()) -> Evaluator:
+    """*texts* compiled unbound over the core's and *bindings*' table. An id reads no bank, so the compile is the
+    labelled one."""
+    table = one_table((*CELL_BINDINGS.values(), *bindings))
+    return compile_evaluator(texts, graded_parts, table, verifier_graded=False, bound_values={}, nodes=())
 
 
-def knob_text_reads(texts: Iterable[str], grading: Grading) -> dict[str, dict[str, Any]]:
+def knob_text_reads(texts: Iterable[str], cfg: CampaignConfig) -> dict[str, dict[str, Any]]:
     """E9: what each knob text reads past its own words, by text: the revision past 1 of each row it calls, and the
     closure id, read unbound, of each campaign part it names that no role names (a role's is the campaign's own). A
     text with neither is left out."""
-    evaluator = _unbound(grading)
-    roled = frozenset(grading.graded_parts.model_dump().values())
+    evaluator = _unbound(cfg.evaluator, cfg.graded_parts)
+    roled = frozenset(cfg.graded_parts.model_dump().values())
     out: dict[str, dict[str, Any]] = {}
     for text in texts:
         compiled = compile_expression(text, source="knob text")
@@ -1159,23 +1354,19 @@ def knob_text_reads(texts: Iterable[str], grading: Grading) -> dict[str, dict[st
     return out
 
 
-def unbound_grading(cfg: CampaignConfig) -> Grading:
-    """*cfg*'s grading before any line binds a value: what a read with no run's line reads."""
-    return Grading(evaluator=cfg.evaluator, graded_parts=cfg.graded_parts, judges=cfg.judges, bound={})
-
-
 def knob_part_ids(cfg: CampaignConfig) -> dict[str, str]:
     """Each part the knob names, by its closure id read unbound: what an L4 cell's key reads (`cells.py::cell_key`),
     minted before any origin of the cell binds."""
-    evaluator = _unbound(unbound_grading(cfg))
+    evaluator = _unbound(cfg.evaluator, cfg.graded_parts)
     return {evaluator.part(role): evaluator.role(role).id for role in get_args(RoleWord)}
 
 
-def part_closures(grading: Grading, bindings: Iterable[CellBinding] = ()) -> dict[str, dict[str, Any]]:
-    """Each part's closure id over the core's, *bindings*' and its judges' table, beside everything it hashes (its
+def part_closures(
+    texts: Mapping[str, str], graded_parts: GradedParts, bindings: Iterable[CellBinding] = ()
+) -> dict[str, dict[str, Any]]:
+    """Each part's closure id over the core's and *bindings*' table, beside everything it hashes (its
     `closure_said`, its texts by digest): `build_specs.py`'s freeze check."""
-    table = one_table((*CELL_BINDINGS.values(), *bindings, *judge_bindings(grading.judges)))
-    evaluator = evaluator_of(grading, table, verifier_graded=False, nodes=())
+    evaluator = _unbound(texts, graded_parts, bindings)
     return {
         name: {"id": facts.id, **evaluator.said[name], "texts": stable_hash(evaluator.said[name]["texts"], length=8)}
         for name, facts in evaluator.facts.parts.items()

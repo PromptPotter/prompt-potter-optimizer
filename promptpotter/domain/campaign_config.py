@@ -12,7 +12,6 @@ from promptpotter.domain.campaign import DeterminismClamp, StoppingRule
 from promptpotter.domain.cell_rows import HardSampleOrder
 from promptpotter.domain.evaluator import BoundValue
 from promptpotter.domain.fork import ConfigOverrides
-from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.layer_fold import Folded, Lay, Layer, ScopedBy, fold_layers, laid_by, rules_of, wire_value
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.phase_acts import Coupling
@@ -44,7 +43,7 @@ from promptpotter.shared.errors import OperatorInputError
 GateMode = Literal["strict", "off"]
 ArmGateMode = Literal["off", "review", "author"]
 # A scoring formula: the shipped datasets' longest is 59 characters.
-_Formula = Annotated[str, Field(max_length=2048)]
+_Formula = Annotated[str, Field(max_length=16384)]
 
 
 class Estimand(StrEnum):
@@ -318,19 +317,6 @@ class CampaignConfig(StrictModel):
     graded_parts: Annotated[GradedParts, Knob(Estimand.GATE)] = Field(
         description="Which evaluator part each role reads: `fitness` (a cell's score, a number per cell), "
         "`composite` (what selection ranks) and `hit` (a cell's 0/1 hit)."
-    )
-    judges: Annotated[dict[str, JudgeSpec], Knob(Estimand.GATE)] = Field(
-        default_factory=dict,
-        description="LLM-as-judge graders for datasets whose answer is free text, where no deterministic matcher can "
-        "grade a cell. Each value names a registered judge (`promptpotter.judges`) and the models to run it on; its "
-        "verdict is banked as a per-sample observation the `evaluator`'s parts read. **The KEY is the name a part "
-        "reads, not the judge's name** — so one cell can carry several graded terms, which is what a multi-step schema "
-        "(retrieve -> ground -> answer) is, and two terms may run the same rubric on different models without one "
-        "verdict landing on top of the other. Declaration order is the step order. Swapping a judge invalidates every "
-        "verdict taken under the old one, so a resume must run divergence detection rather than carry them forward. "
-        "**Their models are declared here and inherited from nowhere** — not from the permitted model set, not from "
-        "the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved "
-        "with whatever the search was last steered to would not be one.",
     )
     display_metric: Annotated[BenchColumn, Knob(Estimand.DISPLAY)] = Field(
         description="Which fitness number the operator's round and candidate views display first (lineage node value, "

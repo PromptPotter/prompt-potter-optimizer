@@ -4,8 +4,9 @@ from datetime import date
 from typing import Any
 
 import pytest
-from factories import defaults_grading, fact_root, pipeline_schema
+from factories import fact_root, pipeline_schema
 
+from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.optimizer_manifest import ManifestSelection, bench_choice, select_optimizer
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.domain.campaign_config import OptimizationConfig
@@ -62,7 +63,7 @@ class _Packs:
 
     def treated(self, names: list[str], active: list[str], admitted: Any = None) -> Any:
         return self.drawing(names, active).treatment(
-            admitted or self.every, self.stores.block_packs, defaults_grading()
+            admitted or self.every, self.stores.block_packs, defaults_config(fact_root())
         )
 
 

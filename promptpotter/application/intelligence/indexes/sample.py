@@ -135,13 +135,17 @@ class SampleIndex:
         evaluator: Evaluator,
         sig: list[list[Any]],
         prior: SampleFoldRow | None,
+        replies: tuple[int, int],
     ) -> SampleFoldRow:
         """The WHOLE population goes on the first unerrored row lacking the `hit` role's part: a per-row skip folds
-        a part as if scored entire."""
+        a part as if scored entire. A row whose part awaits a grader's reply is left out alone, signed by the store."""
         sheet = evaluator.sheet(answer.cell for answer in population)
-        row = SampleFoldRow(config_key=entry.config_key, parts=_hit_part(evaluator), sig=sig)
         hit = sheet.part("hit")
-        if any(not cell.scored(hit) for cell in sheet if not cell.facts.errored):
+        awaiting = any(hit in cell.grade.awaits for cell in sheet)
+        row = SampleFoldRow(
+            config_key=entry.config_key, parts=_hit_part(evaluator), sig=sig, replies=replies if awaiting else None
+        )
+        if any(not cell.scored(hit) and hit not in cell.grade.awaits for cell in sheet if not cell.facts.errored):
             return row
         cells, new_samples = self._derive(sheet, prior)
         return row.model_copy(update={"cells": cells, "new_samples": new_samples})
@@ -163,15 +167,16 @@ class SampleIndex:
 
         rows: dict[str, SampleFoldRow] = {}
         moved = 0
+        replies = stores.evaluator_reuse.signature()
         # Signed BEFORE loaded: a population growing between the two keeps the OLDER and refolds.
         for entry, sig in archive_queries.signed_populations(stores, self._bank):
             key = entry.config_key
             held = self._rows.get(key)
-            if held is None or held.sig != sig:
-                population = archive_queries.load_population(stores, entry, self._bank)
+            if held is None or held.sig != sig or held.replies not in (None, replies):
+                population = archive_queries.load_population(stores, entry, self._bank, cold=evaluator.reads_cold)
                 if not population:
                     continue
-                held = self._fold_population(entry, population, evaluator, sig, held)
+                held = self._fold_population(entry, population, evaluator, sig, held, replies)
                 moved += 1
             rows[key] = held
 

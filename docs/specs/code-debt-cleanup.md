@@ -298,11 +298,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   (`budget_stop`) and `hold` 1. So the row's target of 6 needs the step, not the door, to read once, and a cell
   launched in the step holds nothing until the loop yields. **Waits:** its cost does not pay for the growth.
   **Re-test:** cProfile of `line`: `money_on` calls per send at most 6.
-- **A judge's send parks its cell in `running`** (r16b2's report, 12-16): `scoring/sample_measurement.py::measure_sample`
-  sends its judges inside the cell's task after the cell's hold closed, so a judge send held out waits at its door
-  while `_ScoringPhase.out()` counts its cell and `affordable()` falls for the turn's next row. Root: a judge's send
-  is ordered by its phase, as its cell is. **Re-test:** a judged dataset's capped leg (`potter/capped-graded`, h16e)
-  scores the cells its uncapped twin scores up to the cap.
 - **A wait closes on a sibling's answer, never knowingly its own** (h16e, 12-16; h16e's `potter/capped-graded` is
   the first leg filing a `SendWaiting`, 3 waits of `simpleqa:grade` judges on `backend_cell` holds):
   `domain/cycle_state.py::CycleState.feed` closes the oldest `SendWaiting` of a kind at the next answered part of
@@ -517,10 +512,10 @@ row, a cell's eight name owners and the graded field's channel are gone; a part'
 drops nothing) · probes, each with `':!promptpotter/application/maintenance/steps.py'`, in `promptpotter/**/*.py`:
 P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|origin_anchors|scoring_lock|DraftCriterion|scorer_id"` 0 ·
 P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 36, all `two_valued` (B2, C2) ·
-P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 43 (B2) ·
+P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 3, each the word `Judge` (a grader's line, a usage kind's label) ·
 P-readers `"graded_response|class CrowningBar|BENCH_COLUMNS|scoreboard_rank_key"` 18 (E2, C1) ·
-keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `scoring/judges/`, `optimizers/race.py`,
-`domain/crowning_bar.py` · plan: `.scratch/sequence-2026-12-09/sequence-v5.md` · next: B2's judged step (b2c), then E2.
+keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizers/race.py`,
+`domain/crowning_bar.py` · plan: `.scratch/sequence-2026-12-09/sequence-v5.md` · next: E2.
 
 - **A connector's terms have no `on_error` statement of their own** (E1 landing, 12-23): an errored cell's measured
   report is read where the optimizer grades it. Root: it is read where the connector measures it. **Re-test:** a
@@ -533,10 +528,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `scoring/j
   no length, so CAPO's race reads the walked cells. Root: one cell shape, live and filed.
   **Re-test:** a ledger row's cell carries the length its live cell does.
 
-- **A judge is a kind, and its grader keys the answer** (B2): `JUDGES`, `Judge`, `JudgeSpec`,
-  `wiring.py::JUDGE_INSTRUMENT_KEY`; a replayed row never reaches a judge (`walk.py::_acquire`). Root: a judge
-  is `model(...)` inside a part, called after acquisition, keyed by its own inputs. **Re-test:** adding a part
-  to banked answers sends only that part's calls.
 - **The crown and the ruler read a hardcoded column** (E2): `crowning_bar.py::CrowningBar.clears`,
   `rasch.py::responses_of` (`sheet.column("composite")`). Root: a knob naming a part. **Re-test:** P-readers 0.
 - **A display column is a fixed name** (C1): `BENCH_COLUMNS`, `scoreboard_rank_key`, the word `composite`. Root:

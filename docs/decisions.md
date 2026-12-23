@@ -53,7 +53,7 @@ Each entry is a boundary and why it sits there. Paths are under `promptpotter/` 
 
 ## 0008 — Content is identity
 
-- **A dataset is its content**; its name is a tenant's label. An answer is filed under `(config_key, sample_key)` and the dataset hash, never a position or a name.
+- **A dataset is its content**; its name is a tenant's label. An answer is filed under `(config_key, sample_key)` and the dataset hash, never a position or a name, and names no grader: an LLM grader is a part that sends, its reply kept beside the answer. **Why:** a key naming its grader bought the same answer again for each grader that read it.
 - **An individual is `{locus: value}`** over its pipeline's roster (`domain/opt_search_point.py::Locus`); a prompt node declaring no fields is refused at parse. **Optimizer state is a map of typed parts**, and a roster leaving a part open is refused at load.
 - **Cross-tenant measurement sharing is a policy, refused by default.** **Why:** a hit tells one account what another ran. A store keyed by what one account holds or decided (labels, the δ ruler) stays the tenant's.
 

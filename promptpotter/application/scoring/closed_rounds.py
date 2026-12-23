@@ -17,7 +17,7 @@ from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.archive_queries import walked_answers
 from promptpotter.infrastructure.store.io import unlink_robust, write_json
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, round_number
-from promptpotter.infrastructure.store.read_model import Moment, Projection, derived, file_sig, read_line
+from promptpotter.infrastructure.store.read_model import Moment, Projection, derived_awaiting, file_sig, read_line
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
@@ -34,16 +34,18 @@ def walked_rows(stores: Stores, cells: Sequence[WalkedCell], evaluator: Evaluato
     def grade() -> CellSheet:
         return evaluator.sheet(
             read(facts, replayed[answer])
-            for facts in walked_answers(stores, cells)
+            for facts in walked_answers(stores, cells, cold=evaluator.reads_cold)
             if (answer := facts.answer) is not None
         )
 
-    return derived(
+    return derived_awaiting(
         ("walked_rows", stores.archive.base_dir, evaluator.id, tuple(cells)),
         sig=tuple(
             file_sig(stores.archive.cell_path(key)) for key in sorted({answer.partition(".")[0] for answer in replayed})
         ),
         compute=grade,
+        awaits=CellSheet.awaits,
+        replies=stores.evaluator_reuse.signature,
     )
 
 
@@ -73,10 +75,13 @@ def cycle_bank(stores: Stores, hop: CycleHop) -> Bank:
     return bank
 
 
-def origin_cells(stores: Stores, campaign: Campaign) -> list[MeasuredCell]:
-    """The root's origin as its round 0 filed it: what ``rows=origin`` names on every cycle; empty before it closed."""
+def origin_cells(stores: Stores, campaign: Campaign, *, cold: bool) -> list[MeasuredCell]:
+    """The root's origin as its round 0 filed it: what ``rows=origin`` names on every cycle; empty before it closed.
+    Rejoined where *cold* (`walked_answers`)."""
     close = stores.campaigns.standing_rounds(campaign.root_hop, moment=None).rounds.get(0)
-    return [] if close is None else [cell for cells in close.cells.values() for cell in walked_answers(stores, cells)]
+    if close is None:
+        return []
+    return [cell for cells in close.cells.values() for cell in walked_answers(stores, cells, cold=cold)]
 
 
 def closed_rounds(

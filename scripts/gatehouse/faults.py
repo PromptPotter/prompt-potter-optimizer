@@ -47,6 +47,9 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "domain/pipeline_parsing.py::_node_kind::ValueError": (
         "a string no NodeKind names is refused below it, as a non-string is"
     ),
+    "application/scoring/formula/compiler.py::_asker.asks::BindingAbsentError": (
+        "a grader whose prompt reads an absent binding asks nothing; its grade files the reason (`_cell_reader`)"
+    ),
     "application/scoring/formula/compiler.py::_row_binder.bind_rows::BindingAbsentError": (
         "a cell that does not carry an aggregate's argument is no row of it; the binding files its count"
     ),

@@ -14,10 +14,10 @@ from promptpotter.config.paths import (
     BLOCK_PACKS_DIR,
     BOX_LOG_FILE,
     DEPLOY_LOCK,
+    EVALUATOR_REUSE_DIR,
     FOLD_CHECKPOINTS_DIR,
     INSTALL_CACHE_DIR,
     JOBS_DIR,
-    JUDGE_REUSE_DIR,
     LANDED_SCHEMA_FILE,
     MACHINE_DIR,
     MEASUREMENTS_DIR,
@@ -351,7 +351,7 @@ def archive_glob(file: ArchiveFile) -> str:
 ARCHIVE_KINDS: tuple[Kind, ...] = rows(
     Scope.ARCHIVE_HOME,
     *((f"archive {f.name.lower()}", archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
-    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
+    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, EVALUATOR_REUSE_DIR)),
 )
 
 

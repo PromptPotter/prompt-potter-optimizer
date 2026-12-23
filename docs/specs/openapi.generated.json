@@ -2133,7 +2133,7 @@
           },
           "evaluator": {
             "additionalProperties": {
-              "maxLength": 2048,
+              "maxLength": 16384,
               "type": "string"
             },
             "description": "The campaign's evaluator: one map of named parts, each an expression over a cell's bindings and the parts it names, compiled once per run. `graded_parts` names which part plays each role.",
@@ -2159,14 +2159,6 @@
             ],
             "title": "Hard Sample Order",
             "type": "string"
-          },
-          "judges": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JudgeSpec"
-            },
-            "description": "LLM-as-judge graders for datasets whose answer is free text, where no deterministic matcher can grade a cell. Each value names a registered judge (`promptpotter.judges`) and the models to run it on; its verdict is banked as a per-sample observation the `evaluator`'s parts read. **The KEY is the name a part reads, not the judge's name** — so one cell can carry several graded terms, which is what a multi-step schema (retrieve -> ground -> answer) is, and two terms may run the same rubric on different models without one verdict landing on top of the other. Declaration order is the step order. Swapping a judge invalidates every verdict taken under the old one, so a resume must run divergence detection rather than carry them forward. **Their models are declared here and inherited from nowhere** — not from the permitted model set, not from the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved with whatever the search was last steered to would not be one.",
-            "title": "Judges",
-            "type": "object"
           },
           "optimization": {
             "$ref": "#/components/schemas/OptimizationConfig"
@@ -2469,7 +2461,7 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "maxLength": 2048,
+                  "maxLength": 16384,
                   "type": "string"
                 },
                 "type": "object"
@@ -2521,21 +2513,6 @@
             ],
             "description": "Which key ranks the hard-sample leaderboard — the heatmap, the table and the `readout.log` heatmap, which all read ONE served rank. `info_gain` sorts by the queue mechanism's acquisition score (`pick_value`: decision-information gain + δ learning gain) read on the cycle's ruler at the frontier's stamped ability, contested-at-the-frontier samples first; `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a scope with no stamped ability (dataset scope) is served whatever this says. DISPLAY config: it picks the order the human READS and never what the engine scores, which is the round's draw (`AdaptiveQueue.draw`). Client-overridable per session, like `display_metric`.",
             "title": "Hard Sample Order"
-          },
-          "judges": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "$ref": "#/components/schemas/_JudgeSpecFields"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "LLM-as-judge graders for datasets whose answer is free text, where no deterministic matcher can grade a cell. Each value names a registered judge (`promptpotter.judges`) and the models to run it on; its verdict is banked as a per-sample observation the `evaluator`'s parts read. **The KEY is the name a part reads, not the judge's name** — so one cell can carry several graded terms, which is what a multi-step schema (retrieve -> ground -> answer) is, and two terms may run the same rubric on different models without one verdict landing on top of the other. Declaration order is the step order. Swapping a judge invalidates every verdict taken under the old one, so a resume must run divergence detection rather than carry them forward. **Their models are declared here and inherited from nowhere** — not from the permitted model set, not from the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved with whatever the search was last steered to would not be one.",
-            "title": "Judges"
           },
           "optimization": {
             "anyOf": [
@@ -3383,6 +3360,18 @@
               }
             ],
             "title": "Terminal Node"
+          },
+          "ungraded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why no evaluator reads it: no held campaign bought it.",
+            "title": "Ungraded"
           }
         },
         "required": [
@@ -3402,6 +3391,11 @@
       "CellBinding": {
         "additionalProperties": false,
         "properties": {
+          "cold": {
+            "default": false,
+            "title": "Cold",
+            "type": "boolean"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -3433,8 +3427,7 @@
               "pipeline",
               "turn",
               "observation",
-              "connector",
-              "judge"
+              "connector"
             ],
             "title": "Source",
             "type": "string"
@@ -4624,7 +4617,7 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "maxLength": 2048,
+                  "maxLength": 16384,
                   "type": "string"
                 },
                 "type": "object"
@@ -4676,21 +4669,6 @@
             ],
             "description": "Which key ranks the hard-sample leaderboard — the heatmap, the table and the `readout.log` heatmap, which all read ONE served rank. `info_gain` sorts by the queue mechanism's acquisition score (`pick_value`: decision-information gain + δ learning gain) read on the cycle's ruler at the frontier's stamped ability, contested-at-the-frontier samples first; `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a scope with no stamped ability (dataset scope) is served whatever this says. DISPLAY config: it picks the order the human READS and never what the engine scores, which is the round's draw (`AdaptiveQueue.draw`). Client-overridable per session, like `display_metric`.",
             "title": "Hard Sample Order"
-          },
-          "judges": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "$ref": "#/components/schemas/_JudgeSpecFields"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "LLM-as-judge graders for datasets whose answer is free text, where no deterministic matcher can grade a cell. Each value names a registered judge (`promptpotter.judges`) and the models to run it on; its verdict is banked as a per-sample observation the `evaluator`'s parts read. **The KEY is the name a part reads, not the judge's name** — so one cell can carry several graded terms, which is what a multi-step schema (retrieve -> ground -> answer) is, and two terms may run the same rubric on different models without one verdict landing on top of the other. Declaration order is the step order. Swapping a judge invalidates every verdict taken under the old one, so a resume must run divergence detection rather than carry them forward. **Their models are declared here and inherited from nowhere** — not from the permitted model set, not from the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved with whatever the search was last steered to would not be one.",
-            "title": "Judges"
           },
           "optimization": {
             "anyOf": [
@@ -10128,70 +10106,6 @@
         "type": "object"
       },
       "JsonValue": {},
-      "JudgeSpec": {
-        "additionalProperties": false,
-        "description": "What a campaign declares to put a judge in its scoring: which judge, on which models.",
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "stages": {
-            "items": {
-              "$ref": "#/components/schemas/JudgeStage"
-            },
-            "title": "Stages",
-            "type": "array"
-          }
-        },
-        "required": [
-          "name",
-          "stages"
-        ],
-        "title": "JudgeSpec",
-        "type": "object"
-      },
-      "JudgeStage": {
-        "additionalProperties": false,
-        "description": "One model call in a judge's composition, on a model declared here and never inherited.",
-        "properties": {
-          "max_tokens": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Tokens"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "provider": {
-            "title": "Provider",
-            "type": "string"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "temperature": {
-            "title": "Temperature",
-            "type": "number"
-          }
-        },
-        "required": [
-          "role",
-          "model",
-          "provider",
-          "temperature"
-        ],
-        "title": "JudgeStage",
-        "type": "object"
-      },
       "KeepDraftsAction": {
         "additionalProperties": false,
         "description": "One button: a press sends `payload` as `kind` to the cycle holding for its round's arms.",
@@ -21970,7 +21884,7 @@
         "additionalProperties": false,
         "properties": {
           "archive_home_bytes": {
-            "description": "The home's cross-campaign reuse caches (measurements/, optimizer_reuse/, judge_reuse/) — survive delete; under an install-owned home, every account's",
+            "description": "The home's cross-campaign reuse caches (measurements/, optimizer_reuse/, evaluator_reuse/) — survive delete; under an install-owned home, every account's",
             "title": "Archive Home Bytes",
             "type": "integer"
           },
@@ -22165,38 +22079,6 @@
           }
         },
         "title": "_GradedPartsFields",
-        "type": "object"
-      },
-      "_JudgeSpecFields": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "stages": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/JudgeStage"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stages"
-          }
-        },
-        "title": "_JudgeSpecFields",
         "type": "object"
       },
       "_LivesConfigFields": {

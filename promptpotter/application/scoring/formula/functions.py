@@ -4,6 +4,7 @@ reading an arm against a reference (`PAIR_ROWS`)."""
 
 import itertools
 import math
+import re
 import statistics
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -163,6 +164,10 @@ class Function:
     pair: bool = False
     # The fewest cells a pair row reads: on fewer it is absent (`BindingAbsentError`), never 0.
     least: int = 1
+    # It sends: a part whose text calls it is asked of a provider before its cell is graded (`Evaluator.sending`).
+    sends: bool = False
+    # It reads a text part, by name, as its first argument (`render`'s template).
+    takes_text: bool = False
 
 
 class _Absent:
@@ -250,6 +255,63 @@ ARITHMETIC: tuple[Function, ...] = (
     *(Function(name=name, call=call, answers=_from_zero, revision=1) for name, call in _FROM_ZERO.items()),
     Function(name="clamp", call=_clamp, answers=_clamped, revision=1),
     Function(name="keep", call=_keep, answers=unit_interval, revision=1),
+)
+_SLOT_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def slots_of(template: str) -> frozenset[str]:
+    """The `{name}` slots of a template; a brace pair holding no identifier is no slot."""
+    return frozenset(_SLOT_RE.findall(template))
+
+
+def _render(template: object, **slots: object) -> str:
+    """One pass: a `{name}` inside a slot's value is not filled."""
+    return _SLOT_RE.sub(lambda m: _text(slots[m.group(1)]), _text(template))
+
+
+def _tail(text: object, n: object) -> str:
+    held, keep = _text(text), int(numeric(n))
+    return held[-keep:] if len(held) > keep else held
+
+
+def _text(value: object) -> str:
+    if isinstance(value, _Absent):
+        value._unread()
+    if not isinstance(value, str):
+        raise TypeError(f"a text is asked for, not {type(value).__name__}")
+    return value
+
+
+class NoVerdictError(BindingAbsentError):
+    """A grader's reply names none of its table's letters: the part is absent, never a 0, and the reply stays filed."""
+
+
+def letter_of(reply: str, letters: Iterable[str], pick: str) -> str | None:
+    """The table's letter *reply* names, its first or last as *pick* says; ``None`` where it names none."""
+    found = re.findall(rf"\b([{''.join(sorted(letters))}])\b", reply.strip().upper())
+    return (found[0] if pick == "first" else found[-1]) if found else None
+
+
+def score_of(
+    reply: object, table: Mapping[str, float], *, pick: str = "first", labels: Mapping[str, str] | None = None
+) -> float:
+    """The table's number for the letter *reply* names (`letter_of`)."""
+    if (letter := letter_of(_text(reply), table, pick)) is None:
+        said = sorted((labels or {}).values()) or sorted(table)
+        raise NoVerdictError(f"grader returned no verdict in {said}: {_text(reply)[:120]!r}")
+    return float(table[letter])
+
+
+def _unsent(*_: object, **__: object) -> NoReturn:
+    raise BindingAbsentError("a model's reply is read inside a grade alone, where a reply store is held")
+
+
+# The rows a grader is written in: a text part rendered, a model asked, its reply scored (J6).
+TEXT_ROWS: tuple[Function, ...] = (
+    Function(name="render", call=_render, takes_text=True, revision=1),  # type: ignore[arg-type]
+    Function(name="tail", call=_tail, revision=1),  # type: ignore[arg-type]
+    Function(name="model", call=_unsent, sends=True, revision=1),
+    Function(name="score_of", call=score_of, answers=lambda _reply, table, *_: table, revision=1),
 )
 # The rows folding a run, each of which may read a selection's rows (`rows=`).
 SERIES_ROWS: tuple[Function, ...] = (

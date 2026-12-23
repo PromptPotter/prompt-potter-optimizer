@@ -1,0 +1,5 @@
+{"event":"asked","job_id":"4oPyVmPLnrn5g6oK","user_id":"default","principal_id":"default","workspace":"projects/default","hop":null,"holder":{"dataset_name":"justlogic/d234","slot":"host","draft_id":null,"campaign_id":null,"arm":null,"kind":"campaign_launch"},"command":{"command_id":"0efda9a6-f62f-457d-ac48-9319ebb79abc","asker":{"principal":"default","carried_by":null,"token_id":null},"door":"host"},"stage":"starting","created_at":"2026-12-23T13:44:49.084411Z","producer_id":"15555-dcc1d47e"}
+{"event":"admitted","job_id":"4oPyVmPLnrn5g6oK","at":"2026-12-23T13:44:49.147900Z","granted":{"admitted":{"usd":1000.0,"rounds":1},"standing":{},"job_id":"4oPyVmPLnrn5g6oK","step_rounds":null,"share":{"usd":1000.0}}}
+{"event":"landed","job_id":"4oPyVmPLnrn5g6oK","hop":{"campaign_id":"justlogic.d234__c659f1","cycle_id":"cycle_395bce4d114d"},"granted":{"admitted":{"usd":1000.0,"rounds":1},"standing":{},"job_id":"4oPyVmPLnrn5g6oK","step_rounds":null,"share":{"usd":1000.0}}}
+{"event":"started","job_id":"4oPyVmPLnrn5g6oK","at":"2026-12-23T13:44:49.274908Z"}
+{"event":"ended","job_id":"4oPyVmPLnrn5g6oK","at":"2026-12-23T13:44:50.040298Z","refusal":null,"undone":null}

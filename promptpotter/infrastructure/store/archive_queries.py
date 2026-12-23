@@ -120,8 +120,13 @@ def buying_cycle(stores: Stores, answer: str) -> CycleHop | None:
     return next((hop for hop in campaigns.cycle_hops() if answer in campaigns.read(hop, BOUGHT_ANSWERS)), None)
 
 
-def walked_answers(stores: Stores, cells: Iterable[WalkedCell]) -> list[MeasuredCell]:
-    return [stored.cell for _, answer, _ in cells if (stored := stores.archive.answer(answer)) is not None]
+def walked_answers(stores: Stores, cells: Iterable[WalkedCell], *, cold: bool) -> list[MeasuredCell]:
+    """Rejoined with what a compaction moved where *cold* (`Evaluator.reads_cold`), so no other read pays for it."""
+    return [
+        (stores.archive.whole(stored) if cold else stored).cell
+        for _, answer, _ in cells
+        if (stored := stores.archive.answer(answer)) is not None
+    ]
 
 
 def _configurations_on(stores: Stores, bank: Bank, keys: frozenset[str]) -> list[ArchiveEntry]:
@@ -143,12 +148,14 @@ def bench_reads(stores: Stores, *, bank: Bank, sample_keys: frozenset[str]) -> i
     return len(graded)
 
 
-def load_population(stores: Stores, entry: ArchiveEntry, bank: Bank) -> list[FiledAnswer]:
-    """The configuration's answers on *bank*'s rows, whichever bank measured them."""
+def load_population(stores: Stores, entry: ArchiveEntry, bank: Bank, *, cold: bool = False) -> list[FiledAnswer]:
+    """The configuration's answers on *bank*'s rows, whichever bank measured them; rejoined with what a compaction
+    moved where *cold* (`Evaluator.reads_cold`), so only a grade reading it pays."""
     answers = stores.archive.measured(entry, frozenset(bank.position_of))
     if (remembered := _remembered()) is not None:
         answers = [answer for answer in answers if remembered(answer)]
-    return list(standing(answers).values())
+    held = list(standing(answers).values())
+    return [stores.archive.whole(answer) for answer in held] if cold else held
 
 
 def list_populations(stores: Stores, bank: Bank) -> list[ArchiveEntry]:
@@ -191,6 +198,8 @@ class SampleFoldRow(FrozenModel):
     # The part the fold reads (the `hit` role's), by name: its closure id. Another id refolds.
     parts: dict[str, str]
     sig: list[list[Any]]
+    # The reply store as it stood where a row left out awaits a grader's reply (`LLMReuseCache.signature`); a move refolds.
+    replies: tuple[int, int] | None = None
     # ``(slot, hit, failure_mode)`` per cell, in walk order; a slot in the fold's own bank.
     cells: list[tuple[int, bool, str | None]] = Field(default_factory=list)
     # ``(slot, query, ground_truth)`` per sample this row was first to introduce.

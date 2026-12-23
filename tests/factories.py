@@ -13,19 +13,18 @@ from typing import Any, cast
 from offline_world import FakeBackend
 from pydantic import Field
 
-from promptpotter.application.datasets.authored import ConfigLayers, defaults_config
+from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.inner.tasks import cell_optimizer
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, L3Memory, Ladder
 from promptpotter.application.optimizers.race import PoBBKnobs
-from promptpotter.application.pipeline_resolve import filed_evaluator
-from promptpotter.application.scoring.formula.compiler import unbound_grading
+from promptpotter.application.scoring.formula.compiler import compile_evaluator
 from promptpotter.application.scoring.paired import grade_measurands, mean_lift
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import termnorm_wire_adapter
-from promptpotter.domain.archive_row import ArchiveEntry, Grading
+from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.arms import (
     ArmPosition,
     ArmState,
@@ -43,6 +42,7 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BenchCurve, LiveCycleRun, OwnLevel, bench_score
 from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.cell_bindings import CELL_BINDINGS, one_table
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure, ValidationFailure, ValidationReason
@@ -142,7 +142,7 @@ def arm_fold_of(*, fitness: float = 0.5, total: int = 4, walked: int | None = No
     level = Estimate(value=fitness, ci_lo=None, ci_hi=None, n=total, se=None, unit="rate", form="level")
     return ArmFold(
         levels={"fitness": level, "objective": Estimate.unbanded(fitness, n=None, unit="rate")},
-        graded_parts=LABEL_MATCH.graded_parts,
+        graded_parts=LABEL_PARTS,
         criterion_reads=[],
         total=total,
         walked=total if walked is None else walked,
@@ -251,11 +251,6 @@ def fact_root() -> Root:
     return Root.from_env()
 
 
-def defaults_grading() -> Grading:
-    """The defaults' grading, unbound: what a treatment read with no campaign hashes a knob's text against."""
-    return unbound_grading(defaults_config(fact_root()))
-
-
 def workspace(identity: IdentityContext | None = None) -> Stores:
     """The workspace at this fact's data root (`fact_root`); its install tier beside it, as a wheel's
     sits outside the data root."""
@@ -280,18 +275,22 @@ def filed_under(
     )
 
 
-LABEL_MATCH = Grading(
-    evaluator={"fitness": "clamp(label_match(predicted, ground_truth))", "objective": "fitness", "hit": "fitness >= 1"},
-    graded_parts=GradedParts(fitness="fitness", composite="objective", hit="hit"),
-    judges={},
-    bound={},
-)
+LABEL_MATCH = {"fitness": "clamp(label_match(predicted, ground_truth))", "objective": "fitness", "hit": "fitness >= 1"}
+LABEL_PARTS = GradedParts(fitness="fitness", composite="objective", hit="hit")
 
 
 def evaluator_over(*, verifier_graded: bool = False, **texts: str) -> Evaluator:
     """The defaults' map with *texts* laid over it by part name, compiled as a filed answer's is."""
-    held = LABEL_MATCH.model_copy(update={"evaluator": {**LABEL_MATCH.evaluator, **texts}})
-    return filed_evaluator(held, verifier_graded=verifier_graded)
+    table = one_table(CELL_BINDINGS.values())
+    return compile_evaluator(
+        {**LABEL_MATCH, **texts},
+        LABEL_PARTS,
+        table,
+        verifier_graded=verifier_graded,
+        bound_values={},
+        nodes=(),
+        replies=lambda _: None,
+    )
 
 
 _DEFAULT_FACTS = evaluator_over().facts
@@ -306,7 +305,6 @@ def filed(
     role: MeasurementRole = MeasurementRole.PANEL,
     created_at: str = "",
     output_keys: Mapping[str, tuple[str, ...]] | None = None,
-    grading: Grading = LABEL_MATCH,
 ) -> list[WalkedCell]:
     """Each cell filed as a fresh answer under *under*, as a walk files what it bought."""
     held = list(cells)
@@ -316,7 +314,6 @@ def filed(
         role=role,
         created_at=created_at,
         output_keys={} if output_keys is None else output_keys,
-        grading=grading,
     )
     return [(cell.sample_key, ref, False) for cell, ref in zip(held, refs, strict=True)]
 

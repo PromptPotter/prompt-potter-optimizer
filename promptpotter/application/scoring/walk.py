@@ -4,7 +4,7 @@ import asyncio
 import contextvars
 import time
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
@@ -12,6 +12,7 @@ from promptpotter.application.datasets.loaders import archive_entry
 from promptpotter.application.run_phase_control import Flight, run_control
 from promptpotter.application.run_stop import is_budget_stop
 from promptpotter.application.scoring.race_protocol import Trigger, WalkView
+from promptpotter.application.scoring.replies import ask
 from promptpotter.application.scoring.sample_measurement import NodeFigures, emit_replayed_step_tokens, measure_sample
 from promptpotter.application.session import Session
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
@@ -100,9 +101,14 @@ class WalkState:
         return filed
 
     def replay(self, sample: Sample) -> MeasuredCell | None:
-        """Its archived answer, a deprecated one included: a pair is measured once."""
-        held = (self.advance() if self.filed is None else self.filed).get(sample.key)
-        return None if held is None else held.cell
+        """Its archived answer, a deprecated one included: a pair is measured once. Rejoined, once, with what a
+        compaction moved where a part reads it (`Evaluator.reads_cold`)."""
+        filed = self.advance() if self.filed is None else self.filed
+        if (held := filed.get(sample.key)) is None:
+            return None
+        if self.evaluator.reads_cold:
+            held = filed[sample.key] = self.session.store.archive.whole(held)
+        return held.cell
 
     def rereads(self, sample: Sample) -> bool:
         """A replay the bound meter prices nothing for: it waits on no ceiling, takes no spend stop."""
@@ -119,14 +125,14 @@ class WalkState:
     def evaluator(self) -> Evaluator:
         return self.session.evaluator_setup.evaluator
 
-    def file(self, cell: GradedCell) -> GradedCell:
+    def file(self, cell: MeasuredCell) -> MeasuredCell:
         """Files a cell once, at whichever of its claim or take meets it first."""
-        if cell.facts.answer is not None:
+        if cell.answer is not None:
             return cell
         session = self.session
         provenance = grade_answer(
             self.kind,
-            cell.facts,
+            cell,
             session.bound_resolution.chain,
             # Measured at the line's live round, at or past the act it holds: a fork's cut drops a
             # later one, and a rewind in place keeps the cycle's own.
@@ -134,13 +140,12 @@ class WalkState:
         )
         (answer,) = session.store.archive.file_answers(
             self.entry,
-            [(cell.facts, provenance)],
+            [(cell, provenance)],
             role=self.kind,
             created_at=utcnow_iso(),
             output_keys={n.name: tuple(n.output_keys) for n in session.bound_resolution.chain.running_nodes},
-            grading=session.bound_resolution.grading,
         )
-        return cell.filed(replace(cell.facts, answer=answer))
+        return replace(cell, answer=answer)
 
     def sample_scored(self, cell: GradedCell, sample: Sample, idx: int, total: int) -> None:
         if (recorded := self.recorded) is None:
@@ -171,17 +176,21 @@ class WalkState:
 class Acquired:
     """Carries no side effect but a claimed cell's archive row, filed before its claim releases so a
     waiter replays it: every other append, persist and ledger write belongs to :meth:`Walk.take`.
-    A claimed cell a cut discards stays filed, already paid."""
+    A claimed cell a cut discards stays filed, already paid. Ungraded: a row is graded once, at its take."""
 
     sample: Sample
-    result: GradedCell
+    cell: MeasuredCell
     fresh: bool
 
 
-def _returned_row(cell: asyncio.Task[Acquired]) -> GradedCell | None:
+def _returned_row(cell: asyncio.Task[Acquired]) -> MeasuredCell | None:
     if not cell.done() or cell.cancelled() or cell.exception() is not None:
         return None
-    return cell.result().result
+    return cell.result().cell
+
+
+# A row's asks out (J15): the words each provider failed with, by request, once they are back.
+type Asking = asyncio.Task[Mapping[str, str]]
 
 
 def held_out(call: asyncio.Future[Any]) -> bool:
@@ -226,18 +235,17 @@ async def _acquire(sample: Sample, ctx: WalkState, claiming: set[int]) -> Acquir
         finally:
             claiming.discard(sample.id)
     if cached is not None:
-        return Acquired(sample=sample, result=ctx.evaluator.grade(cached.replayed()), fresh=False)
+        return Acquired(sample=sample, cell=cached.replayed(), fresh=False)
 
     try:
         result = await measure_sample(sample, ctx.session, ctx.search_point.pipeline_params)
-        graded = ctx.evaluator.grade(result)
         if claim is not None:
             # The holder files the answer under its claim: the waiter it released replays it.
-            graded = ctx.file(graded)
+            result = ctx.file(result)
     finally:
         if claim is not None:
             claim.release()
-    return Acquired(sample=sample, result=graded, fresh=True)
+    return Acquired(sample=sample, cell=result, fresh=True)
 
 
 LaunchEvent = tuple["Sample", LookaheadWindow]
@@ -263,6 +271,8 @@ class Walk:
     # Sample ids of running cells still on another process's claim: every stop cancels them.
     claiming: set[int] = field(default_factory=set)
     finished: dict[int, asyncio.Task[Acquired]] = field(default_factory=dict)
+    # By sample id, each back row's asks, entered in the turns' read order (`turns.py::_ScoringPhase.ask_ready`).
+    asking: dict[int, Asking] = field(default_factory=dict)
     launched_at: dict[int, float] = field(default_factory=dict)
     # Launch events of a walk measuring ahead of its turn; ``None`` once released.
     held: list[LaunchEvent] | None = field(default_factory=list)
@@ -391,10 +401,40 @@ class Walk:
             if not held_out(cell := self.running.pop(sid)):
                 self.finished[sid] = cell
 
+    @property
+    def sends(self) -> bool:
+        """Whether a part of its map sends: only then is a row asked about before it is taken."""
+        return bool(self.ctx.evaluator.sending)
+
     def head(self) -> asyncio.Task[Acquired] | None:
+        """Its next row's cell once back and, where a part sends, its asks done."""
         if self.settling is not None or len(self.results) >= len(self.order):
             return None
-        return self.finished.get(self.order[len(self.results)].id)
+        sid = self.order[len(self.results)].id
+        if (cell := self.finished.get(sid)) is None or (self.sends and not self.asked(sid)):
+            return None
+        return cell
+
+    def head_cut(self) -> bool:
+        """Whether its next row's asks were cancelled: a row with a cancelled ask is cut, never taken."""
+        asking = self.asking.get(self.order[len(self.results)].id)
+        return asking is not None and asking.cancelled()
+
+    def asked(self, sid: int) -> bool:
+        return (asking := self.asking.get(sid)) is not None and asking.done()
+
+    def ask(self, sid: int, entry: asyncio.Lock) -> Asking | None:
+        """Row *sid*'s asks entered, its cell back, in its walk's own context: none where nothing of it sends."""
+        cell = self.finished[sid]
+        row = _returned_row(cell)
+        asks = () if row is None else self.ctx.evaluator.asks(row)
+        asking = self.asking[sid] = asyncio.create_task(
+            ask(asks, entry), name=f"asking:{sid}", context=self.context.copy()
+        )
+        return asking
+
+    def asks_out(self) -> list[Asking]:
+        return [asking for asking in self.asking.values() if not asking.done()]
 
     def take(self, cell: asyncio.Task[Acquired], figures: NodeFigures | None) -> WalkOutcome | None:
         """The only writer of the rows; raises the cell's own error in its turn, never in its race. *figures*: its
@@ -402,15 +442,18 @@ class Walk:
         acq = cell.result()
         idx = len(self.results)
         del self.finished[acq.sample.id]
+        asking = self.asking.pop(acq.sample.id, None)
         ctx, n = self.ctx, self.budget
         if acq.fresh:
             ctx.claim_price(acq.sample)
         else:
             assert ctx.feed is not None, "a replay is fed"
-            emit_replayed_step_tokens(acq.result.facts.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
+            emit_replayed_step_tokens(acq.cell.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
 
         # Before the snapshot below, which names the cell by its answer's address.
-        taken = ctx.file(acq.result)
+        facts = ctx.file(acq.cell)
+        # A refused ask raises here, in its row's turn, its answer filed and ungraded; a failed one is unscored.
+        taken = ctx.evaluator.grade(facts, None if asking is None else asking.result())
         # Asked of every row, replays included: a replay carries the stop its measurement named.
         category = taken.facts.error_category
         stop = ERROR_CATEGORY_INFO[category].refuses if category is not None else None
@@ -492,7 +535,7 @@ class Walk:
             if cell.cancelled() or cell.exception() is not None:
                 continue
             acq = cell.result()
-            if acq.result.facts.errored:
+            if acq.cell.errored:
                 break
             if acq.fresh:
                 paid.append(acq.sample)
@@ -501,7 +544,7 @@ class Walk:
             self.ctx.claim_price(sample)
         return samples
 
-    def end(self, outcome: WalkOutcome | None, *, cancel: bool) -> list[asyncio.Task[Acquired]]:
+    def end(self, outcome: WalkOutcome | None, *, cancel: bool) -> list[asyncio.Future[Any]]:
         """A cell in flight or returned-not-taken is DISCARDED: written, the rows depend on in-flight depth.
         A walk ended ahead of its turn files the launch lines it holds: its sends are this launch's."""
         self.release()
@@ -509,13 +552,17 @@ class Walk:
         for cell in self.finished.values():
             _quiet(cell)
         self.drop_claim_waits()
-        draining = list(self.running.values())
-        for cell in draining:
+        draining: list[asyncio.Future[Any]] = [*self.running.values()]
+        for call in draining:
             if cancel:
-                cell.cancel()
-            cell.add_done_callback(_quiet)
-        self.dropped += [*self.finished.values(), *draining]
-        self.running, self.finished = {}, {}
+                call.cancel()
+            call.add_done_callback(_quiet)
+        # Its asks out drain, so each paid reply is kept; a cancel of its phase cancels them.
+        for asking in self.asks_out():
+            asking.add_done_callback(_quiet)
+            draining.append(asking)
+        self.dropped += [*self.finished.values(), *self.running.values()]
+        self.running, self.finished, self.asking = {}, {}, {}
         return draining
 
     def untaken_bought(self) -> list[str]:
@@ -524,9 +571,7 @@ class Walk:
         return [
             answer
             for cell in dropped
-            if (row := _returned_row(cell)) is not None
-            and cell.result().fresh
-            and (answer := row.facts.answer) is not None
+            if (row := _returned_row(cell)) is not None and cell.result().fresh and (answer := row.answer) is not None
         ]
 
     def drop_claim_waits(self) -> None:

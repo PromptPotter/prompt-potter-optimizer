@@ -45,8 +45,7 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.optimizers import builtin_members, rewrite
 from promptpotter.application.pipeline_resolve import refuse_origin_as_resolved
 from promptpotter.application.scoring.closed_rounds import RoundFileProjection
-from promptpotter.application.scoring.formula.compiler import campaign_bindings, unbound_grading
-from promptpotter.application.scoring.judges import registry as judge_registry
+from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.config.paths import LANDED_SCHEMA_FILE, jobs_dir
@@ -137,10 +136,9 @@ def complete_registries() -> None:
     )
     for name, connector in connectors.CONNECTORS.table.items():
         try:
-            campaign_bindings(connector, (), (), frozenset())
+            campaign_bindings(connector, (), frozenset())
         except ValueError as exc:
             raise RuntimeError(f"[{connectors.CONNECTORS.origins[name]}] {exc}") from exc
-    judge_registry.JUDGES.complete()
     NODE_MEMBERS.complete(*shipped_members())
     for member in NODE_MEMBERS.table.values():
         member.complete()
@@ -165,9 +163,7 @@ def check_treatment(name: str, root: Root) -> None:
     """An optimizer as every launch reads it, an install shadow included, under the defaults' grading; its source
     digest raises on a prompt-shaping helper nothing hashes."""
     select_optimizer(bench_choice(root, name), root).treatment(
-        frozenset(Presumption),
-        PackShelf(install=root.block_packs, account=None),
-        unbound_grading(defaults_config(root)),
+        frozenset(Presumption), PackShelf(install=root.block_packs, account=None), defaults_config(root)
     )
 
 
