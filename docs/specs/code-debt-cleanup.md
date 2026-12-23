@@ -44,7 +44,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f) | — |
-| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, 12-23) | `outer_levers` 0 · 8 rows | L (moved), T, P, B (moved) | next the menu row |
+| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, 12-23) | `outer_levers` 0 · 12 rows | L (moved), T, P, B (moved) | next the menu row |
 | C 4 | R34 | a variant is measured whatever it quoted | PARTLY (l1c, 12-23) | `CITATION_NOT_IN_PANEL` 0 in `application/` · 2 rows | P, B unv. | - |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
@@ -455,7 +455,7 @@ origin's C0 did not replay because each seat's `source_pin.instrument` moved (th
 Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` lists its levers; a treatment leaves out a knob
 at its code default; potter's row levers are
 `paired_election.next_parent` and `pobb.{epsilon, stops_on}`) · next: the menu row · probe: `git grep -c "outer_levers" --
-promptpotter` 0 · 8 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
+promptpotter` 0 · 12 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
 identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
 
 - **No spend knob is a lever** (`adaptive_queue.sp_budget_round`, `l1_generate.{n_variants, recombine}`,
@@ -476,6 +476,18 @@ identity hashes; neither says which settings an outer arm may write, nor what an
   is one read, served and enforced at the same door. **Re-test:** an off-menu value laid on the row is refused.
 - **Structure with no lever:** `crown`, a free text until the menu row above closes; #97's window × fidelity value and NPO's point
   have no knob. **Re-test:** no shipped row's `param_keys` names `crown`.
+- **L1's transcript window and fidelity are no declared lever** (w97, 12-23; chain w97b): both are knobs
+  (`potter/knobs.py::TranscriptKnobs`), and a knob of a count or a word can be a lever since w97d. Root: `l1_generate`'s
+  `optimizer.param_keys` gains `transcript_rounds` and `transcript_chars`, never `l1_critique`'s row, never
+  `discretionary_chars`. After the freeze, on the lead's word. **Re-test:** potter's `l1_generate` row lists both.
+- **L2 cannot steer the window or the fidelity within a run** (w97, 12-23; chain w97c). Root: a layer's steer reaches the
+  transcript knobs. Re-keys all five built-ins, owes a step and a clause of `l2_context/1`. **Re-test:** an L2 reply
+  laying `transcript_rounds` reaches the next round's L1.
+- **No read says how far a candidate overlaps the gold answers** (w97, 12-23; chain ov1): owed for every optimizer
+  before the paid comparison of curated and raw transcripts. Root: a served reading. **Re-test:** a round serves it.
+- **Two transcript windows no knob reads** (w97, 12-23): an ancestor's run on a row the parent also misses (needs
+  `compose.py::select`'s row text keyed by run), and a hit's run at any window. Root: the window names whose runs it
+  reads. **Re-test:** a value of the window shows each.
 - **Holdout: no L4 leg's authored arm writes a declared knob** (`potter/l4-authored`, `next_parent`).
   **Re-test:** the leg's arms lay no knob.
 - **Holdout: no L4 leg's inner run fires L2**, so an escalation's `layout` lever is on no wire a leg sends.
