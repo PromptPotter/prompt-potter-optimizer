@@ -16,12 +16,12 @@ roots and the sum of their probes; the row count under them is a reading aid.
 6. Order: dependency, then centrality to the end state, then file-disjoint roots abreast (four lanes; `→` inside a
    lane is serial). "Free of keys" never picks, defers or batches: a key move rides with its root.
 7. A root's heading carries its probe and today's count (`git grep -cE` hits / files over `promptpotter/` unless a path
-   is named); a landing that raises one is not done. A step is proven on a copy of a real home, walked twice.
+   is named); a landing that raises one is not done.
 8. Each row: `file::symbol`, the defect, the root, **Re-test:** the command or question that says it still stands; run
    it before acting. A row's own "Rides with: area NN's chain" tag is superseded by the root it sits under.
 
 Keys a root's landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing
-key (one step) · **T** a treatment digest, cell address or bank cut (voids seats and banked cells) · "unv." = no row
+key (a reset) · **T** a treatment digest, cell address or bank cut (voids seats and banked cells) · "unv." = no row
 or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the operator.
 
 | Lane | Root | Invariant | Status | Probe today | Keys | Needs / operator decision |
@@ -32,14 +32,14 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
-| A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
+| A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | — |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, 12-23) | none yet · 10 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17; r18f, 12-18) | fates decided 5 · 1 row (a step reads the disk past its tree's listing) | L (moved r18c, r18d, r16c, r18e, r18f) | — |
+| B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
@@ -49,8 +49,8 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 18 rows | L, T, P, B | next C1 and C2 |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 12 rows | B | first: every chain pays it; next r29c |
+| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 15 rows | L, T, P, B | next C1 and C2 |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 10 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -63,7 +63,7 @@ every pane through `Pane` and `ReadState` (Compare dissolved into Leader; one se
 ## R04 · A launch is its job's lines: the mint runs in the job's process; no carrier
 
 Lane A, first · **DONE** (r04) · probe: `git grep -cE "\b(LaunchRequest|Launched)\b" -- promptpotter` 0; no row
-stands · keys: L moved once (an empty step).
+stands · keys: L moved once.
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
@@ -72,7 +72,7 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
 
 - **A skip names no searchpoint** (r01b, 12-12): a `skip-searchpoint` asked for candidate A and taken after A's walk
   ended cuts the next candidate's walk. `SkipSearchpointPayload` names no candidate. Root: a skip names what it skips,
-  and only that walk takes it (key L, one step). **Rides with:** held on S3. **Re-test:** a skip taken after its
+  and only that walk takes it (key L). **Rides with:** held on S3. **Re-test:** a skip taken after its
   candidate's walk ended reads `voided`, and the next walk runs whole.
 - **Host's refusal imports Accounts' and Control's words** (r01e lander, 12-13; re-measured at r14b's landing):
   `JobEnded.refusal` and `Job.refusal` (Host: `domain/records/box.py`, `domain/job.py`,
@@ -150,7 +150,7 @@ keys: L (moved by r02b).
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
 Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`) · probe:
-`git grep -c "_append_audit" -- promptpotter` 5 / 1 file · keys: L; survivors: the one confirmed box step · files:
+`git grep -c "_append_audit" -- promptpotter` 5 / 1 file · keys: L · files:
 `store/user_store.py`, `identity/`, `wallet_store.py`.
 
 - **`UserStore` keeps its document by hand** (x25-store, 12-04): `user_store.py::UserStore` reads, locks and
@@ -311,8 +311,8 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
 - **A seat's own ruler lines are its id's, not its run's** (sg2, 12-23): `inner/spawn.py::inner_campaign_id` names a
   seat by content and `RulerFold.campaign` files that id in the account's one `ruler.jsonl`, so a deeper or
   re-instrumented outer's seat opens on an earlier outer's lines. Root: a fold and `domain/ruler.py::RulerOwn` name the
-  seat by its path (the outer cycle, then the id); lines already filed under the bare id need a migration step or a
-  ruling. **Re-test:** `pin` at 2 then 3 inner rounds on one home; each seat's round 1 opens on 1 line, today 3.
+  seat by its path (the outer cycle, then the id); lines already filed under the bare id go with the reset the landing key
+  owes. **Re-test:** `pin` at 2 then 3 inner rounds on one home; each seat's round 1 opens on 1 line, today 3.
 - **The loop's saturation verify picks rows off the whole archive** (sg2, 12-23; not reproduced):
   `held_out.py::verify_candidate` subtracts `measurements_for_config(predicate)` unscoped, so which rows a seat
   verifies, and what its own walks then hold, follows what any campaign measured. Reached only where a crown reads
@@ -328,24 +328,12 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
 Lane B · **DONE** (r17) · probe: bare `PotterError(` 0, a refusal class outside the status classes 0; no row
 stands · keys: L moved once (a kept refusal is its refusal alone).
 
-## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
+## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
 
-Lane B, last · **PARTLY** (r18d; r16c, 12-17: a folded kind hashes the line it stores, `FoldedLines.model`; r18e,
-12-17: a step reads only its own files, every hashed default is stated, a home lands by the plan `land-data` runs,
-and the cold tier is walked; r18f, 12-18: a definition, an origin and a cold row hash what their reader reads, and a
-step holds its key's literals and asks no live process) · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · keys: L moved once (r18d's
-empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Run on the preview, 12-17: the release layout
-built, `land-data --reset` landed under the held lock (70 steps), and the `current` link's SELinux `bin_t` label
-failed once (203/EXEC) and is now made at every switch (`ce4c5d902`, held on the next update). Unobserved:
-`update.sh`'s `flock -w` riding out a probe's shared lock.
-
-- **A step reads the disk past its tree's listing** (r18f's report, 12-18): twelve lines in `maintenance/steps.py`
-  (`_asked_slot`, `_inner_trees_wiped`, `_campaigns_lie_with_their_asker` among them) call `.is_file(`, `.glob(`,
-  `.iterdir(` or `.exists(` on the disk where `StepTree` lists the tree: a second door into one state. Root: a step
-  reads only its tree, so `StepTree` answers every existence read. **Re-test:** `git grep -nE
-  "\.(is_file|glob|iterdir|exists)\(" -- promptpotter/application/maintenance/steps.py` prints only `StepTree`'s own.
-
+Lane B, last · **DONE** (nm1, 12-23: the steps, their homes and their proof are gone; a root another key wrote is
+reset or refused) · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; no row stands · files: `data_root.py`,
+`maintenance/`, `deploy-linux/`.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
@@ -384,7 +372,7 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
 
 Lane C, after R23 · **DONE** (r21e, 12-21; the read half, `10ea7c5f6`; the typed node document, r21) · probe:
 `git grep -c "dict\[str, Any\]" -- promptpotter` 606 / 125 files; the nested bags (`git grep -hE
-"(dict|Mapping)\[str, (dict|Mapping)\[str, (Any|object)\]\]"`, less `maintenance/steps.py`) 85 lines · keys: L + P ·
+"(dict|Mapping)\[str, (dict|Mapping)\[str, (Any|object)\]\]"`) 85 lines · keys: L + P ·
 files: `optimizer_manifest.py`, `llm/model_catalogue.py`, `potter/dispatch/schemas.py` · r21b (12-17): an arm is
 its own layer (`outer_arm`), the selection refuses it as the optimizer's, an operator's refusal at a seat stops the
 outer and its job's END line files it · r21c (12-18): a measured pass carries its arm's author to the seat, a seat's
@@ -453,7 +441,7 @@ identity hashes; neither says which settings an outer arm may write, nor what an
 - **Structure with no lever:** `crown`, a free text until the menu row above closes; NPO's point has
   no knob. **Re-test:** no shipped row's `param_keys` names `crown`.
 - **L2 cannot steer the window or the fidelity within a run** (w97, 12-23; chain w97c). Root: a layer's steer reaches the
-  transcript knobs. Re-keys all five built-ins, owes a step and a clause of `l2_context/1`. **Re-test:** an L2 reply
+  transcript knobs. Re-keys all five built-ins, owes a clause of `l2_context/1`. **Re-test:** an L2 reply
   laying `transcript_rounds` reaches the next round's L1.
 - **No read says how far a candidate overlaps the gold answers** (w97, 12-23; chain ov1): owed for every optimizer
   before the paid comparison of curated and raw transcripts. Root: a served reading. **Re-test:** a round serves it.
@@ -515,7 +503,7 @@ files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optim
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
-Lane C, beside R27 · **DONE** · probe: `scripts/function_verdicts.py::function_verdicts`,
+Lane C, beside R27 · **DONE** · probe: `tests/rules/test_matchers.py`,
 0 matchers failing; 0 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `roadmap.md` and `induced-judge.md` cite it.
@@ -524,7 +512,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 
 Lane C, after R21 · **PARTLY** (B1: b1b2 + b1b3, 12-22: the scorer, the grade, the origin's lock, the function
 row, a cell's eight name owners and the graded field's channel are gone; a part's id is what it says; the landing
-drops nothing; e2b, 12-23: potter's crown, the race's stops and what an election elects on are texts of the map) · probes, each with `':!promptpotter/application/maintenance/steps.py'`, in `promptpotter/**/*.py`:
+drops nothing; e2b, 12-23: potter's crown, the race's stops and what an election elects on are texts of the map) · probes, in `promptpotter/**/*.py`:
 P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|origin_anchors|scoring_lock|DraftCriterion|scorer_id"` 0 ·
 P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 36, all `two_valued` (B2, C2) ·
 P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 3, each the word `Judge` (a grader's line, a usage kind's label) ·
@@ -563,14 +551,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   under their names; the readout asks `"composite"`; a bool binds as `float`; a stored answer is graded without
   its nodes; an L4 seat keeps `graded_parts`. Root: one level read every printer calls. **Re-test:** the
   readout's `"composite"` literal 0 and one `level` def.
-- **The step does not derive the 0.75 form's value set, unit or `hit.reads_right`** (b1b3): it files
-  {0,1}/rate/False where the compile reads {0,0.75,1}/score/True; nobody reads them yet. Root: the step's facts
-  come from the compile. **Re-test:** P1 equal on every fact.
-- **A translated fold has no `hit` level and no keyed `node_recall` level, and its lock files no bound `n`**
-  (b1b3 P2). Root: the step refolds what the native run files. **Re-test:** P2 equal on every key.
-- **The `b1b:` step home holds no kept campaign's verify or held-out ack and no mint override**
-  (`per_cell: "fitness * 0.5"`; b1b3), so no gate walks those translations. Root: the home holds one case per
-  shape the step translates. **Re-test:** the home lands with both, counted.
 - **`error_rate` and `recall_at` are not refused as part names** (b1b3): `recall_at` is a defaults part. Root:
   a reserved name is refused unless it layers over a default. **Re-test:** a map naming `error_rate` refuses.
 - **A non-finite measurand on one cell raises the paired read** (`scoring/paired.py:370`): only
@@ -592,7 +572,7 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 12 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 10 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -641,17 +621,6 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.
-- **Two step facts rebuild older run data from today's run** (h10b, 12-16):
-  `tests/edges/test_landing_steps.py::_as_v091_wrote_it` and `_as_window_c_found_it` rework today's ledgers into
-  the shape an older key wrote, so the "older" input is fiction and a reshape of today's run moves what the step is
-  judged on. Root: an as-written input is a literal or a step home at the key that wrote it (as h10b link 1 did for
-  manifests). **Rides with:** R29's next chain. **Re-test:**
-  `git grep -cE "_as_v091_wrote_it|_as_window_c_found_it" -- tests/edges` is 0.
-- **No step home holds a kept `resolve-origin` answer** (b1a landing, 12-18): b1a's step translates a kept
-  `resolve-origin` answer's `draft.pipeline.cell_terms` into `cell_bindings`, but none of the 209 command logs in the
-  leg stores or step homes holds a `resolve-origin` ack, so that half of the step bites on no home. Root: the step-home
-  set holds a check-in draft's command log. **Re-test:** a step home's `commands.jsonl` holds a `resolve-origin` ack,
-  and the step's translation of it is read in a step fact.
 - **The offline world's reply names its asker** (r16k, 12-23): `scripts/offline_world.py::ByCallIdentity` writes the
   asking seat into a critique's text, so a sibling's replay carries the first asker's tag into an inner `l1_generate`
   request and the outer's prompts. Root: a reply's text follows its request, as `hash_call` does. A holdout change.
@@ -686,7 +655,7 @@ process, the readout prints the whole id, equals-main reads every trace and name
 selects the plugin check, by r30i, 12-16; a leg's bill against its world is a rule, by h02b link 1, 12-16; an L4 leg
 pauses on an inner cell's first send, equals-main prints the span that differs, the world's unset switches go with
 `capo-pobb/a-a`, the served presses, the resumed tail, the fence and the round files are rules, the grader is a
-captured `ByCallIdentity` row, each `run_one` knob lays itself and `step-homes` is its own check, by r30j links 1-10,
+captured `ByCallIdentity` row, each `run_one` knob lays itself, by r30j links 1-10,
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
 manual launch's bench and a live set-aside are rules, by r30k, 12-17; a served stamp ranks by its root, by r29c2,
 12-18) · next: r29c carries its clamped-cap row ·
@@ -763,7 +732,7 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   location to the body. Chain r24k. **Re-test:** a spy on `_at` counts one call per subject per read.
 - **A launch's filed `hop` is joined by the browser** (r24g, 12-23): `domain/command_effects.py::LaunchedJob.hop` is
   served as two ids, which `useLaunch.ts` and `useIngestFlow.ts` hand on and `state/ingest-flow.tsx` joins through
-  `address.ts::hopAddress`. Root: the launch serves its cycle's address (moves the landing key, one step). Chain r24l.
+  `address.ts::hopAddress`. Root: the launch serves its cycle's address (moves the landing key). Chain r24l.
   **Re-test:** `hopAddress` has no launch caller.
 - **The evidence subject is a second served spelling of a cycle** (r24g, 12-23): `Subject.key` beside `Subject.address`,
   asked by `EvidenceParams` and joined with its mask by `reads.ts::pinSubject`. Root: evidence is asked at the address,
@@ -826,10 +795,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
   `potter/capped` serves an `end`.
-- **A stream resumed past a shortened ledger is held by no leg** (h24e, 12-16): a ledger a real step shortens
-  under a kept id answers an old cursor with one snapshot on r24e's walk (c) alone. Judge chain h24f (WAITS-ON h10b's
-  committed step home, landed) reads a cursor of a home's pre-landing stamp against the walked ledger.
-  **Re-test:** a leg resumes such a cursor.
 - **A change is found by a stat walk on a clock, never announced** (h1, 12-23): `cycle_reads.py::feed_frames`,
   `cycle_event_frames`. Root: a read row names the logs it folds, and its streams wait on their writes. The streams'
   wait is chain h1d's, after r24k (h1b closed the stamp, the throttle bound and the deploy's take).
