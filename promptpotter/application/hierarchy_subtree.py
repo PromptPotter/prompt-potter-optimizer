@@ -787,7 +787,7 @@ def line_retired(stores: Stores, hop: CycleHop, moment: Moment | None) -> frozen
         )
 
     sig = tuple(LedgerIndex.of(span.path).view(CycleState, span.until, read=_placing) for span in spans)
-    return derived(("line_retired", *spans), sig=sig, compute=placed)
+    return derived(("line_retired", *spans), of=[span.path for span in spans], sig=sig, compute=placed)
 
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:

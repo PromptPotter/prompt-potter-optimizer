@@ -2,14 +2,12 @@ import contextlib
 import gzip
 import json
 import re
-import threading
 import uuid
-from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from enum import Enum
 from pathlib import Path
-from typing import Any, ClassVar, NamedTuple, Required
+from typing import Any, NamedTuple, Required
 
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer
@@ -36,12 +34,11 @@ from promptpotter.infrastructure.store.io import (
     rewrite_pair,
     write_json,
 )
-from promptpotter.infrastructure.store.read_model import Log, RowTail, Signature, file_sig, read_file
+from promptpotter.infrastructure.store.read_model import KeptRows, Log, RowTail, Signature, file_sig, read_file
 from promptpotter.shared.hashing import ADDRESS_HEX, CANONICAL_PIN, stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 
 _INDEX_FOLD_KEY = "k"
-_FILES_MAX_BYTES = 32 << 20
 
 
 _ADDRESS = re.compile(f"[0-9a-f]{{{ADDRESS_HEX}}}")
@@ -141,6 +138,15 @@ def _matches_subset(node_configs: NodeChain, predicate: dict[str, dict[str, Any]
     return True
 
 
+def _cell_row(line: bytes) -> tuple[str, FiledAnswer]:
+    answer = answer_of(line)
+    return answer.answer, answer
+
+
+def _cell_line(answer: FiledAnswer) -> bytes:
+    return json.dumps(answer.wire(), ensure_ascii=False).encode("utf-8")
+
+
 def index_row(line: str | bytes) -> tuple[str, ArchiveEntry]:
     row: dict[str, Any] = json.loads(line)
     entry = ArchiveEntry.model_validate({k: v for k, v in row.items() if k != _INDEX_FOLD_KEY})
@@ -232,51 +238,11 @@ def cold_size(moved: Iterable[MovedFields]) -> int:
     return len(_encode_cold(_by_answer(moved)) or b"")
 
 
-class _CellFile:
-    def __init__(self, path: Path) -> None:
-        # Its tail takes this process's appends unread: on Windows, opening a just-appended file waits out a scan.
-        self.log: Log[FiledAnswer] = Log(
-            path, lambda answer: json.dumps(answer.wire(), ensure_ascii=False).encode("utf-8")
-        )
-        self._tail = RowTail(path, answer_of)
-        self.rows: list[FiledAnswer] = []
-        self.by_id: dict[str, FiledAnswer] = {}
-
-    @property
-    def size(self) -> int:
-        return self._tail.size
-
-    def refresh(self) -> None:
-        if (read := self._tail.past()) is None:
-            return
-        if read.whole:
-            # NEW containers: a reader still iterating the ones it was handed must not see them emptied.
-            self.rows, self.by_id = [], {}
-        fresh = {answer.answer: answer for answer in read.rows}
-        self.rows.extend(fresh.values())
-        self.by_id.update(fresh)
-
-
 class MeasurementArchive:
     """Keyed by content, never by the connector: a dataset repointed elsewhere is served its old rows."""
 
-    _open: ClassVar[dict[Path, MeasurementArchive]] = {}
-    _open_lock: ClassVar[threading.Lock] = threading.Lock()
-
-    @classmethod
-    def at(cls, base_dir: Path) -> MeasurementArchive:
-        with cls._open_lock:
-            archive = cls._open.get(base_dir)
-            if archive is None:
-                archive = cls._open[base_dir] = cls(base_dir)
-            return archive
-
     def __init__(self, base_dir: Path):
         self._base_dir = base_dir
-        self._lock = threading.RLock()
-        self._rows: dict[str, ArchiveEntry] = {}
-        self._index = RowTail(self._index_path(), index_row)
-        self._files: OrderedDict[str, _CellFile] = OrderedDict()
 
     @property
     def base_dir(self) -> Path:
@@ -312,32 +278,21 @@ class MeasurementArchive:
     def config(self, key: str) -> ArchiveConfig | None:
         return read_file(self.path(ArchiveFile.CONFIG, key), ArchiveConfig.model_validate_json)
 
+    def cell_paths(self, refs: Iterable[str]) -> list[Path]:
+        """The cell files *refs*, answers' addresses, are filed in."""
+        return [self.cell_path(key) for key in sorted({ref.partition(".")[0] for ref in refs})]
+
     def _live_rows(self) -> dict[str, ArchiveEntry]:
         """Every read stats the file: an in-process L4 inner cycle appends to the same dir."""
-        with self._lock:
-            if (read := self._index.past()) is not None:
-                # A NEW dict per change: a reader still iterating the shared one must not see it grow.
-                self._rows = dict(read.rows) if read.whole else {**self._rows, **dict(read.rows)}
-            return self._rows
+        return KeptRows.of(self._index_path(), index_row).held()
 
-    def _file(self, file_key: str) -> _CellFile:
-        with self._lock:
-            held = self._files.get(file_key)
-            fresh = held is None
-            if held is None:
-                held = self._files[file_key] = _CellFile(self.cell_path(file_key))
-            else:
-                self._files.move_to_end(file_key)
-            held.refresh()
-            if fresh:
-                weight = sum(f.size for f in self._files.values())
-                while weight > _FILES_MAX_BYTES and len(self._files) > 1:
-                    weight -= self._files.popitem(last=False)[1].size
-            return held
+    def _cells(self, file_key: str) -> dict[str, FiledAnswer]:
+        """A cell file's answers by address. Its tail takes this process's appends unread: on Windows, opening a
+        just-appended file waits out a scan."""
+        return KeptRows.of(self.cell_path(file_key), _cell_row).held()
 
     def answers(self, file_key: str) -> list[FiledAnswer]:
-        with self._lock:
-            return list(self._file(file_key).rows)
+        return list(self._cells(file_key).values())
 
     def file_answers(
         self,
@@ -369,11 +324,10 @@ class MeasurementArchive:
             )
         if not refs:
             return refs
-        with self._lock:
-            # First: no answer is ever on disk under a configuration nothing describes.
-            self._register(entry.model_copy(update={"name": role.value, "created_at": created_at}))
-            for file_key, filed in by_file.items():
-                self._file(file_key).log.append(*filed)
+        # First: no answer is ever on disk under a configuration nothing describes.
+        self._register(entry.model_copy(update={"name": role.value, "created_at": created_at}))
+        for file_key, filed in by_file.items():
+            Log(self.cell_path(file_key), _cell_line).append(*filed)
         return refs
 
     def _register(self, entry: ArchiveEntry) -> None:
@@ -391,7 +345,7 @@ class MeasurementArchive:
         file_key, _, _ = ref.partition(".")
         if not is_address(file_key):
             return None
-        return self._file(file_key).by_id.get(ref)
+        return self._cells(file_key).get(ref)
 
     def whole(self, answer: FiledAnswer) -> FiledAnswer:
         """*answer* with what a compaction moved off it; a purged answer comes back as it stands."""
@@ -400,25 +354,23 @@ class MeasurementArchive:
         return answer if moved is None else rejoined(answer, moved)
 
     def population(self, entry: ArchiveEntry) -> list[FiledAnswer]:
-        with self._lock:
-            found = [
-                answer
-                for file_key in file_keys(entry)
-                for answer in self._file(file_key).rows
-                if answer.dataset_hash == entry.dataset_hash
-            ]
+        found = [
+            answer
+            for file_key in file_keys(entry)
+            for answer in self._cells(file_key).values()
+            if answer.dataset_hash == entry.dataset_hash
+        ]
         found.sort(key=lambda answer: answer.created_at)
         return found
 
     def measured(self, entry: ArchiveEntry, sample_keys: frozenset[str]) -> list[FiledAnswer]:
         """The configuration's answers on *sample_keys*, under every bank that measured them."""
-        with self._lock:
-            found = [
-                answer
-                for file_key in file_keys(entry)
-                for answer in self._file(file_key).rows
-                if answer.cell.sample_key in sample_keys
-            ]
+        found = [
+            answer
+            for file_key in file_keys(entry)
+            for answer in self._cells(file_key).values()
+            if answer.cell.sample_key in sample_keys
+        ]
         found.sort(key=lambda answer: answer.created_at)
         return found
 
@@ -487,15 +439,13 @@ class MeasurementArchive:
     def reindex(self, *, apply: bool) -> dict[str, int]:
         if not apply:
             return self._built_index()[1]
-        counts = replace_lines(self._index_path(), self._built_index)
-        self._rows, self._index = {}, RowTail(self._index_path(), index_row)
-        return counts
+        return replace_lines(self._index_path(), self._built_index)
 
     def _built_index(self) -> tuple[list[str], dict[str, int]]:
         first: dict[str, ArchiveEntry] = {}
         undescribed = 0
         for file_key in self.keys(ArchiveFile.CELLS):
-            for answer in self._file(file_key).rows:
+            for answer in self._cells(file_key).values():
                 fold_key = _fold_key(answer.config_key, answer.dataset_hash)
                 held = first.get(fold_key)
                 if held is not None and held.created_at <= answer.created_at:

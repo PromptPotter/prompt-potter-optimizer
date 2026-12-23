@@ -17,7 +17,7 @@ from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.archive_queries import walked_answers
 from promptpotter.infrastructure.store.io import unlink_robust, write_json
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, round_number
-from promptpotter.infrastructure.store.read_model import Moment, Projection, derived_awaiting, file_sig, read_line
+from promptpotter.infrastructure.store.read_model import Moment, Projection, derived, read_line
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
@@ -38,11 +38,9 @@ def walked_rows(stores: Stores, cells: Sequence[WalkedCell], evaluator: Evaluato
             if (answer := facts.answer) is not None
         )
 
-    return derived_awaiting(
+    return derived(
         ("walked_rows", stores.archive.base_dir, evaluator.id, tuple(cells)),
-        sig=tuple(
-            file_sig(stores.archive.cell_path(key)) for key in sorted({answer.partition(".")[0] for answer in replayed})
-        ),
+        of=stores.archive.cell_paths(replayed),
         compute=grade,
         awaits=CellSheet.awaits,
         replies=stores.evaluator_reuse.signature,
