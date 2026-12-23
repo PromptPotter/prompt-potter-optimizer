@@ -1,6 +1,35 @@
 # Observability
 
-The cycle ledger is the trace: no external sink receives it. Phase events (`domain/phases.py::CampaignPhase`, and each optimizer's own on `LlmNode.phase` — potter's `escalation.py::PotterPhase`) emit `enter`/`exit` pairs into the cycle ledger; each optimizer call carries its rendered prompt, output and token counts. No per-sample backend-match span exists: [`../specs/roadmap.md`](../specs/roadmap.md) § MLflow interop owns that gap.
+The cycle ledger is the trace; a viewer you already use can receive a copy of it (§ Langfuse and MLflow). Phase events (`domain/phases.py::CampaignPhase`, and each optimizer's own on `LlmNode.phase` — potter's `escalation.py::PotterPhase`) emit `enter`/`exit` pairs into the cycle ledger; each optimizer call carries its rendered prompt, output and token counts. 
+
+## Langfuse and MLflow
+
+Off by default, and on by its own settings, in the environment or `.env`, at every entry point alike. Both may be on. The clients are the `observability` extra (`pip install "promptpotter[observability]"`), in no other extra.
+
+| Viewer | On when set | Also read |
+|---|---|---|
+| Langfuse | `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` | `LANGFUSE_HOST` (unset: `https://cloud.langfuse.com`) |
+| MLflow | `MLFLOW_TRACKING_URI` | the client's own variables (`MLFLOW_TRACKING_TOKEN`, …), from the process environment, never `.env` |
+
+- **What arrives.** One trace per round (INIT is its own), a session per cycle. Under a round stand its optimizer calls and its candidates, under a candidate its cells, under a cell its model calls; a cell's and a candidate's grades are scores. An L4 inner run stands under the outer cell that asked for it. The tree is `infrastructure/projections/run_trace.py::trace_of`, folded off the ledger.
+- **Prompts, queries, expected answers and replies leave with it**, to whatever server you name.
+- **Out only.** Nothing is read back, no prompt is registered, and no run starts from there.
+- **What the ledger does not know is said unknown, never zero.** A call no bill priced has no cost, and an MLflow trace holding one states no total. A replayed answer says so, costs nothing and stays out of the token totals. A call whose cell two calls could equally be stands under its candidate.
+- **Only the host account's runs leave** an install serving several, refused at the one door every trace takes (`infrastructure/projections/trace_sender.py::may_leave`).
+- **A viewer that is down never slows or fails a run.** A round is sent on its own thread as the next one opens; the run's end waits at most 10 s for each viewer. The readout and the check desk say it once, and the next round, the next run of that cycle or `send-traces` sends the rest.
+- **Nothing is lost or doubled.** Each viewer's place in each ledger is kept, and every id is minted from the ledger's bytes, so a round sent again replaces itself.
+- **A finished run**: `python -m promptpotter send-traces` sends what the viewers lack of every campaign, `--campaign <id>` of one.
+- MLflow's client reports its own use to its makers; we turn that off unless you set `MLFLOW_DISABLE_TELEMETRY` yourself. A `file:` store also needs `MLFLOW_ALLOW_FILE_STORE=true` in the environment.
+
+To try both on localhost with a run you already have (the MLflow server takes a terminal of its own; then open `http://localhost:3000`, signing in as `me@localhost.dev` / `local-only`, and `http://localhost:5000`):
+
+```bash
+pip install "promptpotter[observability]"
+git clone --depth 1 https://github.com/langfuse/langfuse ../langfuse
+LANGFUSE_INIT_ORG_ID=local LANGFUSE_INIT_PROJECT_ID=local LANGFUSE_INIT_PROJECT_PUBLIC_KEY=pk-lf-local LANGFUSE_INIT_PROJECT_SECRET_KEY=sk-lf-local LANGFUSE_INIT_USER_EMAIL=me@localhost.dev LANGFUSE_INIT_USER_PASSWORD=local-only docker compose -f ../langfuse/docker-compose.yml up -d
+uvx mlflow server --port 5000
+LANGFUSE_HOST=http://localhost:3000 LANGFUSE_PUBLIC_KEY=pk-lf-local LANGFUSE_SECRET_KEY=sk-lf-local MLFLOW_TRACKING_URI=http://localhost:5000 python -m promptpotter send-traces
+```
 
 ## The wall clock, and where the claim stops
 

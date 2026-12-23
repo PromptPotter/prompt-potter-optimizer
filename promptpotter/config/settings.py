@@ -142,6 +142,13 @@ class Settings(EnvBlock):
     # provider -> [rpm, tpm] per rolling 60s; a missing provider or a null slot is unthrottled.
     RATE_LIMITS: dict[str, list[int | None]] = {}
 
+    # Where a run's trace is sent, the host account's runs alone (`projections/trace_sender.py`): Langfuse once both
+    # keys are set, MLflow once its URI is. Unset, nothing leaves.
+    LANGFUSE_PUBLIC_KEY: SecretStr = SecretStr("")
+    LANGFUSE_SECRET_KEY: SecretStr = SecretStr("")
+    LANGFUSE_HOST: str = "https://cloud.langfuse.com"
+    MLFLOW_TRACKING_URI: str = ""
+
     # The box key's file, which seals every account's held keys (`identity/sealing.py`): never
     # under the data root. On the box, the unit's credential (`%d/box.key`); unset, a per-user one.
     BOX_KEY_FILE: str = ""
