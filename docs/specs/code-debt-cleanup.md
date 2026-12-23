@@ -44,7 +44,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f) | — |
-| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 10 rows | L (moved), T, P, B (moved) | next w97c |
+| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 8 rows | L (moved), T, P, B (moved) | next w97c |
 | C 4 | R34 | a variant is measured whatever it quoted | PARTLY (l1c, 12-23) | `CITATION_NOT_IN_PANEL` 0 in `application/` · 2 rows | P, B unv. | - |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
@@ -419,7 +419,7 @@ Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` list
 at its code default; potter's row levers are
 `paired_election.{crown, next_parent}`, `pobb.{epsilon, stops_on}` and
 `l1_generate.{transcript_rounds, transcript_chars}`) · next: w97c · probe: `git grep -c "outer_levers" --
-promptpotter` 0 · 10 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
+promptpotter` 0 · 8 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
 identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
 
 - **No spend knob is a lever** (`adaptive_queue.sp_budget_round`, `l1_generate.{n_variants, recombine}`,
@@ -428,9 +428,6 @@ identity hashes; neither says which settings an outer arm may write, nor what an
   behaviour ships as a new member, picked by the row, in a file the roster does not reach (R19's successor, its own
   chain). **Re-test:** a new value on a potter knob, with its branch, moves potter's fingerprint in
   `behaviour_keys.json`.
-- **Nothing refuses a shipped manifest that states an `Omittable` knob**
-  (`application/optimizer_contract.py::Omittable`). **Re-test:** state `n_variants_steer_cap` in potter's
-  `pipeline.yaml`; it loads.
 - **Structure with no lever:** NPO's point has no knob. **Re-test:** no row of a shipped manifest states one.
 - **L2 cannot steer the window or the fidelity within a run** (w97, 12-23; chain w97c). Root: a layer's steer reaches the
   transcript knobs. Re-keys all five built-ins, owes a clause of `l2_context/1`. **Re-test:** an L2 reply
@@ -447,8 +444,6 @@ identity hashes; neither says which settings an outer arm may write, nor what an
   text arm, so an inner run ignoring its lever shows in `equals-main` alone. Root: the invariant reads each submitted
   overlay against its inner run's filed manifest. **Re-test:** drop the `paired_election` edit at spawn; `journeys`
   goes red.
-- **`research/datasets/promptpotter-self/family.yaml`'s `checkin` narrowing names no node**, so it is inert.
-  **Re-test:** `git grep -c "checkin:" -- research/datasets/promptpotter-self/family.yaml` 1 → 0.
 
 ## R34 · A variant is measured whatever it quoted; one rule says which arm is eligible
 

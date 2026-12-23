@@ -78,7 +78,8 @@ PromptArity = Literal["none", "one", "each"]
 
 class Omittable:
     """``Annotated`` metadata on a knob a manifest may omit, the one kind that carries a code default: what its
-    member did before the knob existed. No shipped manifest declares it, and at its default no treatment hashes it."""
+    member did before the knob existed. No shipped manifest states it (`optimizer_manifest.py::_refuse_stated_omittables`),
+    and at its default no treatment hashes it."""
 
 
 class RewriteKnobs(StrictModel):

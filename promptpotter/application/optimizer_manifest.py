@@ -24,6 +24,7 @@ from promptpotter.application.optimizer_contract import (
     LlmNode,
     MintFacts,
     NodeMember,
+    Omittable,
     Proposer,
     RoundWalk,
     Sampler,
@@ -797,6 +798,19 @@ def _refuse_unknown_main(selected: ManifestSelection) -> None:
             )
 
 
+def _refuse_stated_omittables(selected: ManifestSelection) -> None:
+    """A shipped manifest leaves an `Omittable` knob to its code default; an operator's own may state one."""
+    if not all(manifest_file(selected.root, d).is_relative_to(PACKAGE_ROOT) for d in selected.directories):
+        return
+    for node, member in selected.node_members.items():
+        fields, laid = member.knobs.model_fields, selected.manifest.nodes[node].config.laid_keys()
+        if stated := [k for k in laid if k in fields and any(isinstance(m, Omittable) for m in fields[k].metadata)]:
+            raise ValueError(
+                f"optimizer {selected.name!r} states {stated} on row {node!r}: a shipped manifest leaves an `Omittable` "
+                "knob to its code default."
+            )
+
+
 def _refuse_undeclarable_levers(selected: ManifestSelection) -> None:
     """A lever is a knob of its row's member or a key it renders: never the measurement's, nor what a pool holds; a
     menu narrows a knob, so it is read here once (`lever_schemas`), an unusable value refused at load."""
@@ -1113,6 +1127,7 @@ def _select(
         )
     _refuse_unknown_main(selected)
     _refuse_undeclarable_levers(selected)
+    _refuse_stated_omittables(selected)
     _refuse_layout_out_of_schema_order(selected)
     _refuse_unnamed_arms(selected)
     _refuse_unheld_steers(selected)
