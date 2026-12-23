@@ -307,6 +307,7 @@ class _TranscriptPlan(NamedTuple):
     earlier: dict[str, str]
 
 
+@view_fact
 def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     lost = _repeatedly_lost(b)
     lost_keys = {key for key, _ in lost}
@@ -440,11 +441,12 @@ def _judge_verdict(cell: GradedCell, cap: int) -> str:
 
 
 def clustered_sample_ids(b: PotterView) -> list[int]:
-    """The rows a critique cluster may span, and the only ones a panel marks ``[#id]``: the misses shown and the cells edits keep losing."""
-    return [
-        b.ruler.position_of[key]
-        for key in (*(r.key for _, r in _shown_misses(b)), *(key for key, _ in _repeatedly_lost(b)))
-    ]
+    """The rows a critique cluster may span, and the only ones a panel marks ``[#id]``: the misses shown, the cells
+    edits keep losing and the rows whose transcript is shown."""
+    plan = _transcript_plan(b)
+    rows = (*(r for _, r in _shown_misses(b)), *(() if plan is None else plan.shown))
+    keys = dict.fromkeys((*(r.key for r in rows), *(key for key, _ in _repeatedly_lost(b))))
+    return [b.ruler.position_of[key] for key in keys]
 
 
 @view_fact
@@ -556,9 +558,12 @@ def _ordered_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     return [*graded, *((None, r) for d, r in scored if d is None)]
 
 
-def _cluster_rows(b: PotterView) -> frozenset[int]:
-    critique = b.critique or {}
-    return frozenset(i for c in critique.get("failure_highlights") or [] for i in c["sample_ids"])
+@view_fact
+def _clustered_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
+    """The parent's misses the critique's clusters span; none where they span only rows it does not miss."""
+    clusters = (b.critique or {}).get("failure_highlights") or []
+    spanned = {i for c in clusters for i in c["sample_ids"]}
+    return [(d, r) for d, r in _ordered_misses(b) if b.ruler.position_of[r.key] in spanned]
 
 
 def word_tokens(text: str) -> tuple[str, ...]:
@@ -592,9 +597,9 @@ def _tied_deltas(ordered: Sequence[tuple[float | None, GradedCell]]) -> frozense
 @view_fact
 def _shown_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     """One cap whatever the ruler knows; where it has an order the rows keep it, tied and uncarried ones after."""
+    if clustered := _clustered_misses(b):
+        return clustered
     ordered = _ordered_misses(b)
-    if clustered := _cluster_rows(b):
-        return [(d, r) for d, r in ordered if b.ruler.position_of[r.key] in clustered]
     extent = _extent_can_miss(b)
     near = [(d, r) for d, r in ordered if extent and _span_near_miss(r)]
     near_keys = {r.key for _, r in near}
@@ -647,7 +652,7 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
     ordered = _ordered_misses(b)
     tied = _tied_deltas(ordered)
     shown = _shown_misses(b)
-    clustered = bool(_cluster_rows(b))
+    clustered = bool(_clustered_misses(b))
     extent = not clustered and _extent_can_miss(b)
     near = sum(1 for _, r in shown if extent and _span_near_miss(r))
     # One row per miss, never a tally by label: a cluster is a MECHANISM, and only the stem and

@@ -7902,7 +7902,7 @@
                     "type": "array"
                   },
                   "priority_fix": {
-                    "description": "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
+                    "description": "The single strongest steer, as `<axis>: <concrete change>`, any reason after it: at most 320 characters, the rest is cut. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
                     "title": "Priority Fix",
                     "type": "string"
                   },
@@ -10205,7 +10205,7 @@
             ]
           },
           "mechanism": {
-            "description": "The failure mechanism this variant tests and the change that tests it.",
+            "description": "The change this variant makes, FIRST, then the failure mechanism it tests: at most 320 characters, the rest is cut.",
             "title": "Mechanism",
             "type": "string"
           },
