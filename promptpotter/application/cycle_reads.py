@@ -244,8 +244,6 @@ async def stamped_frames(frames: AsyncIterator[StrictModel], contract: str) -> A
         yield to_json(frame.model_dump(mode="json") | stamp, inf_nan_mode="null").decode()
 
 
-# The request header the browser still sends; no read reads it.
-FEED_SUBJECT_HEADER = "X-Feed-Subject"
 # Each subject an answer folded, at a version taken before it folded, so a frame re-asks only the reads that stood
 # behind it (`webapp/lib/read-cache.ts`); on a command's ack, each its write moved.
 FEED_VERSIONS_HEADER = "X-Feed-Versions"
