@@ -504,12 +504,17 @@ class ReplyForm(FrozenModel):
     """The form a node's reply must take for its evaluator to read it (`matchers.py::reply_form`):
     laid on the resolved chain, spliced into `REPLY_FORM_FIELD` at render, stored on no individual."""
 
-    # The matcher's sentence, to a reply in text.
+    # Where a reply in text commits its answer, in the matcher's words.
     text: str
     # The matcher reads one answer span, which a reply's one JSON slot can carry.
     spans: bool
-    # The bank's closed label set, enumerated under the form; empty where it is open.
-    labels: tuple[str, ...] = ()
+    # The bank's closed label set, asked for wherever the answer is committed; empty where it is open.
+    one_of: str = ""
+
+    def asked(self, slot: str | None) -> str:
+        """The whole ask, to a reply in text or on its one JSON *slot*."""
+        place = self.text if slot is None else f"Put the final answer alone in the '{slot}' field."
+        return place + self.one_of
 
 
 def refuse_scorers_field(
@@ -643,13 +648,8 @@ class PipelineNode(FrozenModel):
             return ""
         slot = reply_slot(call, self.output_schema)
         if slot is None and not answers_in_json(call, self.output_schema):
-            ask = form.text
-        elif slot is not None and form.spans:
-            ask = f"Put the final answer alone in the '{slot}' field."
-        else:
-            return ""
-        labels = " | ".join(form.labels)
-        return f"{ask}\nChoose exactly one of these labels: {labels}" if labels else ask
+            return form.asked(None)
+        return form.asked(slot) if slot is not None and form.spans else ""
 
     @property
     def provider(self) -> str:
