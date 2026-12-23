@@ -1,4 +1,4 @@
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple, assert_never
 
@@ -11,7 +11,8 @@ from promptpotter.application.intelligence.rasch import (
 )
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import Concluded
-from promptpotter.domain.measurement_provenance import meets_grade
+from promptpotter.domain.cycle_state import CycleState
+from promptpotter.domain.measurement_provenance import grade_answer, meets_grade
 from promptpotter.domain.round import InRunCells, Round
 from promptpotter.domain.ruler import (
     AbilityReading,
@@ -27,11 +28,11 @@ from promptpotter.domain.ruler import (
     flat_ruler_id,
     theta_caveat,
 )
-from promptpotter.domain.scoring import CellSheet
-from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, memory_scope
-from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.domain.scoring import CellSheet, MeasuredCell
+from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, every_campaign_now, memory_scope
+from promptpotter.infrastructure.store.read_model import LedgerIndex, derived
 from promptpotter.infrastructure.store.ruler_store import RulerStore
-from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.measurement_context import MeasurementRole
 
 # Not a knob: the ruler PoBB cuts with and the heatmap the operator reads must be the same scale.
 _RULER_GRADE = "A"
@@ -115,21 +116,31 @@ def session_ruler_scope(session: Session) -> RulerScope:
     return RulerScope(part=composite, dataset=session.measured_dataset)
 
 
-def ruler_rows(stores: Stores, sheets: Iterable[tuple[str, CellSheet]], admitted: frozenset[str]) -> list[RulerRow]:
-    """A grade-A row on a search cell, by the archive address that answered it: a bench row and a
-    replay of a weaker grade reach no ruler."""
+def ruler_rows(session: Session, sheets: Iterable[tuple[str, CellSheet]]) -> list[RulerRow]:
+    """A grade-A row on a search cell, by the archive address that answered it: a bench row reaches no ruler."""
+    graded = _graded(session)
     out: list[RulerRow] = []
     for address, sheet in sheets:
         responses = responses_of(sheet)
+        admitted = session.drawn.admitted_keys & responses.keys()
         for cell in sheet.scoreable:
-            filed = None if cell.facts.answer is None else stores.archive.answer(cell.facts.answer)
-            if (
-                filed is not None
-                and cell.key in admitted & responses.keys()
-                and meets_grade(filed.provenance, _RULER_GRADE)
-            ):
+            if cell.key in admitted and meets_grade(graded(cell.facts), _RULER_GRADE):
                 out.append((address, cell.key, responses[cell.key]))
     return out
+
+
+def _graded(session: Session) -> Callable[[MeasuredCell], str]:
+    """The grade a round's row enters the ruler on. Where every campaign is memory it is its buyer's, so a babysat
+    line's answer reaches none (decisions.md § 0005); a run remembering its own walks alone reads its own ask's,
+    whoever bought the answer."""
+    store = session.store
+    if every_campaign_now():
+        filed = store.archive.answer
+        return lambda facts: "" if facts.answer is None or (held := filed(facts.answer)) is None else held.provenance
+    chain = session.bound_resolution.chain
+    steered = LedgerIndex.of(store.campaigns.ledger(session.hop)).live(CycleState).intervened_at is not None
+    # Every arm's pass is deliberate alike, so any one's kind grades the rows of all.
+    return lambda facts: grade_answer(MeasurementRole.PANEL, facts, chain, human_intervened=steered)
 
 
 def parent_line(rounds: Sequence[Round]) -> set[str]:
@@ -178,7 +189,7 @@ class DifficultyView:
         sheets = [(arm.config_key, rr.rows(key)) for key, arm in rr.arms.items() if isinstance(arm, Concluded)]
         session.store.ruler.fold(
             session_ruler_scope(session),
-            ruler_rows(session.store, sheets, session.drawn.admitted_keys),
+            ruler_rows(session, sheets),
             campaign=session.store.campaigns.campaign_address(session.campaign_id),
             own=ruler_clock(session).own,
         )
