@@ -31,7 +31,7 @@ from promptpotter.application.optimizer_contract import (
     Steer,
     Survivor,
 )
-from promptpotter.application.scoring.formula.compiler import grader_calls, knob_text_reads
+from promptpotter.application.scoring.formula.compiler import compile_expression, grader_calls, knob_text_reads
 from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimizers_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arms import ArmRole
@@ -76,7 +76,7 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.pool import Access, DemoPool, Pool
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.scoring import GradedParts
+from promptpotter.domain.scoring import GradedParts, ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
@@ -747,10 +747,13 @@ def _menus(manifest: PipelineManifest, node: str) -> dict[str, list[str]]:
 
 
 def _on_menu(knobs: StrictModel, key: str, field: Mapping[str, Any], menu: Sequence[str]) -> dict[str, Any]:
-    """*key*'s schema *field* narrowed to *menu*, each value as the knob's model reads it; RAISES on a
+    """*key*'s schema *field* narrowed to *menu*, each value as the knob's model reads it, a text compiled; RAISES on a
     value the model refuses and on a menu of no one type."""
     held = knobs.model_dump(mode="json")
     values = [type(knobs).model_validate(held | {key: value}).model_dump(mode="json")[key] for value in menu]
+    if any(isinstance(mark, PartText) for mark in type(knobs).model_fields[key].metadata):
+        for text in values:
+            compile_expression(text, source=f"menu of {key}")
     json_type = next((t for t in JSON_TYPES if values and all(json_type_admits(t, v) for v in values)), None)
     if json_type is None:
         raise ValueError(f"the menu of {key!r} holds {values}, of no one type")
@@ -809,7 +812,7 @@ def _refuse_undeclarable_levers(selected: ManifestSelection) -> None:
             raise ValueError(f"optimizer {selected.name!r} lays a menu on {strays} of row {node!r}, no knob of it.")
         try:
             selected.lever_schemas(node)
-        except ValueError as exc:
+        except (ValueError, ScoringFormulaError) as exc:
             raise ValueError(f"optimizer {selected.name!r} lays a menu on row {node!r} it cannot take: {exc}") from exc
 
 

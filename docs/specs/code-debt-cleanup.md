@@ -417,7 +417,7 @@ origin's C0 did not replay because each seat's `source_pin.instrument` moved (th
 
 Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` lists its levers; lv2, 12-23: its menu is one read, served and enforced; a treatment leaves out a knob
 at its code default; potter's row levers are
-`paired_election.next_parent`, `pobb.{epsilon, stops_on}` and
+`paired_election.{crown, next_parent}`, `pobb.{epsilon, stops_on}` and
 `l1_generate.{transcript_rounds, transcript_chars}`) · next: w97c · probe: `git grep -c "outer_levers" --
 promptpotter` 0 · 10 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
 identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
@@ -434,8 +434,7 @@ identity hashes; neither says which settings an outer arm may write, nor what an
 - **Nothing refuses a shipped manifest that states an `Omittable` knob**
   (`application/optimizer_contract.py::Omittable`). **Re-test:** state `n_variants_steer_cap` in potter's
   `pipeline.yaml`; it loads.
-- **Structure with no lever:** `crown`, a free text; NPO's point has
-  no knob. **Re-test:** no shipped row's `param_keys` names `crown`.
+- **Structure with no lever:** NPO's point has no knob. **Re-test:** no row of a shipped manifest states one.
 - **L2 cannot steer the window or the fidelity within a run** (w97, 12-23; chain w97c). Root: a layer's steer reaches the
   transcript knobs. Re-keys all five built-ins, owes a clause of `l2_context/1`. **Re-test:** an L2 reply
   laying `transcript_rounds` reaches the next round's L1.
