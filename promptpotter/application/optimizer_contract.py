@@ -387,6 +387,20 @@ class Parts(CycleRead, Protocol):
         cells its race hands, and `initial`'s rows (`round.py::initial_round`): a closed round's off the line, the live
         round's off the cells its race *walked* (a ledger line states no length), absent where none stand."""
 
+    def read_field(
+        self,
+        text: str,
+        field: Mapping[ArmKey, Iterable[GradedCell]],
+        adopted: Iterable[GradedCell] | None,
+        *,
+        admission: float | None = None,
+        turned: bool = False,
+        counted: int | None = None,
+    ) -> dict[ArmKey, PartReading]:
+        """*text* once over a *field* of members by arm, each against the *adopted* pick's cells, graded by the
+        session's evaluator (`compiler.py::CompiledExpression.read_field`): at the reader's *admission*, each side
+        swapped where *turned*, the family *counted* where it hands fewer members than it counts."""
+
 
 class Calls(CycleRead, Protocol):
     """Its own node's model, called under the run's ledger and reuse cache."""

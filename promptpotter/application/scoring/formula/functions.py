@@ -1,19 +1,27 @@
 """The row every formula calls by name, the answer contract a row reading a reply states, and the rows reading
-none: arithmetic, ``math``, ``clamp`` and ``keep`` (`ARITHMETIC`), the rows folding a run (`SERIES_ROWS`), and the rows
-reading an arm against a reference (`PAIR_ROWS`)."""
+none: arithmetic, ``math``, ``clamp`` and ``keep`` (`ARITHMETIC`), the rows folding a run (`SERIES_ROWS`), the rows
+reading an arm against a reference (`PAIR_ROWS`), and the rows reading a field of arms at once (`FIELD_SCOPE_ROWS`)."""
 
 import itertools
 import math
 import statistics
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import NamedTuple, NoReturn
+from typing import NamedTuple, NoReturn, cast
 
+from promptpotter.application.intelligence.rasch import p_best_shares
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.scoring import BindingAbsentError, MeasuredCell, ScoringFormulaError
 from promptpotter.shared.answer_text import AnswerSpan
-from promptpotter.shared.statistics import TWO_VALUES, paired_mean_t
+from promptpotter.shared.statistics import (
+    TWO_VALUES,
+    discordant_counts,
+    e_process_clears,
+    mean_difference,
+    paired_mean_t,
+    sign_test_clears,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -163,6 +171,8 @@ class Function:
     pair: bool = False
     # The fewest cells a pair row reads: on fewer it is absent (`BindingAbsentError`), never 0.
     least: int = 1
+    # It reads a confidence at the admission its reader hands (`FieldArgs.admission`); handed none, it is absent.
+    at_admission: bool = False
 
 
 class _Absent:
@@ -259,11 +269,20 @@ SERIES_ROWS: tuple[Function, ...] = (
 
 
 def _lift(arm: list[float], reference: list[float]) -> float:
-    """The arm's mean minus the reference's, over the cells both hold: in floating point ``a - b > 0`` is ``a > b``,
-    which a mean of per-cell differences does not promise."""
+    """The arm's mean minus the reference's, over the cells both hold (`statistics.py::mean_difference`)."""
     if not arm:
         raise BindingAbsentError("lift over no shared cell")
-    return sum(arm) / len(arm) - sum(reference) / len(reference)
+    return mean_difference(arm, reference)
+
+
+def _wins(arm: list[float], reference: list[float]) -> float:
+    """The shared cells where the arm scores above the reference."""
+    return float(discordant_counts(arm, reference)[0])
+
+
+def _losses(arm: list[float], reference: list[float]) -> float:
+    """The shared cells where the arm scores below the reference."""
+    return float(discordant_counts(arm, reference)[1])
 
 
 def _difference(*args: Range) -> Range:
@@ -283,4 +302,82 @@ def _outscored_p(arm: list[float], reference: list[float]) -> float:
 PAIR_ROWS: tuple[Function, ...] = (
     Function(name="lift", call=_lift, answers=_difference, revision=1, pair=True),
     Function(name="outscored_p", call=_outscored_p, answers=unit_interval, revision=1, pair=True, least=2),
+    Function(name="wins", call=_wins, answers=_from_zero, revision=1, pair=True),
+    Function(name="losses", call=_losses, answers=_from_zero, revision=1, pair=True),
+)
+
+
+class FieldArgs(NamedTuple):
+    """What a field row reads (`compiler.py::CompiledExpression.read_field`): by member, its argument's values and
+    its reference's by cell key; how many cells the members were handed, valued or not; the admission its reader
+    hands; the family it counts (``None``: the members); and the argument's derived bounds. A row answers, by member,
+    its value and the cells it read, ``None`` where absent."""
+
+    members: Mapping[str, tuple[Mapping[str, float], Mapping[str, float]]]
+    handed: int
+    admission: float | None
+    counted: int | None
+    lo: float
+    hi: float
+
+
+type MemberReads = dict[str, tuple[float, int] | None]
+
+
+def _counts(field: FieldArgs) -> dict[str, tuple[int, int, int] | None]:
+    """Each member's wins and losses over its reference on the cells both hold, and their count; ``None`` on none."""
+    out: dict[str, tuple[int, int, int] | None] = {}
+    for key, (own, ref) in field.members.items():
+        shared = [cell for cell in own if cell in ref]
+        counted = discordant_counts([own[c] for c in shared], [ref[c] for c in shared])
+        out[key] = (*counted, len(shared)) if shared else None
+    return out
+
+
+def _confidence(clears: Callable[..., list[bool]]) -> Callable[[FieldArgs], MemberReads]:
+    """A flag per member at its reader's admission, the family the members counted (or *counted*); a member with no
+    shared cell is absent and still counted; read with no admission, every member is absent."""
+
+    def call(field: FieldArgs) -> MemberReads:
+        counts = _counts(field)
+        if field.admission is None:
+            return dict.fromkeys(counts)
+        read = {key: held for key, held in counts.items() if held is not None}
+        family = len(counts) if field.counted is None else field.counted
+        flags = clears([(won, lost) for won, lost, _ in read.values()], field.admission, family)
+        cleared = {key: (float(flag), read[key][2]) for key, flag in zip(read, flags, strict=True)}
+        return {key: cleared.get(key) for key in counts}
+
+    return call
+
+
+def _p_best(field: FieldArgs) -> MemberReads:
+    """Each member's share of the posterior draws in which it is the field's best (`rasch.py::p_best_shares`), each
+    read on its own cells on the argument's range, seeded by the count of cells handed; a member with none is
+    absent."""
+    if not (math.isfinite(field.lo) and math.isfinite(field.hi)) or field.hi <= field.lo:
+        return dict.fromkeys(field.members)
+    span = field.hi - field.lo
+    responses = {key: {c: (v - field.lo) / span for c, v in own.items()} for key, (own, _) in field.members.items()}
+    shares, _, _ = p_best_shares(responses, field.handed)
+    return {key: None if key not in shares else (shares[key], len(responses[key])) for key in field.members}
+
+
+# The rows reading every member of a field at once (`over=<field>`), each against the adopted pick.
+FIELD_SCOPE_ROWS: tuple[Function, ...] = (
+    Function(
+        name="sign_test",
+        call=cast("Callable[..., float]", _confidence(sign_test_clears)),
+        answers=two_valued,
+        revision=1,
+        at_admission=True,
+    ),
+    Function(
+        name="e_process",
+        call=cast("Callable[..., float]", _confidence(e_process_clears)),
+        answers=two_valued,
+        revision=1,
+        at_admission=True,
+    ),
+    Function(name="p_best", call=cast("Callable[..., float]", _p_best), answers=unit_interval, revision=1),
 )

@@ -18,8 +18,9 @@ from factories import (
     sheet,
 )
 
+from promptpotter.application.intelligence.rasch import p_best_shares, responses_of
 from promptpotter.application.optimizer_contract import RaceSnapshot
-from promptpotter.application.optimizers.race import PoBBCheck, PoBBKnobs, bound_stop, field_p_best
+from promptpotter.application.optimizers.race import PoBBCheck, PoBBKnobs, bound_stop
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.domain.arms import ArmPosition, Cut, Measured
 from promptpotter.domain.crowning_bar import BarSubject, CrowningBar
@@ -79,20 +80,22 @@ def test_the_collapse_refusal_reads_the_answer_against_the_parents_never_the_lab
 
 
 def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_slot() -> None:
-    """`race.py::field_p_best` and the race's standings a cut and a crown read off it."""
+    """`rasch.py::p_best_shares` and the race's standings a cut and a crown read off it."""
 
     def uncharged(*values: float) -> CellSheet:
         return sheet(measurement(i, v, objective=v) for i, v in enumerate(values))
 
-    cells = [str(i) for i in range(12)]
+    def shares(field: dict[ArmKey, CellSheet]) -> dict[ArmKey, float]:
+        return p_best_shares({key: responses_of(rows) for key, rows in field.items()}, 12)[0]
+
     strong, weak = uncharged(*[0.66] * 12), uncharged(*[0.30] * 12)
     field = {ArmKey("a"): weak, ArmKey("b"): strong, ArmKey("c"): weak}
-    p_best, _, _ = field_p_best(field, cells)
+    p_best = shares(field)
     assert sum(p_best.values()) == pytest.approx(1.0), "the field's shares do not sum to 1"
     assert p_best[ArmKey("b")] > 0.8, f"graded rows failed to discriminate: {p_best}"
-    reordered, _, _ = field_p_best(dict(reversed(field.items())), cells)
+    reordered = shares(dict(reversed(field.items())))
     assert reordered == p_best, "the order the field was walked in moved an arm's p_best"
-    ties, _, _ = field_p_best({ArmKey("a"): weak, ArmKey("c"): weak}, cells)
+    ties = shares({ArmKey("a"): weak, ArmKey("c"): weak})
     assert ties[ArmKey("a")] == pytest.approx(0.5, abs=0.03), "a tie reads as a coin"
 
     # A length-priced composite makes every tie the longer answer's loss: its tie-breaks never pin p_best at a coin.
