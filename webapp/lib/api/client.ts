@@ -7,6 +7,7 @@ import {
   type FailureKind,
   type FeedVersion,
   type NextAct,
+  type Refusal,
 } from "@/lib/api/types";
 
 export const API = "/api/v1";
@@ -58,7 +59,16 @@ export class InvalidInputError extends Error {
   }
 }
 
+// The words of a host that let no call through: no server said them, and asking again meets them again.
+export class DeclinedError extends ApiError {
+  constructor(url: string, words: string) {
+    super(null, url, null, null, null, words || null);
+    this.name = "DeclinedError";
+  }
+}
+
 export function failureKind(e: unknown): FailureKind {
+  if (e instanceof DeclinedError) return "refused";
   if (e instanceof InvalidInputError) return "invalid";
   // An answer carrying no code is no answer of this server (`toApiError`): a proxy's, unreachable.
   if (!(e instanceof ApiError) || e.code === null) return "transient";
@@ -77,10 +87,10 @@ export function failurePasses(kind: FailureKind): boolean {
 }
 
 // The ONE envelope parser, reads and writes alike, over the refusal's body. A proxy 502 or a
-// missing-page 404 answers something else, which carries no `error_id`.
-function toApiError(status: number | null, url: string, body: unknown): ApiError {
-  if (typeof body !== "object" || body === null || !("error_id" in body)) return new ApiError(status, url);
-  const { code, error_id, details, message, next_acts, notes } = body as ErrorEnvelope;
+// missing-page 404 answers something else, which carries no `next_acts`; HTTP alone stamps an `error_id`.
+export function toApiError(status: number | null, url: string, body: unknown): ApiError {
+  if (typeof body !== "object" || body === null || !("next_acts" in body)) return new ApiError(status, url);
+  const { code, error_id = null, details, message, next_acts, notes } = body as Refusal & Partial<Pick<ErrorEnvelope, "error_id">>;
   // An empty sentence is no sentence: `operatorMessage` falls back to the kind's.
   return new ApiError(status, url, code, error_id, details, message || null, next_acts, notes);
 }

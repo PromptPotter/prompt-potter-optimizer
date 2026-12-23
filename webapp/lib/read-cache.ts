@@ -402,6 +402,14 @@ function syncRetry(): void {
   }
 }
 
+// Where no stream says what moved, the page asks (`api/host-door.ts`): every mounted read that follows a
+// subject, joining a flight in the air. A failed one is the retry's, or rests until the reader's *pressed*.
+export function askMounted(pressed: boolean): void {
+  for (const slot of mounted()) {
+    if (slot.failure ? pressed : followed(slot) !== undefined) ask(slot, false);
+  }
+}
+
 // A mounted read asked again now, whatever its subject, and followed again if it was retired.
 export function reaskRead(id: string): void {
   const slot = slots.get(id);
