@@ -1159,7 +1159,7 @@ def _files_hash(roots: Iterable[Path]) -> str:
 
 
 def behaviour_key(name: str, members: Sequence[NodeMember], manifests: Sequence[Path]) -> str:
-    """L4 identity (architecture §0.5): a built-in's fingerprint on the offline world and the world's version, so a
+    """L4 identity (architecture §0.5): a built-in's fingerprint on the offline world, so a
     rename on a line the world ran, or of a module an import names (a scope's imports key the set of names they bind),
     re-keys nothing; an edit to a line it never ran does. A manifest outside the package has no trace, so it keys by all
     it can run: its plugin members' top packages and its manifest directories as they stand, and the package code their
@@ -1173,13 +1173,13 @@ def behaviour_key(name: str, members: Sequence[NodeMember], manifests: Sequence[
         plugin_files = (p for r in roots if not r.is_relative_to(PACKAGE_ROOT) for p in r.rglob("*.py"))
         reached = {__name__, *(type(m).__module__ for m in members)}
         reached.update(n for path in plugin_files for n in package_imports(path))
-        return stable_hash({"code": _files_hash(roots), "engine": import_closure(reached), "world": keys.world})
+        return stable_hash({"code": _files_hash(roots), "engine": import_closure(reached)})
     if name not in keys.fingerprints:
         raise LookupError(
             f"{BEHAVIOUR_KEYS_FILE.name} holds no {name!r}: give it any fingerprint there, and "
             "`scripts/offline_run.py` regenerates its own"
         )
-    return stable_hash({"fingerprint": keys.fingerprints[name], "world": keys.world})
+    return stable_hash({"fingerprint": keys.fingerprints[name]})
 
 
 @functools.lru_cache(maxsize=2)

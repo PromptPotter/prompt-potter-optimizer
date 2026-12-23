@@ -3427,7 +3427,7 @@ def digest_names(
             for r, address in zip(ledgers[at], _addresses(ledgers[at]), strict=True)
             if r.get("record_type") == "run_wiring"
         ]
-    named.append({BehaviourKeys.held().cell_estimator: "<estimator>"})
+    named.append({BehaviourKeys.held().estimator: "<estimator>"})
     return {h: name for names in reversed(named) for h, name in names.items()}
 
 
@@ -3515,7 +3515,7 @@ def derived_files(
 
 def digests() -> dict[str, str]:
     check_every_treatment(root := Root.from_env())
-    out = {"estimator": BehaviourKeys.held().cell_estimator}
+    out = {"estimator": BehaviourKeys.held().estimator}
     for name in optimizer_names(root):
         selected = select_optimizer(bench_choice(root, name), root)
         out[f"treatment:{name}"] = selected.treatment(

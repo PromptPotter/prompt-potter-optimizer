@@ -678,6 +678,9 @@ ESTIMATOR_CORPUS_MAX_BYTES = 1_000_000
 
 
 class BehaviourKeys(FrozenModel):
+    # The world the fingerprints and the estimator were measured in, read by their regeneration
+    # alone (`offline_run.py::behaviour_keys`), which drops held fingerprints from another world;
+    # no key hashes it.
     world: str
     # By built-in optimizer: the hash of its straight run's trace in `world` and of its member
     # packages' code that run cannot vouch for (`offline_run.py::unrun`).
@@ -692,11 +695,6 @@ class BehaviourKeys(FrozenModel):
         keys = cls.model_validate_json(BEHAVIOUR_KEYS_FILE.read_bytes())
         _corpus_held(keys.estimator_corpus, keys.estimator)
         return keys
-
-    @property
-    def cell_estimator(self) -> str:
-        """What reads an L4 cell's number (`InnerCells.estimator`): the L4 leg's inner behaviour in its world."""
-        return stable_hash([self.estimator, self.world])
 
 
 @functools.cache

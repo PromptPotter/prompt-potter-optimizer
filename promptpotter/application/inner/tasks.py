@@ -137,7 +137,7 @@ class InnerTasks(FrozenModel):
                 )
             by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.evaluator, laid.graded_parts))
         datasets = {seat.id: self.dataset_for(seat) for seat in self.tasks}
-        estimator = BehaviourKeys.held().cell_estimator
+        estimator = BehaviourKeys.held().estimator
         return InnerCells(tuple(self.tasks), by_dataset, datasets, estimator), definitions
 
     def _laid(self, own: CampaignConfig, root: Root) -> CampaignConfig:
