@@ -6,7 +6,7 @@ from typing import Literal, NamedTuple, get_args
 
 from promptpotter.domain.paired_reading import MeasuredLift
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.statistics import discordance_e_value, holm_adjusted, sign_test_p
+from promptpotter.shared.statistics import e_process_clears, sign_test_clears
 
 #: The point reading crowns on the green bar's value, its interval information; the others on a
 #: confidence the round's evidence must reach. Every one reads the paired fitness verdicts alone.
@@ -78,14 +78,13 @@ class CrowningBar(FrozenModel):
     def clears[K](self, subjects: Mapping[K, BarSubject], among: int | None = None) -> dict[K, bool]:
         """Every subject of the round at once: the multiplicity is the round's arms, or the *among* a race
         reading one arm's two sides names (``e_process`` alone reads a family it is not handed)."""
-        alpha, m = 1.0 - self.admission, len(subjects) if among is None else among
         assert among is None or self.statistic == "e_process", "Holm corrects across the subjects it is handed"
+        counts = [(s.wins, s.losses) for s in subjects.values()]
         match self.statistic:
             case "paired_point":
-                read = {k: s.lift > 0.0 for k, s in subjects.items()}
+                read = [s.lift > 0.0 and s.wins > s.losses for s in subjects.values()]
             case "sign_test":
-                adjusted = holm_adjusted([sign_test_p(s.wins, s.losses) for s in subjects.values()])
-                read = {k: p <= alpha for k, p in zip(subjects, adjusted, strict=True)}
+                read = sign_test_clears(counts, self.admission)
             case "e_process":
-                read = {k: discordance_e_value(s.wins, s.losses) >= m / alpha for k, s in subjects.items()}
-        return {k: read[k] and s.wins > s.losses for k, s in subjects.items()}
+                read = e_process_clears(counts, self.admission, among)
+        return dict(zip(subjects, read, strict=True))

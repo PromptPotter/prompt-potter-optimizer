@@ -8,14 +8,11 @@ from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, TypedDict
 
 import numpy as np
-from numpy.typing import NDArray
 from pydantic import Field
 
 from promptpotter.application.intelligence.rasch import (
-    Observation,
-    RaschPosterior,
-    fit_rasch,
     fit_theta,
+    p_best_shares,
     responses_binary,
     responses_of,
     theta_on_ruler,
@@ -447,7 +444,7 @@ class StageGate(Test):
     def n_priors(self) -> int:
         """One where a stage reads its arm against a reference."""
         texts = (compile_expression(text, source="a stage") for text in self._stages)
-        return int(any(ROW_SELECTIONS[name].written == "over" for text in texts for name in text.aggregates))
+        return int(any(ROW_SELECTIONS[name].scope != "rows" for text in texts for name in text.aggregates))
 
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         stops: dict[ArmKey, StopSignal] = {}
@@ -490,9 +487,6 @@ class StageGate(Test):
 
 
 # --- p_best: PoBB, the family-wise P(best) (`docs/methods/candidate-elimination.md`) ---
-
-# θ draws per field member, enough that a p_best near ε reads the same across seeds.
-_DRAWS = 4000
 
 # The statistic an arm stops measuring on: ε on the field's P(best), a bound on each look, or the crown's
 # e-process on its flips against the adopted, a bound on the walk.
@@ -660,25 +654,6 @@ def bound_stop(bar: CrowningBar, flips: BarSubject, racing: int) -> Literal["eli
     return "locked_in" if read["locked_in"] else "eliminated" if read["eliminated"] else None
 
 
-def field_p_best(
-    field: Mapping[ArmKey, CellSheet], cells: Collection[str]
-) -> tuple[dict[ArmKey, float], dict[ArmKey, NDArray[np.float64]], RaschPosterior]:
-    """Each member's posterior probability of being the field's best on *cells*, each member read
-    on those it answered: one hierarchical Rasch fit of the field, θ and δ together, so a cell a
-    member never answered is no hole, and a Monte Carlo over its θ draws, seeded by the read so a
-    replay draws the same. The shares sum to 1; the fit rides beside them."""
-    fit = fit_rasch(
-        [Observation(key, cell, y) for key in field for cell, y in responses_of(field[key]).items() if cell in cells]
-    )
-    if not fit.theta:
-        return {}, {}, fit
-    rng = np.random.default_rng(len(cells))
-    draws = {ArmKey(key): rng.normal(fit.theta[key], fit.theta_se[key], _DRAWS) for key in fit.theta}
-    best = np.argmax(np.vstack(list(draws.values())), axis=0)
-    shares = np.bincount(best, minlength=len(draws)) / _DRAWS
-    return dict(zip(draws, map(float, shares), strict=True)), draws, fit
-
-
 class PoBBCheck:
     """A family-wise p_best on PoBB's joint posterior; ``docs/methods/candidate-elimination.md``."""
 
@@ -742,7 +717,10 @@ class PoBBCheck:
         depth = {key: len(read.keys() & answered[key]) for key in racing}
         if max(depth.values()) < self.n_min:
             return {}
-        p_best, draws, fit = field_p_best(field, cells)
+        p_best, draws, fit = p_best_shares(
+            {key: {c: y for c, y in responses_of(sheet).items() if c in read} for key, sheet in field.items()},
+            len(cells),
+        )
         bar = {key: self.epsilon_at(n) for key, n in depth.items()}
         self.read = FieldRead(
             theta={ArmKey(key): theta for key, theta in theta_on_ruler(fit, self.ruler).items()},
@@ -843,7 +821,8 @@ class EliminationCut(Replayed, kind="elimination_cut"):
                 return False
             field[side] = replace(raced, cells=tuple(rows[cell] for cell in cells))
         read = dict.fromkeys(cell for cells in self.cells.values() for cell in cells)
-        p_best, _, _ = field_p_best(field, read)
+        responses = {side: responses_of(sheet) for side, sheet in field.items()}
+        p_best, _, _ = p_best_shares(responses, len(read))
         return self.arm in p_best and p_best[self.arm] < self.epsilon
 
 
