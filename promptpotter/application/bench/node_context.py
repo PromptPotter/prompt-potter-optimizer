@@ -424,7 +424,7 @@ class BenchBounds(_BenchRead, Bounds):
         return require_spend_book("the run's spend cap").allotment.usd
 
     def spend_used_usd(self) -> float:
-        return require_spend_book("the run's spend").spent.sent_usd
+        return require_spend_book("the run's spend").spent.at_most_usd
 
 
 class BenchTarget(_BenchRead, Target):

@@ -2,7 +2,7 @@
 
 from collections.abc import Collection, Iterable, Mapping
 from functools import reduce
-from typing import Literal, get_args
+from typing import Literal, NamedTuple, get_args
 
 from pydantic import Field, PrivateAttr, computed_field, field_validator
 
@@ -41,6 +41,7 @@ from promptpotter.domain.spend import (
     prefix_reading,
     reported_sum,
     spend_slot,
+    usd_sum,
 )
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -291,9 +292,17 @@ class SpendRollup(StrictModel):
         counted = (self.by_kind[k] for k in METER_KINDS[meter])
         return _usd_over(counted, meter_usd(meter, sent=_SENT, incurred=_INCURRED))
 
-    def metered(self, meter: CeilingMeter) -> MeterAmount:
+    def count(self, meter: CeilingMeter) -> SpendCount:
+        """What *meter* counts, off the lines alone: no bound is on one, so a part nothing priced is unknown."""
         counted = [self.by_kind[k] for k in METER_KINDS[meter]]
-        return MeterAmount(usd=self.metered_usd(meter), tokens=sum(b.input_tokens + b.output_tokens for b in counted))
+        floor = any(meter_usd(meter, sent=b.bill_floor, incurred=b.incurred_floor) for b in counted)
+        tokens = sum(b.input_tokens + b.output_tokens for b in counted)
+        return SpendCount(
+            billed=MeterAmount(usd=self.metered_usd(meter), tokens=tokens),
+            unreported=MeterAmount(usd=None if floor else 0.0, tokens=0),
+            set_aside=NOTHING_METERED,
+            out=NOTHING_METERED,
+        )
 
     @property
     def search_replay_share(self) -> float | None:
@@ -494,14 +503,41 @@ class StopSpend(FrozenModel):
         return lines
 
 
+class FiledMeter(NamedTuple):
+    """What a ceiling's meter counts of the bills and replays filed on a ledger."""
+
+    billed: MeterAmount = NOTHING_METERED
+    # The replays whose price is unread, each at its bound; and whether one holds no USD bound.
+    bounded_usd: float = 0.0
+    unbounded: bool = False
+
+    @property
+    def unreported_usd(self) -> float | None:
+        return None if self.unbounded else self.bounded_usd
+
+    @property
+    def admitted(self) -> MeterAmount:
+        """What an admission reads: a replay nothing bounds adds nothing, and the run it admits refuses its send."""
+        return self.billed.plus(MeterAmount(usd=self.bounded_usd, tokens=0))
+
+    def plus(self, other: FiledMeter) -> FiledMeter:
+        return FiledMeter(
+            self.billed.plus(other.billed),
+            usd_sum(self.bounded_usd, other.bounded_usd),
+            self.unbounded or other.unbounded,
+        )
+
+
 def metered(
     kind: TokenUsageKind, price: CallPrice, tokens: int, meter: CeilingMeter, *, billed: bool, bound: Budget | None
-) -> MeterAmount:
+) -> FiledMeter:
     """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: a replay whose price
-    is unread at its *bound*; no USD where nothing prices or bounds it (a part's hold's bound holds it,
+    is unread at its *bound*, a part nothing prices in tokens alone (its hold's bound holds the money,
     `Money.unpriced`), and a replay's tokens none, which no wallet paid."""
     if kind not in METER_KINDS[meter]:
-        return NOTHING_METERED
-    incurred = price.usd if price.usd is not None or bound is None else bound.usd
-    usd = meter_usd(meter, sent=price.usd if billed else 0.0, incurred=incurred)
-    return MeterAmount(usd=0.0 if usd is None else usd, tokens=tokens if billed else 0)
+        return FiledMeter()
+    if price.usd is None and not billed and meter_usd(meter, sent=False, incurred=True):
+        usd = None if bound is None else bound.usd
+        return FiledMeter(bounded_usd=usd or 0.0, unbounded=usd is None)
+    usd = meter_usd(meter, sent=price.usd if billed else 0.0, incurred=price.usd)
+    return FiledMeter(MeterAmount(usd=usd or 0.0, tokens=tokens if billed else 0))

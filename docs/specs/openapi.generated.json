@@ -3173,7 +3173,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the axis's book has used; null where it reads nothing now.",
+            "description": "What the axis's book has used; null where nothing reads it, or it is unknown.",
             "title": "Used"
           }
         },
@@ -19213,7 +19213,7 @@
           },
           "unreported": {
             "$ref": "#/components/schemas/MeterAmount",
-            "description": "Unpriced sends billed in tokens, each at the bound it was held at."
+            "description": "Parts at no known price, each at its hold's or replay's bound; null where nothing bounds one."
           }
         },
         "required": [

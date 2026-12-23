@@ -431,7 +431,9 @@ class SpendCount(FrozenModel):
     """A spend book's count by part, each an amount: the ceiling's stop reads `counted`, a send's room `out` too."""
 
     billed: MeterAmount = Field(description="Sent and billed, or priced off the rate table.")
-    unreported: MeterAmount = Field(description="Unpriced sends billed in tokens, each at the bound it was held at.")
+    unreported: MeterAmount = Field(
+        description="Parts at no known price, each at its hold's or replay's bound; null where nothing bounds one."
+    )
     set_aside: MeterAmount = Field(description="Held back for the bench's passes.")
     out: MeterAmount = Field(description="What the calls and cells still out hold.")
 

@@ -2517,7 +2517,7 @@ export interface CapReading {
   asked: number | null;
   /** The cap the next launch binds at; null is no cap. */
   armed: number | null;
-  /** What the axis's book has used; null where it reads nothing now. */
+  /** What the axis's book has used; null where nothing reads it, or it is unknown. */
   used: number | null;
   /** What a money axis's book counts; null on rounds and the clock. */
   meter: 'bill' | 'search_incurred' | null;
@@ -2534,7 +2534,8 @@ export interface CapReading {
 export interface SpendCount {
   /** Sent and billed, or priced off the rate table. */
   billed: MeterAmount;
-  /** Unpriced sends billed in tokens, each at the bound it was held at. */
+  /** Parts at no known price, each at its hold's or replay's bound; null where
+   * nothing bounds one. */
   unreported: MeterAmount;
   /** Held back for the bench's passes. */
   set_aside: MeterAmount;
@@ -5663,7 +5664,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c43ba1544a1512c5";
+export const SERVED_CONTRACT = "81e073b56ceaddcf";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

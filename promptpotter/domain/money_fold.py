@@ -24,7 +24,6 @@ from promptpotter.domain.records.money import (
 from promptpotter.domain.spend import (
     NO_OVERSHOOT,
     NOTHING,
-    NOTHING_METERED,
     NOTHING_PAID,
     ZERO_SPEND,
     Amount,
@@ -39,7 +38,7 @@ from promptpotter.domain.spend import (
     usd_room,
     usd_sum,
 )
-from promptpotter.domain.spend_rollup import SpendRollup, metered
+from promptpotter.domain.spend_rollup import FiledMeter, SpendRollup, metered
 
 
 def bill_paid(bill: Bill) -> PaidSpend:
@@ -61,6 +60,11 @@ def still_held(unpriced: Iterable[Hold]) -> PaidSpend:
     return reduce(PaidSpend.plus, map(_unpriced_of, unpriced), NOTHING_PAID)
 
 
+def unpriced_usd(unpriced: Iterable[Hold]) -> float | None:
+    """What *unpriced* bills count toward a ceiling, each at its hold's bound; ``None`` where one holds no USD."""
+    return usd_sum(*(hold.bound.usd for hold in unpriced))
+
+
 MoneyRecord = Hold | Bill | Release | Refund | Granted | ReplayMetered | TokenUsageRecord
 
 
@@ -77,7 +81,7 @@ class Filed(NamedTuple):
     and the calls among them a bill closed unpriced (`Money.unpriced`)."""
 
     spent: PaidSpend
-    metered: dict[CeilingMeter, MeterAmount]
+    metered: dict[CeilingMeter, FiledMeter]
     unpriced: frozenset[str]
 
     def plus(self, other: Filed) -> Filed:
@@ -88,7 +92,7 @@ class Filed(NamedTuple):
         )
 
 
-NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), NOTHING_METERED), frozenset())
+NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), FiledMeter()), frozenset())
 
 
 class UsageLine(NamedTuple):

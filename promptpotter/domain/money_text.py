@@ -77,9 +77,10 @@ def count_text(count: SpendCount, billed: str, *, on: Budget | None = None) -> s
     """The parts of *count*'s `counted` that hold money or an unknown figure, *billed* naming what the first counts:
     in dollars, or on each axis the face *on* bounds."""
     face = Budget(usd=0.0) if on is None else on
+    held = "counted at its hold" if count.unreported.usd is not None else "no bound on file"
     parts = (
         (count.billed, billed),
-        (count.unreported, "unreported — price unknown — counted at its hold"),
+        (count.unreported, f"unreported — price unknown — {held}"),
         (count.set_aside, "set aside for the bench"),
     )
 

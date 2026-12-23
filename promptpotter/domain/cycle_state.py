@@ -1086,8 +1086,8 @@ def _bench_then(held: BenchPasses | None, own: list[PassGradedRecord], _: NamedS
             held = BenchPasses(
                 tolerance=view.tolerance or 0,
                 origin=taken,
-                reserve_usd=view.reserve_usd or 0.0,
-                reserve_tokens=view.reserve_tokens or 0,
+                reserve_usd=view.reserve_usd,
+                reserve_tokens=view.reserve_tokens,
                 selections={},
                 refused={},
             )

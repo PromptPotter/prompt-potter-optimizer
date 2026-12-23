@@ -426,10 +426,10 @@ class CampaignShare(NamedTuple):
 
     def spent(self, money: Money) -> MeterAmount:
         """What every send and replay filed under the campaign meters, a deleted cycle's included."""
-        return money.filings_under(self.directory).metered[self.meter]
+        return money.filings_under(self.directory).metered[self.meter].admitted
 
     def metered(self, money: Money, on: Landed) -> MeterAmount:
-        return money.filings_under(on.ledger).metered[self.meter]
+        return money.filings_under(on.ledger).metered[self.meter].admitted
 
 
 def _live(money: Money, landed: Landed) -> bool:
