@@ -114,7 +114,8 @@ admin bot.
 ### The order
 
 Two lanes. What voids a banked L4 outer cell is anything `domain/l4/cells.py::cell_key` reads: potter's
-fingerprint (`scripts/offline_run.py::unrun` keys un-run member code too), the treatment digest, the root cycle id,
+fingerprint (`scripts/offline_run.py::unrun` keys un-run member code too, by what it means, so a rename of a top-level
+binding, a local or a module moves no key), the treatment digest, the root cycle id,
 the offline world. So key moves are taken in two windows at the optimizer lane's own boundaries, and every spine
 landing after the first prints each seat's instrument, equal. Each spine link ends on a probe that reads zero and
 names the five entry points. `→` chains, `·` runs abreast.

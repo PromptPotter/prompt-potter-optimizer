@@ -719,7 +719,7 @@ class BehaviourKeys(FrozenModel):
     # no key hashes it.
     world: str
     # By built-in optimizer: the hash of its straight run's trace in `world` and of its member
-    # packages' code that run cannot vouch for (`offline_run.py::unrun`).
+    # packages' code that run cannot vouch for, by what it means (`offline_run.py::unrun`).
     fingerprints: dict[str, str]
     # The hash of the L4 leg's inner campaigns in `world`, never its outer's own half: of
     # `estimator_corpus`, the file beside this one holding them, so the key names its input.

@@ -40,7 +40,7 @@
 
 ## Editing a renderer's PROSE is a measurement change
 
-`optimizer_manifest.py::behaviour_key` hashes potter's fingerprint on the offline world, so a rewording that moves a request or a decision re-keys potter and voids banked origins, as does any edit to a line its straight run never ran, a rename among them (an unrun line keys by its AST, the names it calls included: `offline_run.py::_unvouched`), while a rename only run lines spell, or of a module an import names, re-keys nothing; the offline run regenerates the fingerprint, and the gate is red until it is committed. A prompt-shaping constant lives in `bundle.py`. A validator either REJECTS (`validators.py`: a `ValidationFailure` the layer heals) or SCORES (`behavior_checks.py`, onto the round's facts at its close: `members.py::review_facts`), never both.
+`optimizer_manifest.py::behaviour_key` hashes potter's fingerprint on the offline world, so a rewording that moves a request or a decision re-keys potter and voids banked origins, as does any edit to a line its straight run never ran or to a definition such a line reads (`offline_run.py::_unvouched`), while renaming a top-level binding, a local or a module re-keys nothing (a class, method, field or keyword an un-run line spells does); the offline run regenerates the fingerprint, and the gate is red until it is committed. A prompt-shaping constant lives in `bundle.py`. A validator either REJECTS (`validators.py`: a `ValidationFailure` the layer heals) or SCORES (`behavior_checks.py`, onto the round's facts at its close: `members.py::review_facts`), never both.
 
 ## Text is typed by who wrote it
 

@@ -9,6 +9,7 @@ it: ``docs/developer/offline-run.md``.
 import argparse
 import ast
 import asyncio
+import builtins
 import collections.abc
 import contextlib
 import copy
@@ -40,6 +41,7 @@ from typing import (
     Annotated,
     Any,
     Literal,
+    NamedTuple,
     NoReturn,
     TypeAliasType,
     Union,
@@ -264,10 +266,10 @@ from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import PotterError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import default_identity
-from promptpotter.shared.import_walk import imported_files
+from promptpotter.shared.import_walk import imported_files, package_modules
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
     from promptpotter.application.session import Session
     from promptpotter.domain.stop import CycleResult
@@ -3596,7 +3598,7 @@ def straight_draws(name: str) -> tuple[str, ...]:
     return ("", SEEDED) if name in LOCKS_IN else ("",)
 
 
-def draws_material(draws: Sequence[BehaviourTrace], unvouched: Mapping[str, list[str]]) -> list[Any]:
+def draws_material(draws: Sequence[BehaviourTrace], unvouched: list[Any]) -> list[Any]:
     """What a member's behaviour key hashes: each straight draw's decisions and requests, in the
     order `straight_draws` names them, then the code its straight run cannot vouch for (`unrun`). A
     path only a later draw walks is keyed by that draw's behaviour, so a move of it moves the key."""
@@ -3607,8 +3609,8 @@ def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
     """Regenerates `optimizer_contract.py::BEHAVIOUR_KEYS_FILE` from each built-in's straight draws
     (`straight_draws`, `draws_material`), each one's trace in its full entry's home (*homes*), and the estimator from the nested entry's L4 leg, in its
     workspace (*nested*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `refused`
-    where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what a run
-    read off the file vouches for the run under the key it writes, so one run proves it."""
+    where a key would hash what the held keys cut (`cut_from_keys`, which reads every form an id of `unrun` hashes
+    too), which it never writes: what a run read off the file vouches for the run under the key it writes, so one run proves it."""
     root = Root.from_env()
     builtin = {n for n in optimizer_names(root) if optimizer_directory(root, n).is_relative_to(PACKAGE_ROOT)}
     held = BehaviourKeys.held()
@@ -3618,17 +3620,18 @@ def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
         fingerprints = {}
     cut: dict[str, list[str]] = {}
 
-    def keyed(key: str, hashed: list[Any], sent: Mapping[Path, Iterable[str]]) -> str:
+    def keyed(key: str, hashed: list[Any], sent: Mapping[Path, Iterable[str]], behind: Sequence[Any] = ()) -> str:
         texts = [(at / "requests" / n).read_text(encoding="utf-8") for at, names in sent.items() for n in names]
-        if tokens := cut_from_keys([hashed, texts], read):
+        if tokens := cut_from_keys([hashed, texts, behind], read):
             cut[key] = tokens
         return stable_hash(hashed)
 
     for name in sorted(builtin.intersection(homes)):
         legs = (homes[name] / name / leg for leg in straight_draws(name))
         draws = {at: BehaviourTrace.read(at) for at in legs}
-        material = draws_material(list(draws.values()), unrun(name, homes[name]))
-        fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()})
+        code = unrun(name, homes[name])
+        material = draws_material(list(draws.values()), code.material)
+        fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()}, code.behind)
     fingerprint, corpus_file = held.estimator, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
     corpus = corpus_file.read_text(encoding="utf-8")
     if (l4_trace := nested / L4 / TRACE).is_file():
@@ -3666,11 +3669,19 @@ def _toolkit(path: Path) -> bool:
     return path.parent == _OPTIMIZERS or path.is_relative_to(_OPTIMIZERS / "variation")
 
 
-def unrun(name: str, home: Path) -> dict[str, list[str]]:
-    """Per file declaring *name*'s members (`member_files`) and each toolkit file they import, by
-    package-relative path, the code its straight run cannot vouch for: what the world ran is keyed
-    by its behaviour, the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
-    which would read as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
+class UnrunCode(NamedTuple):
+    material: list[Any]
+    # Every form an id in *material* hashes, so a literal behind one is read too (`cut_from_keys`).
+    behind: list[Any]
+
+
+def unrun(name: str, home: Path) -> UnrunCode:
+    """The code *name*'s straight run cannot vouch for, over each file declaring its members
+    (`member_files`) and each toolkit file they import: what the world ran is keyed by its behaviour,
+    the rest by what it means (`_unvouched`, `_by_closure`). One list a file, of its top-level
+    statements' pieces in source order (registration order is behaviour), the files sorted by content:
+    a path keys nothing. Raises where the run's ran-lines name none of those files, which would read as
+    "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
     ran = ran_lines(home / name, recursive=False)
     root = Root.from_env()
     roster = select_optimizer(bench_choice(root, name), root).members
@@ -3684,54 +3695,353 @@ def unrun(name: str, home: Path) -> dict[str, list[str]]:
                 todo.append(path)
     if not ran.keys() & files.keys():
         raise LookupError(f"{home / name}'s ran-lines name no file declaring {name}'s members")
-    return {
-        rel: _unvouched(ast.parse(path.read_text(encoding="utf-8")).body, ran[rel], "", inside=False)
-        for rel, path in sorted(files.items())
-    }
+    source = _PackageSource(PACKAGE_ROOT.parent)
+    fence = {module: ran[rel] for module, at in source.modules.items() if (rel := at.partition("/")[2]) in files}
+    units = [
+        [
+            _unvouched([node], lines, "", _NormalForm(source, module), (), inside=False)
+            for node in _undocumented(source.tree(module))
+        ]
+        for module, lines in fence.items()
+    ]
+    tokens, behind = _by_closure(source, fence.keys(), units)
+    material = [[_settled(unit, tokens.__getitem__) for unit in kept if unit] for kept in units]
+    return UnrunCode(sorted(material, key=json.dumps), behind)
 
+
+class _Referent(NamedTuple):
+    """What a name of the package's own is: a module's top-level binding, or (*name* None) the module as an object."""
+
+    module: str
+    name: str | None
+
+
+class _Scope(NamedTuple):
+    kind: Literal["function", "class", "types"]
+    tokens: Mapping[str, Any]
+
+
+type _Import = tuple[str, str | None]  # a module's dotted name, and the name taken from it
 
 _BODIES = ("body", "orelse", "finalbody", "handlers", "cases")
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+_IMPORTS = (ast.Import, ast.ImportFrom)
+_BUILTINS = frozenset(dir(builtins)) | {"__file__", "__path__", "__class__"}
 
 
-def _unvouched(nodes: list[Any], ran: set[int], path: str, *, inside: bool) -> list[str]:
-    """Each statement's `ast.dump` (no positions: formatting and comments never key) under its
-    nesting path, its bodies walked apart: every statement outside a function body, which runs at
-    import whatever the run reached, and each one inside that the run never reached. A def keys
-    its decorators and defaults, never its name or parameters: its body's behaviour is the trace.
-    A scope's imports key as one sorted set of the names they bind (`_bound`), never their modules
-    or order, so re-pointing, re-sorting or splitting an import re-keys nothing."""
-    keyed: list[str] = []
-    bound: set[str] = set()
+def _undocumented(node: Any) -> list[ast.stmt]:
+    """A module's or def's body less its docstring, which is prose; a class's is data its model's schema reads."""
+    body: list[ast.stmt] = node.body
+    return body[1:] if ast.get_docstring(node, clean=False) is not None else body
+
+
+def _binds(nodes: Iterable[ast.AST]) -> tuple[list[str], list[tuple[str, ast.stmt, ast.alias]]]:
+    """The names *nodes* bind in their own scope, in source order less its `global` and `nonlocal`
+    ones, and apart from them each name an import binds, with its statement and alias."""
+    at: dict[str, tuple[int, int]] = {}
+    imports: list[tuple[str, ast.stmt, ast.alias]] = []
+    outer: set[str] = set()
+    todo = [(node, False) for node in nodes]
+    while todo:
+        node, comprehended = todo.pop()
+        names: list[str | None] = []
+        inner = list(ast.iter_child_nodes(node))
+        match node:
+            case ast.Import() | ast.ImportFrom():
+                imports += [(a.asname or a.name.split(".")[0], node, a) for a in node.names]
+            case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
+                names, inner = [node.name], []
+            case ast.Lambda():
+                inner = []
+            case ast.Global() | ast.Nonlocal():
+                outer.update(node.names)
+            case ast.NamedExpr():
+                names, inner = [node.target.id], [node.value]
+            case ast.Name(ctx=ast.Store()) if not comprehended:
+                names = [node.id]
+            case ast.ExceptHandler() | ast.MatchAs() | ast.MatchStar():
+                names = [node.name]
+            case ast.MatchMapping():
+                names = [node.rest]
+        for name in filter(None, names):
+            here = (node.lineno, node.col_offset)  # type: ignore[attr-defined]
+            at[name] = min(at.get(name, here), here)
+        todo += [(child, comprehended or isinstance(node, _COMPREHENSIONS)) for child in inner]
+    imported = {name for name, _, _ in imports}
+    return sorted(at.keys() - outer - imported, key=at.__getitem__), imports
+
+
+class _PackageSource:
+    """The package's bindings and imports, read off its text and never imported."""
+
+    def __init__(self, tree: Path) -> None:
+        self.modules = package_modules(tree)
+        self._root = tree
+        self.tree = functools.cache(self._parsed)
+        self._names = functools.cache(self._top_level)
+
+    def _parsed(self, module: str) -> ast.Module:
+        return ast.parse((self._root / self.modules[module]).read_text(encoding="utf-8"))
+
+    def _top_level(self, module: str) -> tuple[dict[str, list[ast.stmt]], dict[str, _Import]]:
+        """Each name *module* binds with every top-level statement that does, and each it imports."""
+        bindings: defaultdict[str, list[ast.stmt]] = defaultdict(list)
+        imported: dict[str, _Import] = {}
+        for node in self.tree(module).body:
+            names, imports = _binds([node])
+            for name in names:
+                bindings[name].append(node)
+            imported |= {name: self.imported(module, stmt, alias) for name, stmt, alias in imports}
+        return bindings, imported
+
+    def imported(self, module: str, stmt: ast.stmt, alias: ast.alias) -> _Import:
+        if not isinstance(stmt, ast.ImportFrom):
+            return (alias.name if alias.asname else alias.name.split(".")[0]), None
+        up = module.split(".")
+        up = up[: len(up) - stmt.level + self.modules[module].endswith("/__init__.py")] if stmt.level else []
+        return ".".join([*up, *filter(None, [stmt.module])]), alias.name
+
+    def referent(self, taken: _Import) -> Any:
+        """What an import takes: a third-party name by its dotted name, else the package's own
+        binding, through every module that re-exports it; None where the source binds none."""
+        seen: set[_Import] = set()
+        while taken not in seen:
+            seen.add(taken)
+            module, name = taken
+            dotted = f"{module}.{name}" if name else module
+            if dotted in self.modules:
+                return _Referent(dotted, None)
+            if name is None or module not in self.modules:
+                return ["import", dotted]
+            bindings, imported = self._names(module)
+            if name in bindings:
+                return _Referent(module, name)
+            if name not in imported:
+                return None
+            taken = imported[name]
+        return None
+
+    def named(self, module: str, name: str) -> Any:
+        """What *name* means at *module*'s top level, a builtin by its name; None where nothing binds it."""
+        bindings, imported = self._names(module)
+        if name in bindings:
+            return _Referent(module, name)
+        if name in imported:
+            return self.referent(imported[name])
+        return ["builtin", name] if name in _BUILTINS else None
+
+    def literal(self, read: _Referent) -> Any:
+        """The form of *read*'s value where its one statement binds it alone to a literal, else None."""
+        match self._names(read.module)[0].get(read.name or "", ()):
+            case [ast.Assign(targets=[ast.Name()], value=value) | ast.AnnAssign(target=ast.Name(), value=value)] if (
+                value
+            ):
+                with contextlib.suppress(ValueError, TypeError, SyntaxError):
+                    ast.literal_eval(value)
+                    return _NormalForm(self, read.module).of(value, ())
+        return None
+
+    def definition(self, read: _Referent) -> list[Any]:
+        """The forms of every top-level statement binding *read*, or of a module's whole body."""
+        body = self._names(read.module)[0][read.name] if read.name else _undocumented(self.tree(read.module))
+        form = _NormalForm(self, read.module, read.name)
+        return [form.of(node, ()) for node in body if not isinstance(node, _IMPORTS)]
+
+
+class _NormalForm:
+    """A piece of *module*'s code as JSON, each name by what it is and never how it is spelled: a
+    local by its place in its scope, the package's own by its `_Referent`. Stays spelled what no
+    static reader resolves (an attribute, a keyword, a class body's own names), and a class's name
+    and docstring, which its model's schema reads. *own* is the binding whose definition this is."""
+
+    def __init__(self, source: _PackageSource, module: str, own: str | None = None) -> None:
+        self._source, self._module, self._own = source, module, own
+
+    def scoped(self, node: Any, outer: tuple[_Scope, ...]) -> tuple[_Scope, ...]:
+        """The scopes *node*'s body reads, a def's or class's type parameters in one of their own."""
+        params: list[str] = []
+        body: list[ast.AST] = []
+        kind: Literal["function", "class"] = "class" if isinstance(node, ast.ClassDef) else "function"
+        if isinstance(node, _COMPREHENSIONS):
+            body = [g.target for g in node.generators]
+        else:
+            outer = self.typed(node, outer)
+            if kind == "function":
+                a = node.args
+                args = [*a.posonlyargs, *a.args, a.vararg, *a.kwonlyargs, a.kwarg]
+                params = [arg.arg for arg in args if arg]
+            body = node.body if isinstance(node.body, list) else [node.body]
+        names, imports = _binds(body)
+        places = dict.fromkeys([*params, *names])
+        tokens: dict[str, Any] = {
+            name: ["attribute", name] if kind == "class" else ["local", len(outer), at]
+            for at, name in enumerate(places)
+        }
+        taken: defaultdict[str, list[Any]] = defaultdict(list)
+        for name, stmt, alias in imports:
+            if (what := self._source.referent(self._source.imported(self._module, stmt, alias))) is None:
+                raise self._unresolved(stmt, alias.name)
+            taken[name].append(what)
+        return (*outer, _Scope(kind, tokens | taken))
+
+    def typed(self, node: Any, outer: tuple[_Scope, ...]) -> tuple[_Scope, ...]:
+        params = getattr(node, "type_params", ())
+        return (*outer, _Scope("types", {p.name: ["local", len(outer), at] for at, p in enumerate(params)}))
+
+    def _unresolved(self, node: Any, name: str) -> LookupError:
+        return LookupError(f"{self._source.modules[self._module]}:{node.lineno} {name}: the source binds no such name")
+
+    def _name(self, node: Any, name: str, scopes: tuple[_Scope, ...]) -> Any:
+        in_class = True  # a class's names are read from its own body and its type parameters' alone
+        for scope in reversed(scopes):
+            if name in scope.tokens and (in_class or scope.kind != "class"):
+                return scope.tokens[name]
+            in_class = in_class and scope.kind == "types"
+        if (what := self._source.named(self._module, name)) is None:
+            raise self._unresolved(node, name)
+        return what
+
+    def _target(self, node: Any, name: str | None, scopes: tuple[_Scope, ...]) -> Any:
+        """The name a statement binds; at a module's top level only whether it is the one defined."""
+        if name is None or scopes:
+            return name and self._name(node, name, scopes)
+        return ["own" if name == self._own else "target"]
+
+    def of(self, node: Any, scopes: tuple[_Scope, ...]) -> Any:
+        def each(*parts: Any, within: tuple[_Scope, ...] = scopes) -> list[Any]:
+            return [self.of(part, within) for part in parts]
+
+        kind = type(node).__name__
+        match node:
+            case list():
+                return each(*(part for part in node if not isinstance(part, _IMPORTS)))
+            case ast.Constant():
+                return [kind, type(node.value).__name__, repr(node.value)]
+            case ast.Name(ctx=ast.Load()):
+                return self._name(node, node.id, scopes)
+            case ast.Name():
+                return self._target(node, node.id, scopes)
+            case ast.Global() | ast.Nonlocal():
+                return [kind]  # what it names is read where the body binds it
+            case ast.FunctionDef() | ast.AsyncFunctionDef():
+                header = each(node.type_params, node.args, node.returns, within=self.typed(node, scopes))
+                body = self.of(_undocumented(node), self.scoped(node, scopes))
+                return [kind, self._target(node, node.name, scopes), *each(node.decorator_list), *header, body]
+            case ast.ClassDef():
+                header = each(node.type_params, node.bases, node.keywords, within=self.typed(node, scopes))
+                body = self.of(node.body, self.scoped(node, scopes))
+                name = [node.name, self._target(node, node.name, scopes)]
+                return [kind, *name, *each(node.decorator_list), *header, body]
+            case ast.TypeAlias():
+                header = each(node.type_params, node.value, within=self.typed(node, scopes))
+                return [kind, self.of(node.name, scopes), *header]
+            case ast.Lambda():
+                return [kind, self.of(node.args, scopes), self.of(node.body, self.scoped(node, scopes))]
+            case ast.ListComp() | ast.SetComp() | ast.DictComp() | ast.GeneratorExp():
+                first, *_ = node.generators
+                parts = [getattr(node, f) for f in node._fields if f != "generators"]
+                inner = [part for g in node.generators for part in (g.target, g is first or g.iter, g.ifs, g.is_async)]
+                return [kind, self.of(first.iter, scopes), *each(*parts, *inner, within=self.scoped(node, scopes))]
+            case ast.arg() | ast.TypeVar() | ast.ParamSpec() | ast.TypeVarTuple():
+                return [
+                    kind,
+                    *each(*(getattr(node, f, None) for f in node._fields if f not in ("arg", "name", "type_comment"))),
+                ]
+            case ast.ExceptHandler() | ast.MatchAs() | ast.MatchStar():
+                rest = (getattr(node, f) for f in node._fields if f != "name")
+                return [kind, self._target(node, node.name, scopes), *each(*rest)]
+            case ast.MatchMapping():
+                return [kind, self._target(node, node.rest, scopes), *each(node.keys, node.patterns)]
+            case ast.AST():
+                return [kind, *each(*(v for f, v in ast.iter_fields(node) if f not in ("ctx", "type_comment")))]
+        return node
+
+
+def _settled(form: Any, token: Callable[[_Referent], Any]) -> Any:
+    if isinstance(form, _Referent):
+        return token(form)
+    return [_settled(part, token) for part in form] if isinstance(form, list) else form
+
+
+def _reads(form: Any) -> set[_Referent]:
+    if isinstance(form, _Referent):
+        return {form}
+    return {read for part in form for read in _reads(part)} if isinstance(form, list) else set()
+
+
+def _by_closure(source: _PackageSource, fence: Collection[str], forms: Any) -> tuple[dict[_Referent, Any], list[Any]]:
+    """Each package binding *forms* read, and each those read in turn, to what it is keyed by: a
+    literal by its value; a binding of a *fence* module by the hash of its definition, its own reads
+    keyed alike; any other, the engine's, by the hash of its definition alone, every package read in
+    it one blank hole: past that edge the trace vouches, so which binding stands in a hole is not
+    keyed. Beside them, every form an id hashes."""
+    tokens: dict[_Referent, Any] = {}
+    defined: dict[_Referent, list[Any]] = {}
+    behind: list[Any] = []
+    todo = _reads(forms)
+    while todo:
+        if (read := todo.pop()) in tokens or read in defined:
+            continue
+        if (value := source.literal(read)) is not None:
+            tokens[read] = value
+        elif read.module in fence:
+            defined[read] = source.definition(read)
+            todo |= _reads(defined[read])
+        else:
+            behind.append(_settled(source.definition(read), lambda _: ["hole"]))
+            tokens[read] = ["binding", stable_hash(behind[-1])]
+    direct = {read: _reads(form) & defined.keys() for read, form in defined.items()}
+    reached: dict[_Referent, set[_Referent]] = {}
+    for read in direct:
+        found, todo = {read}, {read}
+        while todo:
+            todo = {past for at in todo for past in direct[at]} - found
+            found |= todo
+        reached[read] = found
+    # What a binding reads outside its own cycle reaches strictly less, so it is keyed before it.
+    for read in sorted(reached, key=lambda r: len(reached[r])):
+        if read in tokens:
+            continue
+        cycle = {at: ["cycle"] for at in reached[read] if read in reached[at]}
+        keyed = tokens | cycle
+        own = {at: _settled(defined[at], keyed.__getitem__) for at in cycle}
+        whole = stable_hash(sorted(own.values(), key=json.dumps))
+        behind += own.values()
+        tokens |= {at: ["binding", stable_hash([whole, form])] for at, form in own.items()}
+    return tokens, behind
+
+
+def _unvouched(
+    nodes: Iterable[Any], ran: set[int], path: str, form: _NormalForm, scopes: tuple[_Scope, ...], *, inside: bool
+) -> list[Any]:
+    """Each statement's `_NormalForm` under its nesting path, its bodies walked apart: every statement
+    outside a function body, which runs at import whatever the run reached, and each one inside that
+    the run never reached. A def keys its decorators and defaults, never its name, parameters or
+    docstring: its body's behaviour is the trace. An import keys nothing: what it binds is keyed
+    where a piece reads it."""
+    keyed: list[Any] = []
     for node in nodes:
+        if isinstance(node, _IMPORTS):
+            continue
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             args = node.args
             header = [*node.decorator_list, *args.defaults, *filter(None, args.kw_defaults)]
-            keyed += [f"{path}def {ast.dump(e)}" for e in header]
-            keyed += _unvouched(node.body, ran, f"{path}def/", inside=True)
+            keyed += [[f"{path}def", form.of(e, scopes)] for e in header]
+            keyed += _unvouched(_undocumented(node), ran, f"{path}def/", form, form.scoped(node, scopes), inside=True)
             continue
         bodies = [f for f in _BODIES if isinstance(getattr(node, f, None), list)]
         first = getattr(node, "lineno", None) or node.pattern.lineno
         last = getattr(node, "end_lineno", None) or node.body[-1].end_lineno
-        vouched = inside and any(at in ran for at in range(first, last + 1))
-        if not vouched and isinstance(node, ast.Import | ast.ImportFrom):
-            bound.update(_bound(node))
-        elif not vouched:
+        if not (inside and any(at in ran for at in range(first, last + 1))):
             head = copy.copy(node)
             for field in bodies:
                 setattr(head, field, [])
-            keyed.append(path + ast.dump(head))
+            keyed.append([path, form.of(head, scopes)])
+        within = form.scoped(node, scopes) if isinstance(node, ast.ClassDef) else scopes
         for field in bodies:
-            keyed += _unvouched(getattr(node, field), ran, f"{path}{type(node).__name__}.{field}/", inside=inside)
-    return [f"{path}import {','.join(sorted(bound))}"] * bool(bound) + keyed
-
-
-def _bound(node: ast.Import | ast.ImportFrom) -> list[str]:
-    """Each name an import binds with what it binds: a from-import its alias's name and asname,
-    never its module or level; a plain import its alias's asname, else its dotted name's first
-    component."""
-    if isinstance(node, ast.ImportFrom):
-        return [f"{a.name} as {a.asname}" if a.asname else a.name for a in node.names]
-    return [a.asname or a.name.split(".")[0] for a in node.names]
+            into = f"{path}{type(node).__name__}.{field}/"
+            keyed += _unvouched(getattr(node, field), ran, into, form, within, inside=inside)
+    return keyed
 
 
 @contextlib.contextmanager
