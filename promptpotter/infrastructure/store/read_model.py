@@ -755,8 +755,6 @@ class _CheckpointedTail(_LineTail):
         super()._reset()
         # The line each kept fold was last filed or resumed at.
         self._filed: dict[_Maker, int] = {}
-        # The folds that banked lines their file holds unbanked (`LedgerIndex.bank`): the next write carries them.
-        self._rebanked: set[_Maker] = set()
         # The round closes each fold's file keeps, and those folded since it was written, pickled as they stood.
         self._cuts: dict[_Maker, list[int]] = {}
         self._pending: dict[_Maker, list[tuple[int, _Pickled]]] = {}
@@ -881,16 +879,13 @@ class _CheckpointedTail(_LineTail):
 
     def _file(self) -> None:
         """Under the lock: each kept fold that took `CHECKPOINT_EVERY_LINES` lines since its last filing, or a round
-        close, or a bank, pickled as it stands with the closes pickled since, added to its file once the lock is
-        released (`_TailLock`)."""
+        close, pickled as it stands with the closes pickled since, added to its file once the lock is released
+        (`_TailLock`)."""
         for make in self._kept & self._feeder.folds.keys():
             if (frames := self._frames.get(make)) is None or (
-                self._lines - self._filed.get(make, 0) < CHECKPOINT_EVERY_LINES
-                and not self._pending.get(make)
-                and make not in self._rebanked
+                self._lines - self._filed.get(make, 0) < CHECKPOINT_EVERY_LINES and not self._pending.get(make)
             ):
                 continue
-            self._rebanked.discard(make)
             # Its mark names no inode: a copy of the home keeps every byte and no inode (`io.py::holds_mark`).
             value, refusal = self._feeder.folds[make], self._feeder.refused.get(make)
             head: _Checkpoint = (value, refusal, self._mark._replace(inode=None), self._lines, self._start(make))
@@ -1341,12 +1336,11 @@ class LedgerIndex(_CheckpointedTail):
 
     def bank(self, until: int | None, book: Money, through: int, *, enclosed: bool) -> None:
         """The money fold to *until*: its usage lines below *through* banked at their price on *book*, read after
-        them (`MoneyFold.bank`), so the checkpoint a writer files next resumes them priced: a read reaches this."""
+        them (`MoneyFold.bank`): the checkpoint next due carries them priced, and none is due for them alone, since a
+        cold read prices them off the book again."""
         self._catch_up(MoneyFold)
         with self._lock:
-            banked = cast("MoneyFold", self._slot(MoneyFold, until)).bank(book, through, enclosed=enclosed)
-            if banked and (until is None or until >= self._lines):
-                self._rebanked.add(MoneyFold)
+            cast("MoneyFold", self._slot(MoneyFold, until)).bank(book, through, enclosed=enclosed)
 
     def _slot(self, fold: _Make, until: int | None) -> LedgerFold[Any, Any]:
         self._open([fold])
