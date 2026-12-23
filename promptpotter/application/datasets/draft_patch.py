@@ -1,9 +1,8 @@
 import asyncio
-from collections.abc import Mapping
 from typing import Any
 
 from promptpotter import connectors
-from promptpotter.application.datasets.draft_campaign import draft_criterion, draft_modes, mode_exclusions
+from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions
 from promptpotter.application.datasets.startability import checkin_rows, draft_bank
 from promptpotter.application.datasets.tabular_ingest import answer_terms_from_rows, parse_answer_terms
 from promptpotter.application.pipeline_resolve import (
@@ -14,18 +13,9 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
-from promptpotter.application.scoring.formula.compiler import (
-    DIALS_KEY,
-    MATCHER_KEY,
-    SCORING_BLOCK_KEYS,
-    campaign_bindings,
-    parse_dials,
-    scoring_matcher,
-    spell_dials,
-)
-from promptpotter.application.scoring.formula.matchers import drafted_matcher
+from promptpotter.application.scoring.formula.compiler import fitness_rows
+from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, contracts, fitting_rows, is_object_gold
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
-from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
@@ -78,11 +68,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     config = draft.config
     sent = {} if patch.config is None else patch.config.model_dump(mode="json", exclude_unset=True)
     if patch.config is not None:
-        if (scoring := sent.get("scoring")) is not None:
-            # Over the criterion the draft RUNS, never its partial's: a dial edit folds into the chain's.
-            running = was.cycle.config.scoring
-            config = {**config, "scoring": running}
-            sent["scoring"] = _scoring_edit(scoring, running, campaign_bindings(served.connector, (), (), frozenset()))
+        # A part the operator lays is theirs: an upload's columns never re-draft it (`_drafted_evaluator`).
+        provenance |= {f"evaluator.{name}": Provenance.CONFIRMED for name in sent.get("evaluator") or {}}
         config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)]).document
         # An edit's `nodes` naming no optimizer addressed the one the draft ran: a connector switch
         # moves the basis's optimizer, and drops the nodes it addressed (`ScopedBy`).
@@ -106,14 +93,12 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
                 raise OperatorInputError(f"patch.node_narrowing.{node}: {exc}") from exc
         config["optimizer_narrowing"] = narrowed
     if isinstance(draft.basis, UploadBasis) and changes.keys() & {"column_query", "column_ground_truth"}:
-        config = (
-            config if "scoring" in sent else _drafted_scorer(stores, draft.patch(provenance, **changes), config, was)
-        )
+        config = _drafted_evaluator(stores, draft.patch(provenance, **changes), config, was)
     if config != draft.config:
         laid = draft_pipeline(stores, draft.patch(**changes, config=config), served)
-        if "scoring" in sent:
-            # Proven here, so a criterion no cell could be graded by is refused, never stored.
-            laid.proven_scorer()
+        if "evaluator" in sent:
+            # Proven here, so a map no cell could be graded by is refused, never stored.
+            laid.proven_evaluator()
         changes["config"] = _narrowing_follows_schema(config, was, laid)
     if patch.raw_task_description is not None:
         changes["raw_task_description"] = patch.raw_task_description
@@ -135,16 +120,23 @@ def _columns(
         provenance[key] = Provenance.CONFIRMED
 
 
-def _drafted_scorer(stores: Stores, columned: DraftFile, config: dict[str, Any], was: Resolution) -> dict[str, Any]:
-    """An upload's scorer once its columns cut a bank: the member whose gold fits it (`drafted_matcher`),
-    the running one where it fits; a formula calling no one matcher is the operator's, kept."""
-    if (running := scoring_matcher(was.cycle.config)) is None or (bank := draft_bank(stores, columned, None)) is None:
+def _drafted_evaluator(stores: Stores, columned: DraftFile, config: dict[str, Any], was: Resolution) -> dict[str, Any]:
+    """An upload's `fitness` role part once its columns cut a bank: the running one while its rows grade the bank's
+    every truth (`fitting_rows`), else the first row that does, else a share per graded key of an object gold. A part
+    the operator laid (`evaluator.<name>` confirmed) is theirs, kept, and so is the running one where none grades it."""
+    part = was.cycle.config.graded_parts.fitness
+    if columned.field_provenance.get(f"evaluator.{part}") is Provenance.CONFIRMED:
         return config
-    if (drafted := drafted_matcher(running, [s.ground_truth or "" for s in bank.samples])) == running:
+    if (bank := draft_bank(stores, columned, None)) is None:
         return config
-    held = config.get("scoring")
-    block = {k: v for k, v in held.items() if k != "per_sample"} if isinstance(held, dict) else {}
-    return {**config, "scoring": {**block, MATCHER_KEY: drafted}}
+    truths = [s.ground_truth or "" for s in bank.samples]
+    fit = [name for name in fitting_rows(truths) if contracts((name,))[0].grades is not None]
+    if (running := fitness_rows(was.cycle.config)) and set(running) <= set(fit):
+        return config
+    if not fit and not all(is_object_gold(truth) for truth in truths):
+        return config
+    grade = f"{fit[0]}(predicted, ground_truth)" if fit else FIELD_SHARE
+    return {**config, "evaluator": {**_block(config.get("evaluator")), part: f"clamp({grade})"}}
 
 
 def _picked_mode(
@@ -173,25 +165,6 @@ def _picked_mode(
 
 def _block(value: object) -> dict[str, Any]:
     return dict(value) if isinstance(value, dict) else {}
-
-
-def _scoring_edit(edit: object, running: str | dict[str, str] | None, terms: Mapping[str, CellBinding]) -> object:
-    """*edit* as the layer laid over *running*, the criterion the draft runs. Dials re-sent as
-    *running* reads them move nothing, so a pinned formula's anchors survive a round trip; empty
-    ones clear the composite. *terms*: what the patched draft's backend lets its dials weigh."""
-    if not isinstance(edit, dict):
-        return edit
-    if unknown := sorted(set(edit) - SCORING_BLOCK_KEYS):
-        raise OperatorInputError(
-            f"patch.config.scoring names {unknown}; a scoring edit takes {sorted(SCORING_BLOCK_KEYS)}."
-        )
-    # Canonical: two drafts declaring one criterion mint one block, so an empty value is none.
-    laid: dict[str, object] = {k: v or None for k, v in edit.items() if k != DIALS_KEY}
-    if DIALS_KEY in edit:
-        dials = spell_dials(parse_dials(str(edit[DIALS_KEY]), terms), terms)
-        if dials != draft_criterion(running, terms).dials:
-            laid |= {DIALS_KEY: dials} if dials else {DIALS_KEY: None, "per_cell": None}
-    return laid
 
 
 def _authored_contract(

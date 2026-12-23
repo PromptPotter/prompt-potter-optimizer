@@ -178,7 +178,7 @@ from promptpotter.application.read_params import (
 )
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.scoring.closed_rounds import closed_round
-from promptpotter.application.scoring.formula.compiler import scoring_revisions
+from promptpotter.application.scoring.formula.compiler import knob_part_ids
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING, EVIDENCE_RETRIEVAL
 from promptpotter.application.scoring.judges.simpleqa import SEALQA, SIMPLEQA
 from promptpotter.application.served_dashboard import ServedDashboard, current_caps
@@ -520,11 +520,27 @@ UNREAD_ARMS = ("potter", "capo")
 # sent again, then a second campaign replaying what the first's sends bought (`run_dropped_replayed`).
 DROPPED_REPLAYED = "dropped-replayed"
 # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
-# a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
-# so each buys its own.
+# a cell under the campaign that bought it. Each is a (parts, temperature) pair, its parts laid by name over the
+# config's map; the temperature keys its cells, so each buys its own.
 CRITERIA = "criteria"
-CRITERION_DIALS = ({"per_sample": "1 - label_match(predicted, ground_truth)", "dials": "tokens=0.5"}, 0.1)
-CRITERION_HALVED = ({"per_sample": "label_match(predicted, ground_truth)", "per_cell": "fitness / 2"}, 0.2)
+_KEEP_TOKENS = "keep(tokens, 0.5, median(tokens, rows=origin))"
+CRITERION_DIALS = (
+    {
+        "fitness": "clamp(1 - label_match(predicted, ground_truth))",
+        "objective": (
+            f"clamp(clamp(fitness * {_KEEP_TOKENS})"
+            f" + 0.2 * (clamp(1.0 * {_KEEP_TOKENS}) - clamp(fitness * {_KEEP_TOKENS})))"
+        ),
+    },
+    0.1,
+)
+CRITERION_HALVED = (
+    {
+        "fitness": "clamp(label_match(predicted, ground_truth))",
+        "objective": "clamp(clamp(fitness / 2) + 0.2 * (clamp(1.0 / 2) - clamp(fitness / 2)))",
+    },
+    0.2,
+)
 # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
 # one of its two straight draws must settle one, so the catch-up a locked arm owes is walked by the real loop.
 LOCKS_IN = ("capo",)
@@ -930,14 +946,13 @@ class Knobs:
         grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
         judges = {"graded": SIMPLEQA} if self.graded else {}
         judges |= {judge.name: judge for judge in SHIPPED_JUDGES} if self.every_judge else {}
-        # A scalar formula is its `per_sample` alone (`CampaignConfig.scoring`).
-        scoring = config.scoring if isinstance(config.scoring, dict) else {}
         laid = {
             "task_framing": None if self.framing else "off",
             "origin_replicates": self.origin_replicates,
             "run_seed": self.run_seed,
             "judges": {term: JudgeSpec(name=j.name, stages=[grade]) for term, j in judges.items()} or None,
-            "scoring": {**scoring, "per_sample": "graded"} if self.graded_fitness else None,
+            # One name laid: every other part of the config's map, a composite among them, stands.
+            "evaluator": {**config.evaluator, "fitness": "clamp(graded)"} if self.graded_fitness else None,
         }
         return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
 
@@ -1859,9 +1874,10 @@ async def run_criteria(workspace: Path, *, rows: int) -> None:
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
     stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
-    for out, (scoring, temperature) in ((workspace, CRITERION_DIALS), (workspace / "halved", CRITERION_HALVED)):
+    for out, (parts, temperature) in ((workspace, CRITERION_DIALS), (workspace / "halved", CRITERION_HALVED)):
+        evaluator = {**config.evaluator, **parts}
         locked = config.model_copy(
-            update={"scoring": scoring, "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)}}
+            update={"evaluator": evaluator, "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)}}
         )
         session, result = await run_campaign(
             DATASET,
@@ -1889,7 +1905,7 @@ async def run_forked_origins(workspace: Path, *, rows: int) -> None:
         DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=None, mode=RunMode()
     )
     hop = session.hop
-    branch = closed_round(stores, hop, 1, session.scoring.scorer, moment=None)
+    branch = closed_round(stores, hop, 1, session.evaluator_setup.evaluator, moment=None)
     if branch is None:
         raise SystemExit("offline run: the forked line closed no round 1")
     key = branch.election.ended_on
@@ -2526,7 +2542,7 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     assert table is not None
     (workspace / "head_to_head.json").write_text(table.model_dump_json(indent=1), encoding="utf-8")
     print(
-        f"head-to-head {table.guard.head_to_head_id}: scorer {ev.scorer_id}, differs_on "
+        f"head-to-head {table.guard.head_to_head_id}: evaluator {ev.evaluator_id}, differs_on "
         f"{[d.value for d in table.guard.differs_on]}, contrasts "
         f"{[(c.a.optimizer, c.b.optimizer, c.guard.state.value) for c in table.contrasts]}, "
         f"guard {[(r.optimizer, r.guard.state.value) for r in table.rows]}"
@@ -2646,7 +2662,7 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
         DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=None, mode=RunMode()
     )
     hop = session.hop
-    branch = closed_round(stores, hop, 1, session.scoring.scorer, moment=None)
+    branch = closed_round(stores, hop, 1, session.evaluator_setup.evaluator, moment=None)
     if branch is None:
         raise SystemExit("offline run: the served presses closed no round 1")
     key = branch.election.ended_on
@@ -3022,7 +3038,7 @@ ELECTION: Pick = {
 # A cell row's `cached` is which of a round's cells a launch paid and which it replayed (`ROW_SPLIT`).
 ROW: Pick = {
     "position": "position", "predicted": "predicted", "ground_truth": "ground_truth",
-    "fitness": "fitness", "objective": "objective", "cached": "cached", "error": "error_category",
+    "fitness": "parts.fitness", "objective": "parts.objective", "cached": "cached", "error": "error_category",
 }  # fmt: skip
 ROUND: Pick = {
     "round": "round",
@@ -3042,7 +3058,8 @@ ROUND: Pick = {
         "failures": Each("validation_failures", "reason"), "prompts": "individual.prompts",
     }),
     "folds": Each("folds", {
-        "fitness": "fitness", "composite": "composite_fitness", "band": One("fitness_band", ESTIMATE),
+        "fitness": "levels.fitness.value", "composite": "levels.objective.value",
+        "band": One("levels.fitness", ESTIMATE),
         "total": "total", "walked": "walked", "degraded": "degraded", "deprecated": "deprecated",
     }),
     "cells": Each("sheets.cells", Each("", ROW, by="position")),
@@ -3429,7 +3446,7 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
         laid = cycle_config(tree, at).config
         rounds = laid.optimization.budget.rounds
         assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
-        key = cell_key(at.campaign.root_cycle_id, rounds, at.campaign.treatment.digest, scoring_revisions(laid))
+        key = cell_key(at.campaign.root_cycle_id, rounds, at.campaign.treatment.digest, knob_part_ids(laid))
         seats.setdefault(key, f"<instrument {cell}>")
     if not seats:
         return {}

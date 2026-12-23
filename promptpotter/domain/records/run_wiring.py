@@ -119,12 +119,20 @@ class BenchOpenFold:
         return self._open
 
 
-class ScoringLockedRecord(CycleRecord):
-    """Appended once, as the origin is scored under dials; a config already locked appends none."""
+class BoundValue(FrozenModel):
+    """One ``rows=origin`` aggregate as the origin's rows read it: its value and the rows it read (``None``:
+    a reading that names no count)."""
 
-    record_type: Literal["scoring_locked"] = "scoring_locked"
-    declared: dict[str, str]
-    locked: dict[str, str]
+    value: float
+    n: int | None
+
+
+class EvaluatorBoundRecord(CycleRecord):
+    """Appended as an evaluator's ``rows=origin`` aggregates first read their rows, keyed by the aggregate's text
+    (`ast.unparse`): a later compile of the line reads these values, never the rows again."""
+
+    record_type: Literal["evaluator_bound"] = "evaluator_bound"
+    values: dict[str, BoundValue]
 
 
 class MintLaid(FrozenModel):

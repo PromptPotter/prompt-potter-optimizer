@@ -21,7 +21,7 @@ async def test_a_refused_bank_is_never_graded_and_the_same_bank_less_that_row_is
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     config = campaign_config("potter", 0, bench_trigger="at_end")
-    em = stated(config.model_copy(update={"scoring": {"per_sample": _EM}}))
+    em = stated(config.model_copy(update={"evaluator": {**config.evaluator, "fitness": f"clamp({_EM})"}}))
     score, graded = FUNCTIONS.table["em_match"].call, []
 
     def spied(*said: Any) -> float:

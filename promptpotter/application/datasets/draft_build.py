@@ -1,11 +1,11 @@
 import asyncio
 import re
-from typing import Any
+from typing import Any, get_args
 
 from pydantic import Field
 
 from promptpotter.application.datasets.authored import DatasetDefinition
-from promptpotter.application.datasets.draft_campaign import DraftCriterion, draft_modes, mode_exclusions, owned_draft
+from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions, owned_draft
 from promptpotter.application.datasets.origin_readiness import SETUP_STEP_TITLES, OriginReadiness, origin_readiness
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.hierarchy_listing import draft_starts
@@ -22,7 +22,6 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
-from promptpotter.application.scoring.formula.matchers import FUNCTIONS, fitting_matchers
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, SetupStep, UploadBasis
 from promptpotter.domain.command_events import CommandRecord, draft_subject
@@ -34,6 +33,7 @@ from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.phases import LaunchStage
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS, PipelineDependency, dependencies_from_node_roles
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.scoring import RoleWord
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -63,10 +63,6 @@ class DraftCampaignWire(StrictModel):
     slug: str
     sample_preview: list[dict[str, str]] = Field(description="The upload's head, keyed by the RAW headers (`headers`).")
     n_samples: int
-    scoring_matchers: list[str] = Field(
-        description="The matchers a check-in may pick between: those its bank's gold fits."
-    )
-    criterion: DraftCriterion = Field(description="`config.scoring` read as the matcher and dials a check-in picks.")
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
     raw_task_description: str | None = Field(description="The task; null until one is set.")
@@ -200,10 +196,6 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     return DraftCampaignWire(
         **draft.model_dump(include=_SERVED_AS_HELD),
         draft_id=draft.draft_id,
-        scoring_matchers=fitting_matchers(
-            [] if pipeline.bank is None else [s.ground_truth or "" for s in pipeline.bank.samples]
-        ),
-        criterion=pipeline.criterion,
         config=config,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
@@ -216,12 +208,12 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         ],
         readiness=origin_readiness(draft, pipeline),
         launch_refusal=None if refused is None else Refusal.of(refused),
-        recap=_recap(draft, served.connector.name, pipeline.criterion),
-        setup_schema=setup_schema(draft, launch=launch_bound(wallet, sends), declared=config.optimization.budget),
+        recap=_recap(draft, served.connector.name, config),
+        setup_schema=setup_schema(draft, config, launch=launch_bound(wallet, sends)),
     )
 
 
-def _recap(draft: DraftFile, connector: str, criterion: DraftCriterion) -> str:
+def _recap(draft: DraftFile, connector: str, config: CampaignConfig) -> str:
     """No rounds: the Start step sends them after this is said."""
     task = draft.raw_task_description or ""
     first = next((line.strip() for line in task.splitlines() if line.strip()), "")
@@ -232,12 +224,10 @@ def _recap(draft: DraftFile, connector: str, criterion: DraftCriterion) -> str:
         else f"evolve a prompt that turns each “{draft.column_query or 'your input'}” into "
         f"the right “{draft.column_ground_truth or 'the target'}”"
     )
-    scorer = (
-        "its formula"
-        if criterion.matcher is None
-        else f"{criterion.matcher}, which grades {FUNCTIONS.get(criterion.matcher).gold}"
-    )
-    return f"PromptPotter will {lead} — running {connector}, scoring by {scorer}."
+    part = config.graded_parts.fitness
+    fitness = config.evaluator.get(part)
+    scored = f"scoring by {fitness}" if fitness is not None else f"with no {part!r} part to score by"
+    return f"PromptPotter will {lead} — running {connector}, {scored}."
 
 
 def _field(schema: dict[str, Any], name: str, title: str, said: str | None = None) -> dict[str, Any]:
@@ -252,8 +242,9 @@ def _field(schema: dict[str, Any], name: str, title: str, said: str | None = Non
     return {**prop, "title": title, **({} if said is None else {"description": said})}
 
 
-def setup_schema(draft: DraftFile, *, launch: Budget, declared: Budget) -> dict[str, Any]:
-    patch, budget = EditDraftPatch.model_json_schema(), Budget.model_json_schema()
+def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget) -> dict[str, Any]:
+    """*config*: what the draft resolves to; its budget is the declared ceiling a blank launch cap leaves binding."""
+    patch, budget, declared = EditDraftPatch.model_json_schema(), Budget.model_json_schema(), config.optimization.budget
 
     def column(key: str, title: str) -> dict[str, Any]:
         said = draft.field_provenance.get(key, Provenance.UNSET)
@@ -297,8 +288,18 @@ def setup_schema(draft: DraftFile, *, launch: Budget, declared: Budget) -> dict[
             writeOnly=True,
         ),
     }
+    # One text field per part the knob names; adding a part or moving the knob is `--set`'s and REST's (B18).
+    roles: dict[str, list[str]] = {}
+    for role in get_args(RoleWord):
+        roles.setdefault(config.graded_parts.part(role), []).append(role)
+    parts = {
+        name: {"type": "string", "minLength": 1, "title": f"{name} ({', '.join(words)})"}
+        for name, words in roles.items()
+    }
+    scoring = {"config": _object({"evaluator": _object(parts, required=list(parts))}, title="This campaign")}
     steps: dict[str, Any] = {
         SetupStep.DATA: _object(data, title=SETUP_STEP_TITLES[SetupStep.DATA], required=["slug"]),
+        SetupStep.SCORING: _object(scoring, title=SETUP_STEP_TITLES[SetupStep.SCORING]),
         SetupStep.RUN: _object(run, title=SETUP_STEP_TITLES[SetupStep.RUN]),
     }
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", **_object(steps)}

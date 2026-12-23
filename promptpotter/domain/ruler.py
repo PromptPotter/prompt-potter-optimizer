@@ -1,19 +1,28 @@
 import math
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from statistics import NormalDist
 from typing import Literal, NamedTuple, TypeGuard
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.cell_fold import is_prior_dominated
 from promptpotter.domain.paired_reading import Estimate, level_text
 from promptpotter.domain.said import Tone
-from promptpotter.domain.scoring import GradedCell
+from promptpotter.domain.scoring import CellSheet, GradedCell, PartFacts
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
+
+
+def is_prior_dominated(rows: Iterable[GradedCell], part: str, facts: PartFacts) -> bool:
+    """All at the bottom or all at the top of *part*'s derived range (*facts*), never a composite's that charges a
+    miss; never where the range's top is not derived."""
+    if facts.lo is None or facts.hi is None:
+        return False
+    graded = {cell.value(part) for cell in rows if cell.scored(part)}
+    return bool(graded) and (max(graded) <= facts.lo or min(graded) >= facts.hi)
+
 
 # A bare δ is 1PL (a ≡ 1); a ``(δ, a)`` pair is 2PL.
 RulerEntry = float | tuple[float, float]
@@ -25,9 +34,10 @@ type RulerRow = tuple[str, str, float]
 
 
 class RulerScope(FrozenModel):
-    """What one δ scale spans: one scorer's cells on one dataset, never compared across datasets."""
+    """What one δ scale spans: the cells of one dataset read by one composite part, never compared across datasets.
+    Keyed by that part's closure id, the one number it reads: a map's other parts move no ruler."""
 
-    scorer: str
+    part: str
     dataset: str
 
 
@@ -184,15 +194,17 @@ THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
 )
 
 
-def theta_caveat(ruler: DeltaRuler | None, rows: Collection[GradedCell]) -> ThetaCaveat | None:
+def theta_caveat(ruler: DeltaRuler | None, sheet: CellSheet) -> ThetaCaveat | None:
     """The one deriver, over the rows a θ is read on; the order is severity. ``None``: θ is ability, or no row is
-    scored, so nothing is read."""
-    cells = [cell.key for cell in rows if cell.scored]
+    scored, so nothing is read. Prior dominance reads the `fitness` role's part, never a composite that charges a
+    miss."""
+    part = sheet.part("fitness")
+    cells = [cell.key for cell in sheet if cell.scored(part)]
     if not cells:
         return None
     if ruler is not None and not any(key in ruler.delta for key in cells):
         return ThetaCaveat.NO_CARRIED_CELL
-    if is_prior_dominated(rows):
+    if is_prior_dominated(sheet, part, sheet.evaluator.role("fitness")):
         return ThetaCaveat.PRIOR_DOMINATED
     if ruler is None:
         return ThetaCaveat.COLD_RULER
@@ -207,8 +219,8 @@ def theta_caveat(ruler: DeltaRuler | None, rows: Collection[GradedCell]) -> Thet
     return ThetaCaveat.UNMEASURED_DELTA if ruler.unlinked(cells) else None
 
 
-def flat_ruler_id(objective_id: str) -> str:
-    return f"{_FLAT_PREFIX}:{objective_id}"
+def flat_ruler_id(scope: RulerScope) -> str:
+    return f"{_FLAT_PREFIX}:{scope.part}"
 
 
 def ruler_entry(value: RulerEntry) -> tuple[float, float]:

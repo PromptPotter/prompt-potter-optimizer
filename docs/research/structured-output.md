@@ -102,8 +102,8 @@ the row does not grade), each field matched alone under one normalization, the c
 graded fields right. **The share, never one item per field**: θ is fit on graded responses in [0, 1] with a
 Pearson dispersion (`intelligence/rasch.py::_dispersion`); splitting a sample into (sample × field) items would
 treat K verdicts from ONE generation as independent, understating every θ SE and firing PoBB's cuts early.
-`hit` stays all-fields-right (`HIT_THRESHOLD` is 1.0); per-field verdicts ride `Grade.field_hits` into
-`CellFold.field_accuracy`, which the readout prints per arm and per round.
+`hit` stays all-fields-right (`HIT_THRESHOLD` is 1.0); per-field verdicts ride the map-valued `fields` part into
+the arm fold's `levels.fields`, which the readout prints per arm and per round.
 
 ## Shape-determinism ≠ content-determinism
 

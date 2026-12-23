@@ -46,7 +46,7 @@ def fork_config(stores: Stores, parent: CampaignCycle, start: CycleStart | None,
     """What a fork of *parent* under *start* runs, laid before its cut as its mint will read back: the declaration
     under its parent's line and its own start, an operator's over what its *cut* read."""
     if start is None or cut is None:
-        own = LaidSpan(start=start, scoring_lock=None)
+        own = LaidSpan(start=start)
     else:
         own = stores.campaigns.cut_span(parent.hop, start, cut, moment=None)
     return CycleConfig.laid(declared_config(stores, parent.campaign).config, [*cycle_config(stores, parent).spans, own])

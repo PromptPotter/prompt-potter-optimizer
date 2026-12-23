@@ -7,7 +7,9 @@ from pydantic import Field
 
 from promptpotter.application.evidence.metric_catalogue import CUSTOM_METRIC_KEY, MetricSpec, catalogue_for
 from promptpotter.application.evidence.subjects import SubjectReading
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, flipped_keys, grade_measurands
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import (
     CellSetName,
     Measurand,
@@ -18,7 +20,6 @@ from promptpotter.domain.paired_reading import (
     level_text,
 )
 from promptpotter.domain.ruler import AbilityReading
-from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
 
@@ -46,15 +47,23 @@ def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> P
     )
 
 
-def metric_measurand(spec: MetricSpec, scorer: Scorer) -> Measurand:
-    """Only the core `fitness` channel reads its grade's declaration; a connector key of a grade's name, or an
-    expression, is graded."""
+def metric_measurand(spec: MetricSpec, evaluator: Evaluator) -> Measurand:
+    """Only the core `fitness` channel reads its role part's declaration; a connector key of a part's name, or an
+    expression, is graded. It reads the parts its names reach: `fitness` its role's part, a part's reading
+    (`ground_truth_rank`) whichever part filed it, so every part."""
     kind = MeasurandKind.EXPR if spec.key == CUSTOM_METRIC_KEY else MeasurandKind.CHANNEL
+    names = compile_expression(spec.expression, source="compare metric expression").names
+    fitness = evaluator.part("fitness")
+    parts = {
+        name: facts.id
+        for name, facts in evaluator.facts.parts.items()
+        if "ground_truth_rank" in names or ("fitness" in names and name == fitness)
+    }
     return Measurand(
         kind=kind,
         key=spec.expression,
-        scorer_id=scorer.id,
-        binary=kind is MeasurandKind.CHANNEL and spec.expression == "fitness" and "fitness" in scorer.two_valued,
+        parts=parts,
+        binary=kind is MeasurandKind.CHANNEL and spec.expression == "fitness" and evaluator.role("fitness").binary,
         unit=spec.unit,
     )
 
@@ -163,10 +172,10 @@ def metric_reading(
     *,
     members: Mapping[str, SubjectMember],
     measurand: Measurand,
-    scorer: Scorer,
+    evaluator: Evaluator,
 ) -> MetricReading:
     scored = [r for r in rows if r.values]
-    pairwise = _pairwise(scored, members, measurand, scorer)
+    pairwise = _pairwise(scored, members, measurand, evaluator)
     return MetricReading(
         spec=spec,
         catalogue=list(catalogue_for(available)),
@@ -179,20 +188,20 @@ def metric_reading(
 
 
 def _pairwise(
-    rows: list[SubjectReading], members: Mapping[str, SubjectMember], measurand: Measurand, scorer: Scorer
+    rows: list[SubjectReading], members: Mapping[str, SubjectMember], measurand: Measurand, evaluator: Evaluator
 ) -> list[PairwiseComparison]:
     pairs = [(a, b) for i, a in enumerate(rows) for b in rows[i + 1 :]]
     readings = as_family(
         [pair_subjects(members[a.key], members[b.key], measurand) for a, b in pairs], f"pairwise:{measurand.key}"
     )
-    (hit,) = (m for m in grade_measurands(scorer) if m.key == "hit")
+    (hit,) = (m for m in grade_measurands(evaluator) if m.key == "hit")
     return [
         PairwiseComparison(
             subject_a=a.key,
             subject_b=b.key,
             reading=reading,
             hit=pair_subjects(members[a.key], members[b.key], hit),
-            gained=(flips := flipped_keys(members[a.key].rows.by_key(), members[b.key].rows.by_key())).gained,
+            gained=(flips := flipped_keys(members[a.key].rows.sheet, members[b.key].rows.sheet)).gained,
             lost=flips.lost,
             config_keys=None if not (a.config and b.config) else ConfigKeys.of(a.config, b.config),
         )

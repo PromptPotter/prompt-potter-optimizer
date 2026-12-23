@@ -49,7 +49,7 @@ class ExportProjection(Projection):
         bank = drawn_bank(stores, drawn)
         # Holding its bank, its schema lays the reply form a winner rendered with.
         res = replace(resolved(stores, at), bank=bank)
-        rounds = closed_rounds(stores, hop, res.scorer, moment=None)
+        rounds = closed_rounds(stores, hop, res.evaluator, moment=None)
         winner = declared_selection(rounds)
         export = build_prompt_export(
             winner,
@@ -62,7 +62,7 @@ class ExportProjection(Projection):
             treatment=at.campaign.treatment,
             stop_reason=facts.stop_reason,
             finished_at=facts.ended_at,
-            formula=index.scorer_cell_formula,
+            formula=index.composite_formula,
             own=own_level(winner.results),
             level=series.levels[winner.round],
             schema=res.schema,

@@ -255,7 +255,9 @@ class CycleEntryFacts(FrozenModel):
 
 
 class CycleDeep(FrozenModel):
-    lens_criterion: str | None = Field(description="The `per_cell` formula the request's lens reads it under, or null.")
+    lens_criterion: str | None = Field(
+        description="The evaluator part's formula the request's lens reads it under, or null."
+    )
     lens_shift: LensShift | None = Field(description="How the lens reorders its candidates; null without a rank.")
     lens_fork: LensFork | None = Field(
         description="Where a fork applying the lens or sample mask cuts; null without either, and on a line forked "
@@ -287,15 +289,16 @@ class LensFork(FrozenModel):
     parts: bool = Field(description="The re-reading parts from the record at `round`.")
     lede: Said = Field(description="What applying the lens keeps and where it continues.")
     press: ForkCyclePayload | None = Field(
-        description="The `fork-cycle` press applying the lens's `per_cell` criterion from `round` on the full bank, "
-        "posted as served; null where no fork carries this read: the lens names no criterion (an `abort:` lens, a "
+        description="The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, "
+        "posted as served; null where no fork carries this read: the lens names no part (an `abort:` lens, a "
         "bare sample mask), a sample mask chose the cut (the fork scores every sample), or the cycle is an inner "
         "run's (`FORK_CYCLE.on_inner`)."
     )
 
     @classmethod
-    def at(cls, round_: int, *, parts: bool, hop: CycleHop | None, criterion: str | None) -> LensFork:
-        """The cut at *round_*, its press applying *criterion* from it on root cycle *hop* (None: none is pressed).
+    def at(cls, round_: int, *, parts: bool, hop: CycleHop | None, lensed: tuple[str, str] | None) -> LensFork:
+        """The cut at *round_*, its press laying the *lensed* evaluator part from it on root cycle *hop* (None: none
+        is pressed).
         A line's own cut is round 1 or later (round 0 has no parent to part from, and a line forked after an
         ancestor's parting is served no fork), so the press's refusal of a kept round 0 is never met."""
         kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
@@ -303,8 +306,8 @@ class LensFork(FrozenModel):
         label, value, sub = (w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way])
         lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
         press = None
-        if hop is not None and criterion:
-            start = CycleStart(config_overrides=lens_overrides(criterion))
+        if hop is not None and lensed:
+            start = CycleStart(config_overrides=lens_overrides(lensed))
             press = ForkCyclePayload(
                 campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_, start=start, keep_rounds=True
             )
@@ -446,7 +449,7 @@ type FigureKey = Literal[
     "time_per_lift",
     "lives",
     "fitness",
-    "fitness_terms",
+    "criterion_reads",
 ]
 
 

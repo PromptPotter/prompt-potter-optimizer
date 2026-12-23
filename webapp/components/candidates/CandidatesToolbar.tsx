@@ -24,15 +24,13 @@ import {
   DISPLAY_METRIC_INFO,
   EXPORT_TIER_INFO,
   READING_STATE_INFO,
-  SCORE_LENS_LABELS,
   type ServedDashboard,
 } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { samePin } from "@/lib/address";
 import { overlapReads, overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
-import { useCellBindings } from "@/lib/hooks/useConnector";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
-import { lensOf } from "@/lib/state/scoring-mask";
+import { fitnessLens, lensOf, type ServedScoring } from "@/lib/state/scoring-mask";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { setDevice, setViewState, useDevice, useViewState } from "@/lib/state/view-state";
 import { pickCandidate, pin, setViewKeys, useKeys, usePick, usePins, useViewed } from "@/lib/state/workspace";
@@ -42,18 +40,20 @@ type Bars = ReturnType<typeof useCandidateBars>;
 const lensOptions = (labels: Record<string, string>) =>
   wordRows(labels).map(([value, label]) => ({ value, label }));
 
-const LENS_OPTIONS: readonly { value?: string; label?: string; heading?: string }[] = [
-  { value: "", label: "Realized" },
-  { heading: "Scoring" },
-  ...lensOptions(SCORE_LENS_LABELS),
-  { heading: "Abort off" },
-  ...lensOptions(ABORT_LENS_LABELS),
-];
+type LensOption = { value?: string; label?: string; heading?: string };
 
-// A lens no preset names (the criterion panel's) is ticked as itself: one lens, one reading.
-function lensOptionsWith(lens: string | null): typeof LENS_OPTIONS {
-  if (lens === null || LENS_OPTIONS.some((o) => o.value === lens)) return LENS_OPTIONS;
-  return [...LENS_OPTIONS, { heading: "Custom" }, { value: lens, label: lens }];
+// The scoring preset is the served knob's (`fitnessLens`). A lens no preset names (the criterion
+// panel's) is ticked as itself: one lens, one reading.
+function lensOptionsWith(lens: string | null, served: ServedScoring): readonly LensOption[] {
+  const preset = fitnessLens(served);
+  const options: LensOption[] = [
+    { value: "", label: "Realized" },
+    ...(preset === null ? [] : [{ heading: "Scoring" }, { value: preset, label: DISPLAY_METRIC_INFO.fitness.label }]),
+    { heading: "Abort off" },
+    ...lensOptions(ABORT_LENS_LABELS),
+  ];
+  if (lens === null || options.some((o) => o.value === lens)) return options;
+  return [...options, { heading: "Custom" }, { value: lens, label: lens }];
 }
 
 export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboard; bars: Bars; drilled: boolean }) {
@@ -64,7 +64,6 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const pick = usePick();
   const pins = usePins();
   const served = useServedCriterion();
-  const cellBindings = useCellBindings();
   const maskOpen = useViewState(tree?.address ?? null, "maskOpen");
   const showCache = useDevice("showCache");
   const every = useDevice("everyCandidate");
@@ -160,11 +159,11 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
             <MenuRadioGroup
               label="Lens"
               value={lens ?? ""}
-              options={lensOptionsWith(lens)}
-              onChange={(next) => setViewKeys({ lens: lensOf({ kind: "expression", lens: next }, cellBindings, served) })}
+              options={lensOptionsWith(lens, served)}
+              onChange={(next) => setViewKeys({ lens: lensOf(next, served) })}
             />
             <MenuSep />
-            <HoverCard content="Pick per-cell terms and reweight them to re-read every score under a criterion you choose.">
+            <HoverCard content="Lay one evaluator part's expression to re-read every score under a criterion you choose.">
               <MenuCheck on={maskOpen} onClick={() => setViewState(tree?.address ?? null, { maskOpen: !maskOpen })}>
                 Scoring mask
               </MenuCheck>

@@ -19,8 +19,10 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import MINT_FRESH
+from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN, RUN_LIMITS, STANDING_ROSTER
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.paired_reading import instrument_of
@@ -29,9 +31,8 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
-from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
+from promptpotter.domain.records.run_wiring import BackendRevision, EvaluatorBoundRecord, PipelineRead
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
 from promptpotter.domain.spend_rollup import StopSpend
@@ -46,28 +47,28 @@ from promptpotter.shared.errors import ConflictError, OperatorInputError
 
 
 @dataclass(frozen=True)
-class ScorerSetup:
-    """What a launch bound to *graded* scores under, built whole once per bind (`Launch.on`); `{}`
+class EvaluatorSetup:
+    """What a launch bound to *graded* grades under, built whole once per bind (`Launch.on`); `{}`
     judges declares none, never "keep"."""
 
     graded: Resolution
-    scorer: Scorer
+    evaluator: Evaluator
     degradation_checks: tuple[StopRule, ...]
     # One per judge binding, built at the bind so every judge validation precedes spend.
     judge_sends: tuple[JudgeSend, ...]
-    # What `scorer`'s walks fold under on the session's chain, filed before their first row.
+    # What `evaluator`'s walks fold under on the session's chain, filed before their first row.
     basis: FoldBasis
 
 
-def scorer_setup(graded: Resolution) -> ScorerSetup:
+def _setup_of(graded: Resolution) -> EvaluatorSetup:
     """A refused proof or judge raises here."""
-    scorer = graded.proven_scorer()
-    return ScorerSetup(
+    evaluator = graded.proven_evaluator()
+    return EvaluatorSetup(
         graded=graded,
-        scorer=scorer,
+        evaluator=evaluator,
         degradation_checks=tuple(build_degradation_checks(graded.cycle.config)),
         judge_sends=judge_sends(graded.cycle.config.judges),
-        basis=FoldBasis.of(scorer, graded.chain),
+        basis=FoldBasis(evaluator=evaluator.facts, chain=graded.chain),
     )
 
 
@@ -100,8 +101,8 @@ class Launch:
     dataset_name: str | None = None
     # Where `dataset_name` resolved at init, read; `None` where a launch measures no definition.
     dataset: RunnableDefinition | None = None
-    # What `on` bound (`wiring.py::bind_resolution`, a criterion lock): it owns the schema; `None` until then.
-    bound_scoring: ScorerSetup | None = None
+    # What `on` bound (`wiring.py::bind_resolution`, an origin's bound values): it owns the schema; `None` until then.
+    bound_setup: EvaluatorSetup | None = None
     pipeline_params: PipelineParams = field(default_factory=PipelineParams)
     # Per running node, what keys its cells beside what it sends, never sent (`PipelineParams.keyed_by`).
     cell_identity: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -109,12 +110,12 @@ class Launch:
     def bound(self, at: CampaignCycle) -> Session:
         """The bank and partition are what *at*'s chain drew, and the mint's own layers of the read
         what its mint laid: an account leaving the tier moves no minted run. Its resolution is
-        *at*'s own, which `wiring.py::bind_resolution` binds, and its scorer that one's."""
+        *at*'s own, which `wiring.py::bind_resolution` binds, and its evaluator that one's."""
         hop = at.hop
         drawn = drawn_partition(self.store.campaigns, hop)
         bank = drawn_bank(self.store, drawn, held=self.bank)
         minted = self.store.campaigns.read(hop, RESOLVED_RUN)
-        launch = {f.name: getattr(self, f.name) for f in fields(Launch) if f.name != "bound_scoring"}
+        launch = {f.name: getattr(self, f.name) for f in fields(Launch) if f.name != "bound_setup"}
         return Session(
             **launch
             | {
@@ -129,19 +130,19 @@ class Launch:
         )
 
     def on(self, res: Resolution) -> Self:
-        """THE bind of a launch to *res*: its scorer is proven and its judges are built here, where the
-        resolution meets its connector, so a refused term or judge raises before any spend reads it."""
-        return replace(self, bound_scoring=scorer_setup(res))
+        """THE bind of a launch to *res*: its evaluator is proven and its judges are built here, where the
+        resolution meets its connector, so a refused name or judge raises before any spend reads it."""
+        return replace(self, bound_setup=_setup_of(res))
 
     @property
-    def scoring(self) -> ScorerSetup:
-        if self.bound_scoring is None:
+    def evaluator_setup(self) -> EvaluatorSetup:
+        if self.bound_setup is None:
             raise RuntimeError("this session is bound to no resolution: `bind_resolution` binds one.")
-        return self.bound_scoring
+        return self.bound_setup
 
     @property
     def bound_resolution(self) -> Resolution:
-        return self.scoring.graded
+        return self.evaluator_setup.graded
 
     @property
     def optimizer(self) -> ManifestSelection:
@@ -167,6 +168,12 @@ class Session(Launch):
     cycle_id: str
     # What the bound cycle's chain drew.
     drawn: BankPartition
+
+    def file_bound_origin(self) -> None:
+        """Each ``rows=origin`` value the resolution holds and its ledger does not, filed once (`over_origin`)."""
+        own = self.bound_resolution.cycle.spans[-1].bound
+        if own is not None and own != self.store.campaigns.read(self.hop, last(EvaluatorBoundRecord, CYCLE)):
+            self.store.campaigns.append(self.hop, own)
 
     def record_resolved_run(self) -> None:
         """The launch's roster, filed whole, and whether it moved off the standing one: equal documents

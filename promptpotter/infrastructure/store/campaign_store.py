@@ -37,7 +37,7 @@ from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, C
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
-from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord, ScoringLockedRecord
+from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.spend import Budget, CeilingMeter
@@ -605,18 +605,18 @@ class CampaignStore:
         """One per ledger of *hop*'s chain, its root's first: a child's lays over its parent's, a fork's over what
         its cut read of its parent's span (`cut_span`)."""
         minted = self.read(hop, each_last(CycleMintedRecord, CHAIN))
-        locks = self.read(hop, each_last(ScoringLockedRecord, CHAIN))
+        bound = self.read(hop, each_last(EvaluatorBoundRecord, CHAIN))
         spans: list[LaidSpan] = []
-        for record, lock in zip(minted, locks, strict=True):
+        for record, values in zip(minted, bound, strict=True):
             if record is None or record.start is None or record.cut is None:
-                spans.append(LaidSpan(start=None if record is None else record.start, scoring_lock=lock))
+                spans.append(LaidSpan(start=None if record is None else record.start, bound=values))
                 continue
             parent_id = sibling_cycle_id(record.parent)
             assert record.forked_at_offset is not None and parent_id is not None, "a fork's mint names its sibling cut"
             parent = hop.model_copy(update={"cycle_id": parent_id})
             cut = Moment(self.ledger(parent), record.forked_at_offset - 1)
             span = self.cut_span(parent, record.start, record.cut, moment=cut)
-            spans.append(span.model_copy(update={"scoring_lock": lock}))
+            spans.append(span.model_copy(update={"bound": values}))
         return spans
 
     def cut_span(self, parent: CycleHop, start: CycleStart, cut: CutRead, *, moment: Moment | None) -> LaidSpan:

@@ -572,7 +572,7 @@ export function evidenceRead(
     config?: boolean;
     metric?: string;
     grid?: string;
-    // The subject whose scorer grades the read; another scorer's subject reads unread.
+    // The subject whose evaluator grades the read; another evaluator's subject reads unread.
     gradedBy?: string;
   },
   live: boolean,
@@ -594,7 +594,7 @@ export function evidenceRead(
   };
 }
 
-// `lens` is `score:<formula>` or `abort:<variant>`; `samples` is ignored under `abort:`.
+// `lens` is `evaluator:<name>=<expression>` or `abort:<variant>`; `samples` is ignored under `abort:`.
 export interface SubtreeMask {
   lens: string | null;
   samples: readonly number[] | null;

@@ -60,7 +60,7 @@ export function RoundFileView({
                 fitness <EstimateText estimate={own.fitness} />
               </span>
 
-              {Object.entries(headline.fitness_terms).map(([name, value]) => (
+              {Object.entries(headline.criterion_reads).map(([name, value]) => (
                 <span key={name}>
                   {name} {fmtSigned(value, 3)}
                 </span>

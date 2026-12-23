@@ -55,26 +55,24 @@ BENCH_ROWS_KEY = "bench_rows"
 INNER_CAMPAIGN_KEY = "inner_campaign"
 
 
-def _term(name: str, direction: str | None, description: str, **rest: object) -> CellBinding:
-    return CellBinding.model_validate(
-        {"name": name, "source": "connector", "direction": direction, "description": description, **rest}
-    )
+def _term(name: str, description: str, kind: Literal["number", "text", "many"] = "number") -> CellBinding:
+    return CellBinding(name=name, source="connector", description=description, kind=kind)
 
 
 # The `promptpotter` connector's cell bindings (`Connector.cell_bindings`): its ranked terms, then what it reports.
 INNER_CELL_BINDINGS: tuple[CellBinding, ...] = (
-    _term("floored", "low", "1 where the optimizer prompt spoiled the inner campaign, else 0."),
-    _term("held_out_lift", "high", "The inner campaign's mean lift over its origin on its held-out rows."),
-    _term("held_out_origin", "high", "The inner origin's headline on the held-out rows."),
-    _term("held_out_final_lift", "high", "The held-out lift the inner campaign ended on."),
-    _term("final_lift", "high", "The paired fitness lift over its origin the inner campaign ended on."),
-    _term("peak_lift", "high", "The best paired fitness lift over its origin the inner campaign reached."),
-    _term("rounds", "low", "Rounds the inner campaign ran.", dial="anchored"),
-    _term("round_budget", "high", "Rounds the inner campaign was allowed."),
-    _term(INNER_FACTS_KEY, None, "The inner campaign's facts no ranked term names: its θ series and its reason."),
-    _term(BENCH_ROWS_KEY, None, "The per-row matrix the held-out area reads, banked whole."),
-    _term(INNER_CAMPAIGN_KEY, None, "The content id of the campaign the cell ran."),
-    _term("held_out_lift_se", None, "The held-out lift's SE, a precision no formula reads."),
+    _term("floored", "1 where the optimizer prompt spoiled the inner campaign, else 0."),
+    _term("held_out_lift", "The inner campaign's mean lift over its origin on its held-out rows."),
+    _term("held_out_origin", "The inner origin's headline on the held-out rows."),
+    _term("held_out_final_lift", "The held-out lift the inner campaign ended on."),
+    _term("final_lift", "The paired fitness lift over its origin the inner campaign ended on."),
+    _term("peak_lift", "The best paired fitness lift over its origin the inner campaign reached."),
+    _term("rounds", "Rounds the inner campaign ran."),
+    _term("round_budget", "Rounds the inner campaign was allowed."),
+    _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: its θ series and its reason.", "many"),
+    _term(BENCH_ROWS_KEY, "The per-row matrix the held-out area reads, banked whole.", "many"),
+    _term(INNER_CAMPAIGN_KEY, "The content id of the campaign the cell ran.", "text"),
+    _term("held_out_lift_se", "The held-out lift's SE, a precision no formula reads."),
 )
 
 # Each reported key's `InnerCellFacts` field: the fact rides ONCE, under the key, never in `inner`.

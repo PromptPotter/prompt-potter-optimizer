@@ -528,9 +528,8 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     inner campaign's outline; an inner campaign is read whole at its own address.
 
     ``at`` is a line of the ledger of ``at_cycle``: a cycle minted later is not in the subtree,
-    and run-state stays live. ``lens`` re-grades rows under another ``per_cell`` composite
-    (``score:``), the same as weights (``dials:``), or with early abort off
-    (``abort:all_off``); ``samples`` masks to those sample ids. With neither, the subtree is the
+    and run-state stays live. ``lens`` re-grades rows with one part of the evaluator laid anew
+    (``evaluator:<name>=<expression>``), or with early abort off (``abort:all_off``); ``samples`` masks to those sample ids. With neither, the subtree is the
     raw read. Not found where no entry stands at ``address``.
 
     A nested address answers about its own campaign: a lens compiles against it and what is under it, a fault
@@ -539,7 +538,7 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
 
     address: str = Field(min_length=1, description="The entry's hierarchy address")
     lens: str | None = Field(
-        default=None, max_length=4096, description="`score:<formula>`, `dials:<term=weight,…>` or `abort:<variant>`"
+        default=None, max_length=4096, description="`evaluator:<name>=<expression>` or `abort:<variant>`"
     )
     samples: str | None = Field(default=None, description="A comma-separated sample-id mask")
     at: int | None = Field(default=None, ge=0, description="A line of `at_cycle`'s own ledger")
@@ -735,7 +734,7 @@ class EvidenceParams(
 
     def validated(self, caller: Caller) -> Validated:
         stores = caller.stores
-        # The grading subject's campaign is read too: its scorer decides what the rest read under.
+        # The grading subject's campaign is read too: its evaluator decides what the rest read under.
         named = [*self.subject, self.graded_by] if self.graded_by else self.subject
         subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in named]
         return Validated((evidence_version(stores, subjects, self.dataset), self), lambda: self.answer(caller))

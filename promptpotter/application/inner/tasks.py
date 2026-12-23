@@ -23,6 +23,7 @@ from promptpotter.domain.layer_fold import LaidAs, Layer
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, PipelineNode
 from promptpotter.domain.run_handles import Spawner
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import bound_ledger
@@ -31,7 +32,7 @@ from promptpotter.infrastructure.llm.telemetry import filed_kind
 from promptpotter.infrastructure.run_scope import rescope, run_scope
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.dataset_access import resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import campaign_defaults, resolve_dataset
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellUnscoreableError, DatasetAccessError, OperatorInputError
@@ -105,10 +106,10 @@ class InnerTasks(FrozenModel):
 
     def resolve_cells(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
         """Each cell runs its own optimizer: the treatment is the cell's."""
-        if "scoring" not in self.inner_campaign:
-            # The inner scoring and ladder are the panel's alone (`_laid` clears each seat's).
+        if "evaluator" not in self.inner_campaign:
+            # The inner evaluator and ladder are the panel's alone (`_laid` clears each seat's).
             raise OperatorInputError(
-                "declare `scoring` in the panel's `inner_campaign`", code="pipeline_config_invalid"
+                "declare `evaluator` in the panel's `inner_campaign`", code="pipeline_config_invalid"
             )
         by_dataset: dict[str, InnerCell] = {}
         definitions: dict[str, RunnableDefinition] = {}
@@ -134,16 +135,18 @@ class InnerTasks(FrozenModel):
                 raise OperatorInputError(
                     f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
                 )
-            by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring))
+            by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.evaluator, laid.graded_parts))
         datasets = {seat.id: self.dataset_for(seat) for seat in self.tasks}
         estimator = BehaviourKeys.held().cell_estimator
         return InnerCells(tuple(self.tasks), by_dataset, datasets, estimator), definitions
 
     def _laid(self, own: CampaignConfig, root: Root) -> CampaignConfig:
         """*own* under the panel's one measurand and geometry, then its optimizer's `inner_nodes`
-        over its nodes, the seat's controllers cleared: one grade and one ladder across a panel."""
+        over its nodes, the seat's controllers cleared: one grade and one ladder across a panel. The seat's map
+        is cleared back to the defaults' map, so its observation parts are every campaign's."""
         laid = own.overlaid(
-            Layer("seat", {"scoring": None}),
+            Layer("seat", {"evaluator": None}),
+            Layer("default", {"evaluator": campaign_defaults(root)["evaluator"]}),
             Layer("panel", self.inner_campaign),
             # Last: an instrument cannot ask a human anything, so its cycle selects under no gate.
             Layer("seat", {"optimization": {"arm_gate": "off"}}),
@@ -266,13 +269,14 @@ def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int
     )
 
 
-def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
+def cell_optimizer(inner: ManifestSelection, evaluator: dict[str, str], graded_parts: GradedParts) -> CellOptimizer:
     llm = inner.schema.llm_node_names
+    measurand = {"evaluator": dict(sorted(evaluator.items())), "graded_parts": graded_parts.model_dump(mode="json")}
     return CellOptimizer(
         name=inner.name,
         declared=tuple(inner.schema.declared_nodes),
         pipelines={name: list(steps) for name, steps in inner.schema.pipelines.items()},
-        levers={node.name: _lever(inner, node, scoring) for node in inner.schema.declared_nodes},
+        levers={node.name: _lever(inner, node, measurand) for node in inner.schema.declared_nodes},
         outer_levers={name: inner.outer_levers(name) for name in llm},
         fired_on=fired_on(inner),
         measurement=inner.plan.measurement,
@@ -280,12 +284,13 @@ def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
     )
 
 
-def _lever(inner: ManifestSelection, node: PipelineNode, scoring: object) -> dict[str, Any]:
-    """*node*'s row as resolved, less its prose, beside what makes two cells' measurands one (`InnerCells.owners`)."""
+def _lever(inner: ManifestSelection, node: PipelineNode, measurand: Mapping[str, object]) -> dict[str, Any]:
+    """*node*'s row as resolved, less its prose, beside what makes two cells' measurands one (`InnerCells.owners`):
+    the evaluator map and the knob."""
     declared = inner.manifest.nodes[node.name].model_dump(mode="json", exclude={"config", *inner.ROW_PROSE})
     lever = {**declared, "config": inner.call_settings(node.name)}
     if node.name == inner.plan.measurement:
-        lever["scoring"] = scoring
+        lever |= measurand
     if node.kind is NodeKind.CONTROLLER:
         lever["ladder"] = inner.knobs(node.name).model_dump(mode="json")
     return lever

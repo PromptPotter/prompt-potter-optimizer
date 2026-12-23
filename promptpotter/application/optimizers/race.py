@@ -58,7 +58,7 @@ from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.ruler import DeltaRuler
-from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.validators import StopSignal, WalkStop
 from promptpotter.shared.statistics import discordant_counts, paired_mean_t
@@ -213,9 +213,8 @@ class CapoObjective(StateSlice, kind="capo_objective"):
     # The longest initial prompt's scored length, the length term's divisor.
     length_norm: int
 
-    def of(self, cell: GradedCell, chars: int) -> float:
+    def of(self, fitness: float, chars: int) -> float:
         """Unclamped, so a long prompt can take a cell below zero."""
-        fitness = float(ROW_GRADES["fitness"].read(cell))
         return fitness - self.length_penalty * chars / self.length_norm
 
 
@@ -232,8 +231,10 @@ class PairedTCut(Replayed, kind="paired_t_cut"):
 
     def replay(self, ctx: ReplayContext) -> bool:
         rows = ctx.round_data.rows
-        arm = _cell_objectives(rows(self.arm).cells[: self.queries_scored], self.objective)
-        rivals = {pid: _cell_objectives(rows(pid).cells, self.objective) for pid in self.raced_against}
+        sheet = rows(self.arm)
+        fitness = sheet.part("fitness")
+        arm = _cell_objectives(sheet.cells[: self.queries_scored], fitness, self.objective)
+        rivals = {pid: _cell_objectives(rows(pid).cells, fitness, self.objective) for pid in self.raced_against}
         beaten = sum(1 for p, _ in _readings(arm, rivals).values() if p < self.alpha)
         return beaten >= self.survivors
 
@@ -248,14 +249,15 @@ class PairedTKnobs(StrictModel):
     )
 
 
-def _cell_objectives(cells: Sequence[GradedCell], objective: CapoObjective) -> dict[str, float]:
-    graded = [cell for cell in cells if cell.scored]
+def _cell_objectives(cells: Sequence[GradedCell], fitness: str, objective: CapoObjective) -> dict[str, float]:
+    """On each cell holding the *fitness* part."""
+    graded = [cell for cell in cells if cell.scored(fitness)]
     if not graded:
         return {}
     chars = prompt_chars(cells)
     if chars is None:
         raise ValueError("every graded cell of this arm is a charged error, so none says how long its prompt is")
-    return {cell.key: objective.of(cell, chars) for cell in graded}
+    return {cell.key: objective.of(cell.value(fitness), chars) for cell in graded}
 
 
 def _readings(
@@ -279,7 +281,7 @@ class PairedTTest(Test):
     name: ClassVar[str] = "paired_t"
     knobs: ClassVar[type[StrictModel]] = PairedTKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({CapoObjective})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Progress, Replay})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Progress, Replay, Target})
     # Cut once μ others are significantly better: it can no longer be among the μ kept.
     consults: ClassVar[frozenset[type]] = frozenset({Survival})
 
@@ -289,6 +291,8 @@ class PairedTTest(Test):
         self._alpha = ctx.knobs(PairedTKnobs).alpha
         self._survivors = ctx.knobs(SurvivalKnobs).size
         self._objective = ctx.slice(CapoObjective)
+        # The part the session's knob names for fitness, off an empty sheet of its evaluator.
+        self._fitness = ctx.read(Target).graded(()).part("fitness")
 
     @classmethod
     def round_facts(cls, round_result: Round) -> list[OptimizerFact]:
@@ -305,7 +309,7 @@ class PairedTTest(Test):
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         rows = {key: walk.taken for key, walk in view.walks.items()}
         readings: dict[ArmKey, dict[str, float]] = {
-            cid: _cell_objectives(r, self._objective) for cid, r in rows.items()
+            cid: _cell_objectives(r, self._fitness, self._objective) for cid, r in rows.items()
         }
         stops: dict[ArmKey, StopSignal] = {}
         for cid, arm_rows in rows.items():
@@ -462,13 +466,13 @@ class BeatsBarKnobs(StrictModel):
         description="Under bar=fixed, one bar per stage: after its i-th block an arm's mean objective "
         "over every cell it has graded must be at or above thresholds[i-1] (OpenEvolve's cascade "
         "passes a stage at >= its threshold), and a walk past the last stage passed. One value is a "
-        "fixed gate, several a cascade. Stated on this campaign's formula (the row's `objective` "
-        "grade): a threshold never carries across two formulas."
+        "fixed gate, several a cascade. Stated on this campaign's evaluator (its `composite` "
+        "role's part): a threshold never carries across two evaluators."
     )
 
 
 def bar_test(
-    knobs: BeatsBarKnobs, bars: Mapping[str, MinibatchBar], arm: ArmKey, rows: Sequence[GradedCell], block_size: int
+    knobs: BeatsBarKnobs, bars: Mapping[str, MinibatchBar], arm: ArmKey, rows: CellSheet, block_size: int
 ) -> tuple[MinibatchTested | ThresholdTested, bool] | None:
     """The test *knobs* declare of an arm on the *rows* it has taken, and whether it passed;
     ``None`` past the bar's last stage: a walk past it passed."""
@@ -496,10 +500,7 @@ def bar_test(
 
 
 def gate_tests(
-    knobs: BeatsBarKnobs,
-    bars: Mapping[str, MinibatchBar],
-    walks: Mapping[ArmKey, Sequence[GradedCell]],
-    block_size: int,
+    knobs: BeatsBarKnobs, bars: Mapping[str, MinibatchBar], walks: Mapping[ArmKey, CellSheet], block_size: int
 ) -> dict[ArmKey, tuple[MinibatchTested | ThresholdTested, bool]]:
     """`bar_test` of every arm of *walks* against its own bar, an arm a walk past its last stage passed left out."""
     tests = ((arm, bar_test(knobs, bars, arm, taken, block_size)) for arm, taken in walks.items())
@@ -510,11 +511,12 @@ class BeatsBarTest(Test):
     name: ClassVar[str] = "minibatch_gate"
     knobs: ClassVar[type[StrictModel]] = BeatsBarKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({MinibatchBars})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Replay})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Replay, Target})
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
         self._replay = ctx.read(Replay)
+        self._graded = ctx.read(Target).graded
         self._knobs = ctx.knobs(BeatsBarKnobs)
         self._bars = ctx.recall(MinibatchBars, ctx.round_num).bars if self._knobs.bar == "parent" else {}
 
@@ -524,7 +526,7 @@ class BeatsBarTest(Test):
 
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         stops: dict[ArmKey, StopSignal] = {}
-        walks = {cid: walk.taken for cid, walk in view.walks.items()}
+        walks = {cid: self._graded(walk.taken) for cid, walk in view.walks.items()}
         for cid, (tested, accepted) in gate_tests(self._knobs, self._bars, walks, self.block_size).items():
             self._replay.decide(tested, accepted)
             if accepted:
@@ -719,8 +721,7 @@ class BoundStop(StopSignal):
 
 def flips_over(arm: CellSheet, adopted: CellSheet, cells: Collection[str]) -> tuple[BarSubject, list[str]]:
     """*arm*'s fitness against *adopted*'s cell by cell, on those of *cells* both scored, which ride beside it."""
-    fitness = ROW_GRADES["fitness"]
-    own, against = arm.column(fitness), adopted.column(fitness)
+    own, against = arm.column("fitness"), adopted.column("fitness")
     shared = [cell for cell in cells if cell in own and cell in against]
     a, b = [own[cell] for cell in shared], [against[cell] for cell in shared]
     lift = (sum(a) - sum(b)) / len(shared) if shared else 0.0

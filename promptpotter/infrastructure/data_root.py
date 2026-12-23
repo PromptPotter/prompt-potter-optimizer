@@ -209,7 +209,7 @@ CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(ch
 _DEFINITION = Parsed(definition_layer, DefinitionLayer | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
 # An account dataset's starting prompts: their reader's proof in the landing reads them as Start does, beside their
-# definition and scorer (`maintenance/landing.py`).
+# definition and evaluator (`maintenance/landing.py`).
 _ORIGIN = Parsed(origin_layer, dict[str, dict[str, str]] | None)
 DATASET_ORIGIN = Kind("dataset origin", Scope.ACCOUNT, f"{_DATASETS}/**/{ORIGIN_FILE}", _SURVIVOR, _ORIGIN)
 _TASK_CONTEXT = Parsed(read_task_context, TaskDecomposition)

@@ -105,7 +105,8 @@ def _gated(name: str, own: float, parent: float, passed: bool) -> _Row:
     """An arm's first block under a gate's `bar: parent`, its objective *own* against its parent's *parent*, filed
     *passed*: a replay re-deciding it otherwise is a mismatch."""
     block, arm, knobs = [measurement(i, 1.0, objective=own) for i in range(2)], ArmKey(name), BeatsBarKnobs(bar="parent", thresholds=[])  # fmt: skip
-    test = bar_test(knobs, {arm: MinibatchBar(parent_id="p", objectives={"0": parent, "1": parent})}, arm, block, 2)
+    banked: dict[str, MinibatchBar] = {arm: MinibatchBar(parent_id="p", objectives={"0": parent, "1": parent})}
+    test = bar_test(knobs, banked, arm, sheet(block), 2)
     assert test is not None, f"guard: {name}'s block tested"
     return f"the parent gate's test of {name}", test[0], passed, {arm: sheet(block)}, None
 
@@ -183,7 +184,7 @@ def test_a_gates_thresholds_are_its_stages_and_a_walk_past_the_last_passed() -> 
         knobs = BeatsBarKnobs(bar="fixed", thresholds=thresholds)
         for stage in (1, 2):
             taken = walked[: stage * block]
-            test = bar_test(knobs, {}, arm, taken, block)
+            test = bar_test(knobs, {}, arm, sheet(taken), block)
             if stage > len(thresholds):
                 assert test is None, f"{thresholds}: a walk past the last stage was tested again"
                 continue
@@ -194,7 +195,7 @@ def test_a_gates_thresholds_are_its_stages_and_a_walk_past_the_last_passed() -> 
             # A re-grade reaches the replay: the same cells, graded under the bar, replay as cut.
             regraded = [measurement(i, 1.0, objective=0.0) for i in range(len(taken))]
             assert _replays(tested, False, regraded), "the replay read its recorded mean, not the rescored rows"
-    ungraded = bar_test(BeatsBarKnobs(bar="fixed", thresholds=[0.0]), {}, arm, [measurement(0, None)], block)
+    ungraded = bar_test(BeatsBarKnobs(bar="fixed", thresholds=[0.0]), {}, arm, sheet([measurement(0, None)]), block)
     assert ungraded is not None and ungraded[1] is False, "a stage with no graded cell passed"
 
 
@@ -205,7 +206,7 @@ def test_a_parent_gate_tests_each_arm_against_the_bar_banked_for_its_own_parent(
         weak: MinibatchBar(parent_id="p1", objectives={"0": 0.1, "1": 0.1}),
         strong: MinibatchBar(parent_id="p2", objectives={"0": 0.9, "1": 0.9}),
     }
-    level = [measurement(i, 1.0, objective=0.5) for i in range(2)]
+    level = sheet(measurement(i, 1.0, objective=0.5) for i in range(2))
     tests = gate_tests(BeatsBarKnobs(bar="parent", thresholds=[]), bars, dict.fromkeys((weak, strong), level), 2)
     assert {arm: passed for arm, (_, passed) in tests.items()} == {weak: True, strong: False}
     tested = tests[strong][0]

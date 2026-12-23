@@ -148,7 +148,7 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
             "scopes differ", "The members were read in different scopes.", False
         ),
         ReadingState.MEASURAND_DIFFERS: ReadingStateInfo(
-            "scorers differ", "The members were graded by different scorers.", False
+            "evaluators differ", "The members were graded by different evaluators.", False
         ),
         ReadingState.DATASET_DIFFERS: ReadingStateInfo(
             "datasets differ", "The members were measured on different datasets.", False
@@ -318,11 +318,13 @@ type MeasurandUnit = Literal["rate", "score", "theta", "seconds", "usd", "tokens
 
 
 class Measurand(FrozenModel):
-    """What is read off each cell, and under which scorer."""
+    """What is read off each cell, and under which parts."""
 
     kind: MeasurandKind
-    key: str = Field(description="The grade, the channel name or the expression text.")
-    scorer_id: str
+    key: str = Field(description="The role whose part is read, the channel name or the expression text.")
+    parts: dict[str, str] = Field(
+        description="Each part of the evaluator the reading reads, by name: its closure id. Another id re-reads."
+    )
     binary: bool = Field(
         description="DECLARED, never inferred from the values: every cell is 0 or 1, so a cell can flip."
     )

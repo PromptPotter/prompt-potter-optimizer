@@ -38,7 +38,7 @@ from promptpotter.application.optimizer_manifest import ManifestSelection, resol
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.run_phase_control import RunControl, run_control
 from promptpotter.application.runner.entry import JobAct, run_job
-from promptpotter.application.scoring.formula.compiler import scoring_revisions
+from promptpotter.application.scoring.formula.compiler import knob_part_ids
 from promptpotter.application.scoring.sample_measurement import CellLine
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.connectors import CONNECTORS
@@ -256,7 +256,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
                     )
                 rounds = laid.optimization.budget.rounds
                 assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
-                keys[seat.id] = cell_key(plan.cycle_id, rounds, plan.treatment.digest, scoring_revisions(laid))
+                keys[seat.id] = cell_key(plan.cycle_id, rounds, plan.treatment.digest, knob_part_ids(laid))
     return panel.samples(keys)
 
 
@@ -322,7 +322,7 @@ async def _run_inner_campaign(cell: _InnerCell, task: str) -> tuple[CycleResult,
         async with _open_seat(cell, store, spawner) as (job_id, act):
             # The seat's run ends inside: its exit is its END.
             ended, result = await run_job(job_id, store, act)
-            spans = line_spans(ended.store, ended.scoring.scorer, ended.hop)
+            spans = line_spans(ended.store, ended.evaluator_setup.evaluator, ended.hop)
     return result, line_rounds(spans)
 
 

@@ -1,53 +1,51 @@
-"""The row every formula calls by name, and the rows that need no matcher: arithmetic, ``math`` and ``average``."""
+"""The row every formula calls by name, the answer contract a row reading a reply states, and the rows reading
+none: arithmetic, ``math``, ``clamp`` and ``keep`` (`ARITHMETIC`), and the rows folding a run (`SERIES_ROWS`)."""
 
 import itertools
 import math
-from collections.abc import Callable, Iterable
+import statistics
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import NoReturn
+from typing import NamedTuple, NoReturn
 
+from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError, ScoringTermMissingError
+from promptpotter.domain.scoring import BindingAbsentError, MeasuredCell, ScoringFormulaError
 from promptpotter.shared.answer_text import AnswerSpan
+from promptpotter.shared.statistics import TWO_VALUES
 
 
 @dataclass(frozen=True, kw_only=True)
-class Function:
-    """A callable a formula names, declaring its whole contract, which every reader asks. A row stating a ``gold``
-    is a matcher (`matchers.py::_matcher`): its own readings are the spans ``answer`` tags ``in_form``, and a
-    ``fell_back`` span is a departure ``ports`` names."""
+class AnswerContract:
+    """What a row reading an answer against a gold states of it, which every reader of a reply asks: its own
+    readings are the spans ``answer`` tags ``in_form``, and a ``fell_back`` span is a departure ``ports`` names."""
 
-    name: str
-    call: Callable[..., float]
-    # The gold it grades, said to an operator; `""` where it grades none, so it is no matcher.
-    gold: str = ""
-    # Whether one row's gold is of it; `None` where it reads no gold text (a rank, a function), so no bank drafts it.
+    # The gold it grades, said to an operator.
+    gold: str
+    # The grader it ports and each departure from it.
+    ports: str
+    # Whether one row's gold is of it; `None` where it reads no gold text (a rank), so no bank drafts it.
     grades: Callable[[str], bool] | None = None
-    # The span `call` reads off a reply and how it found it (`AnswerSpan.form`); `None` where it reads no answer text.
+    # The span the row reads off a reply and how it found it (`AnswerSpan.form`); `None` where it reads no answer text.
     answer: Callable[[str], AnswerSpan] | None = None
-    # What scoring reads; `""` where it compares the raw text, or grades nothing.
+    # What scoring reads; `""` where it compares the raw text.
     reads: str = ""
     # The sentence a text-mode target prompt carries so scoring reads its reply (`reply_form`);
     # `""` where scoring declares no form.
     form: str = ""
     # It reads one of a closed label set, so a bank's labels are enumerated under its form.
     labels: bool = False
-    # What a prompt block may presume of a reply this matcher reads.
+    # What a prompt block may presume of a reply this row reads.
     admits: frozenset[Presumption] = frozenset()
-    # Where the truth sits in a ranking `call` reads of its own, and its width; `None` where it
+    # Where the truth sits in a ranking the row reads of its own, and its width; `None` where it
     # reads none, so its cells carry the backend's (`backend_rank`).
     ranking: Callable[[MeasuredCell], tuple[int | None, int]] | None = None
-    # DECLARED: `call` answers 0 or 1, never between, so its mean is a share of hits.
-    two_valued: bool
-    # It folds a run of numbers, so it may take a formula's one generator.
-    series: bool = False
-    # Each graded field's verdict, by name; `None` where `call` grades one answer.
-    fields: Callable[[str, str], dict[str, bool]] | None = None
-    # The grader it ports and each departure from it; `""` where it grades nothing.
-    ports: str = ""
-    # Which contract this is, from 1: it rises when `call` or `answer` would read some gold and reply
-    # otherwise, so a reading keyed under another revision is another grader's (`contract_revisions`).
-    revision: int
+
+    def __post_init__(self) -> None:
+        if not self.gold or not self.ports:
+            raise ValueError("an answer contract states the gold it grades and the grader it ports")
+        if self.labels and not self.form:
+            raise ValueError("an answer contract reading a closed label set declares a form to enumerate it under")
 
     @property
     def note(self) -> str:
@@ -55,12 +53,118 @@ class Function:
         return f"{self.reads} {self.form}".strip()
 
 
+class Range(NamedTuple):
+    """What an expression answers (`compiler.py::_range`): its closed value set where it has one, its bounds, and the
+    unit a level of it reads in where its text says one."""
+
+    value_set: frozenset[float] | None = None
+    lo: float = -math.inf
+    hi: float = math.inf
+    unit: MeasurandUnit | None = None
+
+    @classmethod
+    def of(cls, values: frozenset[float]) -> Range:
+        return cls(values, min(values), max(values), "rate" if values <= TWO_VALUES else None)
+
+    @property
+    def binary(self) -> bool:
+        return self.value_set is not None and self.value_set <= TWO_VALUES
+
+    @property
+    def settled(self) -> float | None:
+        """Its one value, where it has one."""
+        return self.lo if self.lo == self.hi else None
+
+
+def two_valued(*_: Range) -> Range:
+    return Range.of(TWO_VALUES)
+
+
+def unit_interval(*_: Range) -> Range:
+    return Range(lo=0.0, hi=1.0)
+
+
+def _from_zero(*_: Range) -> Range:
+    return Range(lo=0.0)
+
+
+# The widest finite set the walk carries through an operator; past it, bounds alone.
+_SET_CAP = 64
+
+
+def monotone(op: Callable[..., float]) -> Callable[..., Range]:
+    """The range of *op*, monotone in each argument: its arguments' sets combined where each is closed and small, else
+    their bounds' corners (``0 * inf`` and ``inf - inf`` name no corner)."""
+
+    def answers(*args: Range) -> Range:
+        sets = [r.value_set or () for r in args]
+        if all(sets) and math.prod(map(len, sets)) <= _SET_CAP:
+            return Range.of(frozenset(float(op(*combo)) for combo in itertools.product(*sets)))
+        corners = [c for combo in itertools.product(*((r.lo, r.hi) for r in args)) if (c := op(*combo)) == c]
+        return Range(None, min(corners, default=0.0), max(corners, default=0.0))
+
+    return answers
+
+
+def either(*args: Range) -> Range:
+    """One of *args*' values: their sets' union, else their bounds' hull; the unit they share."""
+    sets = [r.value_set or frozenset() for r in args]
+    if args and all(sets):
+        return Range.of(frozenset().union(*sets))
+    units = {r.unit for r in args}
+    return Range(
+        None,
+        min((r.lo for r in args), default=-math.inf),
+        max((r.hi for r in args), default=math.inf),
+        units.pop() if len(units) == 1 else None,
+    )
+
+
+def _least_or_most(pick: Callable[..., float]) -> Callable[..., Range]:
+    return lambda *args: args[0] if len(args) == 1 else monotone(pick)(*args)
+
+
+def _hull(*args: Range) -> Range:
+    """A mean or a median lies within its values' hull, and takes none of their set."""
+    held = either(*args)
+    return Range(None, held.lo, held.hi, held.unit)
+
+
+def _median_of(*args: Range) -> Range:
+    """A median of two-valued values may fall between them: no share, so its unit is no `rate`."""
+    held = _hull(*args)
+    return held._replace(unit=None) if held.unit == "rate" else held
+
+
+def _clamped(held: Range) -> Range:
+    inside = monotone(lambda v: max(0.0, min(1.0, v)))(held)
+    return inside if inside.unit is not None else inside._replace(unit="rate" if held.unit == "rate" else None)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Function:
+    """A callable a formula names; a row reading an answer against a gold states its ``contract``."""
+
+    name: str
+    call: Callable[..., float]
+    # Which version of `call` (and of its contract's `answer`) this is, from 1: it rises when either would read
+    # some gold and reply otherwise, so a reading keyed under another revision is another grader's.
+    revision: int
+    # It folds a run of numbers, so it may take a formula's one generator, and one argument over a selection (`rows=`).
+    series: bool = False
+    # What it answers off what its arguments answer; unbounded where its row states nothing.
+    answers: Callable[..., Range] = lambda *_: Range()
+    # It may answer many values: a series row handed one folds the cell's own run.
+    many: bool = False
+    contract: AnswerContract | None = None
+
+
 class _Absent:
     """A value the record does not carry (`field` of a name it lacks): read as a number, truth or order, it makes
     the cell unscorable, never a 0; it lives inside one evaluate."""
 
     def _unread(self, *_: object) -> NoReturn:
-        raise ScoringTermMissingError("a formula read a value the record does not carry")
+        raise BindingAbsentError("a formula read a value the record does not carry")
 
     __bool__ = __float__ = __int__ = __index__ = __abs__ = __round__ = _unread
     __eq__ = __lt__ = __le__ = __gt__ = __ge__ = _unread
@@ -96,20 +200,53 @@ def _pow(base: object, exponent: object) -> float:
     return float(numeric(base) ** numeric(exponent))
 
 
-def _average(*values: object) -> float:
-    """Of its arguments, or of the one run it is handed; an absent value raises as any arithmetic does."""
+def _run(values: tuple[object, ...]) -> list[float]:
+    """The numbers a series row folds: its arguments, the one run it is handed, or a map-valued part's values; an
+    absent value raises as any arithmetic does."""
     run = values[0] if len(values) == 1 and isinstance(values[0], Iterable) else values
-    if not (numbers := [numeric(v) for v in run]):
+    return [numeric(v) for v in (run.values() if isinstance(run, Mapping) else run)]
+
+
+def _average(*values: object) -> float:
+    if not (numbers := _run(values)):
         raise ValueError("average of no values")
     return sum(numbers) / len(numbers)
 
 
-_ARITHMETIC: dict[str, Callable[..., float]] = {"min": min, "max": max, "float": float, "int": int, "bool": bool}
-_ARITHMETIC |= {"abs": abs, "round": round, "log": math.log, "sqrt": math.sqrt, "exp": math.exp, "pow": _pow}
+def _median(*values: object) -> float:
+    if not (numbers := _run(values)):
+        raise ValueError("median of no values")
+    return float(statistics.median(numbers))
+
+
+def _clamp(value: object) -> float:
+    """Into 0..1; a non-finite value is missing data, never a perfect 1 (``min(1.0, nan)`` is 1.0)."""
+    if not math.isfinite(number := numeric(value)):
+        raise ValueError(f"clamp of {number!r}")
+    return max(0.0, min(1.0, number))
+
+
+def _keep(value: object, weight: object, anchor: object) -> float:
+    """At *anchor* or below a cell keeps its score, at twice it loses half of *weight*."""
+    x, w, a = numeric(value), numeric(weight), numeric(anchor)
+    if a <= 0.0 or not 0.0 <= w <= 1.0:
+        raise ValueError(f"keep reads a weight in 0..1 against an anchor above 0, not {w} against {a}")
+    return round(1 - w, 9) + w * a / max(a, x)
+
+
+_PLAIN: dict[str, Callable[..., float]] = {"float": float, "int": int, "round": round, "log": math.log, "pow": _pow}
+_FROM_ZERO: dict[str, Callable[..., float]] = {"abs": abs, "sqrt": math.sqrt, "exp": math.exp}
 ARITHMETIC: tuple[Function, ...] = (
-    *(
-        Function(name=name, call=call, two_valued=False, series=name in ("min", "max"), revision=1)
-        for name, call in _ARITHMETIC.items()
-    ),
-    Function(name="average", call=_average, two_valued=False, series=True, revision=1),
+    Function(name="min", call=min, series=True, answers=_least_or_most(min), revision=1),
+    Function(name="max", call=max, series=True, answers=_least_or_most(max), revision=1),
+    Function(name="bool", call=bool, answers=two_valued, revision=1),
+    *(Function(name=name, call=call, revision=1) for name, call in _PLAIN.items()),
+    *(Function(name=name, call=call, answers=_from_zero, revision=1) for name, call in _FROM_ZERO.items()),
+    Function(name="clamp", call=_clamp, answers=_clamped, revision=1),
+    Function(name="keep", call=_keep, answers=unit_interval, revision=1),
+)
+# The rows folding a run, each of which may read a selection's rows (`rows=`).
+SERIES_ROWS: tuple[Function, ...] = (
+    Function(name="average", call=_average, series=True, answers=_hull, revision=1),
+    Function(name="median", call=_median, series=True, answers=_median_of, revision=1),
 )

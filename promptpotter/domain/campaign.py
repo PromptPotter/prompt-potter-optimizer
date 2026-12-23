@@ -27,7 +27,7 @@ class BenchSet(FrozenModel):
     dataset_hash: str
     split: DatasetSplit | None
     bench_rows: CellSet
-    scorer_id: str
+    evaluator_id: str
     models: dict[str, str]
     origin: str
 
@@ -37,7 +37,7 @@ def bench_set_of(
     dataset_hash: str,
     split: DatasetSplit | None,
     bench_rows: CellSet,
-    scorer_id: str,
+    evaluator_id: str,
     instrument_id: str,
     origin_params: PipelineParams | None,
     origin: str,
@@ -47,7 +47,7 @@ def bench_set_of(
         dataset_hash=dataset_hash,
         split=split,
         bench_rows=bench_rows,
-        scorer_id=scorer_id,
+        evaluator_id=evaluator_id,
         models={} if origin_params is None else origin_params.models,
         origin=origin,
     )

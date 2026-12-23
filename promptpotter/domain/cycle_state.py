@@ -13,7 +13,6 @@ from promptpotter.domain.activity import ActivityAt
 from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Proposed, Skipped
 from promptpotter.domain.bench import BenchReading, BenchScore
 from promptpotter.domain.campaign_config import LivesConfig
-from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
 from promptpotter.domain.cycle_line import (
     CAMPAIGN,
@@ -36,7 +35,7 @@ from promptpotter.domain.cycle_line import (
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
-from promptpotter.domain.fitness_fold import FoldBasis
+from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, on_enclosing_ray, row_basis
 from promptpotter.domain.paired_reading import ArmKey, PairedReading
@@ -86,9 +85,9 @@ from promptpotter.domain.records.rounds import (
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, ErrorRecord, Paused, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import (
     BenchOpenFold,
+    EvaluatorBoundRecord,
     ResolvedRunRecord,
     RunWiringRecord,
-    ScoringLockedRecord,
 )
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
@@ -216,7 +215,7 @@ class StandingArm(NamedTuple):
     """One arm of one round as its records left it; ``fold`` is `Narration.fold`."""
 
     state: ArmState
-    fold: ScoreSummary | None
+    fold: ArmFold | None
     # Of its cells, those its race caught it up on (`Narration.caught`).
     caught: tuple[str, ...]
     # The live round's walk as its lines file it (`Narration.walked`): its rows, and the sample
@@ -791,6 +790,7 @@ class CycleState:
             held.level_series,
             live,
             formula=None if self.formula is None else self.formula.formula,
+            graded_parts=None if self.filed_basis is None else self.filed_basis.evaluator.graded_parts,
             error=self.facts.error,
             nodes={node: list(calls) for node, calls in self._calls.get(live, {}).items()},
             bench=self._benched,
@@ -1018,12 +1018,12 @@ ARM_ACTS: Line[list[ArmAct], list[ArmAct]] = Line(
     CAMPAIGN,
     read=lambda acts: [record.act for record in acts.value()],
 )
-# Each origin bench pairing the campaign's lines filed, by the other campaign and the scorer it was read under: a later
+# Each origin bench pairing the campaign's lines filed, by the other campaign and the evaluator it was read under: a later
 # filing of one pair stands over an earlier.
 ORIGIN_PAIRINGS: Line[list[OriginBenchPairedRecord], dict[tuple[str, str], PairedReading]] = Line(
     EachOf(OriginBenchPairedRecord),
     dict,
-    lambda held, own, _: held | {(record.other, record.scorer_id): record.reading for record in own},
+    lambda held, own, _: held | {(record.other, record.part_id): record.reading for record in own},
     CAMPAIGN,
 )
 # Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends.
@@ -1147,13 +1147,15 @@ def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> Cyc
         from_candidate=minted.from_candidate,
         fork=minted.fork,
         spawned_by=facts.spawned_by,
-        scorer_cell_formula=None if formula is None else formula.formula,
+        composite_formula=None if formula is None else formula.formula,
         intervened_at=own.intervened_at,
         superseded_by=facts.superseded_by,
         taken_forks=sorted(facts.taken_forks),
         rounds=[
             IndexRound(
-                round=n, fitness=None if (fold := close.fold) is None else fold.fitness, health=RoundHealth.of(close)
+                round=n,
+                fitness=None if (fold := close.fold) is None else fold.value("fitness"),
+                health=RoundHealth.of(close),
             )
             for n, close in standing.rounds.items()
         ],
@@ -1384,7 +1386,7 @@ SCREENED = (
     LastOf(PartitionRecord),
     LastOf(RunPhaseRecord),
     LastOf(RunWiringRecord),
-    LastOf(ScoringLockedRecord),
+    LastOf(EvaluatorBoundRecord),
     LastOf(ResolvedRunRecord),
     LedgerClock,
     EachOf(ArmActRecord),

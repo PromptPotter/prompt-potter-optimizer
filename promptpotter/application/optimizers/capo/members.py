@@ -39,7 +39,7 @@ from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
+from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
 
@@ -55,7 +55,7 @@ class PopulationKept(Replayed, kind="population_kept"):
         return {
             key: sum(read.values()) / len(read)
             for key in self.survivors
-            if (read := {**self.earlier.get(key, {}), **_scores(rows[key].cells)})
+            if (read := {**self.earlier.get(key, {}), **rows[key].column("fitness")})
         }
 
     def rank(self, rows: Mapping[ArmKey, CellSheet]) -> list[ArmKey]:
@@ -159,10 +159,6 @@ class Blocks(optimizer_contract.Sampler):
                 f"blocks: the search split holds {len(pool)} rows, fewer than one block of {knobs.block_size}"
             )
         return round_samples(pool[: n_blocks * knobs.block_size], knobs.block_size)
-
-
-def _scores(cells: Sequence[GradedCell]) -> dict[str, float]:
-    return {c.key: float(ROW_GRADES["fitness"].read(c)) for c in cells if c.scored}
 
 
 class CapoInitKnobs(RewriteKnobs):
@@ -307,7 +303,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         earlier = {
             key: read
             for key in measured.electable
-            if (read := {k: v for rr in lineage.rounds for k, v in _scores(rr.rows(key).cells).items()})
+            if (read := {k: v for rr in lineage.rounds for k, v in rr.rows(key).column("fitness").items()})
         }
         inputs = PopulationKept(survivors=measured.electable, earlier=earlier)
         ranked = ctx.read(Replay).decide(inputs, inputs.rank(measured.rows))

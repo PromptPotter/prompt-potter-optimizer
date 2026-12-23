@@ -4,13 +4,12 @@ never with an arm id."""
 
 from typing import Any
 
-from factories import PROMPT_INFO, fact_root, pipeline_schema, prompted
+from factories import PROMPT_INFO, evaluator_over, fact_root, pipeline_schema, prompted
 
 from promptpotter.application.datasets.loaders import archive_entry
 from promptpotter.application.initialization.wiring import identity_layer
 from promptpotter.application.pipeline_resolve import ParamLayers, configured, laid_reply_form
-from promptpotter.application.scoring.formula.compiler import auto_scorer_id
-from promptpotter.application.scoring.formula.matchers import matcher_of, reply_form
+from promptpotter.application.scoring.formula.matchers import reply_form
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
@@ -114,23 +113,25 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
     # The point sends `sent` under every judge: its cells file apart, its arm id stays.
     point = configured(fact_root().home, OptSearchPoint(pipeline_params=sent), schema)
     a, b = (_filed_under(schema, point, identity({"answer": judge("sealqa", model)})) for model in ("a", "b"))
-    # The form is spliced at render: one individual under two scorers is two cells, never one under two forms.
+    # The form is spliced at render: one individual under two fitness parts is two cells, never one under two forms.
     chain = pipeline_schema([PipelineNode(name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True)])
     tagged = configured(fact_root().home, prompted("llm_only", instruction="Tag the row."), chain)
-    scorers = (("label_match(predicted, ground_truth)", ("FALSE", "TRUE")), ("em_match(predicted, ground_truth)", None))
-    forms = [_filed_under(laid_reply_form(chain, reply_form(matcher_of(s), labels)), tagged) for s, labels in scorers]
+    parts = (("label_match(predicted, ground_truth)", ("FALSE", "TRUE")), ("em_match(predicted, ground_truth)", None))
+    forms = [
+        _filed_under(laid_reply_form(chain, reply_form((s.split("(")[0],), labels)), tagged) for s, labels in parts
+    ]
 
     def asked(**lever: Any) -> str:
         return hash_call(ChatRequest(messages=[{"role": "user", "content": "q"}], model="m", **lever), provider="p")
 
     banks = [dataset_hash([Sample(id=0, query="q", ground_truth="g", question=question)]) for question in "ab"]
-    scorer_ids = [auto_scorer_id(s, None, judge_instrument=None) for s, _ in scorers]
+    evaluator_ids = [evaluator_over(fitness=f"clamp({s})").id for s, _ in parts]
     rows: list[tuple[str, str, str, bool]] = [
         ("a judge", a.config_key, b.config_key, True),
         ("a judge, on the arm id", a.prompt_fields_id, b.prompt_fields_id, False),
         ("an edit on the second prompt node", *_second_node_keys(), True),
-        ("two scorers' forms", forms[0].config_key, forms[1].config_key, True),
-        ("two scorers", scorer_ids[0], scorer_ids[1], True),
+        ("two fitness parts' forms", forms[0].config_key, forms[1].config_key, True),
+        ("two fitness parts", evaluator_ids[0], evaluator_ids[1], True),
         ("reasoning OFF against the omitted rung", asked(reasoning_effort="none"), asked(), True),
         ("a bank's question", banks[0], banks[1], True),
     ]

@@ -21,8 +21,8 @@ from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, Replied, ReplyItem, arm_end
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
-from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.dashboard_rows import OptimizerLimit
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
@@ -257,7 +257,7 @@ class Parent(CycleRead, Protocol):
     def point(self) -> JobSearchPoint: ...
     @property
     def fitness(self) -> FitnessFact | None:
-        """What the parent SCORED the round it last ended on, in its scorer's unit, never a θ
+        """What the parent SCORED the round it last ended on, in its fitness part's unit, never a θ
         reading; ``None`` is unmeasured."""
 
     async def measure(self, individual_id: str, cells: list[Sample]) -> CellSheet: ...
@@ -329,12 +329,16 @@ class Target(CycleRead, Protocol):
         ...
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
-        """*cells* as a sheet of the session's scorer, the one every row a member holds was graded by."""
+        """*cells* as a sheet of the session's evaluator, the one every row a member holds was graded by."""
 
     @property
-    def cell_formula(self) -> str: ...
+    def composite_text(self) -> str | None:
+        """The text of the session's `composite` part, where it reads more than its `fitness` part; ``None`` where
+        the two are one number."""
+        ...
+
     @property
-    def matcher(self) -> str | None: ...
+    def contract_rows(self) -> tuple[str, ...]: ...
     def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
         """The entries of packs *names* in the run's account that the run admits, by content id."""
 
@@ -778,7 +782,7 @@ class MeasuredRound:
     # Every arm as the round files it, its walk's rows whole: the panel in slot order, then each reference.
     filed: dict[ArmKey, ReadArm]
     # Each filed arm's fold of those rows (`domain/fitness_fold.py::arm_folds`); none for an arm refused before a cell.
-    folds: dict[ArmKey, ScoreSummary]
+    folds: dict[ArmKey, ArmFold]
     # Each arm (`b`) over the individual it was judged against (`a`).
     vs_reference: dict[ArmKey, PairedReading]
     electable: list[ArmKey]
@@ -908,7 +912,7 @@ class Selector(NodeMember, Protocol):
     def covered(self, _selected: SelectedOptimizer, cells: CellSheet, _adopted: Collection[str]) -> int:
         """The cells of an arm the round's coverage floor counts, so whether ``select`` can read it at all (a cut round
         none clears is unwound): every scored one, *adopted* holding the cells the adopted answered."""
-        return len({cell.key for cell in cells if cell.scored})
+        return len({cell.key for cell in cells if cells.scored(cell)})
 
     def select(self, ctx: NodeContext, measured: MeasuredRound) -> Selection: ...
 

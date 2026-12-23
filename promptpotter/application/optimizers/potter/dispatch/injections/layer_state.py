@@ -272,9 +272,10 @@ _ELECTIONS_HEADER = (
 
 def _read(rr: Round, key: ArmKey) -> str:
     fold = rr.folds.get(key)
-    if fold is None or fold.fitness is None or not fold.total:
+    fitness = None if fold is None else fold.role("fitness")
+    if fold is None or fitness is None or not fold.total:
         return "unscored"
-    return f"{level_text(fold.fitness, fold.fitness_unit)} on {fold.total}"
+    return f"{level_text(fitness.value, fitness.unit)} on {fold.total}"
 
 
 def _how_won(rr: Round, key: ArmKey) -> str:

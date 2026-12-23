@@ -128,35 +128,68 @@
             "title": "ErrorCategory",
             "type": "string"
           },
+          "GradedParts": {
+            "additionalProperties": false,
+            "description": "The readers' one choice of parts, role word to part name (`CampaignConfig.graded_parts`).",
+            "properties": {
+              "composite": {
+                "minLength": 1,
+                "title": "Composite",
+                "type": "string"
+              },
+              "fitness": {
+                "minLength": 1,
+                "title": "Fitness",
+                "type": "string"
+              },
+              "hit": {
+                "minLength": 1,
+                "title": "Hit",
+                "type": "string"
+              }
+            },
+            "required": [
+              "fitness",
+              "composite",
+              "hit"
+            ],
+            "title": "GradedParts",
+            "type": "object"
+          },
           "Grading": {
             "additionalProperties": false,
-            "description": "What a cell was graded under: a config's ``scoring`` and the ``judges`` its terms name.",
+            "description": "What a cell was graded under: a config's ``evaluator`` and ``graded_parts``, the ``judges`` its parts read and\nthe ``rows=origin`` values its line bound.",
             "properties": {
+              "bound": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "title": "Bound",
+                "type": "object"
+              },
+              "evaluator": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "Evaluator",
+                "type": "object"
+              },
+              "graded_parts": {
+                "$ref": "#/$defs/GradedParts"
+              },
               "judges": {
                 "additionalProperties": {
                   "$ref": "#/$defs/JudgeSpec"
                 },
                 "title": "Judges",
                 "type": "object"
-              },
-              "scoring": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "additionalProperties": {
-                      "type": "string"
-                    },
-                    "type": "object"
-                  }
-                ],
-                "title": "Scoring"
               }
             },
             "required": [
-              "scoring",
-              "judges"
+              "evaluator",
+              "graded_parts",
+              "judges",
+              "bound"
             ],
             "title": "Grading",
             "type": "object"
@@ -930,10 +963,6 @@
             "title": "Config Key",
             "type": "string"
           },
-          "fk": {
-            "title": "Fk",
-            "type": "string"
-          },
           "new_samples": {
             "default": [],
             "items": {
@@ -955,6 +984,13 @@
             "title": "New Samples",
             "type": "array"
           },
+          "parts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "object"
+          },
           "sig": {
             "items": {
               "items": {},
@@ -966,7 +1002,7 @@
         },
         "required": [
           "config_key",
-          "fk",
+          "parts",
           "sig"
         ],
         "title": "SampleFoldRow",
@@ -3196,7 +3232,24 @@
                   }
                 ],
                 "default": null,
-                "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on its own objective, and the campaign's headline is the bench score; this only picks the number the human READS, client-overridable per session. `ability` shows θ where the selector stamps one, and fitness where it stamps none; under a per-round resubset fitness is subset-relative, so `ability` leads. Rides the `composite_fitness_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
+                "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on its own objective, and the campaign's headline is the bench score; this only picks the number the human READS, client-overridable per session. `ability` shows θ where the selector stamps one, and fitness where it stamps none; under a per-round resubset fitness is subset-relative, so `ability` leads. Rides the `composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
+              },
+              "evaluator": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "maxLength": 2048,
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The campaign's evaluator: one map of named parts, each an expression over a cell's bindings and the parts it names, compiled once per run. `graded_parts` names which part plays each role.",
+                "title": "Evaluator"
               },
               "exclude_nodes": {
                 "anyOf": [
@@ -3212,6 +3265,18 @@
                 ],
                 "default": null,
                 "title": "Exclude Nodes"
+              },
+              "graded_parts": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/_GradedPartsFields"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Which evaluator part each role reads: `fitness` (a cell's score, a number per cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit)."
               },
               "hard_sample_order": {
                 "anyOf": [
@@ -3243,7 +3308,7 @@
                   }
                 ],
                 "default": null,
-                "description": "LLM-as-judge graders for datasets whose answer is free text, where no deterministic matcher can grade a cell. Each value names a registered judge (`promptpotter.judges`) and the models to run it on; its verdict is banked as a per-sample observation the `scoring` formula reads. **The KEY is the term that formula reads, not the judge's name** — so one cell can carry several graded terms, which is what a multi-step schema (retrieve -> ground -> answer) is, and two terms may run the same rubric on different models without one verdict landing on top of the other. Declaration order is the step order. Swapping a judge invalidates every verdict taken under the old one, so a resume must run divergence detection rather than carry them forward. **Their models are declared here and inherited from nowhere** — not from the permitted model set, not from the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved with whatever the search was last steered to would not be one.",
+                "description": "LLM-as-judge graders for datasets whose answer is free text, where no deterministic matcher can grade a cell. Each value names a registered judge (`promptpotter.judges`) and the models to run it on; its verdict is banked as a per-sample observation the `evaluator`'s parts read. **The KEY is the name a part reads, not the judge's name** — so one cell can carry several graded terms, which is what a multi-step schema (retrieve -> ground -> answer) is, and two terms may run the same rubric on different models without one verdict landing on top of the other. Declaration order is the step order. Swapping a judge invalidates every verdict taken under the old one, so a resume must run divergence detection rather than carry them forward. **Their models are declared here and inherited from nowhere** — not from the permitted model set, not from the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved with whatever the search was last steered to would not be one.",
                 "title": "Judges"
               },
               "optimization": {
@@ -3329,26 +3394,6 @@
                 "default": null,
                 "description": "The run's one seed. It seeds which rows fall where and the order the search pool reads in: each row ranks by this and its content (`Sample.key`), never its slot, so a reordered bank holds out the same rows and reads them in the same order; it keys every draw the optimizer makes (`Cycle.rng`). An L4 seat seeds its solver node from it too.",
                 "title": "Run Seed"
-              },
-              "scoring": {
-                "anyOf": [
-                  {
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  {
-                    "additionalProperties": {
-                      "maxLength": 2048,
-                      "type": "string"
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Scoring"
               },
               "sp_budget_origin": {
                 "anyOf": [
@@ -3945,6 +3990,52 @@
               }
             },
             "title": "_DatasetSplitFields",
+            "type": "object"
+          },
+          "_GradedPartsFields": {
+            "additionalProperties": false,
+            "properties": {
+              "composite": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Composite"
+              },
+              "fitness": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Fitness"
+              },
+              "hit": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hit"
+              }
+            },
+            "title": "_GradedPartsFields",
             "type": "object"
           },
           "_JudgeSpecFields": {
@@ -4878,7 +4969,7 @@
           },
           "reasoning": {
             "default": "",
-            "description": "The model's own thinking channel (``message.reasoning`` on the OpenAI-compat wire); empty for non-reasoning models. A CORE field: a model with nowhere to put its internal process answers without one, so the slot is part of the ask and capturing it is part of the contract. Strictly ANALYTICAL — it rides the ledger to the audit trail and the operator's node detail, and must NEVER feed a gate, metric, validator, scorer, or cache key. Having no code reader is by design; do not delete it as dead surface.",
+            "description": "The model's own thinking channel (``message.reasoning`` on the OpenAI-compat wire); empty for non-reasoning models. A CORE field: a model with nowhere to put its internal process answers without one, so the slot is part of the ask and capturing it is part of the contract. Strictly ANALYTICAL — it rides the ledger to the audit trail and the operator's node detail, and must NEVER feed a gate, metric, validator, evaluator, or cache key. Having no code reader is by design; do not delete it as dead surface.",
             "title": "Reasoning",
             "type": "string"
           },
@@ -6121,7 +6212,7 @@
           },
           "reasoning": {
             "default": "",
-            "description": "The model's own thinking channel (``message.reasoning`` on the OpenAI-compat wire); empty for non-reasoning models. A CORE field: a model with nowhere to put its internal process answers without one, so the slot is part of the ask and capturing it is part of the contract. Strictly ANALYTICAL — it rides the ledger to the audit trail and the operator's node detail, and must NEVER feed a gate, metric, validator, scorer, or cache key. Having no code reader is by design; do not delete it as dead surface.",
+            "description": "The model's own thinking channel (``message.reasoning`` on the OpenAI-compat wire); empty for non-reasoning models. A CORE field: a model with nowhere to put its internal process answers without one, so the slot is part of the ask and capturing it is part of the contract. Strictly ANALYTICAL — it rides the ledger to the audit trail and the operator's node detail, and must NEVER feed a gate, metric, validator, evaluator, or cache key. Having no code reader is by design; do not delete it as dead surface.",
             "title": "Reasoning",
             "type": "string"
           },
@@ -7299,7 +7390,7 @@
             "type": "string"
           },
           "thresholds": {
-            "description": "Under bar=fixed, one bar per stage: after its i-th block an arm's mean objective over every cell it has graded must be at or above thresholds[i-1] (OpenEvolve's cascade passes a stage at >= its threshold), and a walk past the last stage passed. One value is a fixed gate, several a cascade. Stated on this campaign's formula (the row's `objective` grade): a threshold never carries across two formulas.",
+            "description": "Under bar=fixed, one bar per stage: after its i-th block an arm's mean objective over every cell it has graded must be at or above thresholds[i-1] (OpenEvolve's cascade passes a stage at >= its threshold), and a walk past the last stage passed. One value is a fixed gate, several a cascade. Stated on this campaign's evaluator (its `composite` role's part): a threshold never carries across two evaluators.",
             "items": {
               "type": "number"
             },
@@ -10522,7 +10613,7 @@
           },
           "Measurand": {
             "additionalProperties": false,
-            "description": "What is read off each cell, and under which scorer.",
+            "description": "What is read off each cell, and under which parts.",
             "properties": {
               "binary": {
                 "description": "DECLARED, never inferred from the values: every cell is 0 or 1, so a cell can flip.",
@@ -10530,16 +10621,20 @@
                 "type": "boolean"
               },
               "key": {
-                "description": "The grade, the channel name or the expression text.",
+                "description": "The role whose part is read, the channel name or the expression text.",
                 "title": "Key",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/MeasurandKind"
               },
-              "scorer_id": {
-                "title": "Scorer Id",
-                "type": "string"
+              "parts": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Each part of the evaluator the reading reads, by name: its closure id. Another id re-reads.",
+                "title": "Parts",
+                "type": "object"
               },
               "unit": {
                 "$ref": "#/$defs/MeasurandUnit"
@@ -10548,7 +10643,7 @@
             "required": [
               "kind",
               "key",
-              "scorer_id",
+              "parts",
               "binary",
               "unit"
             ],

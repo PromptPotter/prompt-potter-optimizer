@@ -5,16 +5,17 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast, get_args
 
-from pydantic import PlainSerializer, PlainValidator, WithJsonSchema
+from pydantic import Field, PlainSerializer, PlainValidator, WithJsonSchema
 from pydantic_core import core_schema
 
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO
-from promptpotter.domain.scoring_spec import CRITERION_BASE
 from promptpotter.domain.spend import StepUsage, TokenAccount
-from promptpotter.domain.wire_record import ALWAYS, BY_HAND, REST, WireRecord, always_as, real, text, whole
+from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.wire_record import ALWAYS, BY_HAND, REST, WireRecord, always_as, real, text
 from promptpotter.shared.answer_text import AnswerForm, AnswerSpan
 from promptpotter.shared.errors import BadRequestError, ErrorCategory, is_error_result
+from promptpotter.shared.statistics import TWO_VALUES
 from promptpotter.shared.worded import Worded
 
 # What a cell's `predicted` reads when its pipeline ran and emitted nothing parseable.
@@ -363,77 +364,117 @@ class ScoringFormulaError(BadRequestError):
     """A formula↔trace contract bug every cell fails: it halts loud, never swallowed to ``0.0``."""
 
 
-class ScoringTermMissingError(ScoringFormulaError):
-    """PER-CELL, unlike its parent: ``Scorer.grade`` reads the row UNSCORED and keeps the paid."""
+class BindingAbsentError(ScoringFormulaError):
+    """PER-CELL, unlike its parent: a name the cell's record lacks leaves the part reading it absent on that cell
+    (`Grade.unscored`), and the cell's other parts stand."""
 
 
-# Each graded field's verdict in the gold's order; a tuple so a grade stays hashable.
-FieldHits = tuple[tuple[str, bool], ...]
+# One part's value on one cell: a number, or a map-valued part's number per key (`(E for k in I)`).
+PartValue = float | dict[str, float]
+
+# A role word a reader that cannot name a part chooses by (`GradedParts`).
+RoleWord = Literal["fitness", "composite", "hit"]
 
 
-def _answer_form(value: object) -> AnswerForm:
-    if value not in get_args(AnswerForm):
-        raise TypeError(f"Grade.answer_form is {value!r}, not one of {get_args(AnswerForm)}")
-    return cast("AnswerForm", value)
+class GradedParts(FrozenModel):
+    """The readers' one choice of parts, role word to part name (`CampaignConfig.graded_parts`)."""
+
+    fitness: str = Field(min_length=1)
+    composite: str = Field(min_length=1)
+    hit: str = Field(min_length=1)
+
+    def part(self, role: RoleWord) -> str:
+        return cast("str", getattr(self, role))
 
 
-def _read_field_hits(value: object) -> FieldHits:
-    if not isinstance(value, Mapping) or not all(
-        isinstance(name, str) and isinstance(hit, bool) for name, hit in value.items()
-    ):
-        raise TypeError(f"Grade.field_hits is {value!r}, not an object of booleans")
-    return tuple(value.items())
+RowsFoldRow = Literal["average", "median"]
+ROWS_FOLD_ROWS: frozenset[str] = frozenset(get_args(RowsFoldRow))
 
 
-class Grade(NamedTuple):
-    """ERRORED is both ``0.0``, graded without the formula; UNSCORED is both ``None`` + a reason."""
+class RowsFold(FrozenModel):
+    """A rows-scope part's text (B4): one series row over one name each cell binds or holds."""
 
-    fitness: float | None
-    objective: float | None
-    unscored: str | None
-    # What the matcher compared to the truth; `None` where the formula reads no answer text.
-    span: str | None
-    # How the reply carried `span` (`Scorer.grade`); `None` beside a `None` span, or where the cell
-    # never recorded how its reply was asked.
-    answer_form: AnswerForm | None
-    # Where the truth sits in the ranking the formula reads, and its width; a `None` rank beside a width is a miss.
-    ground_truth_rank: int | None
-    n_candidates: int | None
-    # `None` where the formula grades one answer, not several fields.
-    field_hits: FieldHits | None = None
+    row: RowsFoldRow
+    of: str
+
+
+class PartFacts(FrozenModel):
+    """What one part's text derives (`compiler.py::_range`: its bounds and unit) and its closure id."""
+
+    id: str
+    # A rows-scope part's fold, which its level reads over an arm's cells; ``None`` for a cell-scope part.
+    rows_fold: RowsFold | None
+    value_set: frozenset[float] | None
+    lo: float | None
+    hi: float | None
+    unit: MeasurandUnit
+    reads_right: bool
+    # The bindings its closure reads off the record.
+    reads: frozenset[str]
+
+    @property
+    def binary(self) -> bool:
+        return self.value_set is not None and self.value_set <= TWO_VALUES
+
+
+class EvaluatorFacts(FrozenModel):
+    """A compiled map's facts, never the map: what a sheet off a filed record reads with no `Evaluator`."""
+
+    id: str
+    parts: dict[str, PartFacts]
+    graded_parts: GradedParts
+
+    def role(self, role: RoleWord) -> PartFacts:
+        return self.parts[self.graded_parts.part(role)]
+
+
+def _readings(value: object) -> dict[str, dict[str, object]]:
+    if not isinstance(value, Mapping) or not all(isinstance(v, Mapping) for v in value.values()):
+        raise TypeError(f"Grade.readings is {value!r}, not an object of objects")
+    return {str(part): dict(read) for part, read in value.items()}
+
+
+def _part_value(value: object, name: str) -> PartValue:
+    if isinstance(value, Mapping):
+        return {str(k): real(v, f"Grade.parts[{name}][{k}]") for k, v in value.items()}
+    return real(value, f"Grade.parts[{name}]")
+
+
+@dataclass(frozen=True, slots=True)
+class Grade:
+    """What a map's parts read on one cell: each present part's value, each absent one's reason, and each part's
+    readings (`span`, `answer_form`, `ground_truth_rank`, `n_candidates`) under the part whose text produced them. A
+    part over a selection not yet closed is in neither ``parts`` nor ``unscored``: nothing read it."""
+
+    parts: Mapping[str, PartValue] = field(default_factory=dict)
+    unscored: Mapping[str, str] = field(default_factory=dict)
+    readings: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
 
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> Grade:
-        fitness, objective, unscored, span, form, rank, width, hits = (row.get(key) for key in cls._fields)
+        parts, unscored, readings = row.get("parts") or {}, row.get("unscored") or {}, row.get("readings") or {}
+        if not isinstance(parts, Mapping) or not isinstance(unscored, Mapping):
+            raise TypeError(f"Grade.parts {parts!r} / Grade.unscored {unscored!r}: an object each")
         return cls(
-            None if fitness is None else real(fitness, "Grade.fitness"),
-            None if objective is None else real(objective, "Grade.objective"),
-            None if unscored is None else text(unscored, "Grade.unscored"),
-            None if span is None else text(span, "Grade.span"),
-            None if form is None else _answer_form(form),
-            None if rank is None else whole(rank, "Grade.ground_truth_rank"),
-            None if width is None else whole(width, "Grade.n_candidates"),
-            None if hits is None else _read_field_hits(hits),
+            {str(k): _part_value(v, str(k)) for k, v in parts.items()},
+            {str(k): text(v, "Grade.unscored") for k, v in unscored.items()},
+            _readings(readings),
         )
 
     def wire(self) -> dict[str, object]:
-        if self.unscored is not None:
-            return {"unscored": self.unscored}
-        out: dict[str, object] = {"fitness": self.fitness, "objective": self.objective}
-        if self.span is not None:
-            out["span"] = self.span
-            out["answer_form"] = self.answer_form
-        if self.n_candidates is not None:
-            out["ground_truth_rank"] = self.ground_truth_rank
-            out["n_candidates"] = self.n_candidates
-        if self.field_hits is not None:
-            out["field_hits"] = dict(self.field_hits)
+        out: dict[str, object] = {"parts": {k: dict(v) if isinstance(v, dict) else v for k, v in self.parts.items()}}
+        if self.unscored:
+            out["unscored"] = dict(self.unscored)
+        if self.readings:
+            out["readings"] = {part: dict(read) for part, read in self.readings.items()}
         return out
 
+    def reading(self, key: str) -> Any:
+        """The one reading *key* a part filed; ``None`` where none did."""
+        return next((read[key] for read in self.readings.values() if key in read), None)
 
-_ERRORED = Grade(0.0, 0.0, None, None, None, None, None)
 
-GRADE_KEYS: frozenset[str] = frozenset(Grade._fields)
+GRADE_KEYS: frozenset[str] = frozenset(Grade.__dataclass_fields__)
 
 assert not (GRADE_KEYS & _CELL.keys), "a grade is a formula's reading, never a fact of the cell"
 
@@ -446,30 +487,31 @@ SAMPLE_STATUS_LABELS: Worded[SampleStatus, str] = Worded(
 assert SAMPLE_STATUS_LABELS.keys() == set(get_args(SampleStatus))
 
 
+class UngradedCellError(ValueError):
+    """A part read off a cell that does not hold it: a zero in its place is a miss nobody measured."""
+
+
 @dataclass(frozen=True, slots=True)
 class GradedCell:
     facts: MeasuredCell
     grade: Grade
 
     @classmethod
-    def of(cls, facts: MeasuredCell, grade: Grade) -> GradedCell:
-        """An errored cell grades ``_ERRORED``, its ``objective`` absent where *grade* is graded and holds none
-        (a pending criterion's); a row carrying no grade at all takes ``_ERRORED`` whole."""
-        if not facts.errored:
-            return cls(facts, grade)
-        pending = grade.fitness is not None and grade.objective is None
-        return cls(facts, _ERRORED._replace(objective=None) if pending else _ERRORED)
-
-    @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> GradedCell:
-        return cls.of(MeasuredCell.from_wire(row), Grade.from_wire(row))
+        return cls(MeasuredCell.from_wire(row), Grade.from_wire(row))
 
-    @property
-    def scored(self) -> bool:
-        if self.grade.fitness is None:
-            return False
-        # A charged error is the configuration's answer, a miss on every bench, verifier-graded too.
-        return not self.facts.errored or self.facts.charged
+    def scored(self, part: str) -> bool:
+        """Whether the cell holds *part*, the one its reader names."""
+        return part in self.grade.parts
+
+    def value(self, part: str) -> float:
+        held = self.grade.parts.get(part)
+        if not isinstance(held, float | int):
+            raise UngradedCellError(
+                f"sample {self.key} holds no number for {part!r}: an ungraded cell answers no part, "
+                "so ask `scored` before reading one"
+            )
+        return float(held)
 
     @property
     def key(self) -> str:
@@ -482,19 +524,20 @@ class GradedCell:
         answer = self.facts.answer
         return None if answer is None else (self.key, answer, self.facts.cached)
 
-    @property
-    def hit(self) -> bool:
-        return is_hit(self.grade.fitness)
-
     def filed(self, facts: MeasuredCell) -> GradedCell:
         """Only a field no formula reads may differ from the facts this grade was read off."""
-        return GradedCell.of(facts, self.grade)
+        return GradedCell(facts, self.grade)
 
     def wire(self) -> dict[str, object]:
         return {**self.facts.wire(), **self.grade.wire()}
 
     def ledger_wire(self) -> dict[str, object]:
         return {**self.facts.ledger_wire(), **self.grade.wire()}
+
+
+def measured_cells(rows: Iterable[GradedCell], part: str) -> set[str]:
+    """The keys of the cells in *rows* that hold *part*."""
+    return {cell.key for cell in rows if cell.scored(part)}
 
 
 def _ledger_cell(cell: GradedCell | Mapping[str, object]) -> GradedCell:
@@ -510,18 +553,13 @@ LedgerCell = Annotated[
 ]
 
 
-def _fill_rank(cell: GradedCell) -> tuple[bool, bool]:
-    return cell.scored, not cell.facts.cached
-
-
 @dataclass(frozen=True)
 class CellSheet:
-    """A cell's STANDING row is its last scored row, else its last; statistics read the scored."""
+    """A cell's STANDING row is its last row holding the `fitness` role's part, else its last; statistics read
+    those."""
 
-    scorer_id: str
-    # Its scorer's scale (`Scorer.two_valued`, `Scorer.fitness_unit`): every reader past the scorer reads it here.
-    two_valued: frozenset[RowGrade]
-    fitness_unit: MeasurandUnit
+    # Its map's facts: every reader past the evaluator reads a part's unit, range and id here.
+    evaluator: EvaluatorFacts
     cells: tuple[GradedCell, ...] = ()
 
     def __len__(self) -> int:
@@ -536,11 +574,18 @@ class CellSheet:
     def wire(self) -> list[dict[str, object]]:
         return [cell.wire() for cell in self.cells]
 
+    def part(self, role: RoleWord) -> str:
+        """The part the campaign's knob names for *role*."""
+        return self.evaluator.graded_parts.part(role)
+
+    def scored(self, cell: GradedCell) -> bool:
+        """Whether *cell* holds the `fitness` role's part."""
+        return cell.scored(self.part("fitness"))
+
     @property
     def reads_right(self) -> bool:
-        """Its fitness reads a cell right at 1 and wrong at 0: a matcher's rate, or a fitness its
-        scorer declares two-valued. No other scale reads a cell right or wrong."""
-        return self.fitness_unit == "rate" or "fitness" in self.two_valued
+        """Its `fitness` role's part reads a cell right at 1 and wrong at 0 (`compiler.py::reads_right`)."""
+        return self.evaluator.role("fitness").reads_right
 
     def standing(self) -> CellSheet:
         """Folded AFTER the grade, so the replicate rule can read it."""
@@ -550,7 +595,7 @@ class CellSheet:
         held: dict[K, GradedCell] = {}
         for cell in self.cells:
             k = key(cell)
-            if cell.scored or k not in held or not held[k].scored:
+            if self.scored(cell) or k not in held or not self.scored(held[k]):
                 held[k] = cell
         return held
 
@@ -559,11 +604,17 @@ class CellSheet:
 
     @cached_property
     def scoreable(self) -> tuple[GradedCell, ...]:
-        """The EVIDENCE population: one standing row per cell that carries a verdict."""
-        return tuple(cell for cell in self.by_key().values() if cell.scored)
+        """The EVIDENCE population: one standing row per cell that holds the `fitness` role's part."""
+        return tuple(cell for cell in self.by_key().values() if self.scored(cell))
 
-    def column(self, column: GradeColumn) -> dict[str, float]:
-        return {cell.key: column.read(cell) for cell in self.scoreable}
+    def column(self, role: RoleWord) -> dict[str, float]:
+        """The *role*'s part on each scoreable cell holding it (B12): a level's own n."""
+        part = self.part(role)
+        return {cell.key: cell.value(part) for cell in self.scoreable if cell.scored(part)}
+
+    def hit(self, cell: GradedCell) -> bool:
+        part = self.part("hit")
+        return cell.scored(part) and bool(cell.value(part))
 
     def where(self, keep: Callable[[GradedCell], bool]) -> CellSheet:
         return replace(self, cells=tuple(cell for cell in self.cells if keep(cell)))
@@ -576,9 +627,9 @@ class CellSheet:
         return replace(self, cells=(*self.cells, *later.cells)).standing()
 
     def _graded_alike(self, other: CellSheet) -> None:
-        if (self.scorer_id, self.two_valued) != (other.scorer_id, other.two_valued):
+        if self.evaluator.id != other.evaluator.id:
             raise ValueError(
-                f"cells graded under {other.scorer_id!r} cannot join a sheet graded under {self.scorer_id!r}"
+                f"cells graded under {other.evaluator.id!r} cannot join a sheet graded under {self.evaluator.id!r}"
             )
 
     def filled_from(self, read: CellSheet) -> CellSheet:
@@ -589,9 +640,12 @@ class CellSheet:
         self._graded_alike(read)
         rows = self.by_key()
         for cell in read.cells:
-            if (held := rows.get(cell.key)) is None or _fill_rank(cell) > _fill_rank(held):
+            if (held := rows.get(cell.key)) is None or self._fill_rank(cell) > self._fill_rank(held):
                 rows[cell.key] = cell
         return replace(self, cells=tuple(rows.values()))
+
+    def _fill_rank(self, cell: GradedCell) -> tuple[bool, bool]:
+        return self.scored(cell), not cell.facts.cached
 
     def addresses(self) -> list[WalkedCell]:
         return [address for cell in self.cells if (address := cell.address) is not None]
@@ -610,79 +664,16 @@ class CellSheet:
         )
 
 
-NO_CELLS = CellSheet("", frozenset(), "score")
+# No cells, so no part is ever read off it: its one part `-`, every role's, reads nothing.
+_NO_PART = PartFacts(
+    id="", rows_fold=None, value_set=None, lo=0.0, hi=1.0, unit="score", reads_right=False, reads=frozenset()
+)
+NO_CELLS = CellSheet(
+    EvaluatorFacts(id="", parts={"-": _NO_PART}, graded_parts=GradedParts(fitness="-", composite="-", hit="-"))
+)
 
 
-@dataclass(frozen=True)
-class Scorer:
-    """``fitness`` is CORRECTNESS; ``objective`` is WORTH, the one θ is fit on, ``None`` = same."""
-
-    id: str
-    per_cell: str | None
-    # What the mean per-cell fitness reads in: a rate where ``per_sample`` IS one matcher's call.
-    fitness_unit: MeasurandUnit
-    # The grades this scorer DECLARES two-valued, never read off the values it graded: ``hit``
-    # always, and each grade its formulas emit 0/1 on (`matchers.py::fitness_scale_of`).
-    two_valued: frozenset[RowGrade]
-    # Every name either formula reads: the round means each one a cell answers.
-    terms: frozenset[str]
-    # The one matcher ``per_sample`` calls, which decides what a prediction's answer is.
-    matcher: str | None
-    # That matcher's span: what its score reads off a reply, and how it found it.
-    span: Callable[[str], AnswerSpan] | None
-    # Where the truth sits in the ranking the formula reads, and its width; `None` on a cell in none.
-    ranking: Callable[[MeasuredCell], tuple[int | None, int] | None] | None
-    # That matcher's per-field verdicts over ``(predicted, ground_truth)``; `None` where it has none.
-    fields: Callable[[str, str], dict[str, bool]] | None
-    fitness: Callable[[MeasuredCell, Grade], float]
-    # Reads the cell WITH its fitness: every shipped composite names it. `pending_objective` grades none.
-    objective: Callable[[MeasuredCell, Grade], float | None] | None
-
-    def grade(self, facts: MeasuredCell) -> GradedCell:
-        """Only ``ScoringTermMissingError`` resolves to UNSCORED; its parent halts loud."""
-        if facts.errored:
-            pending = self.objective is pending_objective
-            return GradedCell.of(facts, _ERRORED._replace(objective=None) if pending else _ERRORED)
-        ranked = None if self.ranking is None else self.ranking(facts)
-        rank, width = (None, None) if ranked is None else ranked
-        read = Grade(None, None, None, None, None, rank, width)
-        try:
-            read = read._replace(fitness=self.fitness(facts, read))
-            # In this order: the composite reads the correctness it is composed OF.
-            objective = read.fitness if self.objective is None else self.objective(facts, read)
-        except ScoringTermMissingError as exc:
-            return GradedCell.of(facts, Grade(None, None, str(exc), None, None, None, None))
-        span = None if self.span is None else self.span(facts.predicted)
-        hits = None if self.fields is None else self.fields(facts.predicted, facts.ground_truth)
-        return GradedCell.of(
-            facts,
-            read._replace(
-                objective=objective,
-                span=None if span is None else span.text,
-                answer_form=None if span is None else _carried_form(facts, span),
-                field_hits=None if hits is None else tuple(hits.items()),
-            ),
-        )
-
-    def sheet(self, facts: Iterable[MeasuredCell]) -> CellSheet:
-        return self.graded(self.grade(cell) for cell in facts)
-
-    def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
-        """Cells this scorer already graded, under its declaration."""
-        return CellSheet(self.id, self.two_valued, self.fitness_unit, tuple(cells))
-
-    @property
-    def cell_formula(self) -> str:
-        """What a cell's worth is read by: ``per_cell``, else its correctness alone."""
-        return self.per_cell or CRITERION_BASE
-
-
-def pending_objective(_facts: MeasuredCell, _grade: Grade) -> None:
-    """A criterion its dials declare and no read has locked: no cell grades its worth until the origin's does."""
-    return None
-
-
-def _carried_form(facts: MeasuredCell, span: AnswerSpan) -> AnswerForm | None:
+def carried_form(facts: MeasuredCell, span: AnswerSpan) -> AnswerForm | None:
     """A reply asked in one JSON slot is in form wherever its backend found the slot, whatever the
     matcher reads off the bare value; one asked otherwise is the matcher's reading."""
     if (slot := facts.pipeline.reply_slot) is None:
@@ -692,17 +683,8 @@ def _carried_form(facts: MeasuredCell, span: AnswerSpan) -> AnswerForm | None:
     return "none" if facts.predicted in ("", NO_RESULT) else "in_form"
 
 
-CellGrade = Literal["fitness", "objective"]
-# What a graded row answers with: its stamped grades, and ``hit`` read off its fitness.
-RowGrade = Literal["fitness", "objective", "hit"]
-
-
-DEFAULT_SCORER_ID = "default_hit"
-
 # Every pass size — a definition's, a derived default's, a request's — is bounded here: docs/decisions.md § 0010.
 MAX_PASS_ROWS: int = 150
-
-HIT_THRESHOLD: float = 1.0
 
 
 def extract_item_label(c: Any) -> str:
@@ -718,44 +700,6 @@ def find_rank(items: Sequence[Any], ground_truth: str) -> int | None:
         if extract_item_label(c) == ground_truth:
             return i + 1
     return None
-
-
-def is_hit(fitness: float | None) -> bool:
-    """Display and stratification ONLY, never a rate: graded formulas never reach the ceiling."""
-    return fitness is not None and fitness >= HIT_THRESHOLD
-
-
-class GradeColumn(NamedTuple):
-    """One number a graded row answers with, and the unit it is in; whether it is two-valued is
-    its scorer's declaration (`Scorer.two_valued`)."""
-
-    # ``None``: the grading scorer's ``fitness_unit``.
-    unit: MeasurandUnit | None
-    read: Callable[[GradedCell], float]
-
-
-class UngradedCellError(ValueError):
-    """A column read off a cell that carries no grade: a zero in its place is a miss nobody measured."""
-
-
-def _stamped(cell: GradedCell, grade: CellGrade) -> float:
-    value: float | None = getattr(cell.grade, grade)
-    if not cell.scored or value is None:
-        raise UngradedCellError(
-            f"sample {cell.key} carries no {grade}: an ungraded cell answers no column, "
-            "so ask `scored` before reading one"
-        )
-    return value
-
-
-ROW_GRADES: dict[str, GradeColumn] = {
-    "fitness": GradeColumn(None, lambda cell: _stamped(cell, "fitness")),
-    "objective": GradeColumn("score", lambda cell: _stamped(cell, "objective")),
-    # Two-valued under every scorer, by construction of `is_hit`: each declares it.
-    "hit": GradeColumn("rate", lambda cell: float(is_hit(_stamped(cell, "fitness")))),
-}
-
-assert set(ROW_GRADES) == set(get_args(RowGrade)) > set(get_args(CellGrade))
 
 
 def is_verifier_graded(ground_truth: str | None) -> bool:
@@ -807,7 +751,7 @@ def constant_answer(truth: Counter[str]) -> ConstantAnswer:
 
 def graded_answer(facts: MeasuredCell, grade: Grade) -> str | None:
     """What the formula compared to the truth, the whole reply where it reads no span; ``None`` is no answer."""
-    said = facts.predicted if grade.span is None else grade.span
+    said = facts.predicted if (span := grade.reading("span")) is None else span
     return None if said in ("", NO_RESULT) else said
 
 
@@ -829,4 +773,4 @@ def is_answer_collapsed(cells: Sequence[GradedCell], parent: CellSheet) -> bool:
     truth = enumerable_truth_labels(answered)
     if truth is not None:
         return len(truth) >= 2
-    return all_verifier_graded(c.facts.ground_truth for c in answered) and not all(c.hit for c in answered)
+    return all_verifier_graded(c.facts.ground_truth for c in answered) and not all(parent.hit(c) for c in answered)

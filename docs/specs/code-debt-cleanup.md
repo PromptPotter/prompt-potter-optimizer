@@ -47,8 +47,9 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
+| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 90 · 15 rows | L, T, P, B | next r19e, then B2 and E1 |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 18,047 · `test_facts` 246 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 7 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
@@ -514,10 +515,67 @@ files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optim
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
-Lane C, beside R27 · **DONE** · probe: `tests/rules/test_scoring_formula.py::test_every_gold_a_matcher_grades_is_one_it_can_tell_apart`,
+Lane C, beside R27 · **DONE** · probe: `scripts/function_verdicts.py::function_verdicts`,
 0 matchers failing; 0 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `roadmap.md` and `induced-judge.md` cite it.
+
+## R32 · A campaign's evaluator is one map of named expressions over the run's record; a reader keeps only its choice; every key reads its parts' closure ids
+
+Lane C, after R21 · **PARTLY** (B1: b1b2 + b1b3, 12-22: the scorer, the grade, the origin's lock, the function
+row, a cell's eight name owners and the graded field's channel are gone; a part's id is what it says; the landing
+drops nothing) · probes, each with `':!promptpotter/application/maintenance/steps.py'`, in `promptpotter/**/*.py`:
+P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|origin_anchors|scoring_lock|DraftCriterion|scorer_id"` 0 ·
+P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 36, all `two_valued` (B2, C2) ·
+P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 43 (B2) ·
+P-readers `"cell_objectives|class (BeatsBarTest|PairedTTest)|graded_response|CapoObjective|minibatch_improves|clears_threshold|class CrowningBar|BENCH_COLUMNS|DisplayMetric|scoreboard_rank_key"` 90 (E1, E2, C1) ·
+keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `scoring/judges/`, `optimizers/race.py`,
+`domain/crowning_bar.py` · plan: `.scratch/sequence-2026-12-09/sequence-v5.md` · next: r19e, then B2 and E1.
+
+- **A judge is a kind, and its grader keys the answer** (B2): `JUDGES`, `Judge`, `JudgeSpec`,
+  `wiring.py::JUDGE_INSTRUMENT_KEY`; a replayed row never reaches a judge (`walk.py::_acquire`). Root: a judge
+  is `model(...)` inside a part, called after acquisition, keyed by its own inputs. **Re-test:** adding a part
+  to banked answers sends only that part's calls.
+- **An optimizer elects on one of two fixed columns** (E1): `DisplayMetric`, five `elects_on` declarers, the
+  filed `"composite"`. Root: a declarer names a part. **Re-test:** `DisplayMetric|elects_on: ClassVar` 0.
+- **A peer's gate holds its own statistic** (E1): `race.py::minibatch_improves`, `clears_threshold`,
+  `CapoObjective.of`, `descriptors.py::cell_objectives`. Root: function rows over a declared selection.
+  **Re-test:** those names 0.
+- **The crown and the ruler read a hardcoded column** (E2): `crowning_bar.py::CrowningBar.clears`,
+  `rasch.py::responses_of` (`sheet.column("composite")`). Root: a knob naming a part. **Re-test:** P-readers 0.
+- **A display column is a fixed name** (C1): `BENCH_COLUMNS`, `scoreboard_rank_key`, the word `composite`. Root:
+  each names a part. **Re-test:** `BENCH_COLUMNS|scoreboard_rank_key` 0.
+- **The check-in proposes no evaluator part** (C2): `origin_readiness.py::CHECKLIST_FIELDS` holds no
+  `evaluator.<name>` field; `draft_patch.py::_drafted_evaluator` lays the map from an upload's columns. Root:
+  proposable `evaluator.<name>` fields, each compiled before it is offered. **Re-test:** a check-in leg proposes
+  and applies a part.
+- **A round part over several folds is refused** (b1b3): `1 - average(errored)`, `average(tokens) /
+  average(latency)`. Root: `PartFacts.rows_fold` is an expression over folds (moves the landing key).
+  **Re-test:** both compile and a leg reads them.
+- **One level reader, and every printer reads it** (b1b3's link 3, dropped whole): a level reader with its own n
+  where the served n is the fold's; an empty ranking is not a miss where a ranker ran; keyed levels do not print
+  under their names; the readout asks `"composite"`; a bool binds as `float`; a stored answer is graded without
+  its nodes; an L4 seat keeps `graded_parts`. Root: one level read every printer calls. **Re-test:** the
+  readout's `"composite"` literal 0 and one `level` def.
+- **The step does not derive the 0.75 form's value set, unit or `hit.reads_right`** (b1b3): it files
+  {0,1}/rate/False where the compile reads {0,0.75,1}/score/True; nobody reads them yet. Root: the step's facts
+  come from the compile. **Re-test:** P1 equal on every fact.
+- **A translated fold has no `hit` level and no keyed `node_recall` level, and its lock files no bound `n`**
+  (b1b3 P2). Root: the step refolds what the native run files. **Re-test:** P2 equal on every key.
+- **The `b1b:` step home holds no kept campaign's verify or held-out ack and no mint override**
+  (`per_cell: "fitness * 0.5"`; b1b3), so no gate walks those translations. Root: the home holds one case per
+  shape the step translates. **Re-test:** the home lands with both, counted.
+- **`error_rate` and `recall_at` are not refused as part names** (b1b3): `recall_at` is a defaults part. Root:
+  a reserved name is refused unless it layers over a default. **Re-test:** a map naming `error_rate` refuses.
+- **A non-finite measurand on one cell raises the paired read** (`scoring/paired.py:370`): only
+  `BindingAbsentError` reads as no value. Root: `_number`'s non-finite refusal is a binding absence.
+  **Re-test:** a NaN cell reads as no value.
+- **A filed answer carries its whole evaluator map** (`domain/archive_row.py::Grading`): a held archive shares
+  one value per filed text (`_grading`), but each row still files the text. Root: a row names its evaluator by
+  id and the archive holds the map once. **Re-test:** an archive line holds no `evaluator` map.
+- **`gate.py --against <base>` builds the base without the holdout** (`scripts/gatehouse/offline_legs.py:136`), so
+  a holdout-dependent base cannot be compared. Root: the holdout is a commit. **Re-test:** `--against` a base
+  whose legs need the holdout runs green.
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
@@ -719,7 +777,7 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
   holds no served figure. `presentation/cli/commands/launch.py` dumps `ended.spend.model_dump()`, the raw rollup,
   with r16e2's counts in it (r24i).
-- **A round file's fitness terms carry no served word** (r24f, 12-16): `RoundFileView.tsx:65` prints `fitness_terms`
+- **A round file's fitness terms carry no served word** (r24f, 12-16): `RoundFileView.tsx:65` prints `criterion_reads`
   by `fmtSigned`. Root: each term is served with its word. **Re-test:** `git grep -n fmtSigned --
   webapp/components` prints nothing.
 - **A dashboard's stamp hashes its computed words** (r24f, 12-16): `served_dashboard.py:613-615` stamps from

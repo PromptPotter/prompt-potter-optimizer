@@ -76,7 +76,7 @@ def decode_cycle_path(encoded: str | None) -> CyclePath:
 
 
 # A subject's mask: the lens it is graded under and the samples it is restricted to.
-LensKind = Literal["score", "dials", "abort"]
+LensKind = Literal["evaluator", "abort"]
 _LENS_KINDS: dict[str, LensKind] = {kind: kind for kind in get_args(LensKind)}
 
 
@@ -95,13 +95,20 @@ def parse_lens(value: str, *, allow_abort: bool) -> Lens:
     kind = _LENS_KINDS.get(name) if sep else None
     if kind is None or (kind == "abort" and not allow_abort):
         expected = (
-            "'score:<formula>', 'dials:<term=weight,…>' or 'abort:<variant>'"
+            "'evaluator:<part>=<expression>' or 'abort:<variant>'"
             if allow_abort
-            else "'score:<formula>' or 'dials:<term=weight,…>'; an abort lens is a lineage-tree "
-            "question, not a comparable level"
+            else "'evaluator:<part>=<expression>'; an abort lens is a lineage-tree question, not a comparable level"
         )
         raise BadRequestError(f"Unknown lens: {value!r} (expected {expected})")
+    if kind == "evaluator" and not all(lens_part(body)):
+        raise BadRequestError(f"Lens {value!r} names no part: expected 'evaluator:<part>=<expression>'")
     return Lens(kind, body)
+
+
+def lens_part(body: str) -> tuple[str, str]:
+    """An ``evaluator:`` lens body as the part it names and the expression it lays there."""
+    name, _, expression = body.partition("=")
+    return name.strip(), expression.strip()
 
 
 def parse_sample_ids(text: str | None) -> frozenset[int] | None:

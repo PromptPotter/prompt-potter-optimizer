@@ -5,9 +5,9 @@ from typing import NamedTuple, assert_never
 from promptpotter.application.intelligence.rasch import (
     Observation,
     fit_theta,
-    graded_response,
     graduate_ruler_model,
     responses_binary,
+    responses_of,
 )
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import Concluded
@@ -57,14 +57,14 @@ class JudgingRuler(NamedTuple):
     def frontier(self, sheet: CellSheet) -> AbilityReading | UnreadAbility | None:
         """The SOLE stamping site: θ, its scale and its caveat are minted together; the absence where a warm scale
         carries none of the scored cells; ``None`` where none is scored."""
-        scored = [cell for cell in sheet if cell.scored]
-        if not scored:
+        responses = responses_of(sheet)
+        if not responses:
             return None
+        scored = [cell for cell in sheet.scoreable if cell.key in responses]
         ruler = self.ruler
-        caveat = theta_caveat(ruler, sheet.cells)
+        caveat = theta_caveat(ruler, sheet)
         if caveat is ThetaCaveat.NO_CARRIED_CELL:
             return UnreadAbility(cells=len(scored))
-        responses = {cell.key: graded_response(cell) for cell in scored}
         theta = fit_theta(responses, ruler.entries() if ruler is not None else None, binary=responses_binary(sheet))
         assert theta is not None, "a scored cell on the scale reads a θ"
         # The flat scale carries every cell.
@@ -85,7 +85,7 @@ class JudgingRuler(NamedTuple):
 
 
 def judging_ruler(
-    store: RulerStore, scope: RulerScope, reach: RulerReach, judged: Collection[str], *, objective_id: str, n_min: int
+    store: RulerStore, scope: RulerScope, reach: RulerReach, judged: Collection[str], *, n_min: int
 ) -> JudgingRuler:
     """The ONE anchoring fit: the tenant ruler within *reach* less every row of *judged*, the
     parent line, so no election reads a δ the individual it judges against moved."""
@@ -96,7 +96,7 @@ def judging_ruler(
     # A version is a prefix of an append-only file, so its fit never moves under the key.
     ruler = derived(key, sig=reach.version, compute=lambda: calibrate_delta_ruler(held, n_min)) if held else None
     stamp = RulerStamp(
-        id=ruler.anchor_id if ruler is not None else flat_ruler_id(objective_id),
+        id=ruler.anchor_id if ruler is not None else flat_ruler_id(scope),
         version=reach.version,
         own=reach.own,
         scope=scope,
@@ -107,11 +107,12 @@ def judging_ruler(
 
 def restamped(store: RulerStore, stamp: RulerStamp, *, n_min: int) -> JudgingRuler:
     """The scale a banked reading was taken on, re-fit off its stamp."""
-    return judging_ruler(store, stamp.scope, stamp.reach, stamp.excluded, objective_id=stamp.scope.scorer, n_min=n_min)
+    return judging_ruler(store, stamp.scope, stamp.reach, stamp.excluded, n_min=n_min)
 
 
 def session_ruler_scope(session: Session) -> RulerScope:
-    return RulerScope(scorer=session.scoring.scorer.id, dataset=session.measured_dataset)
+    composite = session.evaluator_setup.evaluator.role("composite").id
+    return RulerScope(part=composite, dataset=session.measured_dataset)
 
 
 def ruler_rows(stores: Stores, sheets: Iterable[tuple[str, CellSheet]], admitted: frozenset[str]) -> list[RulerRow]:
@@ -119,10 +120,15 @@ def ruler_rows(stores: Stores, sheets: Iterable[tuple[str, CellSheet]], admitted
     replay of a weaker grade reach no ruler."""
     out: list[RulerRow] = []
     for address, sheet in sheets:
+        responses = responses_of(sheet)
         for cell in sheet.scoreable:
             filed = None if cell.facts.answer is None else stores.archive.answer(cell.facts.answer)
-            if filed is not None and cell.key in admitted and meets_grade(filed.provenance, _RULER_GRADE):
-                out.append((address, cell.key, graded_response(cell)))
+            if (
+                filed is not None
+                and cell.key in admitted & responses.keys()
+                and meets_grade(filed.provenance, _RULER_GRADE)
+            ):
+                out.append((address, cell.key, responses[cell.key]))
     return out
 
 
@@ -189,7 +195,7 @@ def level_series_of(
 ) -> list[LevelSeries]:
     """ONE fit less every line's parents, so lines' levels sum; each level caveats on its own cells."""
     judged = frozenset(a for rounds in lines for a in parent_line(rounds))
-    scale = judging_ruler(store, scope, reach, judged, objective_id=scope.scorer, n_min=n_min)
+    scale = judging_ruler(store, scope, reach, judged, n_min=n_min)
     return [
         LevelSeries(stamp=scale.stamp, levels={rnd: scale.frontier(sheets[i]) for rnd, i in ended.items()})
         for ended, sheets in map(_ended_on, lines)
@@ -216,11 +222,4 @@ def ruler_clock(session: Session) -> RulerReach:
 
 
 def _session_ruler(session: Session, reach: RulerReach, judged: Collection[str], n_min: int) -> JudgingRuler:
-    return judging_ruler(
-        session.store.ruler,
-        session_ruler_scope(session),
-        reach,
-        judged,
-        objective_id=session.scoring.scorer.id,
-        n_min=n_min,
-    )
+    return judging_ruler(session.store.ruler, session_ruler_scope(session), reach, judged, n_min=n_min)

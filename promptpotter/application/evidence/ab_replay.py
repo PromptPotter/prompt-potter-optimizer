@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 class AbReport(FrozenModel):
     campaign_id: str
     cycle_id: str
-    scorer_id: str
+    evaluator_id: str
     n_cycles: int
     n_rounds: int
     mismatches: list[ReplayMismatch]
@@ -34,8 +34,6 @@ class AbReport(FrozenModel):
 
 def ab_replay_cycle(hop: CycleHop, session: Session) -> AbReport:
     """The walk is the CAMPAIGN's: a fork shares its parent's measurements."""
-    scorer = session.scoring.scorer
-
     record = load_mask_record(session.store, hop.campaign_id, lens=None, with_replay=True)
     round_0 = next(
         (
@@ -59,7 +57,7 @@ def ab_replay_cycle(hop: CycleHop, session: Session) -> AbReport:
     return AbReport(
         campaign_id=hop.campaign_id,
         cycle_id=hop.cycle_id,
-        scorer_id=scorer.id,
+        evaluator_id=session.evaluator_setup.evaluator.id,
         n_cycles=len(record.cycles),
         n_rounds=n_rounds,
         mismatches=mismatches,

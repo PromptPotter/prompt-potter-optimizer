@@ -15,7 +15,7 @@ cell of `dev` and `wide` on a seat `run` holds is the one `run` reads. Each oute
 it mints and runs a full inner campaign on the seat's benchmark under the family's `inner_campaign`. Each inner run reports a vector of
 measurements (`domain/l4/proxies.py::OuterSampleProxies` is the scored one) and its held-out
 `bench_rows`; the family formula
-(`research/datasets/promptpotter-self/family.yaml::campaign.scoring`) re-anchors **one** of them — `held_out_lift`, the area
+(`research/datasets/promptpotter-self/family.yaml::campaign.evaluator`) re-anchors **one** of them — `held_out_lift`, the area
 under the inner run's held-out curve — into [0,1] and nothing else. The rationale lives in
 [`docs/concepts/l4.md`](../../../docs/concepts/l4.md) § The measurand.
 

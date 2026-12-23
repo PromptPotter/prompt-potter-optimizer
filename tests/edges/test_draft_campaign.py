@@ -25,7 +25,7 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     dataset_dir = built_stores.tenant_datasets.dataset_dir("heldout")
     dataset_dir.mkdir(parents=True)
     (dataset_dir / DEFINITION_FILE).write_text(
-        "pipeline:\n  connector: termnorm\ncampaign:\n  scoring: label_match(predicted, ground_truth)\n"
+        "pipeline:\n  connector: termnorm\ncampaign:\n  evaluator:\n    fitness: clamp(label_match(predicted, ground_truth))\n"
         "  dataset_split:\n    bench: 30\n  optimization:\n    degradation_threshold: 0.4\n",
         encoding="utf-8",
     )

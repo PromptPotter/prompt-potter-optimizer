@@ -13,8 +13,8 @@ from promptpotter.domain.arm_reading import (
     scoreboard_rank_key,
 )
 from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_eligible
-from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.crowning_bar import CrowningStatistic
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
@@ -158,7 +158,7 @@ class Round(FrozenModel):
     # Its proposed arms in slot order, then each reference the round re-read: one key, one state.
     arms: dict[ArmKey, ArmState] = Field(default_factory=dict)
     # Each arm's fold of the cells the round files for it; none for an arm refused before a cell.
-    folds: dict[ArmKey, ScoreSummary]
+    folds: dict[ArmKey, ArmFold]
     # Of each arm's cells, those its lines drew as its race's catch-up (`StandingArm.caught`).
     caught: dict[ArmKey, list[str]]
     election: Election
@@ -204,7 +204,7 @@ class Round(FrozenModel):
         return arm
 
     @property
-    def fold(self) -> ScoreSummary | None:
+    def fold(self) -> ArmFold | None:
         """The headline: the fold of the arm the round ENDED on, never a field of its own."""
         return self.folds.get(self.election.ended_on)
 
@@ -236,7 +236,7 @@ class Round(FrozenModel):
 
     @staticmethod
     def read_arm(
-        rnd: int, key: ArmKey, arm: ArmState, *, fold: ScoreSummary | None, caught: int, election: Election | None
+        rnd: int, key: ArmKey, arm: ArmState, *, fold: ArmFold | None, caught: int, election: Election | None
     ) -> ArmReading:
         """THE `ArmReading` of one arm of round *rnd*, closed or in flight: *election* is its
         round's, ``None`` until held."""

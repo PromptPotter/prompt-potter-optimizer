@@ -48,7 +48,7 @@ from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadA
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
-from promptpotter.shared.composite import render_composite_fitness_block
+from promptpotter.shared.composite import render_composite_block, render_composite_oneliner
 
 
 def _render_init_enter(v: InitOpened) -> str:
@@ -163,7 +163,7 @@ def _render_measure_enter(v: MeasureOpened) -> str:
 
 
 def render_round_verdict(
-    v: Round, basis: Sequence[str], level: AbilityReading | UnreadAbility | None, *, cell_formula: CellFormula | None
+    v: Round, basis: Sequence[str], level: AbilityReading | UnreadAbility | None, *, composite_text: CellFormula | None
 ) -> str:
     """Never re-chosen by a point estimate here, which could name another arm than the one kept."""
     # Less the proposals an invariant collapsed: they burned no call.
@@ -174,14 +174,16 @@ def render_round_verdict(
     if board := _scoreboard(arms):
         out.append(board)
 
-    short = None if cell_formula is None else cell_formula.short
-    formula = short or (None if cell_formula is None else cell_formula.formula)
+    short = None if composite_text is None else composite_text.short
+    formula = short or (None if composite_text is None else composite_text.formula)
     show_inline = not formula
     fold = v.fold
-    fitness = None if fold is None else fold.fitness
-    composite = None if fold is None else fold.composite_fitness
+    fitness = None if fold is None else fold.value("fitness")
+    composite = None if fold is None else fold.value("composite")
     comp_tag = (
-        f"  composite_fitness={composite:.4f}" if show_inline and composite is not None and composite != fitness else ""
+        f"  {render_composite_oneliner(fold.graded_parts.composite, composite)}"
+        if show_inline and fold is not None and composite is not None and composite != fitness
+        else ""
     )
 
     headline = fold_fitness_text(fold)
@@ -212,12 +214,13 @@ def render_round_verdict(
     out.extend(f"  {line}" for line in basis)
 
     if not show_inline and fold is not None and composite is not None:
-        for line in render_composite_fitness_block(
-            composite,
-            fold.evaluators,
+        for line in render_composite_block(
+            fold.graded_parts.composite,
             formula,
-            reference=selected.reference_level("objective") if selected else None,
+            fold.values(),
+            reference=selected.reference_level("composite") if selected else None,
             use_short_names=bool(short),
+            unlisted=frozenset({fold.graded_parts.hit}),
         ):
             out.append(f"  {line}")
     return "\n".join(out)

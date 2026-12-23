@@ -23,7 +23,7 @@ running TermNorm backend.
 
 ## Scoring
 
-`label_match(predicted, ground_truth)`. The reply form is the scorer's (`matchers.py::reply_form`),
+`label_match(predicted, ground_truth)`. The reply form is the evaluator's (`matchers.py::reply_form`),
 laid on the resolved chain and rendered into every prompt, never authored here — read it there, not
 from a paraphrase.
 
@@ -32,4 +32,4 @@ from a paraphrase.
 - Real source emails + curated gold replace the reconstruction step.
 - `extract_depth` (1-3) as a second tagged axis.
 - CRM-entry free-text generation (`last_topic` / `notes`) — needs a semantic / LLM-judge or field-F1
-  scorer, not exact-match.
+  matcher, not exact-match.

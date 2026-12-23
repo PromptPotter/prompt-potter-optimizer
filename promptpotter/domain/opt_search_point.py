@@ -202,7 +202,7 @@ class OptSearchPoint(FrozenModel):
         return dict(node.taking(self.prompt(node.name).fields, by=by, author=author))
 
     def reply_asked(self, node: PipelineNode) -> str:
-        """The form its render on *node* asks of a reply: the node's laid one, where its scorer
+        """The form its render on *node* asks of a reply: the node's laid one, where its evaluator
         declares a form (`PipelineNode.reply_at`), else its own `REPLY_FORM_FIELD`."""
         if node.reply_form is not None:
             return node.reply_at(self.pipeline_params.node(node.name))

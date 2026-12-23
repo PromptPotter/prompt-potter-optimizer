@@ -7,8 +7,20 @@
 campaign:
   sp_budget_origin: 40
   task_framing: committed
-  # An upload's check-in drafts the matcher whose gold fits its bank over it (`matchers.py::drafted_matcher`).
-  scoring: label_match(predicted, ground_truth)
+  # An upload's check-in drafts the `fitness` part over the first row whose gold fits its bank
+  # (`draft_patch.py::_drafted_evaluator`).
+  evaluator:
+    fitness: clamp(label_match(predicted, ground_truth))
+    mean_latency: average(latency)
+    mean_cost: average(cost)
+    mean_tokens: average(tokens)
+    error_rate: average(errored)
+    degraded_rate: average(degraded)
+    mean_retrieval_shortfall: average(retrieval_shortfall)
+    recall_at: (rank_within(ground_truth_rank, k) for k in [1, 5])
+    node_recall: (in_ranking(node_rankings, n, ground_truth) for n in node_rankings)
+    cache_hit_rate: (field(cache_hit, n) for n in cache_hit)
+  graded_parts: {fitness: fitness, composite: objective, hit: hit}
   display_metric: fitness
   hard_sample_order: info_gain
   dataset_split: {bench: 0, demo: 0, validation: 0, tolerance: 0}

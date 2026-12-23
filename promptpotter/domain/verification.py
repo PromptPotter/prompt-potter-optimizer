@@ -30,7 +30,7 @@ class HeldOutPass(FrozenModel):
     # `None` once it sent every row.
     stop: PassStop | None
     # The grader that stamped its live reading; a reader re-grades under its own.
-    scorer_id: str
+    evaluator_id: str
     # By `Sample.key`, each row measuring another dataset than the one the cycle is filed under.
     measured_datasets: dict[str, str] = Field(default_factory=dict)
 
@@ -39,10 +39,10 @@ class HeldOutPass(FrozenModel):
     def walk(self) -> IndividualWalk[WalkedCell]:
         return IndividualWalk(self.arm.key, frozenset({self.kind}), self.cells)
 
-    def answers(self, sp_hash: str, sample_keys: list[str], scorer_id: str) -> bool:
+    def answers(self, sp_hash: str, sample_keys: list[str], evaluator_id: str) -> bool:
         """Banked whole for this point, rows and grader, so re-sending buys nothing; a refused pass answers nothing."""
         whole = self.stop is None and bool(self.cells)
-        return whole and (self.sp_hash, self.sample_keys, self.scorer_id) == (sp_hash, sample_keys, scorer_id)
+        return whole and (self.sp_hash, self.sample_keys, self.evaluator_id) == (sp_hash, sample_keys, evaluator_id)
 
     def by_dataset(self) -> dict[str | None, list[str]]:
         """``None`` is the dataset the cycle is filed under."""
@@ -111,10 +111,10 @@ class BenchPasses(FrozenModel):
 
 
 class VerifyReading(FrozenModel):
-    """A verify pass under a named scorer: the candidate on fresh cells, beside its decided ones."""
+    """A verify pass under a named evaluator: the candidate on fresh cells, beside its decided ones."""
 
     label: str
-    scorer_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
+    evaluator_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
     strategy: VerifyStrategy = Field(description="`random` from the unmeasured split, or `hard`: highest-δ first.")
     fresh: OwnLevel = Field(description="The level on the fresh cells alone, with its band.")
     recorded: OwnLevel = Field(description="The level on every cell a round's decision read it on, re-read here.")

@@ -15,6 +15,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. The upgrade translates every campaign's, draft's and dataset's `scoring:` into the map and drops nothing; a part's id is what its formula says.
+- **The webapp's matcher picker and weight dials are gone**: you edit the evaluator's text, and a weight is a factor in the composite's formula. A lens names a part as `evaluator:<name>=<expression>`.
+- **A part's unit follows the values it can take**: a 0/1 fitness, or a composite equal to one, reads as a rate.
+- **The round's latency, cost and token means are `mean_latency`, `mean_cost` and `mean_tokens`**, and they count an errored cell that was billed.
+- **Per-node recall and cache hits are parts keyed by node**, `node_recall[<node>]` and `cache_hit_rate[<node>]`.
+- **Two campaigns graded by different judge models never share a ruler.**
+- **Self-optimization cells banked before this release are measured again**, because every part's id changed.
 - **A candidate you write at a self-optimization run's arms gate stops the run if an inner optimizer later refuses it** (its settings changed since you wrote it), and says so, as any problem in your own settings does. It was recorded as a failed candidate before.
 - **A plugin that adds a scoring matcher registers under `promptpotter.functions`** (was `promptpotter.matchers`), and its object is a `Function` whose `call` scores (was a `Matcher` with `score`). A plugin still on the old group no longer loads.
 - **`field`, `keys`, `same` and `average` are reserved function names**: a connector or plugin that reports a key by one of these names is refused until it renames it.
@@ -26,6 +33,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
 - **When a release reshapes a dataset's campaign settings, card or starting prompts, the upgrade migrates your datasets** instead of refusing them.
 - **A connector declares every key its cells bind in one table**: reported keys, pipeline fields and judge names share it, so a draft that names a judge the same as one of the connector's keys is refused (422), naming the clash.
+- **A grade's unit and band follow the values its formula can take**: a 0/1 grade reads as a rate with a hit rate's band even when the formula turns it around (`1 - label_match(...)`), and a rank grade (`rr`, `list_rr`) reads as a score.
 
 ### Fixed
 

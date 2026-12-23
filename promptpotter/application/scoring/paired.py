@@ -3,10 +3,11 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import fmean
-from typing import NamedTuple
+from typing import NamedTuple, cast, get_args
 
 from promptpotter.application.scoring.formula.compiler import CompiledExpression, compile_expression
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.paired_reading import (
     ROUND_LIFT_SPEC,
@@ -36,25 +37,25 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.results_health import truth_graded
 from promptpotter.domain.round_health import ConstantFloor
 from promptpotter.domain.scoring import (
-    ROW_GRADES,
+    BindingAbsentError,
     CellSheet,
-    GradeColumn,
+    EvaluatorFacts,
     GradedCell,
-    Scorer,
-    ScoringFormulaError,
+    RoleWord,
     constant_answer,
     enumerable_truth_labels,
 )
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.statistics import (
-    declared_two_valued,
+    TWO_VALUES,
     discordant_counts,
     holm_adjusted,
     mean_se,
     p_floor,
     paired_mean_t,
     sign_test_p,
+    within_value_set,
 )
 
 
@@ -133,14 +134,15 @@ class RoundPairs(FrozenModel):
         scope = a.scope
         if not measurands:
             raise ValueError("a pair is read on one measurand or more")
-        readers = [_Reader(m) for m in measurands]
+        readers_a = [_Reader(m, a.sheet) for m in measurands]
+        readers_b = [_Reader(m, b.sheet) for m in measurands]
         held_a, held_b = a.by_key(), b.by_key()
         basis = CellSetBasis.MASKED if masked else CellSetBasis.INCIDENTAL if cells is None else CellSetBasis.DECLARED
         keys = held_a.keys() & held_b.keys() if cells is None else set(cells)
         named = CellSet.of(cell_set, basis, keys, dataset_hash=self.dataset_hash)
 
-        read_a = {k: readers[0](held_a[k]) for k in keys & held_a.keys()}
-        read_b = {k: readers[0](held_b[k]) for k in keys & held_b.keys()}
+        read_a = {k: readers_a[0](held_a[k]) for k in keys & held_a.keys()}
+        read_b = {k: readers_b[0](held_b[k]) for k in keys & held_b.keys()}
         shared = sorted(read_a.keys() & read_b.keys())
         scored = [k for k in shared if read_a[k] is not None and read_b[k] is not None]
         member_a = _member(a, read_a)
@@ -163,7 +165,7 @@ class RoundPairs(FrozenModel):
         ):
             return absent(ReadingState.DATASET_DIFFERS)
         # A member holding no cell was graded under nothing, and differs from no measurand.
-        if any(m.sheet and m.sheet.scorer_id != asked.scorer_id for m in members for asked in measurands):
+        if any(m.sheet and not _reads_as_filed(m.sheet.evaluator, asked) for m in members for asked in measurands):
             return absent(ReadingState.MEASURAND_DIFFERS)
         if basis is CellSetBasis.DECLARED and any(
             m.cell_set_id is not None and m.cell_set_id != named.id for m in members
@@ -183,18 +185,18 @@ class RoundPairs(FrozenModel):
             1
             for k in shared
             if any(
-                value is None and (cell.grade.unscored is not None or not cell.facts.errored)
+                value is None and (bool(cell.grade.unscored) or not cell.facts.errored)
                 for value, cell in ((read_a[k], held_a[k]), (read_b[k], held_b[k]))
             )
         )
         lifts = [
             _lift(
                 measurand,
-                [_owed(read(held_a[k]), measurand) for k in scored],
-                [_owed(read(held_b[k]), measurand) for k in scored],
+                [_owed(read_on_a(held_a[k]), measurand) for k in scored],
+                [_owed(read_on_b(held_b[k]), measurand) for k in scored],
                 ROUND_LIFT_SPEC,
             )
-            for measurand, read in zip(measurands, readers, strict=True)
+            for measurand, read_on_a, read_on_b in zip(measurands, readers_a, readers_b, strict=True)
         ]
         return ReadPair(
             a=member_a,
@@ -233,17 +235,27 @@ class RoundPairs(FrozenModel):
         )
 
 
-def grade_measurands(scorer: Scorer) -> list[Measurand]:
-    """Fitness first: a pair's headline is its first measurand."""
+def _reads_as_filed(facts: EvaluatorFacts, measurand: Measurand) -> bool:
+    """*facts* reads *measurand* as it was filed: each part it reads under its closure id, and a grade measurand's
+    role on the part it names."""
+    if measurand.kind is MeasurandKind.GRADE and set(measurand.parts) != {
+        facts.graded_parts.part(cast("RoleWord", measurand.key))
+    }:
+        return False
+    return all(name in facts.parts and facts.parts[name].id == held for name, held in measurand.parts.items())
+
+
+def grade_measurands(evaluator: Evaluator) -> list[Measurand]:
+    """One per role, fitness first: a pair's headline is its first measurand."""
     return [
         Measurand(
             kind=MeasurandKind.GRADE,
-            key=key,
-            scorer_id=scorer.id,
-            binary=key in scorer.two_valued,
-            unit=scorer.fitness_unit if column.unit is None else column.unit,
+            key=role,
+            parts={evaluator.part(role): evaluator.role(role).id},
+            binary=evaluator.role(role).binary,
+            unit=evaluator.role(role).unit,
         )
-        for key, column in ROW_GRADES.items()
+        for role in get_args(RoleWord)
     ]
 
 
@@ -279,10 +291,9 @@ def read_arms(
     a: Sequence[MemberRows], b: Sequence[MemberRows], *, cells: Collection[str], measurand: Measurand
 ) -> ArmsReading:
     """On the *cells* every replicate of both arms scored; under two of them, no lift."""
-    read = _Reader(measurand)
 
     def scored(member: MemberRows) -> dict[str, float]:
-        held = member.by_key()
+        read, held = _Reader(measurand, member.sheet), member.by_key()
         return {k: v for k in cells if k in held and (v := read(held[k])) is not None}
 
     sides = [[scored(m) for m in side] for side in (a, b)]
@@ -309,12 +320,13 @@ class FlippedCells[K](NamedTuple):
     kept: list[K]
 
 
-def flipped_keys(a: Mapping[str, GradedCell], b: Mapping[str, GradedCell]) -> FlippedCells[str]:
-    hit = ROW_GRADES["hit"]
+def flipped_keys(a: CellSheet, b: CellSheet) -> FlippedCells[str]:
+    """Each sheet's `hit` role part, per standing cell; a cell either does not hold is none of the three."""
+    held_a, part_a, part_b = a.by_key(), a.part("hit"), b.part("hit")
     flipped = FlippedCells[str]([], [], [])
-    for key, cell in b.items():
-        was = _graded(hit, a[key]) if key in a else None
-        now = _graded(hit, cell)
+    for key, cell in b.by_key().items():
+        was = _graded(part_a, held_a[key]) if key in held_a else None
+        now = _graded(part_b, cell)
         if was is None or now is None:
             continue
         if now > was:
@@ -324,8 +336,8 @@ def flipped_keys(a: Mapping[str, GradedCell], b: Mapping[str, GradedCell]) -> Fl
     return flipped
 
 
-def _graded(grade: GradeColumn, cell: GradedCell) -> float | None:
-    return grade.read(cell) if cell.scored else None
+def _graded(part: str, cell: GradedCell) -> float | None:
+    return cell.value(part) if cell.scored(part) else None
 
 
 def _member(member: MemberRows, read: Mapping[str, float | None]) -> PairMember:
@@ -335,25 +347,28 @@ def _member(member: MemberRows, read: Mapping[str, float | None]) -> PairMember:
 
 
 class _Reader:
-    def __init__(self, measurand: Measurand) -> None:
+    """*measurand* read on the cells of *sheet*: a GRADE measurand reads the part *sheet*'s knob names for its role."""
+
+    def __init__(self, measurand: Measurand, sheet: CellSheet) -> None:
         self._expression: CompiledExpression | None = None
-        self._grade: GradeColumn | None = None
+        self._part: str | None = None
+        self._fitness = sheet.part("fitness")
         if measurand.kind is MeasurandKind.GRADE:
-            grade = ROW_GRADES.get(measurand.key)
-            if grade is None:
-                raise ValueError(f"{measurand.key!r} is not a grade a row carries")
-            self._grade = grade
+            if measurand.key not in get_args(RoleWord):
+                raise ValueError(f"{measurand.key!r} is not a role a part is read under")
+            self._part = sheet.part(cast("RoleWord", measurand.key))
         else:
             self._expression = compile_expression(measurand.key, source="paired measurand")
 
     def __call__(self, cell: GradedCell) -> float | None:
-        if self._grade is not None:
-            return _graded(self._grade, cell)
+        if self._part is not None:
+            return _graded(self._part, cell)
         assert self._expression is not None
         try:
-            channels = cell_channels_of(cell.facts, cell.grade)
-            return self._expression.evaluate(channels, "this cell")
-        except ScoringFormulaError:
+            channels = cell_channels_of(cell.facts, cell.grade, fitness=self._fitness)
+            return self._expression.number(channels, "this cell")
+        except BindingAbsentError:
+            # A cell lacking a name the measurand reads holds no value; a wrong text raises.
             return None
 
 
@@ -371,15 +386,15 @@ def origin_floor(rows: CellSheet) -> ConstantFloor | None:
     truth = enumerable_truth_labels(paired) if rows.reads_right else None
     if truth is None or len(paired) < 2:
         return None
-    constant, fitness = constant_answer(truth), ROW_GRADES["fitness"]
+    constant, fitness = constant_answer(truth), rows.part("fitness")
     measurand = Measurand(
         kind=MeasurandKind.GRADE,
         key="fitness",
-        scorer_id=rows.scorer_id,
-        binary="fitness" in rows.two_valued,
+        parts={fitness: rows.evaluator.role("fitness").id},
+        binary=rows.evaluator.role("fitness").binary,
         unit="score",
     )
-    against, own = [constant.score(c) for c in paired], [fitness.read(c) for c in paired]
+    against, own = [constant.score(c) for c in paired], [c.value(fitness) for c in paired]
     lift = _lift(measurand, against, own, ROUND_LIFT_SPEC)
     return ConstantFloor(label=constant.label, floor=constant.share, lift=lift.estimate, below=lift.side == "below")
 
@@ -397,7 +412,7 @@ def _lift(measurand: Measurand, a_values: list[float], b_values: list[float], sp
     mean, lo, hi, p, se = paired_mean_t(b_values, a_values, alpha=spec.alpha)
     assert lo is not None and hi is not None and p is not None
     floor = p_floor(b_values, a_values)
-    signed = (declared_two_valued(v) if measurand.binary else v for v in (b_values, a_values))
+    signed = (within_value_set(v, TWO_VALUES) if measurand.binary else v for v in (b_values, a_values))
     gained, lost = discordant_counts(*signed)
     if measurand.binary:
         # Exact McNemar on the cells that flipped, never the t: 7 gained, 1 lost is 0.070, not 0.030.

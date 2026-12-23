@@ -1,7 +1,7 @@
 """`domain/arm_reading.py::sent_nothing`: whether an arm sent nothing, off the launch lines
 `domain/dashboard_rows.py::ArmSends` counts unanswered replayed, and the bill it serves on that (`ArmReading.served`)."""
 
-from factories import arm_state, priced, replayed_call, score_summary
+from factories import arm_fold_of, arm_state, priced, replayed_call
 
 from promptpotter.domain.arm_reading import ArmSamples, sent_nothing
 from promptpotter.domain.arms import ArmPosition
@@ -50,7 +50,7 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
     name = ArmName(key=_ARM, round=1, label="C1")
     level = OwnLevel(fitness=None, composite=None, n=0)
     verify = VerifyReading(
-        label="v", scorer_id="s", strategy="random", fresh=level, recorded=level, fitness_difference=None,
+        label="v", evaluator_id="s", strategy="random", fresh=level, recorded=level, fitness_difference=None,
         composite_difference=None, vs_origin=UnreadPair(state=ReadingState.NOT_HELD), held=None,
     )  # fmt: skip
     bench = BenchReading.read(level, arm=name, reelection=None, sp_hash="a", headline="fitness")
@@ -88,7 +88,7 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
     for case, samples, lines, verified, benched, expected in table:
         assert sent_nothing(samples, _unreplayed(lines), verify=verified, bench=benched) == expected, case
 
-    fold = score_summary(total=2).model_copy(update={"cached": 2})
+    fold = arm_fold_of(total=2).model_copy(update={"cached": 2})
     state = arm_state("a", position=ArmPosition(round=1, idx=0, total=2), total=2)
     key = ArmKey(state.individual.id)
     unread = Round.read_arm(1, key, state, fold=fold, caught=0, election=None)

@@ -24,6 +24,7 @@ class SampleDiag:
     gt_in_ranked: bool | None
     warnings: list[str]
     fitness: float
+    hit: bool
 
 
 @dataclass(frozen=True)

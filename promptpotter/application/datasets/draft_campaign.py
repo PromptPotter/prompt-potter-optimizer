@@ -3,20 +3,13 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from pydantic import Field
-
-from promptpotter.application.scoring.formula.compiler import DIALS_KEY, parse_dials, spell_dials, split_scoring_block
-from promptpotter.application.scoring.formula.matchers import matcher_of
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DraftBasis, DraftFile
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import merge_node_blocks
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, PipelineSchema
-from promptpotter.domain.scoring_spec import anchored_criterion_dials
-from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.dataset_access import declared_pipelines
 from promptpotter.infrastructure.store.stores import Stores
@@ -63,25 +56,6 @@ def mode_exclusions(held: PipelineSchema, steps: Sequence[str]) -> list[str] | N
     chain does not hold them."""
     chain = held.active_steps
     return [n for n in chain if n not in steps] if set(steps) <= set(chain) else None
-
-
-class DraftCriterion(StrictModel):
-    """The criterion a draft runs, read off its laid ``config.scoring``: what a check-in picks from,
-    and sends back as ``EditDraftPatch.config.scoring``."""
-
-    matcher: str | None = Field(description="The matcher the per-sample formula calls; null for none or several.")
-    dials: str = Field(description="The composite's `term=weight` dials, comma-joined; empty scores correctness alone.")
-
-
-def draft_criterion(scoring: str | dict[str, str] | None, terms: Mapping[str, CellBinding]) -> DraftCriterion:
-    """*terms*: what the draft's backend lets a dial weigh (`compiler.py::campaign_bindings`)."""
-    spec = split_scoring_block(scoring, judge_instrument=None)
-    if isinstance(scoring, dict) and DIALS_KEY in scoring:
-        weights = parse_dials(scoring[DIALS_KEY], terms)
-    else:
-        pinned = anchored_criterion_dials(spec.per_cell) if spec.per_cell else None
-        weights = {name: dial.weight for name, dial in (pinned or {}).items()}
-    return DraftCriterion(matcher=matcher_of(spec.per_sample), dials=spell_dials(weights, terms))
 
 
 def owned_draft(stores: Stores, draft_id: str) -> DraftFile:

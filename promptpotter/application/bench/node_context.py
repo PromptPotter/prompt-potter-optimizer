@@ -37,13 +37,6 @@ from promptpotter.application.optimizer_contract import (
 from promptpotter.application.optimizer_manifest import running_prompt
 from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
-from promptpotter.application.scoring.formula.compiler import (
-    DIALS_KEY,
-    campaign_bindings,
-    origin_anchors,
-    parse_dials,
-    realize_dials,
-)
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.application.scoring.round_analysis import ended_on
@@ -78,7 +71,7 @@ from promptpotter.domain.opt_search_point import (
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, ReadPair, RoundArm
-from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
+from promptpotter.domain.phase_acts import CellFormula, FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
 from promptpotter.domain.records import CycleRecord
@@ -92,7 +85,6 @@ from promptpotter.domain.records.rounds import (
     WalkRead,
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.round import Election, Round, round_document_digest
 from promptpotter.domain.round_ending import Reelection, RoundEnding
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
@@ -181,7 +173,7 @@ async def measure_reference(
     announce, ordinal = True, standing.walk(rnd, key)
     if walking is not None and not isinstance(held, Proposed | None) and held.role.is_proposal:
         announce = False
-        kept = walking.rows.where(lambda cell: cell.scored and cell.key in {s.key for s in cells})
+        kept = walking.rows.where(lambda cell: walking.rows.scored(cell) and cell.key in {s.key for s in cells})
         cells = [s for s in cells if s.key not in {cell.key for cell in kept}]
     arm = measuring(
         Proposed(role=role, position=walked_position(cycle.rounds, key), individual=individual, built_from=[]),
@@ -204,34 +196,30 @@ async def measure_reference(
         walk = driven.only
     # A partial pass is kept: `RoundPairs.read` pairs each arm on the cells both scored.
     rows = kept if walk is None else kept.filled_from(walk.sheet)
-    # The plan's reference read, announced while the config still declares dials, closes the criterion: its rows
-    # are re-graded under the lock before it concludes, and its Measured line states their fold.
-    block = cycle.config.scoring
-    closes = announce and role is round_.plan.reference.role and isinstance(block, dict) and DIALS_KEY in block
+    # The root's origin closes the selection `rows=origin` names: its rows are re-graded under the values filed before
+    # it concludes, and its Measured line states their fold.
+    at_origin = rnd == 0 and session.hop == session.campaign.root_hop and role is round_.plan.reference.role
+    closes = announce and at_origin and bool(session.evaluator_setup.evaluator.pending)
     if closes:
-        rows = _lock_criterion(round_, rows)
+        rows = _bind_origin(round_, rows)
     read = ReadArm(key, conclude(arm, walk, round_num=rnd), rows)
     if announce:
-        fold = cycle.session.scoring.basis.fold(rows.cells) if closes else None
+        fold = cycle.session.evaluator_setup.basis.fold(rows.cells) if closes else None
         append_record(ArmRecord(round=rnd, arm=key, state=read.state, fold=fold))
     return read
 
 
-def _lock_criterion(round_: RoundContext, rows: CellSheet) -> CellSheet:
-    """Locked once, on the reading that closes it: *rows* re-GRADED under the lock, nothing re-measured.
-    ``pipeline_resolve.py::cycle_config`` reads the record back, so no later read locks."""
+def _bind_origin(round_: RoundContext, rows: CellSheet) -> CellSheet:
+    """*rows* re-GRADED under each ``rows=origin`` value they give (`Resolution.over_origin`), nothing re-measured."""
     cycle = round_.cycle
-    session, block = cycle.session, cycle.config.scoring
-    assert isinstance(block, dict)
-    terms = campaign_bindings(session.backend_client.connector, (), (), frozenset())
-    formula = realize_dials(parse_dials(block[DIALS_KEY], terms), origin_anchors(rows, terms), terms)
-    locked = {k: v for k, v in block.items() if k != DIALS_KEY} | {"per_cell": formula}
-    append_record(ScoringLockedRecord(declared=dict(block), locked=locked))
-    res = session.bound_resolution.configured_as(cycle.config.model_copy(update={"scoring": locked}))
-    cycle.session = session = session.on(res)
-    # The scorer's id keys the difficulty ruler, so the round is read on the locked one's.
+    held = cycle.session.bound_resolution
+    if (res := held.over_origin([cell.facts for cell in rows])) is held:
+        return rows
+    cycle.session = session = cycle.session.on(res)
+    session.file_bound_origin()
+    # The composite part's id keys the difficulty ruler, so the round is read on the bound one's.
     cycle.reopen_difficulty()
-    return session.scoring.scorer.sheet(cell.facts for cell in rows)
+    return session.evaluator_setup.evaluator.sheet(cell.facts for cell in rows)
 
 
 def _drawn(round_: RoundContext, member: NodeMember, kind: type[Pool]) -> tuple[Any, ...]:
@@ -478,18 +466,19 @@ class BenchTarget(_BenchRead, Target):
         return self._cycle.session.backend_client.connector.measured_unit
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
-        return self._cycle.session.scoring.scorer.graded(cells)
+        return self._cycle.session.evaluator_setup.evaluator.graded(cells)
 
     @property
-    def cell_formula(self) -> str:
-        return self._cycle.session.scoring.scorer.cell_formula
+    def composite_text(self) -> str | None:
+        formula = CellFormula.of(self._cycle.session.evaluator_setup.evaluator)
+        return formula.formula if formula.overridden else None
 
     @property
-    def matcher(self) -> str | None:
-        return self._cycle.session.scoring.scorer.matcher
+    def contract_rows(self) -> tuple[str, ...]:
+        return self._cycle.session.evaluator_setup.evaluator.contract_rows
 
     def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
-        admitted = admits(self.schema, self.matcher)
+        admitted = admits(self.schema, self.contract_rows)
         return self._cycle.session.store.block_packs.entries(names, admits=admitted)
 
     def runtime_failures(self) -> list[RuntimeFailure]:

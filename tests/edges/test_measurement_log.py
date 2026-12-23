@@ -19,10 +19,14 @@ from promptpotter.domain.spend import Budget
 _ROWS = 24
 
 
-def _origin(world: World, scoring: dict[str, str], temperature: float) -> Ran:
-    """A campaign's origin measured under *scoring*; *temperature* keys its cells, so it buys its own."""
-    config = campaign_config("potter", 0, bench_trigger="at_end").model_copy(
-        update={"scoring": scoring, "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)}}
+def _origin(world: World, parts: dict[str, str], temperature: float) -> Ran:
+    """A campaign's origin measured under *parts*; *temperature* keys its cells, so it buys its own."""
+    config = campaign_config("potter", 0, bench_trigger="at_end")
+    config = config.model_copy(
+        update={
+            "evaluator": {**config.evaluator, **parts},
+            "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)},
+        }
     )
     world._lay(Script(config, _ROWS))  # `World.campaign` states no criterion
     session, result = asyncio.run(
@@ -47,12 +51,12 @@ def _log(world: World, campaign_id: str | None = None) -> CellsResponse:
 
 
 def test_each_campaign_scope_reads_and_a_deleted_campaigns_cells_are_served_ungraded(world: World) -> None:
-    ours, theirs = (_origin(world, *criterion).hop.campaign_id for criterion in (CRITERION_DIALS, CRITERION_HALVED))
+    ours, theirs = (_origin(world, *parts).hop.campaign_id for parts in (CRITERION_DIALS, CRITERION_HALVED))
     whole, halved = _log(world, ours), _log(world, theirs)
     assert whole.total_measurements == halved.total_measurements > 0
     # A deleted campaign's cells outlive it in the archive, and no record says what graded them: each is served
-    # ungraded and counted. What stands reads under the criterion its campaign locked, dials and all, never the
-    # definition's live block (a level no campaign ran on). A dataset scope holds the bench's cells beside the
+    # ungraded and counted. What stands reads under the map its campaign laid, never the definition's live one (a
+    # level no campaign ran on). A dataset scope holds the bench's cells beside the
     # search's, a campaign's its search alone.
     assert world.stores.campaigns.delete_campaign(theirs, keep_results=False)
     own, log = _log(world, ours), _log(world)

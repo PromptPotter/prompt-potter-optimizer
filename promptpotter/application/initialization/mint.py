@@ -129,7 +129,7 @@ class CyclePlan:
     origin: OptSearchPoint
     # What the origin's render splices in: its dataset's framing as filed, which a mint reads again.
     framing: TaskDecomposition
-    # What the cycle's chain and scorer admit, which its pools draw and `treatment` hashes.
+    # What the cycle's chain and evaluator admit, which its pools draw and `treatment` hashes.
     admits: frozenset[Presumption]
     partition: BankPartition
     # The draw every later read of the cycle restores, written by the seam that mints it.
@@ -202,7 +202,7 @@ def resolve_cycle_plan(
     spec = run_spec(session, config, purpose)
     # The one span the mint writes, so the cycle is what it reads back as.
     start = CycleStart(origin_prompts=origin_override) if origin_override else None
-    cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start, scoring_lock=None)])
+    cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start)])
     return _planned(session, spec, purpose, dataset, cycle)
 
 

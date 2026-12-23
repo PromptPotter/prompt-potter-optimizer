@@ -6,29 +6,31 @@ from collections import Counter
 from collections.abc import Iterable
 from typing import Any, Literal
 
+from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.scoring import TURN_STEP_SUFFIX
-from promptpotter.domain.scoring_spec import DialKind
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.worded import Worded
 
-BindingSource = Literal[
-    "cell", "grade", "channel", "row health", "pipeline", "turn", "observation", "connector", "judge"
-]
+BindingSource = Literal["cell", "channel", "row health", "pipeline", "turn", "observation", "connector", "judge"]
 
 
 class CellBinding(FrozenModel):
     name: str
     source: BindingSource
     description: str
-    # ``None`` for a binding no reader ranks.
-    direction: Literal["high", "low"] | None = None
+    # One number a cell, its text, or many values (a list, or a map by key), which a series row folds on the cell.
+    kind: Literal["number", "text", "many"] = "number"
+    # What it says of the answer or of its label: absent where the cells carry none (`compiler.py`).
+    tells: Literal["answer", "label", "rank"] | None = None
+    # Measured where the cell errored: its health, its inputs, its error and what was billed. Every other binding is
+    # read off a reply that never came.
+    on_error: bool = False
     # The values a binding takes where it takes only those.
     value_set: frozenset[float] | None = None
-    # ``None`` reaches a criterion through a typed expression only.
-    dial: DialKind | None = None
-    primary: bool = False
     # The row names every binding ending in its `name`.
     suffix: bool = False
+    # The unit a level of it reads in (`compiler.py::_range`); ``None`` where its value set or `score` says it.
+    unit: MeasurandUnit | None = None
 
     def holds(self, name: str) -> bool:
         return name.endswith(self.name) if self.suffix else name == self.name
@@ -48,74 +50,85 @@ def _row(name: str, source: BindingSource, description: str, **facets: Any) -> C
 
 
 _UNIT = frozenset({0.0, 1.0})
-_ANCHORED: dict[str, Any] = {"direction": "low", "dial": "anchored"}
-_HEALTH: dict[str, Any] = {"value_set": _UNIT, "dial": "unit"}
 
-# The core cell's: every connector's cells bind these. The dialable rows keep their order: a dial set is spelled in it.
+# The core cell's: every connector's cells bind these.
 CELL_BINDINGS: Worded[str, CellBinding] = Worded(
     one_table(
         (
             _row(
-                "fitness",
-                "grade",
-                "The cell's correctness under the per-sample formula.",
-                direction="high",
-                primary=True,
+                "ground_truth_rank",
+                "cell",
+                "Where the truth landed in the ranking; 1 is the top.",
+                unit="rank",
+                tells="rank",
             ),
-            _row("ground_truth_rank", "cell", "Where the truth landed in the ranking; 1 is the top.", direction="low"),
             _row(
                 "latency",
                 "channel",
                 "Seconds the cell took when measured; a replay keeps them.",
-                **_ANCHORED,
-                primary=True,
+                unit="seconds",
+                on_error=True,
             ),
-            _row("unworked", "channel", "Seconds the cell sat blocked (suspend, rate-limit queue).", **_ANCHORED),
-            _row("cost", "channel", "USD the cell cost.", **_ANCHORED, primary=True),
-            _row("tokens", "channel", "Input plus output tokens the cell spent.", **_ANCHORED, primary=True),
             _row(
-                "target_prompt_chars",
-                "pipeline",
-                "Characters of the candidate's prompt template.",
-                **_ANCHORED,
-                primary=True,
+                "unworked",
+                "channel",
+                "Seconds the cell sat blocked (suspend, rate-limit queue).",
+                unit="seconds",
+                on_error=True,
             ),
-            _row("errored", "row health", "1 where the cell errored, else 0.", direction="low", **_HEALTH),
+            _row("cost", "channel", "USD the cell cost.", unit="usd", on_error=True),
+            _row("tokens", "channel", "Input plus output tokens the cell spent.", unit="tokens", on_error=True),
+            _row("target_prompt_chars", "pipeline", "Characters of the candidate's prompt template.", on_error=True),
+            _row("errored", "row health", "1 where the cell errored, else 0.", value_set=_UNIT, on_error=True),
             _row(
                 "degraded",
                 "row health",
                 "1 where a pipeline node did not finish cleanly, else 0.",
-                direction="low",
-                **_HEALTH,
+                value_set=_UNIT,
+                on_error=True,
             ),
             _row(
                 "cached",
                 "row health",
                 "1 where the cell was replayed from the archive, else 0.",
-                direction="high",
-                **_HEALTH,
-                primary=True,
+                value_set=_UNIT,
+                on_error=True,
             ),
-            _row("error", "cell", "The cell's error message, else None."),
-            _row("predicted", "cell", "The answer the cell's reply carried."),
-            _row("ground_truth", "cell", "The sample's label."),
-            _row("n_candidates", "cell", "How wide the ranking the truth sat in was."),
-            _row("input_tokens", "cell", "Input tokens the cell's steps spent."),
-            _row("output_tokens", "cell", "Output tokens the cell's steps spent."),
-            _row("cell_report", "pipeline", "The connector's report, bound key by key."),
-            _row("diagnostics", "pipeline", "The backend's diagnostics of the cell."),
-            _row("judge_readings", "pipeline", "What each judge read off the cell."),
-            _row("outcome_note", "pipeline", "The backend's note on the cell's outcome."),
-            _row("question", "pipeline", "The question the pipeline was asked."),
-            _row("reasoning_trace", "pipeline", "The reasoning the reply carried."),
-            _row("reply_slot", "pipeline", "The JSON slot the reply was asked in."),
-            _row("result_ranking", "pipeline", "The ranking the pipeline returned."),
-            _row("step_phases", "pipeline", "Each step's phases."),
-            _row("step_timings", "pipeline", "Seconds each step took."),
-            _row("step_tokens", "pipeline", "Tokens and price each step spent."),
-            _row("terminal_node", "pipeline", "The node that answered."),
+            _row("error", "cell", "The cell's error message, else None.", kind="text", on_error=True),
+            _row("predicted", "cell", "The answer the cell's reply carried.", kind="text", tells="answer"),
+            _row("ground_truth", "cell", "The sample's label.", kind="text", tells="label", on_error=True),
+            _row("n_candidates", "cell", "How wide the ranking the truth sat in was.", tells="rank"),
+            _row("input_tokens", "cell", "Input tokens the cell's steps spent.", unit="tokens", on_error=True),
+            _row("output_tokens", "cell", "Output tokens the cell's steps spent.", unit="tokens", on_error=True),
+            _row(
+                "node_rankings",
+                "cell",
+                "Each ranking node that ran on the cell, with the items it ranked; unbound where the cell carries no "
+                "label.",
+                kind="many",
+                tells="label",
+            ),
+            _row(
+                "cache_hit",
+                "cell",
+                "Each cache node, with 1 where it answered the cell, else 0.",
+                value_set=_UNIT,
+                kind="many",
+            ),
+            _row("cell_report", "pipeline", "The connector's report, bound key by key.", kind="many"),
+            _row("diagnostics", "pipeline", "The backend's diagnostics of the cell.", kind="many"),
+            _row("judge_readings", "pipeline", "What each judge read off the cell.", kind="many"),
+            _row("outcome_note", "pipeline", "The backend's note on the cell's outcome.", kind="text"),
+            _row("question", "pipeline", "The question the pipeline was asked.", kind="text", on_error=True),
+            _row("reasoning_trace", "pipeline", "The reasoning the reply carried.", kind="text"),
+            _row("reply_slot", "pipeline", "The JSON slot the reply was asked in.", kind="text"),
+            _row("result_ranking", "pipeline", "The ranking the pipeline returned.", kind="many"),
+            _row("step_phases", "pipeline", "Each step's phases.", kind="many"),
+            _row("step_timings", "pipeline", "Seconds each step took.", kind="many"),
+            _row("step_tokens", "pipeline", "Tokens and price each step spent.", kind="many"),
+            _row("terminal_node", "pipeline", "The node that answered.", kind="text"),
             _row("total_time", "pipeline", "Seconds the backend took over the cell."),
-            _row("turns", "pipeline", "The cell's agent turns."),
+            _row("turns", "pipeline", "The cell's agent turns.", kind="many"),
             _row("unread_sends", "pipeline", "Sends the backend made and never read."),
             _row("unworked_s", "pipeline", "Seconds the cell sat blocked, as filed."),
             _row("n_turns", "turn", "Agent turns the cell took."),

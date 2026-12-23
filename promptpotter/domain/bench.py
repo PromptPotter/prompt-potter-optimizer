@@ -25,7 +25,7 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
 from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
-from promptpotter.domain.scoring import CellGrade
+from promptpotter.domain.scoring import RoleWord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
@@ -159,24 +159,24 @@ BENCH_HEADLINE: BenchColumn = "fitness"
 class OwnLevel(FrozenModel):
     """One individual's own level on one set of rows, in both columns; never one side of a pair."""
 
-    fitness: Estimate | None = Field(description="Mean per-row fitness in the reading scorer's unit.")
+    fitness: Estimate | None = Field(description="Mean per-row fitness in the reading evaluator's fitness part's unit.")
     composite: Estimate | None = Field(description="Under the formula, which charges cost and length: never hit rate.")
     n: int = Field(description="Rows carrying a verdict, a prompt-caused miss included: both columns' population.")
 
 
 class BenchColumnRow(NamedTuple):
-    grade: CellGrade  # the grade its pairs are read in
+    role: RoleWord  # the role whose part its pairs are read in
     of: Callable[[OwnLevel], Estimate | None]  # where its own level sits on an `OwnLevel`
 
 
 BENCH_COLUMNS = {
     "fitness": BenchColumnRow("fitness", lambda own: own.fitness),
-    "composite": BenchColumnRow("objective", lambda own: own.composite),
+    "composite": BenchColumnRow("composite", lambda own: own.composite),
 }
 
 
 class BenchReading(OwnLevel):
-    """One individual's bench pass, read under a named scorer."""
+    """One individual's bench pass, read under a named evaluator."""
 
     arm: ArmName = Field(description="The arm graded, as its pass names it; round 0 is the origin.")
     reelection: Reelection | None = Field(description="Who re-elected `arm` past its selector, and why; else null.")
@@ -409,7 +409,7 @@ class _BenchScore(PassAdmission):
     campaign's bench stands, and whether asking for its pass would be admitted."""
 
     bench_size: int
-    scorer_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
+    evaluator_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
     headline: BenchColumn = Field(description="Which column the headline reads; `vs_origin.headline` is its lift.")
     offered: bool = Field(description="Whether the grade control shows: admitted, or a pass waited on; never inner.")
     subject: BenchSubject | None = Field(description="Whose pass `state` names, where one pass decides it.")
@@ -428,7 +428,7 @@ class _BenchScore(PassAdmission):
         return None if per is None or not isinstance(pair, ReadPair) else lift_text(per, pair.headline.measurand.unit)
 
     def lift(self, column: BenchColumn) -> MeasuredLift | None:
-        return self.vs_origin.lift(BENCH_COLUMNS[column].grade)
+        return self.vs_origin.lift(BENCH_COLUMNS[column].role)
 
 
 class ReadBench(_BenchScore):
@@ -470,7 +470,7 @@ type BenchScore = Annotated[ReadBench | UnreadBench, Field(discriminator="state"
 
 class _Standing(TypedDict):
     bench_size: int
-    scorer_id: str
+    evaluator_id: str
     headline: BenchColumn
     can_run: bool
     refusal: PassRefusal | None
@@ -489,7 +489,7 @@ def bench_score(
     passes: PairedOutcomes | UnpairedOutcomes | None,
     /,
     *,
-    scorer_id: str,
+    evaluator_id: str,
     usd: float | None,
     cell_set: CellSet | None,
     instrument_id: str | None,
@@ -555,7 +555,7 @@ def bench_score(
     def standing(vs_origin: PairedReading) -> _Standing:
         return _Standing(
             bench_size=line["bench_size"],
-            scorer_id=scorer_id,
+            evaluator_id=evaluator_id,
             headline=BENCH_HEADLINE,
             can_run=refusal is None,
             refusal=refusal,

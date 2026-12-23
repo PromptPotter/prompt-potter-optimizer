@@ -24,7 +24,7 @@ from promptpotter.domain.round_ending import RoundAdvance, RoundEnding
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading
 from promptpotter.domain.ruler import ThetaCaveat
 from promptpotter.domain.said import Said, Tone, pinned
-from promptpotter.domain.scoring import Grade, MeasuredCell, SampleStatus, is_hit
+from promptpotter.domain.scoring import GradedCell, GradedParts, SampleStatus
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     CAP_BOOK_WORDS,
@@ -70,13 +70,14 @@ SAMPLE_MOVEMENT_TONE: Worded[SampleMovement, Tone] = Worded(
 )
 
 
-def sample_status(facts: MeasuredCell, grade: Grade) -> SampleStatus:
-    """`ERR` and `UNSC` are asked BEFORE the grade: an errored row grades `fitness = 0.0`, which reads as a MISS."""
-    if facts.errored:
+def sample_status(cell: GradedCell, graded_parts: GradedParts) -> SampleStatus:
+    """`ERR` and `UNSC` are asked BEFORE the grade: a charged errored row holds its role parts' bottoms, which read
+    as a MISS; the `hit` role's part reads the rest."""
+    if cell.facts.errored:
         return "ERR"
-    if grade.unscored is not None:
+    if not cell.scored(graded_parts.hit):
         return "UNSC"
-    return "HIT" if is_hit(grade.fitness) else "MISS"
+    return "HIT" if cell.value(graded_parts.hit) else "MISS"
 
 
 class DashboardSample(StrictModel):

@@ -31,13 +31,13 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
         scope = f"campaign {report.campaign_id} — {report.n_cycles} cycle(s), {report.n_rounds} round(s)"
         if not report.divergences:
             human = (
-                f"A/B replay: {scope} re-derived IDENTICALLY under the current engine + scorer "
-                f"'{report.scorer_id}'. Nothing departs: every measurement in this lineage still "
+                f"A/B replay: {scope} re-derived IDENTICALLY under the current engine + evaluator "
+                f"'{report.evaluator_id}'. Nothing departs: every measurement in this lineage still "
                 "carries over, so a change of this size needs no fork."
             )
         else:
             lines = [
-                f"A/B replay: {scope} under scorer '{report.scorer_id}' — the change departs the "
+                f"A/B replay: {scope} under evaluator '{report.evaluator_id}' — the change departs the "
                 f"record at {len(report.divergences)} point(s), leaving {len(report.divergent)} "
                 "round(s) counterfactual. Fork at each departure to carry the rest forward:"
             ]
@@ -93,5 +93,5 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
         said = VERIFY_WORDS["saturated"].format(**graded.model_dump())
         return CommandResult(human=f"{spec.candidate_id}: {said}")
     reading = graded.reading
-    assert isinstance(reading, VerifyReading), "a graded verify pass reads under its scorer"
+    assert isinstance(reading, VerifyReading), "a graded verify pass reads under its evaluator"
     return CommandResult(data=reading.model_dump(mode="json"), human=said_text(reading.said))

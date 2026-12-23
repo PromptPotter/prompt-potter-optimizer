@@ -96,7 +96,7 @@ def defaults_config(root: Root) -> CampaignConfig:
 
 
 # What the target runs on and is graded by: the declaration's environment, every other key its loop.
-_ENVIRONMENT_KEYS = frozenset({"pipeline_overlay", "exclude_nodes", "task_framing", "scoring", "judges"})
+_ENVIRONMENT_KEYS = frozenset({"pipeline_overlay", "exclude_nodes", "task_framing", "evaluator", "judges"})
 
 
 def declare_run(

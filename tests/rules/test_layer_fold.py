@@ -1,5 +1,5 @@
-"""Rules of a declaration's lay (`domain/layer_fold.py`): what it files as default-laid, and a scoring block
-cleared key by key."""
+"""Rules of a declaration's lay (`domain/layer_fold.py`): what it files as default-laid, and an evaluator map
+laid name by name."""
 
 from factories import fact_root
 
@@ -36,18 +36,14 @@ def test_a_declaration_files_as_default_laid_only_the_leaves_it_names_none_of() 
         assert all(whole[path] == value for path, value in laid.items()), (
             f"{edit} filed another value than the defaults'"
         )
-    # A scoring block lays key by key and each key clears its sibling: laid whole, a fork's dials would keep a
-    # locked composite beside them, a block naming two criteria.
+    # An evaluator map lays name by name: one name replaces one name and its siblings stand, a null removes it.
     rule = rules_of(CampaignConfig)
     for under, patch, folded in (
-        ("a", {"dials": "x=1"}, {"per_sample": "a", "dials": "x=1"}),
-        ({"per_sample": "a", "per_cell": "c"}, {"dials": "x=1"}, {"per_sample": "a", "dials": "x=1"}),
-        ({"per_sample": "a", "dials": "d"}, {"per_cell": "c"}, {"per_sample": "a", "per_cell": "c"}),
-        ({"matcher": "m", "per_cell": "c"}, {"per_sample": "p"}, {"per_cell": "c", "per_sample": "p"}),
-        ({"per_sample": "a", "per_cell": "c"}, {"per_cell": None}, "a"),
-        ({"per_sample": "a", "per_cell": "c"}, "b", "b"),
+        ({"fitness": "a", "objective": "fitness"}, {"objective": "c"}, {"fitness": "a", "objective": "c"}),
+        ({"fitness": "a"}, {"bonus": "b"}, {"fitness": "a", "bonus": "b"}),
+        ({"fitness": "a", "bonus": "b"}, {"bonus": None}, {"fitness": "a"}),
     ):
-        layers = [Layer("u", {"scoring": under}), Layer("p", {"scoring": patch})]
-        assert fold_layers(rule, layers).document["scoring"] == folded, f"{patch} over {under}"
-        made = patch_between(rule, {"scoring": under}, {"scoring": folded})
-        assert fold_layers(rule, [layers[0], Layer("p", made)]).document["scoring"] == folded, f"{patch} made back"
+        layers = [Layer("u", {"evaluator": under}), Layer("p", {"evaluator": patch})]
+        assert fold_layers(rule, layers).document["evaluator"] == folded, f"{patch} over {under}"
+        made = patch_between(rule, {"evaluator": under}, {"evaluator": folded})
+        assert fold_layers(rule, [layers[0], Layer("p", made)]).document["evaluator"] == folded, f"{patch} made back"

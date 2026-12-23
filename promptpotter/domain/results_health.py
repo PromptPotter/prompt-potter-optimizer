@@ -1,5 +1,5 @@
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -401,9 +401,9 @@ def _trailing_degraded(prior_healths: Sequence[DegradationHealth]) -> int:
     return count
 
 
-def truth_graded(results: Iterable[GradedCell]) -> list[GradedCell]:
+def truth_graded(sheet: CellSheet) -> list[GradedCell]:
     """The cells an origin is read right or wrong on: scored, against a ground truth."""
-    return [r for r in results if r.scored and r.facts.ground_truth]
+    return [r for r in sheet if sheet.scored(r) and r.facts.ground_truth]
 
 
 def compute_round_health(
@@ -484,7 +484,7 @@ def compute_round_health(
         cause=cause,
         **counted._asdict(),
         # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
-        unscored=sum(1 for r in results if r.grade.unscored is not None),
+        unscored=sum(1 for r in results if r.grade.unscored),
         # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
         last_error=next((msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")), None),
         dominant_node=dominant,
@@ -492,11 +492,12 @@ def compute_round_health(
     )
     if not (permanent and sheet.reads_right):
         return health, None
-    scored = [f for r in sheet.scoreable if (f := r.grade.fitness) is not None]
-    truth = [f for r in truth_graded(sheet) if (f := r.grade.fitness) is not None]
-    wrong = bool(truth) and max(truth) <= 0.0 and not health.no_result_count
+    fitness = sheet.part("fitness")
+    scored = [r.value(fitness) for r in sheet.scoreable if r.scored(fitness)]
     graded = truth_graded(sheet)
-    misses, hits = [r for r in graded if not r.hit], [r for r in graded if r.hit]
+    truth = [r.value(fitness) for r in graded]
+    wrong = bool(truth) and max(truth) <= 0.0 and not health.no_result_count
+    misses, hits = [r for r in graded if not sheet.hit(r)], [r for r in graded if sheet.hit(r)]
     return health, OriginReading(
         constant_floor=constant_floor,
         none_right=wrong and constant_floor is not None and constant_floor.below,
@@ -509,4 +510,4 @@ def compute_round_health(
 
 
 def _out_of_form(rows: Sequence[GradedCell]) -> int:
-    return sum(1 for r in rows if r.grade.answer_form not in (None, "in_form"))
+    return sum(1 for r in rows if r.grade.reading("answer_form") not in (None, "in_form"))

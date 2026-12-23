@@ -113,7 +113,7 @@ export function usePinMarks(): readonly { address: string; ink: string }[] {
 export function useLeaderEvidence(point: ObservePoint | null, ask: EvidenceAsk): LeaderEvidence {
   const { roster, placed, lead, originLabel, attached } = useLeaderRoster(point);
   const subjects = useMemo(() => roster.flatMap((r) => (r.subject === null ? [] : [r.subject])), [roster]);
-  // The origin's scorer grades the read: a pin under another formula reads unread beside it.
+  // The origin's evaluator grades the read: a pin under another formula reads unread beside it.
   const originKey = lead > 0 ? (roster[0]?.subject ?? undefined) : undefined;
   const read = useEvidence(subjects, attached, originKey === undefined ? ask : { ...ask, gradedBy: originKey });
   const evidence = readyData(read);

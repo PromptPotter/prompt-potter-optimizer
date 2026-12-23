@@ -25,6 +25,7 @@ from promptpotter.application.pipeline_resolve import (
     pipeline_read,
     served_pipeline,
 )
+from promptpotter.application.scoring.closed_rounds import origin_cells
 from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.scoring.judges.registry import judge_instrument
 from promptpotter.application.session import Launch, Session
@@ -278,6 +279,13 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
         bank=session.bank,
         prompted_by=dataset if ships_prompts else None,
     )
+    # A fork's own aggregate, or one a relaunch lays, reads the root's filed origin before any arm of it is ranked.
+    if (
+        isinstance(session, Session)
+        and res.evaluator.pending
+        and (cells := origin_cells(session.store, session.campaign))
+    ):
+        res = res.over_origin(cells)
     res.refuse_unrunnable(dataset=dataset_name, ships_prompts=ships_prompts)
     schema, params, client = res.schema, res.params, session.backend_client
     identity = identity_layer(

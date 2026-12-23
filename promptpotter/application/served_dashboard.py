@@ -46,7 +46,6 @@ from promptpotter.domain.phases import (
     StopReading,
 )
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     MONEY_AXES,
@@ -270,8 +269,6 @@ class ServedDashboard(DashboardFacts):
         description="The newest closed round's `origin_panel`, whatever its state; null before a round closes."
     )
     bench_line_n: int | None = Field(description="The rows every bench pass sends; null where none ran or they differ.")
-    composite_fitness_weights: dict[str, float] | None = Field(description="An anchored formula's `{term: weight}`.")
-    composite_fitness_anchors: dict[str, float] | None = Field(description="Each anchored dial's level, by term.")
     lookahead: SampleLookahead
     spend_metered: MeteredSpend = Field(
         description="The cycle's line's spend under the campaign's ceiling meter: its fork parents' spend up to each cut, then its own."
@@ -625,8 +622,6 @@ def _serve(
     # A held series is not built: what the answer says of its closed rounds, it reads off the fold's own.
     rounds = state.rounds if elided else [r.served(graded, spend.by_round.get(r.round)) for r in state.rounds]
     current = banked["current_round"] = state.current_round.served(spend.by_round.get(state.current_round.round))
-    formula = state.composite_fitness_formula
-    dials = None if formula is None else anchored_criterion_dials(formula)
     live = standing is not None and run.producer.appending
     axis = _round_axis(state, live=live)
     marks = {(m.kind, m.arm.key): m for m in passes}
@@ -687,10 +682,6 @@ def _serve(
         stop=run.stop,
         newest_origin_panel=rounds[-1].origin_panel if rounds else None,
         bench_line_n=benched.pop() if len(benched) == 1 else None,
-        composite_fitness_weights=None if dials is None else {name: d.weight for name, d in dials.items()},
-        composite_fitness_anchors=None
-        if dials is None
-        else {name: d.anchor for name, d in dials.items() if d.anchor is not None},
         lookahead=_lookahead(state, run=run, standing=standing, in_flight=in_flight, allowed=allowed),
         spend_metered=MeteredSpend.of(spend.spend, meter),
         spend_by_round=SpendByRound.of(spend.by_round),

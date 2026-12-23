@@ -151,7 +151,7 @@ def _catch_up(
         walk.collect()
         # Its one row taken, it is done.
         walk.end(walk.take(walk.finished[sample.id], figures) or walk.judge() or WalkOutcome(), cancel=True)
-        return walk.ctx.scorer.graded(walk.results).cells
+        return walk.ctx.evaluator.graded(walk.results).cells
 
     def discard() -> None:
         # Collected first, so a cell already back releases its claim now rather than on a callback.
@@ -732,11 +732,12 @@ class _ScoringPhase[K: Hashable]:
         the serial round's: each a scored cell of its prior's own pass."""
         catch = self.catch_ups
         assert catch is not None
+        fitness = self.session.evaluator_setup.evaluator.part("fitness")
         for key in list(catch.race.priors):
             if (started := self.catching.pop((key, sample.id), None)) is not None:
                 cells = started[1]()
                 catch.race.catch_up(key, cells)
-                self.prior_cells(key).update(c.key for c in cells if c.scored)
+                self.prior_cells(key).update(c.key for c in cells if c.scored(fitness))
                 self.caught.setdefault(key, []).extend(cells)
 
     def bank(self) -> None:

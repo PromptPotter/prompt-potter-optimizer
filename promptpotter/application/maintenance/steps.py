@@ -17,7 +17,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Protocol, cast
+from typing import Any, NamedTuple, Protocol, cast
 
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
 from promptpotter.infrastructure.store.io import parse_yaml, prune_empty_dirs, remove_bare_dir, rmtree_robust, yaml_text
@@ -4379,6 +4379,976 @@ def _connector_terms_are_bindings(tree: StepTree) -> None:
             tree.write(log, "\n".join(lines).encode("utf-8"))
 
 
+# ---- b8f6f8fa → (b1b): a campaign's evaluator is one map of named parts -------------------------------------------
+
+# Frozen as b1b ships them: `defaults.yaml`'s map and knob, `matchers.py::FUNCTIONS`' revisions and contract rows, and
+# `cell_bindings.py::CELL_BINDINGS`' sources (the rank pair left out: its source is the ranking part's). Every
+# translation lands on the map, and every id it files hashes these as `domain/evaluator.py::closure_id` does.
+_B1B_FITNESS = "clamp(label_match(predicted, ground_truth))"
+# The two parts a map need not write (`compiler.py::_with_own_parts`), as every form of the translator's reads them.
+_B1B_OWN_PARTS = {"objective": "fitness", "hit": "fitness >= 1"}
+# The round's parts (B20), each with its facts as the compiler derives them over the frozen table.
+_B1B_ROUND_PARTS: dict[str, tuple[str, dict[str, Any]]] = {
+    **{
+        f"mean_{x}": (f"average({x})", {"unit": u, "value_set": None, "lo": None, "hi": None})
+        for x, u in (("latency", "seconds"), ("cost", "usd"), ("tokens", "tokens"))
+    },
+    **{
+        f"{x}_rate": (f"average({of})", {"unit": "rate", "value_set": None, "lo": 0.0, "hi": 1.0})
+        for x, of in (("error", "errored"), ("degraded", "degraded"))
+    },
+    "mean_retrieval_shortfall": (
+        "average(retrieval_shortfall)",
+        {"unit": "score", "value_set": None, "lo": None, "hi": None},
+    ),
+    "recall_at": ("(rank_within(ground_truth_rank, k) for k in [1, 5])", {}),
+    "node_recall": ("(in_ranking(node_rankings, n, ground_truth) for n in node_rankings)", {}),
+    "cache_hit_rate": ("(field(cache_hit, n) for n in cache_hit)", {}),
+}
+_B1B_MAP = {"fitness": _B1B_FITNESS} | {name: text for name, (text, _) in _B1B_ROUND_PARTS.items()}
+# What `fields_match(predicted, ground_truth)` graded, a share per key of the truth.
+_B1B_FIELDS = "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
+# The dial table at the key it leaves: a term weighed against the origin's median, and one weighed as it stands.
+_B1B_ANCHORED_DIALS = frozenset({"cost", "latency", "rounds", "target_prompt_chars", "tokens", "unworked"})
+_B1B_UNIT_DIALS = {"cached": "({k} + {w} * cached)", **{x: f"(1.0 - {{w}} * {x})" for x in ("degraded", "errored")}}
+# The categories an error is charged under (`phases.py::ERROR_CATEGORY_INFO`): any other is a hole.
+_B1B_CHARGED = frozenset({"CLIENT", "HALTED", "PARAMETER_REFUSED", "PIPELINE", "UNKNOWN"})
+_B1B_KNOB = {"fitness": "fitness", "composite": "objective", "hit": "hit"}
+# The kinds whose kept answer is a pass's reading, its measurands filed under the cycle's map.
+_B1B_READ_PASSES = frozenset({"verify-candidate", "held-out"})
+# The bindings' units (B20), `rate` on a binding taking 0 and 1 alone, `score` on any other.
+_B1B_BINDING_UNITS = {
+    **dict.fromkeys(("latency", "unworked"), "seconds"),
+    "cost": "usd",
+    **dict.fromkeys(("tokens", "input_tokens", "output_tokens"), "tokens"),
+    "ground_truth_rank": "rank",
+    **dict.fromkeys(("cached", "degraded", "errored"), "rate"),
+}
+_B1B_RANKING_ROWS = frozenset({"list_rr", "rr"})
+_B1B_RANK_PAIR = ("ground_truth_rank", "n_candidates")
+_B1B_CONTRACT_ROWS = frozenset(
+    [
+        "aime_match",
+        "blocksworld_plan_match",
+        "em_match",
+        "gsm8k_match",
+        "label_match",
+        "list_rr",
+        "math_match",
+        "meeting_plan_match",
+        "rr",
+    ]
+)
+_B1B_REVISIONS = (
+    dict.fromkeys(
+        [
+            *_B1B_CONTRACT_ROWS,
+            *[
+                "abs",
+                "average",
+                "bool",
+                "clamp",
+                "exp",
+                "field",
+                "float",
+                "int",
+                "keep",
+                "keys",
+                "log",
+                "max",
+                "median",
+                "min",
+                "pow",
+            ],
+        ],
+        1,
+    )
+    | dict.fromkeys(["in_ranking", "rank_within", "round", "same", "sqrt"], 1)
+    | dict.fromkeys(["aime_match", "em_match", "gsm8k_match"], 2)
+)
+_B1B_SOURCES = {
+    **dict.fromkeys(
+        ("cache_hit", "error", "ground_truth", "input_tokens", "node_rankings", "output_tokens", "predicted"), "cell"
+    ),
+    **dict.fromkeys(("cost", "latency", "tokens", "unworked"), "channel"),
+    **dict.fromkeys(("cached", "degraded", "errored"), "row health"),
+    **dict.fromkeys(("_step_turns", "n_tool_calls", "n_turns"), "turn"),
+    "retrieval_shortfall": "observation",
+    # The `promptpotter` connector's (`inner/spawn.py`), the one shipped connector declaring any.
+    **dict.fromkeys(
+        (
+            "bench_rows",
+            "final_lift",
+            "floored",
+            "held_out_final_lift",
+            "held_out_lift",
+            "held_out_lift_se",
+            "held_out_origin",
+            "inner",
+            "inner_campaign",
+            "peak_lift",
+            "round_budget",
+            "rounds",
+        ),
+        "connector",
+    ),
+    **dict.fromkeys(
+        (
+            "cell_report",
+            "diagnostics",
+            "judge_readings",
+            "outcome_note",
+            "question",
+            "reasoning_trace",
+            "reply_slot",
+            "result_ranking",
+            "step_phases",
+            "step_timings",
+            "step_tokens",
+            "target_prompt_chars",
+            "terminal_node",
+            "total_time",
+            "turns",
+            "unread_sends",
+            "unworked_s",
+        ),
+        "pipeline",
+    ),
+}
+# A cell's old grade columns (`scoring.py::CellGrade` at the key it leaves); the readings `readings.fitness` takes.
+_B1B_COLUMNS = ("fitness", "objective", "field_hits", "unscored")
+_B1B_READINGS = ("span", "answer_form", "ground_truth_rank", "n_candidates")
+_B1B_BLOCK_KEYS = frozenset({"per_sample", "matcher", "per_cell", "dials"})
+_B1B_JUDGE_KEY = "judge_instrument"
+
+
+class _B1BUntranslatableError(Exception):
+    """An old criterion no rule of the step translates: its holder drops whole, named, never laid as the defaults'."""
+
+
+def _b1b_tree(text: str) -> ast.Expression:
+    try:
+        return ast.parse(text, mode="eval")
+    except SyntaxError as exc:
+        raise _B1BUntranslatableError(f"the criterion {text!r} is no expression") from exc
+
+
+class _B1BFieldsMatch(ast.NodeTransformer):
+    def visit_Call(self, node: ast.Call) -> ast.AST:
+        said = ast.unparse(node)
+        if said == "fields_match(predicted, ground_truth)":
+            return ast.parse("average(fields)", mode="eval").body
+        if said.startswith("fields_match("):
+            raise _B1BUntranslatableError(f"a field-wise criterion {said!r}")
+        return self.generic_visit(node)
+
+
+def _b1b_fitness(text: str) -> dict[str, str]:
+    held = ast.unparse(_B1BFieldsMatch().visit(_b1b_tree(text)))
+    return {"fitness": f"clamp({held})"} | ({"fields": _B1B_FIELDS} if "average(fields)" in held else {})
+
+
+class _B1BOneFitness(ast.NodeTransformer):
+    def visit_Name(self, node: ast.Name) -> ast.expr:
+        return ast.copy_location(ast.Constant(1.0), node) if node.id == "fitness" else node
+
+
+def _b1b_composite(text: str) -> str:
+    """A `per_cell` *text* C as the composite part: C, and a miss charged 0.2 of the step towards C at fitness 1."""
+    held, solved = ast.unparse(_b1b_tree(text)), ast.unparse(_B1BOneFitness().visit(_b1b_tree(text)))
+    return f"clamp(clamp({held}) + 0.2 * (clamp({solved}) - clamp({held})))"
+
+
+def _b1b_dials(text: str) -> str:
+    """The `per_cell` text the *dials* realize: a factor per dial of a weight above 0, an anchored one against its
+    term's median over the origin (`_b1b_anchors` holds what a lock read)."""
+    factors = ["fitness"]
+    for dial in filter(None, (part.strip() for part in text.split(","))):
+        name, _, raw = (piece.strip() for piece in dial.partition("="))
+        if name not in _B1B_ANCHORED_DIALS and name not in _B1B_UNIT_DIALS:
+            raise _B1BUntranslatableError(f"a dial on {name!r}")
+        if not (weight := float(raw)):
+            continue
+        if name in _B1B_ANCHORED_DIALS:
+            factors.append(f"keep({name}, {weight}, median({name}, rows=origin))")
+        else:
+            factors.append(_B1B_UNIT_DIALS[name].format(k=round(1.0 - weight, 9), w=weight))
+    return " * ".join(factors)
+
+
+def _b1b_anchors(locked: Mapping[str, str]) -> dict[str, dict[str, Any]]:
+    """The medians a filed lock read, off the criterion it realized (`scoring_spec.py::_dial_factor` wrote each)."""
+    read = re.findall(r"/ max\(([^(),]+), (\w+)\)", locked["per_cell"])
+    return {f"median({name}, rows=origin)": {"value": float(anchor), "n": None} for anchor, name in read}
+
+
+def _b1b_layer(scoring: object) -> dict[str, str]:
+    """One old `scoring` value as the parts it lays: a bare string the whole block (so it clears the composite), each
+    key the one part it moves, a null key its part's correctness. A key outside the five, or a block holding both a
+    `per_sample` and a `matcher`, or both a `per_cell` and `dials`, is untranslatable."""
+    if scoring is None:
+        return {}
+    if isinstance(scoring, str):
+        return _b1b_fitness(scoring) | {"objective": "fitness"}
+    if not isinstance(scoring, dict) or set(scoring) - _B1B_BLOCK_KEYS:
+        raise _B1BUntranslatableError(f"a scoring block {scoring!r}")
+    sample, matcher = scoring.get("per_sample"), scoring.get("matcher")
+    cell, dials = scoring.get("per_cell"), scoring.get("dials")
+    if (sample is not None and matcher is not None) or (cell is not None and dials is not None):
+        raise _B1BUntranslatableError(f"a block naming one part twice {scoring!r}")
+    laid: dict[str, str] = {}
+    if sample is not None or matcher is not None:
+        laid = _b1b_fitness(sample or f"{matcher}(predicted, ground_truth)")
+    if "per_cell" in scoring or "dials" in scoring:
+        text = _b1b_dials(dials) if dials is not None else cell or "fitness"
+        laid["objective"] = "fitness" if text == "fitness" else _b1b_composite(text)
+    return laid
+
+
+def _b1b_map(laid: Mapping[str, str]) -> dict[str, str]:
+    """*laid* over the frozen defaults' map, whole: a composite that is its fitness is the map's own, unwritten."""
+    return {n: text for n, text in {**_B1B_MAP, **laid}.items() if (n, text) != ("objective", "fitness")}
+
+
+def _b1b_terms(tree: ast.AST) -> tuple[frozenset[str], frozenset[str]]:
+    """The names a text reads and the rows it calls, as `compiler.py::_terms` reads them."""
+    loops = [(ast.unparse(g.generators[0].target), g.elt) for g in ast.walk(tree) if isinstance(g, ast.GeneratorExp)]
+    looped = {id(n) for target, body in loops for n in ast.walk(body) if isinstance(n, ast.Name) and n.id == target}
+    callees = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    apart = looped | {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.keyword)}
+    read = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in apart]
+    return frozenset(n.id for n in read if id(n) not in callees), frozenset(n.id for n in read if id(n) in callees)
+
+
+class _B1BGrader(NamedTuple):
+    """What an id hashes of a line: its map's items, its judges' terms and the instrument its cells filed, and each
+    `rows=origin` value it bound so far."""
+
+    items: tuple[tuple[str, str], ...]
+    judged: frozenset[str] = frozenset()
+    instrument: str | None = None
+    bound: tuple[tuple[str, float], ...] = ()
+
+
+@functools.cache
+def _b1b_ids(grader: _B1BGrader) -> tuple[dict[str, str], dict[str, frozenset[str]], str]:
+    """Each part's closure id and the bindings its closure reads, and the map's evaluator id, as
+    `domain/evaluator.py` hashes them. A binding the frozen table lacks is a judge's term, a turn column's or an
+    observation its chain declares: the criterion compiled at the key it leaves, so its table held each."""
+    evaluator, bound = _B1B_OWN_PARTS | dict(grader.items), dict(grader.bound)
+    trees = {name: ast.parse(text, mode="eval") for name, text in evaluator.items()}
+    terms = {name: _b1b_terms(tree) for name, tree in trees.items()}
+    ranked = {row for _, calls in terms.values() for row in calls & _B1B_RANKING_ROWS}
+    if len(ranked) > 1:
+        raise _B1BUntranslatableError(f"two rankings {sorted(ranked)}")
+    ranking = next((f"{row}/{_B1B_REVISIONS[row]}" for row in ranked), "backend_rank")
+
+    def source(binding: str) -> str:
+        if binding in _B1B_RANK_PAIR:
+            return ranking
+        said = "judge" if binding in grader.judged else "turn" if binding.endswith("_step_turns") else "observation"
+        return _B1B_SOURCES.get(binding, said)
+
+    ids: dict[str, str] = {}
+    reads: dict[str, frozenset[str]] = {}
+    for name in evaluator:
+        held, todo = set[str](), [name]
+        while todo:
+            if (part := todo.pop()) not in held:
+                held.add(part)
+                todo += sorted(terms[part][0] & evaluator.keys())
+        read = frozenset().union(*(terms[p][0] - evaluator.keys() for p in held))
+        calls = frozenset().union(*(terms[p][1] for p in held))
+        folds = {ast.unparse(n) for p in held for n in ast.walk(trees[p]) if isinstance(n, ast.Call) and n.keywords}
+        said: dict[str, Any] = {
+            "texts": {p: ast.unparse(trees[p]) for p in held},
+            "revisions": {c: _B1B_REVISIONS[c] for c in calls if c in _B1B_REVISIONS},
+            "sources": {b: source(b) for b in read},
+            "named": name in _B1B_KNOB.values(),
+        }
+        judges = dict.fromkeys(read & grader.judged, grader.instrument)
+        values = {text: bound.get(text) for text in folds}
+        said |= {clause: v for clause, v in (("judges", judges), ("bound", values)) if v}
+        ids[name], reads[name] = f"part_{stable_hash(said, length=8)}", read
+    whole = {"parts": ids, "graded_parts": _B1B_KNOB}
+    return ids, reads, f"evaluator_{stable_hash(whole, length=8)}"
+
+
+def _b1b_reads_right(text: str) -> bool:
+    """B3a on the translator's own fitness form: one contract row on `(predicted, ground_truth)`, clamped."""
+    body = ast.parse(text, mode="eval").body
+    inner = body.args[0] if isinstance(body, ast.Call) and ast.unparse(body.func) == "clamp" and body.args else None
+    return (
+        isinstance(inner, ast.Call)
+        and isinstance(inner.func, ast.Name)
+        and inner.func.id in _B1B_CONTRACT_ROWS
+        and not inner.keywords
+        and [ast.unparse(a) for a in inner.args] == ["predicted", "ground_truth"]
+    )
+
+
+def _b1b_binary(node: ast.expr) -> bool:
+    """Whether a text's value set is {0, 1} by the frozen rows alone (a matcher, `same`, a comparison, `1 - x`, a
+    clamp or a choice of such), as the compile's range walk reads it; a binding's own set the basis says."""
+    match node:
+        case ast.Constant(value=0 | 1) | ast.Compare() | ast.BoolOp() | ast.UnaryOp(op=ast.Not()):
+            return True
+        case ast.Call(func=ast.Name(id=row), args=args):
+            if row == "clamp" and len(args) == 1:
+                return _b1b_binary(args[0])
+            return row == "same" or (row in _B1B_CONTRACT_ROWS and row not in _B1B_RANKING_ROWS)
+        case ast.BinOp(left=ast.Constant(value=1), op=ast.Sub(), right=right):
+            return _b1b_binary(right)
+        case ast.IfExp(body=body, orelse=orelse):
+            return _b1b_binary(body) and _b1b_binary(orelse)
+    return False
+
+
+def _b1b_unit(fitness: str, two: bool) -> str:
+    """The unit the frozen table derives for a fitness *text* (`compiler.py`'s unit rule), never the one filed: a
+    two-valued part, or an average of two-valued ones, is a ``rate``; any other a ``score``."""
+    return "rate" if two or "average(fields)" in fitness else "score"
+
+
+def _b1b_facts(grader: _B1BGrader, two: bool) -> dict[str, Any]:
+    """A filed fold basis's map as `EvaluatorFacts`: its fitness's value set read off the old basis's `two_valued`
+    (*two*), the rest off the translator's forms (a clamped fitness, its threshold, a composite, `fields`)."""
+    evaluator = _B1B_OWN_PARTS | dict(grader.items)
+    ids, reads, evaluator_id = _b1b_ids(grader)
+    right = two and _b1b_reads_right(evaluator["fitness"])
+    unit_interval = {"rows_fold": None, "lo": 0.0, "hi": 1.0}
+    unit = _b1b_unit(evaluator["fitness"], two)
+    fitness = {"value_set": [0.0, 1.0] if two else None, "unit": unit, "reads_right": right}
+    forms: dict[str, dict[str, Any]] = {
+        evaluator["fitness"]: unit_interval | fitness,
+        "fitness": unit_interval | fitness,
+        "fitness >= 1": unit_interval | {"value_set": [0.0, 1.0], "unit": "rate", "reads_right": right},
+        _B1B_FIELDS: unit_interval | {"value_set": [0.0, 1.0], "unit": "rate", "reads_right": False},
+        **{text: _b1b_round_facts(text) for text, _ in _B1B_ROUND_PARTS.values()},
+    }
+    composite = unit_interval | {"value_set": None, "unit": "score", "reads_right": False}
+    parts = {
+        n: {"id": ids[n], **forms.get(text, composite), "reads": sorted(reads[n])} for n, text in evaluator.items()
+    }
+    return {"id": evaluator_id, "parts": parts, "graded_parts": dict(_B1B_KNOB)}
+
+
+def _b1b_round_facts(text: str) -> dict[str, Any]:
+    """A round part's facts: a rows-scope one folds its one binding by its series row; a map-valued one is a share."""
+    name = next(n for n, (t, _) in _B1B_ROUND_PARTS.items() if t == text)
+    facts = _B1B_ROUND_PARTS[name][1]
+    if not facts:
+        return {"rows_fold": None, "value_set": [0.0, 1.0], "lo": 0.0, "hi": 1.0, "unit": "rate", "reads_right": False}
+    call = ast.parse(text, mode="eval").body
+    assert isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and isinstance(call.args[0], ast.Name)
+    return {"rows_fold": {"row": call.func.id, "of": call.args[0].id}, **facts, "reads_right": False}
+
+
+def _b1b_level(value: float, n: int | None, unit: str) -> dict[str, Any]:
+    return {"value": value, "ci_lo": None, "ci_hi": None, "n": n, "se": None, "unit": unit, "form": "level"}
+
+
+_B1B_NODE_RATES = {
+    "_source_recall": "node_recall",
+    "_candidate_recall": "node_recall",
+    "_cache_hit_rate": "cache_hit_rate",
+}
+_B1B_UNPREFIXED = frozenset({"source_recall", "candidate_recall", "cache_hit_rate"})
+
+
+def _b1b_fold(old: dict[str, Any], grader: _B1BGrader, two: bool | None, did: Counter[str]) -> dict[str, Any]:
+    """A filed fold as levels (B20, § The step item 4): every band but `fitness`'s null, a mean that skipped an
+    uncharged errored cell (`walked > total`) dropped, never relabelled; its fitness's unit the one the frozen table
+    derives where its line's basis said whether it is two-valued (*two*), else the one filed, counted."""
+    total, walked = old["total"], old["walked"]
+    unit = old["fitness_unit"] if two is None else _b1b_unit(dict(grader.items)["fitness"], two)
+    if two is None:
+        did["fold unit(s) kept as filed: no basis on its line"] += 1
+    levels: dict[str, Any] = {}
+    if old["fitness"] is not None:
+        band = old["fitness_band"] or _b1b_level(old["fitness"], None, unit)
+        levels["fitness"] = {**band, "value": old["fitness"], "unit": unit}
+    composite = _B1B_KNOB["composite"]
+    if old["composite_fitness"] is not None:
+        held = unit if dict(grader.items).get(composite, "fitness") == "fitness" else "score"
+        levels[composite] = _b1b_level(old["composite_fitness"], None, held)
+    evaluators: dict[str, float] = dict(old["evaluators"])
+    for name in ("error_rate", "degraded_rate"):
+        if (value := evaluators.pop(name, None)) is not None:
+            levels[name] = _b1b_level(value, walked, "rate")
+    if (value := evaluators.pop("mean_retrieval_shortfall", None)) is not None:
+        levels["mean_retrieval_shortfall"] = _b1b_level(value, None, "score")
+    if evaluators.pop("fitness", None) is not None:
+        did["fold fitness mean(s) dropped (it is levels.fitness)"] += 1
+    # A channel the composite reads was filed once, as both its mean and the term's: it is both levels.
+    terms = {term: value for term in old["fitness_terms"] if (value := evaluators.get(term)) is not None}
+    for term in terms.keys() - {"latency", "cost", "tokens"}:
+        evaluators.pop(term)
+    for term, value in terms.items():
+        if walked == total:
+            levels[term] = _b1b_level(value, None, _B1B_BINDING_UNITS.get(term, "score"))
+        else:
+            did["fold term mean(s) dropped (they skipped uncharged errored cells)"] += 1
+    for channel, part in (("latency", "mean_latency"), ("cost", "mean_cost"), ("tokens", "mean_tokens")):
+        if (value := evaluators.pop(channel, None)) is None:
+            continue
+        if walked == total:
+            levels[part] = _b1b_level(value, None, _B1B_BINDING_UNITS[channel])
+        else:
+            did["fold channel mean(s) dropped (they skipped uncharged errored cells)"] += 1
+    for key, value in list(evaluators.items()):
+        suffix = next((s for s in _B1B_NODE_RATES if key.endswith(s)), None)
+        if key in _B1B_UNPREFIXED:
+            did["fold per-node value(s) dropped (filed without its node)"] += 1
+        elif suffix is not None:
+            levels.setdefault(_B1B_NODE_RATES[suffix], {})[key.removesuffix(suffix)] = _b1b_level(value, None, "rate")
+        else:
+            raise _B1BUntranslatableError(f"a fold reading {key!r}, no row of the fold's table")
+    if old["field_accuracy"]:
+        levels["fields"] = {k: _b1b_level(v, None, "rate") for k, v in old["field_accuracy"].items()}
+    if old["recall_at"]:
+        levels["recall_at"] = {str(k): _b1b_level(v, None, "rate") for k, v in old["recall_at"].items()}
+    else:
+        did["fold empty recall_at(s) dropped"] += 1
+    did["fold term list(s) dropped (the map derives them)"] += 1
+    reads = _b1b_ids(grader)[1][composite]
+    return {
+        "levels": levels,
+        "graded_parts": dict(_B1B_KNOB),
+        "criterion_reads": sorted(name for name in reads if name in levels),
+        "total": total,
+        "walked": walked,
+        "cached": old["cached"],
+        "deprecated": old["deprecated"],
+        "degraded": old["degraded"],
+        "tokens": old["tokens"],
+    }
+
+
+def _b1b_folded(fold: object, grader: _B1BGrader, two: bool | None, did: Counter[str]) -> dict[str, Any] | None:
+    """*fold* translated where it is filed in the old shape; ``None`` where it is not."""
+    if not isinstance(fold, dict) or "composite_fitness" not in fold:
+        return None
+    return _b1b_fold(fold, grader, two, did)
+
+
+def _b1b_graded(result: dict[str, Any], evaluator: Mapping[str, str]) -> bool:
+    """A cell's old grade columns as `parts`, `unscored` and `readings` (B11, B12). An error of a charged category
+    reads each role part's bottom where its old column was filed; any other is a hole and holds no part, whatever 0
+    its columns were filed at."""
+    if not any(key in result for key in (*_B1B_COLUMNS, *_B1B_READINGS)):
+        return False
+    old = {key: result.pop(key) for key in (*_B1B_COLUMNS, *_B1B_READINGS) if key in result}
+    fitness, objective = old.get("fitness"), old.get("objective")
+    if result.get("error") is not None:
+        charged = result.get("error_category") in _B1B_CHARGED
+        fitness, objective = (0.0 if charged and value is not None else None for value in (fitness, objective))
+    parts: dict[str, Any] = {} if fitness is None else {"fitness": fitness, "hit": 1.0 if fitness >= 1 else 0.0}
+    if objective is not None:
+        parts["objective"] = objective
+    if fields := old.get("field_hits"):
+        parts["fields"] = {key: float(hit) for key, hit in fields.items()}
+    result["parts"] = parts
+    if (reason := old.get("unscored")) is not None:
+        result["unscored"] = dict.fromkeys(
+            [*_B1B_KNOB.values(), *(["fields"] if "fields" in evaluator else [])], reason
+        )
+    if readings := {key: old[key] for key in _B1B_READINGS if old.get(key) is not None}:
+        result["readings"] = {"fitness": readings}
+    return True
+
+
+def _b1b_measurand_parts(measurand: dict[str, Any], ids: Mapping[str, str]) -> dict[str, str]:
+    """The parts a filed measurand reads, by name: a grade one its role's part; a channel or an expression `fitness`'s
+    where it names it, and every part where it names a part's reading (`ground_truth_rank`)."""
+    if measurand["kind"] == "grade":
+        return {(part := _B1B_KNOB[measurand["key"]]): ids[part]}
+    names = {node.id for node in ast.walk(ast.parse(measurand["key"], mode="eval")) if isinstance(node, ast.Name)}
+    return {
+        name: held
+        for name, held in ids.items()
+        if "ground_truth_rank" in names or ("fitness" in names and name == _B1B_KNOB["fitness"])
+    }
+
+
+def _b1b_reid(value: object, grader: _B1BGrader, noted: dict[str, str]) -> int:
+    """Every filed `scorer_id` under *grader*: a measurand's narrowed to the closure ids of the parts it reads, an
+    origin bench pairing's to its `fitness` part's, a pass's and a bench's (each covers a sheet), a ruler scope's
+    `scorer` and a cold ruler's `flat:<scorer>` to its composite part's closure id (the one number a ruler reads),
+    each old id *noted* beside that part id; and a grade measurand of the old `objective` column keyed by its role,
+    `composite`."""
+    ids, _, evaluator_id = _b1b_ids(grader)
+    composite = ids[_B1B_KNOB["composite"]]
+    moved = 0
+    if isinstance(value, dict):
+        if "scorer_id" in value:
+            noted[value.pop("scorer_id")] = composite
+            moved += 1
+            if value.get("kind") == "grade" and value.get("key") == "objective":
+                value["key"] = "composite"
+            if "kind" in value and "key" in value:
+                value["parts"] = _b1b_measurand_parts(value, ids)
+            elif value.get("record_type") == "origin_bench_paired":
+                value["part"] = _B1B_KNOB["fitness"]
+                value["part_id"] = ids[_B1B_KNOB["fitness"]]
+            else:
+                value["evaluator_id"] = evaluator_id
+        if isinstance(scope := value.get("scope"), dict) and "scorer" in scope:
+            noted[scope.pop("scorer")] = composite
+            scope["part"] = composite
+            moved += 1
+            if str(value.get("id", "")).startswith("flat:"):
+                value["id"] = f"flat:{composite}"
+        held: Iterable[Any] = value.values()
+    elif isinstance(value, list):
+        held = value
+    else:
+        return 0
+    return moved + sum(_b1b_reid(one, grader, noted) for one in held)
+
+
+def _b1b_rulers(tree: StepTree, noted: Mapping[str, Mapping[str, str]]) -> None:
+    """Each line of a tenant's ruler on its own campaign's id, else on the one any ledger noted for its old one. A
+    line of a scorer no ledger files keeps its place (a version is a count of lines) and gives up its rows."""
+    every = {old: new for held in noted.values() for old, new in held.items()}
+    for ruler in tree.files(*(f"{ws}/ruler.jsonl" for ws in _WORKSPACES)):
+        lines, moved = tree.lines(ruler), False
+        for line in lines:
+            if (old := line["scope"].pop("scorer", None)) is None:
+                continue
+            moved = True
+            new = noted.get(line["campaign"], {}).get(old) or every.get(old)
+            line["scope"]["part"] = new or old
+            if new is None:
+                line["rows"] = []
+            tree.did[f"ruler line(s) {'carried' if new else 'emptied: no ledger files their scorer ' + old}"] += 1
+        if moved:
+            tree.write_lines(ruler, lines)
+
+
+def _b1b_declared(manifest: dict[str, Any]) -> tuple[dict[str, str], frozenset[str], bool]:
+    """A campaign manifest's two declared layers (the environment target's, then the loop's) translated in place, the
+    parts they lay and the terms its judges grade."""
+    spec = manifest["declaration"]["spec"]
+    laid: dict[str, str] = {}
+    judged = frozenset[str]()
+    moved = False
+    for layer in ((spec.get("environment") or {}).get("target"), spec.get("loop")):
+        if not isinstance(layer, dict):
+            continue
+        judged = judged.union(layer.get("judges") or {})
+        if "scoring" in layer:
+            layer["evaluator"] = _b1b_layer(layer.pop("scoring"))
+            moved = True
+        laid |= layer.get("evaluator") or {}
+    return laid, judged, moved
+
+
+class _B1BLine:
+    """One ledger's lines, read in order, under the parts its line's layers lay over the frozen defaults' map: a
+    mint's overrides lay theirs, and every id it files is that map's, over each value its line bound so far."""
+
+    def __init__(self, laid: dict[str, str], judged: frozenset[str], tree: StepTree, noted: dict[str, str]) -> None:
+        self.laid, self.judged, self.tree, self.did, self.noted = laid, judged, tree, tree.did, noted
+        self.instrument: str | None = None
+        self.bound: dict[str, float] = {}
+        # Whether its basis filed the fitness two-valued: the unit its folds are filed in.
+        self.two: bool | None = None
+        # A fork's own lock, realized: its anchors are its own reference read's, which `rows=origin` names no more.
+        self.realized: dict[str, str] | None = None
+
+    @property
+    def grader(self) -> _B1BGrader:
+        items = tuple(_b1b_map(self.laid).items())
+        return _B1BGrader(items, self.judged, self.instrument, tuple(self.bound.items()))
+
+    def mended(self, line: dict[str, Any]) -> bool | None:
+        moved = False
+        match line["record_type"]:
+            case "cycle_minted":
+                overrides = (line.get("start") or {}).get("config_overrides")
+                if isinstance(overrides, dict) and "scoring" in overrides:
+                    overrides["evaluator"] = _b1b_layer(overrides.pop("scoring")) | (self.realized or {})
+                    moved = True
+                if isinstance(overrides, dict):
+                    self.laid = self.laid | (overrides.get("evaluator") or {})
+            case "bank_partition":
+                held = [keys[_B1B_JUDGE_KEY] for keys in line["cell_identity"].values() if _B1B_JUDGE_KEY in keys]
+                self.instrument = held[0] if held else None
+            case "scoring_locked":
+                if self.realized is not None:
+                    return None
+                values = _b1b_anchors(line.pop("locked"))
+                del line["declared"]
+                line |= {"record_type": "evaluator_bound", "values": values}
+                self.bound = {text: value["value"] for text, value in values.items()}
+                return True
+            case "sample_scored":
+                moved = _b1b_graded(line["result"], self.laid)
+            case "fold_basis" if "scorer_id" in line["basis"]:
+                old = line["basis"]
+                fitness = dict(self.grader.items)["fitness"]
+                self.two = "fitness" in old["two_valued"] or _b1b_binary(_b1b_tree(fitness).body)
+                facts = _b1b_facts(self.grader, self.two)
+                self.noted[old["scorer_id"]] = facts["parts"][_B1B_KNOB["composite"]]["id"]
+                line["basis"] = {"evaluator": facts, "chain": old["chain"]}
+                return True
+            case "round_closed":
+                start = line.get("start") or {}
+                right = _b1b_reads_right(dict(self.grader.items)["fitness"])
+                if start.get("constant_floor") is not None and not right:
+                    start["constant_floor"] = None
+                    moved = True
+                for arm, fold in (line.get("folds") or {}).items():
+                    if (levels := _b1b_folded(fold, self.grader, self.two, self.did)) is not None:
+                        line["folds"][arm] = levels
+                        moved = True
+            case "arm":
+                if (levels := _b1b_folded(line.get("fold"), self.grader, self.two, self.did)) is not None:
+                    line["fold"] = levels
+                    moved = True
+            case "cycle_final" if "fitness_unit" in line["final"]:
+                line["final"]["result_unit"] = line["final"].pop("fitness_unit")
+                moved = True
+            case "resolved_run":
+                moved = self._laid_stamps(line)
+            case "run_wiring" if isinstance(line.get("default_laid"), dict):
+                moved = self._default_laid(line["default_laid"])
+        return _b1b_reid(line, self.grader, self.noted) > 0 or moved
+
+    def _laid_stamps(self, line: dict[str, Any]) -> bool:
+        moved = False
+        stamps = line["read"]["laid"]["stamps"]
+        if (who := stamps.pop("scoring", None)) is not None:
+            for name in _B1B_MAP.keys() | self.laid.keys():
+                stamps[f"evaluator.{name}"] = who if name in self.laid else "default"
+            stamps["evaluator"] = who
+            stamps |= {"graded_parts": "default", **{f"graded_parts.{role}": "default" for role in _B1B_KNOB}}
+            moved = True
+        return _b1b_inner(((line.get("experiment") or {}).get("inner_panel") or {}).get("inner_campaign")) or moved
+
+    def _default_laid(self, laid: dict[str, Any]) -> bool:
+        if any(key.startswith("graded_parts.") for key in laid):
+            return False
+        for key in [key for key in laid if key == "scoring" or key.startswith("scoring.")]:
+            del laid[key]
+        laid |= {f"evaluator.{name}": text for name, text in _B1B_MAP.items() if name not in self.laid}
+        laid |= {f"graded_parts.{role}": part for role, part in _B1B_KNOB.items()}
+        return True
+
+    def forked(self, ledger: Path, /) -> _B1BLine:
+        fork = _B1BLine(dict(self.laid), self.judged, self.tree, self.noted)
+        fork.instrument, fork.bound, fork.two = self.instrument, dict(self.bound), self.two
+        for line in self.tree.lines(ledger):
+            if line["record_type"] == "scoring_locked":
+                fork.realized = _b1b_layer(line["locked"])
+        return fork
+
+
+def _b1b_refusal(tree: StepTree, campaign: Path) -> str | None:
+    """Why *campaign* cannot translate: a declared or laid criterion no rule translates; else ``None``."""
+    try:
+        laid, _, _ = _b1b_declared(copy.deepcopy(tree.json(campaign / "campaign.json")))
+        maps = [laid]
+        for ledger in tree.files(f"{campaign.relative_to(tree.home).as_posix()}/cycles/*/{_RUNTIME}/{_LEDGER}"):
+            for line in tree.lines(ledger):
+                overrides = (line.get("start") or {}).get("config_overrides") or {}
+                if line["record_type"] == "cycle_minted" and overrides.get("scoring") is not None:
+                    maps.append(laid | _b1b_layer(overrides["scoring"]))
+        for held in maps:
+            _b1b_ids(_B1BGrader(tuple(_b1b_map(held).items())))
+    except _B1BUntranslatableError as exc:
+        return str(exc)
+    return None
+
+
+def _b1b_seats(tree: StepTree, ledgers: Iterable[Path]) -> None:
+    """Each banked L4 seat the translated *ledgers* drew (a bank row pinned `kind: seat`): its key reads the parts'
+    closure ids, which moved, so it is bought again. Named with its instrument and its inner campaign's billed cost,
+    the sum its cells filed, unknown where a cell filed none or the campaign is gone."""
+    for ledger in ledgers:
+        cycle = ledger.parents[1]
+        workspace = cycle.parents[3]
+        drawn = {line["dataset_hash"] for line in tree.lines(ledger) if line["record_type"] == "bank_partition"}
+        for bank in (
+            ()
+            if not drawn
+            else tree.files(*(f"{workspace.relative_to(tree.home).as_posix()}/banks/{h}.json" for h in drawn))
+        ):
+            if not isinstance(items := tree.json(bank).get("items"), list):
+                tree.did["bank(s) of another shape, a cache the landing refolds: its seats uncounted"] += 1
+                continue
+            for row in items:
+                if (pin := row.get("source_pin") or {}).get("kind") != "seat":
+                    continue
+                inner = f"{cycle.parents[1].name}~{cycle.name}"
+                named = str(pin.get("inner_dataset", "")).replace("/", ".")
+                spent: list[Any] = [
+                    line["result"].get("cost_usd")
+                    for held in tree.files(f".inner/{inner}/*/campaigns/{named}__*/cycles/*/{_RUNTIME}/{_LEDGER}")
+                    for line in tree.lines(held)
+                    if line["record_type"] == "sample_scored"
+                ]
+                cost = "cost unknown" if not spent or None in spent else f"${sum(spent):.6f} billed"
+                tree.did[f"L4 seat(s) bought again: {pin.get('instrument')} ({pin.get('inner_dataset')}), {cost}"] += 1
+
+
+def _b1b_tops_short(fitness: str) -> bool:
+    """Whether a translated *fitness* (`clamp(X)`) tops below 1 where the step hashes its hit as `fitness >= 1`: X a
+    product with a factor below 1 (`0.5 * fields_match(...)`), which the compile reads at another threshold."""
+    body = _b1b_tree(fitness).body
+    inner = body.args[0] if isinstance(body, ast.Call) and ast.unparse(body.func) == "clamp" and body.args else body
+    factors = (inner.left, inner.right) if isinstance(inner, ast.BinOp) and isinstance(inner.op, ast.Mult) else ()
+    return any(isinstance(f, ast.Constant) and isinstance(f.value, float | int) and 0 < f.value < 1 for f in factors)
+
+
+def _b1b_joined(cycles: Mapping[Path, _MintedCycle], campaigns: dict[Path, str]) -> dict[Path, str]:
+    """*campaigns* and every one a fork edge joins to them, either way: a cut stands on its parent's lines."""
+    joined = dict(campaigns)
+    edges = [
+        (cycle.dir.parents[1], cycles[parent].dir.parents[1])
+        for cycle in cycles.values()
+        if (parent := cycle.parent) is not None and parent in cycles
+    ]
+    while grown := {
+        one: f"cut with {other.name}, which no rule translates"
+        for pair in edges
+        for one, other in (pair, pair[::-1])
+        if other in joined and one not in joined
+    }:
+        joined |= grown
+    return joined
+
+
+def _b1b_inner(inner: object) -> bool:
+    """A panel's `inner_campaign`: laid over the defaults' map, which its seat is cleared back to."""
+    if not isinstance(inner, dict) or "scoring" not in inner:
+        return False
+    inner["evaluator"] = _b1b_layer(inner.pop("scoring"))
+    return True
+
+
+def _b1b_whole(config: dict[str, Any]) -> bool:
+    """A whole laid config (a mint's, a draft's) on the frozen map, gaining the knob."""
+    if "scoring" not in config:
+        return False
+    config["evaluator"] = _b1b_map(_b1b_layer(config.pop("scoring")))
+    config["graded_parts"] = dict(_B1B_KNOB)
+    return True
+
+
+def _b1b_commands(tree: StepTree, ended: Mapping[Path, _B1BLine]) -> None:
+    """Each kept command's payload and answer: a mint's `campaign_config` and a resolve's draft config whole, a
+    start's `config_overrides` and a draft edit's config as the layers they are, and a pass's kept reading (a
+    verify's, a held-out's) re-id'd under the last grader of the cycle its command was filed on (`subject`: the
+    live holder for a held-out, the leaf for a descend). An ask no rule translates, and a pass whose cycle the step
+    holds no line of (deleted earlier, or wiped here), goes with its acks, as the campaign or the draft it names does."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        rows = list(_raw_rows(tree, log))
+        sent = {row["command_id"]: row for _, _, row in rows if row and row["record_type"] == "command"}
+        kinds = {key: row.get("kind") for key, row in sent.items()}
+        lines: list[tuple[str | None, str]] = []
+        lost: dict[str | None, str] = {}
+        for _, line, row in rows:
+            asked = row.get("command_id") if row else None
+            command = sent.get(asked) if asked is not None else None
+            if row and row["record_type"] == "command_ack" and command and command.get("kind") in _B1B_READ_PASSES:
+                at = _b1b_subject_cycle(log, str(command.get("subject", "")))
+                if (held := ended.get(at) if at is not None else None) is None:
+                    lost[asked] = f"a {command['kind']} pass on a cycle the step holds no line of"
+                elif _b1b_reid(row.get("answer"), held.grader, held.noted):
+                    line = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+                    tree.did["kept pass reading(s) re-id'd"] += 1
+                lines.append((asked, line))
+                continue
+            try:
+                if row and _b1b_command(row, kinds.get(asked)):
+                    line = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+                    tree.did["command line(s) given an evaluator"] += 1
+            except _B1BUntranslatableError as exc:
+                lost[asked] = str(exc)
+            lines.append((asked, line))
+        for why in lost.values():
+            tree.did[f"command(s) dropped with their acks: {why}"] += 1
+        if (kept := [line for asked, line in lines if asked not in lost]) != [line for _, line, _ in rows]:
+            tree.write(log, "\n".join(kept).encode("utf-8"))
+
+
+def _b1b_subject_cycle(log: Path, subject: str) -> Path | None:
+    """The cycle directory a command filed on `cycle:<campaign>/<cycle>` names, in the workspace of its *log*."""
+    kind, _, rest = subject.split(";")[0].partition(":")
+    ids = rest.split("/")
+    if kind != "cycle" or len(ids) < 2:
+        return None
+    return log.parents[1] / "campaigns" / ids[0] / "cycles" / ids[1]
+
+
+def _b1b_command(row: dict[str, Any], kind: str | None) -> bool:
+    moved = False
+    payload = row.get("payload") if row["record_type"] == "command" else None
+    if isinstance(payload, dict):
+        if isinstance(config := payload.get("campaign_config"), dict):
+            moved |= _b1b_whole(config)
+        overrides = (payload.get("start") or {}).get("config_overrides")
+        if isinstance(overrides, dict) and "scoring" in overrides:
+            overrides["evaluator"] = _b1b_layer(overrides.pop("scoring"))
+            moved = True
+        edit = (payload.get("patch") or {}).get("config") if kind == "edit-draft-campaign" else None
+        if isinstance(edit, dict) and "scoring" in edit:
+            edit["evaluator"] = _b1b_layer(edit.pop("scoring"))
+            moved = True
+    answer = row.get("answer") if row["record_type"] == "command_ack" and kind == "resolve-origin" else None
+    if isinstance(answer, dict) and isinstance(draft := answer.get("draft"), dict):
+        moved |= _b1b_draft(draft)
+    return moved
+
+
+def _b1b_draft(draft: dict[str, Any]) -> bool:
+    """A draft, filed or kept in a resolve's answer: its config whole, and the matcher picker's and the dials' state
+    (`scoring_matchers`, `criterion`) goes, since what launched was the config's `scoring`, translated here."""
+    moved = isinstance(config := draft.get("config"), dict) and _b1b_whole(config)
+    for gone in ("criterion", "scoring_matchers"):
+        if gone in draft:
+            del draft[gone]
+            moved = True
+    return moved
+
+
+def _b1b_authored(tree: StepTree) -> None:
+    """An account's `dataset.yaml` and `family.yaml` (its own authored input, kept across releases) translate their
+    `campaign:` block as a layer; one the step cannot translate refuses the landing, for the operator to edit."""
+    for path in tree.files("projects/*/datasets/**/dataset.yaml", "projects/*/datasets/**/family.yaml"):
+        doc = parse_yaml(tree.read(path).decode("utf-8"))
+        campaign = doc.get("campaign") if isinstance(doc, dict) else None
+        panel = doc.get("panel") if isinstance(doc, dict) else None
+        try:
+            moved = _b1b_inner(panel.get("inner_campaign") if isinstance(panel, dict) else None)
+            if isinstance(campaign, dict) and "scoring" in campaign:
+                campaign["evaluator"] = _b1b_layer(campaign.pop("scoring"))
+            elif not moved:
+                continue
+        except _B1BUntranslatableError as exc:
+            raise StepRefusedError(path, f"scoring: {exc}; edit it to an `evaluator` map and land again") from exc
+        tree.write(path, yaml_text(doc).encode("utf-8"))
+        tree.did["authored dataset file(s) given an evaluator"] += 1
+
+
+def _b1b_archive(tree: StepTree) -> None:
+    """Each archive cell row's `grading` on the frozen map and knob. A row IS the answer somebody paid for, and its
+    `grading` the stamp it is opened by: a stamp no rule translates is the defaults', counted, and the row stands."""
+    for path in _archived(tree, _CELL_FILES):
+        rows, moved = tree.lines(path), False
+        for row in rows:
+            grading = row.get("grading")
+            if isinstance(grading, dict) and "scoring" in grading:
+                moved = True
+                try:
+                    evaluator = _b1b_map(_b1b_layer(grading["scoring"]))
+                except _B1BUntranslatableError as exc:
+                    evaluator = dict(_B1B_MAP)
+                    tree.did[f"archive row(s) kept, opened under the defaults' map: {exc}"] += 1
+                judges = grading.get("judges") or {}
+                row["grading"] = {
+                    "evaluator": evaluator,
+                    "graded_parts": dict(_B1B_KNOB),
+                    "judges": judges,
+                    "bound": {},
+                }
+                tree.did["archive row(s) given an evaluator"] += 1
+        if moved:
+            tree.write_lines(path, rows)
+
+
+def _b1b_derived(tree: StepTree, lines: Mapping[Path, _B1BLine], declared: Mapping[Path, _B1BLine]) -> None:
+    """A cycle's and a draft's `export.json` and a cycle's `index.json` (the fold written out): every id their
+    ledger's map files (a cycle holding no ledger, its campaign's declared map's), and the index's composite text."""
+    for export in tree.files(
+        *(f"{ws}/campaigns/*/cycles/*/export.json" for ws in _WORKSPACES),
+        *(f"{ws}/drafts/*/export.json" for ws in _WORKSPACES),
+    ):
+        held = lines.get(export.parent) or declared.get(export.parents[2])
+        if held is not None and _b1b_reid(doc := tree.json(export), held.grader, held.noted):
+            tree.write_json(export, doc)
+            tree.did["export(s) carried"] += 1
+    for index in tree.files(*(f"{ws}/campaigns/*/cycles/*/index.json" for ws in _WORKSPACES)):
+        doc = tree.json(index)
+        if "scorer_cell_formula" in doc:
+            formula = doc.pop("scorer_cell_formula")
+            doc["composite_formula"] = formula if formula in (None, "fitness") else _b1b_composite(formula)
+            tree.write_json(index, doc)
+            tree.did["index(es) carried"] += 1
+
+
+def _evaluator_is_one_map(tree: StepTree) -> None:
+    """b1b: a campaign's evaluator is one map of named parts. A campaign no rule translates is wiped whole, named, with
+    each one a fork joins to it; the rest carry key by key (`_b1b_layer`), every grade as parts, every id the
+    translated map's."""
+    campaigns = {
+        manifest.parent: why
+        for manifest in tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES))
+        if (why := _b1b_refusal(tree, manifest.parent)) is not None
+    }
+    if campaigns:
+        cycles = {
+            ledger: _MintedCycle(tree, ledger)
+            for ledger in tree.files(*(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}" for ws in _WORKSPACES))
+        }
+        boxes = {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")}
+        _wipe_campaigns(tree, cycles, _b1b_joined(cycles, campaigns), boxes)
+    declared: dict[Path, _B1BLine] = {}
+    noted: dict[str, dict[str, str]] = {}
+    for manifest in tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)):
+        doc = tree.json(manifest)
+        laid, judged, moved = _b1b_declared(doc)
+        declared[manifest.parent] = _B1BLine(laid, judged, tree, noted.setdefault(manifest.parent.name, {}))
+        if moved:
+            tree.write_json(manifest, doc)
+            tree.did["campaign manifest(s) given an evaluator"] += 1
+    ended: dict[Path, _B1BLine] = {}
+
+    def start(ledger: Path) -> _B1BNoted:
+        held = declared.get(ledger.parents[3])
+        laid, judged = ({}, frozenset[str]()) if held is None else (dict(held.laid), held.judged)
+        mend = _B1BLine(laid, judged, tree, noted.setdefault(ledger.parents[3].name, {}))
+        return _B1BNoted(mend, ledger, ended)
+
+    _mend_ledgers(tree, _LEDGER, start)
+    _b1b_seats(tree, (cycle / _RUNTIME / _LEDGER for cycle in ended if cycle.parts[-6] == "projects"))
+    held = [*declared.items(), *((cycle.parents[1], line) for cycle, line in ended.items())]
+    for name in sorted({c.name for c, line in held if _b1b_tops_short(dict(line.grader.items)["fitness"])}):
+        tree.did[f"campaign(s) whose fitness tops below 1, so its filed hit id is no live one: {name}"] += 1
+    _b1b_derived(tree, ended, declared)
+    _b1b_rulers(tree, noted)
+    _b1b_commands(tree, ended)
+    _b1b_authored(tree)
+    _b1b_archive(tree)
+    for path in _drafts(tree):
+        draft = tree.json(path)
+        try:
+            moved = _b1b_draft(draft)
+        except _B1BUntranslatableError as exc:
+            tree.did[f"draft(s) dropped whole: {path.parent.name}: {exc}"] += 1
+            _remove_trees(tree, [path.parent])
+            continue
+        if moved:
+            tree.write_json(path, draft)
+            tree.did["draft(s) carried"] += 1
+
+
+class _B1BNoted:
+    """A ledger's mend, kept by its cycle's directory: a derived file reads the grader its last line stood under."""
+
+    def __init__(self, mend: _B1BLine, ledger: Path, ended: dict[Path, _B1BLine]) -> None:
+        self._mend, self._ended = mend, ended
+        ended[ledger.parent.parent] = mend
+
+    def mended(self, line: dict[str, Any]) -> bool | None:
+        return self._mend.mended(line)
+
+    def forked(self, ledger: Path, /) -> _B1BNoted:
+        return _B1BNoted(self._mend.forked(ledger), ledger, self._ended)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -4697,5 +5667,11 @@ STEPS: tuple[Step, ...] = (
         "b8f6f8fa3949f47b",
         "b1a: the read that closes the origin states its fold; a pending criterion files no objective",
         _closers_state_their_fold,
+    ),
+    Step(
+        "b8f6f8fa3949f47b",
+        "d9489f0fdeae49eb",
+        "b1b: a campaign's evaluator is one map of named parts",
+        _evaluator_is_one_map,
     ),
 )

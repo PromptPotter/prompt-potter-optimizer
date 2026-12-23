@@ -51,7 +51,7 @@ class CampaignSurvey:
                 yield standing
 
 
-# instruction/problem_description are task-specific; the reply form is its scorer's (`matchers.py::reply_form`).
+# instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
 _REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
 assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
 

@@ -826,8 +826,8 @@ def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
     groups: defaultdict[str, defaultdict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
     for held in leg.stores.campaigns.list_campaigns(lifecycle="all"):
         target = leg.stores.campaigns.campaign(held.campaign_id).model_dump(mode="json")
-        scoring = target["declaration"]["spec"]["environment"]["target"].get("scoring")
-        groups[held.dataset_name][json.dumps(scoring, sort_keys=True)].append(held.campaign_id)
+        evaluator = target["declaration"]["spec"]["environment"]["target"].get("evaluator")
+        groups[held.dataset_name][json.dumps(evaluator, sort_keys=True)].append(held.campaign_id)
     split = False
     for dataset, by_criterion in groups.items():
         asked = DatasetCellsParams(name=dataset, limit=1000)
@@ -842,7 +842,9 @@ def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
             continue
         split = True
         named = (
-            None if refused is None or refused.code != "log_criteria_differ" else refused.details["campaigns_by_scorer"]
+            None
+            if refused is None or refused.code != "log_criteria_differ"
+            else refused.details["campaigns_by_evaluator"]
         )
         if named is None or sorted(named.values()) != sorted(by_criterion.values()):
             yield f"{dataset}: {sorted(by_criterion.values())} locked apart, its log served {named or refused}"
@@ -1198,9 +1200,15 @@ def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutlin
     return kind.model_validate(fields)
 
 
-# A lens of each kind on terms an L4 outer and its inner targets both carry; each dial's term is one every offline
-# origin measures above 0 (no call is billed, and an outer's cell has no target prompt).
-NESTED_LENSES = ("abort:all_off", "score:fitness / 2", "dials:tokens=0.5,latency=0.25")
+# A lens of each kind on terms an L4 outer and its inner targets both carry: a composite laid as a part, and one
+# anchored on the origin, each of whose terms every offline origin measures above 0 (no call is billed, and an
+# outer's cell has no target prompt).
+_KEPT = "keep(tokens, 0.5, median(tokens, rows=origin)) * keep(latency, 0.25, median(latency, rows=origin))"
+NESTED_LENSES = (
+    "abort:all_off",
+    "evaluator:objective=clamp(clamp(fitness / 2) + 0.2 * (clamp(1.0 / 2) - clamp(fitness / 2)))",
+    f"evaluator:objective=clamp(clamp(fitness * {_KEPT}) + 0.2 * (clamp(1.0 * {_KEPT}) - clamp(fitness * {_KEPT})))",
+)
 
 
 def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:

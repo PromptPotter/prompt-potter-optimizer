@@ -1,30 +1,27 @@
-"""A round's cells folded to its `ScoreSummary`, for every reader: nothing here decides a round."""
+"""A round's cells folded to each arm's `ArmFold`, the levels of its named parts, for every reader: nothing here
+decides a round."""
 
+import statistics
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import Any, Literal
 
 from promptpotter.domain.arms import ArmState
 from promptpotter.domain.cell_bindings import CELL_BINDINGS
-from promptpotter.domain.cell_fold import CellFold, ScoreSummary, field_accuracy, recall_at
 from promptpotter.domain.paired_reading import ArmKey, Estimate, MeasurandUnit
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
 from promptpotter.domain.results_health import is_degraded, is_deprecated
 from promptpotter.domain.scoring import (
-    ROW_GRADES,
-    CellGrade,
     CellSheet,
+    EvaluatorFacts,
     Grade,
     GradedCell,
+    GradedParts,
     MeasuredCell,
-    RowGrade,
-    Scorer,
-    all_verifier_graded,
-    extract_item_label,
+    RoleWord,
+    is_verifier_graded,
 )
 from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.statistics import bounded_mean_interval, declared_two_valued
+from promptpotter.shared.statistics import TWO_VALUES, bounded_mean_interval, within_value_set
 
 
 def _number(value: float | None) -> float | None:
@@ -49,7 +46,6 @@ ChannelReader = Callable[[MeasuredCell, Grade | None], float | None]
 
 # The core's own channels, each answered by its reader alone.
 _CHANNEL_READERS: dict[str, ChannelReader] = {
-    "fitness": lambda _facts, grade: None if grade is None else _number(grade.fitness),
     # `cost_s`, never `total_time`: a replayed row's `total_time` is zeroed.
     "latency": lambda facts, _grade: facts.cost_s,
     "unworked": lambda facts, _grade: facts.pipeline.unworked_s,
@@ -58,9 +54,9 @@ _CHANNEL_READERS: dict[str, ChannelReader] = {
 }
 
 # Channels whose value another owner serves, so no report answers them: the rank the cell's
-# grade binds, the prompt length its `PipelineData` carries.
+# grade read, the prompt length its `PipelineData` carries.
 _BORROWED_CHANNELS: dict[str, ChannelReader] = {
-    "ground_truth_rank": lambda _facts, grade: None if grade is None else _number(grade.ground_truth_rank),
+    "ground_truth_rank": lambda _facts, grade: None if grade is None else _number(grade.reading("ground_truth_rank")),
     # Characters, not tokens: no tokenizer ships.
     "target_prompt_chars": lambda facts, _grade: _number(facts.pipeline.target_prompt_chars),
 }
@@ -76,7 +72,7 @@ CELL_CHANNELS: tuple[str, ...] = tuple(
     name for name in CELL_BINDINGS if name in _CHANNEL_READERS or name in _BORROWED_CHANNELS
 )
 # Each reader answers its rows (`domain/cell_bindings.py`); no report answers either.
-assert {n for n, row in CELL_BINDINGS.items() if row.source in ("grade", "channel")} == set(_CHANNEL_READERS), (
+assert {n for n, row in CELL_BINDINGS.items() if row.source == "channel"} == set(_CHANNEL_READERS), (
     "a channel row went untaught"
 )
 assert {n for n, row in CELL_BINDINGS.items() if row.source == "row health"} == set(ROW_HEALTH), (
@@ -84,9 +80,14 @@ assert {n for n, row in CELL_BINDINGS.items() if row.source == "row health"} == 
 )
 
 
-def cell_channels_of(facts: MeasuredCell, grade: Grade | None) -> dict[str, float]:
-    """A key absent from the result is a channel the cell cannot answer."""
+def cell_channels_of(
+    facts: MeasuredCell, grade: Grade | None = None, *, fitness: str | None = None
+) -> dict[str, float]:
+    """A key absent from the result is a channel the cell cannot answer; ``fitness`` reads the part *fitness* names
+    (the campaign's `fitness` role's), where the cell holds it."""
     out: dict[str, float] = {}
+    if grade is not None and fitness is not None and isinstance(held := grade.parts.get(fitness), float | int):
+        out["fitness"] = float(held)
     for name, read in (*_CHANNEL_READERS.items(), *_BORROWED_CHANNELS.items()):
         value = read(facts, grade)
         if value is not None:
@@ -97,43 +98,44 @@ def cell_channels_of(facts: MeasuredCell, grade: Grade | None) -> dict[str, floa
     return out
 
 
-def compute_error_rate(*, results: Sequence[GradedCell], **_: Any) -> float | None:
-    if not results:
-        return None
-    return sum(1 for r in results if r.facts.errored) / len(results)
+_ON_ERROR = frozenset(name for name, row in CELL_BINDINGS.items() if row.on_error)
+_RANKING_ROLES = frozenset({NodeRole.CANDIDATE_SOURCE, NodeRole.RANKER})
 
 
-def compute_degraded_rate(*, results: Sequence[GradedCell], **_: Any) -> float | None:
-    if not results:
-        return None
-    return sum(1 for r in results if is_degraded(r.facts)) / len(results)
+def _ran(facts: MeasuredCell, node: PipelineNode) -> bool:
+    return facts.pipeline.terminal_node == node.name or node.name in facts.pipeline.step_timings
 
 
-def _compute_recall(*, results: Sequence[GradedCell], node: PipelineNode, **_: Any) -> float | None:
-    def _step_ran(facts: MeasuredCell) -> bool:
-        pd = facts.pipeline
-        return pd.terminal_node == node.name or node.name in pd.step_timings
-
-    scoped = [r.facts for r in results if _step_ran(r.facts) and not r.facts.errored]
-    if not scoped:
-        return None
-    found = 0
-    for facts in scoped:
-        candidates = node.ranking_in(facts.pipeline.observations) or []
-        if any(extract_item_label(c) == facts.ground_truth for c in candidates):
-            found += 1
-    return found / len(scoped)
-
-
-def compute_cache_hit_rate(*, results: Sequence[GradedCell], node: PipelineNode, **_: Any) -> float | None:
-    cache_hits = non_error = 0
-    for r in results:
-        if r.facts.errored:
-            continue
-        non_error += 1
-        if node.name in r.facts.pipeline.step_timings:
-            cache_hits += 1
-    return cache_hits / non_error if non_error else None
+def cell_record(
+    facts: MeasuredCell, rank: tuple[int | None, int] | None, nodes: Sequence[PipelineNode]
+) -> dict[str, object]:
+    """THE record a cell's parts read: every binding the cell carries, the ranking's two where *rank* places the
+    truth (a rank inside a ranking is bound even at ``None``, which ``rr`` scores as a miss), and what each of the
+    chain's running *nodes* did on it: `cache_hit` per cache node, and `node_rankings` per ranking node that ran
+    where the cell has a label. An errored cell binds only what was measured on it; an absent binding stays unbound,
+    never a 0."""
+    record: dict[str, object] = {"error": facts.error, "predicted": facts.predicted, "ground_truth": facts.ground_truth}
+    if rank is not None:
+        record["ground_truth_rank"], record["n_candidates"] = rank
+    if account := TokenAccount.from_step_tokens(facts.pipeline.step_tokens):
+        record["input_tokens"] = account.input
+        record["output_tokens"] = account.output
+    # Each is bound only where the chain runs such a node: a chain with none measured nothing, not an empty map.
+    if caches := [n for n in nodes if n.role == NodeRole.CACHE]:
+        record["cache_hit"] = {n.name: float(n.name in facts.pipeline.step_timings) for n in caches}
+    rankers = [n for n in nodes if n.role in _RANKING_ROLES]
+    if rankers and not is_verifier_graded(facts.ground_truth):
+        ran = (n for n in rankers if _ran(facts, n))
+        record["node_rankings"] = {n.name: n.ranking_in(facts.pipeline.observations) or [] for n in ran}
+    terms = facts.pipeline.terms()
+    terms.pop("cell_report", None)
+    # The connector's report is bound key by key; the cell's own names win.
+    for key, val in {**facts.pipeline.cell_report, **terms}.items():
+        if isinstance(val, Mapping) or key not in record:
+            record[key] = val
+    health = {name: read(facts) for name, read in ROW_HEALTH.items()}
+    record = {**cell_channels_of(facts), **health, **record}
+    return {k: v for k, v in record.items() if k in _ON_ERROR} if facts.errored else record
 
 
 _LIMIT_KEY_SUFFIXES = ("max_sites", "num_results", "max_token_candidates", "max_tokens")
@@ -158,222 +160,187 @@ def has_limit_node(schema: PipelineSchema) -> bool:
     return bool(limit_nodes(schema))
 
 
-def compute_mean_retrieval_shortfall(*, results: Sequence[GradedCell], **_: Any) -> float | None:
-    """What each cell BANKED under its own limits, never re-derived against this round's schema."""
-    values = [
-        float(banked)
-        for r in results
-        if isinstance(banked := r.facts.pipeline.observations.get("retrieval_shortfall"), float)
-    ]
-    return sum(values) / len(values) if values else None
-
-
-# Unenforced: no per-candidate constant (on the logistic link its θ shift varies with δ), no channel-map quantity.
-@dataclass(frozen=True, kw_only=True)
-class RoundEvaluator:
-    name: str
-    description: str
-    # Sync: a round materializer re-derives over archived rows, so an awaiting one re-bills every refresh.
-    compute: Callable[..., float | None]
-    direction: Literal["high", "low"] = "high"
-    # True ⇒ a comparison AGAINST A LABEL: undefined, not 0.0, on a verifier-graded backend.
-    needs_labels: bool = False
-    requires: Callable[[PipelineSchema], bool] = field(default=lambda _schema: True)
-    node_role: NodeRole | None = None
-
-
-ROUND_EVALUATORS: tuple[RoundEvaluator, ...] = (
-    RoundEvaluator(
-        name="error_rate",
-        description="Fraction of queries that errored (ERROR predicted or exception).",
-        compute=compute_error_rate,
-        direction="low",
-    ),
-    RoundEvaluator(
-        name="degraded_rate",
-        description="Fraction of queries where a pipeline node did not finish cleanly.",
-        compute=compute_degraded_rate,
-        direction="low",
-    ),
-    RoundEvaluator(
-        name="source_recall",
-        description="Fraction of queries where GT appears in a candidate_source node's output.",
-        compute=_compute_recall,
-        node_role=NodeRole.CANDIDATE_SOURCE,
-        needs_labels=True,
-    ),
-    RoundEvaluator(
-        name="candidate_recall",
-        description="Fraction of queries where GT appears in a ranker node's output.",
-        compute=_compute_recall,
-        node_role=NodeRole.RANKER,
-        needs_labels=True,
-    ),
-    RoundEvaluator(
-        name="cache_hit_rate",
-        description="Fraction of queries resolved by a cache node (non-null timing).",
-        compute=compute_cache_hit_rate,
-        node_role=NodeRole.CACHE,
-    ),
-    RoundEvaluator(
-        name="mean_retrieval_shortfall",
-        description="Mean of retrieval_shortfall across the round's results.",
-        compute=compute_mean_retrieval_shortfall,
-        requires=has_limit_node,
-    ),
-)
-
-
-def _concrete_round_entries(schema: PipelineSchema) -> list[tuple[str, RoundEvaluator, PipelineNode | None]]:
-    out: list[tuple[str, RoundEvaluator, PipelineNode | None]] = []
-    for ev in ROUND_EVALUATORS:
-        if not ev.requires(schema):
-            continue
-        if ev.node_role is None:
-            out.append((ev.name, ev, None))
-            continue
-        matching = [n for n in schema.running_nodes if n.role == ev.node_role]
-        namespace = len(matching) > 1
-        for node in matching:
-            display_name = f"{node.name}_{ev.name}" if namespace else ev.name
-            out.append((display_name, ev, node))
-    return out
-
-
-def materialize_round_values(schema: PipelineSchema, results: Sequence[GradedCell]) -> dict[str, float]:
-    values: dict[str, float] = {}
-    labelless = all_verifier_graded(r.facts.ground_truth for r in results)
-    for display_name, ev, node in _concrete_round_entries(schema):
-        if ev.needs_labels and labelless:
-            continue
-        kwargs: dict[str, Any] = {"results": results, "schema": schema}
-        if node is not None:
-            kwargs["node"] = node
-        value = ev.compute(**kwargs)
-        if value is not None:
-            values[display_name] = float(value)
-    return values
-
-
-# Meaned whatever the formula reads; `errored`/`degraded` are reported as rates.
-_MEANED_CHANNELS: tuple[str, ...] = ("latency", "cost", "tokens")
-
-
-def pooled_band(sheets: Iterable[CellSheet], grade: CellGrade) -> Estimate | None:
+def pooled_band(sheets: Iterable[CellSheet], role: RoleWord) -> Estimate | None:
     """THE level: each sheet's standing scored cells, pooled; one sheet is one individual's. Its
-    unit is its grade's, read under the sheets' scorer."""
+    unit is its role part's, derived off the sheets' map."""
     held = tuple(sheets)
-    if not (values := _graded(held, grade)):
+    if not (values := _graded(held, role)):
         return None
-    lo, hi = bounded_mean_interval(values, binary=grade in held[0].two_valued) or (None, None)
-    level, unit = sum(values) / len(values), ROW_GRADES[grade].unit or held[0].fitness_unit
-    return Estimate(value=level, ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=unit, form="level")
-
-
-def _graded(held: tuple[CellSheet, ...], grade: CellGrade) -> Sequence[float]:
-    """The standing scored cells' *grade*, pooled; a grade the scorer declares two-valued that holds another value
-    refuses (`declared_two_valued`), whether its band is solved or only its mean read. A grade no scored cell
-    holds (a pending criterion's) has no level; one some hold and others lack raises."""
-    if len({(s.scorer_id, s.two_valued) for s in held}) > 1:
-        raise ValueError("a level pools only sheets graded under one scorer")
-    if all(getattr(cell.grade, grade) is None for s in held for cell in s.scoreable):
-        return []
-    values = [v for s in held for v in s.column(ROW_GRADES[grade]).values()]
-    return declared_two_valued(values) if held and grade in held[0].two_valued else values
-
-
-def level_band(sheet: CellSheet, grade: CellGrade) -> Estimate | None:
-    return pooled_band((sheet,), grade)
-
-
-def level_of(sheet: CellSheet, grade: CellGrade) -> float | None:
-    """`level_band`'s value alone: a reader of the level never pays its band's solve."""
-    return sum(values) / len(values) if (values := _graded((sheet,), grade)) else None
-
-
-def _channel_means(scoreable: Sequence[GradedCell], names: Sequence[str]) -> dict[str, float]:
-    """Over the rows that ANSWERED each channel: the full count reports the round as cheaper than it
-    was. Keyed in *names*' order, never the order its cells carried them."""
-    sums: dict[str, list[float]] = {name: [] for name in names}
-    for cell in scoreable:
-        answered = cell_channels_of(cell.facts, cell.grade)
-        for name in names:
-            if (value := answered.get(name)) is not None:
-                sums[name].append(value)
-    return {name: sum(vs) / len(vs) for name, vs in sums.items() if vs}
-
-
-def fold_cells(sheet: CellSheet) -> CellFold:
-    return _folded(sheet, level_of(sheet, "fitness"))
-
-
-def _folded(sheet: CellSheet, fitness: float | None) -> CellFold:
-    return CellFold(
-        total=len(sheet.scoreable),
-        fitness=fitness,
-        fitness_unit=sheet.fitness_unit,
-        composite_fitness=level_of(sheet, "objective"),
-        deprecated=sum(1 for cell in sheet if is_deprecated(cell.facts)),
-        degraded=sum(1 for cell in sheet if is_degraded(cell.facts)),
-        recall_at=recall_at(sheet),
-        field_accuracy=field_accuracy(sheet.scoreable),
+    facts = held[0].evaluator.role(role)
+    lo, hi = bounded_mean_interval(values, binary=facts.binary) or (None, None)
+    return Estimate(
+        value=sum(values) / len(values), ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=facts.unit, form="level"
     )
 
 
-def compute_composite_fitness(
-    sheet: CellSheet, scorer: Scorer | FoldBasis, pipeline_schema: PipelineSchema
-) -> ScoreSummary:
-    """The MEAN of each cell's worth, folded and never re-scored: the same per-cell value θ is fit on."""
-    band = level_band(sheet, "fitness")
-    fold = _folded(sheet, None if band is None else band.value)
-    evaluator_values = materialize_round_values(pipeline_schema, sheet.cells)
-    # A reading of the round, never a formula input: f(mean) is not mean(f). `fitness` is the fold's.
-    terms = scorer.terms - {"fitness"}
-    # The meaned channels, then the formula's terms in `fitness_terms`' order.
-    meaned = (*_MEANED_CHANNELS, *sorted(terms - set(_MEANED_CHANNELS)))
-    evaluator_values.update(_channel_means(sheet.scoreable, meaned))
-    if fold.fitness is not None:
-        evaluator_values["fitness"] = fold.fitness
-    return ScoreSummary(
-        **fold.model_dump(),
+def _graded(held: tuple[CellSheet, ...], role: RoleWord) -> Sequence[float]:
+    """The standing scored cells' *role* part, pooled; a part two-valued by its text that holds another value
+    refuses (`within_value_set`), whether its band is solved or only its mean read. A part no scored cell
+    holds (one over a selection not yet closed) has no level."""
+    if len({s.evaluator.id for s in held}) > 1:
+        raise ValueError("a level pools only sheets graded under one evaluator")
+    values = [v for s in held for v in s.column(role).values()]
+    return within_value_set(values, TWO_VALUES) if values and held[0].evaluator.role(role).binary else values
+
+
+def level_band(sheet: CellSheet, role: RoleWord) -> Estimate | None:
+    return pooled_band((sheet,), role)
+
+
+def level_of(sheet: CellSheet, role: RoleWord) -> float | None:
+    """`level_band`'s value alone: a reader of the level never pays its band's solve."""
+    return sum(values) / len(values) if (values := _graded((sheet,), role)) else None
+
+
+Level = Estimate | dict[str, Estimate]
+
+
+class ArmFold(FrozenModel):
+    """An arm's fold of its cells (B20): each named part's level, each binding its `composite` role part's closure
+    reads, and what it walked."""
+
+    # A part's level, a map-valued part's per key; the `fitness` role part's alone carries a band.
+    levels: dict[str, Level]
+    graded_parts: GradedParts
+    # The bindings the `composite` role part's closure reads that hold a level, its own parts aside.
+    criterion_reads: list[str]
+    # The cells holding the `fitness` role's part, a deprecated one included as a miss.
+    total: int
+    # Every cell taken, errored and deprecated ones included; ``cached`` of them replayed.
+    walked: int
+    cached: int
+    deprecated: int
+    degraded: int
+    # BACKEND tokens only, replayed rows excluded: judge and optimizer spend carry no arm.
+    tokens: TokenAccount | None
+
+    def level(self, name: str) -> Estimate | None:
+        """*name*'s one-number level; ``None`` where none was read, or *name* is keyed."""
+        held = self.levels.get(name)
+        return held if isinstance(held, Estimate) else None
+
+    def keyed(self, name: str) -> dict[str, Estimate]:
+        """A map-valued part's level per key; empty where it holds none."""
+        held = self.levels.get(name)
+        return held if isinstance(held, dict) else {}
+
+    def role(self, role: RoleWord) -> Estimate | None:
+        return self.level(self.graded_parts.part(role))
+
+    def value(self, role: RoleWord) -> float | None:
+        return None if (held := self.role(role)) is None else held.value
+
+    def values(self) -> dict[str, float | dict[str, float]]:
+        """Each level's value alone, a map-valued part's per key."""
+        return {
+            name: held.value if isinstance(held, Estimate) else {k: e.value for k, e in held.items()}
+            for name, held in self.levels.items()
+        }
+
+    @property
+    def criterion_levels(self) -> dict[str, float]:
+        return {name: held.value for name in self.criterion_reads if (held := self.level(name)) is not None}
+
+
+# The series rows a rows-scope part folds by (`functions.py::SERIES_ROWS`), as each computes.
+_SERIES: dict[str, Callable[[list[float]], float]] = {
+    "average": lambda values: sum(values) / len(values),
+    "median": lambda values: float(statistics.median(values)),
+}
+
+
+def _scalar(value: object) -> float | None:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def _rank(grade: Grade) -> tuple[int | None, int] | None:
+    n = grade.reading("n_candidates")
+    return None if n is None else (grade.reading("ground_truth_rank"), n)
+
+
+def _binding_unit(name: str) -> MeasurandUnit:
+    """B3's unit rule for a binding's level: its row's unit, else `rate` where it takes 0 and 1 alone."""
+    row = CELL_BINDINGS.get(name)
+    if row is not None and row.unit is not None:
+        return row.unit
+    return "rate" if row is not None and row.value_set is not None and row.value_set <= TWO_VALUES else "score"
+
+
+def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
+    """THE fold of one arm's cells (B20): the `fitness` role part's banded level over its standing scored cells;
+    every other cell-scope part's mean over the standing cells holding it (a map-valued one's per key); a rows-scope
+    part's series row over every cell binding its argument; and each binding the `composite` role part reads, meaned
+    over every cell binding it. Never re-scored: f(mean) is not mean(f)."""
+    facts = sheet.evaluator
+    standing = tuple(sheet.by_key().values())
+    records = {id(cell): cell_record(cell.facts, _rank(cell.grade), nodes) for cell in sheet.cells}
+
+    def bound(cell: GradedCell, name: str) -> float | None:
+        if name in cell.grade.parts:
+            return _scalar(cell.grade.parts[name])
+        return _scalar(records[id(cell)].get(name))
+
+    levels: dict[str, Level] = {}
+    for name, part in facts.parts.items():
+        if name == facts.graded_parts.fitness:
+            if (band := level_band(sheet, "fitness")) is not None:
+                levels[name] = band
+        elif part.rows_fold is not None:
+            folded = [v for cell in sheet.cells if (v := bound(cell, part.rows_fold.of)) is not None]
+            if folded:
+                levels[name] = Estimate.unbanded(_SERIES[part.rows_fold.row](folded), n=len(folded), unit=part.unit)
+        elif (keyed := _keyed(standing, name, part.unit)) is not None:
+            levels[name] = keyed
+    composite = facts.role("composite")
+    reads = sorted(composite.reads - facts.parts.keys())
+    for name in reads:
+        if values := [v for cell in sheet.cells if (v := bound(cell, name)) is not None]:
+            levels[name] = Estimate.unbanded(sum(values) / len(values), n=len(values), unit=_binding_unit(name))
+    return ArmFold(
+        levels=levels,
+        graded_parts=facts.graded_parts,
+        criterion_reads=[name for name in reads if name in levels],
+        total=len(sheet.scoreable),
         walked=len(sheet.cells),
         cached=sum(1 for cell in sheet if cell.facts.cached),
-        evaluators=evaluator_values,
-        fitness_terms=sorted(terms & evaluator_values.keys()),
-        fitness_band=band,
+        deprecated=sum(1 for cell in sheet if is_deprecated(cell.facts)),
+        degraded=sum(1 for cell in sheet if is_degraded(cell.facts)),
         # REPLAYED rows are excluded: their counts are the banked call's, a discount this run never bought.
         tokens=TokenAccount.from_rows(cell.facts.pipeline.step_tokens for cell in sheet if not cell.facts.cached),
     )
 
 
+def _keyed(standing: Sequence[GradedCell], name: str, unit: MeasurandUnit) -> Level | None:
+    """A cell-scope part's mean over the standing cells holding it; a map-valued part's per key, over the cells
+    holding that key."""
+    held = [cell.grade.parts[name] for cell in standing if name in cell.grade.parts]
+    scalars = [float(v) for v in held if not isinstance(v, dict)]
+    if scalars:
+        return Estimate.unbanded(sum(scalars) / len(scalars), n=len(scalars), unit=unit)
+    per_key: dict[str, list[float]] = {}
+    for value in held:
+        for key, number in value.items() if isinstance(value, dict) else ():
+            per_key.setdefault(key, []).append(number)
+    if not per_key:
+        return None
+    return {k: Estimate.unbanded(sum(vs) / len(vs), n=len(vs), unit=unit) for k, vs in per_key.items()}
+
+
 def arm_folds(
-    arms: Mapping[ArmKey, ArmState], cells: Mapping[ArmKey, CellSheet], scorer: Scorer, schema: PipelineSchema
-) -> dict[ArmKey, ScoreSummary]:
+    arms: Mapping[ArmKey, ArmState], cells: Mapping[ArmKey, CellSheet], schema: PipelineSchema
+) -> dict[ArmKey, ArmFold]:
     """THE fold of a round's arms, each over the cells the round files for it."""
-    return {key: compute_composite_fitness(cells[key], scorer, schema) for key, arm in arms.items() if not arm.invalid}
+    return {key: arm_fold(cells[key], schema.running_nodes) for key, arm in arms.items() if not arm.invalid}
 
 
 class FoldBasis(FrozenModel):
-    """What a walk's recorded rows fold under: its scorer's declaration and the chain it ran."""
+    """What a walk's recorded rows fold under: its map's facts and the chain it ran."""
 
-    scorer_id: str
-    two_valued: frozenset[RowGrade]
-    fitness_unit: MeasurandUnit
-    terms: frozenset[str]
+    evaluator: EvaluatorFacts
     chain: PipelineSchema
 
-    @classmethod
-    def of(cls, scorer: Scorer, chain: PipelineSchema) -> FoldBasis:
-        return cls(
-            scorer_id=scorer.id,
-            two_valued=scorer.two_valued,
-            fitness_unit=scorer.fitness_unit,
-            terms=scorer.terms,
-            chain=chain,
-        )
-
     def sheet(self, cells: Iterable[GradedCell]) -> CellSheet:
-        return CellSheet(self.scorer_id, self.two_valued, self.fitness_unit, tuple(cells))
+        return CellSheet(self.evaluator, tuple(cells))
 
-    def fold(self, cells: Iterable[GradedCell]) -> ScoreSummary:
-        return compute_composite_fitness(self.sheet(cells), self, self.chain)
+    def fold(self, cells: Iterable[GradedCell]) -> ArmFold:
+        return arm_fold(self.sheet(cells), self.chain.running_nodes)

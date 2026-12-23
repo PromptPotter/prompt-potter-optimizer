@@ -288,7 +288,7 @@ def skill_md(export: PromptExport, p: ExportProvenance) -> str:
         "model": models,
         "dataset": export.dataset_name,
         "dataset_hash": export.dataset_hash,
-        "scorer": export.bench.scorer_id,
+        "evaluator": export.bench.evaluator_id,
         "bench": bench,
         "campaign_id": export.campaign_id,
         "cycle_id": export.cycle_id,

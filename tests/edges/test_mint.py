@@ -35,16 +35,16 @@ def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() ->
     assert len(cells.by_dataset) > 1, "vacuous — the panel spans one benchmark"
     laid = {
         (
-            str(cell.campaign.scoring),
+            json.dumps(cell.campaign.evaluator, sort_keys=True),
             json.dumps(cell.campaign.model_dump(mode="json")["optimization"]["nodes"]["escalation"]),
-            json.dumps(cell.optimizer.levers[cell.optimizer.measurement]["scoring"]),
+            json.dumps(cell.optimizer.levers[cell.optimizer.measurement]["evaluator"], sort_keys=True),
             cell.optimizer.levers["escalation"]["ladder"]["l1_patience"],
         )
         for cell in cells.by_dataset.values()
     }
-    assert len(laid) == 1, "a seat's own scoring or stall ladder reached its inner run"
-    ((scoring, escalation, named, patience),) = laid
-    assert (json.loads(named), json.loads(escalation)["config"]["l1_patience"]) == (scoring, patience), (
+    assert len(laid) == 1, "a seat's own evaluator or stall ladder reached its inner run"
+    ((evaluator, escalation, named, patience),) = laid
+    assert (named, json.loads(escalation)["config"]["l1_patience"]) == (evaluator, patience), (
         "the outer's levers name another measurand or ladder than the inner runs"
     )
     some, cell = next(iter(cells.by_dataset.items()))

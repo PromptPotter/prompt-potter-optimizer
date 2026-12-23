@@ -256,6 +256,14 @@
             "title": "Changes Description",
             "type": "string"
           },
+          "criterion_reads": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Each level the composite's text reads, `fitness` aside.",
+            "title": "Criterion Reads",
+            "type": "object"
+          },
           "election": {
             "$ref": "#/components/schemas/ArmElection"
           },
@@ -278,14 +286,6 @@
             ],
             "description": "How its walk ended short of its panel; null while running or run whole.",
             "title": "End"
-          },
-          "fitness_terms": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "description": "Round mean of each formula term, `fitness` aside.",
-            "title": "Fitness Terms",
-            "type": "object"
           },
           "launches_unreplayed": {
             "anyOf": [
@@ -453,7 +453,7 @@
           "walked_short",
           "refused_parameter",
           "own",
-          "fitness_terms",
+          "criterion_reads",
           "samples",
           "tokens",
           "prefix",
@@ -727,7 +727,7 @@
       },
       "BenchReading": {
         "additionalProperties": false,
-        "description": "One individual's bench pass, read under a named scorer.",
+        "description": "One individual's bench pass, read under a named evaluator.",
         "properties": {
           "arm": {
             "$ref": "#/components/schemas/ArmName",
@@ -753,7 +753,7 @@
                 "type": "null"
               }
             ],
-            "description": "Mean per-row fitness in the reading scorer's unit."
+            "description": "Mean per-row fitness in the reading evaluator's fitness part's unit."
           },
           "headline": {
             "description": "Which column the headline reads.",
@@ -1803,7 +1803,7 @@
           "time_per_lift",
           "lives",
           "fitness",
-          "fitness_terms"
+          "criterion_reads"
         ],
         "type": "string"
       },
@@ -2239,6 +2239,34 @@
           "rounds"
         ],
         "title": "ForkRemainder",
+        "type": "object"
+      },
+      "GradedParts": {
+        "additionalProperties": false,
+        "description": "The readers' one choice of parts, role word to part name (`CampaignConfig.graded_parts`).",
+        "properties": {
+          "composite": {
+            "minLength": 1,
+            "title": "Composite",
+            "type": "string"
+          },
+          "fitness": {
+            "minLength": 1,
+            "title": "Fitness",
+            "type": "string"
+          },
+          "hit": {
+            "minLength": 1,
+            "title": "Hit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fitness",
+          "composite",
+          "hit"
+        ],
+        "title": "GradedParts",
         "type": "object"
       },
       "HealthReading": {
@@ -2904,7 +2932,7 @@
       },
       "Measurand": {
         "additionalProperties": false,
-        "description": "What is read off each cell, and under which scorer.",
+        "description": "What is read off each cell, and under which parts.",
         "properties": {
           "binary": {
             "description": "DECLARED, never inferred from the values: every cell is 0 or 1, so a cell can flip.",
@@ -2912,16 +2940,20 @@
             "type": "boolean"
           },
           "key": {
-            "description": "The grade, the channel name or the expression text.",
+            "description": "The role whose part is read, the channel name or the expression text.",
             "title": "Key",
             "type": "string"
           },
           "kind": {
             "$ref": "#/components/schemas/MeasurandKind"
           },
-          "scorer_id": {
-            "title": "Scorer Id",
-            "type": "string"
+          "parts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each part of the evaluator the reading reads, by name: its closure id. Another id re-reads.",
+            "title": "Parts",
+            "type": "object"
           },
           "unit": {
             "$ref": "#/components/schemas/MeasurandUnit"
@@ -2930,7 +2962,7 @@
         "required": [
           "kind",
           "key",
-          "scorer_id",
+          "parts",
           "binary",
           "unit"
         ],
@@ -3737,7 +3769,7 @@
                 "type": "null"
               }
             ],
-            "description": "Mean per-row fitness in the reading scorer's unit."
+            "description": "Mean per-row fitness in the reading evaluator's fitness part's unit."
           },
           "n": {
             "description": "Rows carrying a verdict, a prompt-caused miss included: both columns' population.",
@@ -4985,22 +5017,7 @@
             "$ref": "#/components/schemas/ArmedCaps",
             "description": "Every cap of `run_limits.budget` read against its own book."
           },
-          "composite_fitness_anchors": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "number"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Each anchored dial's level, by term.",
-            "title": "Composite Fitness Anchors"
-          },
-          "composite_fitness_formula": {
+          "composite_formula": {
             "anyOf": [
               {
                 "type": "string"
@@ -5010,22 +5027,7 @@
               }
             ],
             "default": null,
-            "title": "Composite Fitness Formula"
-          },
-          "composite_fitness_weights": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "number"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "An anchored formula's `{term: weight}`.",
-            "title": "Composite Fitness Weights"
+            "title": "Composite Formula"
           },
           "current_query_payload": {
             "anyOf": [
@@ -5071,6 +5073,17 @@
               }
             ],
             "description": "What an offshoot of this cycle starts under."
+          },
+          "graded_parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GradedParts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "held_call": {
             "anyOf": [
@@ -5283,8 +5296,6 @@
           "stop",
           "newest_origin_panel",
           "bench_line_n",
-          "composite_fitness_weights",
-          "composite_fitness_anchors",
           "lookahead",
           "spend_metered",
           "spend_by_round",
@@ -5669,6 +5680,7 @@
               "cycle_superseded",
               "decision",
               "error",
+              "evaluator_bound",
               "flight",
               "fold_basis",
               "gene_sources",
@@ -5694,7 +5706,6 @@
               "run_wiring",
               "sample_scored",
               "sample_started",
-              "scoring_locked",
               "send_waiting",
               "spawned",
               "standing_budget",
@@ -6315,7 +6326,7 @@
       },
       "VerifyReading": {
         "additionalProperties": false,
-        "description": "A verify pass under a named scorer: the candidate on fresh cells, beside its decided ones.",
+        "description": "A verify pass under a named evaluator: the candidate on fresh cells, beside its decided ones.",
         "properties": {
           "composite_difference": {
             "anyOf": [
@@ -6327,6 +6338,11 @@
               }
             ],
             "description": "`fresh` minus `recorded` on the composite."
+          },
+          "evaluator_id": {
+            "description": "The grader every number here was read under; another grader re-reads.",
+            "title": "Evaluator Id",
+            "type": "string"
           },
           "fitness_difference": {
             "anyOf": [
@@ -6363,11 +6379,6 @@
             "$ref": "#/components/schemas/OwnLevel",
             "description": "The level on every cell a round's decision read it on, re-read here."
           },
-          "scorer_id": {
-            "description": "The grader every number here was read under; another grader re-reads.",
-            "title": "Scorer Id",
-            "type": "string"
-          },
           "strategy": {
             "description": "`random` from the unmeasured split, or `hard`: highest-δ first.",
             "enum": [
@@ -6384,7 +6395,7 @@
         },
         "required": [
           "label",
-          "scorer_id",
+          "evaluator_id",
           "strategy",
           "fresh",
           "recorded",

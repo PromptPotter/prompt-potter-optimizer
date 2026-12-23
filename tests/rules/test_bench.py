@@ -52,7 +52,7 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
         index.replay_row(
             SampleFoldRow(
                 config_key=f"bench_{n}",
-                fk="formula",
+                parts={"hit": "formula"},
                 sig=[],
                 cells=[(sid, True, None) for sid in held],
                 new_samples=[(sid, f"claim {sid}", "TRUE") for sid in held],

@@ -1,5 +1,5 @@
 import functools
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -20,41 +20,31 @@ from promptpotter.application.datasets.authored import (
     selected_config,
     with_node_templates,
 )
-from promptpotter.application.datasets.draft_campaign import (
-    UPLOAD_DEFINITION_KEYS,
-    DraftCriterion,
-    draft_criterion,
-    upload_pipeline_json,
-)
+from promptpotter.application.datasets.draft_campaign import UPLOAD_DEFINITION_KEYS, upload_pipeline_json
 from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.datasets.tabular_ingest import closed_label_set
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
-from promptpotter.application.scoring.formula.compiler import (
-    EVAL_BUILTIN_NAMES,
-    campaign_bindings,
-    compile_scorer,
-    scoring_matcher,
-    split_scoring_block,
-)
+from promptpotter.application.scoring.formula.compiler import campaign_bindings, evaluator_of, fitness_rows
 from promptpotter.application.scoring.formula.matchers import (
-    FUNCTIONS,
     admits,
+    contracts,
     refuse_gold_outside_contract,
     reply_form,
 )
-from promptpotter.application.scoring.judges.registry import judge_bindings, judge_instrument
+from promptpotter.application.scoring.judges.registry import judge_bindings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, CycleConfig, LaidSpan, is_node_knob
-from promptpotter.domain.cell_bindings import CellBinding, bound
+from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding, bound, one_table
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, render_prompt
 from promptpotter.domain.pipeline_overlay import (
@@ -96,14 +86,15 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import (
+    BoundValue,
     DefaultsDrift,
+    EvaluatorBoundRecord,
     MintLaid,
     MovedDefault,
     PipelineRead,
     RunWiringRecord,
-    ScoringLockedRecord,
 )
-from promptpotter.domain.scoring import Scorer
+from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError
 from promptpotter.domain.search_point import strip_rendered_prompt
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
@@ -444,26 +435,16 @@ def _moved_leaves(filed: dict[str, Any] | None, now: dict[str, Any]) -> list[Mov
 
 
 def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
-    """The declaration's effective config under every start of *at*'s line, the criterion its dials
-    lock on the origin laid on."""
+    """The declaration's effective config under every start of *at*'s line, each ``rows=origin`` value its line
+    bound held beside it."""
     return CycleConfig.laid(_declared(stores, at.campaign), stores.campaigns.read_laid_spans(at.hop))
 
 
-def graded_scorer(grading: Grading, *, verifier_graded: bool, two_valued_observations: frozenset[str]) -> Scorer:
-    """The ONE compile of a scorer: a run's (`Resolution.scorer`) or a filed answer's grading,
-    a term two-valued where a judge or the connector (`Connector.two_valued_observations`) says."""
-    spec = split_scoring_block(grading.scoring, judge_instrument=None)
-    return compile_scorer(
-        spec.per_sample,
-        spec.per_cell,
-        verifier_graded=verifier_graded,
-        judge_instrument=judge_instrument(grading.judges),
-        two_valued_names=frozenset(
-            row.name for row in judge_bindings(grading.judges) if row.value_set and row.value_set <= {0.0, 1.0}
-        )
-        | two_valued_observations,
-        pending_dials=spec.pending_dials,
-    )
+def filed_evaluator(grading: Grading, *, verifier_graded: bool) -> Evaluator:
+    """A filed answer's evaluator, compiled over the core's and its judges' bindings alone: it reads the grade, never
+    a campaign's ids."""
+    table = one_table((*CELL_BINDINGS.values(), *judge_bindings(grading.judges)))
+    return evaluator_of(grading, table, verifier_graded=verifier_graded, nodes=())
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -493,13 +474,19 @@ class Resolution:
 
     @property
     def grading(self) -> Grading:
-        return Grading(scoring=self.cycle.config.scoring, judges=self.cycle.config.judges)
+        config = self.cycle.config
+        bound = {text: held.value for text, held in self.cycle.bound.items()}
+        return Grading(evaluator=config.evaluator, graded_parts=config.graded_parts, judges=config.judges, bound=bound)
 
     @functools.cached_property
-    def scorer(self) -> Scorer:
-        return graded_scorer(
-            self.grading, verifier_graded=self.verifier_graded, two_valued_observations=self.two_valued_observations
-        )
+    def evaluator(self) -> Evaluator:
+        """THE compile of the run's map (B16), over its campaign's table, each value its line bound read in."""
+        try:
+            return evaluator_of(
+                self.grading, self.bindings, verifier_graded=self.verifier_graded, nodes=self.chain.running_nodes
+            )
+        except ScoringFormulaError as exc:
+            raise OperatorInputError(str(exc), code="pipeline_config_invalid", details=exc.details) from exc
 
     @functools.cached_property
     def bindings(self) -> dict[str, CellBinding]:
@@ -515,17 +502,39 @@ class Resolution:
         except ValueError as exc:
             raise OperatorInputError(str(exc), code="pipeline_config_invalid") from exc
 
-    def proven_scorer(self) -> Scorer:
-        """`scorer`, each term it names held by a row of this campaign's table (`bindings`): asked where the
-        resolution meets its connector (a launch's bind, `session.py::Launch.on`; a draft's criterion patch),
-        before an answer is filed under its grading, so `open_cell` compiles a grading proven once."""
+    def proven_evaluator(self) -> Evaluator:
+        """`evaluator`, each name its parts read held by a row of this campaign's table (`bindings`): asked
+        where the resolution meets its connector (a launch's bind, `session.py::Launch.on`; a draft's evaluator
+        patch), before an answer is filed under its grading, so `open_cell` compiles a grading proven once."""
         rows = self.bindings.values()
-        # A criterion's name no row holds would compile, then refuse at every cell it grades.
-        if unowned := sorted(t for t in self.scorer.terms if t not in EVAL_BUILTIN_NAMES and bound(rows, t) is None):
-            said = f"the criterion names {unowned}, which no cell of this campaign carries"
+        read = frozenset().union(*(part.reads for part in self.evaluator.facts.parts.values()))
+        # A name no row holds would compile, then leave its part off every cell.
+        if unowned := sorted(name for name in read if bound(rows, name) is None):
+            said = f"the evaluator names {unowned}, which no cell of this campaign carries"
             raise OperatorInputError(said, code="pipeline_config_invalid", details={"unowned_terms": unowned})
-        refuse_gold_outside_contract(self.scorer.matcher, self.bank)
-        return self.scorer
+        refuse_gold_outside_contract(self.evaluator.contract_rows, self.bank)
+        return self.evaluator
+
+    def over_origin(self, cells: Sequence[MeasuredCell]) -> Resolution:
+        """THE bind of ``rows=origin``: itself with each pending aggregate at its value over *cells*, the root's filed
+        origin rows, one reading another's part after it. Refused by name, before anything files it, where a role's
+        part reads one the rows give no value, or where a value breaks that part on those rows."""
+        if not self.evaluator.pending:
+            return self
+        res = self
+        while found := res.evaluator.bind(cells):
+            values = {text: BoundValue(value=v, n=n) for text, (v, n) in found.items()}
+            res = replace(res, cycle=res.cycle.binding(values))
+        roles = frozenset(res.evaluator.graded_parts.model_dump().values())
+        if unread := sorted(text for text, readers in res.evaluator.pending.items() if readers & roles):
+            said = f"the evaluator reads {unread}, which no unerrored cell of the origin gives a value"
+            raise OperatorInputError(said, code="pipeline_config_invalid", details={"pending": unread})
+        try:
+            res.evaluator.sheet(cells)
+        except ScoringFormulaError as exc:
+            said = f"its `rows=origin` values break the evaluator on the origin's own cells: {exc}"
+            raise OperatorInputError(said, code="pipeline_config_invalid", details=exc.details) from exc
+        return res
 
     def refuse_unrunnable(self, *, dataset: str, ships_prompts: bool) -> None:
         """What run init refuses before its first row read (`wiring.py::bind_resolution`), asked as well
@@ -573,9 +582,9 @@ class Resolution:
 
     @functools.cached_property
     def declared(self) -> PipelineSchema:
-        """The read's pipeline, its scorer's reply form laid (`laid_reply_form`) with the closed
+        """The read's pipeline, its evaluator's reply form laid (`laid_reply_form`) with the closed
         labels of the bank it grades, where held."""
-        form = reply_form(scoring_matcher(self.cycle.config), self.labels)
+        form = reply_form(fitness_rows(self.cycle.config), self.labels)
         return laid_reply_form(self.read.declared_schema(), form)
 
     @functools.cached_property
@@ -593,9 +602,9 @@ class Resolution:
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
-        """The bank's closed label set, where its scorer reads one (`Function.labels`)."""
-        matcher = scoring_matcher(self.cycle.config)
-        if self.bank is None or matcher is None or not FUNCTIONS.get(matcher).labels:
+        """The bank's closed label set, where its evaluator reads one (`AnswerContract.labels`)."""
+        read = contracts(fitness_rows(self.cycle.config))
+        if self.bank is None or not any(c.labels for c in read):
             return None
         truths = [s.ground_truth or "" for s in self.bank.samples]
         return closed_label_set(truths, n_rows=len(truths))
@@ -672,11 +681,6 @@ class Resolution:
     def stamps(self) -> dict[tuple[str, ...], ParamLayer]:
         return self.cycle.stamps(self.read.laid.stamps)
 
-    @functools.cached_property
-    def criterion(self) -> DraftCriterion:
-        # A dial weighs only a core or connector row: read with no chain, as every dial reader's.
-        return draft_criterion(self.cycle.config.scoring, campaign_bindings(self.connector, (), (), frozenset()))
-
 
 def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:
     """THE read of what *hop*'s chain drew: its mint draws one and a fork stands on its parent's.
@@ -736,10 +740,9 @@ def refuse_origin_as_resolved(stores: Stores, dataset: RunnableDefinition, name:
 
 
 def declared_config(stores: Stores, campaign: Campaign) -> CycleConfig:
-    """The declaration alone, which no start moved, its root's criterion lock laid on."""
-    root_lock = stores.campaigns.last(campaign.root_hop, ScoringLockedRecord)
-    spans = [LaidSpan(start=None, scoring_lock=root_lock)]
-    return CycleConfig.laid(_declared(stores, campaign), spans)
+    """The declaration alone, which no start moved, each ``rows=origin`` value its root bound held beside it."""
+    root_bound = stores.campaigns.last(campaign.root_hop, EvaluatorBoundRecord)
+    return CycleConfig.laid(_declared(stores, campaign), [LaidSpan(start=None, bound=root_bound)])
 
 
 def _declared(stores: Stores, campaign: Campaign) -> CampaignConfig:
@@ -804,7 +807,7 @@ def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> 
         return res
     prompts = draft.committed_prompts(res.schema)
     start = CycleStart(origin_prompts={step: NodePrompt(fields=fields) for step, fields in prompts.items()})
-    return replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start, scoring_lock=None)]))
+    return replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start)]))
 
 
 def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | None) -> OperatorInputError | None:
@@ -820,8 +823,9 @@ def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | 
 
 
 def campaign_admits(cfg: CampaignConfig, schema: PipelineSchema) -> frozenset[Presumption]:
-    """What a campaign's chain and scorer let a block presume: its pools draw and its treatment hashes this one set."""
-    return admits(schema, scoring_matcher(cfg))
+    """What a campaign's chain and evaluator let a block presume: its pools draw and its treatment hashes this one
+    set."""
+    return admits(schema, fitness_rows(cfg))
 
 
 def permitted_narrowing(stores: Stores, at: CampaignCycle) -> dict[str, NodeSearchNarrowing]:

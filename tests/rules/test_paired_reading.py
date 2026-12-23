@@ -8,7 +8,17 @@ from statistics import fmean, stdev
 from typing import Any, cast
 
 import pytest
-from factories import arm_state, fact_root, measurement, measurements, prompted, round_result, samples, scorer_of, sheet
+from factories import (
+    arm_state,
+    evaluator_over,
+    fact_root,
+    measurement,
+    measurements,
+    prompted,
+    round_result,
+    samples,
+    sheet,
+)
 
 from promptpotter.application.bench.held_out import verify_reading
 from promptpotter.application.bench.node_context import own_rows
@@ -40,7 +50,7 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.round import InRunCells
-from promptpotter.domain.scoring import CellSheet, GradedCell, Scorer
+from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.verification import VerifyPass, VerifyStrategy
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
@@ -56,12 +66,11 @@ def _reference_reading(
     reference: Sequence[float | None], arm: Sequence[float | None], *, cut: CutKind | None
 ) -> PairedReading:
     bank = samples(len(reference), "t")
-    scorer = scorer_of(per_cell="0.6 * fitness")
+    evaluator = evaluator_over(objective="0.6 * fitness")
 
     def rows(grades: Sequence[float | None]) -> CellSheet:
-        return sheet(
-            (measurement(s.id, g, sample_key=s.key) for s, g in zip(bank, grades, strict=True) if g is not None),
-            scorer.id,
+        return evaluator.graded(
+            measurement(s.id, g, sample_key=s.key) for s, g in zip(bank, grades, strict=True) if g is not None
         )
 
     bar = OptSearchPoint()
@@ -71,7 +80,7 @@ def _reference_reading(
         path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
         instrument_id="bank",
         dataset_hash=Bank.of(bank).dataset_hash,
-        measurands=tuple(grade_measurands(scorer)),
+        measurands=tuple(grade_measurands(evaluator)),
     )
     parent = arm_state("parent")
     return pairs.read(
@@ -124,7 +133,7 @@ def test_the_paired_t_matches_ttest_rel_and_brackets_the_evidence_it_tests() -> 
                 measurement(5, None, error_category="SERVER"),
                 measurement(6, 1.0),
             ],
-            [*measurements([1.0, 1.0, 1.0, 0.0, 1.0, 1.0]), measurement(6, None, unscored="no term")],
+            [*measurements([1.0, 1.0, 1.0, 0.0, 1.0, 1.0]), measurement(6, None, unscored={"fitness": "no term"})],
             [Sample(id=i, query="same" if i < 2 else f"q{i}", ground_truth=f"t{i}") for i in range(7)],
             ([1.0, 0.0, 0.0, 1.0, 1.0], [1.0, 1.0, 1.0, 0.0, 1.0]),
             (1, 1),
@@ -194,17 +203,20 @@ def test_the_paired_t_matches_ttest_rel_and_brackets_the_evidence_it_tests() -> 
         assert on_reference.reference_level("fitness") == level, f"{state}: a level is served only on its whole set"
 
 
+_RANKED = evaluator_over(fitness="clamp(rr(ground_truth_rank))")
+
+
 def test_a_level_band_covers_its_level_at_the_ends_of_its_support() -> None:
     def band(grades: list[float], declared: bool) -> tuple[float | None, float | None]:
-        # `label_match` declares its fitness two-valued; a bare sheet's scorer declares nothing.
+        # `label_match`'s fitness is two-valued by its walk; `rr`'s is not.
         cells = measurements(grades)
-        level = level_band(scorer_of().graded(cells) if declared else sheet(cells), "fitness")
+        level = level_band((evaluator_over() if declared else _RANKED).graded(cells), "fitness")
         assert level is not None
         return level.ci_lo, level.ci_hi
 
     # scipy `beta.ppf`, the exact Clopper-Pearson bounds; the Wald-t read 0.974 on twenty hits.
     for grades, read, why in (
-        ([1.0] * 20, (0.831566, 1.0), "a two-valued scorer's fitness band read its column's binariness"),
+        ([1.0] * 20, (0.831566, 1.0), "a two-valued fitness part's band read its column's binariness"),
         ([0.0] * 6, (0.0, 0.459258), "six misses bound the level from above"),
         ([1.0] * 4, (0.397635, 1.0), "a level recorded on four cells is a wide band, never a point"),
     ):
@@ -232,7 +244,7 @@ def test_a_pair_that_cannot_be_read_says_why_instead_of_reading_zero() -> None:
         (right(scope=RoleScope.REPORT), {}, ReadingState.SCOPE_DIFFERS),
         (right(instrument_id="other"), {}, ReadingState.INSTRUMENT_DIFFERS),
         (right(dataset_hash="other"), {}, ReadingState.DATASET_DIFFERS),
-        (right(scorer_id="other"), {}, ReadingState.MEASURAND_DIFFERS),
+        (right(evaluator_id="other"), {}, ReadingState.MEASURAND_DIFFERS),
         (right(cell_set_id="another-split"), {}, ReadingState.CELL_SET_DIFFERS),
         (right(address=left.address), {}, ReadingState.SAME_INDIVIDUAL),
         (right(), {"cells": []}, ReadingState.NOT_HELD),
@@ -255,25 +267,25 @@ def _banked(strategy: VerifyStrategy = "random", round_num: int = 3) -> VerifyPa
         cells=[(f"k{sid}", f"r.{sid}", False) for sid in range(100, 110)],
         sample_keys=[f"k{sid}" for sid in range(100, 110)],
         stop=None,
-        scorer_id="s",
+        evaluator_id=_READER.id,
         strategy=strategy,
         seed=1,
     )
 
 
+# Its sheets carry the facts of the evaluator that reads them: fitness two-valued.
+_READER = evaluator_over(objective="0.6 * fitness")
+
+
 @dataclasses.dataclass(frozen=True)
 class _VerifyRig:
-    scorer: Scorer
     keyed: Callable[[list[GradedCell]], CellSheet]
     verified: Callable[..., Any]
 
 
 def _verify_rig() -> _VerifyRig:
-    # Its sheets carry the declaration of the scorer that reads them: fitness two-valued.
-    scorer = dataclasses.replace(scorer_of(per_cell="0.6 * fitness"), id="s")
-
     def keyed(rows: list[GradedCell]) -> CellSheet:
-        return scorer.graded(_keyed(row, f"k{row.key}") for row in rows)
+        return _READER.graded(_keyed(row, f"k{row.key}") for row in rows)
 
     recorded = keyed(measurements([1.0] * 20))
     fresh = keyed(measurements([1.0, 0.0] * 5, range(100, 110)))
@@ -282,12 +294,10 @@ def _verify_rig() -> _VerifyRig:
     hop = CycleHop(campaign_id="camp", cycle_id="cyc")
     c0 = ArmName(key=ArmKey("c0"), round=0, label="C0")
 
-    def verified(
-        pass_: VerifyPass, fresh_rows: CellSheet = fresh, recorded: CellSheet = recorded, reader: Scorer = scorer
-    ) -> Any:
+    def verified(pass_: VerifyPass, fresh_rows: CellSheet = fresh, recorded: CellSheet = recorded) -> Any:
         arm = c0 if pass_.arm.round == 0 else pass_.arm
         pairs = RoundPairs(
-            path=(hop,), instrument_id="bank", dataset_hash=None, measurands=tuple(grade_measurands(reader))
+            path=(hop,), instrument_id="bank", dataset_hash=None, measurands=tuple(grade_measurands(_READER))
         )
         return verify_reading(
             pass_,
@@ -298,7 +308,7 @@ def _verify_rig() -> _VerifyRig:
             origin=pairs.member(c0.key, c0_rows, name=c0, role=None, cut=False, report=0),
         )
 
-    return _VerifyRig(scorer, keyed, verified)
+    return _VerifyRig(keyed, verified)
 
 
 def test_a_verify_reads_its_fresh_cells_alone_and_pairs_its_lift_over_the_origin() -> None:
@@ -334,8 +344,8 @@ def test_an_individuals_cells_are_one_set_its_later_reading_standing() -> None:
     def walk(tag: str, graded: dict[int, float]) -> CellSheet:
         return sheet(measurement(sid, g, answer=f"{tag}.{sid}", sample_key=f"k{sid}") for sid, g in graded.items())
 
-    def read(cells: CellSheet) -> dict[str, float | None]:
-        return {cell.key: cell.grade.fitness for cell in cells}
+    def read(cells: CellSheet) -> dict[str, object]:
+        return {cell.key: cell.grade.parts.get("fitness") for cell in cells}
 
     origin_sp, edit_sp = prompted(instruction="origin"), prompted(instruction="edit")
     origin = ArmKey(origin_sp.id)
@@ -354,7 +364,7 @@ def test_an_individuals_cells_are_one_set_its_later_reading_standing() -> None:
         cells = [(s.key, measurement(slot, grade, query=s.query, sample_key=s.key)) for s, slot in seats]
         return IndividualWalk("c0", frozenset({MeasurementRole.ORIGIN}), cells)
 
-    def standing(*walks: IndividualWalk[tuple[str, GradedCell]]) -> dict[str, float | None]:
+    def standing(*walks: IndividualWalk[tuple[str, GradedCell]]) -> dict[str, object]:
         return read(sheet(cell for _, cell in individual_cells(walks, RoleScope.REPORT)).standing())
 
     first, later = sat(0.0, (a, 0), (b, 1)), sat(1.0, (b, 7), (a, 9))
@@ -377,7 +387,7 @@ def _guarded(**moved: Any) -> GuardMember:
         dataset_hash="d",
         split=None,
         bench_rows=CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k1"], dataset_hash="d"),
-        scorer_id="s",
+        evaluator_id="s",
         models={},
         origin="o",
     )
@@ -422,7 +432,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
 
 def test_an_arm_differences_each_rows_replicate_means_and_clusters_on_the_row() -> None:
     bank = samples(6, "t", query="w")
-    measurand = grade_measurands(scorer_of(_H2H_FORMULA))[0]
+    measurand = grade_measurands(evaluator_over(fitness=f"clamp({_H2H_FORMULA})"))[0]
 
     def seeded(level: float, tilt: float) -> list[float]:
         return [level + 0.1 * (i % 2) + tilt * (i % 3) for i in range(len(bank))]
@@ -449,7 +459,7 @@ def test_an_arm_differences_each_rows_replicate_means_and_clusters_on_the_row() 
         (stdev(known.values()) / sqrt(len(known)), stdev(pairs) / sqrt(len(pairs)))
     ), "the row is the cluster: its replicate pairings are never independent rows"
 
-    # One replicate reads its scorer's two-valued declaration; a mean over two is no 0/1 cell, so the t reads it.
+    # One replicate reads its fitness part's two-valued walk; a mean over two is no 0/1 cell, so the t reads it.
     eight = samples(8, "t", query="w")
     a, b, b2 = (
         member_rows(n, measurements([1.0] * k + [0.0] * (8 - k)), eight) for n, k in (("a", 2), ("b", 7), ("b2", 6))
@@ -458,5 +468,5 @@ def test_an_arm_differences_each_rows_replicate_means_and_clusters_on_the_row() 
         ([b], True, 2 / 2**5, "5 gained, 0 lost is exact McNemar's 2/2**5"),
         ([b, b2], False, 2 / 2**5, "two replicates' row means read the t, floored by the five cells that differ"),
     ):
-        lift = read_arms([a], arm_b, cells=[s.key for s in eight], measurand=grade_measurands(scorer_of())[0]).lift
+        lift = read_arms([a], arm_b, cells=[s.key for s in eight], measurand=grade_measurands(evaluator_over())[0]).lift
         assert lift is not None and lift.measurand.binary == binary and lift.p_value == pytest.approx(p), why

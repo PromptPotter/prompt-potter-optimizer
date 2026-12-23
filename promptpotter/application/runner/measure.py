@@ -3,7 +3,7 @@ re-read, and after the election the line topped up and read on the origin panel 
 
 Why the origin panel is fixed at C0 rather than re-chosen: ``domain/origin_panel.py::origin_panel``."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
@@ -153,14 +153,14 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
 
 
 def _topped_up(cycle: Cycle) -> dict[str, CellSheet]:
-    """Each individual's overlap passes on the line's ledger, graded by the scorer that reads the round."""
+    """Each individual's overlap passes on the line's ledger, graded by the evaluator that reads the round."""
     session = cycle.session
     walked: dict[str, list[WalkedCell]] = {}
     for (_, individual_id, role), sheet in cycle.closes.passes.items():
         if role is MeasurementRole.OVERLAP:
             walked.setdefault(individual_id, []).extend(sheet.addresses())
     return {
-        individual_id: walked_rows(session.store, cells, session.scoring.scorer).standing()
+        individual_id: walked_rows(session.store, cells, session.evaluator_setup.evaluator).standing()
         for individual_id, cells in walked.items()
     }
 
@@ -181,10 +181,10 @@ def _report_rows(step: LineStep, held: InRunCells) -> CellSheet:
     return held.sheet(step.opt_sp.id)
 
 
-def _slots(rows: Iterable[GradedCell], position_of: Mapping[str, int]) -> list[int]:
+def _slots(rows: CellSheet, position_of: Mapping[str, int]) -> list[int]:
     """By bank slot, in the order the rows were walked: the panel is served as the sample ids the
     operator selects on."""
-    return list(dict.fromkeys(position_of[cell.key] for cell in rows if cell.scored))
+    return list(dict.fromkeys(position_of[cell.key] for cell in rows if rows.scored(cell)))
 
 
 async def measure_population(
@@ -263,7 +263,6 @@ async def measure_population(
         folds=arm_folds(
             {key: read.state for key, read in filed.items()},
             {key: read.rows for key, read in filed.items()},
-            cycle.session.scoring.scorer,
             cycle.session.bound_resolution.chain,
         ),
         vs_reference=readings,
@@ -375,12 +374,12 @@ async def _walk_population(
 def _walked_arms(ctx: RoundContext) -> dict[ArmKey, ReadArm]:
     """Each arm the round walked, every read of it and each cell its race caught it up on, as its
     lines file them, read off the archive (a line holds a cell's address, never every fact an
-    evaluator reads) by the scorer that reads the round, the one a lock just set."""
+    evaluator reads) by the evaluator that reads the round."""
     session = ctx.cycle.session
-    scorer, stores = session.scoring.scorer, session.store
+    evaluator, stores = session.evaluator_setup.evaluator, session.store
     standing = stores.campaigns.standing_rounds(session.hop, moment=None)
     return {
-        key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), scorer))
+        key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), evaluator))
         for (rnd, key), arm in standing.arms.items()
         if rnd == ctx.round_num and isinstance(state := arm.state, Cut | Measured)
     }

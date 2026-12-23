@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
-import { useCellBindings } from "@/lib/hooks/useConnector";
 import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
 import { DendrogramStrip, usePairedTree } from "./DendrogramStrip";
 import { plotSeries } from "./series";
@@ -15,7 +14,7 @@ import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
 import { ScoringInspector } from "@/components/dashboard/scoring/ScoringInspector";
-import { lensOf, maskOf, type ScoringMask, type ServedScoring } from "@/lib/state/scoring-mask";
+import { lensOf } from "@/lib/state/scoring-mask";
 import { useDevice, useViewState } from "@/lib/state/view-state";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
@@ -375,14 +374,12 @@ function LensCriterion({
   views: CandidateBar[];
   lensShift: LensShift | null;
 }) {
-  const cellBindings = useCellBindings();
-  const served: ServedScoring & { anchors: Readonly<Record<string, number>> | null } = useServedCriterion();
+  const served = useServedCriterion();
   const { lens } = useKeys();
-  const keyed: ScoringMask = lens === null ? served.mask : maskOf(lens);
   const campaign = viewedPath?.[0]?.campaignId ?? null;
-  const seed = { address: viewedAddress, campaign, lens, mask: keyed, edited: false };
+  const seed = { address: viewedAddress, campaign, lens, text: lens ?? "", edited: false };
   const [draft, setDraft] = useState(seed);
-  const own = lensOf(draft.mask, cellBindings, served);
+  const own = lensOf(draft.text, served);
   const moved = draft.address !== viewedAddress;
   if (moved && draft.edited && draft.campaign === campaign && lens === draft.lens) {
     setDraft({ ...draft, address: viewedAddress });
@@ -406,9 +403,10 @@ function LensCriterion({
     <Criterion
       className="fitness-mask"
       startRung={1}
-      mask={draft.mask}
-      onMask={(mask) => setDraft((d) => ({ ...d, mask, edited: true }))}
-      anchors={served.anchors}
+      lens={draft.text}
+      onLens={(text) => setDraft((d) => ({ ...d, text, edited: true }))}
+      served={served.formula}
+      parts={served}
       formula={lensCriterion}
       note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
       summary={<FitnessRankSummary views={views} shift={lensShift} criterion={lens !== null} />}

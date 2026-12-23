@@ -1,0 +1,340 @@
+{
+  "@context": {
+    "prov": "http://www.w3.org/ns/prov#",
+    "id": "@id",
+    "wasDerivedFrom": {
+      "@id": "prov:wasDerivedFrom",
+      "@type": "@id"
+    },
+    "wasGeneratedBy": {
+      "@id": "prov:wasGeneratedBy"
+    }
+  },
+  "artifact_version": 10,
+  "tool_version": "0.9.2",
+  "campaign_id": "justlogic.d234__e81e65",
+  "cycle_id": "cycle_36eaeb9f06e4",
+  "dataset_name": "justlogic/d234",
+  "dataset_hash": "1d7ddee8946224cce7b2571e7088f7b3",
+  "treatment": {
+    "optimizer": "potter",
+    "version": "v1.0",
+    "prompt_hashes": {
+      "l1_generate": "121171738f20a59a",
+      "l1_critique": "ada00ce63e95be21",
+      "l2_context": "8d168e20d4d04771",
+      "l3_plan": "d2ddafc9bf47e0fa"
+    },
+    "manifest": "844951d8058f8727",
+    "behaviour": "d34cf20daa95cde4"
+  },
+  "stop_reason": "rounds_budget",
+  "finished_at": "2026-12-22T20:33:57.533866Z",
+  "prompts": {
+    "llm_only": {
+      "persona": "You evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.",
+      "task_intent": "Decide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.",
+      "problem_description": "The premises and the claim are handed to the model directly as input text. There is no retrieval, enrichment, or upstream node to tune.\n\nA grader extracts the final label from the model's response and scores it by exact match against the gold label.",
+      "instruction": "Work the problem step-by-step. Identify each premise. Track negations, quantifiers (`all`, `some`, `no`), and conditionals (`if … then …`) explicitly. Trace the logical chain from premises to claim before you commit.",
+      "thinking_style": "Deliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on.",
+      "answer_format": "Put the final answer alone in the 'answer' field.\nChoose exactly one of these labels: FALSE | TRUE | Uncertain"
+    }
+  },
+  "tuned_params": {
+    "llm_only": {
+      "provider": "openrouter",
+      "model": "openai/gpt-oss-20b:nitro",
+      "temperature": 0.1,
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "reasoning": {
+            "type": "string",
+            "description": "At most five short steps, one line each."
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "TRUE",
+              "FALSE",
+              "Uncertain"
+            ],
+            "description": "The label."
+          }
+        },
+        "required": [
+          "reasoning",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "answer_fields": [
+        "answer"
+      ],
+      "reasoning_effort": "low",
+      "route_order": [
+        "Groq"
+      ]
+    }
+  },
+  "measurement": {
+    "round": 0,
+    "formula": "fitness",
+    "own": {
+      "fitness": {
+        "value": 0.7857142857142857,
+        "ci_lo": 0.4970279806658741,
+        "ci_hi": 0.9315313702192913,
+        "n": 14,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "composite": {
+        "value": 0.8285714285714285,
+        "ci_lo": 0.5408448863742975,
+        "ci_hi": 0.9519983671436427,
+        "n": 14,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "n": 14
+    },
+    "vs_reference": null,
+    "vs_origin": {
+      "scope": "report",
+      "spec": {
+        "alpha": 0.05
+      },
+      "state": "same_individual",
+      "a": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__e81e65",
+              "cycle_id": "cycle_36eaeb9f06e4"
+            }
+          ],
+          "individual_id": "431189e35c66b124",
+          "arm": {
+            "key": "431189e35c66b124",
+            "round": 0,
+            "label": "C0"
+          },
+          "pass_role": null
+        },
+        "n": 14,
+        "bought": 0
+      },
+      "b": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__e81e65",
+              "cycle_id": "cycle_36eaeb9f06e4"
+            }
+          ],
+          "individual_id": "431189e35c66b124",
+          "arm": {
+            "key": "431189e35c66b124",
+            "round": 0,
+            "label": "C0"
+          },
+          "pass_role": null
+        },
+        "n": 14,
+        "bought": 0
+      },
+      "cell_set": {
+        "name": "origin_panel",
+        "basis": "declared",
+        "id": "96461929e36d81d2",
+        "dataset_hash": "1d7ddee8946224cce7b2571e7088f7b3",
+        "size": 14
+      },
+      "instrument_id": "1d7ddee8946224cce7b2571e7088f7b3",
+      "ranked_by": null
+    },
+    "ability": {
+      "theta": 1.3073443636095958,
+      "se": 0.5095782733530055,
+      "ruler": {
+        "id": "flat:auto_9b0583fa",
+        "version": 1,
+        "own": null,
+        "scope": {
+          "scorer": "auto_9b0583fa",
+          "dataset": "justlogic/d234"
+        },
+        "excluded": [
+          "90edd832cd92fad55a49739d73f252aa"
+        ]
+      },
+      "cells": 14,
+      "ruler_span": null,
+      "round_span": null,
+      "calibration_model": null,
+      "caveat": "cold_ruler",
+      "unlinked": 0,
+      "pinned_share": null
+    }
+  },
+  "bench": {
+    "can_run": false,
+    "refusal": "no_selection",
+    "bench_size": 10,
+    "scorer_id": "auto_9b0583fa",
+    "headline": "fitness",
+    "offered": false,
+    "subject": null,
+    "held_by": null,
+    "stop": null,
+    "scored": null,
+    "expected": null,
+    "reads_before": null,
+    "vs_origin": {
+      "scope": "bench",
+      "spec": {
+        "alpha": 0.05
+      },
+      "state": "no_selection",
+      "a": null,
+      "b": null,
+      "cell_set": {
+        "name": "bench_split",
+        "basis": "declared",
+        "id": "d65e77a3f4f9fa9c",
+        "dataset_hash": "1d7ddee8946224cce7b2571e7088f7b3",
+        "size": 10
+      },
+      "instrument_id": "1d7ddee8946224cce7b2571e7088f7b3",
+      "ranked_by": null
+    },
+    "cost": {
+      "lift_per_usd": null,
+      "absent": "no_lift"
+    },
+    "state": "no_selection",
+    "origin": {
+      "fitness": {
+        "value": 0.7,
+        "ci_lo": 0.35721586188386995,
+        "ci_hi": 0.9073806890520567,
+        "n": 10,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "composite": {
+        "value": 0.76,
+        "ci_lo": 0.40837795651514286,
+        "ci_hi": 0.9355975597015619,
+        "n": 10,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "n": 10,
+      "arm": {
+        "key": "431189e35c66b124",
+        "round": 0,
+        "label": "C0"
+      },
+      "reelection": null,
+      "sp_hash": "90edd832cd92fad5",
+      "headline": "fitness",
+      "level": {
+        "value": 0.7,
+        "ci_lo": 0.35721586188386995,
+        "ci_hi": 0.9073806890520567,
+        "n": 10,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      }
+    },
+    "selected": null
+  },
+  "spend": {
+    "by_kind": {
+      "optimizer": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "backend": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 9996,
+        "output_tokens": 3234,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "judge": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "diagnostic": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "bench": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 7140,
+        "output_tokens": 2310,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      }
+    },
+    "total_used_usd": 0.0,
+    "total_rate_priced_usd": 0.0,
+    "total_incurred_usd": 0.0,
+    "total_tokens_used": 22680,
+    "unpriced_tokens": 0,
+    "unpriced_parts": 0
+  },
+  "lineage": []
+}

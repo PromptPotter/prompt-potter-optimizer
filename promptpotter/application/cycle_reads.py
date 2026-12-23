@@ -99,8 +99,8 @@ class RoundView(StrictModel):
 
 
 def _closed(stores: Stores, at: CampaignCycle, round_num: int, *, moment: Moment | None) -> Round | None:
-    scorer = resolved(stores, at.campaign.root_cycle).scorer
-    return closed_round(stores, at.hop, round_num, scorer, moment=moment)
+    evaluator = resolved(stores, at.campaign.root_cycle).evaluator
+    return closed_round(stores, at.hop, round_num, evaluator, moment=moment)
 
 
 def served_round(stores: Stores, hop: CycleHop, round_num: int, *, moment: Moment | None) -> RoundView | None:

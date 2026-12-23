@@ -26,11 +26,11 @@ stands. That derivation is the feature engineering the operator would otherwise 
 
 The check-in offers step 1 as a tool when a dataset holds examples and the task asks for new ones.
 
-## Same picture as the scorer presets
+## Same picture as the matcher presets
 
 The task differs from optimizing against a truth: it is open generation, and a reply must be new. The machinery is
-the same. The induced judge is one more scorer member under the contract that `code-debt-cleanup.md` § R28 ("A matcher
-declares its contract and refuses a gold outside it") gives every scorer:
+the same. The induced judge is one more function an evaluator part calls, under the contract that `code-debt-cleanup.md` § R28 ("A matcher
+declares its contract and refuses a gold outside it") gives every matcher:
 - the gold it grades: exemplars, no per-row truth;
 - the reply form it asks;
 - the grader it ports: here, the campaign that induced it, with its held-out accuracy.

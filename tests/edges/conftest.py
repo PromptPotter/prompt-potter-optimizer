@@ -41,11 +41,11 @@ from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
-from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.identity.grants import IdentityPaths
@@ -77,9 +77,9 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     """Potter's two rounds on 32 rows, run once for the session (~1.7 s): each fact takes
     `world.adopt(line)`, its own copy, at ~25 ms."""
 
-    async def act(world: World) -> tuple[CycleHop, Scorer]:
+    async def act(world: World) -> tuple[CycleHop, Evaluator]:
         ran = await world.campaign(rounds=2, rows=32)
-        return ran.hop, ran.session.scoring.scorer
+        return ran.hop, ran.session.evaluator_setup.evaluator
 
     return shared_run(tmp_path_factory, act)
 

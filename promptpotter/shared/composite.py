@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
 
 SHORT_NAMES: dict[str, str] = {
     "fitness": "fit",
@@ -14,27 +14,13 @@ SHORT_NAMES: dict[str, str] = {
     "mean_retrieval_shortfall": "retr",
 }
 
-
-@dataclass(frozen=True)
-class _ShortAggregate:
-    """DISPLAY only: banked on a cell (``sample_measurement.py::measure_sample``) it would be served as a binding."""
-
-    short_code: str
-    members: tuple[str, ...]
-    complement: bool
-
-
-AGGREGATES: tuple[_ShortAggregate, ...] = (
-    _ShortAggregate("H", ("error_rate", "degraded_rate"), complement=True),
-    _ShortAggregate("R", ("source_recall", "candidate_recall", "cache_hit_rate"), complement=False),
-)
+# A level's value: a number, or a map-valued part's number per key.
+LevelValue = float | Mapping[str, float]
 
 _FULL_BY_SHORT: dict[str, str] = {short: full for full, short in SHORT_NAMES.items()}
 
 # Longest-first so the alternation never settles for a shorter prefix.
-_ALL_SHORT_CODES: tuple[str, ...] = tuple(
-    sorted({*SHORT_NAMES.values(), *(a.short_code for a in AGGREGATES)}, key=len, reverse=True)
-)
+_ALL_SHORT_CODES: tuple[str, ...] = tuple(sorted(SHORT_NAMES.values(), key=len, reverse=True))
 _SHORT_CODE_RE = re.compile(r"\b(" + "|".join(re.escape(c) for c in _ALL_SHORT_CODES) + r")\b")
 
 _NAME_RE = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
@@ -44,30 +30,12 @@ def to_short_formula(formula: str) -> str:
     return _NAME_RE.sub(lambda m: SHORT_NAMES.get(m.group(0), m.group(0)), formula)
 
 
-def _aggregate_value(agg: _ShortAggregate, evaluators: dict[str, float]) -> float | None:
-    vals: list[float] = []
-    for member in agg.members:
-        v = evaluators.get(member)
-        if v is not None:
-            vals.append(1.0 - float(v) if agg.complement else float(v))
-    return sum(vals) / len(vals) if vals else None
-
-
-def inline_short_formula_values(formula_short: str | None, evaluators: dict[str, float] | None) -> str | None:
+def inline_short_formula_values(formula_short: str | None, levels: Mapping[str, LevelValue] | None) -> str | None:
     if formula_short is None:
         return None
-    if not evaluators:
+    if not levels:
         return formula_short
-
-    values: dict[str, float] = {}
-    for short, full in _FULL_BY_SHORT.items():
-        v = evaluators.get(full)
-        if v is not None:
-            values[short] = float(v)
-    for agg in AGGREGATES:
-        av = _aggregate_value(agg, evaluators)
-        if av is not None:
-            values[agg.short_code] = av
+    values = {short: float(v) for short, full in _FULL_BY_SHORT.items() if isinstance(v := levels.get(full), float)}
 
     def _sub(match: re.Match[str]) -> str:
         code = match.group(0)
@@ -77,7 +45,7 @@ def inline_short_formula_values(formula_short: str | None, evaluators: dict[str,
     return _SHORT_CODE_RE.sub(_sub, formula_short)
 
 
-def extract_evaluator_names(formula: str, available: set[str]) -> list[str]:
+def extract_level_names(formula: str, available: set[str]) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
     for match in _NAME_RE.finditer(formula):
@@ -89,47 +57,50 @@ def extract_evaluator_names(formula: str, available: set[str]) -> list[str]:
     return out
 
 
-def render_composite_fitness_oneliner(composite_fitness: float, reference: float | None = None) -> str:
-    if reference is None:
-        return f"composite_fitness={composite_fitness:.4f}"
-    delta = composite_fitness - reference
-    return f"composite_fitness={composite_fitness:.4f}  (Δ{delta:+.4f} vs reference {reference:.4f})"
+def render_composite_oneliner(name: str, value: float) -> str:
+    return f"{name}={value:.4f}"
 
 
-def _pairs_line(names: list[str], evaluators: dict[str, float], *, use_short_names: bool) -> str:
-    if use_short_names:
-        return "  ".join(f"{SHORT_NAMES.get(n, n)}={evaluators[n]:.3f}" for n in names)
-    return "  ".join(f"{n}={evaluators[n]:.3f}" for n in names)
+def _pairs(names: list[str], levels: Mapping[str, LevelValue], *, use_short_names: bool) -> str:
+    said: list[str] = []
+    for name in names:
+        spelled = SHORT_NAMES.get(name, name) if use_short_names else name
+        held = levels[name]
+        if isinstance(held, Mapping):
+            said += [f"{spelled}[{key}]={value:.3f}" for key, value in held.items()]
+        else:
+            said.append(f"{spelled}={held:.3f}")
+    return "  ".join(said)
 
 
-def render_composite_fitness_block(
-    composite_fitness: float,
-    evaluators: dict[str, float] | None,
+def render_composite_block(
+    name: str,
     formula: str | None,
+    levels: Mapping[str, LevelValue],
     *,
     reference: float | None = None,
     use_short_names: bool = False,
+    unlisted: frozenset[str] = frozenset(),
 ) -> list[str]:
-    line1 = f"composite_fitness = {composite_fitness:.4f}"
+    """The `composite` role part *name*'s level, its *formula* and the *levels* it reads; in short-names mode every
+    level but *name* and the *unlisted* (the `hit` role's part)."""
+    value = levels[name]
+    assert isinstance(value, float), f"the composite part {name!r} is one number per cell"
+    line1 = f"{name} = {value:.4f}"
     if reference is not None:
-        delta = composite_fitness - reference
+        delta = value - reference
         line1 += f"   reference={reference:.4f}  Δ{delta:+.4f}"
 
     if not formula:
         return [f"{line1}  (formula unavailable)"]
 
-    # Short-names mode carries synthesized codes (``H``, ``R``) that are no key of ``evaluators``.
-    if use_short_names and evaluators:
-        line2 = f"formula:  {inline_short_formula_values(formula, evaluators) or formula}"
+    if use_short_names:
+        line2 = f"formula:  {inline_short_formula_values(formula, levels) or formula}"
     else:
         line2 = f"formula:  {formula}"
 
-    if not evaluators:
-        return [line1, line2]
-
-    names = list(evaluators.keys()) if use_short_names else extract_evaluator_names(formula, set(evaluators))
-
+    shown = {n: v for n, v in levels.items() if n != name and n not in unlisted}
+    names = list(shown) if use_short_names else extract_level_names(formula, set(shown))
     if not names:
         return [line1, line2]
-
-    return [line1, line2, f"  {_pairs_line(names, evaluators, use_short_names=use_short_names)}"]
+    return [line1, line2, f"  {_pairs(names, shown, use_short_names=use_short_names)}"]

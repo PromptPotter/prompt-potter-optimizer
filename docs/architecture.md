@@ -71,7 +71,7 @@ None folds into another.
 - **Treatment** — which optimizer ran; a resume diverges on the call digests each round stamps,
   never on a config edit.
 - **Bench set** — what graded the headline. Two headlines are one quantity only where it agrees; a
-  head-to-head reads every arm under ONE scorer.
+  head-to-head reads every arm under ONE evaluator.
 
 #### The controlled comparison — one declaration every mechanism reads
 
