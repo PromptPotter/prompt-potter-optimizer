@@ -22,8 +22,8 @@ files the reserve as the base does.
 
 **Left and door, base → tip** (both axes, one and two levels)
 - Bounded, unbounded, counted: same figures and answers; no bound prints `inf`, not `None`.
-- A call out with no figure on the bounded axis: admitted → refused `no_rate`. Reachable by setting a cap while an
-  uncapped call is out.
+- A call out with no figure on the bounded axis: admitted → refused `no_rate`. It stops the run until a
+  resume; it does not wait. By reading, not by a run: a cap set while an unbounded call is out reaches it.
 - Billed with no bound, set aside with no figure: unchanged.
 
 **Decisions**
@@ -38,7 +38,8 @@ files the reserve as the base does.
   `account_activity.py`, `install_spend.py`, `account_spend.py`, `campaign_store.py`, `llm/base.py`.
 - `tests/edges/test_spend_outlives.py::ceiling_counts_now` re-pointed; no judge file touched.
 
-CHANGELOG: "Setting a cap while an uncapped call is still out now holds the next call back until that one is counted."
+CHANGELOG: "A run capped while a call with no cost limit is still out now stops (`no_rate`) at its next call instead of
+sending past a count it cannot read; resume it once that call has ended."
 
 ## Rows closed
 - **A run passes its ceiling with no overshoot served** (by design)
