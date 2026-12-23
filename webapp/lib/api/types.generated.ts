@@ -217,6 +217,29 @@ export interface ActivityBucket {
   series_requests: Record<string, number>;
 }
 
+/** What an account did, oldest first. */
+export interface AccountTrail {
+  /** Whose it is: empty where no readable account carries the email asked for. */
+  accounts: string[];
+  lines: TrailEntry[];
+  /** Workspaces that could not be read, so what they hold is missing from `lines`. */
+  unreadable: string[];
+}
+
+/** One `account_trail.py::TrailLine`, a blank where it has nothing to say. */
+export interface TrailEntry {
+  at: string;
+  what: string;
+  subject: string;
+  /** The campaign it acted on. */
+  campaign: string;
+  /** That campaign's dataset, while it still exists. */
+  dataset: string;
+  /** Who acted, where it is somebody else. */
+  by: string;
+  device: string;
+}
+
 /** The run to follow (`followed_cycle`), and the line saying whose it is where it
  * is not the caller's own (`key` ``exhibit``), or why there is none. */
 export interface ActiveSessionResponse {
@@ -4723,6 +4746,25 @@ export interface ArchiveDatasets {
   labels: string[];
 }
 
+/** What the archive HOLDS, cut three ways — never what a pass would do to it. */
+export interface ArchiveInventory {
+  by_dataset: InventoryRow[];
+  by_role: InventoryRow[];
+  by_age: InventoryRow[];
+  total: InventoryRow;
+  orphan_index_rows: number;
+  archive_writers: number;
+}
+
+/** One cut of the archive — a dataset, a pass role, or an age band. */
+export interface InventoryRow {
+  key: string;
+  configurations: number;
+  answers: number;
+  hot_bytes: number;
+  cold_bytes: number;
+}
+
 export interface DatasetIndexResponse {
   datasets: DatasetIndexEntry[];
 }
@@ -5648,6 +5690,7 @@ export const READ_ROUTES = {
   "answer": "/answers/{answer}",
   "api-tokens": "/auth/api-tokens",
   "archive-datasets": "/workspace/archive/datasets",
+  "archive-inventory": "/workspace/archive/inventory",
   "backend-health": "/backends/{backend_id}/health",
   "backends": "/backends",
   "bulletins": "/auth/bulletins",
@@ -5681,6 +5724,7 @@ export const READ_ROUTES = {
   "optimizers": "/optimizers",
   "origins": "/origins",
   "quota-status": "/auth/quota-status",
+  "trail": "/auth/trail",
   "user-settings": "/auth/user-settings",
   "workspace-storage": "/workspace/storage",
 } as const;
@@ -5691,7 +5735,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "8a6cfb0dafb0743e";
+export const SERVED_CONTRACT = "146a7e2f485d7ef8";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5704,6 +5748,10 @@ export interface ReadQueries {
   "answer": {
     /** The answer's address in the log */
     answer: string;
+  };
+  "archive-inventory": {
+    /** Scope to one dataset (default: every dataset). */
+    dataset?: string | null;
   };
   "campaign-pipeline": {
     /** Searchpoint subject (`Subject.parse` grammar); defaults to the campaign root */
@@ -5868,6 +5916,10 @@ export interface ReadQueries {
     /** A whole cycle path, root hop included; absent, the root's */
     at_cycle?: string | null;
   };
+  "trail": {
+    /** An account's email address. */
+    email?: string;
+  };
 }
 
 // Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.
@@ -5877,6 +5929,7 @@ export interface ReadAnswers {
   "answer": Cell;
   "api-tokens": AccountTokens;
   "archive-datasets": ArchiveDatasets;
+  "archive-inventory": ArchiveInventory;
   "backend-health": BackendHealthResponse;
   "backends": BackendResponse[];
   "bulletins": AccountBulletins;
@@ -5907,6 +5960,7 @@ export interface ReadAnswers {
   "optimizers": OptimizerRoster;
   "origins": OriginListResponse;
   "quota-status": QuotaStatus;
+  "trail": AccountTrail;
   "user-settings": UserSettings;
   "workspace-storage": WorkspaceStorageResponse;
 }
@@ -5918,6 +5972,7 @@ export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
   "answer",
   "api-tokens",
   "archive-datasets",
+  "archive-inventory",
   "backend-health",
   "backends",
   "bulletins",
@@ -5948,6 +6003,7 @@ export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
   "optimizers",
   "origins",
   "quota-status",
+  "trail",
   "user-settings",
   "workspace-storage",
 ]);
