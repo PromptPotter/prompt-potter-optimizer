@@ -5862,7 +5862,7 @@ def _e2_mended(doc: object, graded: dict[str, str], did: Counter[str]) -> bool:
     """Every value of *doc* the step moves, in place, under the nearest `graded_parts`: a race's stop, and a laid
     manifest's rows given the knobs they shipped."""
     if isinstance(doc, list):
-        return any([_e2_mended(held, graded, did) for held in doc])
+        return sum(_e2_mended(held, graded, did) for held in doc) > 0
     if not isinstance(doc, dict):
         return False
     graded = _e1_parts({"graded_parts": doc.get("graded_parts")}) or graded
@@ -5873,7 +5873,7 @@ def _e2_mended(doc: object, graded: dict[str, str], did: Counter[str]) -> bool:
                 doc[leaf] = text
                 did["e2: laid knob(s) stated as shipped"] += 1
                 moved = True
-    return any([_e2_mended(held, graded, did) for held in list(doc.values())]) or moved
+    return sum(_e2_mended(held, graded, did) for held in doc.values()) > 0 or moved
 
 
 def _e2_manifest(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
