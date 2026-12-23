@@ -479,9 +479,25 @@ def _miss_difficulty(b: PotterView, cell: GradedCell) -> float | None:
     return ruler.delta.get(cell.key)
 
 
-def _verifier_outcome(cell: GradedCell, fitness: str) -> str:
+def _keys_missed(b: PotterView, cell: GradedCell) -> list[str]:
+    """Each keyed part's keys the cell read below its top, the level said where it is no bottom either; a part
+    with no derived top says none."""
+    parts = b.parent_rows.evaluator.parts
+    keyed = {name: held for name in parts if isinstance(held := cell.grade.parts.get(name), dict) and held}
+    out: list[str] = []
+    for name, held in keyed.items():
+        lo, top = parts[name].lo, parts[name].hi
+        lost = [(key, "" if v == lo else f" {v:g}") for key, v in held.items() if top is not None and v < top]
+        if lost:
+            said = ", ".join(truncate(key, ANSWER_LABEL_STEM) + level for key, level in lost[:ANSWER_TALLY_ROWS])
+            more = f" (+{len(lost) - ANSWER_TALLY_ROWS} more)" if len(lost) > ANSWER_TALLY_ROWS else ""
+            out.append(f"{f'{name} ' if len(keyed) > 1 else ''}missed: {said}{more}")
+    return out
+
+
+def _verifier_outcome(b: PotterView, cell: GradedCell) -> str:
     pd = cell.facts.pipeline
-    parts = [f"score {cell.grade.parts.get(fitness)}"]
+    parts = [f"score {cell.grade.parts.get(b.parent_rows.part('fitness'))}", *_keys_missed(b, cell)]
     if note := pd.outcome_note:
         parts.append(truncate(note, MISS_NOTE_CAP))
     spent = [f"{len(turns)} turns"] if (turns := pd.turns) else []
@@ -552,11 +568,12 @@ def _shown_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     return [*near, *read, *pinned, *uncarried][:MISS_ROWS_CAP]
 
 
-def _miss_outcome(r: GradedCell) -> str:
+def _miss_outcome(b: PotterView, r: GradedCell) -> str:
     scored, reply = _answer_read(r, MISS_PREDICTED_CAP)
     return (
         ("" if scored is None else f" | scored: {scored}")
         + f" | true: {truncate(r.facts.ground_truth, MISS_GT_CAP)}"
+        + "".join(f" | {missed}" for missed in _keys_missed(b, r))
         + ("" if reply is None else f" | reply ends: {reply}")
     )
 
@@ -567,7 +584,7 @@ def _miss_row(b: PotterView, r: GradedCell, delta: float | None, tied: frozenset
         f"  [{sample_tag(at)}] "
         + ("δ=?" if delta is None else ("δ=tied" if delta in tied else f"δ={delta:+.2f}"))
         + f" | {_query_stem(r, MISS_QUERY_CAP)}"
-        + (_verifier_outcome(r, b.parent_rows.part("fitness")) if verifier else _miss_outcome(r))
+        + (_verifier_outcome(b, r) if verifier else _miss_outcome(b, r))
         + (" | RAN TO THE OUTPUT CEILING" if ran_to_output_ceiling(r.facts) else "")
     )
     if (said := b.target.transcript(r)) is None:
