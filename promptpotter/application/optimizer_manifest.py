@@ -656,23 +656,23 @@ class ManifestSelection:
         """The `node_source` of each `initial_population` node: what made an arm a text over `initial` reads."""
         return frozenset(node_source(self.name, p.name) for p in self.plan.initial_population)
 
-    def manifest_values(self) -> list[dict[str, Any]]:
+    def manifest_values(self, *, whole: bool = False) -> list[dict[str, Any]]:
         """What `Treatment.manifest` hashes, each value once: the roster, each row's kind, member, member data
         and walks, less `ROW_UNRUN`, `main` and `version` (`Treatment`'s own); by node, each walked member's resolved
-        knobs, or a memberless row's laid keys (no code default, so they are its values). A row's `config` is
-        not hashed: its call settings, levers and prompt are `prompt_hashes`'s, so a stated default is unsaid."""
+        knobs, one at its code default (`Omittable`) unsaid unless *whole*, or a memberless row's laid keys. A row's
+        `config` is not hashed: its call settings, levers and prompt are `prompt_hashes`'s."""
         rows = self.manifest.laid_over(self.overlay).nodes
         drop = dict.fromkeys(("resolved_prompts", "version", "paper", "main"), True)
         return [
             self.manifest.model_dump(mode="json", exclude=drop | {"nodes": {"__all__": {*self.ROW_UNRUN, "config"}}}),
-            {n: self.knobs(n).model_dump(mode="json") for n in self.member_nodes}
+            {n: self.knobs(n).model_dump(mode="json", exclude_defaults=not whole) for n in self.member_nodes}
             | {n: keys for n, row in rows.items() if n not in self.node_members and (keys := row.config.laid_keys())},
         ]
 
     def manifest_laid(self) -> dict[str, Any]:
-        """`manifest_values` by dotted path, its knobs under `knobs.`, a list one leaf: what a launch files of
+        """`manifest_values` whole, by dotted path, its knobs under `knobs.`, a list one leaf: what a launch files of
         its optimizer, which the next launch's drift compares leaf by leaf (`pipeline_resolve.py::defaults_drift`)."""
-        rows, knobs = self.manifest_values()
+        rows, knobs = self.manifest_values(whole=True)
         return _leaves("", rows) | _leaves("knobs", knobs)
 
     def treatment(self, admits: frozenset[Presumption], shelf: PackShelf, cfg: CampaignConfig) -> Treatment:
