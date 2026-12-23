@@ -7,6 +7,14 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.hashing import stable_hash
+
+
+def campaign_asked(stores: Stores, into: str | None, command_id: str, copied: Campaign | None) -> str:
+    """The campaign an act's named roots join: the one it names (*into*), else a copy's its source's (*copied*, none
+    where it copies none), else one named for its act, so every job of the act names one."""
+    standing = None if copied is None else stores.campaigns.standing(copied)
+    return into or (standing and standing.campaign) or f"campaign-{stable_hash([command_id], length=8)}"
 
 
 def start_of(stores: Stores, root: Campaign) -> CycleStart | None:

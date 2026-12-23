@@ -166,9 +166,9 @@ the old area sections and is superseded by the root it names, or by none.
   x15-pageui's recon at 390 px (built page, served fixtures, a running cycle) found both the dock dot and the
   state figure's dot on top at their own centre, so it did not reproduce. Next: the operator's own screen, the page
   and width he saw it on. **Re-test:** a running cycle's dot is visible on its own page at 390 px.
-- **A draft's head-to-head price refuses until its dataset lands** (x18-unread, 12-03, a symptom): the draft's slug
+- **An uploaded draft's roots are not priced until its dataset lands** (x18-unread, 12-03, a symptom): the draft's slug
   names no dataset directory yet. Suspected root: the price reads the archive by dataset name, not by the draft's
-  hash. **Re-test:** a draft's arms are priced before it is committed.
+  hash. **Re-test:** an uploaded draft's roots are priced before it is committed.
 - **Unverified, for the next change to each file**: `shell/CriticalAlertBanner` builds `Said` rows in the browser
   from `BACKEND_REACHABILITY_INFO` and orders them by `TONES`; `cycle_files.list_cycle_files` walks all of
   `.runtime/` and filters after; a `/hierarchy` 200 replaces every entry object

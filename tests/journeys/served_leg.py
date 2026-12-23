@@ -38,6 +38,8 @@ from offline_run import (
     GATED,
     HEALED_CUT,
     INTERRUPTED,
+    JOINED_NEEDS_ROWS,
+    JOINED_VERDICT,
     L4,
     L4_FORKED_IN_WALK,
     L4_FORKED_RESUMED,
@@ -54,6 +56,7 @@ from offline_run import (
     RESUMED,
     RESUMED_EDITED,
     RESUMED_TAIL,
+    ROOT_REFUSED_ALIKE,
     ROW_RENAMES,
     ROWS_LAID_LAYOUT,
     SEAT_PACK,
@@ -74,7 +77,7 @@ from offline_run import (
 )
 
 from promptpotter.application.caller import Caller
-from promptpotter.application.command_reading import campaign_roots, owned_command, read_command, refused_arms
+from promptpotter.application.command_reading import owned_command, read_command, refused_roots
 from promptpotter.application.embedded_run import CycleDashboardParams, answer_read
 from promptpotter.application.evidence.read import select_evidence, subject_evidence
 from promptpotter.application.jobs.registry import JobRegistry
@@ -84,12 +87,8 @@ from promptpotter.application.read_params import DatasetCellsParams, HierarchySu
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.config.paths import BOX_LOG_FILE, MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
-from promptpotter.domain.command_payloads import (
-    ForkCyclePayload,
-    HeadToHeadRequest,
-    MintHeadToHeadPayload,
-    StartCheckinPayload,
-)
+from promptpotter.domain.campaign import Compare
+from promptpotter.domain.command_payloads import ForkCyclePayload, RootsPayload, StartCheckinPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.dashboard_rows import DashboardCandidate
@@ -1352,38 +1351,65 @@ def a_fork_origin_reads_or_rescores(leg: ServedLeg) -> Iterator[str]:
         yield f"held vacuously: judged {dict(judged)} forks (edited: count)"
 
 
-def a_refused_arm_reads_by_its_key(leg: ServedLeg) -> Iterator[str]:
-    """Every arm a head-to-head asked either stands minted or reads refused by its key, never both, never
-    neither; a refused one is named at `evidence`, which gives no verdict short of it, and in the act's end text."""
+# The legs whose start a root is refused of, by the code its job ends on.
+_REFUSED_ROOT = {CONTROLLED[2]: "backend_unreachable", ROOT_REFUSED_ALIKE: "root_off_bench_set"}
+
+
+def a_refused_root_reads_by_its_label(leg: ServedLeg) -> Iterator[str]:
+    """Every root a start asked either stands minted, by the label its job filed, or reads refused by it, never both,
+    never neither; a refused one is named at `evidence`, which gives no verdict short of it, and in the act's end
+    text."""
     book, jobs = leg.stores.commands.book(), JobRegistry.attach(leg.stores.jobs_dir)
     asked: defaultdict[str, set[str]] = defaultdict(set)
+    minted: defaultdict[str, dict[str, str]] = defaultdict(dict)
     for _, filed in book.lines():
-        if isinstance(filed.payload, MintHeadToHeadPayload):
-            h2h = filed.payload.head_to_head
-            asked[h2h.head_to_head_id] |= {arm.arm_key for arm in h2h.arms}
-    vacuous = leg.workspace.name == CONTROLLED[2]
-    for h2h_id, keys in asked.items():
-        minted = campaign_roots(leg.stores, h2h_id)
-        refused = {arm.arm_key: arm for arm in refused_arms(leg.stores, [h2h_id])}
+        if not isinstance(start := filed.payload, RootsPayload) or not start.roots:
+            continue
+        if start.into is None:
+            yield f"held vacuously: {filed.command_id} names no campaign its roots join"
+            continue
+        asked[start.into] |= {root.label for root in start.roots}
+        for launch in read_command(leg.stores, jobs, filed.command_id).launches or ():
+            if launch.hop is not None and launch.label is not None:
+                minted[start.into][launch.label] = leg.stores.campaigns.campaign(launch.hop.campaign_id).campaign_id
+    code, vacuous = _REFUSED_ROOT.get(leg.workspace.name), leg.workspace.name in _REFUSED_ROOT
+    for name, labels in asked.items():
+        stand = minted[name]
+        refused = {root.label: root for root in refused_roots(leg.stores, [name])}
         vacuous &= not refused
-        if keys != set(minted) | set(refused) or set(minted) & set(refused):
-            yield f"{h2h_id} asked {sorted(keys)}: minted {sorted(minted)}, refused {sorted(refused)}"
+        if labels != set(stand) | set(refused) or set(stand) & set(refused):
+            yield f"{name} asked {sorted(labels)}: minted {sorted(stand)}, refused {sorted(refused)}"
         if not refused:
             continue
-        table = select_evidence(leg.stores, subjects=[Subject(c.campaign_id) for c in minted.values()]).head_to_head
-        if table is None or {arm.arm_key for arm in table.refused_arms} != set(refused) or table.verdict is not None:
-            yield f"{h2h_id}: evidence reads refused {table and [a.arm_key for a in table.refused_arms]} of {sorted(refused)}"
-        said = {arm.command_id: read_command(leg.stores, jobs, arm.command_id) for arm in refused.values()}
-        for key, arm in refused.items():
-            read = said[arm.command_id]
-            if (
-                read.status != "failed"
-                or f"arm {key} on" not in read.said
-                or ": backend_unreachable: " not in read.said
-            ):
-                yield f"{h2h_id}: the act asking {key} ended {read.status}, its end text {read.said!r}"
+        table = select_evidence(leg.stores, subjects=[Subject(c) for c in stand.values()]).head_to_head
+        if table is None or {root.label for root in table.refused_roots} != set(refused) or table.verdict is not None:
+            yield f"{name}: evidence reads refused {table and [r.label for r in table.refused_roots]} of {sorted(refused)}"
+        for label, root in refused.items():
+            read = read_command(leg.stores, jobs, root.command_id)
+            if read.status != "failed" or f"root {label} on" not in read.said or f": {code}: " not in read.said:
+                yield f"{name}: the act asking {label} ended {read.status}, its end text {read.said!r}"
     if vacuous:
-        yield "held vacuously: no head-to-head arm read refused"
+        yield "held vacuously: no root read refused"
+
+
+def a_draw_is_numbered_once_per_minted_root(leg: ServedLeg) -> Iterator[str]:
+    """The loss: two measurements counted as one, or one as two, as a campaign's draws tell them apart. No two mints
+    of a campaign file one draw on one origin and treatment, off the command log read raw. An edit is no mint: what
+    joins by one files the draw it holds."""
+    if not leg.stores.commands.path.is_file():
+        return
+    lines = _jsonl(leg.stores.commands.path)
+    starts = {line["command_id"] for line in lines if line["record_type"] == "command" and "roots" in line["payload"]}
+    numbered: dict[tuple[str, str, str, int | None], str] = {}
+    for line in lines:
+        if line["record_type"] != "campaign_root" or line["state"] != "joined" or line["command_id"] not in starts:
+            continue
+        side = line["campaign"], line["origin"], line["treatment"]
+        first = numbered.setdefault((*side, line["draw"]), line["subject"])
+        if line["draw"] is None or first != line["subject"]:
+            yield f"{line['subject']} was minted into {line['campaign']} as draw {line['draw']}, held by {first}"
+    if leg.workspace.name == JOINED_VERDICT and len(numbered) == len({at[:3] for at in numbered}):
+        yield "held vacuously: no campaign minted one origin and treatment twice"
 
 
 def a_bill_is_what_its_world_answered(leg: ServedLeg) -> Iterator[str]:
@@ -1634,42 +1660,45 @@ def a_seat_refusal_the_operator_owes_stops_the_outer(leg: ServedLeg) -> Iterator
 
 
 def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:
-    """A Compare arm replaying cells no rate prices stops `spend_budget` under its ceiling, which counts at least its
-    priced replays and, for each unread one, the bound the first arm's hold of that cell took (D5): an unknown price
+    """A compared root replaying cells no rate prices stops `spend_budget` under its ceiling, which counts at least its
+    priced replays and, for each unread one, the bound the first root's hold of that cell took (D5): an unknown price
     is never read as a smaller one. A replay line names no cell, and the cells of one kind hold one node's bound, so
-    each joins the first arm's holds by its kind. Judged on `ARMS_UNREAD` alone; an unread replay is its guard."""
+    each joins the first root's holds by its kind. Judged on `ARMS_UNREAD` alone; an unread replay is its guard."""
     if leg.workspace.name != ARMS_UNREAD:
         return
-    first, later = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
+    first, *compared = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
     book = _jsonl(leg.stores.charges.path)
     bounds: defaultdict[str, set[float]] = defaultdict(set)
     for hold in book:
         if hold["record_type"] == "hold" and f"/{first.campaign_id}/" in f"/{hold['ledger']}":
             bounds[hold["resource"]].add(hold["bound"]["usd"])
-    replays = [
-        line["price"]
-        for line in book
-        if line["record_type"] == "replay_metered" and f"/{later.campaign_id}/" in f"/{line['ledger']}"
-    ]
-    unread = [price for price in replays if price["read"] == "unread"]
-    if not unread:
-        yield f"held vacuously: {later.campaign_id} replayed {len(replays)} cells, none unread"
-        return
-    priced = sum(price["usd"] for price in replays if price["usd"] is not None)
-    held = sum(min(bounds[price["kind"]], default=0.0) for price in unread)
-    stop = [reason for _, reason, _, _ in stops(_jsonl(leg.stores.campaigns.layout(later.root_hop).ledger))][-1:]
-    (cycle,) = [
-        c for c in leg.cycles if Subject.parse_address(c.entry.address).path[0].campaign_id == later.campaign_id
-    ]
-    caps = [] if isinstance(cycle.dashboard, WarmingDashboard) else cycle.dashboard.caps.caps
-    cap = next((c for c in caps if c.axis == "usd"), None)
-    counted = None if cap is None else cap.used
-    if stop != [StopReason.SPEND_BUDGET] or counted is None or counted < priced + held - 1e-9:
-        yield (
-            f"{later.campaign_id} stopped {stop}, its ceiling ${cap and cap.armed} counting ${counted}, under its "
-            f"{len(replays) - len(unread)} priced replays' ${priced} and its {len(unread)} unread replays' bounds "
-            f"${held:.6f} (the first arm's holds by kind: {dict(bounds)})"
-        )
+    if len(compared) != 2 or not all(isinstance(root.declaration.purpose, Compare) for root in compared):
+        yield f"held vacuously: {[root.campaign_id for root in compared]} are no comparison"
+    for later in compared:
+        replays = [
+            line["price"]
+            for line in book
+            if line["record_type"] == "replay_metered" and f"/{later.campaign_id}/" in f"/{line['ledger']}"
+        ]
+        unread = [price for price in replays if price["read"] == "unread"]
+        if not unread:
+            yield f"held vacuously: {later.campaign_id} replayed {len(replays)} cells, none unread"
+            continue
+        priced = sum(price["usd"] for price in replays if price["usd"] is not None)
+        held = sum(min(bounds[price["kind"]], default=0.0) for price in unread)
+        stop = [reason for _, reason, _, _ in stops(_jsonl(leg.stores.campaigns.layout(later.root_hop).ledger))][-1:]
+        (cycle,) = [
+            c for c in leg.cycles if Subject.parse_address(c.entry.address).path[0].campaign_id == later.campaign_id
+        ]
+        caps = [] if isinstance(cycle.dashboard, WarmingDashboard) else cycle.dashboard.caps.caps
+        cap = next((c for c in caps if c.axis == "usd"), None)
+        counted = None if cap is None else cap.used
+        if stop != [StopReason.SPEND_BUDGET] or counted is None or counted < priced + held - 1e-9:
+            yield (
+                f"{later.campaign_id} stopped {stop}, its ceiling ${cap and cap.armed} counting ${counted}, under its "
+                f"{len(replays) - len(unread)} priced replays' ${priced} and its {len(unread)} unread replays' bounds "
+                f"${held:.6f} (the first root's holds by kind: {dict(bounds)})"
+            )
 
 
 def _dropped_replays_read_unread(leg: ServedLeg, kind: str) -> Iterator[str]:
@@ -1836,7 +1865,7 @@ def a_fork_press_is_the_asks_moves(leg: ServedLeg) -> Iterator[str]:
 
 def a_start_press_is_priced_on_the_keys_it_mints(leg: ServedLeg) -> Iterator[str]:
     """Start posts the `start-checkin` body it was served, and the price beside it is read on the keys that body
-    mints: one campaign unpriced, arms on the launch's bound, each arm priced under its own head-to-head."""
+    mints: one unnamed root unpriced, named ones on the launch's bound, each priced by its label in the campaign it joins."""
     if leg.workspace.name != SERVED_PRESSES:
         return
     read, wrong = leg_read(leg.workspace), list[str]()
@@ -1854,31 +1883,20 @@ def a_start_press_is_priced_on_the_keys_it_mints(leg: ServedLeg) -> Iterator[str
         price, unsent = answer["start_alone"].get("price"), answer["start_alone"].get("unsent")
         if price is not None or unsent:
             wrong.append(f"start_alone: one campaign is served price {price}, unsent {unsent}")
-    if (press := served["start_arms"]) is not None:
-        pressed = StartCheckinPayload.model_validate(press).head_to_head
-        head = None if pressed is None else pressed.model_dump(mode="json")
-        asked = HeadToHeadRequest(
-            head_to_head_id="duel", arms=filed["start_arms"]["asked"]["arms"], budget=Budget(usd=2.0)
+    for name, unsent in (("start_roots", 0), ("start_one_root", 0), ("start_roots_ahead", 1)):
+        if (press := served[name]) is None:
+            continue
+        asked = StartCheckinPayload(
+            draft_id=draft_id, budget=Budget(usd=2.0), into="duel", roots=filed[name]["asked"]["roots"]
         )
-        if head != asked.model_dump(mode="json") or answer["start_arms"].get("unsent"):
-            wrong.append(
-                f"start_arms: press.head_to_head is {head}, unsent {answer['start_arms'].get('unsent')}; asked {asked}"
-            )
-        keys, price = [a.arm_key for a in asked.arms], answer["start_arms"].get("price") or {"arms": [], "heads": []}
-        priced = [(a["head_to_head_id"], a["arm_key"]) for a in price["arms"]]
-        heads = [HeadToHeadRequest.model_validate(h["head_to_head"]).model_dump(mode="json") for h in price["heads"]]
-        if priced != [("duel", k) for k in keys] or not heads or any(h != head for h in heads):
-            wrong.append(f"start_arms: priced {priced} over heads {heads}, Start mints duel/{keys}")
-    if served["start_one_arm"] is not None:
-        priced = [
-            (a["head_to_head_id"], a["arm_key"]) for a in (answer["start_one_arm"].get("price") or {}).get("arms", [])
-        ]
-        if priced != [("duel", "potter")]:
-            wrong.append(f"start_one_arm: priced {priced}, Start mints duel/['potter']")
-    if served["start_arms_ahead"] is not None and len(answer["start_arms_ahead"].get("unsent") or []) != 1:
-        wrong.append(
-            f"start_arms_ahead: unsent {answer['start_arms_ahead'].get('unsent')}, the dropped look-ahead unsaid"
-        )
+        pressed = StartCheckinPayload.model_validate(press)
+        if pressed.model_dump(mode="json") != asked.model_dump(mode="json"):
+            wrong.append(f"{name}: press is {press}, asked {asked}")
+        if len(said := answer[name].get("unsent") or []) != unsent:
+            wrong.append(f"{name}: unsent {said}, {unsent} launch fields left out")
+        priced = [(pressed.into, root["label"]) for root in (answer[name].get("price") or {}).get("roots", [])]
+        if priced != [("duel", root.label) for root in asked.roots]:
+            wrong.append(f"{name}: priced {priced}, Start mints duel/{[root.label for root in asked.roots]}")
     yield from wrong
 
 
@@ -2011,7 +2029,11 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_campaign_runs_the_config_it_froze, ((FULL, RESUMED_EDITED),)),
     Invariant(a_fork_origin_reads_or_rescores, ((FULL, FORKED_ORIGINS),)),
     Invariant(a_drifted_fork_resume_is_refused, ((FULL, FORKED_DRIFTED),)),
-    Invariant(a_refused_arm_reads_by_its_key, ((CONTROLLED_KIND, ""),)),
+    Invariant(a_refused_root_reads_by_its_label, ((CONTROLLED_KIND, ""), (FULL, ROOT_REFUSED_ALIKE))),
+    Invariant(
+        a_draw_is_numbered_once_per_minted_root,
+        ((CONTROLLED_KIND, ""), (FULL, JOINED_VERDICT), (FULL, JOINED_NEEDS_ROWS)),
+    ),
     Invariant(a_cost_no_bill_can_be_is_kept_unread, ((FULL, CAPPED_UNMEASURED),)),
     # The full potter legs that bill, web-priced's sends in two parts, and the L4 runs'.
     Invariant(a_send_never_bills_past_its_hold, (*_BILLED, (FULL, CAPPED_UNMEASURED), (FULL, WEB_PRICED), *_L4)),

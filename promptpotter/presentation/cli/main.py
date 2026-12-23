@@ -19,10 +19,9 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from promptpotter.config.settings import settings
-from promptpotter.domain.campaign import ArmName
+from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import (
-    ARM_GRAMMAR,
     PAYLOAD_MODELS,
     ROOT_GRAMMAR,
     SET_GRAMMAR,
@@ -52,7 +51,6 @@ from promptpotter.domain.read_inputs import (
     CycleExportInput,
     DatasetCellsInput,
     EvidenceInput,
-    HeadToHeadPriceInput,
     HierarchyInput,
     MachineStatusInput,
     ReadInput,
@@ -92,7 +90,6 @@ class ReadVerb(NamedTuple):
 
 READ_VERBS: dict[ReadKind, ReadVerb] = {
     ReadKind.EVIDENCE: ReadVerb("evidence", EvidenceInput),
-    ReadKind.HEAD_TO_HEAD_PRICE: ReadVerb("price-head-to-head", HeadToHeadPriceInput),
     ReadKind.HIERARCHY: ReadVerb("cycles", HierarchyInput),
     ReadKind.CYCLE_EXPORT: ReadVerb(
         "export",
@@ -317,7 +314,7 @@ def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[A
         spec |= {"type": _cells_arg, "metavar": "N|max"}
     elif annotation == LookaheadAbreast.__value__:
         spec |= {"type": _cells_arg, "metavar": "N|all"}
-    elif annotation == ArmName | None:
+    elif annotation == RootName | None:
         spec |= {"type": _name_arg, "metavar": "NAME|null"}
     elif annotation == bool | None:
         spec |= {"type": _switch_arg, "metavar": "on|off"}
@@ -380,7 +377,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "patch": "`--set`, `--slug` and `--task-*`, folded into one patch",
             "optimization": "`--set KNOB=VALUE`, folded per knob",
             "campaign_config": "`--config FILE`'s `campaign` section",
-            "head_to_head": "the `head-to-head` verb mints one; a FILE form launches one campaign",
             "dataset_split": "`--set config.dataset_split.bench=N`, folded per count",
             "rerun": "a FILE form buys only the turn its draft owes; the browser's re-run forces one",
         },
@@ -426,9 +422,10 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 default=[],
                 metavar=ROOT_GRAMMAR,
                 help="Repeatable, one per root: its name in its campaign, the campaign or candidate it starts from "
-                "(the dataset's origin where none is named), and what it lays over that — `--root b:from=ADDRESS`, "
-                "`--root capo:config_overrides.optimizer=capo`. One root from another with nothing laid is that root "
-                "again on its next draw; two or more are one comparison, admitted together or not at all.",
+                "(the dataset's or the check-in's origin where none is named), and what it lays over that — `--root "
+                "b:from=ADDRESS`, `--root capo:config_overrides.optimizer=capo`. One root from another with nothing "
+                "laid is that root again on its next draw; two or more are one comparison, admitted together or not at "
+                "all, each run in its own process on the budget below, and read by `evidence`.",
             ),
             Arg(
                 MintCampaignPayload.cli_spelling("into"),
@@ -443,38 +440,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             NO_WAIT,
             *BUDGET_AXES,
             *LOOKAHEAD_ARGS,
-        ),
-    ),
-    Verb(
-        "head-to-head",
-        "cli.commands.launch:cmd_head_to_head",
-        unspelled={"campaign_config": "a terminal's arms run their dataset's own declaration; a host's state theirs"},
-        help="Mint the arms of one controlled head-to-head on a dataset NAME in one act, each a campaign on the same "
-        "origin and bench set that searches prompts alone, and run them side by side, each in its own process, until "
-        "every arm ends. Every arm is planned, priced on the budget axes below (each arm's own) and admitted before "
-        "any is minted: a refused arm leaves none behind. An id already declared takes these as further arms, each "
-        "graded on its bench set. `evidence` reads the result, and says what was not controlled.",
-        args=(
-            Arg("dataset", help="The dataset name every arm runs on."),
-            Arg(
-                "--head-to-head",
-                required=True,
-                metavar="ID",
-                help="The head-to-head's id: letters, digits, '-' and '_'.",
-            ),
-            Arg(
-                "--arm",
-                dest="arms",
-                action="append",
-                required=True,
-                metavar=ARM_GRAMMAR,
-                help="Repeatable, one per arm: its key, the optimizer it runs, and that "
-                "optimizer's knobs by their dotted path under `new --set`'s "
-                "`config.optimization` — `--arm capo=capo "
-                "--arm capo-b5=capo,nodes.<node>.config.max_blocks=5`; an arm on an earlier arm's "
-                "treatment, this act's or a standing one's, is its next replicate, on its own seed. No `halt_at_fitness`: every arm runs the budget below to its end.",
-            ),
-            *BUDGET_AXES,
         ),
     ),
     Verb(

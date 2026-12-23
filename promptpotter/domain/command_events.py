@@ -16,7 +16,7 @@ from pydantic import (
     model_validator,
 )
 
-from promptpotter.domain.campaign import ArmName
+from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_effects import DraftOpenedEffect, LaunchedEffect, NoEffect, StandingEffect
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload
@@ -149,7 +149,7 @@ class CampaignRootRecord(FrozenModel):
     record_type: Literal["campaign_root"] = "campaign_root"
     # The root's own (`Subject.key`).
     subject: SpelledSubject
-    campaign: ArmName
+    campaign: RootName
     # What *campaign* calls it, always filed: no other root standing there is called so.
     name: str = Field(min_length=1)
     state: Literal["joined", "left"]

@@ -7,7 +7,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field, JsonValue
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
-from promptpotter.application.command_reading import RefusedArm, refused_arms
+from promptpotter.application.command_reading import RefusedRoot, refused_roots
 from promptpotter.application.commands.launching import start_preview
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.startability import offered_dataset
@@ -356,7 +356,7 @@ VERDICT_ABSENT_INFO: Worded[ReadingState, str] = Worded(
     {
         ReadingState.UNDER_TWO_CELLS: ("No verdict: a head-to-head needs two campaigns with a graded bench set."),
         ReadingState.PENDING: (
-            "No verdict yet: a declared arm of this head-to-head has no bench headline or minted no campaign, so "
+            "No verdict yet: a declared root of this campaign has no bench headline or was never minted, so "
             "the graded rows are not the comparison that was declared."
         ),
     }
@@ -438,8 +438,8 @@ class HeadToHead(StrictModel):
     guard: PairGuard
     headline: BenchColumn
     verdict: bool | None = Field(description="Null where it gives none: `verdict_line` says why.")
-    refused_arms: list[RefusedArm] = Field(
-        description="Declared arms that minted no campaign, by key, each with the refusal its job ended on."
+    refused_roots: list[RefusedRoot] = Field(
+        description="Roots asked and never minted, by label, each with the refusal its job ended on."
     )
     contrasts: list[ArmContrast] = Field(
         description="Every two bench-graded pairs of origin and treatment, oldest arm as `a`."
@@ -541,7 +541,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
         and record.fences(g.member)
         and not g.member.left_comparison
     ]
-    refused = [] if record is None else refused_arms(entries[0].stores, [record.name])
+    refused = [] if record is None else refused_roots(entries[0].stores, [record.name])
     verdict_absent = (
         ReadingState.UNDER_TWO_CELLS
         if len(graded) < 2
@@ -567,7 +567,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
         guard=guard,
         headline=BENCH_HEADLINE,
         verdict=verdict,
-        refused_arms=refused,
+        refused_roots=refused,
         contrasts=contrasts,
         verdict_line=_verdict_line(guard, verdict_absent, len(graded), ungraded_arms, refused),
         notes=_notes(
@@ -822,12 +822,12 @@ def _contrast(a: list[_Entry], b: list[_Entry], headline: Measurand, guard: Pair
 
 
 def _verdict_line(
-    guard: PairGuard, absent: ReadingState | None, n_graded: int, ungraded_arms: list[str], refused: list[RefusedArm]
+    guard: PairGuard, absent: ReadingState | None, n_graded: int, ungraded_arms: list[str], refused: list[RefusedRoot]
 ) -> Said:
     """Its title names the head-to-head; an unknown verdict warns like a refused one."""
     counted = [f"Ungraded: {', '.join(ungraded_arms)}."] if ungraded_arms else []
     if refused:
-        counted.append(f"Refused: {', '.join(f'arm {arm.arm_key} ({arm.refusal.code})' for arm in refused)}.")
+        counted.append(f"Refused: {', '.join(f'{root.label} ({root.refusal.code})' for root in refused)}.")
     sentence = (
         guard.sentence
         if absent is None

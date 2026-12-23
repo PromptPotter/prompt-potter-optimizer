@@ -43,10 +43,10 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.application.preflight import (
     check_search_split_holds_round,
-    refuse_arm_below_round,
     refuse_below_reasoning_floor,
     refuse_off_contract,
     refuse_pass_too_large,
+    refuse_root_below_round,
     refuse_unfit_pipeline,
     route_refusal,
 )
@@ -56,7 +56,6 @@ from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition, partition_bank
 from promptpotter.domain.campaign import (
-    ArmSeat,
     BenchSet,
     Campaign,
     CampaignCycle,
@@ -87,7 +86,6 @@ from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrif
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
-from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.clock import utcnow_iso
@@ -503,13 +501,13 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
             raise ConflictError(
                 f"{plan.label or 'this root'} is graded apart from {stood_by} of {name} on {', '.join(differs)}; "
                 "nothing was minted: declare them alike, or name a campaign that holds no root yet",
-                code="arm_off_bench_set",
-                details={"differs_on": differs, "arms": taken},
+                code="root_off_bench_set",
+                details={"differs_on": differs, "roots": taken},
             )
         if plan.label in taken:
             raise ConflictError(
-                f"arm {plan.label} of {name} is campaign {taken[plan.label]} already; nothing was minted",
-                code="arm_taken",
+                f"{plan.label} of {name} is root {taken[plan.label]} already; nothing was minted",
+                code="root_label_taken",
             )
 
 
@@ -574,7 +572,8 @@ async def root_plans(
             purpose = root_purpose(stores, campaign, held, compared=compared)
             if isinstance(purpose, Compare) and config.optimization.halt_at_fitness is not None:
                 raise ConflictError(
-                    "an arm stops on its budget, never on a fitness: drop the halt fitness", code="arm_halt_refused"
+                    "a compared root stops on its budget, never on a fitness: drop the halt fitness",
+                    code="arm_halt_refused",
                 )
             plan = resolve_cycle_plan(armed, config, purpose, dataset, start=laid)
         plans.append(replace(plan, campaign=campaign, label=root.label))
@@ -602,8 +601,8 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
         assert plan.campaign is not None
         bound = await cell_bound(plan.session, plan.pipeline_params)
         measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
-        refuse_arm_below_round(
-            ArmSeat(head_to_head_id=plan.campaign, arm_key=plan.label or plan.campaign),
+        refuse_root_below_round(
+            f"{plan.label or 'this root'} of {plan.campaign}",
             plan.session.bound_resolution,
             search=len(plan.partition.search),
             cell_usd=None if bound is None else bound.usd,
@@ -614,7 +613,7 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
             raise OperatorInputError(
                 "A comparison grades on held-out rows and this start holds none out: add "
                 "--set config.dataset_split.bench=N. Those rows leave every root's search.",
-                code="arm_bench_unsplit",
+                code="roots_hold_out_none",
             )
 
 
@@ -740,7 +739,7 @@ async def _campaign_held(plans: Sequence[CyclePlan], openings: Sequence[Opening]
 def _mint_all(
     plans: Sequence[CyclePlan], *, adopting: str | None, campaign_id: str | None, openings: Sequence[Opening]
 ) -> Iterator[Session]:
-    """Each answered as it lands, so a raise at a later arm leaves the earlier ones owned."""
+    """Each answered as it lands, so a raise at a later root leaves the earlier ones owned."""
     if plans[0].campaign is not None:
         _refuse_unalike(plans)
     for i, plan in enumerate(plans):
@@ -838,14 +837,14 @@ async def open_source(
     dataset: RunnableDefinition | None,
     layers: ConfigLayers | None,
     *,
-    claim: DraftClaim | None = None,
+    draft_id: str | None = None,
     served: ServedPipeline | None = None,
     program: object | None = None,
     rows: Sequence[Sample] | None = None,
 ) -> AsyncIterator[OpenedSource]:
     """A definition's, on a host's own *program* and *rows* where its run is one (`embedded_run.py`), or a check-in's
-    draft under its *claim*."""
-    if claim is None:
+    draft: a read of it, which only a caller holding its claim lands."""
+    if draft_id is None:
         assert dataset is not None and layers is not None, "a source opens a definition or a draft"
         async with init_services(dataset, stores=stores, program=program, served=served) as session:
             if rows is not None:
@@ -855,7 +854,7 @@ async def open_source(
             yield OpenedSource(session, layers)
         return
     assert served is not None, "a check-in opens on the Start's one backend read"
-    draft = owned_draft(stores, claim.draft_id)
+    draft = owned_draft(stores, draft_id)
     pipeline = draft_pipeline(stores, draft, served)
     documents = upload_documents(stores, draft, pipeline)
     # Off the loop: the slug's claim reads every tier.

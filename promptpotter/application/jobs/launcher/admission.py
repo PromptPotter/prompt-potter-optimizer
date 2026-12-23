@@ -182,9 +182,9 @@ def request_jobs(
     command: LaunchCommand | None = None,
     asks: Sequence[LaunchAsk] = (),
 ) -> Asked:
-    """THE door of every job, whatever its slot (`Job.holds_slot`): one job per *holder* (a head-to-head's arms, each
-    naming its seat) or none, each its `Opening`. Only a lone ask on the machine's slot with no *asks* queues; N asked
-    together never do, so no arm searches while a sibling waits on another machine. *asks*, one per job, are admitted
+    """THE door of every job, whatever its slot (`Job.holds_slot`): one job per *holder* (a comparison's roots, each
+    naming its label) or none, each its `Opening`. Only a lone ask on the machine's slot with no *asks* queues; N asked
+    together never do, so no root searches while a sibling waits on another machine. *asks*, one per job, are admitted
     here, under the same gate (`admit_job`); a paid call files its hold here. A rate token is debited per job
     returned, past every refusal but the queue's."""
     holders = holder if isinstance(holder, Sequence) else (holder,)

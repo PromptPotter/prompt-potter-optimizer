@@ -59,9 +59,9 @@ async def cancel(dispatched: Dispatched[CancelPayload]) -> None:
 
 def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> ArmedCaps:
     """Answers the caps as ARMED, each against its own book: a clamp is said where it was made. Clamped to the account
-    FIRST: unclamped, a raise here is the way around the host-wallet gate. Settable on every arm of a head-to-head: a
-    change that moves a ceiling the arm runs under moves it alone, off its head-to-head's budget, so the act is its exit
-    (decisions.md § 0009); a change restating the ceilings it stands under leaves the arm in its comparison."""
+    FIRST: unclamped, a raise here is the way around the host-wallet gate. Settable on every root of a comparison: a
+    change that moves a ceiling the root runs under moves it alone, off its comparison's budget, so the act is its exit
+    (decisions.md § 0009); a change restating the ceilings it stands under leaves the root in its comparison."""
     dispatcher, at, change = dispatched.dispatcher, dispatched.at, dispatched.payload
     stores = dispatcher.stores
     changed = change_budget(
