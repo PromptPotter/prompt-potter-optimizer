@@ -146,7 +146,7 @@ from promptpotter.application.embedded_run import (
     run_campaign,
     run_head_to_head,
 )
-from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
+from promptpotter.application.evidence.head_to_head import GuardDifference, GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.initialization.mint import ConfigDriftError
@@ -2641,10 +2641,13 @@ def head_to_head_read(stores: Stores, arms: list[str], lone: str, beside: HeadTo
         stores.campaigns.act(stores.campaigns.live_cycle(campaign.root_hop), act)
     after = subject_evidence(stores, [Subject(c) for c in arms]).head_to_head
     assert after is not None
-    acted = [{r.campaign_id: r.guard.state for r in after.rows}[c] for c in arms[1:]]
-    if acted != [GuardState.UNCONTROLLED, GuardState.DIFFERS]:
+    guards = {r.campaign_id: r.guard for r in after.rows}
+    acted = [guards[c].state for c in arms[1:]]
+    if acted != [GuardState.UNCONTROLLED, GuardState.UNCONTROLLED]:
         fail(f"read a rewound and a skipped arm as {acted}")
-    print("head-to-head: a rewind takes an arm out, a skipped step reads as differing")
+    if (apart := guards[arms[2]].uncontrolled_on)[:1] != [GuardDifference.HUMAN_INTERVENED]:
+        fail(f"read a skipped arm uncontrolled on {apart}")
+    print("head-to-head: a rewind takes an arm out, a skipped step reads as not controlled")
 
 
 START_PREVIEW = "/drafts/{draft_id}/start-preview"

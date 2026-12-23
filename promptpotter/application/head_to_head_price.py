@@ -216,7 +216,7 @@ def price_head_to_head(
     name: str,
 ) -> HeadToHeadPrice:
     """*heads* priced on their arms' *merges* (`arm_resolutions`) and *bank*."""
-    # Every arm runs one environment (`mint.py::_refuse_off_record`): the first resolves what all run.
+    # One act's arms lay only their optimizer over one environment: the first resolves what all run.
     config = merges[0].cycle.config
     partition = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)
     cell = measured_cell_price(stores, bank.dataset_hash, merges[0].params)
