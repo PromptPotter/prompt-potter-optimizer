@@ -10,6 +10,8 @@ from functools import reduce
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, NoReturn
 
+from pydantic import Field
+
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.money_fold import Money, still_held
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
@@ -44,9 +46,11 @@ from promptpotter.domain.spend import (
     TokenUsageKind,
     UserSpend,
     draws_coupon,
+    parts_sum,
     usd_room,
     usd_sum,
 )
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.send_pacing import _held
 from promptpotter.infrastructure.llm.telemetry import call_price, campaign_priced, filed_kind, token_usage_record
@@ -121,14 +125,38 @@ class SendOutcome(NamedTuple):
         return self.may_have_billed if self.reported is None else self.reported.unread
 
 
-class Booked(NamedTuple):
-    """What a call's sends booked: their sum, unknown where one send's is, and how many closed unread."""
+class BankedSend(FrozenModel):
+    """One send of a banked reply, as its admission closed."""
 
-    usd: float | None = 0.0
-    unread_sends: int = 0
+    usd: float | None = Field(description="The bill its provider reported, 0 where it could not have billed.")
+    closed_unread: bool = Field(description="It may have billed with its bill unread (`SendOutcome.closed_unread`).")
+    bound: Budget | None = Field(description="The most it may have cost, as its door was handed it.")
+
+
+class Booked(NamedTuple):
+    """What a call's sends booked, one entry a send."""
+
+    sends: tuple[BankedSend, ...] = ()
+
+    @property
+    def usd(self) -> float | None:
+        """Their sum, unknown where one send's is."""
+        return usd_sum(*(send.usd for send in self.sends))
+
+    @property
+    def unread_sends(self) -> int:
+        return sum(send.closed_unread for send in self.sends)
+
+    @property
+    def bound(self) -> Budget | None:
+        """The most they may have cost, per axis: unknown where one send's is."""
+        held = [send.bound for send in self.sends if send.bound is not None]
+        if len(held) < len(self.sends):
+            return None
+        return Budget(usd=usd_sum(*(b.usd for b in held)), tokens=parts_sum(*(b.tokens for b in held)))
 
     def plus(self, other: Booked) -> Booked:
-        return Booked(usd_sum(self.usd, other.usd), self.unread_sends + other.unread_sends)
+        return Booked((*self.sends, *other.sends))
 
 
 # A send that left and whose bill no one read: its close books it at unknown.
@@ -835,6 +863,7 @@ class Admission:
     ) -> None:
         self._book = book
         self._label = label
+        self._bound = bound.budget
         self._paid_by = paid_by
         self._model = model
         self._provider = provider
@@ -887,7 +916,8 @@ class Admission:
         parts = [] if reported is None else [self._price(part) for part in reported.parts]
         priced = (*parts, *self._unread()) if reported and reported.unread else parts
         unread = outcome.closed_unread
-        self._settled(priced, Booked(None, 1) if unread else Booked(usd_sum(*(one.price.cost_usd for one in priced))))
+        usd = None if unread else usd_sum(*(one.price.cost_usd for one in priced))
+        self._settled(priced, Booked((BankedSend(usd=usd, closed_unread=unread, bound=self._bound),)))
 
     def _unread(self) -> tuple[_Part]:
         unread = CallPrice(kind=self._label.kind, model=self._model, provider=self._provider, read="unread", usd=None)
