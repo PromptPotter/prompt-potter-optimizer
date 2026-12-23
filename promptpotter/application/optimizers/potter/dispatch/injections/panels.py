@@ -9,6 +9,7 @@ from itertools import pairwise, zip_longest
 from typing import NamedTuple
 
 from promptpotter.application.intelligence.rasch import expected_information, expected_score_gain
+from promptpotter.application.optimizer_contract import Transcript
 from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ANSWER_LABEL_STEM,
@@ -387,12 +388,12 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
             )
         if (by := plan.earlier.get(r.key)) is not None:
             parts.append(f"AN EARLIER CANDIDATE'S RUN — {by}'s, not the parent's.")
-        if (said := b.target.transcript(r)) is not None:
+        if (said := _run_said(b, r)) is not None:
             parts.append(f"{said.heading}:\n{_trace_excerpt(said.text, cuts.run)}")
         if r.facts.verifier_graded:
             parts.append(f"VERIFIER SCORE: {r.grade.parts.get(b.parent_rows.part('fitness'))}")
         else:
-            scored, reply = _answer_read(r, cuts.answer)
+            scored, reply = _answer_read(r, cuts.answer, said)
             lines = [] if scored is None else [f"SCORED: {scored}"]
             lines.append(f"GROUND TRUTH: {truncate(r.facts.ground_truth, cuts.gold)}")
             if reply is not None:
@@ -406,8 +407,17 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
     return sections
 
 
-def _answer_read(cell: GradedCell, cap: int) -> tuple[str | None, str | None]:
-    span, reply = cell.grade.reading("span"), tail(cell.facts.predicted, cap)
+def _run_said(b: PotterView, cell: GradedCell) -> Transcript | None:
+    """The cell's transcript; a bare answer is no working, and its row shows it as what was scored."""
+    said, span = b.target.transcript(cell), cell.grade.reading("span")
+    bare = said is not None and span is not None and said.text.split() == span.split()
+    return None if bare else said
+
+
+def _answer_read(cell: GradedCell, cap: int, said: Transcript | None) -> tuple[str | None, str | None]:
+    """What was scored, and the reply's end where *said* is not that reply."""
+    whole = said is not None and said.text == cell.facts.predicted
+    span, reply = cell.grade.reading("span"), None if whole else tail(cell.facts.predicted, cap)
     if span is None:
         return None, reply
     fell_back = cell.grade.reading("answer_form") == "fell_back"
@@ -580,8 +590,8 @@ def _shown_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     return [*near, *read, *pinned, *uncarried][:MISS_ROWS_CAP]
 
 
-def _miss_outcome(b: PotterView, r: GradedCell) -> str:
-    scored, reply = _answer_read(r, MISS_PREDICTED_CAP)
+def _miss_outcome(b: PotterView, r: GradedCell, said: Transcript | None) -> str:
+    scored, reply = _answer_read(r, MISS_PREDICTED_CAP, said)
     return (
         ("" if scored is None else f" | scored: {scored}")
         + f" | true: {truncate(r.facts.ground_truth, MISS_GT_CAP)}"
@@ -591,15 +601,15 @@ def _miss_outcome(b: PotterView, r: GradedCell) -> str:
 
 
 def _miss_row(b: PotterView, r: GradedCell, delta: float | None, tied: frozenset[float], *, verifier: bool) -> Item:
-    at = b.ruler.position_of[r.key]
+    at, said = b.ruler.position_of[r.key], _run_said(b, r)
     row = (
         f"  [{sample_tag(at)}] "
         + ("δ=?" if delta is None else ("δ=tied" if delta in tied else f"δ={delta:+.2f}"))
         + f" | {truncate(r.facts.query.replace('\n', ' ').strip(), MISS_QUERY_CAP)}"
-        + (_verifier_outcome(b, r) if verifier else _miss_outcome(b, r))
+        + (_verifier_outcome(b, r) if verifier else _miss_outcome(b, r, said))
         + (" | RAN TO THE OUTPUT CEILING" if ran_to_output_ceiling(r.facts) else "")
     )
-    if (said := b.target.transcript(r)) is None:
+    if said is None:
         return Item(UntrustedText(row), row=at)
     # A row whose transcript is PLACED is not stepped twice; one the budget dropped keeps its step.
     stepped = f"{row} | last step: {tail(said.text, MISS_STEP_CAP)}"
