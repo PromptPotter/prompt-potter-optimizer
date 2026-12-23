@@ -45,15 +45,15 @@ from promptpotter.domain.spend_rollup import SpendRollup, metered
 def bill_paid(bill: Bill) -> PaidSpend:
     price, tokens = bill.price, bill.tokens
     if price.usd is None:
-        return PaidSpend.of(bill.key_source, UserSpend(0.0, tokens, tokens, unpriced_parts=1))
+        return PaidSpend.of(bill.key_source, UserSpend(0.0, tokens, tokens, 1))
     usd, rate_priced = price.cost_usd or 0.0, price.rate_priced_usd or 0.0
-    return PaidSpend.of(bill.key_source, UserSpend(usd, tokens, 0, rate_priced_usd=rate_priced))
+    return PaidSpend.of(bill.key_source, UserSpend(usd, tokens, 0, 0, rate_priced_usd=rate_priced))
 
 
 def _unpriced_of(hold: Hold) -> PaidSpend:
     """Its bill already filed the tokens, as residue (:func:`bill_paid`); only the money is kept."""
     usd = hold.bound.usd
-    return NOTHING_PAID if usd is None else PaidSpend.of(hold.key_source, UserSpend(0.0, 0, 0, usd))
+    return NOTHING_PAID if usd is None else PaidSpend.of(hold.key_source, UserSpend(0.0, 0, 0, 0, usd))
 
 
 def still_held(unpriced: Iterable[Hold]) -> PaidSpend:

@@ -326,7 +326,7 @@ class SpendBook:
 
     def _spent(self, money: Money, *, host: bool) -> UserSpend:
         """What the share (*host*: the reserve) counts as spent and unreported: its run's sends,
-        and an earlier run's on its cycle."""
+        and an earlier run's on its cycle; a cycle's meter counts no unpriced parts, so theirs is unknown."""
         if self.metered_on is None:
             return money.drawn_under(self.hold_id, host=host)
         on = money.filings_under(self.charges.held_on(self.metered_on))
@@ -334,7 +334,7 @@ class SpendBook:
         if host:
             return on.spent.host.plus(left.host)
         metered = on.metered[self.meters]
-        return UserSpend(metered.usd_amount, metered.token_amount, 0).plus(left.total)
+        return UserSpend(metered.usd_amount, metered.token_amount, 0, None).plus(left.total)
 
     def _holds_out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> Iterator[Hold]:
         """The calls and cells out under its live job, on the share those it meters; *beside*'s

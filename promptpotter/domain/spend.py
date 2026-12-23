@@ -526,11 +526,11 @@ class UserSpend(NamedTuple):
     used_usd: float
     used_tokens: int
     unpriced_tokens: int
-    unreported_usd: float = 0.0
-    rate_priced_usd: float = 0.0
     # How many bills went at no price, a token counted or not; ``None``, not counted. Every wording of a floor reads
     # `bill_floor`; the lending keeps reading `unpriced_tokens` (`money_admit.py::Coupon.drew_unpriced_tokens`).
-    unpriced_parts: int | None = 0
+    unpriced_parts: int | None
+    unreported_usd: float = 0.0
+    rate_priced_usd: float = 0.0
 
     @property
     def bill_floor(self) -> bool:
@@ -558,9 +558,9 @@ class UserSpend(NamedTuple):
             usd_sum(self.used_usd, other.used_usd),
             self.used_tokens + other.used_tokens,
             self.unpriced_tokens + other.unpriced_tokens,
+            parts_sum(self.unpriced_parts, other.unpriced_parts),
             usd_sum(self.unreported_usd, other.unreported_usd),
             usd_sum(self.rate_priced_usd, other.rate_priced_usd),
-            parts_sum(self.unpriced_parts, other.unpriced_parts),
         )
 
     def less(self, other: UserSpend) -> UserSpend:
@@ -568,7 +568,7 @@ class UserSpend(NamedTuple):
         return self.plus(UserSpend._make(None if part is None else -part for part in other))
 
 
-ZERO_SPEND = UserSpend(0.0, 0, 0)
+ZERO_SPEND = UserSpend(0.0, 0, 0, 0)
 
 
 class PaidSpend(NamedTuple):
