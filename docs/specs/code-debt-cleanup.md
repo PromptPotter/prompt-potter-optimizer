@@ -254,7 +254,7 @@ inert: the step door (history behind `ceb9298d6c14fd05`), a reset (reads no ledg
 r16j, desk 4, box not counted; r16f, 12-23: a figure states what was counted; r16m, 12-23: a seat states no money, and its every send asks each
 enclosing book; r16h, 12-23: a cell's parts are read once; r16k, 12-23: a figure beside a cap is the cap's count, and an L4 seat's
 step is what its run read and wrote, replays included; r16n, 12-23: a step's cost is read once, or reads unread; r16p, 12-23:
-what a bound has left is unknown where its count is) · probe: none yet; 3 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+what a bound has left is unknown where its count is) · probe: none yet; 1 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -277,14 +277,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   $0.2367 → $0.0526 a cell at 16000). What stands is the paid re-test, which needs #100's definition, not built
   (the operator, 12-16: land without it). Size `context_limit` so `#cells × 16 × (0.0016896 + L×1e-7) ≤ 0.50`.
   **Re-test:** #100's definition at `--max-usd 0.50` sends its origin cells.
-- **A campaign's share leaves out holds the cap counts** (r16f, 12-23; its prompt half closed by r16k, 12-23; r16p,
-  12-23: `domain/money_admit.py::CampaignShare` says "at least" where it does): the share still leaves out what
-  unpriced bills hold, so it states a smaller spend than the run stops on. Root: a spend read beside a cap is the count
-  that cap stops on. **Re-test:** on `potter/capped-unmeasured` the share's figure is its book's count.
-- **A bench set-aside does not say what it left out** (r16f, 12-23; narrowed by r16p): `bench/line.py::bench_origin`
-  files `BenchPasses.reserve_usd` as a figure where a bench part went unpriced. Filed unknown, the cap reads no count
-  and `potter/capped-unmeasured` stops `no_rate` in round 1, a moved decision. Root: the reserve is filed beside its
-  count of unpriced parts, a filed shape. **Re-test:** a set-aside over an unpriced bench part names that part.
 
 ## R17 · A served code is a type; a filed code outlives its row
 

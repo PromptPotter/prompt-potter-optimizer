@@ -310,8 +310,8 @@ class CampaignStore:
         """What each priced send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
         return self._metered(self.campaign_root_dir(campaign_id), meter).billed
 
-    def unread_replays_usd(self, campaign_id: str, meter: CeilingMeter) -> float | None:
-        """Beside `metered_spend`, its unread replays at their bounds; ``None`` where one has none."""
+    def unreported_usd(self, campaign_id: str, meter: CeilingMeter) -> float | None:
+        """Beside `metered_spend`, its unread replays and unpriced calls at their bounds; ``None`` where one has none."""
         return self._metered(self.campaign_root_dir(campaign_id), meter).unreported_usd
 
     def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Amount:

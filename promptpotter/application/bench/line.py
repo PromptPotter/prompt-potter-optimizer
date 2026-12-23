@@ -53,6 +53,7 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
+from promptpotter.domain.money_fold import unpriced_usd
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, PassArm, ReadingState
 from promptpotter.domain.pass_kinds import PASSES
@@ -716,6 +717,8 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
     else:
         # The bench bucket's own delta: a search call landing while this pass is out is not reserve.
         before = _bench_counted(stores, hop)
+        book = require_spend_book("the bench's set-aside")
+        held_before = book.unpriced_as("bench")
         # A run stop escapes once the pass it cut is graded on the cells it held.
         origin_pass, stop = await _send_on_bench(
             session,
@@ -727,12 +730,13 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         )
         if stop is not None:
             raise stop
-        # At least this: a part nothing priced stays held on the book beside the reserve.
+        # The cap's count of the pass: a call nothing priced at its hold's bound, unknown where it has none.
         after = _bench_counted(stores, hop)
+        unpriced = unpriced_usd(h for i, h in book.unpriced_as("bench").items() if i not in held_before)
         passes = BenchPasses(
             tolerance=session.drawn.split.tolerance,
             origin=origin_pass,
-            reserve_usd=usd_sum(after.incurred_usd, -before.incurred_usd),
+            reserve_usd=usd_sum(after.incurred_usd, -before.incurred_usd, unpriced),
             reserve_tokens=after.input_tokens + after.output_tokens - before.input_tokens - before.output_tokens,
             # A pass sent beside another reference pairs with nothing on this one.
             selections={},

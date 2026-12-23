@@ -350,21 +350,26 @@ class SpendBook:
 
         return [hold for hold in money.unpriced if mine(hold)]
 
-    def _spent(self, money: Money, *, host: bool) -> tuple[Amount, float | None, float | None]:
+    def _spent(self, money: Money, *, host: bool) -> tuple[Amount, float | None]:
         """What the share (*host*: the reserve) counts as billed, its run's sends' and an earlier run's on its cycle,
-        the USD their unread replays may have cost, and what their unpriced bills still hold; each ``None`` on the
-        share where nothing bounds one of them."""
-        unpriced = self.unpriced(money, host=host)
+        and the USD their unread replays and unpriced bills may have cost, ``None`` on the share where nothing bounds
+        one of them."""
         if self.metered_on is None:
             drawn = money.drawn_under(self.hold_id, host=host)
-            held = drawn.unreported_usd if host or unpriced_usd(unpriced) is not None else None
-            return Amount(drawn.sent_usd, drawn.used_tokens), 0.0, held
+            bounded = host or unpriced_usd(self.unpriced(money, host=False)) is not None
+            return Amount(drawn.sent_usd, drawn.used_tokens), drawn.unreported_usd if bounded else None
         on = money.filings_under(self.charges.held_on(self.metered_on))
         if host:
             paid = on.spent.host
-            return Amount(paid.sent_usd, paid.used_tokens), 0.0, still_held(unpriced).host.unreported_usd
+            held = still_held(self.unpriced(money, host=True)).host.unreported_usd
+            return Amount(paid.sent_usd, paid.used_tokens), held
         filed = on.metered[self.meters]
-        return filed.billed, filed.unreported_usd, unpriced_usd(unpriced)
+        return filed.billed, filed.unreported_usd
+
+    def unpriced_as(self, kind: TokenUsageKind) -> dict[str, Hold]:
+        """By id, the calls a bill closed unpriced that this book files as *kind*."""
+        money = self.charges.money()
+        return {h.hold_id: h for h in self.unpriced(money, host=True) if self._filed(money, h) == kind}
 
     def _holds_out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> Iterator[Hold]:
         """The calls and cells out under its live job, on the share those it meters; *beside*'s
@@ -385,7 +390,7 @@ class SpendBook:
     ) -> SpendCount:
         """THE share's (*host*: the reserve's) count, by part, as every door serves it."""
         money = self.charges.money() if money is None else money
-        billed, *unreported = self._spent(money, host=host)
+        billed, unreported = self._spent(money, host=host)
         holds = self._holds_out(money, host=host, beside=beside)
 
         def held(hold: Hold) -> MeterAmount:
@@ -400,7 +405,7 @@ class SpendBook:
         aside = money.open.get(self._aside_id)
         return SpendCount(
             billed=MeterAmount.of(billed),
-            unreported=MeterAmount(usd=usd_sum(*unreported), tokens=0),
+            unreported=MeterAmount(usd=unreported, tokens=0),
             set_aside=NOTHING_METERED if aside is None else held(aside),
             out=reduce(MeterAmount.plus, map(held, holds), NOTHING_METERED),
         )
@@ -755,7 +760,7 @@ def spend_counts(
     campaigns: CampaignStore, charges: ChargeBook, hop: CycleHop, meter: CeilingMeter
 ) -> tuple[SpendCount, SpendCount]:
     """This cycle's count, under the job holding it, and the count the caps bind on: the
-    campaign's bills (a deleted cycle's banked), each priceless bill its cycles count, and each
+    campaign's bills (a deleted cycle's banked), each unpriced one at its hold's bound, and each
     claimed job's set-aside and calls out, once however many of its cycles a rebase claimed."""
     books = {
         cycle: SpendBook(
@@ -765,14 +770,9 @@ def spend_counts(
     }
     counts = {cycle: book.count() for cycle, book in books.items()}
     parts = reduce(SpendCount.plus, {books[c].hold_id: n for c, n in counts.items()}.values())
-    money = charges.money()
-    unpriced = {h.hold_id: h for book in books.values() for h in book.unpriced(money, host=False)}
-    billed = campaigns.metered_spend(hop.campaign_id, meter)
     return counts[hop], SpendCount(
-        billed=MeterAmount.of(billed),
-        unreported=MeterAmount(
-            usd=usd_sum(campaigns.unread_replays_usd(hop.campaign_id, meter), unpriced_usd(unpriced.values())), tokens=0
-        ),
+        billed=MeterAmount.of(campaigns.metered_spend(hop.campaign_id, meter)),
+        unreported=MeterAmount(usd=campaigns.unreported_usd(hop.campaign_id, meter), tokens=0),
         set_aside=parts.set_aside,
         out=parts.out,
     )
