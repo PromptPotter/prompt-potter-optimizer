@@ -1,0 +1,16 @@
+# b2c: a judged home lands as parts
+
+You are chain **b2c**. Your brief is `briefs/b2c-a-judged-home-lands-as-parts.md`. Read it whole with `git show origin/brief/wave-5:briefs/b2c-a-judged-home-lands-as-parts.md`, beside `briefs/common.md` and b2's brief (`briefs/b2-a-judge-is-a-part-that-sends-and-an-answer-is-filed-once.md`: its house rules, § Settled by the lead, § The step, § Link 2 and § Link 3). The b2c brief wins over this stub, over b2's brief and over `common.md`.
+
+- **Model: Opus. BASE: `origin/arc/b2-2` at `821792f15`,** never `release/next`. Start with `git checkout -B arc/b2c origin/arc/b2-2`; any other sha stops you. Read `git show origin/out/b2-report:report.md` first: you finish what it lists as owed and not run.
+- **Three links, one commit at the end** (`fix(landing): a judged home lands as parts`), which the lander squashes with b2-2 into one landing.
+- **Files:** `promptpotter/application/maintenance/steps.py`; `promptpotter/application/scoring/formula/compiler.py` (`CompiledExpression.evaluate`'s `NameError` arm and the two sites spelling its subject, nothing else); `tests/edges/step_homes/179664342033453f/` (new). A leg knob or a `tests/journeys/served_leg.py` hunk rides the report as `b2c-holdout.patch` and is never staged.
+- **The step:** link 1's `Step` goes back to `origin/arc/b2`'s bytes (`c057f951…` → `1796…`); a new tail step `1796…` → `ea452b99…` translates every judged home and holds its own literals (the four judges, the tip's id algorithm). No refusal of a shipped judge is left: `git grep -c "_B2JudgedError"` prints nothing at your tip.
+- **No key moves:** `landing_key.json`, `behaviour_keys.json` and `SERVED_CONTRACT` are equal at base and tip. One that moves stops you, its part named.
+- **First act:** the census of link 1 (the `send_waiting` lines per leg, expected 0; where `names a term` is shown; every filed holder of a judge on the three judged homes built at `origin/arc/b2`; one `sample_scored` line in both shapes). Parity reads `--against` a local commit of `821792f15` plus the b2 patch.
+- **Holdout:** apply `briefs/b2-holdout.patch` while you work, `git apply -R` it before every commit, re-apply after. `scripts/*` and `tests/journeys/*` are never staged.
+- **Beside E1** (`wip/e1`, live): you share `steps.py`, `compiler.py`, `landing_key.json` and `behaviour_keys.json` and touch no def of E1's; never merge or rebase onto it. **Never beside** r16f, a chain editing `served_leg.py::INVARIANTS`, or a third chain on the `STEPS` tail.
+- **A moved choice stops you; a print or a name a decision commands does not.** The accepted moves are `every-judge`'s `NOT GRADED` words and, if a knob is taken, `capped-graded`.
+- **Lead rulings (2026-12-23):** two steps, as above. If no knob makes `capped-graded` wait, the waiting-send fact goes to r16f as a row to file, named; build no leg for it. The reason fix moving `every-judge`'s words again is accepted. E1 has since landed on `release/next` behind link 1's step: the lander re-points your tail step's from-key, you do not.
+- **Report** on `out/b2c-report`, complete at the tip, with `b2c-holdout.patch` beside it.
+- **Push:** `wip/b2c` after every commit and a `wip:` save about every 20 minutes, then `arc/b2c`, `out/b2c-report`. Push nothing else. No paid call. No xdist, no WSL gate.
