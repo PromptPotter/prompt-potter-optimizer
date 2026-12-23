@@ -344,10 +344,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   `domain/wire_record.py::real` refuses a NaN on read, so the row's `cost` and its replay leave the search out. Root: a
   step can say its bill was unreadable apart from its count. **Re-test:** a cell whose search states a NaN cost files
   a step for it, and its row's `cost` reads unknown.
-- **A cell with no `composite` crashes its run** (r16h, 12-23): `scoring/paired.py::_owed` raises where a cell holds the
-  headline and not another measurand, which any cell of unknown tokens does under a formula reading `tokens`. Root: a
-  measurand a cell cannot state is absent from its pair, never a fault. **Re-test:** a cell of unknown tokens under
-  such a formula ends no run.
 - **A said cost below zero is read as the cell's `cost`** (r16h, 12-23): `domain/spend.py::bill_or_rate_usd` returns
   `-0.5` where a step with tokens said it, though `call_price` reads that bill unread. Root: one reading of a cost no
   bill can be. **Re-test:** `bill_or_rate_usd(-0.5, None)` is `None`.
