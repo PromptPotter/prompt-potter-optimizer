@@ -85,8 +85,9 @@ class TranscriptKnobs(PanelShareKnobs):
     )
     transcript_chars: Annotated[Annotated[int, Field(ge=1)] | Unbounded, Knob(Estimand.SEARCH)] = Field(
         description=(
-            "The most characters of one row's transcript, its head and tail kept around an "
-            "elided middle; ``unbounded`` shows each whole."
+            "The most characters of the run one row's transcript quotes, its head and tail kept around an "
+            "elided middle, the row's query, gold answer, reply and grader's reason cut beside it; "
+            "``unbounded`` shows the row whole. A run that loops is head and tail at either."
         )
     )
     transcript_rounds: Annotated[Annotated[int, Field(ge=0)] | Unbounded, Knob(Estimand.SEARCH)] = Field(
