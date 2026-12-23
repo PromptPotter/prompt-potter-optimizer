@@ -57,13 +57,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **When a dataset is graded field by field, Potter now sees which fields a wrong answer missed.**
 - **Potter's `earlier_runs` is now `transcript_rounds`, a count of rounds** (`0` as shipped, `unbounded` for all), and `transcript_chars: unbounded` shows a failing row whole. The upgrade translates every campaign's.
 - **A dataset with a fixed set of labels asks for a label**; its prompts no longer show the example of a text span.
+- **In a self-optimization run, each seat is now graded as its own dataset is.** A panel that names an `evaluator` or `graded_parts` for its seats is refused, naming the line.
 
 ### Fixed
 
 - **The spend an optimizer is shown now matches what its cap has counted.**
 - **In a self-optimization run, a seat's token count no longer depends on which seat asked first.**
 - **A Harbor task that fails on a retry now reports what every attempt cost**, not only the last.
-- **A provider reply that states a negative or impossible cost now counts as unreported**, like any send whose bill never came back.
+- **A provider reply that states a negative or impossible cost now counts as unreported everywhere**, like any send whose bill never came back, and never as a negative cost.
+- **A run no longer stops when one answer came back without a token count**; that answer is left out of the measures that need it.
+- **A run capped while a call with no cost limit is still out now stops (`no_rate`) at its next call** instead of sending past a count it cannot read; resume it once that call has ended.
+- **A resumed self-optimization run now measures its new candidates on the same footing as its origin.**
+- **A dataset with more than 40 fixed labels is now asked for a label too.**
 - **A cell that fails after a dropped request now records how many of its sends went unbilled.**
 - **Replaying a cell that searched the web now counts the search's cost against a dollar cap.** A search that reports an impossible cost counts as unreported. A backend that bills a web search on a pipeline that declares none now stops the run, naming the breach; the cost is still booked.
 - **Replaying a cached answer now counts each attempt at its own price or its own limit**, instead of treating the whole answer as unpriced when one attempt was. Cached optimizer answers that had an unpriced attempt, or that stated no cost, are cleared once and asked again when next needed; cached judge answers are all kept.

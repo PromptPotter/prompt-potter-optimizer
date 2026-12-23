@@ -350,8 +350,8 @@ round.
    strikes an unmarked id.
 6. **What moves the L4 signal next, ranked** (2026-11-18, nothing bought). The knobs that can bias a
    reading come before the knobs that sharpen it.
-   - *Validity.* One ruler per outer cycle (landed with `l4-valid`, which also re-asks a 504's
-     hole). Optimizer-prompt arms compared as a COMPARE run, every arm on every seat on one frozen ruler,
+   - *Validity.* One ruler per seat: each reads its own campaign's lines from 0 and no other's (sg2, 12-23;
+     until then one per outer cycle, by `l4-valid`, which also re-asks a 504's hole). Optimizer-prompt arms compared as a COMPARE run, every arm on every seat on one frozen ruler,
      not through an optimize round's race (PoBB cuts, send-ahead order, uneven n). **Decided
      2026-11-27:** yes, a compare campaign may seat optimizer-prompt arms, riding `RunDeclaration.purpose`.
    - *Seats are the amplitude, the largest lever.* Screen dataset × solver × rung on 100 held-out
