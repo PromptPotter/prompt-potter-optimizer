@@ -381,6 +381,8 @@ BENCH_PAUSE_AT = 6
 # at the grade its live election charged.
 CHARGED = 8
 ARRIVAL = {"pobb": {"read_order": "arrival"}}
+# L1's transcripts at the two values no manifest ships: the line's last two rounds read, each row shown whole.
+WHOLE_TRANSCRIPTS = {"l1_generate": {"transcript_rounds": 2, "transcript_chars": "unbounded"}}
 INTERRUPTED = {1: "interrupted", 2: "interrupted-twice"}
 # Potter's straight campaign with invalid answers scripted by call, each on the rung that heals it:
 # a re-ask, a repair, a salvaged refusal, a repair salvaged, a repair failing into a re-ask.
@@ -929,6 +931,8 @@ class Knobs:
     """A row read apart answers turns, turns past the grounding pair's tail, or no trace (`FakeBackend.read_apart`)."""
     graded_fitness: bool = False
     """Its fitness is the `graded` term's verdict (`GRADED_FITNESS`)."""
+    whole_transcripts: bool = False
+    """Lays `WHOLE_TRANSCRIPTS` on potter's L1."""
 
     def __post_init__(self) -> None:
         if self.heal and self.heal_cut:
@@ -960,9 +964,9 @@ class Knobs:
         )
 
     def config(self, optimizer: str, rounds: int) -> CampaignConfig:
-        arrival = ARRIVAL if self.arrival else None
+        knobs = (ARRIVAL if self.arrival else {}) | (WHOLE_TRANSCRIPTS if self.whole_transcripts else {})
         config = campaign_config(
-            optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=arrival
+            optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=knobs
         )
         config = lay_renamed_rows(config) if self.renamed_rows else config
         # A measurement banked beside the row: unless `--graded-fitness`, no role part reads a grader, so no
@@ -4429,8 +4433,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg(
             "potter",
             EVERY_JUDGE,
-            (*warmly, "--every-judge", "--varied-grades", "--varied-answers", "--varied-traces"),
-            "every shipped judge, on every answer and trace form",
+            (*warmly, "--every-judge", "--varied-grades", "--varied-answers", "--varied-traces", "--whole-transcripts"),
+            "every shipped judge, on every answer and trace form, L1 reading each transcript whole",
         ),
         Leg(
             "potter",
