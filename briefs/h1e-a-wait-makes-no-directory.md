@@ -57,7 +57,7 @@ recount. A refusal of the gate's surface-ledger check over the new def is a stop
    today (`account.py::delete_account` answers `account_running` while a job of the account is live): the mechanism.
 3. **REPRODUCED on a real caller: a retry that arrives after the erase** (`late.py`). `dispatcher.py::_settled` asked on
    a `Stores` built before `delete_account` ran: 10 of 10 it answered `None` and left `projects/<id>/` holding `.stamp`,
-   `.workspace/`, `.workspace/.stamp`. Every `retry_keyed` command of a session that outlives its account walks this.
+   `.workspace/`, `.workspace/.stamp`. A `retry_keyed` call in flight across the erase walks this (the API's auth unrun).
 4. **Parked BEFORE the erase, Windows, 15 each:** `_settled` left nothing and ended `None`; `host_surface.py::
    _task_result` left nothing, its take raising `NotFoundError("no command …")`; `spend_book.py::until_moved` (its
    `reading` stubbed over a real `ChargeBook` path) left `projects/<id>/.stamp` 1 time in 15. Windows tells of each
