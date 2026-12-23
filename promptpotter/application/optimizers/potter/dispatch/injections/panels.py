@@ -26,7 +26,6 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     MISS_QUERY_CAP,
     MISS_ROWS_CAP,
     MISS_STEP_CAP,
-    MISS_TIED_CAP,
     NEAR_MISS_RENDER_CAP,
     NODE_FAILURE_RENDER_CAP,
     SAMPLE_QUERY_CAP,
@@ -573,7 +572,7 @@ def _tied_deltas(ordered: Sequence[tuple[float | None, GradedCell]]) -> frozense
 
 @view_fact
 def _shown_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
-    """Tied and uncarried rows are capped: with no order among them, more repeat the claim."""
+    """One cap whatever the ruler knows; where it has an order the rows keep it, tied and uncarried ones after."""
     ordered = _ordered_misses(b)
     if clustered := _cluster_rows(b):
         return [(d, r) for d, r in ordered if b.ruler.position_of[r.key] in clustered]
@@ -582,12 +581,7 @@ def _shown_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     near_keys = {r.key for _, r in near}
     tied = _tied_deltas(ordered)
     rest = [(d, r) for d, r in ordered if r.key not in near_keys]
-    read = [(d, r) for d, r in rest if d is not None and d not in tied]
-    pinned = [(d, r) for d, r in rest if d is not None and d in tied][:MISS_TIED_CAP]
-    uncarried = [(d, r) for d, r in rest if d is None]
-    if b.ruler.delta_ruler is not None:
-        uncarried = uncarried[:MISS_TIED_CAP]
-    return [*near, *read, *pinned, *uncarried][:MISS_ROWS_CAP]
+    return [*near, *sorted(rest, key=lambda dr: (dr[0] is None, dr[0] in tied))][:MISS_ROWS_CAP]
 
 
 def _miss_outcome(b: PotterView, r: GradedCell, said: Transcript | None) -> str:
