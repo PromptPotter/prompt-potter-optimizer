@@ -7704,11 +7704,6 @@
               "default": null,
               "title": "Inner Route Order"
             },
-            "kind": {
-              "const": "seat",
-              "title": "Kind",
-              "type": "string"
-            },
             "run_seed": {
               "default": 0,
               "minimum": 0,
@@ -7717,7 +7712,6 @@
             }
           },
           "required": [
-            "kind",
             "id"
           ],
           "title": "Seat",

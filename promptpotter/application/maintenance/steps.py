@@ -6542,6 +6542,109 @@ def _b2_readdressed(tree: StepTree, moved: Mapping[str, str]) -> None:
             raise StepRefusedError(path, f"still holds {stray} after the walk")
 
 
+# ---- b4a64a69 → 2be26d18, l4w link 1: an L4 row's pin holds no label ------------------------------------------------
+
+# The two shapes an authored panel spells the label in: the key that opens a list item, and a flow entry's first.
+_L4W_LABEL = re.compile(r"^([ \t]*- )kind: seat[ \t]*\r?\n[ \t]+(?=\w+:)|(\{)kind: seat, ", re.MULTILINE)
+
+
+def _l4w_unlabelled(path: Path, panel: object) -> int:
+    """A *panel*'s tasks less their label, and how many held one; another value there refuses."""
+    tasks = panel.get("tasks") if isinstance(panel, dict) else None
+    labels = [task.pop("kind") for task in tasks or () if isinstance(task, dict) and "kind" in task]
+    if other := [label for label in labels if label != "seat"]:
+        raise StepRefusedError(path, f"a panel task of kind {other[0]!r}, which no code wrote")
+    return len(labels)
+
+
+def _l4_rows_voided(tree: StepTree, outers: Iterable[Path]) -> None:
+    """Each L4 row banked in a workspace of *outers* (campaign directories), its key moved: named by its instrument,
+    each dataset by what its inner campaigns' cells billed, unknown where one filed no cost or none is left. The
+    ruler gives up those rows and keeps its lines (a version is a count of them): no bank draws them again, and left
+    in place they make a cold ruler a warm one that carries no cell."""
+    for workspace in sorted({outer.parents[1] for outer in outers}):
+        at = workspace.relative_to(tree.home).as_posix()
+        void: dict[str, str] = {}
+        for bank in tree.files(f"{at}/banks/*.json"):
+            for row in tree.json(bank).get("items") or ():
+                if (instrument := (row.get("source_pin") or {}).get("instrument")) is None:
+                    continue
+                asked = {"query": row["query"], "ground_truth": row.get("ground_truth") or ""}
+                key = stable_hash(asked | {"question": row.get("question") or None, "source_pin": row["source_pin"]})
+                void[key] = dataset = str(row.get("measured_dataset"))
+                tree.did[f"L4 row(s) void, bought again: instrument {instrument} ({dataset})"] += 1
+        for dataset in sorted(set(void.values())):
+            campaigns = f".inner/*/{workspace.name}/campaigns/{dataset.replace('/', '.')}__*"
+            billed = [
+                line["result"].get("cost_usd")
+                for ledger in tree.files(f"{campaigns}/cycles/*/{_RUNTIME}/{_LEDGER}")
+                for line in tree.lines(ledger)
+                if line["record_type"] == "sample_scored"
+            ]
+            cost = "cost unknown" if not billed or None in billed else f"${sum(billed):.6f} billed"
+            tree.did[f"dataset(s) of void L4 rows: {dataset}, {cost}"] += 1
+        for ruler in tree.files(f"{at}/ruler.jsonl"):
+            lines, dropped = tree.lines(ruler), 0
+            for line in lines:
+                kept = [row for row in line["rows"] if row[1] not in void]
+                if gone := len(line["rows"]) - len(kept):
+                    scope = f"{line['scope']['dataset']}, part {line['scope']['part']}"
+                    tree.did[f"ruler row(s) of void L4 rows dropped ({scope})"] += gone
+                    line["rows"], dropped = kept, dropped + gone
+            if dropped:
+                tree.write_lines(ruler, lines)
+
+
+def _l4w_authored(tree: StepTree) -> None:
+    """An account's own L4 panels lose the label by line, every comment kept; a shape the lines do not hold refuses."""
+    for path in tree.files("projects/*/datasets/**/dataset.yaml", "projects/*/datasets/**/family.yaml"):
+        text = tree.read(path).decode("utf-8")
+        doc = parse_yaml(text)
+        if not isinstance(doc, dict) or "panel" not in doc or _l4w_connector(tree, path) not in (None, "promptpotter"):
+            continue
+        if not (held := _l4w_unlabelled(path, doc["panel"])):
+            continue
+        new = _L4W_LABEL.sub(lambda found: found[1] or found[2], text)
+        if parse_yaml(new) != doc:
+            raise StepRefusedError(
+                path, "a panel task's `kind: seat` in a shape no rule edits: delete it and land again"
+            )
+        tree.write(path, new.encode("utf-8"))
+        tree.did["authored panel task(s) without a label"] += held
+
+
+def _l4w_connector(tree: StepTree, path: Path) -> object:
+    """The connector *path*'s definition names, its own file's or the nearest family's above it."""
+    chain = [path, *(up / "family.yaml" for up in path.parents if up.is_relative_to(tree.home))]
+    for layer in chain:
+        if layer == path or layer in tree.files(layer.relative_to(tree.home).as_posix()):
+            doc = parse_yaml(tree.read(layer).decode("utf-8"))
+            pipeline = doc.get("pipeline") if isinstance(doc, dict) else None
+            if isinstance(pipeline, dict) and pipeline.get("connector"):
+                return pipeline["connector"]
+    return None
+
+
+def _pins_hold_no_label(tree: StepTree) -> None:
+    """Each filed roster and authored panel of L4's loses `kind: seat`, which every row's pin held: so each banked row
+    is void, and a standing outer's resume answers a moved origin."""
+    outers: set[Path] = set()
+
+    def unlabelled(ledger: Path, line: dict[str, Any]) -> bool:
+        roster = line.get("experiment") if line["record_type"] == "resolved_run" else None
+        held = _l4w_unlabelled(ledger, roster.get("inner_panel") if isinstance(roster, dict) else None)
+        if held:
+            outers.add(ledger.parents[3])
+            tree.did["filed panel task(s) without a label"] += held
+        return bool(held)
+
+    _mend_lines(tree, _LEDGER, unlabelled)
+    for outer in sorted(outers):
+        tree.did[f"L4 outer(s) that resume no more, their rows re-keyed: {outer.name}"] += 1
+    _l4_rows_voided(tree, outers)
+    _l4w_authored(tree)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -6890,5 +6993,11 @@ STEPS: tuple[Step, ...] = (
         "b4a64a69a794c846",
         "b2: a grader is a part that sends; an answer names no grader",
         _graders_are_parts,
+    ),
+    Step(
+        "b4a64a69a794c846",
+        "2be26d1824a08ac7",
+        "l4w: an L4 row's pin holds what its task is, and no label",
+        _pins_hold_no_label,
     ),
 )
