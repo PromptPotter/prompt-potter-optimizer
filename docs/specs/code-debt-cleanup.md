@@ -635,11 +635,10 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) Â
   leg stores or step homes holds a `resolve-origin` ack, so that half of the step bites on no home. Root: the step-home
   set holds a check-in draft's command log. **Re-test:** a step home's `commands.jsonl` holds a `resolve-origin` ack,
   and the step's translation of it is read in a step fact.
-- **The offline world's call ids are masked, not minted** (r10f, 12-17): `scripts/offline_run.py`'s canon masks every
-  32-hex id to `<id>`, so equals-main cannot tell an arm's `built_from` naming the wrong call from one naming the right
-  one. Root: the world mints its own deterministic call ids, and the canon leaves them standing. Chain r29c (judge lane,
-  `offline_run.py`'s canon and the world's call minting). **Re-test:** an equals-main diff of a `built_from[0].call_id`
-  shows the id.
+- **The derived canon masks three content hashes** (p1 landing, 12-23): `scripts/offline_run.py::DerivedCanon` reads
+  `dataset_hash`, `instrument_id` and `config_key` as `<id>`, so a moved dataset, instrument or arm config reads
+  unmoved. Root: a content hash reads by a name its table gives it, as `digest_names` names a 16-hex one. Chain p2
+  (judge lane). **Re-test:** an edited `config_key` moves a leg's derived values.
 - **A crossed leg's decisions move on a treatment move of a knob it never reads** (r30k, 12-17): capo's mating draw
   (`optimizers/capo/members.py::cross_shots`'s `rng`) is seeded through the treatment digest, so a T move of an unread
   knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
@@ -672,11 +671,11 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   coupon (`wallet_store.py::grant`) whose set-limits raise past it is clamped (`admission.py::change_budget` â†’
   `clamped`), on a line of two cycles. **Rides with:** R29's next chain. **Re-test:** the fact deleted; a clause red on
   a falsifying edit of the clamp.
-- **A terminal leg's child runs uncapped** (r29c2, 12-18): `scripts/offline_run.py::run_legs`'s `terminal`
-  `subprocess.run` has no timeout and `.github/workflows/ci.yml` names no `timeout-minutes`, so since r29c2 a refused or mis-rung pause
-  parks `new` until the runner's own kill. Root: the gate bounds a leg's child and names the leg and its log's last
-  lines. **Rides with:** the first chain after B1 that owns `offline_run.py`. **Re-test:** a leg whose pause never
-  stands fails within its bound, named.
+- **A pool leg's worker is waited on unbounded** (p1 landing, 12-23): `scripts/offline_run.py::Workers.run`'s `readline`
+  has no bound (a pipe readline takes none on Windows), so a leg whose worker hangs parks the build until CI's
+  `timeout-minutes`. Root: a leg's state dies with its leg, bounded as `TERMINAL_WAIT_S` bounds a terminal leg's child.
+  Chain p3 (judge lane), which also reads on Windows whether a terminal leg's kill at its bound takes the detached job
+  worker (`jobs/spawning.py`; read on Linux alone at p1). **Re-test:** a worker sleeping past the bound fails its leg by name.
 - **An offline-run worker keeps what its legs held** (evj landing, 12-18): each pool worker grows from about 150 to
   about 420 MB across its legs, so the check's peak tracks leg count and leg order (Windows CI 1,233 MB on 12-05,
   1,819 on 12-18), and the cap's base was re-read at the landing (`scripts/metering.py::_OFFLINE_RUN_BASE_MB`).

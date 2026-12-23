@@ -22,6 +22,8 @@ jobs:
   # `package-lock.json`); no verdict is carried from one commit to the next.
   check:
     runs-on: ubuntu-latest
+    # A rail, never a budget: past three times the slowest gate wall read (1601 s, desk, gate-readings.md).
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,6 +97,8 @@ jobs:
   # Two jobs side by side (`graph.py::PLATFORM_JOBS`): the suite, and the legs with their readers.
   windows:
     runs-on: windows-latest
+    # As `check`'s, with room for Windows' slower process starts.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

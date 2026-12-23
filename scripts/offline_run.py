@@ -458,6 +458,9 @@ RESUMED_TAIL = "resumed-tail"
 # The offsets below the head each resumed on, and how long an ask waits for a frame a right answer would serve.
 RESUMED_CURSORS = 10
 TAIL_WAIT_S = 5.0
+# How long a terminal leg's verb may run: a rail far past its wall (a verb ran 3 to 7 s cold), so one
+# whose pause never stands fails by name instead of parking its build until the runner's kill.
+TERMINAL_WAIT_S = 300.0
 # Potter's warm run paused, its dataset's definition then edited to more rounds: the resume runs what it froze.
 RESUMED_EDITED = "resumed-edited"
 # Potter's two rounds forked off round 1's crown, its origin unmodified and edited (`run_forked_origins`).
@@ -2854,10 +2857,10 @@ class Canon:
         if v in self.ids:
             return self.ids[v]
         if _HEX32.match(v) or _UUID.match(v):
-            return "<id>"
+            return self.whole(v)
         if _HEX16.match(v):
             return self.hash(v)
-        v = _EMBEDDED_HEX32.sub(lambda m: self.ids.get(m.group(0), "<id>"), v)
+        v = _EMBEDDED_HEX32.sub(lambda m: self.ids.get(m.group(0)) or self.whole(m.group(0)), v)
         # An L4 instrument id embeds the cell estimator, which hashes this very trace.
         v = _EMBEDDED_HEX16.sub(lambda m: self.hash(m.group(0)), v)
         v = _SHORT_HEX.sub(lambda m: self.minted(m.group(0), v), v)
@@ -2865,6 +2868,10 @@ class Canon:
         v = _CYCLE.sub(lambda m: self.cycle(m.group(0), v), v)
         v = _SESSION_ID.sub("<session>", v)
         return _WIN_PATH.sub("<path>", v)
+
+    def whole(self, v: str) -> str:  # noqa: ARG002 - `DerivedCanon.whole` reads it
+        """A 32-hex or uuid value no arm key names: the trace keeps none of them apart."""
+        return "<id>"
 
     def hash(self, v: str) -> str:
         """A 16-hex value by its order of first appearance: a content hash (a ruler over fitted δ, a
@@ -2909,11 +2916,19 @@ class Canon:
 class DerivedCanon(Canon):
     """`Canon` over the files a cycle derives, compared only on the machine that built both sides
     (`--against`): a 16-hex value reads by the name its table gives it (`digest_names`), else as
-    itself, never by its order, so a value newly present moves only its own entry."""
+    itself, never by its order, so a value newly present moves only its own entry; an optimizer call
+    id by the call it is (*calls*, `_call_labels`), matched whole only, never cut to the prefixes an
+    `ids` key is, so no random prefix reads as a label."""
 
-    def __init__(self, ids: dict[str, str], cycles: dict[str, str], names: dict[str, str]) -> None:
+    def __init__(
+        self, ids: dict[str, str], cycles: dict[str, str], names: dict[str, str], calls: dict[str, str]
+    ) -> None:
         super().__init__(ids, cycles)
         self.names = names
+        self.calls = calls
+
+    def whole(self, v: str) -> str:
+        return self.calls.get(v) or super().whole(v)
 
     def hash(self, v: str) -> str:
         return self.names.get(v, v)
@@ -2939,6 +2954,25 @@ def _id_map(ledger: list[dict[str, Any]]) -> dict[str, str]:
         for pid in lineage.get("parent_ids") or []:
             ids.setdefault(pid, f"parent@R{r.get('round')}")
     return ids
+
+
+def _call_labels(ledger: list[dict[str, Any]]) -> dict[str, str]:
+    """Each optimizer call *ledger* files by the call it is: its node, round and seed, the world's own
+    key for it (`ByCallIdentity`), never its arrival order, which concurrent arms reorder; a re-ask of
+    one identity (a resume's) by its count in ledger order; a call opened and never closed, unanswered."""
+
+    def at(r: dict[str, Any]) -> str:
+        return f"{r['node']}@R{'-' if r.get('round') is None else r['round']}"
+
+    labels: dict[str, str] = {}
+    asked: Counter[tuple[str, Any]] = Counter()
+    for r in (r for r in ledger if r.get("record_type") == "llm_call"):
+        asked[key := (at(r), r["payload"]["config"]["seed"])] += 1
+        labels[r["call_id"]] = f"<call {key[0]} s{key[1]}{f' #{asked[key]}' if asked[key] > 1 else ''}>"
+    for r in ledger:
+        if r.get("record_type") == "llm_call_start" and r["call_id"] not in labels:
+            labels[r["call_id"]] = f"<call {at(r)} unanswered>"
+    return labels
 
 
 def _cycle_index(cycle: Path) -> CycleIndex:
@@ -3477,23 +3511,32 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
 
 
 def derived_files(
-    cycles: Path, inner: dict[str, str], seats: dict[str, str], served: dict[str, Any] | None
+    cycles: Path, inner: dict[str, str], calls: dict[str, str], seats: dict[str, str], served: dict[str, Any] | None
 ) -> dict[str, dict[str, Any]]:
     """Per cycle of the campaign of *cycles*, by its fork label, each file it derives
     (`index.json`, `dashboard.json`, `export.json`, each `rounds/*.json`, `readout.log`) and, where a
     trace served it, each cycle's `served.json` reads (*served*, `served_reads`) through `DerivedCanon`,
     each ledger offset by the line it names (`_addressed`); the readout as a sorted set of `_prose` lines,
     as it prints walks in the order they return; *inner* names the ids its inner runs minted
-    (`_inner_ids`), *seats* an L4 outer's hashes over a code digest (`seat_names`)."""
+    (`_inner_ids`) and *calls* the optimizer calls they sent, *seats* an L4 outer's hashes over a code
+    digest (`seat_names`). Each call of the campaign reads by the call it is (`_call_labels`): the
+    cycle's own bare, another cycle's under that cycle's label, so a fork's arm built off its parent's
+    call reads apart from one built off its own re-ask."""
     labels = _cycle_labels(min(cycles.iterdir()))
     ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_events.jsonl") for c in cycles.iterdir()}
     mint = json.loads((cycles.parent / "campaign.json").read_text(encoding="utf-8"))["treatment"]
     out: dict[str, dict[str, Any]] = {}
     # The cycles its trace served: one a leg mints past its trace (a controlled arm's fork) is no part of it.
+    sent = {at: _call_labels(ledger) for at, ledger in ledgers.items()}
     for minted in sorted(c for c in cycles.iterdir() if served is None or c.name in served):
         ledger = ledgers[minted.name]
         names = digest_names(mint, minted, ledgers, labels) | seats
-        canon = DerivedCanon(inner | _id_map(ledger) | _snippet_ids(ledger), labels, names)
+        theirs = {
+            c: f"{labels[at]} {label}" for at, own in sent.items() if at != minted.name for c, label in own.items()
+        }
+        canon = DerivedCanon(
+            inner | _id_map(ledger) | _snippet_ids(ledger), labels, names, calls | theirs | sent[minted.name]
+        )
         parent = sibling_cycle_id(ledger[0].get("parent")) if ledger else None
         own, above = _addresses(ledger), _addresses(ledgers.get(parent or "", []))
         shapes = [minted / "index.json", minted / "dashboard.json", minted / "export.json"]
@@ -4237,15 +4280,21 @@ def campaign_derived(leg: Path, campaign: str, served: dict[str, Any] | None) ->
     where no trace did), and each inner campaign it owns by its cell (`_inner_runs`: the key the trace's
     `decisions["inner"]` uses, never its id, which hashes the code), which names it as the world's asker."""
     stores = _stores_at(leg)
+    runs = _inner_runs(stores)
     out = derived_files(
         min(stores.campaigns.campaign_cycle_dirs(campaign)).parent,
         _inner_ids(stores),
+        {
+            call: f"{cell} {label}"
+            for _, cell, cycle in runs
+            for call, label in _call_labels(_jsonl(cycle / ".runtime" / "cycle_events.jsonl")).items()
+        },
         seat_names(stores, campaign),
         served,
     )
-    inner = {cycle.parent: cell for outer, cell, cycle in _inner_runs(stores) if outer.campaign_id == campaign}
+    inner = {cycle.parent: cell for outer, cell, cycle in runs if outer.campaign_id == campaign}
     for cycles, cell in sorted(inner.items(), key=lambda kv: kv[1]):
-        _filed(out, f"cell {cell} ", derived_files(cycles, {cell: cell}, {}, None))
+        _filed(out, f"cell {cell} ", derived_files(cycles, {cell: cell}, {}, {}, None))
     return out
 
 
@@ -4480,17 +4529,24 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
                 failed[owner or leg.optimizer] += 1
 
     def terminal(at: Path, verb: str, interrupts: int) -> int:
-        """A real CLI under Ctrl+C, in a process of its own."""
+        """A real CLI under Ctrl+C, in a process of its own, ended past `TERMINAL_WAIT_S` and named: a
+        verb that never exited files no exit code, and its leg stops there."""
         flags = (f"--terminal={verb}", f"--interrupts={interrupts}")
         child = [sys.executable, __file__, "--child", CLI_HOST, f"--rounds={TERMINAL_ROUNDS}"]
-        with (at / f"{verb}.log").open("w", encoding="utf-8") as out:
-            return subprocess.run(
-                [*child, *child_args, *flags],
-                cwd=at,
-                env=child_env() | leg_env(data_root(at)),
-                stdout=out,
-                stderr=subprocess.STDOUT,
-            ).returncode
+        with (log := at / f"{verb}.log").open("w", encoding="utf-8") as out:
+            try:
+                return subprocess.run(
+                    [*child, *child_args, *flags],
+                    cwd=at,
+                    env=child_env() | leg_env(data_root(at)),
+                    stdout=out,
+                    stderr=subprocess.STDOUT,
+                    timeout=TERMINAL_WAIT_S,
+                ).returncode
+            except subprocess.TimeoutExpired:
+                said = "".join(f"\n  | {line}" for line in log.read_text(encoding="utf-8").splitlines()[-20:])
+                print(f"{CLI_HOST}: {at.name}: {verb} FAILED (past {TERMINAL_WAIT_S:.0f}s, ended) -- {log}{said}")
+                raise
 
     # The real CLIs right behind the straight runs, before any other worker: a terminal is a process
     # of its own, so one queued behind the table runs beside the pool's idle workers, past the width
@@ -4520,7 +4576,11 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
     ran(second)
     ran(outers, NESTED)
     for pair in stopped:
-        pair.result()
+        # A verb past its bound is named by `terminal`, and failed here as `ran` fails a pool leg.
+        if isinstance(pair.exception(), subprocess.TimeoutExpired):
+            failed[CLI_HOST] += 1
+        else:
+            pair.result()
     # Each worker exits, retiring what its legs held, before the homes are landed.
     pool.shutdown()
     workers.close()
