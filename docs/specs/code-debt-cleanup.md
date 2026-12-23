@@ -796,7 +796,7 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `cycle_event_frames`. Root: a read row names the logs it folds, and its streams wait on their writes. The streams'
   wait is chain h1d's, after r24k (h1b closed the stamp, the throttle bound and the deploy's take).
   **Re-test:** `infrastructure/CLAUDE.md`'s clock probe prints 0.
-- **A wait re-makes a deleted subject's directory** (h1b, 12-23; chain h1e): `store/io.py::rung_until` listens through
+- **A wait re-makes a deleted subject's directory** (h1b, 12-23; chain h1e): `store/io.py::Listening` listens through
   `_created`, which makes every missing parent that is no anchor. `commands/dispatcher.py::_settled` and
   `host_surface.py::_task_result` wait on an account's command log, and `spend_book.py` on its charges book, so an
   account erased while one waits has its directory re-made (the mechanism run on Windows; the callers read). Root: a

@@ -50,7 +50,7 @@ from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, producer_alive, unsaid_ending
 from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.producer_lock import this_producer
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.user_store import UserStore
 from promptpotter.shared.clock import iso_z, utcnow_iso
 from promptpotter.shared.errors import (
@@ -224,7 +224,7 @@ class JobRegistry:
         return sorted(self.list_queued(), key=lambda j: (held[j.user_id], j.created_at, j.job_id))
 
     def promote(self) -> None:
-        """What frees a slot (a release, the sweep) or files an ask promotes, never a waiter's clock: each head a free
+        """What frees a slot (a release, the sweep, a deploy's end) or files an ask promotes, never a waiter's clock: each head a free
         slot takes, offered to no live promoter yet, is offered in this process's name (`JobOffered`) and started in
         its own process, which takes it from the queue (`adopt`); until then it waits on disk, so a promoter gone first
         loses none. A start refused stops the rest, as this machine refuses it again."""
@@ -283,7 +283,7 @@ class JobRegistry:
         """What *take* first answers of the box, read now and again at each line appended: how a job waits on
         another's line (a head-to-head's arm on the arm before it, a terminal on its arms' ends), never on a clock. Its
         waiter stands inside `reaper.py::deaths_swept`, so a dead producer's END is filed at its death."""
-        return await rung_until(lambda: take(self._box()), self._log.path)
+        return await Listening().until(lambda: take(self._box()), self._log.path)
 
     def _heads(self) -> list[str]:
         # A deploy or a landing past this code holds the queue: what it promotes starts on the tree it reads.

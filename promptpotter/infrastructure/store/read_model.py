@@ -927,7 +927,7 @@ class Log[R]:
 
     def append(self, *rows: R, check: Callable[[], object] = lambda: None) -> Appended:
         """Each tail this process holds on the file takes its own lines, so none re-opens it for them; the kernel tells
-        its waiters of the write as its handle closes (`io.py::rung_until`)."""
+        its waiters of the write as its handle closes (`io.py::Listening`)."""
         lines = tuple(map(self._encode, rows))
         with appending(self.path, durable=any(map(self._durable, rows))) as put:
             check()
