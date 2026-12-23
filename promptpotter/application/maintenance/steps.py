@@ -6957,7 +6957,7 @@ def _roots_are_the_starts(tree: StepTree) -> None:
             tree.write(log, "\n".join(lines).encode("utf-8"))
 
 
-def _cmp2c_moved(value: Any, log: Path, at: int, moved: Counter[str]) -> None:
+def _cmp2c_moved(value: object, log: Path, at: int, moved: Counter[str]) -> None:
     if isinstance(value, list):
         for held in value:
             _cmp2c_moved(held, log, at, moved)

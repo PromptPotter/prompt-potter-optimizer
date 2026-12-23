@@ -208,7 +208,7 @@ def _campaign_of(stores: Stores, asked: RootsPayload, command_id: str) -> str:
     if asked.copies and (address := asked.roots[0].from_) is not None:
         with contextlib.suppress(NotFoundError, OperatorInputError):
             source = stores.campaigns.campaign(resolve_subject(stores, Subject.parse_address(address)).campaign_id)
-    return campaign_asked(stores, asked, command_id, source)
+    return campaign_asked(stores, asked.into, command_id, source)
 
 
 def refused_roots(stores: Stores, campaigns: Collection[str]) -> list[RefusedRoot]:

@@ -297,15 +297,14 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
                 # A draft's turns decomposed its task before its Start.
                 framed = opened.draft is not None or description_owed(plan.session, _task_text(asked)) is None
                 costs.append(await start_cost(plan, asked.budget, framed=framed))
-            preview = StartPreview(press=asked, costs=costs_text(costs))
-            if roots is None:
-                return preview
+            price = unpriced = None
             try:
-                return preview.model_copy(update={"price": price_roots(plans, asked.budget, on=on)})
-            except OperatorInputError as unpriced:
-                if unpriced.code not in UNPRICED:
+                price = None if roots is None else price_roots(plans, asked.budget, on=on)
+            except OperatorInputError as unread:
+                if unread.code not in UNPRICED:
                     raise
-                return preview.model_copy(update={"unpriced": Refusal.of(unpriced)})
+                unpriced = Refusal.of(unread)
+            return StartPreview(press=asked, costs=costs_text(costs), price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
 
@@ -689,7 +688,7 @@ def _roots_asked(stores: Stores, dataset_name: str, payload: RootsPayload, comma
             root, held = RootStart(label=root.label, from_=address, patch=root.patch), source
         roots.append(root)
     compared, copies = len(roots) > 1, payload.copies
-    named = campaign_asked(stores, payload, command_id, held)
+    named = campaign_asked(stores, payload.into, command_id, held if copies else None)
     own = Optimize() if held is None else held.declaration.purpose
     purpose = root_purpose(stores, named, own, compared=compared)
     # Started into a comparison it was never fenced in, it is that comparison's root, not its source again.

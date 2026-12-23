@@ -943,11 +943,11 @@ class StartPreviewParams(
 
     async def answer(self, caller: Caller) -> StartPreview:
         held = {name: getattr(self, name) for name in StartCheckinPayload.model_fields}
-        unsent = self.lookahead is not None and len(self.roots) > 1
-        if unsent:
+        if unsent := self.lookahead is not None and len(self.roots) > 1:
             held["lookahead"] = None
         preview = await start_preview(caller.stores, OperatorInputError.validating(StartCheckinPayload, held))
-        return preview.model_copy(update={"unsent": [UNSENT_LOOKAHEAD] if unsent else []})
+        preview.unsent = [UNSENT_LOOKAHEAD] if unsent else []
+        return preview
 
 
 class MintPreviewParams(

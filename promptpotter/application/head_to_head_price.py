@@ -248,10 +248,9 @@ def _root_price(
     # Its origin is what it elects under no round, so one held-out pass grades both.
     passes = 0 if config.bench_trigger == "manual" else 1 if budget.rounds == 0 else 2
     held_out = passes * len(plan.partition.bench)
-    if budget.usd is not None and ceiling_meter(plan.purpose) == "bill":
-        budget = budget.model_copy(update={"usd": max(0.0, budget.usd - held_out * cell.usd)})
     bought = _search_bought(
         budget,
+        bench_usd=held_out * cell.usd if ceiling_meter(plan.purpose) == "bill" else 0.0,
         origin=min(config.sp_budget_origin, len(plan.partition.search)),
         per_round=None if held is None or held.cells is None else round(held.cells),
         cell_usd=cell.usd,
@@ -285,22 +284,22 @@ def _root_price(
 
 
 def _search_bought(
-    budget: Budget, *, origin: int, per_round: int | None, cell_usd: float, optimizer_usd: float
+    budget: Budget, *, bench_usd: float, origin: int, per_round: int | None, cell_usd: float, optimizer_usd: float
 ) -> tuple[int, int, int] | None:
     """(rounds closed, rounds whose optimizer calls were sent, cells), or None where a round's
-    cells were never measured (*per_round* None): `usd` is read as the search-incurred ceiling a
-    comparison meters, so the round it runs out in is cut there. A refusal is the budget's."""
+    cells were never measured (*per_round* None): `usd`, less the held-out passes it meters too (*bench_usd*), is the
+    search's ceiling, so the round it runs out in is cut there. A refusal is the budget's."""
     if unread := sorted(axis for axis in ("tokens", "wall_clock_s") if getattr(budget, axis) is not None):
         raise OperatorInputError(
             f"this budget binds {', '.join(unread)}, which no cell price reads: bound it "
             "in `usd` or `rounds`, or price it by hand.",
             code="budget_unpriced",
         )
-    cap = budget.rounds
-    if cap == 0 and (budget.usd is None or origin * cell_usd <= budget.usd):
+    cap, usd = budget.rounds, None if budget.usd is None else max(0.0, budget.usd - bench_usd)
+    if cap == 0 and (usd is None or origin * cell_usd <= usd):
         return 0, 0, origin
     round_usd = None if per_round is None else per_round * cell_usd + optimizer_usd
-    if budget.usd is None or (round_usd is not None and round_usd <= 0):
+    if usd is None or (round_usd is not None and round_usd <= 0):
         if cap is None:
             raise OperatorInputError(
                 "this budget bounds no round: name `rounds`, or a `usd` a cell costs against.", code="budget_unbounded"
@@ -308,9 +307,9 @@ def _search_bought(
         return None if per_round is None else (cap, cap, origin + cap * per_round)
     if per_round is None or round_usd is None:
         return None
-    left = budget.usd - origin * cell_usd
+    left = usd - origin * cell_usd
     if left < 0:
-        return 0, 0, math.floor(budget.usd / cell_usd)
+        return 0, 0, math.floor(usd / cell_usd)
     closed = math.floor(left / round_usd)
     if cap is not None and cap <= closed:
         return cap, cap, origin + cap * per_round
