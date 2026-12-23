@@ -129,6 +129,7 @@ from pydantic import BaseModel, ValidationError
 
 from promptpotter.application import optimizers
 from promptpotter.application.caller import Caller
+from promptpotter.application.command_reading import campaign_roots
 from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import fork_cycle, job_act, mint_head_to_head
@@ -147,7 +148,7 @@ from promptpotter.application.embedded_run import (
     run_campaign,
     run_head_to_head,
 )
-from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
+from promptpotter.application.evidence.head_to_head import GuardDifference, GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.initialization.mint import ConfigDriftError
@@ -2579,14 +2580,15 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     # cells memory stands: how many twins coalesce in flight is a race), and the elections that read
     # another ruler reach than its head-to-head's freeze plus its own lines.
     read: dict[str, Any] = {"unwalked": {}, "elections": {}, "off_freeze": {}}
-    record = stores.campaigns.load_group("h2h")
-    assert record is not None, "the arms joined no head-to-head"
+    fences = [root.declaration.purpose for root in campaign_roots(stores, "h2h").values()]
+    [frozen] = {fence.ruler_version for fence in fences if isinstance(fence, Compare)}
+    assert frozen is not None, "the arms joined no head-to-head"
     for name, (cycle, cid) in arms.items():
         seen = memory(cid)
         read["unwalked"][name] = len(seen & foreign_only | seen - filed(cid))
         hop = CycleHop(campaign_id=cid, cycle_id=cycle.name)
         series = stores.campaigns.standing_rounds(hop, moment=None).series.values()
-        own = RulerOwn(campaign=cid, since=record.ruler_version)
+        own = RulerOwn(campaign=cid, since=frozen)
         read["elections"][name] = len(series)
         read["off_freeze"][name] = sum(s.stamp.own != own for s in series)
     ev = subject_evidence(stores, [Subject(c) for c in subjects])
@@ -2594,7 +2596,7 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     assert table is not None
     (workspace / "head_to_head.json").write_text(table.model_dump_json(indent=1), encoding="utf-8")
     print(
-        f"head-to-head {table.guard.head_to_head_id}: evaluator {ev.evaluator_id}, differs_on "
+        f"head-to-head {table.guard.campaign}: evaluator {ev.evaluator_id}, differs_on "
         f"{[d.value for d in table.guard.differs_on]}, contrasts "
         f"{[(c.a.optimizer, c.b.optimizer, c.guard.state.value) for c in table.contrasts]}, "
         f"guard {[(r.optimizer, r.guard.state.value) for r in table.rows]}"
@@ -2678,10 +2680,13 @@ def head_to_head_read(stores: Stores, arms: list[str], lone: str, beside: HeadTo
         stores.campaigns.act(stores.campaigns.live_cycle(campaign.root_hop), act)
     after = subject_evidence(stores, [Subject(c) for c in arms]).head_to_head
     assert after is not None
-    acted = [{r.campaign_id: r.guard.state for r in after.rows}[c] for c in arms[1:]]
-    if acted != [GuardState.UNCONTROLLED, GuardState.DIFFERS]:
+    guards = {r.campaign_id: r.guard for r in after.rows}
+    acted = [guards[c].state for c in arms[1:]]
+    if acted != [GuardState.UNCONTROLLED, GuardState.UNCONTROLLED]:
         fail(f"read a rewound and a skipped arm as {acted}")
-    print("head-to-head: a rewind takes an arm out, a skipped step reads as differing")
+    if (apart := guards[arms[2]].uncontrolled_on)[:1] != [GuardDifference.HUMAN_INTERVENED]:
+        fail(f"read a skipped arm uncontrolled on {apart}")
+    print("head-to-head: a rewind takes an arm out, a skipped step reads as not controlled")
 
 
 START_PREVIEW = "/drafts/{draft_id}/start-preview"

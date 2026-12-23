@@ -1,4 +1,4 @@
-import { API, InvalidInputError, failureKind, failurePasses, jgetIfNoneMatch, send, toApiError } from "./client";
+import { InvalidInputError, door, failureKind, failurePasses } from "./client";
 import { operatorMessage } from "./errors";
 import { reportIncident } from "../diagnostics";
 import { namesCycle, type Pin } from "../address";
@@ -57,7 +57,7 @@ export function readUrl<K extends ReadKind>(
   const route = READ_ROUTES[kind].replace(/\{(\w+)(?::path)?\}/g, (_, slot: string) => enc(filled[slot]!));
   const q = new URLSearchParams(query);
   q.sort();
-  return `${API}${route}${q.size > 0 ? `?${q}` : ""}`;
+  return `${route}${q.size > 0 ? `?${q}` : ""}`;
 }
 
 // A read at *url*, answered as its row serves it: revalidated by the ETag its last answer carried, and standing
@@ -71,7 +71,7 @@ function read<K extends keyof ReadAnswers, T extends ReadAnswers[K] | null = Rea
   return {
     id: ask === undefined ? url : `${url}${SEP}${JSON.stringify(ask)}`,
     kind,
-    load: (signal, etag) => jgetIfNoneMatch<T>(url, etag, signal, ask),
+    load: (signal, etag) => door.ask<T>(url, etag, signal, ask),
   };
 }
 
@@ -88,12 +88,12 @@ export function activeRead(): ReadDescriptor<ReadAnswers["active-session"]> {
 
 export function healthRead(): ReadDescriptor<HealthResponse> {
   // No session row serves the public probe: asked once, answered whole.
-  const url = `${API}/health`;
+  const url = "/health";
   return {
     id: url,
     kind: "health",
     load: async (signal) => {
-      const res = await jgetIfNoneMatch<HealthResponse>(url, null, signal);
+      const res = await door.ask<HealthResponse>(url, null, signal);
       return res.kind === "ok" ? { ...res, validator: null, stood: {} } : res;
     },
   };
@@ -284,14 +284,15 @@ export function machineStatusRead(): ReadDescriptor<ReadAnswers["machine-status"
 }
 
 // One reading of the cycle per tier, serialized by the server for every surface.
-export function exportUrl(address: string, tier: ExportTier): string {
-  return readUrl("cycle-export", { address }, { tier });
+const exportAddress = (address: string, tier: ExportTier) => readUrl("cycle-export", { address }, { tier });
+
+// Null where no link can leave this page.
+export function exportUrl(address: string, tier: ExportTier): string | null {
+  return door.href(exportAddress(address, tier));
 }
 
 export async function exportText(address: string, tier: ExportTier): Promise<string> {
-  const r = await send(exportUrl(address, tier));
-  if (!r.ok) throw await toApiError(r);
-  return r.text();
+  return (await door.send(exportAddress(address, tier))).text;
 }
 
 // `dashboard.json` is not a cycle file — read it through `dashboardRead`.
@@ -372,7 +373,7 @@ const HELD_SERIES_MAX = 16;
 async function loadDashboard(url: string, etag: string | null, signal: AbortSignal) {
   const held = heldSeries.get(url);
   const asked = held ? `${url}${url.includes("?") ? "&" : "?"}series=${enc(held.version)}` : url;
-  const res = await jgetIfNoneMatch<DashboardBody>(asked, etag, signal);
+  const res = await door.ask<DashboardBody>(asked, etag, signal);
   if (res.kind !== "ok" || !("series_version" in res.data)) return res;
   const dash = res.data;
   if (!dash.series_held) {
@@ -385,7 +386,7 @@ async function loadDashboard(url: string, etag: string | null, signal: AbortSign
   // Held is the version the frame was asked with; one dropped meanwhile is asked whole again.
   if (held?.version !== dash.series_version) {
     heldSeries.delete(url);
-    return jgetIfNoneMatch<DashboardBody>(url, null, signal);
+    return door.ask<DashboardBody>(url, null, signal);
   }
   return { ...res, data: { ...dash, rounds: held.rounds, line: [...held.line, ...dash.line] } };
 }
@@ -456,6 +457,11 @@ export type StartAsk = Omit<CommandPayloads["start-checkin"], "draft_id" | "head
 // A read despite the POST: the press a draft's Start posts and its price, nothing started; the draft moves it.
 export function startPreviewRead(draftId: string, ask: StartAsk): ReadDescriptor<ReadAnswers["draft-start-preview"]> {
   return read("draft-start-preview", readUrl("draft-start-preview", { draft_id: draftId }), ask);
+}
+
+// The same preview of a start that names its dataset and its roots.
+export function namedStartRead(ask: CommandPayloads["mint-campaign"]): ReadDescriptor<ReadAnswers["start-preview"]> {
+  return read("start-preview", readUrl("start-preview", {}), ask);
 }
 
 // The evidence subject an entry serves, a line's its leader's (`facts.live_cycle`): never the campaign's

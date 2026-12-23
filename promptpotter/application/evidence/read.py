@@ -48,7 +48,13 @@ from promptpotter.application.evidence.subjects import (
     WinnerChainPoint,
     scenario_said,
 )
-from promptpotter.application.hierarchy_listing import FoldedLogs, campaign_short_label, spend_logs, store_logs
+from promptpotter.application.hierarchy_listing import (
+    FoldedLogs,
+    account_version,
+    campaign_short_label,
+    spend_logs,
+    store_logs,
+)
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
@@ -456,7 +462,10 @@ def subject_evidence(
     reading = metric_reading(
         spec_metric, rows, available, members=members, measurand=measurand, evaluator=grader.evaluator
     )
-    arms = [HeadToHeadEntry(r, leaves[r.key], campaign_of[r.key]) for r in _campaign_channels(rows, campaign_at)]
+    arms = [
+        HeadToHeadEntry(r.key, r.human_intervened, leaves[r.key], campaign_of[r.key])
+        for r in _campaign_channels(rows, campaign_at)
+    ]
     answer = Evidence(
         evaluator_id=grader.evaluator.id,
         subjects=rows,
@@ -529,11 +538,20 @@ def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
     return {spec.key: _at(stores, spec) for spec in subjects}
 
 
+def _beside(at: _Located) -> FoldedLogs:
+    """Its campaign's, and those of every root it stands beside, which the campaign's answer reads (`campaign_answer`)."""
+    line = at.stores.campaigns.standing(at.campaign)
+    roots = () if line is None else at.stores.campaigns.roots(line.campaign).values()
+    return spend_logs(at.stores, {at.campaign.campaign_id, *(root.campaign_id for root in roots)})
+
+
 def evidence_logs(stores: Stores, held: Locations, dataset: str) -> FoldedLogs:
-    """What a read of the subjects *held* folds: each one's campaign, a subject naming none yet its
-    store, whose mint may make it, and a pool's store, every manifest of which picks its members."""
+    """What a read of the subjects *held* folds: each one's campaign and the roots it stands beside, a subject naming
+    none yet its store, whose mint may make it, a pool's store, every manifest of which picks its members, and the
+    account, whose log says which root stands where and whose datasets price the answer's commands."""
     pool = () if not dataset else (spend_logs(inner_tree(stores, parse_pool(dataset)[1])),)
-    return FoldedLogs.of((*(store_logs(stores) if at is None else _folded(at) for at in held.values()), *pool))
+    each = (store_logs(stores) if at is None else _beside(at) for at in held.values())
+    return FoldedLogs.of((*each, account_version(stores), *pool))
 
 
 def _answers(at: _Located, spec: Subject) -> bool:

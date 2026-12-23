@@ -27,8 +27,8 @@ from promptpotter.domain.command_payloads import (
     ArchiveCampaignPayload,
     DeleteCampaignPayload,
     DeleteCyclePayload,
+    EditCampaignPayload,
     PauseCyclePayload,
-    SetCampaignLabelPayload,
 )
 from promptpotter.domain.cycle_paths import CycleHop, encode_cycle_path
 from promptpotter.domain.records.money import PricedKeyRecord
@@ -69,7 +69,7 @@ async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(
     assert hop.cycle_id in drawn.model_dump_json(), "a follower could not draw the host's exhibit"
     assert CampaignPipelineParams(campaign_id=hop.campaign_id).answer(Caller(follower)).connector
     for act in (
-        SetCampaignLabelPayload(campaign_id=hop.campaign_id, label="mine"),
+        EditCampaignPayload(campaign_id=hop.campaign_id, label="mine"),
         ArchiveCampaignPayload(campaign_id=hop.campaign_id),
         DeleteCampaignPayload(campaign_id=hop.campaign_id),
         DeleteCyclePayload(address=hop.address),

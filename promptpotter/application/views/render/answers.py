@@ -112,12 +112,10 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
             lines.extend(f"    {said_text(r)}" for r in cycle.lines)
             if (said := cycle.said) is not None:
                 lines.append(f"    {said.tone}: {said_text(said)}")
-    # Each arm campaign's `<h2h>:<key>`: the head-to-head ids already taken.
-    arms = [
-        f"  {tag.value}  {campaign.address}" for campaign in listing.entries if (tag := campaign.tag("arm")) is not None
-    ]
-    if arms:
-        lines += ["", "head-to-head arms:", *arms]
+    # Each root of a campaign, by both names: the ones already taken.
+    roots = [f"  {tag.label}  {root.address}" for root in listing.entries if (tag := root.tag("campaign")) is not None]
+    if roots:
+        lines += ["", "campaign roots:", *roots]
     if listing.unreadable:
         lines += ["", "unreadable campaigns:", *(f"  {u.campaign_id}  {u.fault}" for u in listing.unreadable)]
     return CommandResult(data=listing.model_dump(mode="json"), human="\n".join(lines) or "No cycles match.")

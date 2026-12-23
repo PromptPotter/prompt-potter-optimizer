@@ -82,13 +82,6 @@ def draft_dirs(tenant_root: WorkspaceDir) -> list[Path]:
     return sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
 
 
-GROUPS_DIR = "groups"
-
-
-def group_path(tenant_root: WorkspaceDir, group_id: str) -> Path:
-    return tenant_root / GROUPS_DIR / f"{validate_path_component(group_id)}.json"
-
-
 def campaign_cycles_dir(campaign_root: Path) -> Path:
     return campaign_root / CYCLES_DIR
 

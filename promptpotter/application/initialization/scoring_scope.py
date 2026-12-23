@@ -18,6 +18,7 @@ from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.run_scope import RunScope, held, run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, MemoryScope, OpenAt
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.errors import ConflictError
 
 if TYPE_CHECKING:
     pass
@@ -31,10 +32,14 @@ def run_memory(session: Session) -> MemoryScope:
     match purpose := session.purpose:
         case Optimize():
             return OpenAt(walks)
-        case Compare(arm=arm):
-            record = session.store.campaigns.load_group(arm.head_to_head_id)
-            assert record is not None, "an arm's mint declares its head-to-head"
-            return ArmOf(walks, record.ruler_version)
+        case Compare(ruler_version=version):
+            if version is None:
+                raise ConflictError(
+                    f"campaign {session.campaign_id} files no ruler version, so its search cannot be fenced: "
+                    "start a fresh one",
+                    code="ruler_unreadable",
+                )
+            return ArmOf(walks, version)
         case _:
             assert_never(purpose)
 

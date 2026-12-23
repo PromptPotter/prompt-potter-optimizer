@@ -29,7 +29,6 @@ from promptpotter.config.prompt_blocks import PACK_FILE
 from promptpotter.domain.archive_row import FILED_ROW, ArchiveConfig, ArchiveEntry
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
-from promptpotter.domain.campaign import Group
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
@@ -95,13 +94,7 @@ from promptpotter.infrastructure.store.io import (
     rewrite_lines,
     unlink_robust,
 )
-from promptpotter.infrastructure.store.layout import (
-    GROUPS_DIR,
-    CampaignLayout,
-    CycleLayout,
-    campaign_cycles_dir,
-    in_inner_tree,
-)
+from promptpotter.infrastructure.store.layout import CampaignLayout, CycleLayout, campaign_cycles_dir, in_inner_tree
 from promptpotter.infrastructure.store.measurement_archive import (
     COLD_ROW,
     ArchiveFile,
@@ -307,7 +300,6 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
         ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, LEDGER),
         # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.
         ("command log", f"{_STATE}/{COMMAND_LOG_FILE}", _RUN, COMMAND_LOG_ADAPTER),
-        ("group", f"{GROUPS_DIR}/*.json", _RUN, TypeAdapter(Group)),
         ("ruler", RULER_FILE, _RUN, TypeAdapter(RulerFold)),
         ("materialized panel", f"{MATERIALIZED_DIR}/*/{MATERIALIZED_PANEL_FILE}", _RUN, _PANEL),
         ("materialized dataset", f"{MATERIALIZED_DIR}/**", _RUN, _TREE),

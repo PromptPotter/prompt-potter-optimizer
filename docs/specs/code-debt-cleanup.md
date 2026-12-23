@@ -29,7 +29,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
-| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 514/76 · `type_cycles` 6 | none | R01; alone, last |
+| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 539/78 (cmp2b's `roots.py` and its readers, 12-23) · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | — |
@@ -46,6 +46,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, 12-23) | `outer_levers` 0 · 11 rows | L (moved), T, P, B (moved) | next the menu row |
 | C 4 | R34 | a variant is measured whatever it quoted | PARTLY (l1c, 12-23) | `CITATION_NOT_IN_PANEL` 0 in `application/` · 2 rows | P, B unv. | - |
+| C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 71 files · 3 rows | L (moved twice) | next cmp2c |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
@@ -57,7 +58,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, 12-23) | `p_served` 3 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
-order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
+order (`piece_edges` 366, a count that only falls) · R12 the browser's command door is generated · R26
 every pane through `Pane` and `ReadState` (Compare dissolved into Leader; one searchpoint Document).
 
 ## R04 · A launch is its job's lines: the mint runs in the job's process; no carrier
@@ -88,8 +89,8 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
-Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 514 / 76 files;
-`complexity_ledger.py`'s `type_cycles` 6 · keys: none (the embedding API changes) · files: the 76 · needs: R01.
+Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 539 / 78 files;
+`complexity_ledger.py`'s `type_cycles` 6 · keys: none (the embedding API changes) · files: the 78 · needs: R01.
 
 - **The layering is fictional at runtime**: the package holds no function-local import and its
   runtime file graph is acyclic, but 6 `TYPE_CHECKING` imports lie on a file-level cycle, so a
@@ -244,7 +245,7 @@ D2 with r16b2, 12-16; D3's key half, r16e link A, 12-16: the landing key hashes 
 to; the first leg filing a `SendWaiting`, h16e, 12-16; r16e2, 12-16: a stop files what it read, a part at no price
 is counted as a part and reads `≥`, an L4 outer row carries its inner run's bill; r16c, 12-17: an unknown price is
 never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an account's `≥` reads it; r16j,
-12-18: a hold is its own: a claim's, group hold's and ceiling's id is minted and found by its subject
+12-18: a hold is its own: a claim's, campaign-name hold's and ceiling's id is minted and found by its subject
 (`Money.of_subject`, filed through `Money.refiling`), and a delete releases its campaign's ceiling in the same act, a
 second append on the account's book after the tombstone, an inner tree's cycleless campaign's too; open by design and
 inert: the step door (history behind `ceb9298d6c14fd05`), a reset (reads no ledger) and every ceiling filed before
@@ -470,6 +471,27 @@ failures cost an arm its election.
   Root: the vocabulary holds what a run can file, and a step carries the banked rounds. **Re-test:** the member has a
   producer, or is gone.
 
+## R35 · A root is a tree with its own directory, declaration, fence and draw; a campaign is the roots filed under one name
+
+Lane C · **PARTLY** (cmp2a2, 12-23: membership in a root's id, alike checked by two lists, a replicate numbered by
+counting members, two origins on one side and a search fact apart read as `differs` are gone; cmp2b, 12-23: a start
+and an edit are a campaign's two writers, so a root started apart joins in place, a copy re-types nothing, one act
+starts roots of several origins, a comparison with no held-out rows names its way on, every door starts a named
+campaign, a named start is refused as unrunnable before its job, and joined roots are one sidebar row) ·
+next: cmp2c (the head-to-head command dissolves) · probe: `git grep -lw campaign_id -- "promptpotter/*.py"` 71 files ·
+keys: L. Roots never share a directory, so joining, leaving and copying move no file and no measured row.
+
+- **`campaign_id` names a root's tree, and "campaign" names the set of roots** (cmp2a2, 12-23). Root: one rename over
+  `campaign_id`, `CampaignStore`, the `campaigns/` directory and `head_to_head.py`. **Re-test:** the probe prints
+  only what names a set of roots.
+- **`GuardMember` holds nine defaulted fields** (cmp2a2, 12-23): `evidence/head_to_head.py::GuardMember`, so a caller
+  that leaves one out compares on a default. Root: each caller states them, its rules builder first (a holdout edit).
+  **Re-test:** the class has no defaulted field.
+- **A larger bench turns a source's demo rows into held-out ones** (cmp2b, 12-23): `domain/bench.py::partition_bank`
+  ranks bench rows before demo rows, so an elected candidate quoting them cannot be regraded on the larger split.
+  Root: demo ranks ahead of bench, which moves every bank's rows (T). **Re-test:** on a bank with demo rows, bench
+  0 → 30, the first `needs_rows` command is carried.
+
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
 Lane C, after R19 · **PARTLY** (a row by the overlap top-up, 12-17) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
@@ -532,6 +554,11 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   each field read. **Re-test:** one `p_best_shares` call a look.
 - **The language cannot state L4 item 5 whole** (e2b): it has no `std` over a family of lifts and no area under a run's
   curve. Root: both are rows of the one function table. **Re-test:** each compiles over `rivals`.
+- **An uncontrolled contrast is corrected as a family of its own** (cmp2b, 12-23): `evidence/head_to_head.py::_contrasts`
+  serves uncontrolled contrasts an adjusted p, though they claim nothing. The judge pins it
+  (`scripts/offline_run.py::head_to_head_read`), so its hunk goes first, a holdout change. **Re-test:**
+  `git grep -c "for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED)" --
+  promptpotter/application/evidence/head_to_head.py` prints nothing.
 - **A display column is a fixed name** (C1): `BENCH_COLUMNS`, `scoreboard_rank_key`, the word `composite`. Root:
   each names a part. **Re-test:** `BENCH_COLUMNS|scoreboard_rank_key` 0.
 - **The check-in proposes no evaluator part** (C2): `origin_readiness.py::CHECKLIST_FIELDS` holds no
@@ -797,8 +824,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - **`Stores.stamps` has no caller** (r24k, 12-23): `infrastructure/store/stores.py::Stores.stamps` spells the roots
   `hierarchy_listing.py::store_logs` now names, a second copy of one list. Root: a read's logs are named once.
   **Re-test:** `git grep -c "def stamps" -- promptpotter/infrastructure/store/stores.py` prints nothing.
-- **A host's page cannot ask "unchanged"** (h1, 12-23; chain h2): `read_params.py::ReadParams.enveloped` is framed
-  on HTTP alone. **Re-test:** the MCP door frames the same envelope.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
