@@ -557,7 +557,8 @@ def _field_folded[K: str](
             for n, f in facts.items()
         },
     )
-    read = cast("MemberReads", row.call(FieldArgs(values, admission, counted, span.lo, span.hi)))
+    handed = len({cell.key for own, _ in sides.values() if own is not None for cell in own})
+    read = cast("MemberReads", row.call(FieldArgs(values, handed, admission, counted, span.lo, span.hi)))
     return {key: None if (held := read[key]) is None else BoundValue(value=held[0], n=held[1]) for key in sides}
 
 

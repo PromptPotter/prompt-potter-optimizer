@@ -93,8 +93,9 @@ class PartReading(FrozenModel):
 class PartText:
     """What a knob holding a text of the campaign's evaluator accepts, beside its `Knob`: the scopes its text may have
     (`cell`: one number per cell; `rows`: one over the reader's rows; `pair`: one over the arm and a reference; `field`:
-    one per member of a field, read at once), the open selections it may name, and what it answers. ``bare``: the value is a campaign part's name alone. One walk
-    over the selected optimizer's knobs reads it (`optimizer_manifest.py::knob_texts`)."""
+    one per member of a field, read at once), the open selections it may name, and what it answers. ``bare``: the value
+    is a campaign part's name alone. One walk over the selected optimizer's knobs reads it
+    (`optimizer_manifest.py::knob_texts`)."""
 
     scopes: frozenset[Literal["cell", "rows", "pair", "field"]]
     answers: Literal["flag", "number", "probability"]

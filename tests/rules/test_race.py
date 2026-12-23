@@ -85,7 +85,7 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_sl
     def uncharged(*values: float) -> CellSheet:
         return sheet(measurement(i, v, objective=v) for i, v in enumerate(values))
 
-    def shares(field: dict[ArmKey, CellSheet]) -> dict[str, float]:
+    def shares(field: dict[ArmKey, CellSheet]) -> dict[ArmKey, float]:
         return p_best_shares({key: responses_of(rows) for key, rows in field.items()}, 12)[0]
 
     strong, weak = uncharged(*[0.66] * 12), uncharged(*[0.30] * 12)

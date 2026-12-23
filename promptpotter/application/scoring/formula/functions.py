@@ -309,11 +309,12 @@ PAIR_ROWS: tuple[Function, ...] = (
 
 class FieldArgs(NamedTuple):
     """What a field row reads (`compiler.py::CompiledExpression.read_field`): by member, its argument's values and
-    its reference's by cell key; the admission its reader hands; the family it counts (``None``: the members); and
-    the argument's derived bounds. A row answers, by member, its value and the cells it read, ``None`` where
-    absent."""
+    its reference's by cell key; how many cells the members were handed, valued or not; the admission its reader
+    hands; the family it counts (``None``: the members); and the argument's derived bounds. A row answers, by member,
+    its value and the cells it read, ``None`` where absent."""
 
     members: Mapping[str, tuple[Mapping[str, float], Mapping[str, float]]]
+    handed: int
     admission: float | None
     counted: int | None
     lo: float
@@ -358,8 +359,7 @@ def _p_best(field: FieldArgs) -> MemberReads:
         return dict.fromkeys(field.members)
     span = field.hi - field.lo
     responses = {key: {c: (v - field.lo) / span for c, v in own.items()} for key, (own, _) in field.members.items()}
-    seed = len({cell for own in responses.values() for cell in own})
-    shares, _, _ = p_best_shares(responses, seed)
+    shares, _, _ = p_best_shares(responses, field.handed)
     return {key: None if key not in shares else (shares[key], len(responses[key])) for key in field.members}
 
 
