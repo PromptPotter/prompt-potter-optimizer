@@ -3549,7 +3549,7 @@ export const SERVED: ServedValues = {
     "elects_on": "fitness",
     "deciding_pair": null,
     "reelection": null,
-    "crowned_on": null,
+    "crowned_at": null,
     "stall": "starts"
    },
    "candidates": [

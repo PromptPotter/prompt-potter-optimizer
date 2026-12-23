@@ -6795,22 +6795,17 @@
             ],
             "description": "The adopted the round read its arms against, on its cells."
           },
-          "crowned_on": {
+          "crowned_at": {
             "anyOf": [
               {
-                "enum": [
-                  "paired_point",
-                  "sign_test",
-                  "e_process"
-                ],
-                "type": "string"
+                "type": "number"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The statistic its selector's bar crowns on (`CrowningBar.statistic`); null where it declares no bar.",
-            "title": "Crowned On"
+            "description": "The confidence its selector's crown reads at; null where the crown reads at none, or it has none.",
+            "title": "Crowned At"
           },
           "deciding_pair": {
             "anyOf": [
@@ -6878,7 +6873,7 @@
           "adopted",
           "electable",
           "elects_on",
-          "crowned_on",
+          "crowned_at",
           "stall"
         ],
         "title": "Election",

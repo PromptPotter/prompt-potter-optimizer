@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "c7c4c49dd6093142",
+  "key": "7d21e0e7df0bb01e",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -74,7 +74,7 @@
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "f6f684687276fb75",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "ef23fbb53f0e3819",
+    "cycle ledger": "c5fb4fa7c7be088d",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized surface": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -90,7 +90,7 @@
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "5f2a01b511513efb",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "11a2b6b08e245062",
+    "draft ledger": "734b8843b70d8558",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized surface": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -128,7 +128,7 @@
     "task context claim": "5069adbbeea4c023",
     "upload": "332d4b274086e276",
     "user": "3c5f2e93f46f2d01",
-    "workspace ledger": "2ac044e0ba7af843"
+    "workspace ledger": "205c3257a79cbe06"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -151,10 +151,10 @@
     "mating": "256749695346a369",
     "minibatch": "06ba32640cde2ada",
     "minibatch_gate": "30401a6031460ebe",
-    "paired_election": "f1b1a22fffe249fd",
+    "paired_election": "abb3eb0248d9dade",
     "paired_t": "5652b5a4a51a7843",
     "pareto": "59e80ed4fff13e0b",
-    "pobb": "73315322e5e28bd8",
+    "pobb": "7305096fc0750104",
     "population": "59e80ed4fff13e0b",
     "population_rejoin": "67ce93543cdd98fb",
     "proxy_css": "831b073ea4fc3cf4",
@@ -171,8 +171,8 @@
     "promptpotter": "f63cd2d6f3005c1e"
   },
   "tables": {
-    "record": "5117fd88642a097d",
+    "record": "cab8c9e8c75d6fa4",
     "reply": "025f5d9bf03195f5",
-    "state": "b2f235028642b3af"
+    "state": "f1e50ee1b52af278"
   }
 }

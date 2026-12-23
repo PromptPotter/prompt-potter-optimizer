@@ -1,7 +1,6 @@
 from enum import StrEnum
 from typing import Literal, NamedTuple, assert_never
 
-from promptpotter.domain.crowning_bar import CONFIDENCE_CROWNS, CrowningStatistic
 from promptpotter.domain.paired_reading import PairedReading, ReadingState, ReadingStateKind
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.identity import Principal
@@ -120,17 +119,17 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, RoundAdvanceInfo] = Worded(
 assert ROUND_ADVANCE_INFO.keys() == set(RoundAdvance)
 
 
-def round_advance(ending: RoundEnding, crown: PairedReading, crowned_on: CrowningStatistic | None) -> RoundAdvance:
+def round_advance(ending: RoundEnding, crown: PairedReading, crowned_at: float | None) -> RoundAdvance:
     """Only *crown* (the crowned arm over the adopted, on the round's draw: `Election.crown`) advances the line.
-    A crown on a confidence bar (*crowned_on*) is the advance, never read on a second bound; the point crown and a
-    selector declaring no bar are separated where the interval clears."""
+    A crown read at a confidence (*crowned_at*) is the advance, never read on a second bound; a point crown and a
+    selector whose crown reads at none are separated where the interval clears."""
     if ending is RoundEnding.ADOPTED:
         return RoundAdvance.ORIGIN
     if ending is RoundEnding.REELECTED:
         return RoundAdvance.REELECTED
     if ending is not RoundEnding.CROWNED:
         return RoundAdvance.MOVED_UNCROWNED if ending.moves_line else RoundAdvance.HELD
-    if crowned_on in CONFIDENCE_CROWNS:
+    if crowned_at is not None:
         return RoundAdvance.ADVANCED
     match crown.state.kind:
         case ReadingStateKind.UNPAIRED:
@@ -139,6 +138,6 @@ def round_advance(ending: RoundEnding, crown: PairedReading, crowned_on: Crownin
             return RoundAdvance.UNREAD
         case ReadingStateKind.READ:
             assert crown.state is ReadingState.READ
-            # ONE interval read, where no confidence bar crowned: never a point compare beside it.
+            # ONE interval read, where no confidence crowned: never a point compare beside it.
             separated = crown.headline.side == "above"
             return RoundAdvance.ADVANCED if separated else RoundAdvance.NOT_SEPARATED

@@ -7368,24 +7368,24 @@
         "additionalProperties": false,
         "properties": {
           "admission": {
-            "description": "The confidence a separation over the adopted pick is read at: the confidence of ``sign_test`` and ``e_process``; under every crown, escalation's layer reading and L1's detectable move. The point crown reads none. Never below what one discordant cell supports (0.75), so no reading of it separates on one cell. Higher → fewer separations.",
+            "description": "The confidence a separation over the adopted pick is read at: the confidence of a ``crown``'s ``sign_test`` and ``e_process``; under every crown, escalation's layer reading and L1's detectable move. A crown calling neither reads none. Never below what one discordant cell supports (0.75), so no reading of it separates on one cell. Higher → fewer separations.",
             "exclusiveMaximum": 1.0,
             "minimum": 0.75,
             "title": "Admission",
             "type": "number"
           },
           "crown": {
-            "description": "What an arm is crowned on over the adopted pick, re-read on the round's draw of rows the line never read (`crowning_bar.py::CrowningBar`); every reading needs more cells won than lost. ``paired_point``: its mean paired verdict lift, the green bar's point, above zero; its interval is information, which the advance reads. ``sign_test``: an exact sign test on the discordant cells, Holm-corrected across the round's arms. ``e_process``: an anytime-valid e-process on the paired discordance.",
-            "enum": [
-              "paired_point",
-              "sign_test",
-              "e_process"
-            ],
+            "description": "The flag an arm is crowned on, a text of the evaluator's language over the adopted pick, re-read on the round's draw of rows the line never read (`adopted`), or over every arm the election reads at once (`rivals`); of the arms it reads true for, the one `elects_on` ranks first is crowned. Shipped: ``lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)``, any net gain, its interval information, which the advance reads. ``sign_test(fitness, over=rivals)``: an exact sign test on the discordant cells, Holm-corrected across the round's arms. ``e_process(fitness, over=rivals)``: an anytime-valid e-process on the paired discordance. Both read at ``admission``, and a crown on either is the advance.",
             "title": "Crown",
             "type": "string"
           },
+          "elects_on": {
+            "description": "The campaign part, by name, the selector ranks on: its value on each cell an arm walked. A cell holding no value of it (a charged error on a part no role names) is absent, never 0.",
+            "title": "Elects On",
+            "type": "string"
+          },
           "next_parent": {
-            "description": "What a round that crowns no arm ends on, so what the next round mutates from; the declared pick is always the last crown. ``not_lost``: its leader where the adopted pick did not beat it on what the crown ranks (a neutral move; the line's own parent is unread on the draw unless ``pool_parent`` re-reads it, so the line may step onto a child its parent beats). ``leading``: its leader whatever it read (comma selection). ``crowned``: the line's parent it held (plus selection).",
+            "description": "What a round that crowns no arm ends on, so what the next round mutates from; the declared pick is always the last crown. ``not_lost``: its leader where the adopted pick did not beat it on ``elects_on`` (a neutral move; the line's own parent is unread on the draw unless ``pool_parent`` re-reads it, so the line may step onto a child its parent beats). ``leading``: its leader whatever it read (comma selection). ``crowned``: the line's parent it held (plus selection).",
             "enum": [
               "crowned",
               "not_lost",
@@ -7395,12 +7395,13 @@
             "type": "string"
           },
           "pool_parent": {
-            "description": "Whether a round entered on a parent the line moved to uncrowned re-reads it on the adopted pick's cells, the election reading it as one more subject of the bar on the cells it won and lost over the pick across every round it stood. Crossing crowns it. Buys at most one panel of cells in each such round. Read under ``crown: e_process`` alone, the one bar valid read again; refused under ``sign_test``.",
+            "description": "Whether a round entered on a parent the line moved to uncrowned re-reads it on the adopted pick's cells, the election reading it as one more of the crown's `rivals` on the cells it won and lost over the pick across every round it stood. Crossing crowns it. Buys at most one panel of cells in each such round. Refused under a ``crown`` that calls no ``e_process``, the one row valid read again.",
             "title": "Pool Parent",
             "type": "boolean"
           }
         },
         "required": [
+          "elects_on",
           "admission",
           "crown",
           "next_parent",
@@ -7457,6 +7458,16 @@
         "additionalProperties": false,
         "description": "Its first decision point is the bench's ``elimination_n_min``, which the δ ruler's warmth shares: aggression lives HERE.",
         "properties": {
+          "bound_on": {
+            "description": "The flag, per racing arm, that ``stops_on: e_process`` locks an arm in on where it reads true of the arm over the adopted pick, and cuts it on where it reads true of the adopted pick over the arm (`e_process(x, over=racing)`), at the selector's admission.",
+            "title": "Bound On",
+            "type": "string"
+          },
+          "cuts_on": {
+            "description": "The probability, per arm, that ``stops_on: p_best`` cuts below ε(n), over the arms the race's fit holds (`p_best(x, over=entrants)`, P(best of the field) on a cell score x).",
+            "title": "Cuts On",
+            "type": "string"
+          },
           "dispatch": {
             "description": "When the race decides. ``batch``: once every call a block handed out is back. ``rolling``: on every returned row, each decision sending as many new calls as the information then warrants, none where the calls out can settle the cut, never waiting for the rest; the in-flight press caps what is out at once.",
             "enum": [
@@ -7535,7 +7546,9 @@
           "read_order",
           "epsilon",
           "epsilon_floor",
-          "stops_on"
+          "stops_on",
+          "cuts_on",
+          "bound_on"
         ],
         "title": "PoBBKnobs",
         "type": "object"
@@ -9547,6 +9560,10 @@
           "queries_scored": {
             "title": "Queries Scored",
             "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
           }
         },
         "required": [
@@ -9556,6 +9573,7 @@
           "p_best",
           "leader",
           "paired_breakdown",
+          "text",
           "epsilon",
           "cells"
         ],
@@ -10380,42 +10398,16 @@
         "type": "object"
       },
       "race_bound_stop": {
-        "$defs": {
-          "CrowningBar": {
-            "additionalProperties": false,
-            "description": "*admission* is ``1 − α``, which the point reading never reads. A subject its paired cells\ncontradict (no more wins than losses) clears under no reading.",
-            "properties": {
-              "admission": {
-                "title": "Admission",
-                "type": "number"
-              },
-              "statistic": {
-                "enum": [
-                  "paired_point",
-                  "sign_test",
-                  "e_process"
-                ],
-                "title": "Statistic",
-                "type": "string"
-              }
-            },
-            "required": [
-              "statistic",
-              "admission"
-            ],
-            "title": "CrowningBar",
-            "type": "object"
-          }
-        },
         "additionalProperties": false,
-        "description": "The flips a stop on the crown's bound read: *arm*'s over the adopted on the cells both scored.",
+        "description": "What a stop on `bound_on` read of *arm* over the adopted, on the cells both scored.",
         "properties": {
+          "admission": {
+            "title": "Admission",
+            "type": "number"
+          },
           "arm": {
             "title": "Arm",
             "type": "string"
-          },
-          "bar": {
-            "$ref": "#/$defs/CrowningBar"
           },
           "cells": {
             "items": {
@@ -10444,6 +10436,10 @@
             "title": "Racing",
             "type": "integer"
           },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
           "wins": {
             "title": "Wins",
             "type": "integer"
@@ -10453,7 +10449,8 @@
           "arm",
           "parent",
           "outcome",
-          "bar",
+          "text",
+          "admission",
           "racing",
           "wins",
           "losses",
@@ -10480,31 +10477,6 @@
       },
       "round_winner": {
         "$defs": {
-          "CrowningBar": {
-            "additionalProperties": false,
-            "description": "*admission* is ``1 − α``, which the point reading never reads. A subject its paired cells\ncontradict (no more wins than losses) clears under no reading.",
-            "properties": {
-              "admission": {
-                "title": "Admission",
-                "type": "number"
-              },
-              "statistic": {
-                "enum": [
-                  "paired_point",
-                  "sign_test",
-                  "e_process"
-                ],
-                "title": "Statistic",
-                "type": "string"
-              }
-            },
-            "required": [
-              "statistic",
-              "admission"
-            ],
-            "title": "CrowningBar",
-            "type": "object"
-          },
           "CycleHop": {
             "additionalProperties": false,
             "description": "One ``(campaign, cycle)`` step of a cycle path; neither id names a cycle alone.",
@@ -10586,31 +10558,6 @@
             ],
             "type": "string"
           },
-          "PooledParent": {
-            "additionalProperties": false,
-            "description": "The line's uncrowned parent as a round re-read it, and what it carried in: the cells it won and lost over\nthis adopted on the draws of the rounds it stood before, filed so the round's replay pools what its call did.",
-            "properties": {
-              "arm": {
-                "title": "Arm",
-                "type": "string"
-              },
-              "losses": {
-                "title": "Losses",
-                "type": "integer"
-              },
-              "wins": {
-                "title": "Wins",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "arm",
-              "wins",
-              "losses"
-            ],
-            "title": "PooledParent",
-            "type": "object"
-          },
           "RoundPairs": {
             "additionalProperties": false,
             "description": "What every pair one read makes shares (bank ``None`` where none is checked; measurands fitness first). A pair\nis read in its members' scope: a bench pass's, else decision, else a report read's.",
@@ -10657,6 +10604,10 @@
         },
         "additionalProperties": false,
         "properties": {
+          "admission": {
+            "title": "Admission",
+            "type": "number"
+          },
           "adopted": {
             "title": "Adopted",
             "type": "string"
@@ -10668,12 +10619,17 @@
             "title": "Arms",
             "type": "array"
           },
-          "bar": {
-            "$ref": "#/$defs/CrowningBar"
-          },
           "coverage_floor": {
             "title": "Coverage Floor",
             "type": "integer"
+          },
+          "crown": {
+            "title": "Crown",
+            "type": "string"
+          },
+          "elects_on": {
+            "title": "Elects On",
+            "type": "string"
           },
           "next_parent": {
             "enum": [
@@ -10690,19 +10646,22 @@
           "parent": {
             "anyOf": [
               {
-                "$ref": "#/$defs/PooledParent"
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Parent"
           }
         },
         "required": [
           "arms",
           "parent",
           "coverage_floor",
-          "bar",
+          "crown",
+          "admission",
+          "elects_on",
           "next_parent",
           "adopted",
           "pairs"

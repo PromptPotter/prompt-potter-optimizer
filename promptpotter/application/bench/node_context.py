@@ -1,6 +1,7 @@
 import asyncio
 import random
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 from pydantic import BaseModel
@@ -773,6 +774,23 @@ class BenchParts(_BenchRead, Parts):
         if "initial" in compiled.aggregates:
             held["initial"] = self._initial(standing, walked or {})
         return compiled.read(evaluator.graded(cells), **held)
+
+    def read_field(
+        self,
+        text: str,
+        field: Mapping[ArmKey, Iterable[GradedCell]],
+        adopted: Iterable[GradedCell] | None,
+        *,
+        admission: float | None = None,
+        turned: bool = False,
+        counted: int | None = None,
+        earlier: Mapping[ArmKey, Sequence[tuple[CellSheet, CellSheet]]] = MappingProxyType({}),
+    ) -> dict[ArmKey, PartReading]:
+        evaluator = self._cycle.session.evaluator_setup.evaluator
+        held: dict[str, Selected] = {} if adopted is None else {"adopted": evaluator.graded(adopted)}
+        members = {key: evaluator.graded(cells) for key, cells in field.items()}
+        compiled = self._compiled(text)
+        return compiled.read_field(members, held, admission=admission, turned=turned, counted=counted, earlier=earlier)
 
     def _initial(
         self, standing: StandingRounds, walked: Mapping[ArmKey, Sequence[GradedCell]]

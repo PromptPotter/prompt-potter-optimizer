@@ -206,7 +206,7 @@ def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selecti
             vs_reference=measured.vs_reference,
             elects_on=elects_on,
             deciding_pair=selection.deciding_pair,
-            crowned_on=selection.crowned_on,
+            crowned_at=selection.crowned_at,
             not_separated=cycle.config.optimization.not_separated_stall,
         ),
         priors=cycle.rounds,
