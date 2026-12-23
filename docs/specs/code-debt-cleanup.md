@@ -557,9 +557,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 - **A non-finite measurand on one cell raises the paired read** (`scoring/paired.py:370`): only
   `BindingAbsentError` reads as no value. Root: `_number`'s non-finite refusal is a binding absence.
   **Re-test:** a NaN cell reads as no value.
-- **A filed answer carries its whole evaluator map** (`domain/archive_row.py::Grading`): a held archive shares
-  one value per filed text (`_grading`), but each row still files the text. Root: a row names its evaluator by
-  id and the archive holds the map once. **Re-test:** an archive line holds no `evaluator` map.
 - **`gate.py --against <base>` builds the base without the holdout** (`scripts/gatehouse/offline_legs.py:136`), so
   a holdout-dependent base cannot be compared. Root: the holdout is a commit. **Re-test:** `--against` a base
   whose legs need the holdout runs green.
