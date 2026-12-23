@@ -123,7 +123,7 @@ class Cycle:
                 adopted=None,
                 electable=[],
                 elects_on=selected.elects_on(session.evaluator_setup.evaluator.graded_parts),
-                crowned_on=None,
+                crowned_at=None,
                 not_separated=None,
             ),
             round=0,
