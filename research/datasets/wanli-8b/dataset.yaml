@@ -1,0 +1,55 @@
+card:
+  title: WANLI natural language inference
+  summary: Say whether a premise entails, contradicts or leaves open a hypothesis, on WANLI's hard pairs, answered by
+    Llama 3.1 8B.
+source:
+  hub: alisawuffles/WANLI
+  rev: 61c95318fd71c55b6ba355d76253254615f387ec
+  recipe: columns
+  shuffled: true
+  split: test
+  query: |-
+    Premise: {premise}
+    Hypothesis: {hypothesis}
+  truth: gold
+  stratum: gold
+  per_stratum: 500
+pipeline:
+  version: v0.1
+  backend_name: TermNorm
+  connector: termnorm
+  available_models:
+  - inception/mercury-2.5
+  - meta-llama/llama-3.1-8b-instruct:nitro
+  - openai/gpt-oss-20b:nitro
+  - xiaomi/mimo-v2.6-flash
+  description: 'WANLI (Liu et al. 2022): natural language inference, three classes.
+    Routes through TermNorm /matches with the llm_only pipeline.'
+  nodes:
+    llm_only:
+      type: llm
+      runtime: backend
+      node_role: ranker
+      config:
+        model: meta-llama/llama-3.1-8b-instruct:nitro
+        max_tokens: 1536
+        reasoning_effort: none
+      optimizer:
+        param_keys:
+        - persona
+        - task_intent
+        - problem_description
+        - instruction
+        - thinking_style
+        - answer_format
+        observation_name: llm_only
+        observation_mappings:
+        - pipeline_key: final_ranking
+          output_field: generated_text
+          is_llm: true
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}
+  dataset_split:
+    bench: 100
+  optimization:
+    elimination_n_min: 4

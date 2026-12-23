@@ -1,0 +1,27 @@
+pipeline:
+  description: >-
+    A screen of seven task families in one run, one search seat each: natural language inference, rule
+    reading, SQL reading, intent choice, medical exam questions, spatial puzzles and nested arithmetic.
+    TREC fine question classification is held out, a family no search seat reads. Each seat's origin and
+    four rounds read five disjoint 120-row draws past its 100 bench rows.
+
+campaign:
+  optimization:
+    # An arm is judged across every family: no seat is left out of a round's draw and no arm is cut
+    # before it has met all seven.
+    elimination_n_min: 7
+    nodes:
+      adaptive_queue:
+        config:
+          sp_budget_round: 7
+
+panel:
+  tasks:
+    - {id: wanli-8b/seed-1, inner_dataset: wanli-8b, run_seed: 1}
+    - {id: sharc-8b/seed-1, inner_dataset: sharc-8b, run_seed: 1}
+    - {id: sql-complexity-8b/seed-1, inner_dataset: sql-complexity-8b, run_seed: 1}
+    - {id: banking77-8b/seed-1, inner_dataset: banking77-8b, run_seed: 1}
+    - {id: medmcqa-8b/seed-1, inner_dataset: medmcqa-8b, run_seed: 1}
+    - {id: spartqa-8b/seed-1, inner_dataset: spartqa-8b, run_seed: 1}
+    - {id: bigbench-multistep-arithmetic-d22x4/8b/seed-1, inner_dataset: bigbench-multistep-arithmetic-d22x4/8b, run_seed: 1}
+    - {id: trec-fine-8b/seed-1, held_out: true, inner_dataset: trec-fine-8b, run_seed: 1}
