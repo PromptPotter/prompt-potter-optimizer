@@ -1102,7 +1102,10 @@ def proven_text(
     """E8: a knob's *text* over the campaign's *evaluator* and table, refused (`ScoringFormulaError`, naming *subject*)
     where it does not compile, names what no cell of the campaign files, or does not fit its knob's *marker*."""
     compiled = compile_expression(text, source=subject)
-    parts = {name: compile_expression(t, source=f"evaluator part {name!r}") for name, t in evaluator.texts.items()}
+    parts = {
+        name: compile_expression(t, source=f"evaluator part {name!r}", sends=True)
+        for name, t in evaluator.texts.items()
+    }
     if marker.bare:
         if text not in parts:
             _refused(f"the {subject} names {text!r}, which is no part of the campaign's evaluator {sorted(parts)}")
