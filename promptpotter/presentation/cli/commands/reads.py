@@ -17,7 +17,7 @@ from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.jobs.interlock import deploy_lock, stamp_deploy_hold
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
+from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams, read_at
 from promptpotter.application.views.trail import trail_notes, trail_rows
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_payloads import CycleAddressed
@@ -51,7 +51,7 @@ def _unread_flags() -> list[str]:
     unread: list[str] = []
     for read, said in READ_VERBS.items():
         params = PARAMS_FOR_READ[read]
-        if said.fields not in (None, *params.__mro__):
+        if said.fields not in params.__mro__:
             unread.append(f"{said.name} {said.fields}")
         unread += [f"{said.name} {a.dest}" for a in said.args if a.dest not in render_flags(params)]
     return unread
@@ -70,12 +70,25 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     fields = given_fields(args, model)
     if CycleAddressed in model.__mro__:
         fields["address"] = cycle_target(stores, args.campaign, args.cycle).address
-    params = OperatorInputError.validating(model, fields)
-    caller = Caller(stores)
+    return await _said(OperatorInputError.validating(model, fields), args)
+
+
+async def cmd_read_at(args: argparse.Namespace) -> CommandResult:
+    setup_logging(style="full" if args.verbose else "cli")
+    params = read_at(args.address)
+    if params.frame is not None:
+        raise OperatorInputError(f"`{params.read}` is a stream, which a terminal does not follow")
+    return await _said(params, args)
+
+
+async def _said(params: ReadParams, args: argparse.Namespace) -> CommandResult:
+    """The read's answer, said by its row's renderer, else its JSON as the route frames it."""
+    caller = Caller(args.stores)
     answer = await params.answered(caller)
-    if (render := rendered(model)) is None:
-        return CommandResult(data=to_jsonable_python(answer))
-    flags = {name: getattr(args, name) for name in render_flags(model)}
+    if (render := rendered(type(params))) is None:
+        return CommandResult(data=to_jsonable_python(answer, inf_nan_mode="null"))
+    # `cmd_read_at` takes no renderer's flag: each reads as unsaid.
+    flags = {name: getattr(args, name, None) for name in render_flags(type(params))}
     return render(params, answer, caller, **flags)
 
 

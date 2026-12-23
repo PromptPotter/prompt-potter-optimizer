@@ -6,7 +6,7 @@ from typing import ClassVar
 from pydantic import Field
 
 from promptpotter.domain.cell_rows import HardSampleOrder, HeatmapScope
-from promptpotter.domain.command_payloads import CYCLE_ADDRESS_CHARS, CliSpelled, CycleAddressed
+from promptpotter.domain.command_payloads import CYCLE_ADDRESS_CHARS, CliSpelled, CommandAddressed, CycleAddressed
 from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.export import EXPORT_TIER_INFO, ExportTier
@@ -18,7 +18,29 @@ from promptpotter.domain.scoring import SampleStatus
 MEASURAND = "measurand"
 
 
-class EvidenceInput(CliSpelled):
+class ReadInput(CliSpelled):
+    """A terminal read's input, whose docstring describes the read at every door: its verb's `--help` and its row's."""
+
+
+class BulletinsInput(ReadInput):
+    """What the host posted to every account, newest first, each marked if this account dismissed it."""
+
+
+class MachineStatusInput(ReadInput):
+    """Machine occupancy: how many campaigns may run here and how many do, and the slots the
+    caller may see."""
+
+
+class CommandInput(CommandAddressed, ReadInput):
+    """One command the caller filed, by its id: where it stands, at the address it was filed
+    on; a launch's by the jobs it launched. Not found for another's."""
+
+
+class EvidenceInput(ReadInput):
+    """The cross-subject read: the bench head-to-head, roster, comparability, replicates and
+    decomposition, then a merged interval per subject with every pairwise test under the selected
+    metric."""
+
     cli_spellings: ClassVar[dict[str, str]] = {"dataset": "dataset"}
 
     subject: list[str] = Field(
@@ -104,7 +126,10 @@ class EvidenceInput(CliSpelled):
     )
 
 
-class HierarchyInput(CliSpelled):
+class HierarchyInput(ReadInput):
+    """Every campaign in one store the caller owns, as hierarchy entries, each with its cycles: the account's, or the
+    inner store of the cycle at ``address``."""
+
     cli_spellings: ClassVar[dict[str, str]] = {"address": "--inside"}
 
     address: CycleAddress | None = Field(
@@ -123,7 +148,14 @@ class HierarchyInput(CliSpelled):
     depth: int = Field(default=1, ge=0, le=1, description="0 serves campaigns alone, 1 their cycles")
 
 
-class CycleDashboardInput(CycleAddressed):
+class CycleDashboardInput(CycleAddressed, ReadInput):
+    """Live telemetry for the viewed cycle: the fold of its own ledger chain.
+
+    A cycle with no declared wiring answers ``warming_up``, an absent one is not found; over HTTP
+    it honours ``If-None-Match`` with a 304. ``at`` is an offset in the addressed cycle's own
+    ledger, the moment a hierarchy step's ``facts.offset`` carries: the state as of that line.
+    """
+
     at: int | None = Field(default=None, ge=0, description="A line of the leaf cycle's own ledger")
     series: str | None = Field(
         default=None,
@@ -136,17 +168,33 @@ class CycleDashboardInput(CycleAddressed):
     )
 
 
-class CycleExportInput(CycleAddressed):
+class CycleExportInput(CycleAddressed, ReadInput):
+    """One reading of the cycle, chosen by what its reader does next — the CLI's ``export --tier``.
+
+    ``chat`` and ``report`` are text to paste, ``deploy`` is ``export.json``; ``notebook`` and
+    ``package`` are several files, served as one zip. ``deploy`` and ``package`` are refused as a
+    conflict until the cycle has written ``export.json``.
+    """
+
     cli_spellings: ClassVar[dict[str, str]] = {"tier": "--tier"}
 
     tier: ExportTier = Field(description="; ".join(f"{tier}: {info.label}" for tier, info in EXPORT_TIER_INFO.items()))
 
 
-class HeadToHeadPriceInput(CliSpelled):
+class HeadToHeadPriceInput(ReadInput):
+    """What a head-to-head plan costs before any of it is minted, in dollars, calls and wall
+    clock; each budget point carries the ``head-to-head`` payload that mints its arms.
+
+    A read despite the POST: no LLM call is made and nothing is minted.
+    """
+
     plan: HeadToHeadPlan = Field(description="The head-to-head plan (`HeadToHeadPlan`).")
 
 
-class DatasetCellsInput(CliSpelled):
+class DatasetCellsInput(ReadInput):
+    """The measurement log; under a filter, ``samples`` and ``candidates`` shrink to the ones
+    holding a kept cell."""
+
     name: DatasetName = Field(min_length=1, description="The dataset name")
     limit: int = Field(default=50, ge=1, le=1000, description="Samples per page.")
     max_unmeasured: int | None = Field(

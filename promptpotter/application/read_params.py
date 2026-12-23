@@ -100,7 +100,6 @@ from promptpotter.domain.command_kinds import ReadKind, filable
 from promptpotter.domain.command_payloads import (
     ArmRequest,
     CampaignAddressed,
-    CommandAddressed,
     CycleAddressed,
     DraftAddressed,
     ForkCyclePayload,
@@ -118,12 +117,16 @@ from promptpotter.domain.hierarchy import (
 from promptpotter.domain.money_admit import ALLOWANCE_STATE_INFO
 from promptpotter.domain.money_text import LifetimeSpend, budget_text
 from promptpotter.domain.read_inputs import (
+    BulletinsInput,
+    CommandInput,
     CycleDashboardInput,
     CycleExportInput,
     DatasetCellsInput,
     EvidenceInput,
     HeadToHeadPriceInput,
     HierarchyInput,
+    MachineStatusInput,
+    ReadInput,
 )
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import Said
@@ -180,7 +183,8 @@ class ReadParams(StrictModel):
     """What a read takes off the wire; its `answer(caller)` is the row's answer, sync or async.
 
     A row's model is the ONE row of every per-read fact, declared beside its fields: its docstring
-    is the read's one description, a host tool's and the route's alike; `route` is where
+    (a terminal read's input's, `ReadInput`) is the read's one description, a host tool's, the
+    route's and its verb's alike; `route` is where
     `api/routers/reads.py` mounts it (a GET's fields not in the route ride the query, a POST's its
     body), `framing` how HTTP frames its answer, `frame` the one frame a stream documents and
     `folds` the logs its envelope answers "unchanged" on (`enveloped`); `render` names its terminal text
@@ -215,6 +219,8 @@ class ReadParams(StrictModel):
         super().__init_subclass__(**kwargs)
         if read is None:
             return
+        # A terminal read's is its input's, laid on the row itself, where every door reads it.
+        cls.__doc__ = cls.__doc__ or next((b.__doc__ for b in cls.__mro__ if ReadInput in b.__bases__), None)
         require_own_docstring(cls, read)
         if read in PARAMS_FOR_READ:
             raise TypeError(f"{read} already answers through {PARAMS_FOR_READ[read].__name__}")
@@ -312,6 +318,7 @@ class MeParams(ReadParams, read=ReadKind.ME, route="/auth/me", framing="hashed")
 
 
 class BulletinsParams(
+    BulletinsInput,
     ReadParams,
     read=ReadKind.BULLETINS,
     route="/auth/bulletins",
@@ -319,8 +326,6 @@ class BulletinsParams(
     render="application.views.render.answers:bulletins",
     relayed=True,
 ):
-    """What the host posted to every account, newest first, each marked if this account dismissed it."""
-
     def answer(self, caller: Caller) -> AccountBulletins:
         return account_bulletins(caller.stores)
 
@@ -449,29 +454,24 @@ class ActiveSessionParams(ReadParams, read=ReadKind.ACTIVE_SESSION, route="/sess
 
 
 class MachineStatusParams(
+    MachineStatusInput,
     ReadParams,
     read=ReadKind.MACHINE_STATUS,
     route="/machine-status",
     framing="hashed",
     render="application.views.render.answers:machine_status",
 ):
-    """Machine occupancy: how many campaigns may run here and how many do, and the slots the
-    caller may see."""
-
     def answer(self, caller: Caller) -> MachineStatusResponse:
         return machine_status(caller.jobs, identity=caller.stores.identity)
 
 
 class CommandParams(
-    CommandAddressed,
+    CommandInput,
     ReadParams,
     read=ReadKind.COMMAND,
     route="/commands/{command_id}",
     render="application.views.render.answers:command",
 ):
-    """One command the caller filed, by its id: where it stands, at the address it was filed
-    on; a launch's by the jobs it launched. Not found for another's."""
-
     def folds(self, caller: Caller) -> Folds:
         """Its command's log, the box log its jobs move on and each launched cycle's ledger; and, unmarked, a filer's
         death (its status), each job's and the liveness of what holds each cycle."""
@@ -533,9 +533,6 @@ class HierarchyParams(
     route="/hierarchy",
     render="application.views.render.answers:cycles",
 ):
-    """Every campaign in one store the caller owns, as hierarchy entries, each with its cycles: the account's, or the
-    inner store of the cycle at ``address``."""
-
     @property
     def inside(self) -> CyclePath:
         return () if self.address is None else Subject.parse_address(self.address).path
@@ -652,13 +649,6 @@ class CycleDashboardParams(
     route="/cycles/{address}/dashboard",
     render="application.views.render.answers:dashboard",
 ):
-    """Live telemetry for the viewed cycle: the fold of its own ledger chain.
-
-    A cycle with no declared wiring answers ``warming_up``, an absent one is not found; over HTTP
-    it honours ``If-None-Match`` with a 304. ``at`` is an offset in the addressed cycle's own
-    ledger, the moment a hierarchy step's ``facts.offset`` carries: the state as of that line.
-    """
-
     def served(self, cycle: ViewedCycle) -> ServedDashboard | WarmingDashboard:
         """Off a cycle already viewed, which a door reads its validator from first."""
         return served_dashboard(
@@ -717,13 +707,6 @@ class CycleExportParams(
     framing="file",
     render="application.views.render.answers:export_written",
 ):
-    """One reading of the cycle, chosen by what its reader does next — the CLI's ``export --tier``.
-
-    ``chat`` and ``report`` are text to paste, ``deploy`` is ``export.json``; ``notebook`` and
-    ``package`` are several files, served as one zip. ``deploy`` and ``package`` are refused as a
-    conflict until the cycle has written ``export.json``.
-    """
-
     def answer(self, caller: Caller) -> ExportFiles:
         return export_cycle(self.stores(caller), self.path, self.tier)
 
@@ -787,10 +770,6 @@ class EvidenceParams(
     route="/evidence",
     render="application.views.render.answers:evidence",
 ):
-    """The cross-subject read: the bench head-to-head, roster, comparability, replicates and
-    decomposition, then a merged interval per subject with every pairwise test under the selected
-    metric."""
-
     def folds(self, caller: Caller) -> Folds[Evidence]:
         stores = caller.stores
         subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in self.subject]
@@ -823,12 +802,6 @@ class HeadToHeadPriceParams(
     method="POST",
     render="application.views.render.answers:head_to_head_price",
 ):
-    """What a head-to-head plan costs before any of it is minted, in dollars, calls and wall
-    clock; each budget point carries the ``head-to-head`` payload that mints its arms.
-
-    A read despite the POST: no LLM call is made and nothing is minted.
-    """
-
     async def answer(self, caller: Caller) -> HeadToHeadPrice:
         dataset = offered_dataset(caller.stores, self.plan.dataset_name)
         return await dataset_price(caller.stores, self.plan, dataset)
@@ -996,9 +969,6 @@ class DatasetCellsParams(
     route="/datasets/{name:path}/cells",
     render="application.views.render.answers:measurement_log",
 ):
-    """The measurement log; under a filter, ``samples`` and ``candidates`` shrink to the ones
-    holding a kept cell."""
-
     def scoped(self, stores: Stores) -> CellsScope:
         return cells_scope(stores, self.name, scope=self.scope, at=self.at, address=self.address)
 
