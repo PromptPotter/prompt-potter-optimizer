@@ -7048,4 +7048,9 @@ STEPS: tuple[Step, ...] = (
         "r24g: a cycle command names its cycle by its address",
         _commands_take_the_address,
     ),
+    Step(
+        "143a7600f4ae79e9",
+        "baa9b6b2e3f755b2",
+        "cmp2b link 1: a start names its roots, and a root what it came from; every filed payload reads as written",
+    ),
 )

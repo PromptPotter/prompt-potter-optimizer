@@ -315,7 +315,7 @@ def priced_head_to_head(
     cells_in_flight: int,
     refused: Sequence[RefusedArm] = (),
 ) -> HeadToHeadPrice:
-    """*armed*: each arm resolved as its mint declares it (`mint.py::arm_config`), beside its
+    """*armed*: each arm resolved as its mint declares it (`mint.py::root_plans`), beside its
     treatment's digest (`arm_treatment`), in *heads*' order; *refused*: the arms of them asked before that minted
     no campaign (`command_reading.py::refused_arms`)."""
     ended = {(arm.head_to_head_id, arm.arm_key): arm for arm in refused}
