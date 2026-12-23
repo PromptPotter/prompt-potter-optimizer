@@ -188,9 +188,19 @@ _PIPELINE = WireRecord.of(
 
 PIPELINE_KEYS: frozenset[str] = _PIPELINE.keys
 
-# The UNION of what the terminal tape and the dashboard render: the ledger holds what was shown.
+# The UNION of what the terminal tape and the dashboard render, and the prompt length a race's text reads.
 LEDGER_PIPELINE_KEYS: frozenset[str] = frozenset(
-    {"total_time", "terminal_node", "step_timings", "step_tokens", "diagnostics", "unworked_s", "cell_report", "error"}
+    {
+        "total_time",
+        "terminal_node",
+        "step_timings",
+        "step_tokens",
+        "diagnostics",
+        "unworked_s",
+        "cell_report",
+        "error",
+        "target_prompt_chars",
+    }
 )
 
 assert LEDGER_PIPELINE_KEYS <= PIPELINE_KEYS, "a ledger key must be one PipelineData declares"

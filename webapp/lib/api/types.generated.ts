@@ -1404,11 +1404,10 @@ export interface ArmReading {
    * the dashboard). */
   launches_unreplayed: number | null;
   /** Its own calls' bill: every pass on it filed in its round, so far on the live
-   * round, a shared call never split in. Null where its round's split is
-   * unknown (`RoundRemainder.unknown`) and off the dashboard; where no call
-   * names it, the empty bill if it took its whole walk, all of it replayed,
-   * with no verify or bench reading and every launch line answered replayed
-   * (`launches_unreplayed` 0), else null. */
+   * round, a shared call never split in. Null off the dashboard; where no
+   * call names it, the empty bill if it took its whole walk, all of it
+   * replayed, with no verify or bench reading and every launch line answered
+   * replayed (`launches_unreplayed` 0), else null. */
   spend: BilledSpend | null;
   /** Its rate on the origin panel, per the newest overlap reading. */
   on_origin_panel: LineRate | null;
@@ -1702,12 +1701,11 @@ export interface ServedDashboard {
   current_query_payload: string | null;
   backpressure: ServedBackpressure | null;
   measured_unit: 'sample' | 'cell';
-  /** Set where a leaf the bench defaults or the optimizer's manifest laid, or
-   * another part of the treatment the campaign's declaration is a delta over,
-   * moved since the launch before, under an unchanged origin: this launch
-   * runs today's values. Filed at the launch it moved alone. `bench` or
-   * `manifest` null: the launch before filed no values, so what moved is
-   * unknown. */
+  /** Set where a leaf the optimizer's manifest laid, or another part of the
+   * treatment the campaign's declaration is a delta over, moved since the
+   * launch before, under an unchanged origin: this launch runs today's
+   * values. Filed at the launch it moved alone. `bench` or `manifest` null:
+   * the launch before filed no values, so what moved is unknown. */
   defaults_drift: DefaultsDrift | null;
   /** What this launch read of the backend's revision beside the one its connector
    * expects; `None` where the connector checks none. A drift is served, never
@@ -1813,9 +1811,11 @@ export interface ServedRound {
    * adopted's, worded by `THETA_CAVEAT_INFO`); null where the hold is read or
    * the round promoted none. */
   hold_withheld: 'no_carried_cell' | 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
-  /** What it billed beyond its arms' own; null where its ledger filed no call in
-   * it, and off the dashboard. */
-  remainder: RoundRemainder | null;
+  /** What it billed beyond its arms' own: the calls they share (L1 generate,
+   * critique, L2, a panel's) and every pass on no arm of it (a parent re-
+   * read, a displaced arm); null where its ledger filed no call in it, and
+   * off the dashboard. */
+  remainder: BilledSpend | null;
   /** How its last measure's rows ran; null where it recorded none. */
   rows_ran: 'random' | 'informative' | 'cold' | null;
 }
@@ -1883,17 +1883,6 @@ export interface OptimizerFact {
   kind: 'stat' | 'note';
 }
 
-/** What a round billed beyond its arms' own (`ArmReading.spend`). */
-export interface RoundRemainder {
-  /** The calls its arms share (L1 generate, critique, L2, a panel's) and every pass
-   * on no arm of it (a parent re-read, a displaced arm); null where `unknown`
-   * says why. */
-  spend: BilledSpend | null;
-  /** Why neither this nor any arm's own bill reads: which arm paid a call is
-   * unknown. Null where the split is known. */
-  unknown: string | null;
-}
-
 /** An attempt that failed and will be retried: a transport fault or a 5xx, never
  * a 429. */
 export interface BackendWarningRecord {
@@ -1925,12 +1914,11 @@ export interface ServedBackpressure {
   resumes_in_s: number | null;
 }
 
-/** What the run's declaration is a delta over that moved since the launch before,
- * so this launch runs today's value under the same declaration; filed at that
- * launch alone. */
+/** What the run's treatment lays that moved since the launch before, so this
+ * launch runs today's value under the same declaration, whose bench defaults
+ * it filed; filed at that launch alone. */
 export interface DefaultsDrift {
-  bench: MovedDefault[] | null;
-  manifest: MovedDefault[] | null;
+  manifest: MovedDefault[];
   parts: string[];
 }
 
@@ -1974,9 +1962,8 @@ export interface LiveCandidate {
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
-  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did;
-   * null unknown, filed before arms named them. */
-  built_from: ReplyItem[] | null;
+  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did. */
+  built_from: ReplyItem[];
   pipeline_overlay: Record<string, Record<string, unknown>> | null;
   samples: DashboardSample[];
   /** The positions of this arm's cells out now, oldest first; empty between its
@@ -2735,9 +2722,8 @@ export interface ServedArm {
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
-  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did;
-   * null unknown, filed before arms named them. */
-  built_from: ReplyItem[] | null;
+  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did. */
+  built_from: ReplyItem[];
 }
 
 /** One round's audit twin: each optimizer node's calls in firing order, and the
@@ -5692,7 +5678,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "67ceda69132b50ef";
+export const SERVED_CONTRACT = "1205bda2072b7824";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

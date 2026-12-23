@@ -106,6 +106,9 @@ def on_jumping_clock[**P, T](test: Callable[P, Coroutine[Any, Any, T]]) -> Calla
     return run
 
 
+_HOST = MeasuredPass(arm=PassArm(key=ArmKey("arm"), author=InputAuthor.OPTIMIZER), role=MeasurementRole.PANEL)
+
+
 def spend_book(
     usd_cap: float | None = None,
     *,
@@ -138,7 +141,8 @@ def spend_book(
         meters=meters,
         **spent,
     )
-    book.enclosing = spawner
+    if spawner is not None:
+        book.enclosing, book.root_pass = spawner, _HOST
     return book
 
 
@@ -155,9 +159,8 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
         account.charges.file(job_hold(job, reserve, None))
     else:
         assert spawner.ledger is not None, "a spawner's run bills its ledger"
-        host = MeasuredPass(arm=PassArm(key=ArmKey("arm"), author=InputAuthor.OPTIMIZER), role=MeasurementRole.PANEL)
         spawned = spawned_of(
-            account, Spawner(spawner, kind, None, host, spawner.ledger.path, "spawned"), spawner.charges.money()
+            account, Spawner(spawner, kind, None, _HOST, spawner.ledger.path, "spawned"), spawner.charges.money()
         )
         account.charges.file(job_hold(job, Budget(), spawned))
     registry.move(job, LaunchMove.ADMIT)

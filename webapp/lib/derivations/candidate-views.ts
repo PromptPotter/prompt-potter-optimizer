@@ -26,12 +26,10 @@ export function barValueLabel(metric: BenchColumn, bar: CandidateBar): string {
 }
 
 // The round's arms one optimizer call built, each beside the reply item that wrote it, a lookup on two served
-// keys (`ServedArm.built_from`, `NodeBlock.call_id`); `null` where an arm of the round was filed before arms named
-// their reply items: not filed for this round.
-export function armsBuiltBy(arms: ServedArm[], callId: string): { arm: ServedArm; item: string }[] | null {
-  if (arms.some((arm) => arm.built_from === null)) return null;
+// keys (`ServedArm.built_from`, `NodeBlock.call_id`).
+export function armsBuiltBy(arms: ServedArm[], callId: string): { arm: ServedArm; item: string }[] {
   return arms.flatMap((arm) =>
-    (arm.built_from ?? []).filter((from) => from.call_id === callId).map((from) => ({ arm, item: from.item })),
+    arm.built_from.filter((from) => from.call_id === callId).map((from) => ({ arm, item: from.item })),
   );
 }
 
