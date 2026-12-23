@@ -10,7 +10,7 @@ from typing import Any, NamedTuple
 from promptpotter.application.bench.difficulty import judging_ruler, restamped
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
 from promptpotter.application.datasets.loaders import held_bank
-from promptpotter.application.hierarchy_listing import FoldedLogs, definition_logs, store_roots
+from promptpotter.application.hierarchy_listing import FoldedLogs, definition_logs, store_logs
 from promptpotter.application.intelligence.hard_sample_sorter import build_hard_samples, rank_hard_samples
 from promptpotter.application.intelligence.rasch import Observation, build_observations
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
@@ -225,8 +225,8 @@ class CellsScope:
     @property
     def folds(self) -> FoldedLogs:
         """The leaf's store (a fork's chain is its), its scoped campaign's alone, and the authored definition."""
-        filed = store_roots(self.art_store, None if self.hop is None else [self.hop.campaign_id])
-        return FoldedLogs.of((FoldedLogs(filed), definition_logs(self.stores, [self.name])))
+        filed = store_logs(self.art_store, None if self.hop is None else [self.hop.campaign_id])
+        return FoldedLogs.of((filed, definition_logs(self.stores, [self.name])))
 
 
 def cells_scope(stores: Stores, name: str, *, scope: HeatmapScope, address: str | None, at: int | None) -> CellsScope:
