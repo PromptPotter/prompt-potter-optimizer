@@ -2193,7 +2193,7 @@ export interface FailureCluster {
    * procedure. */
   claim: string;
   /** The rows showing this mechanism, by the `[#id]` marks in the panels — at least
-   * two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the
+   * two, and every marked row that shows it. Each id appears ONCE in the
    * whole reply: never twice in a list, never in two clusters. Two rows that
    * fail for different reasons are two clusters, never one. */
   sample_ids: number[];
@@ -5675,7 +5675,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d45cd0bd379f9ec6";
+export const SERVED_CONTRACT = "981bb0c07b12a44f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -590,10 +590,10 @@ class NodeMember(Protocol):
 
 @dataclass(frozen=True)
 class CheckResult:
-    """Scored, never gating."""
+    """Scored, never gating; ``passed`` is ``None`` where the round asked nothing of the check."""
 
     check_id: str
-    passed: bool
+    passed: bool | None
     evidence: str
 
 
