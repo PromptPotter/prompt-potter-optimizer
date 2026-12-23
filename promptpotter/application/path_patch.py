@@ -1,16 +1,24 @@
 """The dotted-path grammar a door spells a patch in: each ``PATH`` walks a model's own fields, so every bound is the
-model's. The CLI's ``--set`` and ``--arm`` lay their pairs through it, and an arm is spelled back in it (`arm_spec`)."""
+model's. The CLI's ``--set``, ``--arm`` and ``--root`` lay their pairs through it, and an arm and a root are spelled
+back in it (`arm_spec`, `root_spec`)."""
 
 import json
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from enum import StrEnum
 from types import UnionType
 from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
-from promptpotter.domain.command_payloads import ARM_GRAMMAR, SET_GRAMMAR, ArmRequest
+from promptpotter.domain.command_payloads import (
+    ARM_GRAMMAR,
+    ROOT_GRAMMAR,
+    SET_GRAMMAR,
+    ArmRequest,
+    RootPatch,
+    RootStart,
+)
 from promptpotter.domain.draft_edit import OptimizationOverrides
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.shared.errors import OperatorInputError
@@ -105,6 +113,35 @@ def arm_request(raw: str) -> dict[str, Any]:
         "arm_key": arm_key,
         "optimization": path_patch(OptimizationOverrides, set_pairs([f"optimizer={optimizer}", *knobs])),
     }
+
+
+def root_request(raw: str) -> dict[str, Any]:
+    """`from` is the address it starts from; every other path is its patch's own."""
+    label, sep, spec = raw.partition(":")
+    pairs = set_pairs(_knob_split(spec)) if spec else []
+    sources = [value for path, value in pairs if path == "from"]
+    if not label or bool(sep) != bool(spec) or len(sources) > 1:
+        raise OperatorInputError(f"a root is spelled {ROOT_GRAMMAR}, got {raw!r}")
+    root = {"label": label, "patch": path_patch(RootPatch, [pair for pair in pairs if pair[0] != "from"])}
+    return {**root, "from_": sources[0]} if sources else root
+
+
+def root_spec(root: RootStart) -> str:
+    sets = [] if root.from_ is None else [f"from={root.from_}"]
+    sets += _paths(root.patch.model_dump(mode="json", exclude_unset=True))
+    return ":".join([root.label, ",".join(sets)] if sets else [root.label])
+
+
+def _paths(laid: Mapping[str, Any], under: str = "") -> list[str]:
+    """Each leaf of *laid* at its dotted path; a node's knob is laid as JSON (`_laid`), a string's quotes included."""
+    out = []
+    for key, value in laid.items():
+        path = f"{under}{key}"
+        if isinstance(value, dict) and value:
+            out += _paths(value, f"{path}.")
+        else:
+            out.append(f"{path}={json.dumps(value) if '.nodes.' in path else spelled(value)}")
+    return out
 
 
 def spelled(value: object) -> str:

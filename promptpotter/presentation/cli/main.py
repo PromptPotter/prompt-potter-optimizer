@@ -23,6 +23,7 @@ from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import (
     ARM_GRAMMAR,
     PAYLOAD_MODELS,
+    ROOT_GRAMMAR,
     SET_GRAMMAR,
     ArchiveMode,
     CampaignAddressed,
@@ -36,6 +37,7 @@ from promptpotter.domain.command_payloads import (
     LookaheadAbreast,
     LookaheadCells,
     LookaheadPress,
+    MintCampaignPayload,
     StartCheckinPayload,
     StartRunPayload,
     VerifyCandidatePayload,
@@ -415,6 +417,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "optimization": "`--set KNOB=VALUE`, folded per knob",
             "campaign_config": "`--config FILE`'s `campaign` section",
             "head_to_head": "the `head-to-head` verb mints one; a FILE form launches one campaign",
+            "dataset_split": "`--set config.dataset_split.bench=N`, folded per count",
             "rerun": "a FILE form buys only the turn its draft owes; the browser's re-run forces one",
         },
         help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV). A file is ingested, "
@@ -446,10 +449,31 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 metavar=SET_GRAMMAR,
                 help="Repeatable. PATH is a check-in edit's own dotted path (`EditDraftPatch`). Both forms take the "
                 "campaign knobs — `--set config.optimization.optimizer=capo`, `--set "
-                "config.optimization.nodes.<node>.config.<knob>=VALUE`; a launch's bound is `--max-*`'s. The file form "
+                "config.optimization.nodes.<node>.config.<knob>=VALUE` — and the split — `--set "
+                "config.dataset_split.bench=N`, rows held out of every search; a launch's bound is `--max-*`'s. The file form "
                 "also confirms an origin field or an evaluator part, e.g. `--set raw_task_description='map names to "
                 "codes'`, `--set column_query=input` or `--set "
                 "config.evaluator.fitness='clamp(em_match(predicted, ground_truth))'`, applied before the resolver runs.",
+            ),
+            Arg(
+                MintCampaignPayload.cli_spelling("roots"),
+                dest="roots",
+                action="append",
+                default=[],
+                metavar=ROOT_GRAMMAR,
+                help="Repeatable, one per root: its name in its campaign, the campaign or candidate it starts from "
+                "(the dataset's origin where none is named), and what it lays over that — `--root b:from=ADDRESS`, "
+                "`--root capo:config_overrides.optimizer=capo`. One root from another with nothing laid is that root "
+                "again on its next draw; two or more are one comparison, admitted together or not at all.",
+            ),
+            Arg(
+                MintCampaignPayload.cli_spelling("into"),
+                default=None,
+                metavar="NAME",
+                help="The campaign the roots join. Without it a copy joins its source's, and other roots a new one.",
+            ),
+            Arg(
+                "--preview", action="store_true", help="Say what this start costs or why it is refused; start nothing."
             ),
             STEP_ROUNDS,
             NO_WAIT,
@@ -495,6 +519,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         welcome=True,
         unspelled={
             "keep_rounds": "`--rewind` keeps them, a bare `--steer` does not",
+            "start.came_from": "a root's alone, filed by its mint",
             "start.pipeline_overlay": "`--steer NODE.PARAM=VALUE`, folded per node",
             "start.origin_prompts": "a terminal fork edits no prompt; the browser's steer-fork does",
             "start.snippet_versions": "a terminal fork edits no prompt, so it versions no snippet",

@@ -1,5 +1,5 @@
 """A planned head-to-head priced at $0: the archive's measured cell price and each arm's treatment's measured rounds,
-read through the config each arm's mint declares (`mint.py::arm_config`), so the price and the mint cannot part."""
+read through the config each arm's mint declares, so the price and the mint cannot part; and the most a start may cost."""
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
@@ -10,6 +10,7 @@ from pydantic import Field, computed_field
 from promptpotter.application.bench.line import line_launches
 from promptpotter.application.command_reading import RefusedArm, refused_arms
 from promptpotter.application.datasets.authored import RunnableDefinition
+from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.initialization.wiring import session_bank
 from promptpotter.application.pipeline_resolve import (
     DraftSource,
@@ -22,14 +23,21 @@ from promptpotter.application.pipeline_resolve import (
     unrunnable_refusal,
 )
 from promptpotter.application.preflight import check_cap_funds_round, check_search_split_holds_round
-from promptpotter.application.scoring.sample_measurement import measured_cell_price
+from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import partition_bank
+from promptpotter.domain.campaign import Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.command_payloads import HeadToHeadRequest, MintHeadToHeadPayload, StartCheckinPayload
+from promptpotter.domain.command_payloads import (
+    HeadToHeadRequest,
+    MintCampaignPayload,
+    MintHeadToHeadPayload,
+    StartCheckinPayload,
+)
 from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
-from promptpotter.domain.money_text import bill_text
+from promptpotter.domain.money_admit import declare_run_budget
+from promptpotter.domain.money_text import bill_text, usd_text
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget, CellPrice
@@ -156,19 +164,64 @@ def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice
 
 
 class StartPreview(StrictModel):
-    """A draft's Start as its form holds it: the `start-checkin` press it posts, priced on the arms that press mints."""
+    """A start as its form or its line holds it: the press it posts, and what that press costs."""
 
-    press: StartCheckinPayload | None = Field(
-        description="Posted as served: the launch as asked, or its arms as one head-to-head on the launch's bound; "
-        "null where run init refuses a config it lays (`refusal`)."
+    press: StartCheckinPayload | MintCampaignPayload | None = Field(
+        description="Posted as served: the launch as asked, or a draft's arms as one head-to-head on the launch's "
+        "bound; null where the start is refused (`refusal`)."
     )
-    unsent: list[Said] = Field(description="Each launch field the press leaves out, and why.")
-    price: HeadToHeadPrice | None = Field(description="The press's arms priced; null with no arm or no priced cell.")
+    unsent: list[Said] = Field(default_factory=list, description="Each launch field the press leaves out, and why.")
+    costs: str | None = Field(
+        default=None,
+        description="SERVED: the most the press may cost, or why nothing bounds it; null beside `refusal`.",
+    )
+    price: HeadToHeadPrice | None = Field(
+        default=None, description="A draft's arms priced; null with no arm or no priced cell."
+    )
     unpriced: Refusal | None = Field(
+        default=None,
         description="`cell_unpriced`: no archive row prices a cell of the press's arms, so the price is unknown and "
-        "the press stands."
+        "the press stands.",
     )
-    refusal: Refusal | None = Field(description="Run init's refusal of a config the press lays: no press is served.")
+    refusal: Refusal | None = Field(default=None, description="The start's refusal as asked: no press is served.")
+
+
+def costs_text(costs: Sequence[float | str]) -> str:
+    """A start's words, each root's bound in *costs* or why it has none: the first reason, else the bounds' sum."""
+    if reasons := [cost for cost in costs if isinstance(cost, str)]:
+        return f"Unpriced: {reasons[0]}."
+    return f"It costs at most {usd_text(sum(cost for cost in costs if not isinstance(cost, str)))}."
+
+
+def capped_cost(purpose: Purpose, budget: Budget) -> float | str:
+    """What *budget* alone bounds of a root fenced *purpose*: a search's whole bill, never a comparison's, whose
+    held-out passes its budget leaves out (`campaign.py::ceiling_meter`)."""
+    if budget.usd is None:
+        return "it sets no dollar cap"
+    return budget.usd if ceiling_meter(purpose) == "bill" else "its held-out passes are billed past its dollar cap"
+
+
+async def start_cost(plan: CyclePlan, requested: Budget, *, framed: bool) -> float | str:
+    """The most *plan* may bill on *requested*, or why nothing bounds it: its dollar cap, or its cells at the most one
+    may cost, a held-out pass being graded past a comparison's cap."""
+    config = plan.cycle.config
+    budget, _ = declare_run_budget(config.optimization.budget, armed=Budget(), requested=requested)
+    if isinstance(capped := capped_cost(plan.purpose, budget), float):
+        return capped
+    if budget.rounds != 0 and budget.usd is None:
+        return capped
+    if not framed:
+        return "its dataset's task is framed first, by a call nothing bounds"
+    cell = await cell_bound(plan.session, plan.pipeline_params)
+    if cell is None or cell.usd is None:
+        unpriced = () if cell is None else cell.unpriced
+        return f"no rate on file prices {', '.join(unpriced)}" if unpriced else "its backend bounds no cell"
+    origin, held_out = min(config.sp_budget_origin, len(plan.partition.search)), len(plan.partition.bench)
+    if budget.rounds == 0:
+        # Its origin is what it elects, so one held-out pass grades both.
+        return (origin + held_out) * cell.usd
+    assert budget.usd is not None
+    return budget.usd + 2 * held_out * cell.usd
 
 
 async def dataset_price(stores: Stores, plan: HeadToHeadPlan, dataset: RunnableDefinition) -> HeadToHeadPrice:
@@ -191,7 +244,7 @@ def arm_resolutions(
     *,
     name: str,
 ) -> list[Resolution]:
-    """Each arm of *heads* as its mint lays it (`mint.py::arm_config`) over the launch *source* a start reads (its
+    """Each arm of *heads* as its mint lays it over the launch *source* a start reads (its
     connector, local pipeline and layers), in *heads*' order; run init's refusal of any is raised: nothing is priced
     that run init refuses. *name* is the dataset its mint holds."""
     merges = [
