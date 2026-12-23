@@ -779,8 +779,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - **The registry's capacity is a callable of a count nothing varies by** (h1b, 12-23; chain h1c, after b2):
   `jobs/registry.py::JobRegistry.__init__`'s `capacity` and its 16 `capacity=lambda` sites under `tests/edges`.
   **Re-test:** `git grep -c "capacity=lambda" -- tests` prints nothing.
-- **The browser says what each read stands on** (h1, 12-23; r24g): `webapp/lib/api/reads.ts`'s `subject:` lines
-  and the `X-Feed-Subject` header. **Re-test:** `git grep -c "subject: " -- webapp/lib/api/reads.ts` prints nothing.
 - **A host's page cannot ask "unchanged"** (h1, 12-23; chain h2): `read_params.py::ReadParams.enveloped` is framed
   on HTTP alone. **Re-test:** the MCP door frames the same envelope.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
