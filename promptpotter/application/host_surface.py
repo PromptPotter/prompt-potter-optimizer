@@ -430,7 +430,7 @@ class ShowRun(FrozenModel, HostRequest[ShownRun]):
 class ReadAddress(FrozenModel, HostRequest[ReadEnvelope]):
     """The drawn page's own read: the answer at an address, or a null body where the validator held still stands."""
 
-    address: str = Field(min_length=1, description="The read's address, as `ReadParams.read_address` spells it.")
+    address: str = Field(min_length=1, description="A read's route under the API, its query included.")
     held: str | None = Field(default=None, description="The validator of the answer the page holds.")
 
     async def answered_by(self, session: HostSession) -> ReadEnvelope:
@@ -438,12 +438,14 @@ class ReadAddress(FrozenModel, HostRequest[ReadEnvelope]):
             read = read_at(self.address)
         except NotFoundError as exc:
             raise ForbiddenError(_ONLY_READS) from exc
-        if not read.host or read.frame is not None or read.framing == "file":
+        # A write's address, `/commands/<kind>`, reads as the command of that id.
+        writes = isinstance(read, CommandParams) and read.command_id in CommandKind
+        if writes or not read.host or read.frame is not None or read.framing == "file":
             raise ForbiddenError(_ONLY_READS)
         return await read.enveloped(session.caller, self.held)
 
 
-# No command is a read's address, so a press in the page meets this.
+# What a press in the page meets, and a read no host is answered.
 _ONLY_READS = "This box only reads: ask for it in the chat, or open PromptPotter."
 
 # What a door offers beside the catalogue where its host draws `HOST_PAGE`: each described by its own model.

@@ -788,8 +788,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   and the `X-Feed-Subject` header. **Re-test:** `git grep -c "subject: " -- webapp/lib/api/reads.ts` prints nothing.
 - **Three terminal reads have no row** (h1, 12-23; r24i): `trail`, `ab` and the archive inventory.
   **Re-test:** each is a `ReadKind`.
-- **A host's page cannot ask "unchanged"** (h1, 12-23; chain h2): `read_params.py::ReadParams.enveloped` is framed
-  on HTTP alone. **Re-test:** the MCP door frames the same envelope.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,

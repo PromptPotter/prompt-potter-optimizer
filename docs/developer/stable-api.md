@@ -131,7 +131,7 @@ curl -sH "$H" $BOX/api/v1/commands/$COMMAND_ID       # poll: the command's statu
 curl -sH "$H" $BOX/api/v1/cycles/$CAMPAIGN::$CYCLE/export   # fetch, once a round closed
 ```
 
-The same token opens an MCP session at `$BOX/mcp/` (Streamable HTTP), serving the host registry the `mcp` verb serves over stdio ([`../operations/access-model.md`](../operations/access-model.md) § The perimeter).
+The same token opens an MCP session at `$BOX/mcp/` (Streamable HTTP), serving the host registry the `mcp` verb serves over stdio ([`../operations/access-model.md`](../operations/access-model.md) § The perimeter). A client that declares the `io.modelcontextprotocol/ui` extension is offered, once the page is built, `ui://promptpotter/run` with `show-run`, which draws a run's views in it, and `read`, the page's own: a read's address, and the validator held, answered by its body and validator (a null body is "unchanged"). Neither is offered to any other client.
 
 A malformed, unknown or revoked token is a 401 naming its next act (`code` `token_malformed`, `token_unknown`, `token_revoked`); a revoke also ends the token's open streams within one tick (`cycle_reads.py::cycle_event_frames`, `::feed_frames`). The token draws its account's rate buckets as a session does.
 
