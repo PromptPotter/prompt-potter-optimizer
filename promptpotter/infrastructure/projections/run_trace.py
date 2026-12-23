@@ -224,7 +224,9 @@ class _Tree:
             case PassGradedRecord(verification=done):
                 read = None if record.reading is None else filed_dump(record.reading)
                 said = {"state": record.state, "reading": read, "refusal": record.refusal}
-                self.candidate(self._entered, done.arm.key, done.kind).said |= said
+                # Its cells may be an earlier round's, whose number this line does not name.
+                of = [span for (_, *walked), span in self._candidates.items() if walked == [done.arm.key, done.kind]]
+                (of[-1] if of else self.candidate(self._entered, done.arm.key, done.kind)).said |= said
             case RoundClosedRecord():
                 self._closed(record)
             case ErrorRecord():
@@ -388,14 +390,19 @@ def _cell_of(record: SampleStartedRecord | SampleScoredRecord) -> tuple[object, 
 
 
 def _spread(span: Span) -> None:
-    """Each parent's times over its children's."""
+    """Each parent's times over its children's; a child no line timed stands at its parent's start."""
     for child in span.children:
         _spread(child)
         span.covers(child.start, child.end)
+    for child in span.children:
+        if math.isinf(child.start):
+            child.covers(span.start, span.start)
 
 
 def _round(segment: Segment, book: Money, seats: Iterable[_Seat] = ()) -> Span:
     tree = _Tree(Span(f"{_run_of(segment.ledger)}@{segment.start}/round", "init", "round"), book)
+    opened = _stamped(segment.ledger, segment.lines[0]) or 0.0
+    tree.root.covers(opened, opened)
     for key, record in segment.records():
         tree.feed(key, record)
     for seat in seats:

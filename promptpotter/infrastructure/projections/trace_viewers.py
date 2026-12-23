@@ -1,5 +1,6 @@
 """The two viewers a run's trace is written to, each on by its own settings and importing its client only then."""
 
+import base64
 import json
 import os
 from collections.abc import Iterable, Iterator
@@ -35,6 +36,10 @@ def _text(value: object) -> str:
 
 def _ns(at: float) -> int:
     return int(at * 1_000_000) * 1_000
+
+
+def _base64(hexed: str) -> str:
+    return base64.b64encode(bytes.fromhex(hexed)).decode()
 
 
 def _counts(tokens: TokenAccount, names: dict[str, str]) -> dict[str, int]:
@@ -184,7 +189,9 @@ class Mlflow:
     def __init__(self, uri: str) -> None:
         require_extra(Extra.OBSERVABILITY)
         # MLflow reports its own use to its makers unless told not to; its retries outlast a run's end by minutes.
+        # The hint is a line it prints at a coding agent, into the run's own terminal.
         for name, value in (
+            ("MLFLOW_DISABLE_AGENT_HINT", "1"),
             ("MLFLOW_DISABLE_TELEMETRY", "true"),
             ("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "1"),
             ("MLFLOW_HTTP_REQUEST_TIMEOUT", str(_TIMEOUT_S)),
@@ -274,9 +281,9 @@ class Mlflow:
             code = "STATUS_CODE_OK" if span.error is None else "STATUS_CODE_ERROR"
             yield MlflowSpan.from_dict(
                 {
-                    "trace_id": trace.id,
-                    "span_id": trace.span_id(span),
-                    "parent_span_id": None if parent is None else trace.span_id(parent),
+                    "trace_id": _base64(trace.id),
+                    "span_id": _base64(trace.span_id(span)),
+                    "parent_span_id": None if parent is None else _base64(trace.span_id(parent)),
                     "name": span.name,
                     "start_time_unix_nano": _ns(span.start),
                     "end_time_unix_nano": _ns(span.end),
