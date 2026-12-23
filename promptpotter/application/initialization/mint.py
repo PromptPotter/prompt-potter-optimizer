@@ -85,6 +85,7 @@ from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import CellUnscoreableError, ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
@@ -261,7 +262,8 @@ class ConfigDriftError(ConflictError):
         # What moved under an unmoved origin: each alone refuses, as a moved origin does.
         self.moved = bool(floors_moved or revision_moved or identity_moved or rows_moved)
         stored = campaign.root_content_hash
-        named = ", ".join(rows_moved[:5]) + (f" and {more} more" if (more := len(rows_moved) - 5) > 0 else "")
+        named = ", ".join(truncate(" ".join(row.split()), 80) for row in rows_moved[:5])
+        named += f" and {more} more" if (more := len(rows_moved) - 5) > 0 else ""
         super().__init__(
             f"campaign {campaign.campaign_id} no longer runs as minted"
             f"{'' if stored == current_hash else f' (origin {stored}, now {current_hash})'}"
