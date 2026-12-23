@@ -5,7 +5,7 @@ import zlib
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from itertools import pairwise, zip_longest
+from itertools import zip_longest
 from typing import NamedTuple
 
 from promptpotter.application.intelligence.rasch import expected_information, expected_score_gain
@@ -44,16 +44,15 @@ from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, Tran
 from promptpotter.application.optimizers.potter.records import ExplorationBudget
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
 from promptpotter.application.scoring.row_diagnostics import grader_readings
-from promptpotter.domain.arms import Concluded, Cut, Measured, arm_end
+from promptpotter.domain.arms import Concluded, Cut, Measured
 from promptpotter.domain.bank import sample_tag
-from promptpotter.domain.candidate_diff import IDEA_MATCH_MARK, candidate_idea, same_idea
 from promptpotter.domain.connector import unit_count, unit_plural
 from promptpotter.domain.failures import fatal_validation_failures
 from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.opt_search_point import Locus, candidate_delta
-from promptpotter.domain.paired_reading import ArmKey, LiftSide, PairedReading, ReadingState, level_text
+from promptpotter.domain.opt_search_point import Locus
+from promptpotter.domain.paired_reading import ArmKey, LiftSide, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, RoundEnding
@@ -696,13 +695,10 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
 
 @dataclass(frozen=True)
 class _Edit:
-    """Diffed against the round BEFORE its own: its own round's ``prompts`` is the winner's."""
-
     round: Round
     key: ArmKey
     candidate: Concluded
     made_from: str
-    idea: frozenset[str]
 
     @property
     def mechanism(self) -> str:
@@ -725,10 +721,14 @@ class _Edit:
         return self.round.vs_reference(self.key)
 
     @property
-    def verdict(self) -> bool:
-        """A lift off the noise on the parent's whole set: what an idea is judged on."""
-        whole = None if self.reading is None else self.reading.on_whole_set
-        return whole is not None and whole.separated
+    def verdict(self) -> str:
+        """The election's own word on it, never a second test beside it."""
+        election = self.round.election
+        return _LED[election.ending] if self.led else "not elected"
+
+    @property
+    def led(self) -> bool:
+        return self.round.election.leading == self.key
 
     def flipped(self) -> FlippedCells[str]:
         return flipped_keys(self.round.reference_rows(self.key), self.cells())
@@ -738,26 +738,35 @@ class _Edit:
         return self.round.rows(self.key)
 
 
+#: What the election did with the arm it ended on.
+_LED: dict[RoundEnding, str] = {
+    RoundEnding.ADOPTED: "adopted",
+    RoundEnding.CROWNED: "won its round",
+    RoundEnding.MOVED: "led its round uncrowned, and the line moved onto it",
+    RoundEnding.HELD: "led its round, not crowned",
+    RoundEnding.REELECTED: "re-elected by a layer",
+}
+
+
 def _made_from(cand: Concluded, labels: Mapping[str, str]) -> str:
     return " + ".join(labels[i] for i in cand.individual.lineage.parent_ids if i in labels)
 
 
 @view_fact
 def _edits(b: PotterView) -> list[_Edit]:
-    """Windowed on rounds that EDITED: C0 carries a candidate that changed nothing; a refused arm
-    counts whatever it changed, its refusal being what the generator is told."""
-    by_round: list[list[_Edit]] = []
+    """Windowed on rounds that EDITED: a refused arm counts whatever it changed, its refusal being what the generator
+    is told."""
     labels = _labels(b)
-    for parent_round, rr in pairwise(b.lineage.rounds):
-        parent = parent_round.head.individual
-        edits = [
-            _Edit(rr, key, cand, _made_from(cand, labels), candidate_idea(cand.individual, parent))
+    by_round = [
+        [
+            _Edit(rr, key, cand, _made_from(cand, labels))
             for key, cand in rr.proposed.items()
-            if isinstance(cand, Cut | Measured) and (cand.invalid or candidate_delta(cand.individual, parent).moved)
+            if isinstance(cand, Cut | Measured)
+            and (cand.invalid or cand.individual.id not in cand.individual.lineage.parent_ids)
         ]
-        if edits:
-            by_round.append(edits)
-    return [edit for edits in by_round[-MEMORY_ROUND_CAP:] for edit in edits]
+        for rr in b.lineage.rounds
+    ]
+    return [edit for edits in [held for held in by_round if held][-MEMORY_ROUND_CAP:] for edit in edits]
 
 
 @dataclass
@@ -801,45 +810,14 @@ def _theta_fit_on_formula(b: PotterView) -> bool:
 @signal("mutation_memory", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
 def _r_mutation_memory(b: PotterView) -> list[Item]:
     # This cycle alone under either purpose; an arm's own search is what is compared.
-    edits = _edits(b)
-    # First match wins: ↺ names the EARLIEST round, true whatever rows the composition affords.
-    lines: list[str] = []
-    seen: list[tuple[int, frozenset[str]]] = []
-    charged = _theta_fit_on_formula(b)
-    for edit in edits:
-        echoes = [r for r, prev in seen if same_idea(edit.idea, prev, threshold=IDEA_MATCH_MARK)]
-        seen.append((edit.round.round, edit.idea))
-        whole = None if edit.reading is None else edit.reading.on_whole_set
-        label = edit.name
-        if edit.candidate.invalid:
-            refusals = "; ".join(
-                vf.reason.value if vf.axis is None else f"{vf.reason.value} at {vf.axis}"
-                for vf in fatal_validation_failures(edit.candidate.validation_failures)
-            )
-            row = f"{label} refused before a cell ({refusals}) · {edit.mechanism}"
-        elif edit.verdict:
-            row = _edit_row(edit, b.ruler.position_of, charged=charged)
-        elif whole is not None:
-            # Inside the noise says nothing of the idea, so no cell it gained or lost is shown.
-            row = f"{label} inside the noise · {edit.mechanism}"
-        elif arm_end(edit.candidate) == "eliminated":
-            row = f"{label} eliminated short of its set · {edit.mechanism}"
-        elif isinstance(edit.candidate, Measured):
-            row = f"{label} unread against its parent · {edit.mechanism}"
-        else:
-            continue
-        mark = f"  ↺ same idea as r{echoes[0]} (x{len(echoes) + 1})" if echoes else ""
-        lines.append(f"  r{edit.round.round} {row}{mark}")
-    lines.reverse()
+    lines = [f"  r{edit.round.round} {edit.name} {_edit_outcome(b, edit)}" for edit in reversed(_edits(b))]
     items = (
         [
             *trusted(
-                "ALREADY TRIED (this cycle, newest round first — every edit by the arm it was made from and the mechanism it "
-                "tested: one that separated from the arm it was read against with both scores and the cells "
-                "it gained and lost, one inside the noise, eliminated or unread as that alone, one "
-                "refused before a cell with the refusal's reason; one that lost here does not "
-                "improve by being proposed again; ↺ marks an idea already tried in an earlier "
-                "round, in whatever field it was written into):"
+                "ALREADY TRIED (this cycle, newest round first — every edit by the arm it was made from, what its "
+                "round's election did with it, its score against the arm that round read it against, and the "
+                "mechanism it tested, the arm that led with the cells it gained and lost; one that lost here does "
+                "not improve by being proposed again):"
             ),
             *(Item(UntrustedText(ln)) for ln in lines),
         ]
@@ -855,25 +833,32 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
     return items
 
 
-def _edit_row(edit: _Edit, position_of: Mapping[str, int], *, charged: bool) -> str:
-    fold = edit.round.folds.get(edit.key)
-    # A verdict's reading covers the parent's whole set, so its two levels share their cells.
-    reading = edit.reading
-    parent = reading.reference_level("fitness") if reading else None
-    if fold is not None and (fitness := fold.role("fitness")) is not None and parent is not None:
-        scored = f"{level_text(fitness.value, fitness.unit)} vs {edit.against} {level_text(parent, fitness.unit)}"
-    else:
-        scored = "scored in full"
-    composite = reading.reference_level("composite") if reading and charged else None
-    if fold is not None and (own := fold.value("composite")) is not None and composite is not None:
-        scored += f", composite {own:.3f} vs {composite:.3f}"
-    delta = edit.flipped()
+def _edit_outcome(b: PotterView, edit: _Edit) -> str:
+    cand, pair = edit.candidate, edit.reading
+    if cand.invalid:
+        refusals = "; ".join(
+            vf.reason.value if vf.axis is None else f"{vf.reason.value} at {vf.axis}"
+            for vf in fatal_validation_failures(cand.validation_failures)
+        )
+        return f"refused before a cell ({refusals}) · {edit.mechanism}"
+    if isinstance(cand, Cut) and not edit.led:
+        # The cells a stop kept are the ones that stopped it, so no score is said of them.
+        return f"{cand.kind} short of its set · {edit.mechanism}"
+    if not isinstance(pair, ReadPair):
+        return f"{edit.verdict}, unread against {edit.against} · {edit.mechanism}"
+    lift = pair.headline
+    ran = unit_count(pair.coverage.scored, b.target.measured_unit)
+    scored = f"{lift.rate_b_text} vs {edit.against} {lift.rate_a_text} on {ran} both ran"
+    scored += f", {lift.flips.gained} won, {lift.flips.lost} lost"
+    if _theta_fit_on_formula(b) and (composite := pair.lift("composite")) is not None:
+        scored += f", composite {composite.rate_b:.3f} vs {composite.rate_a:.3f}"
+    delta = edit.flipped() if edit.led else FlippedCells[str]([], [], [])
     cells = "".join(
-        f" · {verb} {', '.join(sample_tag(position_of[key]) for key in keys)}"
+        f" · {verb} {', '.join(sample_tag(b.ruler.position_of[key]) for key in keys)}"
         for verb, keys in (("gained", delta.gained), ("lost", delta.lost))
         if keys
     )
-    return f"{edit.name} {scored} · {edit.mechanism}{cells}"
+    return f"{edit.verdict}: {scored} · {edit.mechanism}{cells}"
 
 
 @signal("measurand", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
