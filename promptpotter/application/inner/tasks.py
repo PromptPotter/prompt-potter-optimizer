@@ -331,9 +331,9 @@ def seat_layer(cell: Seat, solver: Sequence[PipelineNode]) -> Layer[str]:
 def enter_inner_cell(
     campaigns: CampaignStore, campaign_id: str, host: MeasuredPass, task: str
 ) -> tuple[ArmOf, Spawner]:
-    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks, its ruler that campaign's
-    lines alone, whoever asks and whenever; *host* is the
-    outer pass whose cell it is, which only the outer task knows, and *task* the panel cell it measures."""
+    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks, its ruler for that campaign's
+    lines; *host* is the outer pass whose cell it is, which only the outer task knows, and *task* the panel cell it
+    measures."""
     # INSIDE the cell's own task, or the cleared bucket leaks to the spawner.
     spawner = Spawner(
         require_spend_book("an inner cell"),
