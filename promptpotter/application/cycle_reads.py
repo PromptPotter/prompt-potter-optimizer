@@ -32,7 +32,6 @@ from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.infrastructure.landed import landing_of
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
 from promptpotter.infrastructure.store.dataset_access import definition_names, definition_version
 from promptpotter.infrastructure.store.family_ray_queries import (
@@ -192,7 +191,7 @@ class CycleFrame(ProjectionEnvelope):
 
 
 def _batch(tail: CycleLedgerTail, cycle: ViewedCycle) -> list[CycleFrame]:
-    """The tail's next batch under the landing the root stands in now. A snapshot names the head its tail met, and the
+    """The tail's next batch. A snapshot names the head its tail met, and the
     dashboard, read after it, holds at least that head: a line landing between the two is in the dashboard and is the
     tail's next frame too, a re-ask, never a line missed."""
     address = Subject.of(cycle.path).address
@@ -202,15 +201,13 @@ def _batch(tail: CycleLedgerTail, cycle: ViewedCycle) -> list[CycleFrame]:
             address=address,
             payload=served_dashboard(cycle.stores, cycle.hop) if frame.kind == "stream_snapshot" else None,
         )
-        for frame in tail.read_new(landing_of(cycle.stores.jobs_dir))
+        for frame in tail.read_new()
     ]
 
 
-async def cycle_event_frames(
-    caller: Caller, cycle: ViewedCycle, since: int | None, landing: str | None
-) -> AsyncGenerator[CycleFrame]:
-    """With no cursor, or one of another landing, a snapshot first; with one of the root's landing, the lines past it."""
-    tail = CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, filable(cycle.stores.identity), since, landing)
+async def cycle_event_frames(caller: Caller, cycle: ViewedCycle, since: int | None) -> AsyncGenerator[CycleFrame]:
+    """With no cursor a snapshot first; with one, the lines past it."""
+    tail = CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, filable(cycle.stores.identity), since)
     for frame in await asyncio.to_thread(_batch, tail, cycle):
         yield frame
     async for _ in _signed_ticks(caller, _TAIL_POLL_INTERVAL_S):

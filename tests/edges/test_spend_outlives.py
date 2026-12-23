@@ -15,7 +15,7 @@ from edges.spend_world import _billed, _line, _minted, _pay, _sent_on
 from promptpotter.application.account_activity import account_activity
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.reset import apply_reset, plan_reset
+from promptpotter.application.maintenance.landing import land
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.job import CampaignLaunch
@@ -217,7 +217,8 @@ def test_a_reset_over_a_reshaped_ledger_drops_it_and_keeps_the_accounts_charges(
         ("its launches today", lambda: len(quota.list_launched_today())),
     )
     kept = [read() for _, read in survivors]
-    apply_reset(plan_reset(stores.projects_root, tenant_id=None))
+    wiped = land(stores.root, reset=True, writes=True)
+    assert wiped.refused is None, wiped.refusal
     assert not stores.campaigns.iter_campaign_dirs(), "a reset kept a campaign it cannot read"
     for (survivor, read), was in zip(survivors, kept, strict=True):
         assert read() == was and was, f"a reset moved {survivor}, or the fact read none"

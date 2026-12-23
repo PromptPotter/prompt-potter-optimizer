@@ -38,16 +38,16 @@ The latest launch is the box log's fold, never a file (`records/box.py::Box.late
 `python -m promptpotter <verb> --help`. What `--help` does not say:
 
 - **`compact-archive` is the only verb that can destroy a measurement**; its `purge-cold --apply` and `reclaim --apply` (one dataset's answers, whole, its plan naming the runs it breaks) are irreversible, and `origin`/`parent` answers are never eligible for a compaction.
-- `reset`, `land-data`, `deploy-wait` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
+- `land-data` and `deploy-wait` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
 - Nothing the loop decides reads the noise floor (`CampaignConfig.origin_replicates`). A held-out pass holds a machine slot and an account reservation, refused `409 cycle_busy` / `409 machine_busy` rather than queued.
 
 ## Layout
 
-The SURVIVOR and CACHE files — their paths and the shape each must keep across a release — are [`../specs/data-root.generated.json`](../specs/data-root.generated.json), generated from `infrastructure/data_root.py::KINDS`, whose row names every file's fate; `reset` and `land-data` are that table applied ([`../decisions.md`](../decisions.md) § 0011). What the generated file cannot say is the RUN data, and which file a reader should open:
+The SURVIVOR and CACHE files — their paths and the shape each must keep across a release — are [`../specs/data-root.generated.json`](../specs/data-root.generated.json), generated from `infrastructure/data_root.py::KINDS`, whose row names every file's fate; `land-data` is that table applied ([`../decisions.md`](../decisions.md) § 0011). What the generated file cannot say is the RUN data, and which file a reader should open:
 
 ```
 projects/{tenant_id}/
-  .workspace/                         # run data: `reset` drops it with the campaigns
+  .workspace/                         # run data: a reset drops it with the campaigns
     events.jsonl                      # workspace ledger — commands with no cycle, uploads, refusals
     commands.jsonl                    # the account's command log
   drafts/{draft_id}/                  # an open check-in, until Start or Discard

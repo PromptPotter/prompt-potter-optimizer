@@ -2765,9 +2765,6 @@ export interface StampedEnvelope {
    * a stream_snapshot's the head it read; null where the ledger holds no
    * line. */
   sequence: number | null;
-  /** The landing the root stood under when this frame was read: a landing may
-   * rewrite any ledger, so a `sequence` is valid within one. */
-  landing: string;
   /** The run's current state as of this frame — what it is doing and what still
    * holds. Whole on every frame, so a client renders the newest one and folds
    * nothing. */
@@ -5678,7 +5675,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "1205bda2072b7824";
+export const SERVED_CONTRACT = "d45cd0bd379f9ec6";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5708,8 +5705,6 @@ export interface ReadQueries {
   "cycle-events": {
     /** The `sequence` of the last frame the asker read. */
     since?: number | null;
-    /** The `landing` that frame named; asked with `since` alone. */
-    landing?: string | null;
   };
   "cycle-export": {
     /** chat: Chat — the candidates as compact text; report: Report — that text under

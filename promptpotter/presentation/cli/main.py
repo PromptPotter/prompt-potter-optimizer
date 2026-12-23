@@ -575,35 +575,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         args=(ACTIVE_CAMPAIGN, ACTIVE_CYCLE),
     ),
     Verb(
-        "reset",
-        "cli.commands.writes:cmd_reset",
-        terminal_only="it drops run data under the operator's own hand, which no tenant door may",
-        entry=Entry.AS_IS,
-        help="Drop the selected tenant's run data and every file no row of `infrastructure/data_root.py` names; keep "
-        "survivors (who an account is, its keys, the install's config) and the caches; what it was granted and charged "
-        "is run data (decisions § 0011), so the next `new` hits cache. It loads nothing first: run data that no "
-        "longer loads is what it drops. Refused, exit 3, while a run in reach is live or a draft is held, and where "
-        "another release landed the root: `land-data --reset` resets that one.",
-        args=(
-            Arg(
-                "--all-tenants",
-                dest="all_tenants",
-                action="store_true",
-                help="Reset the whole data root: every tenant, every inner tree and the install's "
-                "own run data (default: only the tenant named by --tenant and its inner trees).",
-            ),
-            Arg(
-                "--yes", action="store_true", help="Skip the y/N confirmation prompt. Required for non-interactive use."
-            ),
-            Arg(
-                "--dry-run",
-                dest="dry_run",
-                action="store_true",
-                help="List the paths that would be removed; touch nothing. Recommended first run.",
-            ),
-        ),
-    ),
-    Verb(
         "verify",
         "cli.commands.measure:cmd_verify",
         welcome=True,
@@ -685,8 +656,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             Arg(
                 "--reset",
                 action="store_true",
-                help="Also drop every account's run data, as `reset --all-tenants` does, whichever landing key "
-                "wrote it; a file no row names still refuses; refused while a run is live.",
+                help="Also drop every account's run data, whether it loads or not, and keep every survivor and cache; a "
+                "file no row names still refuses; refused while a run is live or a draft is held.",
             ),
             Arg(
                 "--dry-run",

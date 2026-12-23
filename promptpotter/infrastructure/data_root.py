@@ -302,7 +302,7 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
     *rows(
         _WS,
         ("draft", f"{_DRAFT}/{DRAFT_FILE}", _RUN, _DRAFT_SHAPE),
-        # Retired by the hold `reset` takes on it, with the draft it claims.
+        # Retired by the hold a reset takes on it, with the draft it claims.
         ("draft claim", f"{DRAFTS_DIR}/.*.claim", _RUN, HELD),
         ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, LEDGER),
         # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.

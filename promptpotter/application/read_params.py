@@ -10,7 +10,7 @@ import inspect
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Literal, Self, cast, get_args
+from typing import Any, ClassVar, Literal, cast, get_args
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -696,23 +696,15 @@ class CycleEventsParams(
     Not found only for an unknown cycle; a running, paused or finished one answers one
     ``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it
     read), then every later record as a bodiless frame (``kind`` = its record_type,
-    ``sequence`` = its ledger offset), with a heartbeat comment every 15 s; every frame names
-    its ``landing``. Resumed on a frame's ``since`` and ``landing``, it answers only the lines
-    past it; on a cursor of another landing, a snapshot first. It ends at the first tick its
-    caller's session or token no longer stands.
+    ``sequence`` = its ledger offset), with a heartbeat comment every 15 s. Resumed on
+    a frame's ``since``, it answers only the lines past it. It ends at the first tick its caller's
+    session or token no longer stands.
     """
 
     since: int | None = Field(default=None, ge=0, description="The `sequence` of the last frame the asker read.")
-    landing: str | None = Field(default=None, description="The `landing` that frame named; asked with `since` alone.")
-
-    @model_validator(mode="after")
-    def _cursor_whole(self) -> Self:
-        if (self.since is None) != (self.landing is None):
-            raise ValueError("a cursor is `since` and `landing` together")
-        return self
 
     def answer(self, caller: Caller) -> AsyncIterator[CycleFrame]:
-        return cycle_event_frames(caller, self.viewed(caller), self.since, self.landing)
+        return cycle_event_frames(caller, self.viewed(caller), self.since)
 
 
 class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFeedFrame):
