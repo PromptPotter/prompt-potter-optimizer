@@ -40,6 +40,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, 12-23) | none yet · 10 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, ln10, ln11, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
+| B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23) | 1 row | P, T (its row) | its row rides the next chain that moves potter's, capo's and gepa's keys |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
@@ -340,6 +341,23 @@ drops run data; ln11, 12-23: a root on another landing key is refused, by the ru
 · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
 framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; no row stands · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
+
+## R37 · What a scored cell costs the one event loop is its own work, never a recomputation of what already stood
+
+Lane B, beside R18 · **PARTLY** (sp2, 12-23: a key's lock byte is its own hash, so `keys.lock` is never written; a book
+reads its own hold tree with no job's liveness asked, and its room once per line landed; a read's bank files no
+checkpoint of its own) · 1 row stands · keys: P and T, its row's · files: `intelligence/rasch.py`. One process a
+seat, not planned, would need:
+
+- the ceiling counted across processes: `infrastructure/backend.py::_SENDING` counts the calls out, and
+  `store/root.py::SendPacings` paces the sends, per process, so four seats would send four ceilings' worth;
+- a seat's pause, spawner and hold handed over by its job's lines: today its task's copied `RunScope` carries them.
+
+- **One decision fits its field twice** (sp2, 12-23): `race.py::PoBBCheck.check` asks `rasch.py::p_best_shares`, then
+  its `cuts_on` text's `p_best` row asks the same field again: every second call, 11% of the loop's CPU on a four-seat
+  L4 round. Holding the last field read moves no number, decision or request, but the behaviour keys of capo,
+  gepa and potter hash that code (`scripts/offline_run.py::unrun`), so their treatment digests move. **Re-test:** over
+  a run, no call of `p_best_shares` repeats the one before it.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
