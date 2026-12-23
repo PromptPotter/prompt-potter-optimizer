@@ -39,7 +39,6 @@ class ValidationReason(enum.StrEnum):
     SHOT_REPEATED = "shot_repeated"
     SHOTS_OVER_CAP = "shots_over_cap"
     NOT_IN_BLOCK_POOL = "not_in_block_pool"
-    CITATION_NOT_IN_PANEL = "citation_not_in_panel"
     OVER_CEILING = "over_ceiling"
     # A role tag or a fence tag an edit adds: the reply carries markup its prompt quoted.
     INJECTED_MARKUP = "injected_markup"

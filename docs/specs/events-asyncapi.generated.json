@@ -6205,7 +6205,6 @@
           "shot_repeated",
           "shots_over_cap",
           "not_in_block_pool",
-          "citation_not_in_panel",
           "over_ceiling",
           "injected_markup",
           "edit_anchor_not_one_span",
