@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **An L4 run can vary an optimizer's settings, not only its prompts**: a manifest row lists the settings an outer run may write.
+- **Claude can draw a run's live views in the chat**, where the app shows a server's pages: ask for a run, or for its leader, candidates, spend, heatmap, samples or optimizer. Each call draws a new box, which refreshes while you look at it and only reads.
+- **Start a campaign from a dataset, an earlier campaign or one of its candidates**, with several roots at once, from the browser too.
+- **Join, move, remove or rename a campaign's roots at any time** (`edit-campaign`, which replaces `rename-campaign`), and read a verdict or the one command that would give it.
 - **A scoring formula can hold a list of constants, pass text to any function, and run one generator** of at most 256 items inside `average`, `min` or `max`. New functions `field`, `keys` and `same` read a JSON reply's and gold's fields, and `average` averages numbers; a field the reply lacks, read as a number, leaves the sample unscorable, never a 0.
 - **A dataset split can hold rows back for validation**: `dataset_split.validation` sets aside that many distinct samples beside the bench set and the demo pool, and no optimizer draws from them. Default 0, where nothing changes; a campaign that states only some of the split's keys takes the rest from the defaults.
 - **Validation rows come from the search side only**, so the bench set and demo pool of the same dataset and seed stay as they were. Nothing reads them yet: a campaign that sets the key gives up those search rows, and its partition record names them.
@@ -22,6 +25,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A read asked again answers "unchanged" at every door's row**, so a page left open re-downloads only what moved.
 - **A page re-asks only what a write moved**, and a launch's reading names the address of the cycle it started.
 - **`compact-archive inventory` is `archive-inventory`**, and `trail --json` names each line's `campaign`, `dataset` and `by`, with `by` blank where the account acted itself.
+- **A comparison's campaigns keep their own names when you relabel them**, and a deleted one's draw is never handed out again.
+- **A comparison says why it is not controlled, and still gives its verdict**: another budget, defaults, optimizer model or an operator's steer is named beside the result instead of silencing it. Only campaigns graded on different terms get no verdict.
 - **A read verb's `--help` says what the API and a host's tool say of that read.**
 - **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. A part's id is what its formula says. A dataset of yours that still says `scoring:` refuses the upgrade, named: write its `per_sample` as `fitness` and its `per_cell` as `objective` under `evaluator:`.
 - **The webapp's matcher picker and weight dials are gone**: you edit the evaluator's text, and a weight is a factor in the composite's formula. A lens names a part as `evaluator:<name>=<expression>`.

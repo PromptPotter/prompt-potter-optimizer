@@ -1,5 +1,6 @@
 import {
   API,
+  door,
   failureKind,
   failurePasses,
   type Conditional,
@@ -99,10 +100,14 @@ function ahead(version: FeedVersion, held: FeedVersion): boolean {
   return version.process !== held.process || version.n > held.n;
 }
 
+function finished(slot: Slot): boolean {
+  return slot.entry !== null && descriptorOf(slot).final?.(slot.entry.data) === true;
+}
+
 // The one rule of what a move re-asks: an answer that stood on nothing known is behind every move, one that
 // said its versions only behind a subject it named, and a final one behind none.
 function behind(slot: Slot, produced: Iterable<[string, FeedVersion]>): boolean {
-  if (slot.entry && descriptorOf(slot).final?.(slot.entry.data)) return false;
+  if (finished(slot)) return false;
   return [...produced].some(([subject, version]) => {
     if (slot.stood === null) return true;
     const held = slot.stood[subject];
@@ -353,7 +358,7 @@ export function dropCachedRead(id: string): void {
 function followFeed(signedIn: boolean): void {
   closeFeedStream?.();
   closeFeedStream =
-    signedIn && typeof EventSource !== "undefined"
+    signedIn && door.streams()
       ? openLiveStream<StampedFeedFrame>(() => `${API}${READ_ROUTES.feed}`, { surface: "feed" }, { frame: moved })
       : null;
 }
@@ -418,6 +423,15 @@ function syncRetry(): void {
   if (!wanted && retry !== null) {
     clearInterval(retry);
     retry = null;
+  }
+}
+
+// Where no stream says what moved, the page asks (`api/host-door.ts`): every mounted read whose answer stands on
+// something that moves, joining a flight in the air. A failed one is the retry's, or rests until the reader's *pressed*.
+export function askMounted(pressed: boolean): void {
+  for (const slot of mounted()) {
+    const stands = slot.stood === null || Object.keys(slot.stood).length > 0;
+    if (slot.failure ? pressed : stands && !finished(slot)) ask(slot, false);
   }
 }
 

@@ -558,6 +558,19 @@
         "title": "AheadArm",
         "type": "object"
       },
+      "AnswerState": {
+        "enum": [
+          "single",
+          "same_draw",
+          "one_side",
+          "running",
+          "apart",
+          "needs_rows",
+          "needs_bench",
+          "verdict"
+        ],
+        "type": "string"
+      },
       "AnswerTermsFile": {
         "additionalProperties": false,
         "description": "Uploaded answer terms, under every upload's one bound.",
@@ -754,38 +767,6 @@
           "bytes_freed"
         ],
         "title": "ArchiveReport",
-        "type": "object"
-      },
-      "Arm": {
-        "additionalProperties": false,
-        "description": "The head-to-head a campaign is an arm of, frozen at mint.",
-        "properties": {
-          "arm_key": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "title": "Arm Key",
-            "type": "string"
-          },
-          "head_to_head_id": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "title": "Head To Head Id",
-            "type": "string"
-          },
-          "replicate": {
-            "minimum": 1.0,
-            "title": "Replicate",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "head_to_head_id",
-          "arm_key",
-          "replicate"
-        ],
-        "title": "Arm",
         "type": "object"
       },
       "ArmContrast": {
@@ -1983,7 +1964,7 @@
       },
       "BenchSet": {
         "additionalProperties": false,
-        "description": "The bench set and grader behind a headline; two compare only where every field agrees.",
+        "description": "The bench set and grader behind a headline; two compare only where `graded_apart` names nothing.",
         "properties": {
           "bench_rows": {
             "$ref": "#/components/schemas/CellSet"
@@ -2193,6 +2174,56 @@
           "model"
         ],
         "title": "CallTarget",
+        "type": "object"
+      },
+      "CampaignAnswer": {
+        "additionalProperties": false,
+        "description": "What a campaign's roots say side by side, or the one priced command that would let them: a fold over the roots\nit reads, each by its name there, never stored.",
+        "properties": {
+          "campaign": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null where the root asked about stands in none.",
+            "title": "Campaign"
+          },
+          "next_acts": {
+            "description": "Each command `said` prices, its payload whole, posted as served; none its reader may not file.",
+            "items": {
+              "$ref": "#/components/schemas/NextAct"
+            },
+            "title": "Next Acts",
+            "type": "array"
+          },
+          "said": {
+            "description": "SERVED: the answer in words, a line each, its commands as a terminal types them.",
+            "title": "Said",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null beside no campaign, or roots that do not read: `said` says."
+          }
+        },
+        "required": [
+          "campaign",
+          "state",
+          "said",
+          "next_acts"
+        ],
+        "title": "CampaignAnswer",
         "type": "object"
       },
       "CampaignConfig": {
@@ -4401,7 +4432,7 @@
           "archive-campaign",
           "unarchive-campaign",
           "delete-campaign",
-          "rename-campaign",
+          "edit-campaign",
           "compact-archive",
           "edit-draft-campaign",
           "resolve-origin",
@@ -4609,20 +4640,29 @@
       },
       "Compare": {
         "additionalProperties": false,
-        "description": "A run of *arm*: it reads only what a fresh run would.",
+        "description": "A fenced search: it reads only what a fresh run would, and of the tenant ruler this version plus its own lines.",
         "properties": {
-          "arm": {
-            "$ref": "#/components/schemas/Arm"
-          },
           "kind": {
             "const": "compare",
             "default": "compare",
             "title": "Kind",
             "type": "string"
+          },
+          "ruler_version": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ruler Version"
           }
         },
         "required": [
-          "arm"
+          "ruler_version"
         ],
         "title": "Compare",
         "type": "object"
@@ -5054,10 +5094,14 @@
       },
       "ContrastArm": {
         "additionalProperties": false,
-        "description": "One arm of the matrix: a treatment, and the campaigns that ran it — its replicates.",
+        "description": "One arm of the matrix: a treatment on an origin, and the campaigns that ran it — its replicates.",
         "properties": {
           "optimizer": {
             "title": "Optimizer",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
             "type": "string"
           },
           "replicates": {
@@ -5076,6 +5120,7 @@
         "required": [
           "optimizer",
           "treatment_digest",
+          "origin",
           "replicates"
         ],
         "title": "ContrastArm",
@@ -5570,6 +5615,18 @@
         "additionalProperties": false,
         "description": "One cycle's own ask, as sent: a root's origin, a rebase's overrides, a fork's edit. Laid over its parent's\nlaid starts and what its cut read (`CycleConfig.laid`).",
         "properties": {
+          "came_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address a root's start was laid from, a root's or a candidate's; null from a dataset, and on a fork, whose mint names its parent.",
+            "title": "Came From"
+          },
           "config_overrides": {
             "$ref": "#/components/schemas/ConfigOverrides"
           },
@@ -6258,7 +6315,7 @@
                 "type": "null"
               }
             ],
-            "description": "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the draw, so without a seed the provider is still free to sample differently on identical input. It rides `hash_call`, so two campaigns differing only here bank separate replies rather than serving one campaign's answer under the other's name. `None` (default) draws each call's seed off the campaign id.",
+            "description": "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the draw, so without a seed the provider is still free to sample differently on identical input. It rides `hash_call`, so two campaigns differing only here bank separate replies rather than serving one campaign's answer under the other's name. `None` (default) draws each call's seed off the run seed.",
             "title": "Seed"
           },
           "temperature": {
@@ -6590,6 +6647,52 @@
           "start"
         ],
         "title": "DraftReopenResponse",
+        "type": "object"
+      },
+      "EditCampaignPayload": {
+        "additionalProperties": false,
+        "description": "Name a root, or move it into or out of a campaign; answered with what that campaign's roots now say side by\nside, or the one priced command that would let them. Its id still addresses it, and nothing of it is measured\nagain.",
+        "properties": {
+          "campaign": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign it joins, by name, leaving the one it stands in; null leaves and joins none. Unsent moves nothing.",
+            "title": "Campaign"
+          },
+          "campaign_id": {
+            "description": "The campaign, by its id or a prefix naming one.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its name wherever a human reads it, its campaign's too; `\"\"` restores the dataset-name fallback.",
+            "title": "Label"
+          }
+        },
+        "required": [
+          "campaign_id"
+        ],
+        "title": "EditCampaignPayload",
         "type": "object"
       },
       "EditDraftCampaignPayload": {
@@ -8617,7 +8720,7 @@
         "type": "object"
       },
       "GuardDifference": {
-        "description": "One thing two bench headlines can differ on. The first seven are ``BenchSet``'s fields.",
+        "description": "One thing two campaigns ran apart on. The first seven made their headlines two quantities (`PairGuard.differs_on`:\n`campaign.py::graded_apart`'s fields, then the origins' reading); the rest only searched apart, in the order\n`PairGuard.uncontrolled_on` serves them.",
         "enum": [
           "instrument_id",
           "dataset_hash",
@@ -8625,12 +8728,18 @@
           "bench_rows",
           "evaluator_id",
           "models",
-          "origin",
+          "origin_reading",
+          "origin_and_optimizer",
+          "bench_rows_seen",
+          "unfenced",
+          "ruler_version",
           "budget",
+          "bench_trigger",
+          "halt_at_fitness",
           "defaults",
           "optimizer_models",
           "human_intervened",
-          "origin_reading"
+          "draws_unpaired"
         ],
         "title": "GuardDifference",
         "type": "string"
@@ -8649,8 +8758,19 @@
         "additionalProperties": false,
         "description": "The campaigns' bench headlines side by side, and whether one bench set graded them all.",
         "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CampaignAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the campaign these stand in says, over every root of it; null where they stand in none."
+          },
           "contrasts": {
-            "description": "Every two bench-graded treatments, oldest arm as `a`.",
+            "description": "Every two bench-graded pairs of origin and treatment, oldest arm as `a`.",
             "items": {
               "$ref": "#/components/schemas/ArmContrast"
             },
@@ -8926,7 +9046,7 @@
         "description": "Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone.",
         "properties": {
           "arms": {
-            "description": "An id already declared takes these as further arms, each held to its record.",
+            "description": "An id already declared takes these as further arms, each graded on its bench set; one that searches apart from it is read as not controlled.",
             "items": {
               "$ref": "#/components/schemas/ArmRequest-Input"
             },
@@ -8959,7 +9079,7 @@
         "description": "Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone.",
         "properties": {
           "arms": {
-            "description": "An id already declared takes these as further arms, each held to its record.",
+            "description": "An id already declared takes these as further arms, each graded on its bench set; one that searches apart from it is read as not controlled.",
             "items": {
               "$ref": "#/components/schemas/ArmRequest-Output"
             },
@@ -9056,6 +9176,18 @@
             ],
             "title": "Purpose"
           },
+          "root_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its campaign calls it; null where it stands in none.",
+            "title": "Root Name"
+          },
           "rounds": {
             "title": "Rounds",
             "type": "integer"
@@ -9104,6 +9236,7 @@
         "required": [
           "subject",
           "campaign_id",
+          "root_name",
           "optimizer",
           "swapped_in",
           "purpose",
@@ -12228,9 +12361,9 @@
         "title": "MintApiTokenPayload",
         "type": "object"
       },
-      "MintCampaignPayload": {
+      "MintCampaignPayload-Input": {
         "additionalProperties": false,
-        "description": "Mint a campaign on an authored dataset and launch its root cycle.",
+        "description": "Mint the roots of a campaign on an authored dataset and launch each; none named is one root from the dataset.",
         "properties": {
           "budget": {
             "$ref": "#/components/schemas/Budget",
@@ -12253,6 +12386,32 @@
             "title": "Dataset Name",
             "type": "string"
           },
+          "dataset_split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitLayer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laid over the dataset's own `dataset_split`; `bench` rows leave every root's search."
+          },
+          "into": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign its roots join, by name. Null: a copy joins its source's, and any other named root a campaign named for this act.",
+            "title": "Into"
+          },
           "lookahead": {
             "anyOf": [
               {
@@ -12274,6 +12433,140 @@
               }
             ],
             "description": "Laid over the dataset's own `optimization` before the mint freezes it; only the fields sent move anything"
+          },
+          "roots": {
+            "description": "Two or more are one comparison, all admitted or none, each on the act's budget and graded on one bench set. One from a root with nothing laid over it is a copy: that root's own declaration and start, on the next draw.",
+            "items": {
+              "$ref": "#/components/schemas/RootStart-Input"
+            },
+            "maxItems": 16,
+            "title": "Roots",
+            "type": "array"
+          },
+          "step_rounds": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Rounds"
+          },
+          "task_text": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The task description to frame from, in place of the dataset's own",
+            "title": "Task Text"
+          }
+        },
+        "required": [
+          "dataset_name"
+        ],
+        "title": "MintCampaignPayload",
+        "type": "object"
+      },
+      "MintCampaignPayload-Output": {
+        "additionalProperties": false,
+        "description": "Mint the roots of a campaign on an authored dataset and launch each; none named is one root from the dataset.",
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "default": {}
+          },
+          "campaign_config": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A campaign declaration standing in for the dataset's own `dataset.yaml::campaign`, laid over the defaults; `optimization` still lays over it"
+          },
+          "dataset_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Dataset Name",
+            "type": "string"
+          },
+          "dataset_split": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laid over the dataset's own `dataset_split`; `bench` rows leave every root's search."
+          },
+          "into": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign its roots join, by name. Null: a copy joins its source's, and any other named root a campaign named for this act.",
+            "title": "Into"
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          },
+          "optimization": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laid over the dataset's own `optimization` before the mint freezes it; only the fields sent move anything"
+          },
+          "roots": {
+            "description": "Two or more are one comparison, all admitted or none, each on the act's budget and graded on one bench set. One from a root with nothing laid over it is a copy: that root's own declaration and start, on the next draw.",
+            "items": {
+              "$ref": "#/components/schemas/RootStart-Output"
+            },
+            "maxItems": 16,
+            "title": "Roots",
+            "type": "array"
           },
           "step_rounds": {
             "anyOf": [
@@ -12374,6 +12667,121 @@
           "head_to_head"
         ],
         "title": "MintHeadToHeadPayload",
+        "type": "object"
+      },
+      "MintPreviewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "default": {}
+          },
+          "campaign_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CampaignLayer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A campaign declaration standing in for the dataset's own `dataset.yaml::campaign`, laid over the defaults; `optimization` still lays over it"
+          },
+          "dataset_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Dataset Name",
+            "type": "string"
+          },
+          "dataset_split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitLayer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laid over the dataset's own `dataset_split`; `bench` rows leave every root's search."
+          },
+          "into": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign its roots join, by name. Null: a copy joins its source's, and any other named root a campaign named for this act.",
+            "title": "Into"
+          },
+          "lookahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookaheadPress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
+          },
+          "optimization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptimizationOverrides"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laid over the dataset's own `optimization` before the mint freezes it; only the fields sent move anything"
+          },
+          "roots": {
+            "description": "Two or more are one comparison, all admitted or none, each on the act's budget and graded on one bench set. One from a root with nothing laid over it is a copy: that root's own declaration and start, on the next draw.",
+            "items": {
+              "$ref": "#/components/schemas/RootStart-Input"
+            },
+            "maxItems": 16,
+            "title": "Roots",
+            "type": "array"
+          },
+          "step_rounds": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Rounds"
+          },
+          "task_text": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The task description to frame from, in place of the dataset's own",
+            "title": "Task Text"
+          }
+        },
+        "required": [
+          "dataset_name"
+        ],
+        "title": "MintPreviewBody",
         "type": "object"
       },
       "MintedToken": {
@@ -12690,7 +13098,7 @@
       },
       "NextAct": {
         "additionalProperties": false,
-        "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads.",
+        "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads; or an answer's\ncommand, its payload whole.",
         "properties": {
           "field": {
             "default": "",
@@ -12706,6 +13114,21 @@
                 "type": "null"
               }
             ]
+          },
+          "press": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The whole payload of its `kind`, posted as served; null where the act names a field.",
+            "title": "Press"
           },
           "reads": {
             "default": "",
@@ -14729,14 +15152,7 @@
         "additionalProperties": false,
         "description": "Whether the bench headlines it is taken over are one quantity; it LABELS a comparison and refuses none.",
         "properties": {
-          "differs_on": {
-            "items": {
-              "$ref": "#/components/schemas/GuardDifference"
-            },
-            "title": "Differs On",
-            "type": "array"
-          },
-          "head_to_head_id": {
+          "campaign": {
             "anyOf": [
               {
                 "type": "string"
@@ -14745,8 +15161,16 @@
                 "type": "null"
               }
             ],
-            "description": "The declared head-to-head read against; `None` where no campaign is an arm of one.",
-            "title": "Head To Head Id"
+            "description": "The campaign read against; `None` where no root here stands in one.",
+            "title": "Campaign"
+          },
+          "differs_on": {
+            "description": "What graded the headlines apart.",
+            "items": {
+              "$ref": "#/components/schemas/GuardDifference"
+            },
+            "title": "Differs On",
+            "type": "array"
           },
           "origins": {
             "anyOf": [
@@ -14766,14 +15190,23 @@
           },
           "state": {
             "$ref": "#/components/schemas/GuardState",
-            "description": "`differs` on any difference; else `controlled` where every campaign is an arm of that head-to-head."
+            "description": "`differs` where `differs_on` names anything, and no verdict is served; else `controlled` where a campaign is read against and `uncontrolled_on` names nothing."
+          },
+          "uncontrolled_on": {
+            "description": "What the searches ran apart on, the first in `sentence`: the verdict stands, labelled.",
+            "items": {
+              "$ref": "#/components/schemas/GuardDifference"
+            },
+            "title": "Uncontrolled On",
+            "type": "array"
           }
         },
         "required": [
           "sentence",
-          "head_to_head_id",
+          "campaign",
           "state",
           "differs_on",
+          "uncontrolled_on",
           "origins"
         ],
         "title": "PairGuard",
@@ -16556,6 +16989,124 @@
         "title": "RoleScope",
         "type": "string"
       },
+      "RootPatch-Input": {
+        "additionalProperties": false,
+        "description": "What one root lays over what it starts from, by a cycle start's own keys. The split, the seed, the budget, the\nstopping rule and the evaluator are the act's, so no root holds one.",
+        "properties": {
+          "config_overrides": {
+            "$ref": "#/components/schemas/OptimizationOverrides",
+            "description": "Its `optimizer`, `nodes` and `arm_gate`; `halt_at_fitness` is refused, since a root runs its act's budget to its end."
+          },
+          "origin_prompts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NodePrompt"
+            },
+            "description": "Its origin's prompts, each prompt node it names whole.",
+            "title": "Origin Prompts",
+            "type": "object"
+          }
+        },
+        "title": "RootPatch",
+        "type": "object"
+      },
+      "RootPatch-Output": {
+        "additionalProperties": false,
+        "description": "What one root lays over what it starts from, by a cycle start's own keys. The split, the seed, the budget, the\nstopping rule and the evaluator are the act's, so no root holds one.",
+        "properties": {
+          "config_overrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Its `optimizer`, `nodes` and `arm_gate`; `halt_at_fitness` is refused, since a root runs its act's budget to its end.",
+            "type": "object"
+          },
+          "origin_prompts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NodePrompt"
+            },
+            "description": "Its origin's prompts, each prompt node it names whole.",
+            "title": "Origin Prompts",
+            "type": "object"
+          }
+        },
+        "title": "RootPatch",
+        "type": "object"
+      },
+      "RootStart-Input": {
+        "additionalProperties": false,
+        "description": "One root a start mints: what its campaign calls it, what it starts from, and what it lays over that.",
+        "properties": {
+          "from_": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null starts from the dataset. A campaign's address brings that root's origin and treatment; a candidate's brings its prompts, pipeline values and snippet versions, laid as a fork lays them.",
+            "title": "From"
+          },
+          "label": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Label",
+            "type": "string"
+          },
+          "patch": {
+            "$ref": "#/components/schemas/RootPatch-Input",
+            "description": "Laid over what it starts from, last."
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "RootStart",
+        "type": "object"
+      },
+      "RootStart-Output": {
+        "additionalProperties": false,
+        "description": "One root a start mints: what its campaign calls it, what it starts from, and what it lays over that.",
+        "properties": {
+          "from_": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null starts from the dataset. A campaign's address brings that root's origin and treatment; a candidate's brings its prompts, pipeline values and snippet versions, laid as a fork lays them.",
+            "title": "From"
+          },
+          "label": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Label",
+            "type": "string"
+          },
+          "patch": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Laid over what it starts from, last.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "RootStart",
+        "type": "object"
+      },
       "RoundAdvance": {
         "description": "Whether a closed round ADVANCED the best-so-far line.",
         "enum": [
@@ -17799,6 +18350,7 @@
           "campaign_ceiling_held",
           "campaign_ceiling_unshared",
           "campaign_exists",
+          "campaign_name_taken",
           "campaign_not_active",
           "campaign_roster_unreadable",
           "command_cancelled",
@@ -18809,31 +19361,6 @@
         "title": "SetApiKeyPayload",
         "type": "object"
       },
-      "SetCampaignLabelPayload": {
-        "additionalProperties": false,
-        "description": "Name a campaign wherever it is named to a human; its id still addresses it.",
-        "properties": {
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "label": {
-            "description": "`\"\"` restores the dataset-name fallback.",
-            "maxLength": 200,
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "campaign_id",
-          "label"
-        ],
-        "title": "SetCampaignLabelPayload",
-        "type": "object"
-      },
       "SetCouponPayload": {
         "additionalProperties": false,
         "description": "Set an account's coupon face: dollars and tokens, `unbounded` leaving a unit unbounded; `afresh` starts its draw now. Only the host may.",
@@ -19050,6 +19577,66 @@
           "out"
         ],
         "title": "SpendCount",
+        "type": "object"
+      },
+      "SplitLayer": {
+        "additionalProperties": false,
+        "description": "A `dataset_split` an operator sends, laid over the dataset's own.",
+        "properties": {
+          "bench": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct samples the split ranks away from the search as the bench set, with every row that repeats one: no optimizer node ever reads one, and the headline is scored on them. A row the bank declares `held_out` is held out beside them, never counted here.",
+            "title": "Bench"
+          },
+          "demo": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct samples reserved as the demo pool — the rows an individual's `shots` name by `Sample.key`, rendered into its prompt as query and ground truth, never scored.",
+            "title": "Demo"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bench rows a pass may end with no verdict on — a provider fault, or a cell the formula cannot grade — and still be a reading. Past it the pass reads nothing: a headline over a population other than the one sent is not the bench score.",
+            "title": "Tolerance"
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct samples ranked away from the search after the bench set and the demo pool, so neither moves: a gate's held-out set no optimizer node ever reads or draws from. Nothing reads them until a gate names them.",
+            "title": "Validation"
+          }
+        },
+        "title": "SplitLayer",
         "type": "object"
       },
       "StallEffect": {
@@ -19286,6 +19873,21 @@
             ],
             "description": "Start the draft as these arms of one head-to-head, its origin every arm's, in place of one campaign. Its own `budget` binds each arm, so `budget` is refused beside it."
           },
+          "into": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign its root joins, by name; null joins none.",
+            "title": "Into"
+          },
           "lookahead": {
             "anyOf": [
               {
@@ -19330,6 +19932,21 @@
             ],
             "description": "Start the draft as these arms of one head-to-head, its origin every arm's, in place of one campaign. Its own `budget` binds each arm, so `budget` is refused beside it."
           },
+          "into": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign its root joins, by name; null joins none.",
+            "title": "Into"
+          },
           "lookahead": {
             "anyOf": [
               {
@@ -19350,18 +19967,34 @@
       },
       "StartPreview": {
         "additionalProperties": false,
-        "description": "A draft's Start as its form holds it: the `start-checkin` press it posts, priced on the arms that press mints.",
+        "description": "A start as its form or its line holds it: the press it posts, and what that press costs.",
         "properties": {
+          "costs": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: the most the press may cost, or why nothing bounds it; null beside `refusal`.",
+            "title": "Costs"
+          },
           "press": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/StartCheckinPayload-Output"
               },
               {
+                "$ref": "#/components/schemas/MintCampaignPayload-Output"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Posted as served: the launch as asked, or its arms as one head-to-head on the launch's bound; null where run init refuses a config it lays (`refusal`)."
+            "description": "Posted as served: the launch as asked, or a draft's arms as one head-to-head on the launch's bound; null where the start is refused (`refusal`).",
+            "title": "Press"
           },
           "price": {
             "anyOf": [
@@ -19372,7 +20005,7 @@
                 "type": "null"
               }
             ],
-            "description": "The press's arms priced; null with no arm or no priced cell."
+            "description": "A draft's arms priced; null with no arm or no priced cell."
           },
           "refusal": {
             "anyOf": [
@@ -19383,7 +20016,7 @@
                 "type": "null"
               }
             ],
-            "description": "Run init's refusal of a config the press lays: no press is served."
+            "description": "The start's refusal as asked: no press is served."
           },
           "unpriced": {
             "anyOf": [
@@ -19406,11 +20039,7 @@
           }
         },
         "required": [
-          "press",
-          "unsent",
-          "price",
-          "unpriced",
-          "refusal"
+          "press"
         ],
         "title": "StartPreview",
         "type": "object"
@@ -19456,6 +20085,21 @@
             ],
             "description": "The head-to-head the arms join; with an arm.",
             "title": "Head To Head Id"
+          },
+          "into": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign its root joins, by name; null joins none.",
+            "title": "Into"
           },
           "lookahead": {
             "anyOf": [
@@ -20227,7 +20871,7 @@
           "mint",
           "lifecycle",
           "self_optimization",
-          "arm",
+          "campaign",
           "superseded",
           "untaken",
           "verdict"
@@ -23518,6 +24162,79 @@
         ]
       }
     },
+    "/api/v1/commands/edit-campaign": {
+      "post": {
+        "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
+        "operationId": "edit_campaign_api_v1_commands_edit_campaign_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Command-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Command-Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 256,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditCampaignPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Edit-Campaign",
+        "tags": [
+          "Commands"
+        ]
+      }
+    },
     "/api/v1/commands/edit-draft-campaign": {
       "post": {
         "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
@@ -24082,7 +24799,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MintCampaignPayload"
+                "$ref": "#/components/schemas/MintCampaignPayload-Input"
               }
             }
           },
@@ -24476,79 +25193,6 @@
           }
         },
         "summary": "Remove-Api-Key",
-        "tags": [
-          "Commands"
-        ]
-      }
-    },
-    "/api/v1/commands/rename-campaign": {
-      "post": {
-        "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
-        "operationId": "rename_campaign_api_v1_commands_rename_campaign_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Command-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Command-Id"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 256,
-              "title": "Idempotency-Key",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetCampaignLabelPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandAcceptedBody"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Rename-Campaign",
         "tags": [
           "Commands"
         ]
@@ -27408,6 +28052,48 @@
           }
         },
         "summary": "Active-Session",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/start-preview": {
+      "post": {
+        "description": "The `mint-campaign` press of this ask: every refusal its start owes, and the most it may cost.\n\nA read despite the POST: no LLM call is made and nothing is minted.",
+        "operationId": "start_preview_api_v1_start_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MintPreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Start-Preview",
         "tags": [
           "Reads"
         ]

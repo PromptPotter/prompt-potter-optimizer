@@ -410,23 +410,24 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
     base = _guarded()
     assert base.bench_set is not None
     alike, unread = OriginsRead.ALIKE, OriginsRead.UNREAD
-    for moved, origins, differs_on in (
-        ({}, alike, []),
+    for moved, origins, differs_on, uncontrolled_on in (
+        ({}, alike, [], []),
         # No line filed the pair's origins: unread is served as itself, and differs on nothing read.
-        ({}, unread, []),
+        ({}, unread, [], []),
         (
             {"bench_set": base.bench_set.model_copy(update={"bench_rows": other_rows})},
             None,
             [GuardDifference.BENCH_ROWS],
+            [],
         ),
-        ({"budget": Budget(usd=1.0)}, alike, [GuardDifference.BUDGET]),
-        ({"bench_defaults": {"run_seed": 1}}, alike, [GuardDifference.DEFAULTS]),
-        ({"optimizer_models": ("other/model",)}, alike, [GuardDifference.OPTIMIZER_MODELS]),
-        ({"human_intervened": True}, alike, [GuardDifference.HUMAN_INTERVENED]),
-        ({}, OriginsRead.APART, [GuardDifference.ORIGIN_READING]),
+        ({"budget": Budget(usd=1.0)}, alike, [], [GuardDifference.BUDGET]),
+        ({"bench_defaults": {"run_seed": 1}}, alike, [], [GuardDifference.DEFAULTS]),
+        ({"optimizer_models": ("other/model",)}, alike, [], [GuardDifference.OPTIMIZER_MODELS]),
+        ({"human_intervened": True}, alike, [], [GuardDifference.HUMAN_INTERVENED]),
+        ({}, OriginsRead.APART, [GuardDifference.ORIGIN_READING], []),
     ):
         guard = pair_guard([base, _guarded(**moved)], None, origins=origins)
-        assert (guard.differs_on, guard.origins) == (differs_on, origins), f"{moved}, origins read {origins}"
+        assert (guard.differs_on, guard.uncontrolled_on, guard.origins) == (differs_on, uncontrolled_on, origins), moved
         assert guard.state is (GuardState.DIFFERS if differs_on else GuardState.UNCONTROLLED)
 
 

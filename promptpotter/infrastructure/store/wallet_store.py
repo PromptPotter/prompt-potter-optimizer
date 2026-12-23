@@ -237,7 +237,7 @@ class ChargeBook:
         return self.claimer_of(self.held_on(ledger))
 
     def claimer_of(self, held_on: str) -> str | None:
-        """The job whose claim of *held_on* (a cycle's ledger, a group's file, relative to the account) this book filed
+        """The job whose claim of *held_on* (a cycle's ledger relative to the account, or a campaign's name) this book filed
         last."""
         return LedgerIndex.of(self.path).view(Claimants).get(held_on)
 

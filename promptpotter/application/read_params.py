@@ -5,6 +5,7 @@ Every door reads through it: a route builds the model from its path and query, a
 call's arguments (`host_surface.py`), so a parse or a resolution lives here once.
 """
 
+import asyncio
 import functools
 import hashlib
 import inspect
@@ -58,6 +59,7 @@ from promptpotter.application.cycle_reads import (
 )
 from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
 from promptpotter.application.datasets.startability import offered_dataset
+from promptpotter.application.evidence.head_to_head import campaign_answer
 from promptpotter.application.evidence.read import Evidence, evidence_logs, located, select_evidence
 from promptpotter.application.exhibit import exhibit_stores, read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, StartPreview, dataset_price
@@ -124,6 +126,7 @@ from promptpotter.domain.command_payloads import (
     CycleAddressed,
     DraftAddressed,
     ForkCyclePayload,
+    MintCampaignPayload,
     StartCheckinPayload,
 )
 from promptpotter.domain.cycle_paths import CyclePath, Subject, decode_cycle_path, parse_lens, parse_sample_ids
@@ -879,18 +882,26 @@ class EvidenceParams(
         # The grading subject's campaign is read too: its evaluator decides what the rest read under.
         graded_by = resolve_subject(stores, Subject.parse(self.graded_by)) if self.graded_by else None
         held = located(stores, subjects if graded_by is None else [*subjects, graded_by])
-        return evidence_logs(stores, held, self.dataset), lambda: select_evidence(
-            stores,
-            subjects=subjects,
-            dataset=self.dataset,
-            grid=self.grid,
-            include_ranking=self.ranking,
-            include_winner_chain=self.winner_chain,
-            include_config=self.config,
-            metric=self.metric,
-            graded_by=graded_by,
-            held=held,
-        )
+
+        def build() -> Evidence:
+            read = select_evidence(
+                stores,
+                subjects=subjects,
+                dataset=self.dataset,
+                grid=self.grid,
+                include_ranking=self.ranking,
+                include_winner_chain=self.winner_chain,
+                include_config=self.config,
+                metric=self.metric,
+                graded_by=graded_by,
+                held=held,
+            )
+            if read.head_to_head is not None and (against := read.head_to_head.guard.campaign) is not None:
+                # On a read's own thread, whose loop its commands' prices are asked on.
+                read.head_to_head.answer = asyncio.run(campaign_answer(stores, against))
+            return read
+
+        return evidence_logs(stores, held, self.dataset), build
 
     def answer(self, caller: Caller) -> Evidence:
         return self.folds(caller)[1]()
@@ -953,6 +964,25 @@ class StartPreviewParams(
     async def answer(self, caller: Caller) -> StartPreview:
         asked = StartCheckinPayload(**{name: getattr(self, name) for name in StartCheckinPayload.model_fields})
         return await start_preview(caller.stores, asked, self.arms, self.head_to_head_id)
+
+
+class MintPreviewParams(
+    MintCampaignPayload,
+    ReadParams,
+    read=ReadKind.START_PREVIEW,
+    route="/start-preview",
+    framing="hashed",
+    logs=_entries,
+    method="POST",
+):
+    """The `mint-campaign` press of this ask: every refusal its start owes, and the most it may cost.
+
+    A read despite the POST: no LLM call is made and nothing is minted.
+    """
+
+    async def answer(self, caller: Caller) -> StartPreview:
+        asked = MintCampaignPayload(**{name: getattr(self, name) for name in MintCampaignPayload.model_fields})
+        return await start_preview(caller.stores, asked)
 
 
 class CampaignPipelineParams(

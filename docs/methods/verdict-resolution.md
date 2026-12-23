@@ -179,6 +179,19 @@ readings need not order. A rung never read is unknown, never zero. θ stays a re
 
 **The crowning bar** is [`candidate-elimination.md`](candidate-elimination.md) § The θ rule's.
 
+## A head-to-head's verdict: what graded, and what searched
+
+One rule reads two campaigns apart (`evidence/head_to_head.py::pair_guard`), and each fact it names is in one tier:
+
+- **What graded** (`differs_on`: instrument, bank, split, held-out rows, evaluator, target models, one origin read
+  apart): two quantities, so no verdict is served; the mint refuses such an arm before money.
+- **What searched** (`uncontrolled_on`): one quantity, so the verdict is served, labelled `not controlled` with its first
+  fact: origin and optimizer both apart, a search not fenced, the ruler version, the budget with its stopping and
+  clamps, `bench_trigger`, `halt_at_fitness`, the defaults, the optimizer models, a human's steer or act, draws unpaired.
+
+A contrast is `controlled` only where nothing is in either and exactly one of origin and optimizer differs. Two campaigns
+alike in origin, treatment, declared run seed and draw are one measurement: the older counts, the other is named.
+
 ## One ruler, one clock
 
 The tenant holds ONE δ ruler, keyed by sample content, versioned by tick: a round's grade-A rows fold

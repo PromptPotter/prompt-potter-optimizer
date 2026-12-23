@@ -15,7 +15,6 @@ from promptpotter.application.optimizer_manifest import ManifestSelection, Round
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext, arm_end
-from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
 from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
@@ -172,11 +171,11 @@ class Cycle:
         self.difficulty = DifficultyView.open(self.session, origin=self._rounds[0].head.config_key)
 
     def rng(self, round_num: int, tag: str) -> random.Random:
-        """A function of ``run_seed``, the arm's replicate, *round_num* and *tag* alone, so a resume
-        redraws the same and two replicates of one head-to-head treatment draw apart."""
-        purpose, seed = self.session.purpose, f"{self.config.run_seed}"
-        if isinstance(purpose, Compare):
-            seed = f"{seed}:{purpose.arm.replicate}"
+        """A function of ``run_seed``, the root's draw, *round_num* and *tag* alone, so a resume
+        redraws the same and two roots of one treatment draw apart."""
+        draw, seed = self.session.campaign.draw, f"{self.config.run_seed}"
+        if draw is not None:
+            seed = f"{seed}:{draw}"
         return random.Random(f"{seed}:{round_num}:{tag}")
 
     @property
