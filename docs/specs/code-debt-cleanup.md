@@ -43,7 +43,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
-| C 4 | R19 | an identity names what was measured | PARTLY (r19d, l4w1b, 12-23) | shuffle, mtime, module digest 0 · 1 row | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d) | — |
+| C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, 12-23) | `outer_levers` 0 · 8 rows | L (moved), T, P, B (moved) | next the menu row |
 | C 4 | R34 | a variant is measured whatever it quoted | PARTLY (l1c, 12-23) | `CITATION_NOT_IN_PANEL` 0 in `application/` · 2 rows | P, B unv. | - |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
@@ -442,23 +442,19 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
-Lane C · **PARTLY** (l4w1b, 12-23: an outer row's key holds no label, and a resume refuses a row its panel no longer
-holds; r19e, 12-23: a paused round is keyed by what was decided, never a digest of a round's record
+Lane C · **DONE** (r19f, 12-23: a behaviour key reads no prose, and of a module only the names read off it; l4w1b,
+12-23: an outer row's key holds no label, and a resume refuses a row its panel no longer holds; r19e, 12-23: a paused round is keyed by what was decided, never a digest of a round's record
 shape, and an export names the treatment its measured round ran; r19 12-13; a lever and a prompt hash read resolved
 values, by r19b, 12-16; r19c, 12-16: a treatment hashes each row's resolved values once, a roster is filed whole and
 compared as its seats resolve, and a launch files what it ran, so a drift is said once, where it moved) · probe: `git
 grep -cE "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
 promptpotter/domain/dataset_source.py promptpotter/application/datasets/loaders.py promptpotter/shared/hashing.py` 0;
-1 row · keys: T (every stratified bank re-cut; every cut identity moved once; every optimizer's treatment
+0 rows · keys: T (every stratified bank re-cut; every cut identity moved once; every optimizer's treatment
 moved once more by r19c), L (r19c's two steps, r19e's one, l4w1b's one) · each stratum is drawn under the
 seed and its key; a cut's identity and a panel's stamp digest the defs the recipe's code reaches, within its own
 package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`mint.py:97`). Refuted: the trec
 origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
 `bddf487e…` differ in that one field on all 13 seats), and the seat pins `arm_gate: off` (`inner/tasks.py:148`).
-
-- **`application/optimizer_contract.py` is keyed whole by every built-in** (ln1, 12-23): its members read it as a module
-  object (`from promptpotter.application import optimizer_contract`), so any edit to it re-keys all five, as lv1's did.
-  Root: a member names the defs it reads. **Re-test:** an edit to a statement one built-in alone reads moves one key.
 
 ## R33 · What an outer run varies is a lever its manifest row declares
 
