@@ -42,20 +42,7 @@ from gatehouse.offline_legs import (
     served_values,
 )
 from gatehouse.optimizer_plugin import optimizer_plugin
-from gatehouse.python_tools import (
-    HOMES,
-    JOURNEYS,
-    PY_FILES,
-    STEP_HOMES,
-    STEP_HOMES_READS,
-    deptry,
-    moved_tests,
-    mypy,
-    pytest,
-    ruff,
-    step_homes,
-    suite_code,
-)
+from gatehouse.python_tools import JOURNEYS, PY_FILES, deptry, moved_tests, mypy, pytest, ruff, suite_code
 from gatehouse.regenerators import optimizer_schemas, specs, ts_types, vendor_marks
 from gatehouse.selection import Selection
 from gatehouse.size_tokens import size_tokens
@@ -395,20 +382,8 @@ CHECKS: tuple[Check, ...] = (
         "py",
         pytest(journeys=False),
         mb=660,  # 599 Windows (the desk) at r13e's landing (2026-12-12; 541 at launch-lines', 2026-12-10), ~10% above
-        reads=(*ENGINE_RUNTIME, "tests/", *suite_code(journeys=False), f"-{JOURNEYS}/", f"-{HOMES}", f"-{STEP_HOMES}"),
+        reads=(*ENGINE_RUNTIME, "tests/", *suite_code(journeys=False), f"-{JOURNEYS}/"),
         narrow=moved_tests,
-        platform_job="suite",
-    ),
-    # The step-homes walk, keyed on what it reads (`python_tools.py::STEP_HOMES_READS`): an edit outside them, a
-    # doc, the webapp, another test, keeps its green. Windows CI walks it beside the suite: its long-form copy is
-    # MAX_PATH's.
-    Check(
-        "step-homes",
-        "py",
-        step_homes,
-        mb=230,  # 184 Linux (cloud, 4 cores, its max resident set off `wait4`, r30j, 12-17)
-        read_on=("linux",),
-        reads=(*ENGINE_RUNTIME, *STEP_HOMES_READS),
         platform_job="suite",
     ),
     # Every entry a leg reader reads into the leg store (`leg_store.py::Stored`), in one pool: every
