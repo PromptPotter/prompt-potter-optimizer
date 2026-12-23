@@ -45,6 +45,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, 12-23) | `outer_levers` 0 · 11 rows | L (moved), T, P, B (moved) | next the menu row |
+| C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 4 | R34 | a variant is measured whatever it quoted | PARTLY (l1c, 12-23) | `CITATION_NOT_IN_PANEL` 0 in `application/` · 2 rows | P, B unv. | - |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
@@ -458,6 +459,12 @@ identity hashes; neither says which settings an outer arm may write, nor what an
   goes red.
 - **`research/datasets/promptpotter-self/family.yaml`'s `checkin` narrowing names no node**, so it is inert.
   **Re-test:** `git grep -c "checkin:" -- research/datasets/promptpotter-self/family.yaml` 1 → 0.
+
+## R36 · An outer cell's transcript is its solver's trace, and that solver is an optimizer
+
+Lane C, beside R33 · **DONE** (op1, 12-23) · probe: `git grep -cE "CLAIM_CAP|_steer" --
+promptpotter/application/inner/transcript.py` 0; no row stands · keys: none · R33 says which settings an outer arm may
+write; this says what the outer reads of the run they made.
 
 ## R34 · A variant is measured whatever it quoted; one rule says which arm is eligible
 
