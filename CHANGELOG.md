@@ -42,7 +42,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A plugin that adds a scoring matcher registers under `promptpotter.functions`** (was `promptpotter.matchers`), and its object is a `Function` whose `call` scores (was a `Matcher` with `score`). A plugin still on the old group no longer loads.
 - **`field`, `keys`, `same` and `average` are reserved function names**: a connector or plugin that reports a key by one of these names is refused until it renames it.
 - **`f(**x)` in a scoring formula is refused.**
-- **A head-to-head opened before this release takes no new arm**, because the shipped defaults changed; its finished arms read as before.
+- **Comparing optimizers or origins is one start with several roots** (`new <dataset> --root a --root b:config_overrides.optimizer=capo --into NAME`), the same from the browser, the API, an MCP host and Python; the separate `head-to-head` and `price-head-to-head` commands are gone, and `new ... --preview` prices the roots.
+- **A page shows a change as it is written**, and an idle page asks for nothing.
+- **An upgrade refuses, by name, while a run of the version before still writes the data**: let the run end or pause it, then upgrade.
 - **A campaign keeps the defaults it was declared over**: an edit to `defaults.yaml` moves the campaigns started after it, and a resume runs the settings its campaign started with.
 - **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.
 - **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
@@ -76,6 +78,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A server that stays up no longer keeps every ledger and answer it has read.**
 - **The spend an optimizer is shown now matches what its cap has counted.**
 - **In a self-optimization run, a seat's token count no longer depends on which seat asked first.**
 - **A Harbor task that fails on a retry now reports what every attempt cost**, not only the last.

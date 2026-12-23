@@ -208,7 +208,7 @@ treatment no campaign ran prices unknown.
   over `round_walk_cells_ceiling`, now a bound on every offline leg), which its race rarely spends, so a
   budget point must fund the worst case to mint CAPO at all. The head-to-head price reads measured cells, and
   an unmeasured arm reads unknown. *Re-test:* a finished real CAPO round's cells against
-  its bound (`price-head-to-head <plan.yaml>`, a cycle's `rounds/round_NNNN.json` against its `run_wiring`).
+  its bound (`new <dataset> --root ... --preview`, a cycle's `rounds/round_NNNN.json` against its `run_wiring`).
 - **A declared bench is not the held-out count**: `{bench: 100}` held out 162 rows on the box's
   `hotpotqa-closedbook`. No shipped recipe adds a `held_out` tail and the loader dedups rows, so the 62
   are in the box's tenant definition; the one code path holding out past `bench` is
