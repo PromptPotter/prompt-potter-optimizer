@@ -77,10 +77,10 @@ None folds into another.
 
 A campaign minted as an **arm** of a declared head-to-head (`RunDeclaration.purpose` is `Compare`)
 is **controlled**; every mechanism reading past the declaration asks that predicate alone
-([`decisions.md`](decisions.md) § 0009). The head-to-head pins one bench set and one budget; under
-it search is the prompt's own fields, memory is the arm's own line on a frozen ruler (the cache
-still replays), an act on an arm takes it out of the comparison, and one served guard labels each
-pair and refuses none.
+([`decisions.md`](decisions.md) § 0009). The head-to-head pins one bench set; under it search is the
+prompt's own fields, memory is the arm's own line on a frozen ruler (the cache still replays), and
+one served guard labels each pair: what graded two arms apart leaves no verdict, what only searched
+them apart (a budget, a steer, an act) serves it as not controlled.
 
 ### Central loop
 

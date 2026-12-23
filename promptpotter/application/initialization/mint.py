@@ -38,6 +38,7 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
     drawn_partition,
+    resolved,
 )
 from promptpotter.application.preflight import (
     check_search_split_holds_round,
@@ -55,6 +56,7 @@ from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition, partition_bank
 from promptpotter.domain.campaign import (
     ArmSeat,
+    BenchSet,
     Campaign,
     CampaignCycle,
     Compare,
@@ -62,6 +64,8 @@ from promptpotter.domain.campaign import (
     Purpose,
     RunDeclaration,
     RunSpec,
+    bench_set_of,
+    graded_apart,
 )
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
@@ -71,7 +75,7 @@ from promptpotter.domain.command_payloads import ArmRequest, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
-from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, moved_leaves
+from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
@@ -328,31 +332,46 @@ def _arm_of(plan: CyclePlan) -> ArmSeat:
     return plan.purpose
 
 
-def _refuse_off_record(plans: Sequence[CyclePlan]) -> None:
-    """Each plan held to its campaign's oldest standing root, or to the first plan where none stands."""
-    first, campaigns = plans[0], plans[0].session.store.campaigns
+def _graded_on(res: Resolution, spec: RunSpec, drawn: PartitionRecord, origin: str) -> tuple[BenchSet, CellIdentity]:
+    """What grades a root's headline, off its declaration and its draw: a value its origin's rows bind compiles
+    unbound, so a root that ran and one not yet minted answer alike."""
+    declared = replace(res, cycle=CycleConfig.laid(effective_config(spec, res.root), [LaidSpan(start=None)]))
+    bench = bench_set_of(
+        dataset_hash=drawn.dataset_hash,
+        split=drawn.split,
+        bench_rows=drawn.bench_rows,
+        evaluator_id=declared.evaluator.id,
+        instrument_id=drawn.instrument_id,
+        origin_params=res.params,
+        origin=origin,
+    )
+    return bench, drawn.cell_identity
+
+
+def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
+    """Each plan's headline one quantity with its campaign's oldest standing root's, or the first plan's where none
+    stands (`campaign.py::graded_apart`), under a name no standing root holds. What only searched apart mints: the
+    read serves it as not controlled (`head_to_head.py::pair_guard`)."""
+    first, stores = plans[0], plans[0].session.store
     name = _arm_of(first).head_to_head_id
-    standing = campaigns.roots(name)
+    standing = stores.campaigns.roots(name)
+    graded = [_graded_on(plan.session.bound_resolution, plan.spec, plan.drawn, plan.origin_hash) for plan in plans]
     if standing:
         called, oldest = next(iter(standing.items()))
-        shared, origin = oldest.declaration.spec.shared_part(), oldest.root_content_hash
-        identity = drawn_partition(campaigns, oldest.root_hop).cell_identity
+        drawn = drawn_partition(stores.campaigns, oldest.root_hop)
+        root = _graded_on(resolved(stores, oldest.root_cycle), oldest.declaration.spec, drawn, oldest.root_content_hash)
         stood_by = f"its root {called} of {oldest.created_at}"
     else:
-        shared, origin, identity = first.spec.shared_part(), first.origin_hash, first.drawn.cell_identity
-        stood_by = f"arm {_arm_of(first).arm_key}"
-    taken = {key: root.campaign_id for key, root in standing.items()}
-    for plan in plans:
-        arm, own = _arm_of(plan).arm_key, plan.spec.shared_part()
-        differs = [field for field in RunSpec.model_fields if getattr(shared, field) != getattr(own, field)]
-        if origin != plan.origin_hash:
-            differs.append("origin")
-        if differs := differs + moved_leaves(identity, plan.drawn.cell_identity):
+        root, stood_by = graded[0], f"arm {_arm_of(first).arm_key}"
+    taken = {key: held.campaign_id for key, held in standing.items()}
+    for plan, own in zip(plans, graded, strict=True):
+        arm = _arm_of(plan).arm_key
+        if differs := graded_apart([root, own]):
             raise ConflictError(
-                f"arm {arm} of {name} differs from {stood_by} on {', '.join(differs)}; "
+                f"arm {arm} of {name} is graded apart from {stood_by} on {', '.join(differs)}; "
                 "nothing was minted: declare the arms alike, or name a new head-to-head id",
                 code="arm_off_bench_set",
-                details={"differs_on": differs, "declared_origin": origin, "arms": taken},
+                details={"differs_on": differs, "arms": taken},
                 next_acts=(NextAct(field="head_to_head.head_to_head_id", value="one no head-to-head holds"),),
             )
         if arm in taken:
@@ -396,7 +415,7 @@ async def arm_plans(
                 "an arm stops on its budget, never on a fitness: drop the halt fitness", code="arm_halt_refused"
             )
         plans.append(resolve_cycle_plan(armed, config, request.seat(arm), dataset, origin_override=origin_override))
-    _refuse_off_record(plans)
+    _refuse_unalike(plans)
     for plan in plans:
         bound = await cell_bound(plan.session, plan.pipeline_params)
         measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
@@ -522,7 +541,7 @@ def _mint_all(
 ) -> Iterator[Session]:
     """Each answered as it lands, so a raise at a later arm leaves the earlier ones owned."""
     if isinstance(plans[0].purpose, ArmSeat):
-        _refuse_off_record(plans)
+        _refuse_unalike(plans)
     for i, plan in enumerate(plans):
         yield _minted(
             plan,
