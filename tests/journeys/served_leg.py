@@ -1011,7 +1011,7 @@ def authored_arm_measured_inner(leg: ServedLeg) -> Iterator[str]:
     if not pressed:
         return
     # The world keeps each request it answers beside the leg's data root (`offline_run.py::Harness.installed`); an inner
-    # cell's structured send is named `<schema>_<cell>.<turn>`, the outer's own `<schema>_<turn>`
+    # cell's structured send is named `<schema>_<cell>.<round>`, the outer's own `<schema>_<round>`
     # (`offline_world.py::ByCallIdentity.__call__`).
     requests = leg.workspace / "requests"
     laid = [
@@ -1050,6 +1050,44 @@ def authored_arm_measured_inner(leg: ServedLeg) -> Iterator[str]:
             yield f"{where} measures none of the operator's arm {sorted(arms)}"
         if not laid:
             yield f"{where}: no inner run's l1_generate sends the operator's answer_format"
+
+
+def a_lever_arm_runs_its_overlay(leg: ServedLeg) -> Iterator[str]:
+    """Each overlay an operator submitted on an L4 outer and no gate refused is what its inner runs ran: its arm scores
+    a cell, and the inner campaign each of its cells names froze a manifest laying every key at the value submitted.
+    An edit dropped at spawn (`spawn.py::arm_edit`) scores the origin's twin under the lever's name."""
+    for cycle in leg.cycles:
+        if not cycle.own_nested:
+            continue
+        where = cycle.entry.address
+        inner = inner_tree(leg.stores, (Subject.parse_address(where).path[-1],)).campaigns
+        pressed = [
+            (line["round"], proposal["overlay"])
+            for line in cycle.own
+            if line["record_type"] == "round_proposed" and line["submitted"]
+            for proposal in line["proposals"]
+            if proposal["overlay"] and not proposal["validation_failures"]
+        ]
+        for n, overlay in pressed:
+            arms = {
+                line["arm"]
+                for line in cycle.own
+                if line["record_type"] == "arm" and line["round"] == n and line["state"]["overlay"] == overlay
+            }
+            cells = [
+                line["result"]["pipeline_data"]["cell_report"][INNER_CAMPAIGN_KEY]
+                for line in cycle.own
+                if line["record_type"] == "sample_scored" and line["individual_id"] in arms
+            ]
+            if not cells:
+                yield f"{where} r{n} measures no cell of the submitted {overlay}"
+            for campaign in sorted(set(cells)):
+                manifest = json.loads((inner.campaign_root_dir(campaign) / "campaign.json").read_text(encoding="utf-8"))
+                nodes = manifest["declaration"]["spec"]["loop"]["optimization"]["nodes"]
+                for node, keys in overlay.items():
+                    ran = nodes.get(node, {}).get("config", {})
+                    if missed := {key: ran.get(key) for key, value in keys.items() if ran.get(key) != value}:
+                        yield f"{where} r{n} laid {node} {keys}, its inner run {campaign} froze {missed}"
 
 
 def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
@@ -2003,6 +2041,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(authored_arm_applied, ((FULL, AUTHORED_ARM),)),
     Invariant(authored_arm_measured_inner, ((FULL, f"{L4}-authored"),)),
+    Invariant(a_lever_arm_runs_its_overlay, ((FULL, f"{L4}-authored"),)),
     Invariant(a_replayed_outer_cell_is_metered, ((FULL, f"{L4}-replayed"),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
     Invariant(a_cut_reply_is_asked_again, ((FULL, HEALED_CUT),)),

@@ -44,13 +44,13 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f) | — |
-| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, 12-23) | `outer_levers` 0 · 11 rows | L (moved), T, P, B (moved) | next the menu row |
+| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, 12-23) | `outer_levers` 0 · 10 rows | L (moved), T, P, B (moved) | next the menu row |
 | C 4 | R34 | a variant is measured whatever it quoted | PARTLY (l1c, 12-23) | `CITATION_NOT_IN_PANEL` 0 in `application/` · 2 rows | P, B unv. | - |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 14 rows | L, T, P, B | next C1 and C2 |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 10 rows | B | first: every chain pays it; next r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -419,7 +419,7 @@ Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` list
 at its code default; potter's row levers are
 `paired_election.next_parent`, `pobb.{epsilon, stops_on}` and
 `l1_generate.{transcript_rounds, transcript_chars}`) · next: the menu row · probe: `git grep -c "outer_levers" --
-promptpotter` 0 · 11 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
+promptpotter` 0 · 10 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
 identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
 
 - **No spend knob is a lever** (`adaptive_queue.sp_budget_round`, `l1_generate.{n_variants, recombine}`,
@@ -450,11 +450,6 @@ identity hashes; neither says which settings an outer arm may write, nor what an
   reads. **Re-test:** a value of the window shows each.
 - **Holdout: no L4 leg's inner run fires L2**, so an escalation's `layout` lever is on no wire a leg sends.
   **Re-test:** no leg's stored request offers `l2_context.layout`.
-- **Holdout: no invariant judges a lever arm** (lv1c, 12-23): `potter/l4-authored` lays
-  `scripts/offline_run.py::LEVER_ARMS`, and `tests/journeys/served_leg.py::authored_arm_measured_inner` reads only the
-  text arm, so an inner run ignoring its lever shows in `equals-main` alone. Root: the invariant reads each submitted
-  overlay against its inner run's filed manifest. **Re-test:** drop the `paired_election` edit at spawn; `journeys`
-  goes red.
 - **`research/datasets/promptpotter-self/family.yaml`'s `checkin` narrowing names no node**, so it is inert.
   **Re-test:** `git grep -c "checkin:" -- research/datasets/promptpotter-self/family.yaml` 1 → 0.
 
