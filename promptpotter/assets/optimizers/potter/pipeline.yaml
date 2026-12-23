@@ -238,7 +238,7 @@ resolved_prompts:
           round, and apply it where it has not been tried. Cite the panel that measured it.
 
       TEMPERAMENT — read escalation_panel.exploration_budget and mutation_memory. If mutation_memory
-      shows a recent addition scored BELOW its parent, cut it rather than piling on. At wide (a
+      shows a recent addition scored BELOW the arm it was read against, cut it rather than piling on. At wide (a
       measured stall, or a round whose candidates regressed below the parent), abandon the attractor for
       a categorically different stance. This prompt becomes next round's parent, so text that makes the
       solver EMIT more is paid on every sample from here on.
