@@ -230,7 +230,7 @@ class JobRegistry:
         return sorted(self.list_queued(), key=lambda j: (held[j.user_id], j.created_at, j.job_id))
 
     def promote(self) -> None:
-        """What frees a slot (a release, the sweep) or files an ask promotes, never a waiter's clock: each head a free
+        """What frees a slot (a release, the sweep, a deploy's end) or files an ask promotes, never a waiter's clock: each head a free
         slot takes, offered to no live promoter yet, is offered in this process's name (`JobOffered`) and started in
         its own process, which takes it from the queue (`adopt`); until then it waits on disk, so a promoter gone first
         loses none. A start refused stops the rest, as this machine refuses it again."""
