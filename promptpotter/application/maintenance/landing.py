@@ -97,6 +97,7 @@ from promptpotter.infrastructure.store.io import (
     complete_durable,
     iter_files,
     link_tree,
+    make_workspace,
     read_text_optional,
     rmtree_robust,
     take_lock,
@@ -860,18 +861,18 @@ def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     """Every process's first step, before it reads the data root (its registries completed as this
     module imported; *every_treatment* reads each one, for a process serving any campaign): the
     root lands under this code's record schema, once per schema. What it wrote and dropped is
-    said here as one tally to the operator, for every entry alike; the stamp keeps its lines. A landing that refuses raises, having written nothing."""
+    said here as one tally to the operator, for every entry alike; the stamp keeps its lines. A landing that refuses raises,
+    having written nothing. The box's own workspace is opened here, so it stands before anyone writes it."""
     if every_treatment:
         check_every_treatment(root)
-    if _landed(root):
-        return
-    with holding_landing(root.projects_root):
-        if _landed(root):
-            return
-        landing = land(root, reset=False, writes=True)
-        if (refused := landing.refused) is not None:
-            raise _refusal(root.home, refused)
-    tell_landed(root, landing.tally)
+    if not _landed(root):
+        with holding_landing(root.projects_root):
+            landing = None if _landed(root) else land(root, reset=False, writes=True)
+            if landing is not None and (refused := landing.refused) is not None:
+                raise _refusal(root.home, refused)
+        if landing is not None:
+            tell_landed(root, landing.tally)
+    make_workspace(health.box_stores(root).base_dir)
 
 
 def read_entry(root: Root) -> None:
