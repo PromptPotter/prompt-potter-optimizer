@@ -1,0 +1,165 @@
+"""A run's trace, sent to each viewer the settings name: from the ledger alone, off the run's own path, and from where
+the last send of it stopped. What a viewer missed waits on the ledger, whose next send catches it up."""
+
+import pickle
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, ClassVar, NamedTuple
+
+from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.records.rounds import RoundClosedRecord, RoundEnteredRecord
+from promptpotter.infrastructure.identity.accounts import is_host_account
+from promptpotter.infrastructure.projections.run_trace import segments, trace_of
+from promptpotter.infrastructure.projections.trace_viewers import Langfuse, Mlflow, Viewer
+from promptpotter.infrastructure.store.io import (
+    checkpoints_of,
+    read_bytes_optional,
+    take_lock,
+    write_bytes,
+    write_lock_name,
+)
+from promptpotter.infrastructure.store.layout import in_inner_tree
+from promptpotter.infrastructure.store.read_model import Projection, fork_chain, money_on
+from promptpotter.infrastructure.store.stores import Stores
+
+_VIEWERS: tuple[type[Viewer], ...] = (Langfuse, Mlflow)
+# What a run's end waits for its last stretch to leave, and one send for another process's of the same ledger.
+_LAST_SEND_S = 10.0
+
+
+def configured_viewers() -> list[type[Viewer]]:
+    return [viewer for viewer in _VIEWERS if viewer.configured()]
+
+
+def may_leave(stores: Stores) -> bool:
+    """THE gate of whose runs leave: the install's host account's alone, whoever acts for it."""
+    user = stores.users.load()
+    return is_host_account(stores.identity.user_id, None if user is None else user.email)
+
+
+class _Cursor(NamedTuple):
+    """How far a viewer holds a ledger. Only a cache: every id is minted from the ledger's bytes, so a stretch sent
+    again replaces itself, and a lost cursor costs a send and doubles nothing."""
+
+    target: str
+    # The first stretch not sent for good, and the byte its last send reached.
+    at: int = 0
+    through: int = 0
+
+
+@contextmanager
+def _cursor(ledger: Path, viewer: Viewer) -> Iterator[tuple[_Cursor, Callable[[_Cursor], None]]]:
+    """Filed among the ledger's fold checkpoints, which its delete and its move take, and held for the whole send."""
+    if (home := checkpoints_of(ledger.parent)) is None:
+        raise OSError(f"{ledger} is under no data root")
+    kept = home / f"{ledger.name}.{viewer.name}-sent.pickle"
+    if (lock := take_lock(kept.with_name(write_lock_name(kept.name)), wait_s=_LAST_SEND_S)) is None:
+        raise OSError(f"another process is still sending {ledger}")
+    with lock:
+        raw = read_bytes_optional(kept)
+        held = _Cursor(viewer.target) if raw is None else _Cursor(*pickle.loads(raw))
+        yield (
+            held if held.target == viewer.target else _Cursor(viewer.target),
+            lambda moved: write_bytes(kept, pickle.dumps(tuple(moved))),
+        )
+
+
+def _send_ledger(stores: Stores, ledger: Path, viewer: Viewer, *, whole: bool) -> int:
+    """Every stretch *viewer* does not hold as the ledger states it, its open last one only where *whole*."""
+    sent = 0
+    with _cursor(ledger, viewer) as (cursor, moved):
+        for segment in segments(ledger, cursor.at):
+            settled = segment.until is not None
+            if not (settled or whole):
+                break
+            if (segment.start, segment.end) != (cursor.at, cursor.through):
+                viewer.send(trace_of(segment, money_on(stores.charges.path)))
+                sent += 1
+            cursor = _Cursor(viewer.target, segment.end if settled else segment.start, segment.end)
+            moved(cursor)
+    return sent
+
+
+def send_run(stores: Stores, cycle_dir: Path, viewer: Viewer, *, whole: bool = True) -> int:
+    """The one door a trace leaves by, a run's own and a finished run's alike: the cycle's ledger and those it was
+    forked from. How many stretches left; an account that is not the host's sends none."""
+    if not may_leave(stores):
+        return 0
+    chain = [span.path for span in fork_chain(cycle_dir) if not in_inner_tree(span.path)]
+    return sum(_send_ledger(stores, ledger, viewer, whole=whole) for ledger in chain)
+
+
+def fault_line(fault: Exception) -> str:
+    """One line of *fault*; an API client's own text holds its response's headers."""
+    status = getattr(fault, "status_code", None)
+    said = f"HTTP {status}" if status is not None else " ".join(str(fault).split())[:300]
+    return f"{type(fault).__name__}: {said}"
+
+
+class _SentTrace(Projection):
+    """A viewer's copy of its ledger: a round's entry sends the one before it, the drain the rest, each on a thread no
+    line waits for. A fault is raised at the next line fed, so its ledger says it once (`LedgerIndex.shielded`)."""
+
+    takes = (RoundEnteredRecord, RoundClosedRecord)
+    viewer: ClassVar[type[Viewer]]
+
+    def __init__(self, stores: Stores, cycle_dir: Path) -> None:
+        self._stores, self._cycle_dir = stores, cycle_dir
+        self._turn = threading.Lock()
+        self._sending: threading.Thread | None = None
+        self._fault: str | None = None
+
+    def _send(self, whole: bool) -> None:
+        with self._turn:
+            try:
+                send_run(self._stores, self._cycle_dir, self.viewer.opened(), whole=whole)
+                self._fault = None
+            except Exception as fault:  # noqa: BLE001 -- a viewer's client raises its own; none may reach the run
+                self._fault = fault_line(fault)
+
+    def _start(self, *, whole: bool) -> threading.Thread:
+        self._sending = threading.Thread(target=self._send, args=(whole,), name=self.derives, daemon=True)
+        self._sending.start()
+        return self._sending
+
+    def _raise(self) -> None:
+        if self._fault is not None:
+            raise OSError(f"{self._fault}; the next run or `send-traces` sends the rest")
+
+    # An inner run's leaves with its outer cell's.
+    def feed(self, record: CycleRecord) -> None:
+        if in_inner_tree(self._cycle_dir):
+            return
+        if isinstance(record, RoundEnteredRecord) and (self._sending is None or not self._sending.is_alive()):
+            self._start(whole=False)
+        self._raise()
+
+    def drain(self) -> None:
+        if in_inner_tree(self._cycle_dir):
+            return
+        last = self._start(whole=True)
+        last.join(_LAST_SEND_S)
+        if last.is_alive():
+            self._fault = f"it took nothing more within {_LAST_SEND_S:.0f} s"
+        self._raise()
+
+
+class LangfuseTrace(_SentTrace):
+    derives = "the Langfuse trace"
+    viewer = Langfuse
+
+
+class MlflowTrace(_SentTrace):
+    derives = "the MLflow trace"
+    viewer = Mlflow
+
+
+def viewer_projections() -> list[Callable[[Any], Projection]]:
+    """Each configured viewer's projection, made on a session; none where no viewer is set."""
+
+    def on(kind: type[_SentTrace]) -> Callable[[Any], Projection]:
+        return lambda session: kind(session.store, session.store.campaigns.cycle_dir(session.hop))
+
+    return [on(kind) for kind in (LangfuseTrace, MlflowTrace) if kind.viewer.configured()]

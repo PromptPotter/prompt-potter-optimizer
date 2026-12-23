@@ -585,6 +585,15 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         args=(ACTIVE_CAMPAIGN,),
     ),
     Verb(
+        "send-traces",
+        "cli.commands.writes:cmd_send_traces",
+        terminal_only="it sends the host account's runs off this install, which no tenant door may",
+        entry=Entry.READS,
+        help="Send finished runs to each viewer the settings name (Langfuse, MLflow), as a run in flight sends itself: "
+        "one campaign, or every campaign of the host account. What a viewer already holds is not sent again. Zero spend.",
+        args=(Arg("--campaign", default=None, help="One campaign's id (default: every campaign)."),),
+    ),
+    Verb(
         "deploy-wait",
         "cli.commands.reads:cmd_deploy_wait",
         terminal_only="a deploy's question on this box, before its checkout moves",
