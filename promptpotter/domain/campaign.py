@@ -119,7 +119,7 @@ class Optimize(FrozenModel):
 
 
 class Compare(FrozenModel):
-    """A run of *arm*, and every L4 cell spawned under it: it reads only what a fresh run would."""
+    """A run of *arm*: it reads only what a fresh run would."""
 
     kind: Literal["compare"] = "compare"
     arm: Arm

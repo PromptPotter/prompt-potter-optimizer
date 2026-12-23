@@ -4557,7 +4557,7 @@
       },
       "Compare": {
         "additionalProperties": false,
-        "description": "A run of *arm*, and every L4 cell spawned under it: it reads only what a fresh run would.",
+        "description": "A run of *arm*: it reads only what a fresh run would.",
         "properties": {
           "arm": {
             "$ref": "#/components/schemas/Arm"

@@ -38,6 +38,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A campaign paused inside a round resumes after an upgrade instead of forking**, and an export names the optimizer that ran the round its prompt was measured in.
+- **A self-optimization seat runs the same whether its outer run optimizes or compares.**
 - **A self-optimization candidate an inner optimizer refuses while reading its settings** is recorded as that candidate's failure and names the inner task it was set up for.
 - **A self-optimization cell still waiting for its turn to send** no longer names a previous inner run in its progress.
 - **A check of a data root** (the upgrade's dry run, or a tool handed a data root) reads that root's own model catalogue and price lists, never those of the one its process started in.

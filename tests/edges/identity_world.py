@@ -20,7 +20,7 @@ from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.scoring.sample_measurement import CellLine
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.campaign import Campaign, Optimize, RunDeclaration
+from promptpotter.domain.campaign import Campaign, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleHop
@@ -46,9 +46,7 @@ async def inner_seat(
     seats = inner_cells(optimizer, dataset=LAUNCHED_DATASET, campaign=laid)
     (cell_seat,) = seats.cells
     stores.campaigns.mint_cycle(owner := CycleHop(campaign_id="outer", cycle_id="cycle-0"))
-    spawning = InnerSpawnContext(
-        stores=stores, cells=seats, definitions=seat_definitions(stores, seats), purpose=Optimize(), ruler=0
-    )
+    spawning = InnerSpawnContext(stores=stores, cells=seats, definitions=seat_definitions(stores, seats), ruler=0)
     pin = PinnedCell(cell=cell_seat, instrument="i").pin()
     asked = Sample(id=0, query=cell_seat.id, ground_truth=None, source_pin=pin)
     # Under the outer run's book, as a cell's spawn reads it (`tasks.py::enter_inner_cell`).

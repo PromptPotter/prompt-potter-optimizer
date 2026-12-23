@@ -238,9 +238,14 @@ def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | N
     return laid_session(session, ConfigLayers((), edit, arm))
 
 
+def _keyed_plan(laid: tuple[Launch, CampaignConfig], rows: Sequence[Sample]) -> CyclePlan:
+    """A seat's plan as keyed: under `Optimize` whether its outer optimizes or compares, so the two run one cell."""
+    return resolve_cycle_plan(*laid, Optimize(), rows)
+
+
 async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str, Any]]:
-    """THE build of an outer's bank: each seat keyed (`cell_key`) by the origin it plans under
-    `Optimize`, one session per seat dataset; a refusal any seat owes refuses before the outer mints."""
+    """THE build of an outer's bank: each seat keyed (`cell_key`) by the origin `_keyed_plan` plans, either purpose's,
+    one session per seat dataset; a refusal any seat owes refuses before the outer mints."""
     cells, definitions = panel.resolved(stores)
     keys: dict[str, str] = {}
     for name in sorted(cells.by_dataset):
@@ -248,7 +253,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
         async with init_services(dataset, stores=stores) as session:
             rows = _seat_rows(session, name)
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
-                plan = resolve_cycle_plan(*_laid_seat(session, cells, seat, None), Optimize(), rows)
+                plan = _keyed_plan(_laid_seat(session, cells, seat, None), rows)
                 laid = plan.cycle.config
                 if (refused := overrun_split(laid, plan.session.optimizer, len(plan.partition.search))) is not None:
                     raise OperatorInputError(
@@ -264,7 +269,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
 async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> AsyncIterator[tuple[str, JobAct]]:
     """The seat's job, asked at the one door (`request_jobs`), and the act its run does on it (`run_job`): admitted
     on its spawner's book and held on its cycle, the session it runs on its own: its layers are its spawn context's,
-    never its job's."""
+    never its job's; a fresh seat mints as keyed (`_keyed_plan`) under either purpose, a resumed one as it minted."""
     ctx = cell.ctx
     # The campaign that exists decides, never an id its origin content derives: a drifted origin
     # reaches the drift refusal rather than a fresh root.
@@ -276,11 +281,11 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
     async with init_services(dataset, stores=store) as session:
         train_data = _seat_rows(session, cell.dataset)
         # The arm its door judged, laid as the same author: neither layer here moves what the selection reads.
-        session, config = _laid_seat(session, _cells(ctx), cell.cell, cell.arm)
+        laid = _laid_seat(session, _cells(ctx), cell.cell, cell.arm)
         if campaign is None:
-            plan, at = resolve_cycle_plan(session, config, ctx.purpose, train_data), None
+            plan, at = _keyed_plan(laid, train_data), None
         else:
-            resumed = _continue_inner_campaign(session, campaign, train_data)
+            resumed = _continue_inner_campaign(laid[0], campaign, train_data)
             assert isinstance(resumed.session, Session), "a resume plans on its bound cycle"
             plan, at = resumed, resumed.session.at
         # A spawner's run sends nothing of its own: each send is admitted by its book AND the ROOT's.

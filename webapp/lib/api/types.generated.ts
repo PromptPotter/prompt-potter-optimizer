@@ -3025,8 +3025,7 @@ export interface Optimize {
   kind: 'optimize';
 }
 
-/** A run of *arm*, and every L4 cell spawned under it: it reads only what a fresh
- * run would. */
+/** A run of *arm*: it reads only what a fresh run would. */
 export interface Compare {
   kind: 'compare';
   arm: Arm;
@@ -5756,7 +5755,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "901942347350d8e2";
+export const SERVED_CONTRACT = "c009b60e7da50df3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
