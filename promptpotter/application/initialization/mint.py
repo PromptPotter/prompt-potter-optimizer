@@ -384,6 +384,7 @@ def root_lay(
     """*root* over its act's *layers* and the origin its act starts from (*start*): what it is started from, then its
     patch. Alone, its source's whole declaration stands under the act's edit; beside others its source brings its
     origin and its treatment, and everything else is the act's."""
+    came_from = None
     if root.from_ is not None:
         subject, source = root_source(stores, root.from_)
         spec = source.declaration.spec
@@ -392,14 +393,15 @@ def root_lay(
         origin = {key: env[key] for key in ("pipeline_overlay", "exclude_nodes") if key in env}
         if subject.candidate_id:
             at = CampaignCycle(source, subject.cycle_id)
+            own: CycleStart | None
             laid, own = _candidate_laid(
                 stores, at, RoundArm(round=subject.round or 0, arm=ArmKey(subject.candidate_id))
             )
             narrowing = laid.config.model_dump(mode="json", exclude_unset=True, include={"optimizer_narrowing"})
             origin = laid_over(ConfigLayers((), origin), {"pipeline_overlay": laid.start_overlay, **narrowing}).campaign
         else:
-            own = _start_of(stores, source) or CycleStart()
-        start = own.model_copy(update={"came_from": subject.address})
+            own = _start_of(stores, source)
+        start, came_from = own, subject.address
         if alone:
             seed = {} if spec.run_seed is None else {"run_seed": spec.run_seed}
             declared = laid_over(
@@ -415,17 +417,19 @@ def root_lay(
             layers = laid_over(layers, {**origin, "optimization": treatment})
     if edit := sent(root.patch.config_overrides):
         layers = layers.over(edit)
-    if edited := root.patch.origin_prompts:
-        start = _edited_start(start or CycleStart(), edited)
+    if came_from is not None or root.patch.origin_prompts:
+        start = _started(start or CycleStart(), came_from, root.patch.origin_prompts)
     return layers, start
 
 
-def _edited_start(start: CycleStart, edited: Mapping[str, NodePrompt]) -> CycleStart:
-    """*start* with each prompt node *edited* names laid whole, less the snippet versions no prompt holds any more."""
-    prompts = {**start.origin_prompts, **edited}
-    texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
-    versions = [v for v in start.snippet_versions or () if any(v.text in text for text in texts)]
-    return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions or None})
+def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, NodePrompt]) -> CycleStart:
+    """*start* as a root's own: what it came from, and each prompt node *edited* names laid whole, less the snippet
+    versions no prompt holds any more."""
+    prompts, versions = {**start.origin_prompts, **edited}, start.snippet_versions
+    if edited:
+        texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
+        versions = [v for v in versions or () if any(v.text in text for text in texts)] or None
+    return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions, "came_from": came_from})
 
 
 def _start_of(stores: Stores, root: Campaign) -> CycleStart | None:
@@ -487,19 +491,18 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
         called, oldest = next(iter(read.items()))
         drawn = drawn_partition(stores.campaigns, oldest.root_hop)
         root = _graded_on(resolved(stores, oldest.root_cycle), oldest.declaration.spec, drawn, oldest.root_content_hash)
-        stood_by = f"its root {called} of {oldest.created_at}"
+        stood_by = f"{called}, started {oldest.created_at},"
     else:
-        root, stood_by = graded[0], f"arm {first.label}"
+        root, stood_by = graded[0], f"{first.label}"
     taken = {label: held.campaign_id for label, held in standing.items()}
     for plan, own in zip(plans, graded, strict=True):
         beside = plan.copied is not None and plan.copied.campaign_id in taken.values()
         if not beside and (differs := graded_apart([root, own])):
             raise ConflictError(
-                f"arm {plan.label} of {name} is graded apart from {stood_by} on {', '.join(differs)}; "
-                "nothing was minted: declare the arms alike, or name a new head-to-head id",
+                f"{plan.label or 'this root'} is graded apart from {stood_by} of {name} on {', '.join(differs)}; "
+                "nothing was minted: declare them alike, or name a campaign that holds no root yet",
                 code="arm_off_bench_set",
                 details={"differs_on": differs, "arms": taken},
-                next_acts=(NextAct(field="head_to_head.head_to_head_id", value="one no head-to-head holds"),),
             )
         if plan.label in taken:
             raise ConflictError(
@@ -532,7 +535,7 @@ def _copied(session: Launch, source: Campaign, dataset: Sequence[Sample]) -> Cyc
     plan, drift = _resumed(session.bound(source.root_cycle), source, dataset)
     if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved or drift.details["defaults_moved"]:
         raise drift
-    start = (plan.cycle.own_start or CycleStart()).model_copy(update={"came_from": source.campaign_id})
+    start = _started(plan.cycle.own_start or CycleStart(), source.campaign_id, {})
     spec = source.declaration.spec
     cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start)])
     return replace(_planned(plan.session, spec, source.declaration.purpose, dataset, cycle), copied=source)

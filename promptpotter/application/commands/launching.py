@@ -711,7 +711,7 @@ def _roots_asked(
                 raise OperatorInputError(
                     f"{address} measured {source.dataset_name}, this start {dataset.name}: start it on its own dataset"
                 )
-            root, held = root.model_copy(update={"from_": address}), source
+            root, held = RootStart(label=root.label, from_=address, patch=root.patch), source
         roots.append(root)
     compared, copies = len(roots) > 1, payload.copies
     standing = stores.campaigns.standing(held) if copies and held is not None else None
