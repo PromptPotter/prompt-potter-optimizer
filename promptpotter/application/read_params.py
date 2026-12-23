@@ -833,8 +833,8 @@ class CycleEventsParams(
     read), then every later record as a bodiless frame (``kind`` = its record_type,
     ``sequence`` = its ledger offset), with a heartbeat comment every 15 s; every frame names
     its ``landing``. Resumed on a frame's ``since`` and ``landing``, it answers only the lines
-    past it; on a cursor of another landing, a snapshot first. It ends at the first tick its
-    caller's session or token no longer stands.
+    past it; on a cursor of another landing, a snapshot first. It ends once its caller's
+    session or token no longer stands.
     """
 
     since: int | None = Field(default=None, ge=0, description="The `sequence` of the last frame the asker read.")
