@@ -247,8 +247,9 @@ class Landing(NamedTuple):
     swaps: tuple[Path, ...] = ()
     # One per deleted torn mint and account its host key billed for it.
     refunds: tuple[Refunded, ...] = ()
-    # A newer release's root (`landed_newer`): no file of it was read.
-    newer: LandingRefusal | None = None
+    # A newer release's root (`landed_newer`), or one a run of the code that landed it still writes (`_landed_under_a_run`):
+    # no file of it was read.
+    unread: LandingRefusal | None = None
     # A dry run's: what is live in the reset's reach and refuses the landing itself while it runs (`land`).
     held_by: str | None = None
     # An account dataset's origin that loads, which no campaign resolved and no proof reads as Start does (`_start_why`).
@@ -256,8 +257,8 @@ class Landing(NamedTuple):
 
     @property
     def refused(self) -> LandingRefusal | None:
-        if self.newer is not None:
-            return self.newer
+        if self.unread is not None:
+            return self.unread
         survivors = [one for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR]
         if unread := tuple(one.path for one in survivors if one.found.kind.shape is not BOX_LINE):
             return LandingRefusal(
@@ -373,8 +374,8 @@ def _kept_answer_why(path: Path) -> str | None:
 def plan_landing(root: Root, *, reset: bool) -> Landing:
     """Writes nothing under the data root; an origin's Start proof reads it whatever its fate (`_start_why`)."""
     data_root, projects_root = root.home, root.projects_root
-    if (newer := landed_newer(projects_root)) is not None:
-        return Landing(newer=newer)
+    if (refused := landed_newer(projects_root) or _landed_under_a_run(projects_root)) is not None:
+        return Landing(unread=refused)
     found_at: dict[Path, Found | None] = {}
     why_at: dict[Path, str | None] = {}
     rows: list[RowDrops] = []
@@ -472,6 +473,21 @@ def landed_newer(projects_root: Path) -> LandingRefusal | None:
     )
 
 
+def _landed_under_a_run(projects_root: Path) -> LandingRefusal | None:
+    """Why a root on another key waits: a job holds spend on it, and its run goes on writing that code's shapes, which a
+    stamp would vouch for unread. No verb of this code reaches the run, so the remedy is where it runs."""
+    landed = landed_as_stamped(jobs_dir(projects_root))
+    if landed is None or landed.key in (None, landing_key()):
+        return None
+    if not (held := JobRegistry.attach(jobs_dir(projects_root)).list_holding_spend()):
+        return None
+    return LandingRefusal(
+        f"{', '.join(f'{job.what} ({job.job_id})' for job in held)} still runs on the code that landed it",
+        (),
+        "let it end, or pause it where it runs (Ctrl+C in its terminal, or the server that started it), then land again",
+    )
+
+
 def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
     """An install's shadow of a shipped manifest, read by its own reader as the API's boot reads
     it: a knob, roster or prompt its shape admits can still refuse there."""
@@ -566,6 +582,8 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
     torn: list[Unloadable] = []
     kept: list[Unloadable] = []
     with registry.admission_gate() if landing.reset is None else resetting(landing.reset, registry):
+        if (live := _landed_under_a_run(projects_root)) is not None:
+            raise _refusal(data_root, live)
         for swap in landing.swaps:
             complete_definition_swap(swap)
         for cache in landing.caches:

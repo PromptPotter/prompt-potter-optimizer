@@ -369,7 +369,7 @@ class JobRegistry:
 
     def holding_a_landing_to(self, key: str) -> list[Job]:
         """The jobs a landing to *key* waits on: none where it moves no shape (*key* is this code's), else every job
-        holding spend, since a step rewrites what a live run writes. Read under the admission gate, so an ask that
+        holding spend, since a live run goes on writing this code's shapes. Read under the admission gate, so an ask that
         read the deploy lock free has filed its line before this answers."""
         if key == landing_key():
             return []
