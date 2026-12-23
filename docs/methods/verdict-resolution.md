@@ -93,7 +93,7 @@ promoting round's `hold_up` is its pick over the adopted pick its round read it 
   on the prefix its race chose, so a cut arm was graded on a slice, never the draw.
 
 So **a winner with lower fitness than a rival or the previous round is normally correct** — the
-election ranks on what potter's crown reads (`crowning_bar.py::CrowningBar.rank`): the paired
+election ranks on what potter's crown reads (`election.py::RoundWinner.decide`): the paired
 verdict lift over the adopted on the round's draw. When an operator calls the election wrong off the
 fitness column, say which column it used.
 
@@ -211,7 +211,7 @@ contamination-resistant held-out set** (one year's AIME → the next; not a subs
 split).
 
 **Separability is read against the adopted, on rows the line never read.** A crown on a confidence bar
-(`Election.crowned_on` a `sign_test` or an `e_process`) IS the advance: the round closes `advanced` on the bound
+(`Election.crowned_at`, the admission a `sign_test` or an `e_process` read at) IS the advance: the round closes `advanced` on the bound
 that crowned it, never a second one. A point crown, and a selector that declares no bar, closes
 `advanced` only where the crown's pairing over the adopted (`Election.vs_reference`) clears zero
 (`lift.side == "above"`: `domain/round_ending.py::round_advance`); one inside

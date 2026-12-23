@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 from promptpotter.application.scoring.formula.functions import (
     ABSENT,
     ARITHMETIC,
+    FIELD_SCOPE_ROWS,
     PAIR_ROWS,
     SERIES_ROWS,
     TEXT_ROWS,
@@ -555,7 +556,7 @@ def _validate(f: object, origin: str) -> Function:
 FUNCTIONS = Registry(
     ENTRY_POINT_GROUP,
     lambda: (
-        *((Function.__module__, f) for f in (*ARITHMETIC, *SERIES_ROWS, *PAIR_ROWS, *TEXT_ROWS)),
+        *((Function.__module__, f) for f in (*ARITHMETIC, *SERIES_ROWS, *PAIR_ROWS, *TEXT_ROWS, *FIELD_SCOPE_ROWS)),
         *((__name__, f) for f in (*_BUILTIN, *_FIELD_ROWS)),
     ),
     _validate,
