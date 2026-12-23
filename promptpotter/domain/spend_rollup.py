@@ -1,7 +1,8 @@
 """A ledger's sends folded: by kind, by round and by meter, and the counts a stop banks."""
 
 from collections.abc import Collection, Iterable, Mapping
-from typing import get_args
+from functools import reduce
+from typing import Literal, get_args
 
 from pydantic import Field, PrivateAttr, computed_field, field_validator
 
@@ -30,15 +31,20 @@ from promptpotter.domain.spend import (
     SpendCount,
     TokenAccount,
     TokenUsageKind,
+    UsdTally,
     bill_is_floor,
     meter_usd,
     parts_sum,
     prefix_reading,
     spend_slot,
-    usd_sum,
 )
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
+
+type UsdFigure = Literal["used_usd", "rate_priced_usd", "incurred_usd"]
+# What a ``bill`` ceiling counts, and one that prices replays (`meter_usd`).
+_SENT: tuple[UsdFigure, ...] = ("used_usd", "rate_priced_usd")
+_INCURRED: tuple[UsdFigure, ...] = ("incurred_usd",)
 
 
 class SpendBucket(StrictModel):
@@ -67,13 +73,23 @@ class SpendBucket(StrictModel):
     # it reads cheapness that never happened.
     incurred_unpriced_parts: int | None = 0
 
+    # Each USD figure's exact sum, whose rounding the field is; none kept on a bucket read off a filed document.
+    _exact: dict[UsdFigure, UsdTally] = PrivateAttr(default={})
+
+    def tally(self, figure: UsdFigure) -> UsdTally:
+        return self._exact.get(figure) or UsdTally().plus(getattr(self, figure))
+
+    def _tallied(self, figure: UsdFigure, tally: UsdTally) -> None:
+        self._exact[figure] = tally
+        setattr(self, figure, tally.usd)
+
     @property
     def sent_usd(self) -> float:
         """What a ``bill`` ceiling counts; never a figure called spent."""
-        return usd_sum(self.used_usd, self.rate_priced_usd)
+        return _usd_over([self], _SENT)
 
     def metered_usd(self, meter: CeilingMeter) -> float:
-        return meter_usd(meter, sent=self.sent_usd, incurred=self.incurred_usd)
+        return _usd_over([self], meter_usd(meter, sent=_SENT, incurred=_INCURRED))
 
     @property
     def cache_share(self) -> float | None:
@@ -117,7 +133,7 @@ class SpendBucket(StrictModel):
     def bank(self, part: TokenUsageRecord, price: CallPrice, *, billed: bool) -> None:
         usd, in_tok, out_tok = price.usd, part.input_tokens, part.output_tokens
         if usd is not None:
-            self.incurred_usd = usd_sum(self.incurred_usd, usd)
+            self._tallied("incurred_usd", self.tally("incurred_usd").plus(usd))
         else:
             self.incurred_unpriced_parts = parts_sum(self.incurred_unpriced_parts, 1)
             self.incurred_unpriced_tokens += in_tok + out_tok
@@ -131,25 +147,24 @@ class SpendBucket(StrictModel):
             self.cache_read_tokens += part.cache_read_tokens or 0
             self.cache_write_tokens += part.cache_write_tokens or 0
             if price.cost_usd is not None:
-                self.used_usd = usd_sum(self.used_usd, price.cost_usd)
+                self._tallied("used_usd", self.tally("used_usd").plus(price.cost_usd))
             elif price.rate_priced_usd is not None:
-                self.rate_priced_usd = usd_sum(self.rate_priced_usd, price.rate_priced_usd)
+                self._tallied("rate_priced_usd", self.tally("rate_priced_usd").plus(price.rate_priced_usd))
             if usd is None:
                 self.unpriced_parts = parts_sum(self.unpriced_parts, 1)
                 self.unpriced_tokens += in_tok + out_tok
 
     def absorb(self, other: SpendBucket) -> None:
-        for name in SpendBucket.model_fields:
-            held, added = getattr(self, name), getattr(other, name)
-            setattr(self, name, usd_sum(held, added) if isinstance(held, float) else parts_sum(held, added))
+        for figure in (*_SENT, *_INCURRED):
+            self._tallied(figure, self.tally(figure).absorb(other.tally(figure)))
+        for name in SpendBucket.model_fields.keys() - {*_SENT, *_INCURRED}:
+            setattr(self, name, parts_sum(getattr(self, name), getattr(other, name)))
 
 
-def _pooled(buckets: Iterable[SpendBucket]) -> SpendBucket:
-    """*buckets* as one: what a set of them reads as a floor, each side."""
-    pooled = SpendBucket()
-    for bucket in buckets:
-        pooled.absorb(bucket)
-    return pooled
+def _usd_over(buckets: Iterable[SpendBucket], figures: Iterable[UsdFigure]) -> float:
+    """*figures* over *buckets*, summed over the parts each banked, never over their rounded sums."""
+    tallies = [bucket.tally(figure) for bucket in buckets for figure in figures]
+    return reduce(UsdTally.absorb, tallies, UsdTally()).usd
 
 
 def _bucket_per_kind() -> dict[TokenUsageKind, SpendBucket]:
@@ -235,9 +250,9 @@ class SpendRollup(StrictModel):
 
     def _retotal(self) -> None:
         buckets = self.by_kind.values()
-        self.total_used_usd = usd_sum(*(b.used_usd for b in buckets))
-        self.total_rate_priced_usd = usd_sum(*(b.rate_priced_usd for b in buckets))
-        self.total_incurred_usd = usd_sum(*(b.incurred_usd for b in buckets))
+        self.total_used_usd = _usd_over(buckets, ["used_usd"])
+        self.total_rate_priced_usd = _usd_over(buckets, ["rate_priced_usd"])
+        self.total_incurred_usd = _usd_over(buckets, _INCURRED)
         self.total_tokens_used = sum(b.input_tokens + b.output_tokens for b in buckets)
         self.unpriced_tokens = sum(b.unpriced_tokens for b in buckets)
         self.unpriced_parts = parts_sum(*(b.unpriced_parts for b in buckets))
@@ -248,7 +263,7 @@ class SpendRollup(StrictModel):
 
     @property
     def incurred_floor(self) -> bool:
-        return _pooled(self.by_kind.values()).incurred_floor
+        return any(b.incurred_floor for b in self.by_kind.values())
 
     @property
     def by_role(self) -> Mapping[MeasurementRole | None, SpendBucket]:
@@ -270,22 +285,17 @@ class SpendRollup(StrictModel):
         """A call an arm's pass made names no arm (filed before arms were): which arm paid it is unknown."""
         return self._arm_unknown
 
-    @property
-    def sent_usd(self) -> float:
-        return usd_sum(self.total_used_usd, self.total_rate_priced_usd)
-
     def metered(self, meters: CeilingMeter) -> Budget:
         counted = [self.by_kind[k] for k in METER_KINDS[meters]]
-        return Budget.amount(
-            usd_sum(*(b.metered_usd(meters) for b in counted)), sum(b.input_tokens + b.output_tokens for b in counted)
-        )
+        usd = _usd_over(counted, meter_usd(meters, sent=_SENT, incurred=_INCURRED))
+        return Budget.amount(usd, sum(b.input_tokens + b.output_tokens for b in counted))
 
     @property
     def search_replay_share(self) -> float | None:
         """``None`` where the search incurred nothing."""
         search = [self.by_kind[k] for k in SEARCH_KINDS]
-        incurred = usd_sum(*(b.incurred_usd for b in search))
-        return None if incurred <= 0.0 else 1.0 - usd_sum(*(b.sent_usd for b in search)) / incurred
+        incurred = _usd_over(search, _INCURRED)
+        return None if incurred <= 0.0 else 1.0 - _usd_over(search, _SENT) / incurred
 
     @property
     def billed_beside_incurred(self) -> str:
@@ -302,9 +312,9 @@ class SpendRollup(StrictModel):
     def search_incurred_usd(self) -> float | None:
         """``None`` on a search part nothing priced: an understated divisor reads as false cheapness."""
         search = [self.by_kind[k] for k in SEARCH_KINDS]
-        if _pooled(search).incurred_floor:
+        if any(b.incurred_floor for b in search):
             return None
-        return usd_sum(*(b.incurred_usd for b in search))
+        return _usd_over(search, _INCURRED)
 
 
 class KindSpend(StrictModel):
@@ -424,11 +434,11 @@ class BilledSpend(FrozenModel):
     @classmethod
     def of(cls, by_kind: Mapping[TokenUsageKind, SpendBucket]) -> BilledSpend:
         kinds = {kind: by_kind[kind] for kind in SPEND_KIND_LABELS}
-        used = usd_sum(*(b.used_usd for b in kinds.values()))
-        rate_priced = usd_sum(*(b.rate_priced_usd for b in kinds.values()))
+        used = _usd_over(kinds.values(), ["used_usd"])
+        rate_priced = _usd_over(kinds.values(), ["rate_priced_usd"])
         rated = rate_priced_text(rate_priced)
         said = [
-            bill_text(used, floor=_pooled(kinds.values()).bill_floor),
+            bill_text(used, floor=any(b.bill_floor for b in kinds.values())),
             *(
                 f"{SPEND_KIND_LABELS[kind].lower()} {bill_text(b.used_usd, floor=b.bill_floor)}"
                 for kind, b in kinds.items()

@@ -2,6 +2,7 @@ import math
 import operator
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from fractions import Fraction
 from functools import reduce
 from typing import Annotated, Literal, NamedTuple, get_args, overload
 
@@ -328,6 +329,22 @@ def usd_sum(*parts: float | None) -> float | None:
     return math.fsum(known) if len(known) == len(parts) else None
 
 
+class UsdTally(NamedTuple):
+    """A USD sum kept exact, so it reads as `usd_sum` over its parts however they were grouped, and rounds once (`usd`)."""
+
+    exact: Fraction = Fraction()
+
+    def plus(self, part: float) -> UsdTally:
+        return UsdTally(self.exact + Fraction(part))
+
+    def absorb(self, other: UsdTally) -> UsdTally:
+        return UsdTally(self.exact + other.exact)
+
+    @property
+    def usd(self) -> float:
+        return float(self.exact)
+
+
 def parts_sum(*counts: int | None) -> int | None:
     """THE sum of counts of parts: one not counted makes the sum not counted, never a partial sum."""
     return None if None in counts else sum(c for c in counts if c is not None)
@@ -626,6 +643,6 @@ METER_KINDS: dict[CeilingMeter, tuple[TokenUsageKind, ...]] = {
 METER_PRICES_REPLAYS: dict[CeilingMeter, bool] = {"bill": False, "search_incurred": True}
 
 
-def meter_usd[T: (float, float | None)](meter: CeilingMeter, *, sent: T, incurred: T) -> T:
+def meter_usd[T](meter: CeilingMeter, *, sent: T, incurred: T) -> T:
     """THE meter rule: a ceiling counts what was sent, or under a replay-pricing meter all incurred."""
     return incurred if METER_PRICES_REPLAYS[meter] else sent
