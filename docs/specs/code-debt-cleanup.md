@@ -50,7 +50,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 10 rows | B | first: every chain pays it; next r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 11 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -596,7 +596,7 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 10 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 11 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -661,6 +661,11 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   request and the outer's prompts. Root: a reply's text follows its request, as `hash_call` does. A holdout change.
   **Re-test:** `l4-authored` with seat `e70b7ffe` replaying, and missing, the banked critique: every inner request
   byte-equal.
+- **The scripted backend's answers hash the prompt's wording** (rf1, 12-23):
+  `scripts/offline_world.py::FakeBackend.matches` draws `cell`, `wrong` and `out` on the whole prompt, so any reworded
+  ask moves every leg's decisions and `equals-main` cannot tell a wording change from a changed choice. Root: an answer
+  is drawn by what the prompt decides, never its wording. A holdout change. **Re-test:** a reworded reply form leaves
+  every leg's decisions UNMOVED under `--against`.
 - **No leg runs sibling seats in two orders** (r16k, 12-23): `l4-authored` walks its seats in sequence, so
   `FakeBackend.lag` cannot change which one asks first. Root: a leg knob that makes one seat ask first. **Re-test:**
   two builds of the leg differ in which seat replays.
