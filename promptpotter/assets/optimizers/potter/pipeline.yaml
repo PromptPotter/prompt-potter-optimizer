@@ -107,6 +107,8 @@ nodes:
   # share, so a field of six reads 1/6 apiece on a tie (`methods/candidate-elimination.md`).
   pobb:
     member: pobb
+    optimizer:
+      param_keys: [epsilon, stops_on]
     config:
       epsilon: 0.05
       epsilon_floor: 0.05
@@ -122,6 +124,8 @@ nodes:
   # (`election.py::RoundWinner.decide`), else the round's leader where the adopted did not beat it.
   paired_election:
     member: paired_election
+    optimizer:
+      param_keys: [next_parent]
     config:
       admission: 0.85
       elects_on: fitness
