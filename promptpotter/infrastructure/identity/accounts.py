@@ -2,6 +2,7 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import NamedTuple
 
 from promptpotter.config.settings import auth_is_open, settings
 from promptpotter.domain.command_kinds import Door, NextAct
@@ -26,7 +27,7 @@ from promptpotter.infrastructure.identity.oidc import (
 from promptpotter.infrastructure.identity.tokens import TOKEN_CHARS, TOKEN_PREFIX, ApiToken, account_tokens, token_of
 from promptpotter.infrastructure.store.io import move_tree
 from promptpotter.infrastructure.store.layout import tenant_workspace
-from promptpotter.infrastructure.store.user_store import User, UserStore, read_accounts
+from promptpotter.infrastructure.store.user_store import USER_FILE, User, UserStore, read_accounts
 from promptpotter.shared.errors import UnauthorizedError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import (
@@ -236,15 +237,29 @@ def _token_account(token: ApiToken | None, paths: IdentityPaths) -> IdentityCont
     return replace(account, capabilities=account.capabilities & token.scopes, token_id=token.id)
 
 
-def identity_of_carrier(carrier: Carrier, bundle: IdentityBundle) -> IdentityContext | None:
-    """THE caller door: a cookie's session or a bearer's token, as every request and every tick of
-    its streams resolves it; ``None`` for a session that is gone, a refusal for a bearer that is."""
+class SignIn(NamedTuple):
+    """What a caller's sign-in stands on: each file whose write may end it, and the instant it ends with no write."""
+
+    files: tuple[Path, ...] = ()
+    until: float | None = None
+
+
+def _carried(carrier: Carrier, bundle: IdentityBundle) -> tuple[IdentityContext, SignIn] | None:
+    """Who *carrier* names, and its own file; the files the account behind it is read from are `still_carried`'s."""
     if carrier.kind == "bearer":
-        identity: IdentityContext | None = _token_identity(carrier, bundle)
+        identity, stands = _token_identity(carrier, bundle), SignIn((bundle.paths.tokens,))
     else:
-        data = bundle.session_store.read(carrier.key)
-        identity = None if data is None else identity_of_session(data, bundle)
-    return None if identity is None else replace(identity, carried_by=carrier.kind)
+        path, data = bundle.session_store.path_of(carrier.key), bundle.session_store.read(carrier.key)
+        if path is None or data is None:
+            return None
+        identity, stands = identity_of_session(data, bundle), SignIn((path,), data.expires_at)
+    return replace(identity, carried_by=carrier.kind), stands
+
+
+def identity_of_carrier(carrier: Carrier, bundle: IdentityBundle) -> IdentityContext | None:
+    """THE caller door: a cookie's session or a bearer's token, as every request and every read of
+    its streams resolves it; ``None`` for a session that is gone, a refusal for a bearer that is."""
+    return None if (carried := _carried(carrier, bundle)) is None else carried[0]
 
 
 def identity_of_asker(asker: Asker, door: Door, paths: IdentityPaths) -> IdentityContext:
@@ -266,10 +281,16 @@ def identity_of_asker(asker: Asker, door: Door, paths: IdentityPaths) -> Identit
     return replace(account_identity(named, paths), carried_by=asker.carried_by)
 
 
-def still_carried(opened: IdentityContext, carrier: Carrier, bundle: IdentityBundle) -> bool:
-    """Whether *carrier* still resolves to *opened*: a revoke, a logout, an expiry, a block or a
-    narrowed grant ends what it opened."""
+def still_carried(opened: IdentityContext, carrier: Carrier, bundle: IdentityBundle) -> SignIn | None:
+    """What *carrier* stands on while it still resolves to *opened*, its delegator's account included; ``None`` once a
+    revoke, a logout, an expiry, a block or a narrowed grant ended what it opened."""
     try:
-        return identity_of_carrier(carrier, bundle) == opened
+        carried = _carried(carrier, bundle)
     except UnauthorizedError:
-        return False
+        return None
+    if carried is None or carried[0] != opened:
+        return None
+    paths, stands = bundle.paths, carried[1]
+    accounts = dict.fromkeys((str(opened.claims.get("principal", opened.user_id)), opened.user_id))
+    rows = (tenant_workspace(paths.projects_root, account) / USER_FILE for account in accounts)
+    return stands._replace(files=(*stands.files, paths.grants, paths.blocklist, *rows))
