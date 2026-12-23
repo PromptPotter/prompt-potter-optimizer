@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import reduce
-from typing import Annotated, Any, Literal, NamedTuple, get_args, overload
+from typing import Annotated, Literal, NamedTuple, get_args, overload
 
 from pydantic import (
     Field,
@@ -313,11 +313,14 @@ class Budget(FrozenModel):
 
     @property
     def as_amount(self) -> Amount:
-        return Amount(self.usd, self.tokens)
+        return Amount(math.inf if self.usd is None else self.usd, math.inf if self.tokens is None else self.tokens)
 
-    def less(self, *taken: MeterAmount) -> Amount:
-        """What is LEFT per money axis this bound names once *taken* is out."""
-        return reduce(Amount.less, (amount.as_amount for amount in taken), self.as_amount)
+    def less(self, *taken: MeterAmount) -> Amount | None:
+        """What is LEFT once *taken* is out; ``None`` where a count on an axis this bounds is unknown."""
+        out = reduce(MeterAmount.plus, taken)
+        usd = math.inf if self.usd is None else usd_sum(self.usd, None if out.usd is None else -out.usd)
+        tokens = math.inf if self.tokens is None else None if out.tokens is None else self.tokens - out.tokens
+        return None if usd is None or tokens is None else Amount(usd, tokens)
 
     @classmethod
     def amount(cls, usd: float | None, tokens: int | None) -> Budget:
@@ -366,42 +369,36 @@ def usd_room(left: float) -> float:
     return 0.0 if abs(left) <= USD_RESOLUTION else left
 
 
-def _axis[N: (float, int)](op: Callable[[N, N], N], mine: N | None, theirs: N | None) -> N | None:
-    return None if mine is None or theirs is None else op(mine, theirs)
-
-
 class Amount(NamedTuple):
-    """Money on both axes, ``None`` on one it leaves unbounded or never learnt, through every operation. As what a
-    bound still admits it falls below nothing once overdrawn: a provider bills after the send is admitted."""
+    """Known money on both axes, infinite on one it leaves unbounded; a count that may be unknown is a `MeterAmount`. As
+    what a bound still admits it falls below nothing once overdrawn: a provider bills after the send is admitted."""
 
-    usd: float | None = None
-    tokens: int | None = None
+    usd: float = math.inf
+    tokens: float = math.inf
 
     def plus(self, other: Amount) -> Amount:
-        return Amount(_axis(usd_sum, self.usd, other.usd), _axis(operator.add, self.tokens, other.tokens))
+        return Amount(usd_sum(self.usd, other.usd), self.tokens + other.tokens)
 
     def less(self, other: Amount) -> Amount:
-        return Amount(
-            _axis(lambda mine, theirs: usd_sum(mine, -theirs), self.usd, other.usd),
-            _axis(operator.sub, self.tokens, other.tokens),
-        )
+        return Amount(usd_sum(self.usd, -other.usd), self.tokens - other.tokens)
+
+    def floored(self, below: Amount) -> Amount:
+        """What a hold with this left keeps: never under what those *below* it hold, and that alone where unbounded."""
+        return Amount(*(b if left == math.inf else max(left, b) for left, b in zip(self, below, strict=True)))
 
     @property
     def run_out(self) -> bool:
         """Nothing left on some axis it bounds."""
-        return (self.usd is not None and usd_room(self.usd) <= 0) or (self.tokens is not None and self.tokens <= 0)
+        return usd_room(self.usd) <= 0 or self.tokens <= 0
 
     @property
     def budget(self) -> Budget:
         """What is left as a bound: an overdraft bounds at nothing."""
-        return Budget(
-            usd=UNBOUNDED if self.usd is None else max(0.0, self.usd),
-            tokens=UNBOUNDED if self.tokens is None else max(0, self.tokens),
-        )
+        return Budget(**{axis: UNBOUNDED if v == math.inf else max(0, v) for axis, v in self._asdict().items()})
 
-    def bound_over(self, spent: MeterAmount) -> Budget:
+    def bound_over(self, spent: Amount) -> Budget:
         """The bound that leaves this past *spent*."""
-        return self.budget.as_amount.plus(spent.as_amount).budget
+        return self.budget.as_amount.plus(spent).budget
 
 
 class MeterAmount(FrozenModel):
@@ -411,25 +408,21 @@ class MeterAmount(FrozenModel):
     usd: float | None = None
     tokens: int | None = None
 
-    # `usd` and `tokens` untyped, for a reader that adds a count it holds known: an unknown one raises at its sum.
+    # For a reader that holds the count known: an unknown one raises.
     @property
-    def usd_amount(self) -> Any:
-        return self.usd
+    def usd_amount(self) -> float:
+        return Budget(usd=self.usd).usd_amount
 
     @property
-    def token_amount(self) -> Any:
-        return self.tokens
-
-    @property
-    def as_amount(self) -> Amount:
-        return Amount(self.usd, self.tokens)
+    def token_amount(self) -> int:
+        return Budget(tokens=self.tokens).token_amount
 
     def plus(self, other: MeterAmount) -> MeterAmount:
-        return MeterAmount.of(self.as_amount.plus(other.as_amount))
+        return MeterAmount(usd=usd_sum(self.usd, other.usd), tokens=parts_sum(self.tokens, other.tokens))
 
     @classmethod
     def of(cls, amount: Amount) -> MeterAmount:
-        return cls(usd=amount.usd, tokens=amount.tokens)
+        return cls(usd=amount.usd, tokens=int(amount.tokens))
 
 
 def replay_bound(send: Budget | None, unread_sends: int | None) -> Budget | None:
@@ -579,52 +572,62 @@ def calls_rate_priced(rate_priced_usd: float) -> bool:
 
 
 class UserSpend(NamedTuple):
-    used_usd: float
-    used_tokens: int
-    unpriced_tokens: int
+    """USD kept exact, so a sum reads as `usd_sum` over its parts however they were grouped."""
+
+    used: Fraction = Fraction()
+    used_tokens: int = 0
+    unpriced_tokens: int = 0
     # How many bills went at no price, a token counted or not; ``None``, not counted. Every wording of a floor reads
     # `bill_floor`; the lending keeps reading `unpriced_tokens` (`money_admit.py::Coupon.drew_unpriced_tokens`).
-    unpriced_parts: int | None
-    unreported_usd: float = 0.0
-    rate_priced_usd: float = 0.0
+    unpriced_parts: int | None = 0
+    unreported: Fraction = Fraction()
+    rate_priced: Fraction = Fraction()
 
     @property
     def bill_floor(self) -> bool:
         return bill_is_floor(self.unpriced_parts)
 
     @property
+    def used_usd(self) -> float:
+        return float(self.used)
+
+    @property
+    def unreported_usd(self) -> float:
+        return float(self.unreported)
+
+    @property
+    def rate_priced_usd(self) -> float:
+        return float(self.rate_priced)
+
+    @property
     def sent_usd(self) -> float:
-        return usd_sum(self.used_usd, self.rate_priced_usd)
+        return float(self.used + self.rate_priced)
 
     @property
     def at_most_usd(self) -> float:
-        return usd_sum(self.sent_usd, self.unreported_usd)
+        return float(self.used + self.rate_priced + self.unreported)
 
     @property
     def sends_unreported(self) -> bool:
-        return self.unreported_usd > 0
+        return self.unreported > 0
 
     @property
     def drawn(self) -> Amount:
         """An unpriced send counted at its bound: what it may have cost is not anyone's to give again."""
         return Amount(self.at_most_usd, self.used_tokens)
 
-    def plus(self, other: UserSpend) -> UserSpend:
-        return UserSpend(
-            usd_sum(self.used_usd, other.used_usd),
-            self.used_tokens + other.used_tokens,
-            self.unpriced_tokens + other.unpriced_tokens,
-            parts_sum(self.unpriced_parts, other.unpriced_parts),
-            usd_sum(self.unreported_usd, other.unreported_usd),
-            usd_sum(self.rate_priced_usd, other.rate_priced_usd),
-        )
+    @classmethod
+    def sum(cls, spends: Iterable[UserSpend]) -> UserSpend:
+        """THE sum of spends; a count of parts one does not count is not counted."""
+        used, tokens, unpriced, parts, unreported, rated = zip(cls(), *spends, strict=True)
+        return cls(sum(used), sum(tokens), sum(unpriced), parts_sum(*parts), sum(unreported), sum(rated))
 
     def less(self, other: UserSpend) -> UserSpend:
         """Each figure netted; a count not counted stays not counted, never negated."""
-        return self.plus(UserSpend._make(None if part is None else -part for part in other))
+        return UserSpend.sum((self, UserSpend._make(None if part is None else -part for part in other)))
 
 
-ZERO_SPEND = UserSpend(0.0, 0, 0, 0)
+ZERO_SPEND = UserSpend()
 
 
 class PaidSpend(NamedTuple):
@@ -639,10 +642,10 @@ class PaidSpend(NamedTuple):
 
     @property
     def total(self) -> UserSpend:
-        return self.host.plus(self.user)
+        return UserSpend.sum(self)
 
     def plus(self, other: PaidSpend) -> PaidSpend:
-        return PaidSpend(self.host.plus(other.host), self.user.plus(other.user))
+        return PaidSpend(*map(UserSpend.sum, zip(self, other, strict=True)))
 
 
 NOTHING_PAID = PaidSpend()
