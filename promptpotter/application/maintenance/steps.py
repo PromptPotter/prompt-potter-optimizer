@@ -6907,6 +6907,29 @@ def _cmp2a_draws_dropped(tree: StepTree, log: Path) -> None:
                 tree.did[f"deleted arm's draw dropped: {asked[row['command_id']]}:{launch['arm']}"] += 1
 
 
+# ---- fb4dcd18 → cmp2b: a rename is an edit that sends a label alone -----------------------------------------------
+
+
+def _renames_are_edits(tree: StepTree) -> None:
+    """Each filed `rename-campaign` reads `edit-campaign` on the payload it sent, a label alone, its digest kept, so a
+    retry of its press is refused; and a kept refusal's act naming the rename names the edit."""
+    logs = tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES), f"{_JOBS}/box.jsonl")
+    for log in logs:
+        rows, lines = list(_raw_rows(tree, log)), []
+        for _, line, row in rows:
+            moved = 0
+            if row and row.get("record_type") == "command" and row["kind"] == "rename-campaign":
+                row["kind"], moved = "edit-campaign", 1
+                tree.did["rename command(s) read as an edit's label"] += 1
+            for act in ((row or {}).get("refusal") or {}).get("next_acts", ()):
+                if act.get("kind") == "rename-campaign":
+                    act["kind"], moved = "edit-campaign", 1
+                    tree.did["kept refusal's act(s) naming the rename re-pointed"] += 1
+            lines.append(json.dumps(row, separators=(",", ":"), ensure_ascii=False) if moved else line)
+        if lines != [line for _, line, _ in rows]:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -7292,5 +7315,12 @@ STEPS: tuple[Step, ...] = (
         "fb4dcd18bf51b838",
         "cmp2a: a campaign is its roots' lines; a root holds its draw",
         _roots_stand_on_their_lines,
+    ),
+    Step(
+        "fb4dcd18bf51b838",
+        "176b3baad1b0bd0a",
+        "cmp2b: a start names its roots, and a root what it came from; a rename is an edit that sends a label alone; an "
+        "act may carry a whole payload",
+        _renames_are_edits,
     ),
 )

@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { cx } from "@/lib/cx";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import {
@@ -13,6 +13,7 @@ import {
   tagValue,
 } from "@/lib/derivations";
 import type {
+  CampaignAnswer,
   HierarchyCampaign,
   HierarchyCandidate,
   ListedCampaign,
@@ -25,8 +26,9 @@ import { useLineageTree } from "@/lib/state/lineage";
 import { useDevice } from "@/lib/state/view-state";
 import { navigate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
-import { HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
-import { CampaignMenu } from "./CampaignMenu";
+import { Button, Dialog, HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
+import { CampaignAnswerSaid } from "@/components/searchpoint/HeadToHeadVerdict";
+import { AnswerContext, CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
 import { PinToggle } from "./PinToggle";
 import { RowHoverCard } from "./RowHoverCard";
@@ -35,6 +37,7 @@ import { RowHoverCard } from "./RowHoverCard";
 // under its campaign.
 type SidebarNode = TreeNode<SidebarNode> &
   (
+    | { kind: "campaign"; campaign: string; roots: StartedCampaign[] }
     | { kind: "origin"; group: RootGroup }
     | { kind: "unstarted"; campaign: UnstartedCampaign }
     | { kind: "run"; campaign: StartedCampaign }
@@ -54,10 +57,53 @@ const subtree = (address: string, top: string) => <RunSubtree address={address} 
 // A campaign's own candidates are the dashboard's candidate window, so the tree stops above them
 // unless the preference asks; a self-optimization campaign opens regardless, since each of its
 // candidates CONTAINS inner runs.
-function listedNode(campaign: ListedCampaign, showCandidates: boolean): SidebarNode {
+// Under it stand the roots it reads in place of, in *beside*.
+function listedNode(campaign: ListedCampaign, showCandidates: boolean, beside: StartedCampaign[] = []): SidebarNode {
   if (campaign.entry_kind === "unstarted") return { kind: "unstarted", campaign, key: campaign.address, subject: null };
-  const opens = showCandidates || hasTag(campaign, "self_optimization");
-  return { kind: "run", campaign, ...under(campaign.address, campaign.address), ...(opens ? { branch: subtree(campaign.address, campaign.address) } : {}) };
+  const own = showCandidates || hasTag(campaign, "self_optimization") ? subtree(campaign.address, campaign.address) : null;
+  const sources = beside
+    .filter((root) => tagValue(root, "superseded") === campaign.address)
+    .map((root) => listedNode(root, showCandidates, beside));
+  const branch =
+    sources.length === 0 ? own : own === null ? sources : (
+      <>
+        <TreeBranch nodes={sources} />
+        {own}
+      </>
+    );
+  return { kind: "run", campaign, ...under(campaign.address, campaign.address), ...(branch === null ? {} : { branch }) };
+}
+
+// Its roots by name; one whose stand-in the filter leaves out stands at the top.
+function campaignNode(campaign: string, roots: StartedCampaign[], showCandidates: boolean): SidebarNode {
+  const listed = new Set(roots.map((root) => root.address));
+  const top = roots.filter((root) => !listed.has(tagValue(root, "superseded") ?? ""));
+  return {
+    kind: "campaign",
+    campaign,
+    roots,
+    key: `campaign:${campaign}`,
+    subject: null,
+    starts: "header",
+    branch: top.map((root) => listedNode(root, showCandidates, roots)),
+  };
+}
+
+// Each campaign and each specification where its first entry is served.
+function forestNodes(entries: ListedCampaign[], showCandidates: boolean): SidebarNode[] {
+  const standing = new Map<string, StartedCampaign[]>();
+  const loose: ListedCampaign[] = [];
+  for (const entry of entries) {
+    const campaign = tagValue(entry, "campaign");
+    if (campaign === null || entry.entry_kind === "unstarted") loose.push(entry);
+    else standing.set(campaign, [...(standing.get(campaign) ?? []), entry]);
+  }
+  const nodes = new Map<string, SidebarNode>();
+  for (const [campaign, roots] of standing)
+    if (roots[0]) nodes.set(roots[0].address, campaignNode(campaign, roots, showCandidates));
+  for (const group of groupByRoot(loose))
+    if (group.campaigns[0]) nodes.set(group.campaigns[0].address, originNode(group, showCandidates));
+  return entries.flatMap((entry) => nodes.get(entry.address) ?? []);
 }
 
 // A header, never a fold: closed, it would hide whole campaigns.
@@ -116,11 +162,22 @@ function campaignNodes(body: HierarchyCampaign, top: string): SidebarNode[] {
 
 export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
   const showCandidates = useDevice("treeShowCandidates");
-  const nodes = useMemo(
-    () => groupByRoot(entries).map((group) => originNode(group, showCandidates)),
-    [entries, showCandidates],
+  const nodes = useMemo(() => forestNodes(entries, showCandidates), [entries, showCandidates]);
+  // Held above the rows: an edit moves its root's row, and with it the menu that sent it.
+  const [answer, setAnswer] = useState<CampaignAnswer | null>(null);
+  return (
+    <AnswerContext.Provider value={setAnswer}>
+      <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />
+      <Dialog
+        open={answer !== null}
+        title={answer?.campaign ?? "No campaign"}
+        onClose={() => setAnswer(null)}
+        footer={<Button onClick={() => setAnswer(null)}>Close</Button>}
+      >
+        {answer && <CampaignAnswerSaid answer={answer} />}
+      </Dialog>
+    </AnswerContext.Provider>
   );
-  return <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />;
 }
 
 function RunSubtree({ address, top }: { address: string; top: string }) {
@@ -148,6 +205,8 @@ type RowProps<K extends SidebarNode["kind"]> = { node: Extract<SidebarNode, { ki
 
 function SidebarRow({ node, row }: { node: SidebarNode; row: TreeRowAt }) {
   switch (node.kind) {
+    case "campaign":
+      return <CampaignRow node={node} row={row} />;
     case "origin":
       return <OriginRow node={node} row={row} />;
     case "unstarted":
@@ -189,6 +248,20 @@ function Family({
     <TreeRow row={row} press={press} current={current} className={cx("sidebar-tree-family", className)} twistClassName="sidebar-tree-twist">
       {children}
     </TreeRow>
+  );
+}
+
+function CampaignRow({ node, row }: RowProps<"campaign">) {
+  const n = node.roots.length;
+  return (
+    <Family row={row} className="origin-row">
+      <span className="sidebar-tree-item origin-label">
+        <span className="sidebar-tree-name">
+          {node.campaign}
+          <span className="sidebar-tree-kind">{`${n} root${n === 1 ? "" : "s"}`}</span>
+        </span>
+      </span>
+    </Family>
   );
 }
 

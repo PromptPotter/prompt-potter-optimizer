@@ -1239,7 +1239,7 @@
               "archive-campaign",
               "unarchive-campaign",
               "delete-campaign",
-              "rename-campaign",
+              "edit-campaign",
               "compact-archive",
               "edit-draft-campaign",
               "resolve-origin",
@@ -1682,6 +1682,7 @@
             "title": "JobStarted",
             "type": "object"
           },
+          "JsonValue": {},
           "LaunchCommand": {
             "additionalProperties": false,
             "description": "The command a launch acts for: which (its payload names the run mode), who asked and by which door, never a\ncredential nor what the asker was let do, which its account answers again in the job's own process\n(`identity/accounts.py::identity_of_asker`).",
@@ -1722,7 +1723,7 @@
           },
           "NextAct": {
             "additionalProperties": false,
-            "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads.",
+            "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads; or an answer's\ncommand, its payload whole.",
             "properties": {
               "field": {
                 "default": "",
@@ -1739,6 +1740,22 @@
                   }
                 ],
                 "default": null
+              },
+              "press": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "$ref": "#/$defs/JsonValue"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The whole payload of its `kind`, posted as served; null where the act names a field.",
+                "title": "Press"
               },
               "reads": {
                 "default": "",

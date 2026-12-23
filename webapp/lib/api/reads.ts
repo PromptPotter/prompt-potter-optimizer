@@ -458,6 +458,11 @@ export function startPreviewRead(draftId: string, ask: StartAsk): ReadDescriptor
   return read("draft-start-preview", readUrl("draft-start-preview", { draft_id: draftId }), ask);
 }
 
+// The same preview of a start that names its dataset and its roots.
+export function namedStartRead(ask: CommandPayloads["mint-campaign"]): ReadDescriptor<ReadAnswers["start-preview"]> {
+  return read("start-preview", readUrl("start-preview", {}), ask);
+}
+
 // The evidence subject an entry serves, a line's its leader's (`facts.live_cycle`): never the campaign's
 // origin, which is what a `campaign:` subject reads. Null where it serves none.
 export function servedSubject(entry: HierarchyEntry | undefined): string | null {

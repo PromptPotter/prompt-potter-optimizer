@@ -1172,7 +1172,7 @@
           "archive-campaign",
           "unarchive-campaign",
           "delete-campaign",
-          "rename-campaign",
+          "edit-campaign",
           "compact-archive",
           "edit-draft-campaign",
           "resolve-origin",
@@ -2303,6 +2303,7 @@
         "title": "HealthReading",
         "type": "object"
       },
+      "JsonValue": {},
       "KeepDraftsAction": {
         "additionalProperties": false,
         "description": "One button: a press sends `payload` as `kind` to the cycle holding for its round's arms.",
@@ -3313,7 +3314,7 @@
       },
       "NextAct": {
         "additionalProperties": false,
-        "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads.",
+        "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads; or an answer's\ncommand, its payload whole.",
         "properties": {
           "field": {
             "default": "",
@@ -3330,6 +3331,22 @@
               }
             ],
             "default": null
+          },
+          "press": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The whole payload of its `kind`, posted as served; null where the act names a field.",
+            "title": "Press"
           },
           "reads": {
             "default": "",
