@@ -51,7 +51,7 @@ from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, producer_alive, unsaid_ending
 from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.producer_lock import this_producer
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.user_store import UserStore
 from promptpotter.shared.clock import iso_z, utcnow_iso
 from promptpotter.shared.errors import (
@@ -289,7 +289,7 @@ class JobRegistry:
         """What *take* first answers of the box, read now and again at each line appended: how a job waits on
         another's line (a head-to-head's arm on the arm before it, a terminal on its arms' ends), never on a clock. Its
         waiter stands inside `reaper.py::deaths_swept`, so a dead producer's END is filed at its death."""
-        return await rung_until(lambda: take(self._box()), self._log.path)
+        return await Listening().until(lambda: take(self._box()), self._log.path)
 
     def _heads(self) -> list[str]:
         # A deploy or a landing past this code holds the queue: what it promotes starts on the tree it reads.

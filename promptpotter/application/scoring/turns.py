@@ -40,7 +40,7 @@ from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, fi
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.shared.errors import SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -695,7 +695,7 @@ class _ScoringPhase[K: Hashable]:
         if rung_by and armed[:2] != effective_lookahead(MAX_SPEED, self.ceiling)[:2]:
             # A press is a command on its control's log, whose append rings this wait.
             pressed = partial(_armed, self.session, walk.ctx.kind)
-            moved = rung_until(lambda: pressed() != armed or None, *rung_by)
+            moved = Listening().until(lambda: pressed() != armed or None, *rung_by)
             polls.append(asyncio.ensure_future(moved))
         if full and self.others():
             polls.append(asyncio.ensure_future(self.freed()))

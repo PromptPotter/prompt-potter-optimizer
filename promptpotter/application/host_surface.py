@@ -57,7 +57,7 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError
 from promptpotter.shared.named_rows import returned
 
@@ -448,7 +448,7 @@ class HostSession:
                 fresh = read_command(stores, jobs, task_id)
                 return None if fresh == standing else fresh
 
-            read = await rung_until(moved, *folded)
+            read = await Listening().until(moved, *folded)
         tool = host_tool(read.kind)
         owned = await off_loop(owned_command, self.caller.stores, task_id)
         match owned.end:

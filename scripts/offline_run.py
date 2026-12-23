@@ -258,11 +258,11 @@ from promptpotter.infrastructure.store.dataset_access import (
     resolve_dataset,
 )
 from promptpotter.infrastructure.store.io import (
+    Listening,
     await_lock,
     make_workspace,
     read_yaml,
     rmtree_robust,
-    rung_until,
     write_yaml,
 )
 from promptpotter.infrastructure.store.layout import CycleLayout
@@ -1166,7 +1166,7 @@ def stepping(stores: Stores, between: list[int]) -> Between:
             return stores.campaigns.run_state(hop).run_phase is not RunPhase.RUNNING
 
         before = scored()
-        await rung_until(lambda: scored() > before or ended() or None, ledger)
+        await Listening().until(lambda: scored() > before or ended() or None, ledger)
         between.append(scored() - before)
 
     return Between(appends, landed)

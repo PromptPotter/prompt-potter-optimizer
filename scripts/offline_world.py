@@ -57,7 +57,7 @@ from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.root import Root
 
 if TYPE_CHECKING:
@@ -1128,7 +1128,7 @@ async def _until_paused() -> None:
     """Until the run whose task asks reads its pause, woken by its command log's ring: no clock."""
     pause = run_scope().pause
     assert pause is not None, "an interrupt lands inside a run"
-    await rung_until(lambda: pause.pause_requested() or None, *pause.rung_by)
+    await Listening().until(lambda: pause.pause_requested() or None, *pause.rung_by)
 
 
 async def _never() -> httpx.Response:

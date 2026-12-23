@@ -51,7 +51,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bou
 from promptpotter.infrastructure.llm.send_pacing import _held
 from promptpotter.infrastructure.llm.telemetry import call_price, campaign_priced, filed_kind, token_usage_record
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
@@ -761,7 +761,7 @@ async def until_moved(
         except SendRefusedError, HostAllowanceExhaustedError:
             return True
 
-    await rung_until(moved, book.charges.path, *(() if pause is None else pause.rung_by))
+    await Listening().until(moved, book.charges.path, *(() if pause is None else pause.rung_by))
 
 
 async def room(

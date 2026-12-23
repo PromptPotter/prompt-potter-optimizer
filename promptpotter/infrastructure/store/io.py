@@ -1021,7 +1021,7 @@ async def handed_unless[T: HeldLock | KeyHold](
     if not subjects:
         return await handed
     got = asyncio.ensure_future(handed)
-    stop = asyncio.ensure_future(rung_until(lambda: stopped() or None, *subjects))
+    stop = asyncio.ensure_future(Listening().until(lambda: stopped() or None, *subjects))
     try:
         await asyncio.wait((got, stop), return_when=asyncio.FIRST_COMPLETED)
     except asyncio.CancelledError:
@@ -1255,18 +1255,17 @@ class Listening:
                 await self._rung.wait()
         self._rung.clear()
 
-
-async def rung_until[T](take: Callable[[], T | None], *subjects: Path) -> T:
-    """What *take* first answers, read once the waiter listens to each of *subjects* and again at each write to one
-    (`Listening`): no clock, so a loaded desk reads as an idle one. What a gone subject means is *take*'s. *take*
-    writes nothing in a subject's directory, or it wakes itself (Windows hears every write there)."""
-    assert subjects, "a wait no write wakes never ends"
-    with Listening() as wait:
-        while True:
-            wait.listen(*subjects)
-            if (got := take()) is not None:
-                return got
-            await wait.rung()
+    async def until[T](self, take: Callable[[], T | None], *subjects: Path) -> T:
+        """What *take* first answers, read once it listens to each of *subjects* and again at each write to one, its
+        whole span: no clock, so a loaded desk reads as an idle one. What a gone subject means is *take*'s. *take*
+        writes nothing in a subject's directory, or it wakes itself (Windows hears every write there)."""
+        assert subjects, "a wait no write wakes never ends"
+        with self:
+            while True:
+                self.listen(*subjects)
+                if (got := take()) is not None:
+                    return got
+                await self.rung()
 
 
 # Line i of a keyed lock file names key i, and key i's lock is the byte at `_KEYED_AT + i`, past
