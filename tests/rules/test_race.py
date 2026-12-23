@@ -20,15 +20,14 @@ from factories import (
 
 from promptpotter.application.intelligence.rasch import p_best_shares, responses_of
 from promptpotter.application.optimizer_contract import RaceSnapshot
-from promptpotter.application.optimizers.race import PoBBCheck, PoBBKnobs, bound_stop
+from promptpotter.application.optimizers.race import PoBBCheck, PoBBKnobs
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.domain.arms import ArmPosition, Cut, Measured
-from promptpotter.domain.crowning_bar import BarSubject, CrowningBar
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.results_health import classify_result
 from promptpotter.domain.scoring import NO_CELLS, NO_RESULT, CellSheet, GradedCell, is_answer_collapsed
 from promptpotter.shared.errors import ErrorCategory
-from promptpotter.shared.statistics import discordant_counts
+from promptpotter.shared.statistics import discordant_counts, e_process_clears
 
 
 def _answered(fitness: list[float], **over: Any) -> list[GradedCell]:
@@ -142,10 +141,10 @@ def _graded(grades: Sequence[float | None], ids: Sequence[int] | None = None) ->
 
 
 def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_past_epsilon_on_p_best() -> None:
-    """`race.py::bound_stop` against `PoBBCheck.check`'s ε: why `stops_on` offers the crown's bound. ε bounds one
+    """`statistics.py::e_process_clears` against `PoBBCheck.check`'s ε: why `stops_on` offers the bound. ε bounds one
     look, so over a walk's looks a level arm is cut more often than ε; the e-process bounds the walk."""
     rng, parent, arms, cells, block = random.Random(11), ArmKey("parent"), [ArmKey(f"c{i}") for i in range(3)], 40, 4
-    alpha, bar = 0.15, CrowningBar(statistic="e_process", admission=0.85)
+    alpha = 0.15
 
     def level() -> list[float]:
         return [float(rng.random() < 0.5) for _ in range(cells)]
@@ -154,9 +153,10 @@ def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_pa
     for _ in range(rounds := 400):
         adopted, raced = level(), [level() for _ in arms]
         falsely_stopped += any(
-            bound_stop(bar, BarSubject(0.0, *discordant_counts(own[:n], adopted[:n]), n), len(arms)) is not None
+            any(e_process_clears([(won, lost), (lost, won)], 1.0 - alpha, len(arms)))
             for own in raced
             for n in range(block, cells + 1, block)
+            for won, lost in (discordant_counts(own[:n], adopted[:n]),)
         )
     assert falsely_stopped / rounds <= alpha, "equal arms were cut or locked in past alpha on the walk's bound"
 

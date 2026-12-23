@@ -7486,6 +7486,16 @@
         "additionalProperties": false,
         "description": "Its first decision point is the bench's ``elimination_n_min``, which the δ ruler's warmth shares: aggression lives HERE.",
         "properties": {
+          "bound_on": {
+            "description": "The flag, per racing arm, that ``stops_on: e_process`` locks an arm in on where it reads true of the arm over the adopted pick, and cuts it on where it reads true of the adopted pick over the arm (`e_process(x, over=racing)`), at the selector's admission.",
+            "title": "Bound On",
+            "type": "string"
+          },
+          "cuts_on": {
+            "description": "The probability, per arm, that ``stops_on: p_best`` cuts below ε(n), over the arms the race's fit holds (`p_best(x, over=entrants)`, P(best of the field) on a cell score x).",
+            "title": "Cuts On",
+            "type": "string"
+          },
           "dispatch": {
             "description": "When the race decides. ``batch``: once every call a block handed out is back. ``rolling``: on every returned row, each decision sending as many new calls as the information then warrants, none where the calls out can settle the cut, never waiting for the rest; the in-flight press caps what is out at once.",
             "enum": [
@@ -7564,7 +7574,9 @@
           "read_order",
           "epsilon",
           "epsilon_floor",
-          "stops_on"
+          "stops_on",
+          "cuts_on",
+          "bound_on"
         ],
         "title": "PoBBKnobs",
         "type": "object"
@@ -9582,6 +9594,10 @@
           "queries_scored": {
             "title": "Queries Scored",
             "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
           }
         },
         "required": [
@@ -9591,6 +9607,7 @@
           "p_best",
           "leader",
           "paired_breakdown",
+          "text",
           "epsilon",
           "cells"
         ],
@@ -10415,42 +10432,16 @@
         "type": "object"
       },
       "race_bound_stop": {
-        "$defs": {
-          "CrowningBar": {
-            "additionalProperties": false,
-            "description": "*admission* is ``1 − α``, which the point reading never reads. A subject its paired cells\ncontradict (no more wins than losses) clears under no reading.",
-            "properties": {
-              "admission": {
-                "title": "Admission",
-                "type": "number"
-              },
-              "statistic": {
-                "enum": [
-                  "paired_point",
-                  "sign_test",
-                  "e_process"
-                ],
-                "title": "Statistic",
-                "type": "string"
-              }
-            },
-            "required": [
-              "statistic",
-              "admission"
-            ],
-            "title": "CrowningBar",
-            "type": "object"
-          }
-        },
         "additionalProperties": false,
-        "description": "The flips a stop on the crown's bound read: *arm*'s over the adopted on the cells both scored.",
+        "description": "What a stop on `bound_on` read of *arm* over the adopted, on the cells both scored.",
         "properties": {
+          "admission": {
+            "title": "Admission",
+            "type": "number"
+          },
           "arm": {
             "title": "Arm",
             "type": "string"
-          },
-          "bar": {
-            "$ref": "#/$defs/CrowningBar"
           },
           "cells": {
             "items": {
@@ -10479,6 +10470,10 @@
             "title": "Racing",
             "type": "integer"
           },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
           "wins": {
             "title": "Wins",
             "type": "integer"
@@ -10488,7 +10483,8 @@
           "arm",
           "parent",
           "outcome",
-          "bar",
+          "text",
+          "admission",
           "racing",
           "wins",
           "losses",

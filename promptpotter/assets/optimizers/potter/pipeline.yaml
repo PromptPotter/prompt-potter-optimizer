@@ -110,6 +110,8 @@ nodes:
       epsilon: 0.05
       epsilon_floor: 0.05
       stops_on: p_best
+      cuts_on: "p_best(objective, over=entrants)"
+      bound_on: "e_process(fitness, over=racing)"
       row_choice: informative
       refit: per_decision
       shape: per_round

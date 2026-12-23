@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "c23a15ce771c9bbd",
+  "key": "d912d11423a5c484",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -154,7 +154,7 @@
     "paired_election": "f1b1a22fffe249fd",
     "paired_t": "5652b5a4a51a7843",
     "pareto": "59e80ed4fff13e0b",
-    "pobb": "73315322e5e28bd8",
+    "pobb": "7305096fc0750104",
     "population": "59e80ed4fff13e0b",
     "population_rejoin": "67ce93543cdd98fb",
     "proxy_css": "831b073ea4fc3cf4",
@@ -173,6 +173,6 @@
   "tables": {
     "record": "060b6173b5ddc164",
     "reply": "025f5d9bf03195f5",
-    "state": "b2f235028642b3af"
+    "state": "c1e1260d081a9aaf"
   }
 }

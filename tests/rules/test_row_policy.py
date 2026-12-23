@@ -132,7 +132,7 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
     fit, per_round = _cut({c1: walked}, full, epsilon=0.30), _cut(apart, full, shape="per_round")
     lost_all = _graded_ten({i: None if i == 2 else 0.0 for i in range(8)})
     stop = _stops({c1: lost_all}, full, stops_on="e_process")[c1]
-    bound = BoundStopped.of(stop, c1, bar_arm, CrowningBar(statistic="e_process", admission=0.85))
+    bound = BoundStopped.of(stop, c1, bar_arm)
     nothing: tuple[Any, ...] = (False, None, [], [RoundEnding.HELD, None])
     table: list[_Row] = [
         ("an absent arm's p_best cut", fit, True, {}, (nothing, None)),

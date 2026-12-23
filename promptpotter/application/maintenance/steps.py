@@ -5827,6 +5827,93 @@ def _elects_on_named_values(tree: StepTree) -> None:
     _e1_errored_lengths(tree)
 
 
+# ---- c23a15ce → e2: potter's crown, the race's stops and the ruler read texts ---------------------------------------
+
+# The race's two stop texts as this key ships them, over the parts a campaign's roles name.
+_E2_CUTS_ON = "p_best({composite}, over=entrants)"
+_E2_BOUND_ON = "e_process({fitness}, over=racing)"
+_E2_RACE = "pobb"
+# What a JSON file the step moves holds: one of these bytes.
+_E2_WORDS = (b"elimination_cut", b"race_bound_stop", b".member")
+
+
+def _e2_shipped(member: str, graded: Mapping[str, str]) -> dict[str, str]:
+    """The knobs this key gives a row of *member*, each as shipped over the roles' parts."""
+    if member == _E2_RACE:
+        return {"cuts_on": _E2_CUTS_ON.format(**graded), "bound_on": _E2_BOUND_ON.format(**graded)}
+    return {}
+
+
+def _e2_decision(line: dict[str, Any], graded: Mapping[str, str], did: Counter[str]) -> bool:
+    """A race stop given the text it read, a bound's `bar` its admission."""
+    held = line["inputs"]
+    if line["kind"] == "elimination_cut" and "text" not in held:
+        held["text"] = _E2_CUTS_ON.format(**graded)
+        did["e2: elimination_cut(s) given the text they read"] += 1
+        return True
+    if line["kind"] == "race_bound_stop" and "bar" in held:
+        held |= {"text": _E2_BOUND_ON.format(**graded), "admission": held.pop("bar")["admission"]}
+        did["e2: race_bound_stop(s) stated on their text"] += 1
+        return True
+    return False
+
+
+def _e2_mended(doc: object, graded: dict[str, str], did: Counter[str]) -> bool:
+    """Every value of *doc* the step moves, in place, under the nearest `graded_parts`: a race's stop, and a laid
+    manifest's rows given the knobs they shipped."""
+    if isinstance(doc, list):
+        return any([_e2_mended(held, graded, did) for held in doc])
+    if not isinstance(doc, dict):
+        return False
+    graded = _e1_parts({"graded_parts": doc.get("graded_parts")}) or graded
+    moved = doc.get("record_type") == "decision" and _e2_decision(doc, graded, did)
+    for key in [k for k in doc if k.startswith("nodes.") and k.endswith(".member")]:
+        for knob, text in _e2_shipped(str(doc[key]), graded).items():
+            if (leaf := f"knobs.{key.split('.')[1]}.{knob}") not in doc:
+                doc[leaf] = text
+                did["e2: laid knob(s) stated as shipped"] += 1
+                moved = True
+    return any([_e2_mended(held, graded, did) for held in list(doc.values())]) or moved
+
+
+def _e2_manifest(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
+    """An account's manifest: each race row its two texts as shipped (no knob has a default in code)."""
+    did: Counter[str] = Counter()
+    for node, row in rows.items():
+        shipped = _e2_shipped(str(row.get("member")), _B1B_KNOB) if isinstance(row, dict) else {}
+        if not shipped:
+            continue
+        if not isinstance(config := row.get("config"), dict):
+            raise StepRefusedError(lines.file, f"its `{node}` row holds no `config`, so no {sorted(shipped)} fits")
+        made = {knob: text for knob, text in shipped.items() if knob not in config}
+        said = [f"{knob}: {json.dumps(text)}" for knob, text in made.items()]
+        if not made:
+            continue
+        if config:
+            lines.under((node, "config"), *(f"  {line}" for line in said))
+        else:
+            lines.opened((node, "config"), *said)
+        config.update(made)
+        did["e2: optimizer manifest knob(s) stated as shipped"] += len(made)
+    return did
+
+
+def _stops_read_texts(tree: StepTree) -> None:
+    """e2: a race's stop files the text it read and its bound's admission, and a laid or an account's manifest states
+    the texts its rows shipped, each over the parts its cycle's roles name."""
+    _carry_manifests(
+        tree, _e2_manifest, cannot="its row's `config` is no block of one-line keys, so no text can be placed in it"
+    )
+    parts: dict[Path, dict[str, str]] = {}
+    _mend_lines(tree, _LEDGER, lambda ledger, line: _e2_mended(line, _e1_cycle_parts(tree, ledger, parts), tree.did))
+    for path in tree.files("**/*.json"):
+        if not any(word in (raw := tree.read(path)) for word in _E2_WORDS):
+            continue
+        doc = json.loads(raw)
+        if _e2_mended(doc, _e1_parts(doc) or _e1_cycle_parts(tree, path, parts), tree.did):
+            tree.write_json(path, doc)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -6169,5 +6256,11 @@ STEPS: tuple[Step, ...] = (
         "c23a15ce771c9bbd",
         "e1: what an optimizer elects on is a named value of the evaluator",
         _elects_on_named_values,
+    ),
+    Step(
+        "c23a15ce771c9bbd",
+        "d912d11423a5c484",
+        "e2: potter's crown, the race's stops and the ruler read texts",
+        _stops_read_texts,
     ),
 )
