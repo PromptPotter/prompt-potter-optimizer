@@ -33,7 +33,7 @@ from promptpotter.application.run_stop import panel_gate_tripped, standing_tripp
 from promptpotter.application.runner.measure import measure_overlap, measure_population
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
-from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, is_leader_eligible, joined_items
+from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
@@ -241,7 +241,7 @@ def panel_gate_on(round_result: Round, cut: StopLoop | None, mode: GateMode) -> 
     unbought = {key: _unbought_cells(arm, round_result.rows(key), cut) for key, arm in proposed.items()}
     # A cell a re-walk can fill (`MeasuredCell.hole`): a charged error is none, never ``walked - total``.
     holes = {key: sum(1 for cell in round_result.rows(key) if cell.facts.hole) + unbought[key] for key in proposed}
-    holed = sorted(key for key, arm in proposed.items() if is_leader_eligible(arm) and holes[key])
+    holed = sorted(key for key, arm in proposed.items() if leaves_reading(arm) and holes[key])
     tripped = panel_gate_tripped(
         [cell for key in holed for cell in round_result.rows(key) if cell.facts.hole],
         cut if any(unbought[cid] for cid in holed) else None,

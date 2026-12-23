@@ -11,7 +11,7 @@ from promptpotter.domain.arm_reading import (
     ScoreboardRow,
     scoreboard_rank_key,
 )
-from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_eligible
+from promptpotter.domain.arms import ArmState, Concluded, arm_name, leaves_reading
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
@@ -214,7 +214,7 @@ class Round(FrozenModel):
 
     @property
     def candidates_scored(self) -> int:
-        return sum(1 for arm in self.proposed.values() if is_leader_eligible(arm))
+        return sum(1 for arm in self.proposed.values() if leaves_reading(arm))
 
     @property
     def origin(self) -> Concluded:

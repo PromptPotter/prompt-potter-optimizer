@@ -5,7 +5,7 @@ from promptpotter.application.optimizer_contract import Lineage, MeasuredRound, 
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, NextParent
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs
-from promptpotter.domain.arms import arm_name, walked_short
+from promptpotter.domain.arms import ArmState, arm_name, is_leader_eligible, walked_short
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import Round
@@ -72,15 +72,21 @@ class RoundWinner(Replayed, kind="round_winner"):
             if pair.state is ReadingState.READ and (cells := pair.headline.estimate.n or 0) >= self.coverage_floor
         }
 
-    def decide(self, subjects: Mapping[ArmKey, int], read: SubjectRead) -> RoundDecision:
+    def decide(
+        self, subjects: Mapping[ArmKey, int], read: SubjectRead, arms: Mapping[ArmKey, ArmState]
+    ) -> RoundDecision:
         """The crown, the arm ranked first of those `crown` reads true for, ends the round on itself; a round
         crowning none moves on to its leader where ``next_parent`` lets the line move to it uncrowned, else holds:
         the line stays on its parent. An arm ranks by its lift on `elects_on` over the adopted, more cells read
-        holding a tie, then the first walked."""
+        holding a tie, then the first walked. One its race cut (*arms*) stays in the crown's field and never leads."""
         rank = {k: lift for k, lift in read(f"lift({self.elects_on}, over=adopted)").items() if lift is not None}
 
         def first(of: list[ArmKey]) -> ArmKey | None:
-            return max((key for key in of if key in rank), key=lambda k: (rank[k], subjects[k]), default=None)
+            return max(
+                (key for key in of if key in rank and is_leader_eligible(arms[key])),
+                key=lambda k: (rank[k], subjects[k]),
+                default=None,
+            )
 
         clears = read(self.crown)
         if (crown := first([key for key in subjects if clears.get(key)])) is not None:
@@ -115,7 +121,7 @@ class RoundWinner(Replayed, kind="round_winner"):
                 return {}
             return {key: reading.value for key, reading in readings.items()}
 
-        decided = self.decide(subjects, read)
+        decided = self.decide(subjects, read, rr.arms)
         return [decided.ending, decided.leading]
 
     def carried(self, rounds: Sequence[Round]) -> dict[ArmKey, list[tuple[CellSheet, CellSheet]]]:
@@ -157,7 +163,7 @@ def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
         )
         return {key: reading.value for key, reading in readings.items()}
 
-    decided = inputs.decide(subjects, read)
+    decided = inputs.decide(subjects, read, {key: held.state for key, held in measured.filed.items()})
     ctx.read(Replay).decide(inputs, [decided.ending, decided.leading])
     leading = decided.leading
     # Evidence is bought in the round's race alone: a leader short of the crown there is never

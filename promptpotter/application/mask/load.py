@@ -59,14 +59,14 @@ def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
                 parent_cycle_id=parent,
                 cut_round=index.cut_round,
                 level_by_round={rnd: level for rnd, level in climbed.picks.items() if rnd in own},
-                pick_by_round={n: rr.head.individual.id for n, rr in line.items() if n in own},
+                pick_by_round={n: rr.head for n, rr in line.items() if n in own},
             )
         )
     return cycles
 
 
 def _mask_eligible(arm: ArmState, sheet: CellSheet, parent: CellSheet) -> bool:
-    """``is_electable``, never ``is_leader_eligible``, which lets a collapsed arm top a round that refused it."""
+    """``is_electable``, never ``leaves_reading``, which lets a collapsed arm top a round that refused it."""
     return is_electable(arm, sheet.cells, parent) and not arm.validation_failures
 
 

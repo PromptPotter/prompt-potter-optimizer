@@ -4356,14 +4356,11 @@ export const SERVED: ServedValues = {
      "hold_up": null,
      "hold_withheld": null,
      "remainder": {
-      "spend": {
-       "billed_usd": [
-        0.0
-       ],
-       "rate_priced_usd": 0.0,
-       "reading": "$0.00"
-      },
-      "unknown": null
+      "billed_usd": [
+       0.0
+      ],
+      "rate_priced_usd": 0.0,
+      "reading": "$0.00"
      },
      "rows_ran": "random"
     }
@@ -5929,14 +5926,11 @@ export const SERVED: ServedValues = {
    "hold_up": null,
    "hold_withheld": null,
    "remainder": {
-    "spend": {
-     "billed_usd": [
-      0.0
-     ],
-     "rate_priced_usd": 0.0,
-     "reading": "$0.00"
-    },
-    "unknown": null
+    "billed_usd": [
+     0.0
+    ],
+    "rate_priced_usd": 0.0,
+    "reading": "$0.00"
    },
    "rows_ran": "random"
   },
