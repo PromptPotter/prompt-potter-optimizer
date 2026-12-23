@@ -383,12 +383,7 @@ def inner_cells(*optimizers: str, dataset: str | None = None, campaign: Campaign
     on = {name: dataset or f"{name}ds" for name in optimizers}
     laid = campaign or defaulted_config({})
     by_dataset = {
-        on[name]: InnerCell(
-            laid,
-            cell_optimizer(
-                select_optimizer(bench_choice(fact_root(), name), fact_root()), laid.evaluator, laid.graded_parts
-            ),
-        )
+        on[name]: InnerCell(laid, cell_optimizer(select_optimizer(bench_choice(fact_root(), name), fact_root())))
         for name in optimizers
     }
     cells = tuple(Seat(id=name, inner_dataset=on[name]) for name in optimizers)

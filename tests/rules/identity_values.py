@@ -16,11 +16,6 @@ _L1 = Variation(node="potter:l1_generate", mode="llm")
 # A panel's `inner_campaign` that reads a held-out area: two rounds, a bench, every adoption graded,
 # its potter seat drawing 4 + 2 x 3 rows, inside the smallest search split here (`overrun_split`).
 _GEOMETRY: dict[str, Any] = {
-    "evaluator": {
-        "fitness": "clamp(label_match(predicted, ground_truth))",
-        "objective": "fitness",
-        "hit": "fitness >= 1",
-    },
     "sp_budget_origin": 4,
     "dataset_split": {"bench": 20, "demo": 0, "tolerance": 2},
     "bench_trigger": "every_adoption",

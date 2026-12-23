@@ -414,7 +414,7 @@ _BUILTIN: tuple[Function, ...] = (
             "it, an extra word or a dropped one scores as a miss.",
             form="Commit the final answer on its own last line wrapped in double asterisks, as the exact "
             "span the source states — e.g. **Arthur's Magazine**.",
-            # A closed gold set is the answers an exact match reads (the L4 seats' labels on justlogic).
+            # A closed gold set is the answers an exact match reads (trec's classes).
             closed_form=_BOLD_LABEL,
             admits=_LAST_LINE,
             ports="SQuAD normalize_answer exact match; departs: a number keeps its point and sign, read off "
