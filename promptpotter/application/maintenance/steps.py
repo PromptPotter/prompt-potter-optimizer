@@ -6625,6 +6625,229 @@ def _levers_are_declared(tree: StepTree) -> None:
     _b1b_seats(tree, (ledger for ledger in moved if ledger.parents[1].parts[-6] == "projects"))
 
 
+# ---- 2a713712 → e2: potter's crown, the race's stops and the ruler read texts ---------------------------------------
+
+# The race's two stop texts and the crown's three as this key ships them, over the parts a campaign's roles name.
+_E2_CUTS_ON = "p_best({composite}, over=entrants)"
+_E2_BOUND_ON = "e_process({fitness}, over=racing)"
+_E2_CROWNS = {
+    "paired_point": "lift({fitness}, over=adopted) > 0 and "
+    "wins({fitness}, over=adopted) > losses({fitness}, over=adopted)",
+    "sign_test": "sign_test({fitness}, over=rivals)",
+    "e_process": "e_process({fitness}, over=rivals)",
+}
+_E2_RACE, _E2_ELECTION = "pobb", "paired_election"
+_E2_OVERLAID, _E2_LAID = "e2: crown(s) stated as a text", "e2: laid knob(s) stated as shipped"
+_E2_POOLLESS = "e2: pool_parent laid beside a crown that reads no pool, dropped"
+# What a JSON file the step moves holds: one of these bytes.
+_E2_WORDS = (b"elimination_cut", b"race_bound_stop", b".member", b"round_winner", b"crown", b"pool_parent")
+
+
+def _e2_shipped(member: str, graded: Mapping[str, str]) -> dict[str, str]:
+    """The knobs this key gives a row of *member*, each as shipped over the roles' parts."""
+    if member == _E2_RACE:
+        return {"cuts_on": _E2_CUTS_ON.format(**graded), "bound_on": _E2_BOUND_ON.format(**graded)}
+    if member == _E2_ELECTION:
+        return {"elects_on": graded["fitness"]}
+    return {}
+
+
+class _E2Cycle:
+    """What a cycle's own ledger says of its crowns: its roles' parts, the admission each `round_winner` filed, and the
+    last laid election's admission and crown."""
+
+    def __init__(self, lines: Iterable[dict[str, Any]] = ()) -> None:
+        lines = list(lines)
+        self.graded = _e1_parts(lines) or dict(_B1B_KNOB)
+        self.crown = "paired_point"
+        self._laid: float | None = None
+        self._filed: dict[int, float] = {}
+        for line in lines:
+            if line.get("record_type") == "decision" and line["kind"] == "round_winner":
+                self._filed[line["round"]] = line["inputs"].get("bar", line["inputs"])["admission"]
+            laid = line.get("manifest_laid") or {}
+            for node in [k.split(".")[1] for k in laid if k.endswith(".member") and laid[k] == _E2_ELECTION]:
+                self._laid = laid.get(f"knobs.{node}.admission", self._laid)
+                self.crown = laid.get(f"knobs.{node}.crown", self.crown)
+
+    def admission(self, rnd: int | None) -> float | None:
+        return self._laid if rnd is None else self._filed.get(rnd, self._laid)
+
+    def unplaced(self, line: dict[str, Any]) -> bool:
+        """Whether *line*'s election files a confidence crown at an admission nothing filed."""
+        crowned = (line.get("election") or {}).get("crowned_on")
+        return crowned in _CONFIDENCE_CROWNS and self.admission(line.get("round")) is None
+
+
+def _e2_decision(line: dict[str, Any], graded: Mapping[str, str], did: Counter[str]) -> bool:
+    """A race stop given the text it read, a bound's `bar` its admission; an election's `bar` its crown's text, its
+    admission and the part it elects on, its pooled parent the arm alone."""
+    held = line["inputs"]
+    if line["kind"] == "elimination_cut" and "text" not in held:
+        held["text"] = _E2_CUTS_ON.format(**graded)
+        did["e2: elimination_cut(s) given the text they read"] += 1
+        return True
+    if line["kind"] == "race_bound_stop" and "bar" in held:
+        held |= {"text": _E2_BOUND_ON.format(**graded), "admission": held.pop("bar")["admission"]}
+        did["e2: race_bound_stop(s) stated on their text"] += 1
+        return True
+    if line["kind"] == "round_winner" and "bar" in held:
+        bar = held.pop("bar")
+        crown = _E2_CROWNS[bar["statistic"]].format(**graded)
+        parent = held["parent"]
+        held |= {"crown": crown, "admission": bar["admission"], "elects_on": graded["fitness"]}
+        held["parent"] = None if parent is None else parent["arm"]
+        did["e2: round_winner(s) stated on their crown's text"] += 1
+        return True
+    return False
+
+
+def _e2_crowned(doc: dict[str, Any], graded: Mapping[str, str], cycle: _E2Cycle, did: Counter[str]) -> bool:
+    """Each crown *doc* itself holds, an overlay's `crown` or a dotted one, its shipped text; a `pool_parent` beside a
+    crown that is no `e_process` (its own, else the cycle's laid one, else the shipped) out of an overlay, and off in a
+    laid manifest, which states every knob."""
+    moved = False
+    for key in [k for k in doc if k.rpartition(".")[2] == "pool_parent" and doc[k] is True]:
+        beside = key.removesuffix("pool_parent") + "crown"
+        if "e_process" in str(doc.get(beside, cycle.crown)):
+            continue
+        if key.startswith("knobs."):
+            doc[key] = False
+        else:
+            del doc[key]
+        did[_E2_POOLLESS] += 1
+        moved = True
+    for key in [k for k in doc if k.rpartition(".")[2] == "crown"]:
+        if isinstance(word := doc[key], str) and word in _E2_CROWNS:
+            doc[key] = _E2_CROWNS[word].format(**graded)
+            did[_E2_OVERLAID] += 1
+            moved = True
+    return moved
+
+
+def _e2_mended(doc: object, graded: dict[str, str], cycle: _E2Cycle, did: Counter[str]) -> bool:
+    """Every value of *doc* the step moves, in place, under the nearest `graded_parts` (an inner panel's its own, else
+    the defaults'): a race's stop, an election's decision, a close's `crowned_on`, an overlay's crown, and a laid
+    manifest's rows given the knobs they shipped."""
+    if isinstance(doc, list):
+        return sum(_e2_mended(held, graded, cycle, did) for held in doc) > 0
+    if not isinstance(doc, dict):
+        return False
+    graded = _e1_parts({"graded_parts": doc.get("graded_parts")}) or graded
+    moved = doc.get("record_type") == "decision" and _e2_decision(doc, graded, did)
+    moved = _e2_crowned(doc, graded, cycle, did) or moved
+    if isinstance(election := doc.get("election"), dict) and "crowned_on" in election:
+        confident = election.pop("crowned_on") in _CONFIDENCE_CROWNS
+        election["crowned_at"] = cycle.admission(doc.get("round")) if confident else None
+        did["e2: election(s) stating the admission they crowned at"] += 1
+        moved = True
+    for key in [k for k in doc if k.startswith("nodes.") and k.endswith(".member")]:
+        for knob, text in _e2_shipped(str(doc[key]), graded).items():
+            if (leaf := f"knobs.{key.split('.')[1]}.{knob}") not in doc:
+                doc[leaf] = text
+                did[_E2_LAID] += 1
+                moved = True
+    inner = dict(_B1B_KNOB)
+    return (
+        sum(
+            _e2_mended(held, (_e1_parts(held) or inner) if key == "inner_panel" else graded, cycle, did)
+            for key, held in doc.items()
+        )
+        > 0
+        or moved
+    )
+
+
+def _e2_manifest(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
+    """An account's manifest: each race and election row its texts as shipped (no knob has a default in code), its
+    crown's word its text."""
+    did: Counter[str] = Counter()
+    for node, row in rows.items():
+        shipped = _e2_shipped(str(row.get("member")), _B1B_KNOB) if isinstance(row, dict) else {}
+        if not shipped:
+            continue
+        if not isinstance(config := row.get("config"), dict):
+            raise StepRefusedError(lines.file, f"its `{node}` row holds no `config`, so no {sorted(shipped)} fits")
+        if config.get("pool_parent") is True and "e_process" not in str(config.get("crown")):
+            config["pool_parent"] = False
+            lines.reworded((node, "config", "pool_parent"), re.compile(r"(?<=pool_parent:)\s*\w+"), " false")
+            did[_E2_POOLLESS] += 1
+        if (word := config.get("crown")) in _E2_CROWNS:
+            config["crown"] = _E2_CROWNS[word].format(**_B1B_KNOB)
+            said = f"crown: {json.dumps(config['crown'])}"
+            lines.reworded((node, "config", "crown"), re.compile(r"crown:.*?(?=\s*(#|$))"), said)
+            did[_E2_OVERLAID] += 1
+        made = {knob: text for knob, text in shipped.items() if knob not in config}
+        placed = [f"{knob}: {json.dumps(text)}" for knob, text in made.items()]
+        if not made:
+            continue
+        if config:
+            lines.under((node, "config"), *(f"  {line}" for line in placed))
+        else:
+            lines.opened((node, "config"), *placed)
+        config.update(made)
+        did["e2: optimizer manifest knob(s) stated as shipped"] += len(made)
+    return did
+
+
+def _e2_cycles(tree: StepTree) -> dict[Path, _E2Cycle]:
+    """Each cycle by its directory. A campaign filing a confidence crown at an admission nothing filed goes whole
+    first, with each one a fork joins to it: no text states what it crowned at."""
+    ledgers = tree.files(*(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}" for ws in _WORKSPACES))
+    held = {ledger.parents[1]: _E2Cycle(tree.lines(ledger)) for ledger in ledgers}
+    lost: dict[Path, str] = {}
+    for ledger in ledgers:
+        if any(held[ledger.parents[1]].unplaced(line) for line in tree.lines(ledger)):
+            lost[ledger.parents[3]] = "it crowned on a confidence statistic whose admission nothing filed"
+    if lost:
+        cycles = {ledger: _MintedCycle(tree, ledger) for ledger in ledgers}
+        boxes = {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")}
+        _wipe_campaigns(tree, cycles, _b1b_joined(cycles, lost), boxes)
+    return {cycle: read for cycle, read in held.items() if cycle.is_dir()}
+
+
+def _elections_and_stops_read_texts(tree: StepTree) -> None:
+    """e2: potter's crown, the race's two stops and what an election elects on are texts, everywhere each is filed: a
+    decision, an overlay (a campaign's, a command's, a draft's, an authored dataset's), a laid or an account's manifest,
+    each over the parts its cycle's roles name; an election states the admission it crowned at. The L4 seats a moved
+    cycle drew are bought again: their key reads their optimizer's digest."""
+    _carry_manifests(
+        tree, _e2_manifest, cannot="its row's `config` is no block of one-line keys, so no text can be placed in it"
+    )
+    cycles = _e2_cycles(tree)
+    none = _E2Cycle()
+    outer: list[Path] = []
+
+    def carried(ledger: Path, line: dict[str, Any]) -> bool:
+        cycle = cycles.get(ledger.parents[1], none)
+        moved = _e2_mended(line, cycle.graded, cycle, tree.did)
+        if moved and ledger not in outer and ledger.parents[1].parts[-6] == "projects":
+            outer.append(ledger)
+        return moved
+
+    _mend_lines(tree, _LEDGER, carried)
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines, moved = tree.lines(log), 0
+        for line in lines:
+            at = _b1b_subject_cycle(log, str(line.get("subject", "")))
+            cycle = none if at is None else cycles.get(at, none)
+            moved += _e2_mended(line, cycle.graded, cycle, tree.did)
+        if moved:
+            tree.write_lines(log, lines)
+    for path in tree.files("**/*.json"):
+        if not any(word in (raw := tree.read(path)) for word in _E2_WORDS):
+            continue
+        cycle = next((cycles[above] for above in path.parents if above in cycles), none)
+        doc = json.loads(raw)
+        if _e2_mended(doc, _e1_parts(doc) or cycle.graded, cycle, tree.did):
+            tree.write_json(path, doc)
+    for path in tree.files("projects/*/datasets/**/dataset.yaml", "projects/*/datasets/**/family.yaml"):
+        doc = parse_yaml(tree.read(path).decode("utf-8"))
+        if _e2_mended(doc, _e1_parts(doc) or none.graded, none, tree.did):
+            tree.write(path, yaml_text(doc).encode("utf-8"))
+    _b1b_seats(tree, outer)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -6979,5 +7202,11 @@ STEPS: tuple[Step, ...] = (
         "2a71371244721ad2",
         "lv1: what L4 varies is a lever a manifest row declares",
         _levers_are_declared,
+    ),
+    Step(
+        "2a71371244721ad2",
+        "1d798b538b7888fc",
+        "e2: potter's crown, the race's stops and the ruler read texts",
+        _elections_and_stops_read_texts,
     ),
 )

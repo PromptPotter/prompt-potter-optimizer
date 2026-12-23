@@ -394,7 +394,11 @@ def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no
         assert _tree(tmp_path / str(at)).lines(laid)[0] == then, f"{case}: its edge dropped, or its line rewritten"
 
 
-_WINDOW_C = steps_from("b8dc6f35352bd8bf", "973c27ee2973b68d", STEPS)
+# The window-c step, then the one that reads what it files (a bar's statistic) into today's crown texts.
+_WINDOW_C = (
+    *steps_from("b8dc6f35352bd8bf", "973c27ee2973b68d", STEPS),
+    *(step for step in STEPS if step.leaves == "c23a15ce771c9bbd"),
+)
 # Potter's two rows the window-c step reads as the key it leaves shipped them (`2512d0bab`, the commit before
 # `9308002ca` cut the window: the race's on/off switch, no `pool_parent`), `-` and `+` as `_WINDOW_2`'s.
 _WINDOW_C_ROWS = """\
@@ -425,10 +429,12 @@ def _as_window_c_found_it(ledger: Path, crown: str = "paired_point") -> list[dic
     was = json.loads(json.dumps(now))
     for line in was:
         if line["record_type"] == "decision" and line["kind"] == "round_winner":
-            del line["inputs"]["parent"]
-            line["inputs"]["bar"]["statistic"] = crown
+            held = line["inputs"]
+            for later in ("parent", "crown", "elects_on"):
+                del held[later]
+            held["bar"] = {"statistic": crown, "admission": held.pop("admission")}
         if line["record_type"] == "round_closed":
-            del line["election"]["crowned_on"]
+            del line["election"]["crowned_at"]
             line["origin_panel"]["vs_previous_pick"] = None
     ledger.write_text("".join(f"{json.dumps(line)}\n" for line in was), encoding="utf-8")
     return now
@@ -440,8 +446,8 @@ def test_a_step_files_each_closes_bar_off_its_rounds_decision_across_a_fork_and_
     mine = world.adopt(displaced)
     ledgers = [mine.stores.campaigns.ledger(hop) for hop in (displaced.made.parent, displaced.made.fork)]
     filed = [_as_window_c_found_it(ledger) for ledger in ledgers]
-    crowned_on = [line["election"]["crowned_on"] for lines in filed for line in lines if "election" in line]
-    assert crowned_on.count("paired_point") >= 4 and None in crowned_on, "guard: closes past the origin, on both"
+    crowned = [line["kind"] for lines in filed for line in lines if line["record_type"] == "decision"]
+    assert crowned.count("round_winner") >= 4, "guard: closes past the origin, on both"
     # Beside them, potter's rows as the key window-c leaves shipped them → as its step leaves them: the shipped copy,
     # CRLF; an operator's, its switch off under a comment.
     (was, potter), note = _sides(_WINDOW_C_ROWS), "  # this race cuts no arm\n"

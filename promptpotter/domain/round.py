@@ -12,7 +12,6 @@ from promptpotter.domain.arm_reading import (
     scoreboard_rank_key,
 )
 from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_eligible
-from promptpotter.domain.crowning_bar import CrowningStatistic
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
@@ -66,8 +65,8 @@ class Election(FrozenModel):
     )
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None
-    crowned_on: CrowningStatistic | None = Field(
-        description="The statistic its selector's bar crowns on (`CrowningBar.statistic`); null where it declares no bar."
+    crowned_at: float | None = Field(
+        description="The confidence its selector's crown reads at; null where the crown reads at none, or it has none."
     )
     stall: StallEffect = Field(description="What `advance` did to the stall clock, under `not_separated_stall`.")
 
@@ -98,7 +97,7 @@ class Election(FrozenModel):
     @property
     def advance(self) -> RoundAdvance:
         """Whether the round advanced the line: its ending, on its `crown`."""
-        return round_advance(self.ending, self.crown, self.crowned_on)
+        return round_advance(self.ending, self.crown, self.crowned_at)
 
     @property
     def selected(self) -> ArmKey | None:

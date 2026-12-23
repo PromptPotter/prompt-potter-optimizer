@@ -1,21 +1,42 @@
 """No knob carries a default here: the manifest is the one place a number comes from."""
 
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, ClassVar, Literal
 
 from pydantic import Field
 
-from promptpotter.application.optimizer_contract import LengthKnobs, Omittable
+from promptpotter.application.optimizer_contract import ElectsOnKnobs, LengthKnobs, Omittable
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.campaign_config import Estimand, Knob
-from promptpotter.domain.crowning_bar import CrowningStatistic, NextParent
+from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pool import Access
-from promptpotter.domain.scoring import MAX_PASS_ROWS
+from promptpotter.domain.scoring import MAX_PASS_ROWS, ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import sign_posterior
 
 CellStrata = Literal["none", "dataset"]
+
+# What a round no arm is crowned in ends on, so what the next round mutates from: the line's parent (``crowned``,
+# plus selection), its leader where the adopted did not beat it (``not_lost``, a neutral move), or its leader
+# whatever it read (``leading``, comma selection). The declared pick is always a crown.
+NextParent = Literal["crowned", "not_lost", "leading"]
+
+# How each crown potter ships or documents crowns, as the election's prompt line states it (`crown_said`).
+_CROWN_SAID: dict[str, str] = {
+    "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)": "by the arm "
+    "whose verdicts on the cells it shares with the adopted pick gain the most over the pick's, any net gain crowning",
+    "sign_test(fitness, over=rivals)": "by an arm winning more shared cells than it loses past an exact sign test on "
+    "them, Holm-corrected across the round's arms",
+    "e_process(fitness, over=rivals)": "by an arm winning more shared cells than it loses past an anytime-valid "
+    "e-process on them",
+}
+
+
+def crown_said(crown: str) -> str:
+    return _CROWN_SAID.get(crown, f"by the crown {crown}, read on the cells each arm shares with the adopted pick")
 
 
 class EscalationLadder(StrEnum):
@@ -161,23 +182,16 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     )
 
 
-class ElectionKnobs(StrictModel):
+class ElectionKnobs(ElectsOnKnobs):
     couplings: ClassVar[tuple[Coupling, ...]] = (
         Coupling(
-            name="pool_parent_under_sign_test",
+            name="pool_parent_without_e_process",
             knobs=("pool_parent", "crown"),
-            relation="pool_parent reads a parent's cells again each round it stands; the sign test is valid read once.",
-            consequence="a pooled parent under crown=sign_test would crown past the confidence admission states.",
+            relation="pool_parent reads a parent's cells again each round it stands; only e_process is valid read again.",
+            consequence="this crown calls no e_process, so it would crown a pooled parent past its confidence or never "
+            "read what it pooled.",
             severity="refused",
-            predicate=lambda k, _: k.pool_parent and k.crown == "sign_test",
-        ),
-        Coupling(
-            name="pool_parent_under_paired_point",
-            knobs=("pool_parent", "crown"),
-            relation="pool_parent pools evidence toward a confidence; crown=paired_point crowns on any net gain.",
-            consequence="the point crown reads no pooled evidence, so no parent is re-read and the setting is inert.",
-            severity="inert",
-            predicate=lambda k, _: k.pool_parent and k.crown == "paired_point",
+            predicate=lambda k, _: k.pool_parent and not k.pools_parent,
         ),
     )
 
@@ -185,30 +199,34 @@ class ElectionKnobs(StrictModel):
         ge=sign_posterior(1, 0),
         lt=1.0,
         description=(
-            "The confidence a separation over the adopted pick is read at: the confidence of "
-            "``sign_test`` and ``e_process``; under every crown, escalation's layer reading and "
-            "L1's detectable move. The point crown reads none. Never below what one discordant "
+            "The confidence a separation over the adopted pick is read at: the confidence of a "
+            "``crown``'s ``sign_test`` and ``e_process``; under every crown, escalation's layer reading and "
+            "L1's detectable move. A crown calling neither reads none. Never below what one discordant "
             "cell supports (0.75), so no reading of it separates on one cell. Higher → fewer "
             "separations."
         ),
     )
-    crown: Annotated[CrowningStatistic, Knob(Estimand.SELECTION)] = Field(
+    crown: Annotated[
+        str,
+        Knob(Estimand.SELECTION),
+        PartText(scopes=frozenset({"pair", "field"}), answers="flag", references=frozenset({"adopted", "rivals"})),
+    ] = Field(
         description=(
-            "What an arm is crowned on over the adopted pick, re-read on the round's draw of rows "
-            "the line never read (`crowning_bar.py::CrowningBar`); every reading needs more cells "
-            "won than lost. "
-            "``paired_point``: its mean paired verdict lift, the green bar's point, above zero; "
-            "its interval is information, which the advance reads. "
-            "``sign_test``: an exact sign test on the discordant cells, Holm-corrected across "
-            "the round's arms. ``e_process``: an anytime-valid e-process on the paired "
-            "discordance."
+            "The flag an arm is crowned on, a text of the evaluator's language over the adopted pick, re-read on the "
+            "round's draw of rows the line never read (`adopted`), or over every arm the election reads at once "
+            "(`rivals`); of the arms it reads true for, the one `elects_on` ranks first is crowned. Shipped: "
+            "``lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)``, any "
+            "net gain, its interval information, which the advance reads. ``sign_test(fitness, over=rivals)``: an "
+            "exact sign test on the discordant cells, Holm-corrected across the round's arms. "
+            "``e_process(fitness, over=rivals)``: an anytime-valid e-process on the paired discordance. Both read at "
+            "``admission``, and a crown on either is the advance."
         )
     )
     next_parent: Annotated[NextParent, Knob(Estimand.SELECTION)] = Field(
         description=(
             "What a round that crowns no arm ends on, so what the next round mutates from; the "
             "declared pick is always the last crown. ``not_lost``: its leader where the adopted "
-            "pick did not beat it on what the crown ranks (a neutral move; the line's own parent "
+            "pick did not beat it on ``elects_on`` (a neutral move; the line's own parent "
             "is unread on the draw unless ``pool_parent`` re-reads it, so the line may step onto a "
             "child its parent beats). "
             "``leading``: its leader whatever it read (comma selection). ``crowned``: the line's "
@@ -218,16 +236,25 @@ class ElectionKnobs(StrictModel):
     pool_parent: Annotated[bool, Knob(Estimand.SELECTION)] = Field(
         description=(
             "Whether a round entered on a parent the line moved to uncrowned re-reads it on the "
-            "adopted pick's cells, the election reading it as one more subject of the bar on the "
+            "adopted pick's cells, the election reading it as one more of the crown's `rivals` on the "
             "cells it won and lost over the pick across every round it stood. Crossing crowns it. "
-            "Buys at most one panel of cells in each such round. Read under ``crown: e_process`` "
-            "alone, the one bar valid read again; refused under ``sign_test``."
+            "Buys at most one panel of cells in each such round. Refused under a ``crown`` that "
+            "calls no ``e_process``, the one row valid read again."
         )
     )
 
     @property
     def pools_parent(self) -> bool:
-        return self.pool_parent and self.crown == "e_process"
+        """Read off the calls `crown` compiles to; one that does not compile calls none, and its own refusal says so."""
+        try:
+            return self.pool_parent and "e_process" in compile_expression(self.crown, source="crown").calls
+        except ScoringFormulaError:
+            return False
+
+    @property
+    def crowned_at(self) -> float | None:
+        """The confidence `crown` reads at, so the crown IS the advance; ``None`` where it calls no row read at one."""
+        return self.admission if compile_expression(self.crown, source="crown").at_admission else None
 
 
 def _above_the_ladder(knob: str, rung: str) -> Coupling:
@@ -246,36 +273,38 @@ def _above_the_ladder(knob: str, rung: str) -> Coupling:
     )
 
 
-class EscalationKnobs(StrictModel):
-    # Each knob's coupling, under the rung that reads it: a patience paces the next rung's climb.
-    couplings: ClassVar[tuple[Coupling, ...]] = tuple(
-        _above_the_ladder(knob, rung)
-        for knob, rung in (
-            ("l1_patience", "fires_l2"),
-            ("l2_patience", "fires_l3"),
-            ("l3_patience", "fires_l3"),
-            *((f"{act}_capability", "fires_l2") for act in ("rebase", "reelect", "terminate")),
-        )
-    )
+@dataclass(frozen=True)
+class LadderRung:
+    """On an `EscalationKnobs` field: the `EscalationLadder` predicate it is read under (a patience paces the next
+    rung's climb), ``None`` where the ladder does not gate it."""
 
-    l1_patience: Annotated[int, Knob(Estimand.CONTROLLER)] = Field(
+    rung: Literal["fires_l2", "fires_l3"] | None
+
+
+class EscalationKnobs(StrictModel):
+    # Each gated knob's, off its `LadderRung` (`_ladder_couplings`).
+    couplings: ClassVar[tuple[Coupling, ...]]
+
+    l1_patience: Annotated[int, Knob(Estimand.CONTROLLER), LadderRung("fires_l2")] = Field(
         ge=0, description="Consecutive non-improving L1 rounds before L2 fires."
     )
-    l2_patience: Annotated[int, Knob(Estimand.CONTROLLER)] = Field(
+    l2_patience: Annotated[int, Knob(Estimand.CONTROLLER), LadderRung("fires_l3")] = Field(
         ge=0,
         description=(
             "Consecutive non-improving L2 fires before the cycle escalates to L3. "
             "How DEEP the ladder runs is ``escalation_ladder``, never a patience."
         ),
     )
-    l3_patience: Annotated[Annotated[int, Field(ge=0)] | Unbounded, Knob(Estimand.CONTROLLER)] = Field(
+    l3_patience: Annotated[
+        Annotated[int, Field(ge=0)] | Unbounded, Knob(Estimand.CONTROLLER), LadderRung("fires_l3")
+    ] = Field(
         description=(
             "Consecutive non-improving L3 fires before the cycle stops on "
             "``OPTIMIZER_EXHAUSTED``. ``unbounded`` replans without limit, leaving the round "
             "and spend ceilings as the only stops."
         )
     )
-    escalation_ladder: Annotated[EscalationLadder, Knob(Estimand.CONTROLLER)] = Field(
+    escalation_ladder: Annotated[EscalationLadder, Knob(Estimand.CONTROLLER), LadderRung(None)] = Field(
         description=(
             "How far up the L1 → L2 → L3 ladder this campaign may climb, the ablation arm. "
             "``full``: the whole ladder. ``l1_l2``: L2 fires and L3 never, its layout-refusal "
@@ -285,7 +314,7 @@ class EscalationKnobs(StrictModel):
             "does, never in what it says."
         )
     )
-    rebase_capability: Annotated[bool, Knob(Estimand.CONTROLLER)] = Field(
+    rebase_capability: Annotated[bool, Knob(Estimand.CONTROLLER), LadderRung("fires_l2")] = Field(
         description=(
             "Whether L2 and L3 may propose a fork. On: on a fire whose exploration budget is not "
             "TIGHT, the ``rebase_capability`` directive renders into their prompt and "
@@ -294,7 +323,7 @@ class EscalationKnobs(StrictModel):
             "neither the directive nor the field is offered, the ablation arm with a fixed trajectory."
         )
     )
-    reelect_capability: Annotated[bool, Knob(Estimand.CONTROLLER)] = Field(
+    reelect_capability: Annotated[bool, Knob(Estimand.CONTROLLER), LadderRung("fires_l2")] = Field(
         description=(
             "L2/L3 re-election, a ``fork_proposal`` naming ``stand_on``. When True and "
             "``rebase_capability`` holds, the ``rebase_capability`` injection adds the "
@@ -306,7 +335,7 @@ class EscalationKnobs(StrictModel):
             "False, the table renders nowhere and the field is off the wire."
         )
     )
-    terminate_capability: Annotated[bool, Knob(Estimand.CONTROLLER)] = Field(
+    terminate_capability: Annotated[bool, Knob(Estimand.CONTROLLER), LadderRung("fires_l2")] = Field(
         description=(
             "Whether L2 and L3 may stop the cycle. On: only on a fire whose round measured an "
             "evidence-starved node does the ``terminate_capability`` directive render into their "
@@ -317,3 +346,16 @@ class EscalationKnobs(StrictModel):
             "offered, the ablation arm matching a no-terminate baseline."
         )
     )
+
+
+def _ladder_couplings() -> tuple[Coupling, ...]:
+    """Each `EscalationKnobs` field's under the rung its one `LadderRung` names; a field naming none does not import."""
+    rungs = {
+        knob: [mark.rung for mark in field.metadata if isinstance(mark, LadderRung)]
+        for knob, field in EscalationKnobs.model_fields.items()
+    }
+    assert all(len(held) == 1 for held in rungs.values()), f"each knob declares one LadderRung: {rungs}"
+    return tuple(_above_the_ladder(knob, rung) for knob, (rung,) in rungs.items() if rung is not None)
+
+
+EscalationKnobs.couplings = _ladder_couplings()

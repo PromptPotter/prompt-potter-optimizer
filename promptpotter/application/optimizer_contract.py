@@ -54,7 +54,6 @@ if TYPE_CHECKING:
     import random
 
     from promptpotter.domain.connector import MeasuredUnit
-    from promptpotter.domain.crowning_bar import CrowningStatistic
     from promptpotter.domain.evaluator import PartReading
     from promptpotter.domain.failures import RuntimeFailure, ValidationFailure
     from promptpotter.domain.fork import ForkDecline
@@ -386,6 +385,22 @@ class Parts(CycleRead, Protocol):
         reference it reads (one that filed none raises: an unread reference is no reading of "no gain"), the *rival*
         cells its race hands, and `initial`'s rows (`round.py::initial_round`): a closed round's off the line, the live
         round's off the cells its race *walked* (a ledger line states no length), absent where none stand."""
+
+    def read_field(
+        self,
+        text: str,
+        field: Mapping[ArmKey, Iterable[GradedCell]],
+        adopted: Iterable[GradedCell] | None,
+        *,
+        admission: float | None = None,
+        turned: bool = False,
+        counted: int | None = None,
+        earlier: Mapping[ArmKey, Sequence[tuple[CellSheet, CellSheet]]] = MappingProxyType({}),
+    ) -> dict[ArmKey, PartReading]:
+        """*text* once over a *field* of members by arm, each against the *adopted* pick's cells, graded by the
+        session's evaluator (`compiler.py::CompiledExpression.read_field`): at the reader's *admission*, each side
+        swapped where *turned*, the family *counted* where it hands fewer members than it counts, a member's
+        *earlier* rounds beside its own."""
 
 
 class Calls(CycleRead, Protocol):
@@ -843,8 +858,8 @@ class Selection:
     ranked: Sequence[OptSearchPoint]
     # The reading it decided on: a pair it read, or a ranking it decided by (`UnreadPair.ranked`).
     deciding_pair: PairedReading | None = None
-    # The statistic its bar crowns on (`Election.crowned_on`); a selector declaring no bar names none.
-    crowned_on: CrowningStatistic | None = None
+    # The admission its crown read at (`Election.crowned_at`); a selector whose crown reads at none names none.
+    crowned_at: float | None = None
 
 
 class Sampler(NodeMember, Protocol):
