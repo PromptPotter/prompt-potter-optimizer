@@ -115,16 +115,6 @@ def replay_price(
     )
 
 
-def rate_priced_usd(
-    usage: TokenAccount, *, model: str | None, provider: str | None, served_by: str | None, cost_usd: float | None
-) -> float | None:
-    """What a backend's step stamps on its row: the price `call_price` reads the step at, where
-    our rate prices it."""
-    return call_price(
-        "backend", usage, model=model, provider=provider, served_by=served_by, cost_usd=cost_usd, recorded=None
-    ).rate_priced_usd
-
-
 def emit_replay_usage(
     *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None, bound: Budget | None
 ) -> None:

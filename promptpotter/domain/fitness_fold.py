@@ -23,7 +23,7 @@ from promptpotter.domain.scoring import (
     TurnRecord,
     is_verifier_graded,
 )
-from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
+from promptpotter.domain.spend import StepUsage, TokenAccount, usd_sum
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.statistics import TWO_VALUES, bounded_mean_interval, within_value_set
 
@@ -33,15 +33,8 @@ def _number(value: float | None) -> float | None:
 
 
 def _step_cost(steps: Mapping[str, StepUsage]) -> float | None:
-    """A step no attempt of which reported a bill is a part at an unknown price: the row's cost is unknown
-    (`usd_sum`)."""
-    costs = [
-        None
-        if usage.left_unreported and not usage.tokens.total
-        else bill_or_rate_usd(usage.cost_usd, usage.rate_priced_usd)
-        for usage in steps.values()
-    ]
-    return usd_sum(*costs) if costs else None
+    """A step at an unknown price makes the row's cost unknown (`usd_sum`)."""
+    return usd_sum(*(usage.usd for usage in steps.values())) if steps else None
 
 
 def _step_tokens(steps: Mapping[str, StepUsage]) -> float | None:

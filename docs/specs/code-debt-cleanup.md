@@ -344,9 +344,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   `domain/wire_record.py::real` refuses a NaN on read, so the row's `cost` and its replay leave the search out. Root: a
   step can say its bill was unreadable apart from its count. **Re-test:** a cell whose search states a NaN cost files
   a step for it, and its row's `cost` reads unknown.
-- **A said cost below zero is read as the cell's `cost`** (r16h, 12-23): `domain/spend.py::bill_or_rate_usd` returns
-  `-0.5` where a step with tokens said it, though `call_price` reads that bill unread. Root: one reading of a cost no
-  bill can be. **Re-test:** `bill_or_rate_usd(-0.5, None)` is `None`.
 
 ## R17 · A served code is a type; a filed code outlives its row
 

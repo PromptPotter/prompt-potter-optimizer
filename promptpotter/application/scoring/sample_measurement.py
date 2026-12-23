@@ -168,14 +168,15 @@ def _reply_spend(data: Mapping[str, Any], pairs: Mapping[str, PricedPair]) -> Pi
 
 
 def _billed_steps(step_tokens: Mapping[str, StepUsage]) -> dict[str, StepUsage]:
-    return {node_name: usage for node_name, usage in step_tokens.items() if usage.tokens.total or usage.cost_usd}
+    return {name: step for name, step in step_tokens.items() if step.tokens.total or step.cost_usd or step.said}
 
 
 def _step_parts(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str, float]) -> list[Billed]:
     return [
         Billed(
             usage.tokens,
-            usage.cost_usd,
+            # As its reply said it: the book reads it, and keeps one no bill can be as said.
+            usage.cost_usd if usage.said is None else float(usage.said),
             served_by=usage.served_by,
             model=usage.model,
             node=node_name,
@@ -258,13 +259,13 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
         if usd is None and not isinstance(data.get("step_tokens"), dict):
             return None, CellBill(row)
         parts = _step_parts(row.step_tokens, row.step_timings)
-        unread = any(usage.left_unreported for usage in row.step_tokens.values())
+        unread = any(usage.closed_unread for usage in row.step_tokens.values())
         if usd is None:
             return ReportedSpend(tuple(parts), unread=unread), CellBill(row)
         search = _at_our_rate(StepUsage(cost_usd=usd))
         if usd:
             parts.append(Billed(TokenAccount(), usd, node=node))
-        reported = ReportedSpend(tuple(parts), unread=unread or search.left_unreported)
+        reported = ReportedSpend(tuple(parts), unread=unread or search.closed_unread)
         if node is None:
             return reported, CellBill(row, undeclared_search=usd or None)
         # No row reads a NaN or an infinity back: its bill alone keeps one, and the row's replay leaves it out.
@@ -410,8 +411,8 @@ def _reported_usage(reported: Mapping[str, StepUsage], pairs: Mapping[str, Price
 
 
 def _at_our_rate(usage: StepUsage) -> StepUsage:
-    """Our price of the step is ours alone, never a figure its backend sent beside its bill; a said cost that reads
-    as none is kept as said and counts as one more attempt that reported nothing."""
+    """The step's cost as `call_price` reads it, our price never one its backend sent; unread, at no price, where its
+    reply said one no bill can be."""
     price = call_price(
         "backend",
         usage.tokens,
@@ -421,11 +422,8 @@ def _at_our_rate(usage: StepUsage) -> StepUsage:
         cost_usd=usage.cost_usd,
         recorded=None,
     )
-    return replace(
-        usage,
-        rate_priced_usd=price.rate_priced_usd,
-        unreported_attempts=usage.unreported_attempts + (price.said is not None),
-    )
+    ours = price.rate_priced_usd if price.said is None else None
+    return replace(usage, cost_usd=price.cost_usd, rate_priced_usd=ours, said=price.said)
 
 
 def _estimated_usage(

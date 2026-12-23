@@ -6796,6 +6796,27 @@ def _commands_take_the_address(tree: StepTree) -> None:
             tree.write(log, "\n".join(lines).encode("utf-8"))
 
 
+# ---- c7c4c49d → r16n: a step keeps a cost no bill can be as said ---------------------------------------------------
+
+
+def _impossible_costs_are_said(tree: StepTree) -> None:
+    """A step whose `cost_usd` lies below zero is unread: the figure moves to `said`, and our rate's price of it and
+    the one unreported attempt the code at the key it leaves counted for it go. Every other step stands as filed."""
+
+    def mend(data: dict[str, Any], _ledger: Path | None, tier: str) -> bool:
+        steps = (data.get("step_tokens") or {}).values()
+        below = [step for step in steps if isinstance(cost := step.get("cost_usd"), int | float) and cost < 0]
+        for step in below:
+            step["said"] = repr(float(step.pop("cost_usd")))
+            step.pop("rate_priced_usd", None)
+            if (left := step.pop("unreported_attempts", 0) - 1) > 0:
+                step["unreported_attempts"] = left
+            tree.did[f"{tier} step(s) of a cost below zero read unread, the figure kept as said"] += 1
+        return bool(below)
+
+    _mend_pipelines(tree, mend)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -7175,5 +7196,11 @@ STEPS: tuple[Step, ...] = (
         "c7c4c49dd6093142",
         "r24g: a cycle command names its cycle by its address",
         _commands_take_the_address,
+    ),
+    Step(
+        "c7c4c49dd6093142",
+        "0e72e5ec6cabcdeb",
+        "r16n: a step whose reply said a cost no bill can be is unread, the figure kept as said",
+        _impossible_costs_are_said,
     ),
 )
