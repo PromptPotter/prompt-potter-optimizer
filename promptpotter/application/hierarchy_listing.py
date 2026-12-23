@@ -1,4 +1,4 @@
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -24,7 +24,6 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
-from promptpotter.domain.command_kinds import filable
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
@@ -609,20 +608,10 @@ def machine_version(jobs: JobRegistry) -> FoldedLogs:
     )
 
 
-def entries_version(
-    held: Iterable[Stores], campaigns: Mapping[Path, frozenset[str]] | None = None
-) -> tuple[object, ...]:
-    """Every subject an entry in *held* reads, at its version, and its reader's kinds (the acts it
-    is offered), so a client holding it is answered unread; *campaigns* names, per store, the
-    campaigns the entries read, so another campaign's write leaves it standing."""
-    stores = {s.base_dir: s for s in held}.values()
-    return (
-        *{str(s.identity.user_id) for s in stores},
-        # A grant or a token's scope moves no store, yet every offer the body serves.
-        *{filable(s.identity) for s in stores},
-        *(store_version(s, None if campaigns is None else campaigns[s.base_dir]).version for s in stores),
-        *(account_version(s).version for s in stores),
-    )
+def entry_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
+    """What an entry of the store folds: its campaigns, or the *campaign_ids* the entry reads alone, so another
+    campaign's write leaves it standing, and its account."""
+    return FoldedLogs.of((store_version(stores, campaign_ids), account_version(stores)))
 
 
 def list_hierarchy(

@@ -107,10 +107,10 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
     with pytest.raises(NotFoundError):
         shown.campaigns.campaign(other.campaign_id)
     cycle = CycleDashboardParams(address=hop.address)
-    validator = cycle.validated(Caller(follower)).version
+    validator = cycle.folds(Caller(follower))[0].version
     drafted = new_draft(slug="x", basis=DatasetBasis(dataset="x"), n_samples=1, sample_preview=[], headers=[])
     host.drafts.write_draft(drafted)
-    assert cycle.validated(Caller(follower)).version == validator, "the host's draft moved it"
+    assert cycle.folds(Caller(follower))[0].version == validator, "the host's draft moved it"
     jobs = JobRegistry.attach(follower.jobs_dir)
     fed = cycle_reads.feed_versions(follower, jobs, "store:")["store:exhibit"]
     host.campaigns.append(other, PricedKeyRecord(priced_key="elsewhere"))

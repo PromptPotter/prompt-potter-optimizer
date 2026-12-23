@@ -10,7 +10,7 @@ from pydantic_core import to_json
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.exhibit import exhibit_stores, read_stores
-from promptpotter.application.hierarchy_listing import account_version, machine_version, store_version
+from promptpotter.application.hierarchy_listing import FoldedLogs, account_version, machine_version, store_version
 from promptpotter.application.hierarchy_subtree import subtree_cycle
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import resolved
@@ -33,12 +33,7 @@ from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.landed import landing_of
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
-from promptpotter.infrastructure.store.family_ray_queries import (
-    RayCursor,
-    build_family_ray,
-    decode_ray_cursor,
-    ray_validator_parts,
-)
+from promptpotter.infrastructure.store.family_ray_queries import RayCursor, build_family_ray, decode_ray_cursor
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import FamilyCycle, iter_family_cycles
@@ -369,16 +364,16 @@ async def feed_frames(caller: Caller) -> AsyncIterator[FeedFrame]:
 
 @dataclass(frozen=True)
 class FamilyRay:
-    """Opened, not yet read: a matching ``validator`` lets the caller skip the ledger reads."""
+    """Opened, not yet read: its ledgers unmoved, the caller skips the read."""
 
     cycles: list[FamilyCycle]
     limit: int
-    before: str | None
     cursor: RayCursor | None
 
     @property
-    def validator(self) -> tuple[object, ...]:
-        return ray_validator_parts(self.cycles, limit=self.limit, before=self.before)
+    def folds(self) -> FoldedLogs:
+        """Each cycle's ledger, a deep window's as the head's: immutability would bet against a backdated append."""
+        return FoldedLogs(files=tuple(cycle.store.campaigns.ledger(cycle.path[-1]) for cycle in self.cycles))
 
     def window(self) -> HierarchySteps:
         return build_family_ray(self.cycles, limit=self.limit, before=self.cursor)
@@ -394,4 +389,4 @@ def open_family_ray(stores: Stores, path: CyclePath, *, limit: int, before: str 
     leaf = cycles[0].path[-1]
     if not cycle_dir_for(cycles[0].store.base_dir, leaf).is_dir():
         raise _not_found(leaf)
-    return FamilyRay(cycles, limit, before, cursor)
+    return FamilyRay(cycles, limit, cursor)

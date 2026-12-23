@@ -10,6 +10,7 @@ from typing import Any, NamedTuple
 from promptpotter.application.bench.difficulty import judging_ruler, restamped
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
 from promptpotter.application.datasets.loaders import held_bank
+from promptpotter.application.hierarchy_listing import FoldedLogs, definition_logs, store_roots
 from promptpotter.application.intelligence.hard_sample_sorter import build_hard_samples, rank_hard_samples
 from promptpotter.application.intelligence.rasch import Observation, build_observations
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
@@ -54,7 +55,7 @@ from promptpotter.domain.scoring import (
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cycle, list_populations, load_population
-from promptpotter.infrastructure.store.dataset_access import definition_version, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, derived_awaiting, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
@@ -221,16 +222,12 @@ class CellsScope:
     hop: CycleHop | None
     at: int | None
 
-    def version(self) -> tuple[object, ...]:
-        """What the log reads, at its writers' stamps: the leaf's store (a fork's chain is its), its
-        scoped campaign's alone, and the authored definition, which no writer stamps."""
-        return (
-            self.name,
-            self.scope,
-            self.hop,
-            self.at,
-            definition_version(self.stores, self.name),
-            *self.art_store.stamps(None if self.hop is None else [self.hop.campaign_id]),
+    @property
+    def folds(self) -> FoldedLogs:
+        """The leaf's store (a fork's chain is its), its scoped campaign's alone, and the authored definition."""
+        return FoldedLogs(
+            store_roots(self.art_store, None if self.hop is None else [self.hop.campaign_id]),
+            definition_logs(self.stores, [self.name]),
         )
 
 
