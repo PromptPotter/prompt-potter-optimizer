@@ -13,7 +13,7 @@ from promptpotter.domain.money_admit import CampaignShare, CouponTerms, LaunchAs
 from promptpotter.domain.money_fold import Money, MoneyFold, MoneyRecord
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import Granted, Hold, Release
-from promptpotter.domain.spend import Amount, Budget, KeySource, TokenUsageKind
+from promptpotter.domain.spend import Budget, KeySource, TokenUsageKind
 from promptpotter.shared.errors import HostAllowanceExhaustedError, PotterError, RateLimitedError
 from rules.spend_values import _CELLS, _OPENED
 
@@ -78,7 +78,7 @@ def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
         return hold.parent, hold.bound.usd
 
     spawner = (job_hold("job", Budget(usd=0.05), None), _under("cell", "job", 0.01), Release(hold_id="cell"))
-    spawned = Spawned("job", Amount(usd=0.05), "bench", "l")
+    spawned = Spawned("job", "bench", "l")
     # The campaign's ledger billed $0.6 of the $1.0 coupon.
     paid = (
         Granted(face=Budget(usd=1.0), since=_OPENED),
