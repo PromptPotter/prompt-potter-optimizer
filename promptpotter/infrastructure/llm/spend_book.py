@@ -300,11 +300,13 @@ class SpendBook:
 
     @property
     def spent(self) -> UserSpend:
-        """What the share counted and what its unpriced bills hold; it counts no unpriced parts, so theirs is unknown."""
-        billed, unreported_usd = self._spent(money := self.charges.money(), host=False)
-        if billed.usd is None or billed.tokens is None or unreported_usd is None:
+        """What the share counted, an unread replay at its bound, and what its unpriced bills hold; it counts no
+        unpriced parts, so theirs is unknown."""
+        billed, replays_usd, unpriced = self._spent(money := self.charges.money(), host=False)
+        used = usd_sum(billed.usd, replays_usd)
+        if used is None or billed.tokens is None or unpriced is None:
             raise self._unknown(self.count(money), "the run's next send")
-        return UserSpend(billed.usd, billed.tokens, 0, None, unreported_usd)
+        return UserSpend(used, billed.tokens, 0, None, unpriced)
 
     def _filed(self, money: Money, hold: Hold) -> TokenUsageKind | None:
         """*hold*'s kind as this book files it; ``None`` where its kept holds miss its job."""
@@ -329,21 +331,25 @@ class SpendBook:
 
         return [hold for hold in money.unpriced if mine(hold)]
 
-    def _spent(self, money: Money, *, host: bool) -> tuple[MeterAmount, float | None]:
+    def _spent(self, money: Money, *, host: bool) -> tuple[MeterAmount, float | None, float | None]:
         """What the share (*host*: the reserve) counts as billed, its run's sends' and an earlier run's on its cycle,
-        and the USD their unpriced bills still hold and their unread replays may have cost; ``None`` on the share
-        where nothing bounds one of them."""
+        the USD their unread replays may have cost, and what their unpriced bills still hold; each ``None`` on the
+        share where nothing bounds one of them."""
         unpriced = self.unpriced(money, host=host)
         if self.metered_on is None:
             drawn = money.drawn_under(self.hold_id, host=host)
             held = drawn.unreported_usd if host or unpriced_usd(unpriced) is not None else None
-            return MeterAmount(usd=drawn.sent_usd, tokens=drawn.used_tokens), held
+            return MeterAmount(usd=drawn.sent_usd, tokens=drawn.used_tokens), 0.0, held
         on = money.filings_under(self.charges.held_on(self.metered_on))
         if host:
             paid = on.spent.host
-            return MeterAmount(usd=paid.sent_usd, tokens=paid.used_tokens), still_held(unpriced).host.unreported_usd
+            return (
+                MeterAmount(usd=paid.sent_usd, tokens=paid.used_tokens),
+                0.0,
+                still_held(unpriced).host.unreported_usd,
+            )
         filed = on.metered[self.meters]
-        return filed.billed, usd_sum(filed.unreported_usd, unpriced_usd(unpriced))
+        return filed.billed, filed.unreported_usd, unpriced_usd(unpriced)
 
     def _holds_out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> Iterator[Hold]:
         """The calls and cells out under its live job, on the share those it meters; *beside*'s
@@ -364,7 +370,7 @@ class SpendBook:
     ) -> SpendCount:
         """THE share's (*host*: the reserve's) count, by part, as every door serves it."""
         money = self.charges.money() if money is None else money
-        billed, unreported_usd = self._spent(money, host=host)
+        billed, *unreported = self._spent(money, host=host)
         holds = self._holds_out(money, host=host, beside=beside)
         out = reduce(Amount.plus, (money.kept(hold, host=host) for hold in holds), NOTHING)
         aside, held = money.open.get(self._aside_id), NOTHING
@@ -375,7 +381,7 @@ class SpendBook:
                 held = Amount(None if bound.usd is None else held.usd, None if bound.tokens is None else held.tokens)
         return SpendCount(
             billed=billed,
-            unreported=MeterAmount(usd=unreported_usd, tokens=0),
+            unreported=MeterAmount(usd=usd_sum(*unreported), tokens=0),
             set_aside=MeterAmount.of(held),
             out=MeterAmount.of(out),
         )
