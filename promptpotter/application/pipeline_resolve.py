@@ -561,6 +561,12 @@ class Resolution:
         """What run init refuses before its first row read (`wiring.py::bind_resolution`), asked as well
         where no bank is held: so a channel the connector cannot run stops init, not every cell of the origin,
         and a Start's origin stops before its mint opens a campaign."""
+        narrowed = self.cycle.config.optimizer_narrowing
+        if unknown := sorted(narrowed.keys() - {n.name for n in self.declared.declared_nodes}):
+            raise OperatorInputError(
+                f"dataset {dataset!r}: optimizer_narrowing names {unknown}, which its pipeline does not declare",
+                code="pipeline_config_invalid",
+            )
         refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
         self.refuse_untaken_start()
         refuse_unowned_models(self.params, self.schema, dataset=dataset)
