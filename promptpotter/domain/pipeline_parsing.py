@@ -529,7 +529,6 @@ def _parsed(
             params={
                 key: {
                     "json_type": types.get(key),
-                    "words": arms[key].words if key in arms and arms[key].valued else [],
                     "description": descriptions.get(key),
                     "allowed": allowed.get(key),
                     "open": key in pk,

@@ -530,8 +530,6 @@ class ParamFacts(FrozenModel):
 
     # JSON-schema type; without it L1 may emit stringified numbers that break the wire.
     json_type: str | None = None
-    # What its stated schema admits beside that type (`unbounded` over a count).
-    words: list[str] = Field(default_factory=list)
     description: str | None = None
     allowed: list[str] | None = None
     # A search may write it: in `optimizer.param_keys`, and no `narrow` took it.
@@ -542,6 +540,12 @@ class ParamFacts(FrozenModel):
     narrowed: bool = False
     # Its JSON Schema as the declaration states it (`optimizer.param_schemas`); `None` where it states a type alone.
     value_schema: dict[str, Any] | None = None
+
+    @property
+    def words(self) -> list[str]:
+        """What its schema admits beside `json_type`: `unbounded` over a count."""
+        arm = None if self.value_schema is None else param_arm(self.value_schema)
+        return arm.words if arm is not None and arm.valued else []
 
 
 class PipelineNode(FrozenModel):
@@ -879,7 +883,7 @@ def typed_arm(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> TypedArm:
     return TypedArm(arm, json_type, words, len(valued), len(typed) < len(arms))
 
 
-def param_arm(schema: Mapping[str, Any]) -> TypedArm | None:
+def param_arm(schema: Mapping[str, object]) -> TypedArm | None:
     """The typed arm a param's own schema states: `None` where it reaches a `$ref`, names no type, or takes values of two."""
     if "$ref" in json.dumps(schema):
         return None
