@@ -6848,6 +6848,27 @@ def _elections_and_stops_read_texts(tree: StepTree) -> None:
     _b1b_seats(tree, outer)
 
 
+# ---- 1d798b53 → rf1: a closed label set is asked for as labels ------------------------------------------------------
+
+
+def _forms_ask_for_labels(tree: StepTree) -> None:
+    """rf1: a reply form states its closed set's ask beside its place; one filed keeps the words its node was sent."""
+
+    def mend(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "fold_basis":
+            return False
+        forms = [form for node in line["basis"]["chain"]["declared_nodes"] if (form := node["reply_form"])]
+        if not (left := [form for form in forms if "labels" in form]):
+            return False
+        for form in left:
+            labels = " | ".join(form.pop("labels"))
+            form["one_of"] = f"\nChoose exactly one of these labels: {labels}" if labels else ""
+        tree.did["reply form(s) filed with their labels' ask"] += len(left)
+        return True
+
+    _mend_lines(tree, _LEDGER, mend)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -7208,5 +7229,11 @@ STEPS: tuple[Step, ...] = (
         "1d798b538b7888fc",
         "e2: potter's crown, the race's stops and the ruler read texts",
         _elections_and_stops_read_texts,
+    ),
+    Step(
+        "1d798b538b7888fc",
+        "e7d097a45f5fb6d1",
+        "rf1: a closed label set is asked for as labels, never as a span",
+        _forms_ask_for_labels,
     ),
 )
