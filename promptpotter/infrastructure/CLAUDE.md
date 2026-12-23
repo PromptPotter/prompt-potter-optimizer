@@ -16,6 +16,6 @@ No use case writes to disk or talks to a network except through one of these sea
 
 ## One deleter, one poster, one docker call
 
-- Every recursive delete goes through `store/io.py::rmtree_robust` / `unlink_robust`, and a move of a directory a subject root sits in through `move_tree`, which renames under the stamp's lock. <!-- probe: git grep -cE "shutil\.rmtree" -- promptpotter/*.py <= 1 -->
+- Every recursive delete goes through `store/io.py::rmtree_robust` / `unlink_robust`, and a move of a directory a subject root sits in through `move_tree`, which renames under the stamp's lock. <!-- probe: git grep -cE "shutil\.rmtree" -- promptpotter/*.py <= 1 --> What a delete removes, no later write re-makes (`io.py::_ANCHORS`): a workspace is made by `make_workspace` alone, at a process's entry (the box's), a sign-in (a person's) and an inner cell's launch. <!-- probe: git grep -cE "^\s+make_workspace\(" -- promptpotter/*.py == 3 -->
 - Every notice this box posts (operator, CRM, trail) goes through `outbound.py::post_json`, the one reader of a non-2xx body as a refusal; every operator notice, whoever it is about, is filed with its outcome by `outbound.py::notify_operator`, which the trail reads back. <!-- probe: git grep -cE "status_code != 200|is_success" -- promptpotter/presentation/admin_bot.py == 0 -->
 - `docker_host.py` is the ONE `docker` CLI call <!-- probe: git grep -cE "^\s+.docker.,$" -- promptpotter/*.py <= 1 -->; a session whose cells hold the machine claims it once, off the loop, at its opening (`wiring.py::_session`).

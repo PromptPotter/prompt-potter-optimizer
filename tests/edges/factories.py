@@ -61,7 +61,7 @@ from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, FAMILY_FILE, resolve_dataset
-from promptpotter.infrastructure.store.io import append_jsonl, read_yaml, write_yaml
+from promptpotter.infrastructure.store.io import append_jsonl, make_workspace, read_yaml, write_yaml
 from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
@@ -400,6 +400,7 @@ def minted_inner_tree(stores: Stores, owner_campaign_id: str, owner_cycle_id: st
     owner = CycleHop(campaign_id=owner_campaign_id, cycle_id=owner_cycle_id)
     tree = inner_tree_dir(stores.shared_root, (owner,))
     inner = build_stores(stores.identity, root=stores.root, projects_root=tree, inside=(owner,))
+    make_workspace(inner.base_dir)
     inner.campaigns.mint_cycle(CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0"))
     return inner
 

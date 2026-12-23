@@ -526,12 +526,18 @@ _CAMPAIGN = re.compile(
     rf"(?:{PROJECTS_DIR}/[^/]+|{re.escape(INNER_TREES_DIR)}/[^/]+/[^/]+)/{CAMPAIGNS_DIR}/[^/]+(?=/|$)"
 )
 # What a delete removes, by its PLACE from the data root it sits in (`_from_root`, the one placer),
-# never a segment's name: a campaign, a cycle (`cleanup-empty-cycles` keeps its campaign), a draft.
+# never a segment's name: an account, an inner tree, a campaign, a cycle (`cleanup-empty-cycles`
+# keeps its campaign), a draft. Each is made by its one opening, a workspace's `make_workspace`.
 _ANCHORS = tuple(
-    (f"{workspace}/{CAMPAIGNS_DIR}/*{below}", unit)
-    for workspace in WORKSPACE_SHAPES
-    for below, unit in (("", "campaign"), (f"/{CYCLES_DIR}/*", "cycle"))
-) + tuple((f"{workspace}/{DRAFTS_DIR}/*", "draft") for workspace in WORKSPACE_SHAPES)
+    (f"{workspace}{below}", unit)
+    for workspace, whole in zip(WORKSPACE_SHAPES, ("account", "inner tree"), strict=True)
+    for below, unit in (
+        ("", whole),
+        (f"/{CAMPAIGNS_DIR}/*", "campaign"),
+        (f"/{CAMPAIGNS_DIR}/*/{CYCLES_DIR}/*", "cycle"),
+        (f"/{DRAFTS_DIR}/*", "draft"),
+    )
+)
 
 
 def globbed(patterns: tuple[str, ...]) -> re.Pattern[str]:
@@ -578,9 +584,16 @@ def make_dirs(directory: Path) -> None:
         claim_dir(directory)
 
 
+def make_workspace(workspace: Path) -> None:
+    """THE opening of a workspace, absent or standing: the box's at a process's entry, a person's at
+    their sign-in, an inner tree's at its launch. Every other write finds it or answers `NotFoundError`."""
+    refuse_off_workspace(workspace)
+    make_dirs(workspace)
+
+
 def _created[T](path: Path, create: Callable[[], T]) -> T:
     """*create*, its missing parents made one `mkdir` per level, long-path, never an existence check
-    first, and never its ANCHOR (a campaign, cycle or draft dir, what a delete removes): an absent one
+    first, and never its ANCHOR (`_ANCHORS`, what a delete removes): an absent one
     answers `NotFoundError` naming it, never a re-made unit; a fold checkpoint's dirs are made only while
     the subject they mirror stands (`checkpoints_of`). One climb, one retry: a level that stands but is no
     directory raises the create's own error."""

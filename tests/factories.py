@@ -71,6 +71,7 @@ from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE
 from promptpotter.infrastructure.store.file_kinds import ledger_line
+from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
@@ -258,7 +259,8 @@ def workspace(identity: IdentityContext | None = None) -> Stores:
     if not (defaults := root.install_datasets_root / DEFAULTS_FILE).exists():
         defaults.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(install_datasets_root() / DEFAULTS_FILE, defaults)
-    return build_stores(default_identity() if identity is None else identity, root=root)
+    make_workspace((stores := build_stores(identity or default_identity(), root=root)).base_dir)
+    return stores
 
 
 LLM_ONLY: NodeChain = [("llm_only", NodeCall(model="X"))]
