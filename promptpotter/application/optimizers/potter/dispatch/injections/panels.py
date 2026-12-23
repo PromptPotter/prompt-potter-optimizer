@@ -312,22 +312,32 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     lost = _repeatedly_lost(b)
     lost_keys = {key for key, _ in lost}
     earlier = _earlier_misses(b)
-    rows = [r for r in (*_misses(b), *(r for _, r in earlier.values())) if r.key not in lost_keys]
-    if not rows and not lost:
+    misses = [r for r in _misses(b) if r.key not in lost_keys]
+    by = {key: label for key, (label, _) in earlier.items() if key not in lost_keys}
+    if not misses and not by and not lost:
         return None
     shown = _limit(b.ctx.knobs(TranscriptKnobs).transcripts)
-    # Ties rotate by round: the pool's order froze at round 0, so a fixed one serves one head forever.
-    latest = b.latest_sample_keys
-    fresh = [r for r in rows if r.key in latest]
-    stale = [r for r in rows if r.key not in latest]
-    fresh = rotated_by_round(fresh, b.round_num, shown or len(fresh))
-    # Lowest-scoring first, an unscored one last; a stable sort keeps the rotation among ties.
-    fitness = b.parent_rows.part("fitness")
-    worst = sorted(fresh + stale, key=lambda r: (not r.scored(fitness), r.value(fitness) if r.scored(fitness) else 0.0))
     losing = [loss.run for _, loss in lost if loss.run is not None]
-    pool = [r for pair in zip_longest(worst, losing) for r in pair if r is not None]
-    by = {key: label for key, (label, _) in earlier.items() if key not in lost_keys}
-    return _TranscriptPlan(pool[:shown], dict(lost), len(rows) - len(by), len(lost), by)
+    # A place each in turn: merged by score, the earlier runs lost every place to the parent's own misses.
+    theirs = [earlier[key][1] for key in by]
+    mine_step, their_step = shown, shown
+    if shown is not None and theirs:
+        # Each pool turns by the places it holds, or a pool no longer than the panel would never turn.
+        sharing = sum(map(bool, (misses, theirs, losing)))
+        mine_step = math.ceil(shown / sharing)
+        their_step = max(1, math.ceil((shown - bool(misses)) / sharing))
+    pools = (_worst_first(b, misses, mine_step), _worst_first(b, theirs, their_step), losing)
+    pool = [r for turn in zip_longest(*pools) for r in turn if r is not None]
+    return _TranscriptPlan(pool[:shown], dict(lost), len(misses), len(lost), by)
+
+
+def _worst_first(b: PotterView, rows: list[GradedCell], step: int | None) -> list[GradedCell]:
+    """Lowest-scoring first, an unscored one last. Ties rotate by round: the pool's order froze at round 0, so a
+    fixed one serves one head forever."""
+    latest, fitness = b.latest_sample_keys, b.parent_rows.part("fitness")
+    fresh = [r for r in rows if r.key in latest]
+    turned = rotated_by_round(fresh, b.round_num, step or len(fresh)) + [r for r in rows if r.key not in latest]
+    return sorted(turned, key=lambda r: (not r.scored(fitness), r.value(fitness) if r.scored(fitness) else 0.0))
 
 
 def _earlier_misses(b: PotterView) -> dict[str, tuple[str, GradedCell]]:
