@@ -105,9 +105,6 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
   Action: each knot is cut at its root, held by `complexity_ledger.py::_type_cycles`. **Rides with:**
   the move that owns its files. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0 with no
   module added to cut it.
-- **The account feed never re-asks an exhibit's reads when the host's store moves**: a follower's
-  view stands still. Action: the feed's subject includes the exhibit's. **Re-test:** the host's
-  round closes; the follower's dashboard moves without a reload.
 - **`ActiveSessionResponse` carries `address` and `said` together only for an exhibit**: two shapes in one
   response. Action: one shape, the follow read as its own row. **Re-test:** every
   `/sessions/active` answer has one shape.
@@ -119,9 +116,9 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
   check. Action: a `Stores` narrowed to the exhibit's campaign, so no read can name another, and the
   served files carry no principal a follower may not see. **Rides with:** the next access chain.
   **Re-test:** the exhibit's hierarchy ETag holds while the host edits a draft. w11-reads (11-28): this
-  row is the root of the two above it. `exhibit.py::read_stores` hands the follower the host's
-  `Stores`, so the feed, the session's shape and the follow check are each spelled per reader. The
-  narrowed `Stores` lives in `infrastructure/store/stores.py`, and the three rows ride it (areas 13
+  row is the root of the one above it. `exhibit.py::read_stores` hands the follower the host's
+  `Stores`, so the session's shape and the follow check are each spelled per reader. The
+  narrowed `Stores` lives in `infrastructure/store/stores.py`, and both rows ride it (areas 13
   and 02). x16-acct (12-03): a follower's `Account` now reaches one campaign and the exhibit's listing, load
   and `store:exhibit` feed version stand on it; open are the descent (`Account.descend` carrying `reaches`)
   and `exhibit_stores` rebuilt on every `feed_versions` read (each reads the host user and the settings).
@@ -782,8 +779,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - **The registry's capacity is a callable of a count nothing varies by** (h1b, 12-23; chain h1c, after b2):
   `jobs/registry.py::JobRegistry.__init__`'s `capacity` and its 16 `capacity=lambda` sites under `tests/edges`.
   **Re-test:** `git grep -c "capacity=lambda" -- tests` prints nothing.
-- **A read row names no log it folds** (h1, 12-23; chain r24k): none of the 40 rows in `read_params.py` states what
-  it stands on, so each validator is hand-built. **Re-test:** every row declares it.
 - **The browser says what each read stands on** (h1, 12-23; r24g): `webapp/lib/api/reads.ts`'s `subject:` lines
   and the `X-Feed-Subject` header. **Re-test:** `git grep -c "subject: " -- webapp/lib/api/reads.ts` prints nothing.
 - **A host's page cannot ask "unchanged"** (h1, 12-23; chain h2): `read_params.py::ReadParams.enveloped` is framed

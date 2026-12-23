@@ -5051,7 +5051,7 @@ export interface OriginEntry {
 export interface StampedFeedFrame {
   /** The served contract (`X-Served-Contract`), compared as a fetch's answer is. */
   contract: string;
-  /** `account`, `machine`, or `store:` and a store's hops. */
+  /** An opaque name, which an answer's versions are keyed by (`X-Feed-Versions`). */
   subject: string;
   version: FeedVersion;
 }
@@ -5753,7 +5753,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "fad1fd2e180e8fd3";
+export const SERVED_CONTRACT = "a62475b4b7fc3aa6";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

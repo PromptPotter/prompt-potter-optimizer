@@ -26,7 +26,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
 from promptpotter.domain.cycle_line import CYCLE, last
-from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
+from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, encode_cycle_path
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dashboard_rows import run_said
 from promptpotter.domain.hierarchy import (
@@ -506,10 +506,17 @@ def unstarted_entry(stores: Stores, draft: DraftFile, *, start: LaunchStage | No
     )
 
 
+ACCOUNT_SUBJECT = "account"
+MACHINE_SUBJECT = "machine"
+
+
 @dataclass(frozen=True, slots=True)
 class FoldedLogs:
-    """What a read folds, named once: its version is computed from it, and a wait on the read listens to its `logs`."""
+    """What a read folds, named once: its version is computed from it, a wait on the read listens to its `logs`, and a
+    feed frame naming one of its `subjects` re-asks it."""
 
+    # The feed's name of each subject it folds (`cycle_reads.py::feed_versions`).
+    subjects: tuple[str, ...]
     # Subject roots, each stamped by its writers (`io.py::stamp`).
     stamped: tuple[Path, ...] = ()
     # Read by their stats: a ledger, or a file a hand may edit.
@@ -522,6 +529,7 @@ class FoldedLogs:
         """Every log and fact of *parts*, each log once."""
         held = list(parts)
         return cls(
+            tuple(dict.fromkeys(subject for part in held for subject in part.subjects)),
             tuple(dict.fromkeys(root for part in held for root in part.stamped)),
             tuple(dict.fromkeys(path for part in held for path in part.files)),
             tuple(fact for part in held for fact in part.unmarked),
@@ -541,7 +549,16 @@ class FoldedLogs:
         return (*(root / STAMP_FILE for root in self.stamped), *self.files)
 
 
-def store_roots(stores: Stores, campaign_ids: Collection[str] | None = None) -> tuple[Path, ...]:
+def store_subject(stores: Stores) -> str:
+    """The store's name on the feed: the hops above it, under `store:exhibit` where it reaches one campaign, so a
+    follower's exhibit is never named as a store of its own."""
+    hops = encode_cycle_path(stores.campaigns.inside)
+    if stores.account.reaches is None:
+        return f"store:{hops}"
+    return f"store:exhibit:{hops}" if hops else "store:exhibit"
+
+
+def store_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
     """What the store's writers stamp: its campaigns and ledgers (*campaign_ids*' alone where named), and the account's
     ruler, datasets and charges and the archive home it reads. A store reaching one campaign reads it and the archive
     home alone."""
@@ -553,11 +570,20 @@ def store_roots(stores: Stores, campaign_ids: Collection[str] | None = None) -> 
         else [campaign_root_dir_for(stores.base_dir, c) for c in sorted(set(campaign_ids))]
     )
     own = (stores.base_dir, stores.account_dir) if stores.holds_account else ()
-    return tuple(dict.fromkeys((*campaigns, *own, stores.archive_home.root)))
+    return FoldedLogs((store_subject(stores),), tuple(dict.fromkeys((*campaigns, *own, stores.archive_home.root))))
+
+
+def spend_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
+    """What a read of its campaigns' spend folds (`CampaignStore.spend`): its logs, and each inner tree's at any depth
+    under a cycle of theirs, whose own ledgers its sends are filed on."""
+    held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
+    trees = (inner_tree(stores, (hop,)) for cid in held for hop in stores.campaigns.campaign_cycle_hops(cid))
+    return FoldedLogs.of((store_logs(stores, campaign_ids), *(spend_logs(t) for t in trees if t.base_dir.is_dir())))
 
 
 def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
-    """Every file each definition named reads, in the tier its name resolves to; a name no tier holds is itself a fact."""
+    """Every file each definition named reads, in the tier its name resolves to; a name no tier holds is itself a fact.
+    It names no subject: the store or the account it is read for does."""
     files: list[Path] = []
     unheld: list[str] = []
     for name in sorted(names):
@@ -567,7 +593,7 @@ def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
             unheld.append(name)
         else:
             files += definition_files(dataset)
-    return FoldedLogs(files=tuple(files), unmarked=tuple(unheld))
+    return FoldedLogs((), files=tuple(files), unmarked=tuple(unheld))
 
 
 def producer_of(stores: Stores, hop: CycleHop) -> tuple[object, ...]:
@@ -576,7 +602,7 @@ def producer_of(stores: Stores, hop: CycleHop) -> tuple[object, ...]:
 
 
 def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
-    """The `store:` subject's, or its *campaign_ids*' alone: what its writers stamp (`store_roots`), each definition
+    """The `store:` subject's, or its *campaign_ids*' alone: what its writers stamp (`store_logs`), each definition
     its campaigns name, which no writer stamps, and each producer it holds, whose liveness and beat no write marks."""
     jobs = JobRegistry.attach(stores.jobs_dir)
     held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
@@ -588,29 +614,29 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
         and (campaign_ids is None or hop.campaign_id in campaign_ids)
     )
     named = definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held})
-    return FoldedLogs.of((FoldedLogs(store_roots(stores, campaign_ids), unmarked=producers), named))
+    return FoldedLogs.of((store_logs(stores, campaign_ids), FoldedLogs((), unmarked=producers), named))
 
 
 def account_version(stores: Stores) -> FoldedLogs:
     """The `account` subject's: what the account filed (its command log and workspace state, a grant), its drafts, and
     its own tree's writes (its charges and coupon, which a draft's Start refusal reads); each definition it is offered,
     its own and the install's, which a hand edits; and each held draft's Start stage, which moves no draft file. A run's
-    appends to its campaign move none; a store reaching one campaign holds none of it (`Stores.holds_account`)."""
+    appends to its campaign move none. A store reaching one campaign holds none of it (`Stores.holds_account`): it names
+    its reader's, whose switch decides that it is read at all."""
     if not stores.holds_account:
-        return FoldedLogs()
+        return FoldedLogs((ACCOUNT_SUBJECT,))
     install = stores.root.install_datasets_root
     offered = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
     starts = tuple(sorted(draft_starts(stores).items())) if stores.drafts.draft_ids() else ()
     filed = (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir)
-    return FoldedLogs.of((FoldedLogs(filed, unmarked=starts), definition_logs(stores, offered)))
+    return FoldedLogs.of((FoldedLogs((ACCOUNT_SUBJECT,), filed, unmarked=starts), definition_logs(stores, offered)))
 
 
 def machine_version(jobs: JobRegistry) -> FoldedLogs:
     """The `machine` subject's, the same for every reader of it: the jobs dir's stamp (a box log line), and beside it the
     producers its live jobs stand on and why admission is closed."""
-    return FoldedLogs(
-        (jobs.jobs_dir,), unmarked=(*(job.job_id for job in jobs.list_holding_spend()), jobs.admission_closed())
-    )
+    held = (*(job.job_id for job in jobs.list_holding_spend()), jobs.admission_closed())
+    return FoldedLogs((MACHINE_SUBJECT,), (jobs.jobs_dir,), unmarked=held)
 
 
 def entry_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:

@@ -19349,7 +19349,7 @@
             "type": "string"
           },
           "subject": {
-            "description": "`account`, `machine`, or `store:` and a store's hops.",
+            "description": "An opaque name, which an answer's versions are keyed by (`X-Feed-Versions`).",
             "title": "Subject",
             "type": "string"
           },
