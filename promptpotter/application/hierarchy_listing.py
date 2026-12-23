@@ -47,6 +47,7 @@ from promptpotter.domain.hierarchy import (
     HierarchyState,
     HierarchyTag,
     ListingLifecycle,
+    StartedCampaign,
     UnstartedCampaign,
 )
 from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text, usd_text
@@ -295,7 +296,9 @@ def cycle_entry(
     if (parent_id := index.parent_cycle_id) is not None and untaken_fork(stores, hop):
         parent = Subject(hop.campaign_id, parent_id, inside=inside).address
         tags.append(HierarchyTag(kind="untaken", value=parent, label="minted, never taken: its parent runs on"))
+    here = Subject(hop.campaign_id, hop.cycle_id, inside=inside)
     facts = CycleEntryFacts(
+        subject=here.key,
         mint=mint,
         spawn=spawn,
         task=task,
@@ -309,8 +312,9 @@ def cycle_entry(
         deep=None,
     )
     return HierarchyCycle(
-        address=Subject(hop.campaign_id, hop.cycle_id, inside=inside).address,
+        address=here.address,
         parent=Subject(hop.campaign_id, inside=inside).address,
+        owner=(*inside, hop)[0].address,
         label=label,
         tags=tags,
         figures=_cycle_figures(
@@ -464,6 +468,7 @@ def campaign_entry(
         facts=CampaignFacts(
             label=campaign.label or None,
             root=Subject(campaign.campaign_id, campaign.root_cycle_id, inside=inside).address,
+            root_cycle_id=campaign.root_cycle_id,
             root_label=campaign.dataset_name,
             live_cycle=Subject(campaign.campaign_id, holder.cycle_id, inside=inside).address,
             lifecycle=campaign.lifecycle_status,
@@ -594,7 +599,7 @@ def list_hierarchy(
     attached = [c for entry in started for c in entry.children if c.state.attached]
     attached.sort(key=lambda c: RUN_PHASE_INFO[c.state.status.run_phase].dock_priority)
     return HierarchyResponse(
-        entries=[*unstarted, *started],
+        entries=[*unstarted, *(StartedCampaign(**dict(entry)) for entry in started)],
         docked=[cycle.address for cycle in attached],
         unreadable=[u.entry() for u in walk.unreadable if campaign_id in (None, u.campaign_id)],
     )

@@ -13,7 +13,6 @@ from promptpotter.shared.errors import BadRequestError
 CycleDir = NewType("CycleDir", Path)
 WorkspaceDir = NewType("WorkspaceDir", Path)
 
-# One author for both languages: `scripts/build_ts_types.py::_emit_cycle_path_grammar` emits all three.
 HOP_SEP = "~"
 # The two workspaces under the data root: an account's (`projects/<tenant>`), and an L4 inner tree's
 # (`.inner/<owner path>/<tenant>`), flat, each named by its owner's path: nested in its cycle, one exceeds MAX_PATH.
@@ -53,17 +52,22 @@ class CycleHop(FrozenModel):
     campaign_id: str
     cycle_id: str
 
+    @property
+    def address(self) -> str:
+        """Its hierarchy address in the tree that holds it, as every cycle read and command takes one."""
+        return encode_cycle_path((self,))
+
 
 CyclePath = tuple[CycleHop, ...]
 
 
 def encode_cycle_path(path: CyclePath) -> str:
-    """The SAME codec as the wire's ``descend`` tail and the webapp's encoder."""
+    """A cycle's address, its hops joined; the webapp's encoder is the SAME codec."""
     return HOP_SEP.join(f"{hop.campaign_id}{UNIT_SEP}{hop.cycle_id}" for hop in path)
 
 
 def decode_cycle_path(encoded: str | None) -> CyclePath:
-    """Absent decodes to ``()`` (no hops below the root); component VALIDATION is ``inner_tree``'s."""
+    """Absent decodes to ``()`` (no hop); component VALIDATION is ``inner_tree``'s."""
     if not encoded:
         return ()
     hops: list[CycleHop] = []
@@ -165,8 +169,8 @@ class Subject(NamedTuple):
     mask it is read through (``lens``, ``samples``).
 
     Every wire spelling of an address is one of its encodings, each read back here: the evidence
-    subject string (`parse` / `key`), the hierarchy address (`parse_address` / `address`) and a
-    per-cycle read's or command's ``descend`` tail (`below` / `descend`).
+    subject string (`parse` / `key`), the hierarchy address (`parse_address` / `address`), which
+    every cycle read and command takes.
     """
 
     campaign_id: str
@@ -183,12 +187,6 @@ class Subject(NamedTuple):
         """The cycle at the end of *path*, in the chain above it."""
         *inside, hop = path
         return cls(hop.campaign_id, hop.cycle_id, inside=tuple(inside))
-
-    @classmethod
-    def below(cls, campaign_id: str, cycle_id: str, descend: str | None) -> Subject:
-        """A per-cycle address: the root hop, then the ``descend`` tail of hops below it."""
-        root = CycleHop(campaign_id=campaign_id, cycle_id=cycle_id)
-        return cls.of((root, *decode_cycle_path(descend)))
 
     @property
     def kind(self) -> SubjectKind:
@@ -207,20 +205,6 @@ class Subject(NamedTuple):
     def root_campaign_id(self) -> str:
         """The top-level campaign the address sits under: whose tenant tree reads it."""
         return self.inside[0].campaign_id if self.inside else self.campaign_id
-
-    @property
-    def descend(self) -> str | None:
-        """The ``descend`` tail: every hop below the root's, unset where there is none."""
-        return encode_cycle_path(self.path[1:]) or None
-
-    @property
-    def command_fields(self) -> dict[str, str]:
-        """A cycle command's address fields: the root hop and the tail below it."""
-        root = self.path[0]
-        fields = {"campaign_id": root.campaign_id, "cycle_id": root.cycle_id}
-        if (descend := self.descend) is not None:
-            fields["descend"] = descend
-        return fields
 
     @classmethod
     def parse(cls, spec: str) -> Subject:
@@ -304,6 +288,20 @@ class Subject(NamedTuple):
             return cycle
         stepped = f"{cycle}/r{self.round}"
         return f"{stepped}/{self.candidate_id}" if self.candidate_id else stepped
+
+
+def _names_a_cycle(address: str) -> str:
+    try:
+        path = Subject.parse_address(address).path
+    except BadRequestError as exc:
+        raise ValueError(exc.message) from exc
+    if encode_cycle_path(path) != address:
+        raise ValueError(f"{address!r} names a step in a cycle; address the cycle.")
+    return address
+
+
+# A cycle on every wire: its hierarchy address, whole, which `Subject.parse_address` reads back.
+CycleAddress = Annotated[str, AfterValidator(_names_a_cycle)]
 
 
 def parent_address(cycle_dir: Path, parent_dir: Path) -> str:

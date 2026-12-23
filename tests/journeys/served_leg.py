@@ -312,11 +312,7 @@ class ServedLeg:
                 if not isinstance(entry, HierarchyCycle):
                     continue
                 subject = Subject.parse_address(entry.address)
-                root = subject.path[0]
-                dashboard = await answer_read(
-                    CycleDashboardParams(campaign_id=root.campaign_id, cycle_id=root.cycle_id, descend=subject.descend),
-                    stores,
-                )
+                dashboard = await answer_read(CycleDashboardParams(address=entry.address), stores)
                 assert isinstance(dashboard, ServedDashboard | WarmingDashboard)
                 at = inner_tree(stores, subject.inside).campaigns.layout(subject.path[-1])
                 spans = _chain(at.ledger, lines)
@@ -327,12 +323,7 @@ class ServedLeg:
                 paused: list[ServedCycle] = []
                 pauses = [line for line, reason, _, inside in stops(own) if reason == StopReason.PAUSED and inside]
                 for line in [] if nested else pauses:
-                    moment = await answer_read(
-                        CycleDashboardParams(
-                            campaign_id=root.campaign_id, cycle_id=root.cycle_id, descend=subject.descend, at=line
-                        ),
-                        stores,
-                    )
+                    moment = await answer_read(CycleDashboardParams(address=entry.address, at=line), stores)
                     assert isinstance(moment, ServedDashboard | WarmingDashboard)
                     upto = own[: line + 1]
                     # Its own ledger is the chain's last span, read whole.
@@ -849,7 +840,7 @@ def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
         if named is None or sorted(named.values()) != sorted(by_criterion.values()):
             yield f"{dataset}: {sorted(by_criterion.values())} locked apart, its log served {named or refused}"
         for campaign_id in (campaign for ids in by_criterion.values() for campaign in ids):
-            alone = asked.model_copy(update={"scope": "campaign", "campaign_id": campaign_id})
+            alone = asked.model_copy(update={"scope": "campaign", "address": campaign_id})
             if alone.answer(Caller(leg.stores)).total_measurements <= 0:
                 yield f"{dataset}: {campaign_id}'s own scope serves no measurement it bought"
     if leg.workspace.name == CRITERIA and not split:

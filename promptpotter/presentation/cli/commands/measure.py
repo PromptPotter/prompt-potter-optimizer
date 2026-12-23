@@ -81,7 +81,8 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
             "`candidate:<campaign>/<cycle>/r<round>/<candidate_id>[;in=<c::y~…>]`."
         )
     stores = args.stores
-    fields = {**given_fields(args, VerifyCandidatePayload), **spec.command_fields, "candidate_id": spec.candidate_id}
+    named = {"address": Subject.of(spec.path).address, "candidate_id": spec.candidate_id}
+    fields = {**given_fields(args, VerifyCandidatePayload), **named}
     payload = OperatorInputError.validating(VerifyCandidatePayload, fields)
     call = CommandCall(payload, door=Door.TERMINAL)
     dispatcher = CommandDispatcher(stores)

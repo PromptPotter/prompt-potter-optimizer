@@ -31,7 +31,7 @@ from promptpotter.domain.cell_rows import (
     HeatmapScope,
     hit_spread,
 )
-from promptpotter.domain.cycle_paths import CycleHop, CyclePath
+from promptpotter.domain.cycle_paths import CycleHop, Subject, encode_cycle_path
 from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, STANDING_ROUNDS
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.evaluator import Evaluator
@@ -57,7 +57,7 @@ from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cyc
 from promptpotter.infrastructure.store.dataset_access import definition_version, resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, derived_awaiting, line_walks, read_line
-from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import (
     BadRequestError,
     ConflictError,
@@ -197,18 +197,6 @@ def campaign_scope_cycle(stores: Stores, campaign_id: str) -> CycleHop:
     return stores.campaigns.live_cycle(stores.campaigns.campaign(campaign_id).root_hop)
 
 
-def _scope_cycle(stores: Stores, scope: HeatmapScope, campaign_id: str | None, cycle_id: str | None) -> CycleHop | None:
-    if scope == "dataset":
-        return None
-    if scope == "campaign":
-        if not campaign_id:
-            raise BadRequestError("scope=campaign requires campaign_id")
-        return campaign_scope_cycle(stores, campaign_id)
-    if not campaign_id or not cycle_id:
-        raise BadRequestError("scope=cycle requires campaign_id and cycle_id")
-    return CycleHop(campaign_id=campaign_id, cycle_id=cycle_id)
-
-
 def _dataset_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
     """What the label holds now, never fetched by a read: a bank-less dataset holds no rows."""
     try:
@@ -220,17 +208,6 @@ def _dataset_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
             details={"dataset_name": dataset.name},
         ) from exc
     return Bank.of(()) if held is None else held
-
-
-def _artifact_scope_store(
-    stores: Stores, campaign_id: str | None, cycle_id: str | None, descend: CyclePath
-) -> tuple[Stores, str | None, str | None]:
-    if not descend:
-        return stores, campaign_id, cycle_id
-    if not campaign_id or not cycle_id:
-        raise BadRequestError("descend requires campaign_id and cycle_id (the root hop)")
-    leaf_store, leaf = resolve_cycle_path(stores, (CycleHop(campaign_id=campaign_id, cycle_id=cycle_id), *descend))
-    return leaf_store, leaf.campaign_id, leaf.cycle_id
 
 
 @dataclass(frozen=True)
@@ -257,20 +234,20 @@ class CellsScope:
         )
 
 
-def cells_scope(
-    stores: Stores,
-    name: str,
-    *,
-    scope: HeatmapScope,
-    campaign_id: str | None,
-    cycle_id: str | None,
-    descend: CyclePath,
-    at: int | None,
-) -> CellsScope:
-    art_store, art_campaign, art_cycle = _artifact_scope_store(stores, campaign_id, cycle_id, descend)
+def cells_scope(stores: Stores, name: str, *, scope: HeatmapScope, address: str | None, at: int | None) -> CellsScope:
     if at is not None and scope != "cycle":
-        raise BadRequestError("at replays one cycle's ledger: it needs scope=cycle and its ids")
-    hop = _scope_cycle(art_store, scope, art_campaign, art_cycle)
+        raise BadRequestError("at replays one cycle's ledger: it needs scope=cycle and its address")
+    subject = None if address is None else Subject.parse_address(address)
+    art_store = stores if subject is None else inner_tree(stores, subject.inside)
+    hop = None
+    if scope == "cycle":
+        if subject is None or subject.address != encode_cycle_path(subject.path):
+            raise BadRequestError("scope=cycle requires a cycle's address")
+        hop = subject.path[-1]
+    elif scope == "campaign":
+        if subject is None:
+            raise BadRequestError("scope=campaign requires a campaign's address")
+        hop = campaign_scope_cycle(art_store, subject.campaign_id)
     return CellsScope(stores, art_store, name, scope, hop, at)
 
 

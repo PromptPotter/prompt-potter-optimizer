@@ -340,7 +340,7 @@ export function MeasurementsPane({
             empty="No measured cells here yet."
           />
         )}
-        {by === "matrix" && preset.path === undefined && <SampleTrajectory />}
+        {by === "matrix" && preset.address === undefined && <SampleTrajectory />}
       </div>
     </Pane>
   );

@@ -1,8 +1,7 @@
-import { commands, cycleAddress } from "@/lib/api";
+import { commands } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
-import type { CyclePath } from "@/lib/ids";
 import { FailureLine, Said } from "@/components/ui";
 import type { ActivityDecision, Said as SaidRow } from "@/lib/api/types";
 
@@ -20,17 +19,16 @@ export function LiveSegment({
   listening: boolean;
   decision: ActivityDecision | null;
 }) {
-  const viewed = useViewed();
-  const cmd = useCommand<string>("decision", viewed?.address ?? null);
-  const viewedPath = viewed?.path ?? null;
+  const address = useViewed()?.address ?? null;
+  const cmd = useCommand<string>("decision", address);
 
   const now = listening ? (status ?? { tone: "quiet" as const, label: "Listening for activity…", detail: null }) : null;
   if (notices.length === 0 && !now && !decision) return null;
 
   // The activity is the viewed leaf's, so its decision is addressed there like any command.
-  const decide = (path: CyclePath, a: DecisionAction) =>
-    void cmd.run(a.label, () => commands[a.kind]({ ...cycleAddress(path), ...a.payload }));
-  const busy = cmd.pending !== null || viewedPath === null;
+  const decide = (on: string, a: DecisionAction) =>
+    void cmd.run(a.label, () => commands[a.kind]({ address: on, ...a.payload }));
+  const busy = cmd.pending !== null || address === null;
 
   return (
     <div className="chat-live">
@@ -77,7 +75,7 @@ export function LiveSegment({
                 type="button"
                 className={cx("chat-decision-btn", `btn-${a.variant}`)}
                 disabled={busy}
-                onClick={() => viewedPath && decide(viewedPath, a)}
+                onClick={() => address && decide(address, a)}
               >
                 {cmd.pending === a.label ? "…" : a.label}
               </button>

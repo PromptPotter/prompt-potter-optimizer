@@ -32,7 +32,7 @@ from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.extras import require_extra
 
-_ADDRESS = ("campaign_id", "cycle_id")
+_ADDRESS = ("campaign_id", "address")
 
 
 def given_fields(args: argparse.Namespace, model: type[BaseModel]) -> dict[str, Any]:
@@ -60,7 +60,7 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
             if args.campaign and args.cycle
             else cycle_target(stores, args.campaign, args.cycle)
         )
-        fields["campaign_id"], fields["cycle_id"] = hop.campaign_id, hop.cycle_id
+        fields["address"] = hop.address
     payload = OperatorInputError.validating(model, fields)
     sent = await CommandDispatcher(stores).dispatch(CommandCall(payload, door=Door.TERMINAL))
     # The address acted on, else the one field a workspace command names its subject by.
