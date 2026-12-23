@@ -319,17 +319,24 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     shown = _limit(b.ctx.knobs(TranscriptKnobs).transcripts)
     losing = [loss.run for _, loss in lost if loss.run is not None]
     # A place each in turn: merged by score, the earlier runs lost every place to the parent's own misses.
-    pools = (_worst_first(b, misses, shown), _worst_first(b, [earlier[key][1] for key in by], shown), losing)
+    theirs = [earlier[key][1] for key in by]
+    mine_step, their_step = shown, shown
+    if shown is not None and theirs:
+        # Each pool turns by the places it holds, or a pool no longer than the panel would never turn.
+        sharing = sum(map(bool, (misses, theirs, losing)))
+        mine_step = math.ceil(shown / sharing)
+        their_step = max(1, math.ceil((shown - bool(misses)) / sharing))
+    pools = (_worst_first(b, misses, mine_step), _worst_first(b, theirs, their_step), losing)
     pool = [r for turn in zip_longest(*pools) for r in turn if r is not None]
     return _TranscriptPlan(pool[:shown], dict(lost), len(misses), len(lost), by)
 
 
-def _worst_first(b: PotterView, rows: list[GradedCell], shown: int | None) -> list[GradedCell]:
+def _worst_first(b: PotterView, rows: list[GradedCell], step: int | None) -> list[GradedCell]:
     """Lowest-scoring first, an unscored one last. Ties rotate by round: the pool's order froze at round 0, so a
     fixed one serves one head forever."""
     latest, fitness = b.latest_sample_keys, b.parent_rows.part("fitness")
     fresh = [r for r in rows if r.key in latest]
-    turned = rotated_by_round(fresh, b.round_num, shown or len(fresh)) + [r for r in rows if r.key not in latest]
+    turned = rotated_by_round(fresh, b.round_num, step or len(fresh)) + [r for r in rows if r.key not in latest]
     return sorted(turned, key=lambda r: (not r.scored(fitness), r.value(fitness) if r.scored(fitness) else 0.0))
 
 
@@ -823,10 +830,11 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
         else []
     )
     if lost := _repeatedly_lost(b):
-        cells = " · ".join(
-            f"{sample_tag(b.ruler.position_of[key])} {c.hit} hit, {c.lost} of {c.tried} edits missed" for key, c in lost
-        )
-        items += trusted(f"CELLS EDITS KEEP MISSING: {cells}")
+        by_hit: dict[str, list[str]] = {}
+        for key, c in lost:
+            by_hit.setdefault(c.hit, []).append(f"{sample_tag(b.ruler.position_of[key])} in {c.lost} of {c.tried}")
+        cells = "; ".join(f"{hit} hit {' · '.join(rows)}" for hit, rows in by_hit.items())
+        items += trusted(f"CELLS EDITS KEEP MISSING: {cells} edits")
     return items
 
 
