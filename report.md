@@ -11,13 +11,16 @@
 ## Why it stopped
 Leg `l4-authored` passes at base and fails on the tip: `the canon places no minted id at 'a0411b65'`.
 1. **Two sibling seats now send one byte-identical `l1_critique` (round 2), so the second replays the first's banked reply**
-   (`cached: True`; 4 of 4 tip runs, 0 of 3 base runs). At base the leaked room (`$999.98` / `$999.99`) kept them apart.
+   (`cached: True`; 3 of 3 tip runs, 0 of 3 base runs). At base the leaked room (`$999.98` / `$999.99`) kept them apart.
 2. The replayed reply carries the sibling's tag. So one inner `l1_generate` request and the outer's `l1_critique` and
    `l1_generate` move beyond the spend text (`critique e70b7ffe.1` -> `a0411b65.1`; `7k tokens` -> `6k tokens`). That is a stop-if.
 3. `campaign_derived` gives each inner campaign's canon its own cell alone, so it refuses a sibling's.
 
 **With the patch, in a throwaway clone:** every leg passes, the keys are a fixpoint, and the journeys' one red is base's own
 (`test_a_waiting_send_names_holds_that_were_open`).
+
+---
+# Appendices
 
 ## Probes (base -> after)
 1. `drawn.room|room: Amount`: 2 -> 0.
@@ -41,9 +44,6 @@ Leg `l4-authored` passes at base and fails on the tip: `the canon places no mint
   step or wire file is touched. **Every banked outer L4 row, a pilot's included, is asked again.**
 
 One inner request, whole diff: `- ROUND 1 of 2 · spend $0.00 of $999.99` / `+ ROUND 1 of 2`
-
----
-# Appendices
 
 ## For your ruling: finding 1 outside the offline world
 `LLMReuseCache` keys a reply by its request, so sibling seats that reach one prompt will share one reply in paid runs too.
