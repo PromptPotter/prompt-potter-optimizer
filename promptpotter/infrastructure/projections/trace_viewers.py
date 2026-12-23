@@ -1,10 +1,12 @@
-"""The two viewers a run's trace is written to, each on by its own settings and importing its client only then."""
+"""The two viewers a run's trace is written to, each on by its own settings and importing its client only then. A
+viewer's `target` is which project of which server it is: another one is sent the whole run again. Its `send` raises
+unless the viewer took the trace whole, and one sent again replaces what it took before."""
 
 import base64
 import json
 import os
 from collections.abc import Iterable, Iterator
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from promptpotter.config.settings import APP_VERSION, settings
 from promptpotter.domain.spend import TokenAccount
@@ -19,15 +21,6 @@ if TYPE_CHECKING:
 _REQUEST_BYTES = 2_000_000
 _SCORES_PER_REQUEST = 100
 _TIMEOUT_S = 30
-
-
-class Viewer(Protocol):
-    name: ClassVar[str]
-    # Which project of which server: another one is sent the whole run again.
-    target: str
-
-    def send(self, trace: Trace) -> None:
-        """Raises unless the viewer took it whole; one sent again replaces what it took before."""
 
 
 def _text(value: object) -> str:
@@ -90,7 +83,15 @@ class Langfuse:
         return cls(settings.LANGFUSE_HOST, *(key.get_secret_value() for key in keys))
 
     def send(self, trace: Trace) -> None:
-        from langfuse.api.opentelemetry.types import OtelResource, OtelResourceSpan, OtelScope, OtelScopeSpan, OtelSpan
+        from langfuse.api.opentelemetry.types import (
+            OtelAttribute,
+            OtelAttributeValue,
+            OtelResource,
+            OtelResourceSpan,
+            OtelScope,
+            OtelScopeSpan,
+            OtelSpan,
+        )
         from langfuse.api.scores.types import CreateScoreRequest
 
         def exported(batch: list[Any]) -> None:
@@ -118,7 +119,9 @@ class Langfuse:
                     kind=1,
                     start_time_unix_nano=str(_ns(span.start)),
                     end_time_unix_nano=str(_ns(span.end)),
-                    attributes=[_otel_attribute(key, value) for key, value in attributes.items()],
+                    attributes=[
+                        OtelAttribute(key=k, value=OtelAttributeValue(string_value=v)) for k, v in attributes.items()
+                    ],
                     status={},
                 )
             )
@@ -175,15 +178,8 @@ class Langfuse:
         return held
 
 
-def _otel_attribute(key: str, value: str) -> Any:
-    from langfuse.api.opentelemetry.types import OtelAttribute, OtelAttributeValue
-
-    return OtelAttribute(key=key, value=OtelAttributeValue(string_value=value))
-
-
 class Mlflow:
     name: ClassVar[str] = "mlflow"
-    _EXPERIMENT = "promptpotter"
     _TYPES: ClassVar = {"call": "CHAT_MODEL", "run": "AGENT", "cell": "EVALUATOR"}
 
     def __init__(self, uri: str) -> None:
@@ -203,7 +199,6 @@ class Mlflow:
         self.target = stable_hash([uri])
         self._client = TracingClient(uri)
         self._experiments = MlflowClient(tracking_uri=uri)
-        self._experiment: str | None = None
 
     @classmethod
     def configured(cls) -> bool:
@@ -213,18 +208,12 @@ class Mlflow:
     def opened(cls) -> Mlflow:
         return cls(settings.MLFLOW_TRACKING_URI)
 
-    def _experiment_id(self) -> str:
-        if self._experiment is None:
-            held = self._experiments.get_experiment_by_name(self._EXPERIMENT)
-            self._experiment = (
-                self._experiments.create_experiment(self._EXPERIMENT) if held is None else held.experiment_id
-            )
-        return self._experiment
-
     def send(self, trace: Trace) -> None:
         from mlflow.entities import AssessmentSource, Feedback, TraceData, TraceInfo, TraceLocation, TraceState
 
-        experiment, trace_id, root = self._experiment_id(), f"tr-{trace.id}", trace.root
+        held = self._experiments.get_experiment_by_name("promptpotter")
+        experiment = self._experiments.create_experiment("promptpotter") if held is None else held.experiment_id
+        trace_id, root = f"tr-{trace.id}", trace.root
         scorer = AssessmentSource(source_type="CODE", source_id="promptpotter")
         grades = [
             Feedback(name=name, value=value, source=scorer, trace_id=trace_id, span_id=trace.span_id(span))
@@ -292,3 +281,6 @@ class Mlflow:
                     "events": [],
                 }
             )
+
+
+Viewer = Langfuse | Mlflow

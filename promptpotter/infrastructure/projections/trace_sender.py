@@ -25,12 +25,12 @@ from promptpotter.infrastructure.store.layout import in_inner_tree
 from promptpotter.infrastructure.store.read_model import Projection, fork_chain, money_on
 from promptpotter.infrastructure.store.stores import Stores
 
-_VIEWERS: tuple[type[Langfuse | Mlflow], ...] = (Langfuse, Mlflow)
+_VIEWERS: tuple[type[Viewer], ...] = (Langfuse, Mlflow)
 # What a run's end waits for its last stretch to leave, and one send for another process's of the same ledger.
 _LAST_SEND_S = 10.0
 
 
-def configured_viewers() -> list[type[Langfuse | Mlflow]]:
+def configured_viewers() -> list[type[Viewer]]:
     return [viewer for viewer in _VIEWERS if viewer.configured()]
 
 
@@ -104,7 +104,7 @@ class _SentTrace(Projection):
     line waits for. A fault is raised at the next line fed, so its ledger says it once (`LedgerIndex.shielded`)."""
 
     takes = (RoundEnteredRecord, RoundClosedRecord, RunPhaseRecord)
-    viewer: ClassVar[type[Langfuse | Mlflow]]
+    viewer: ClassVar[type[Viewer]]
 
     def __init__(self, stores: Stores, cycle_dir: Path) -> None:
         self._stores, self._cycle_dir = stores, cycle_dir
