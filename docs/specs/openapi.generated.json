@@ -10397,6 +10397,17 @@
         "additionalProperties": false,
         "description": "One launched job as its lines stand: whether its run STARTed, and the refusal its END line filed, whole\n(`JobEnded.refusal`), where it was one: a stop of its cycle files its words only.",
         "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
           "job_id": {
             "title": "Job Id",
             "type": "string"
@@ -10419,6 +10430,7 @@
         "required": [
           "job_id",
           "started",
+          "address",
           "refusal"
         ],
         "title": "LaunchStanding",

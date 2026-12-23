@@ -399,6 +399,7 @@ export interface ArmsHold {
 export interface LaunchStanding {
   job_id: string;
   started: boolean;
+  address: string | null;
   refusal: Refusal | null;
 }
 
@@ -5751,7 +5752,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a62475b4b7fc3aa6";
+export const SERVED_CONTRACT = "fd973f52aed6116d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
