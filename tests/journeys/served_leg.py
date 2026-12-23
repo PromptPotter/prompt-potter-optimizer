@@ -1899,7 +1899,7 @@ def _frames(filed: dict[str, Any], name: str, wrong: list[str]) -> list[dict[str
 def a_resume_is_the_lines_past_its_cursor(leg: ServedLeg) -> Iterator[str]:
     """A resumed chat that skips a frame keeps a stale activity no later frame corrects
     (`application/cycle_reads.py::cycle_event_frames`): asked with no cursor the read answers one snapshot at the
-    head, resumed on a cursor of its landing exactly the record frames past it."""
+    head, resumed on a cursor exactly the record frames past it."""
     if leg.workspace.name != RESUMED_TAIL:
         return
     read, kinds, wrong = leg_read(leg.workspace), [line["record_type"] for line in leg_ledger(leg.workspace)], []
@@ -1908,41 +1908,21 @@ def a_resume_is_the_lines_past_its_cursor(leg: ServedLeg) -> Iterator[str]:
         wrong.append(f"held vacuously: {len(kinds)} ledger lines, {read['ledger_lines']} asked over")
     if (opened := _frames(read["opened"], "no cursor", wrong)) is not None:
         snap = opened[0] if opened else {}
-        if (snap.get("kind"), snap.get("sequence")) != (_SNAPSHOT, head) or not isinstance(snap.get("landing"), str):
-            first = {k: snap.get(k) for k in ("kind", "sequence", "landing")}
-            wrong.append(f"no cursor: first frame {first}, not a {_SNAPSHOT} at the head {head} naming its landing")
+        if (snap.get("kind"), snap.get("sequence")) != (_SNAPSHOT, head):
+            first = {k: snap.get(k) for k in ("kind", "sequence")}
+            wrong.append(f"no cursor: first frame {first}, not a {_SNAPSHOT} at the head {head}")
     for filed in read["resumes"]:
         since = filed["asked"]["since"]
         if (frames := _frames(filed, f"since {since}", wrong)) is None:
             continue
         served = [f["sequence"] for f in frames]
         if any(f["kind"] == _SNAPSHOT for f in frames):
-            wrong.append(f"since {since}: answered a {_SNAPSHOT} on a cursor of its own landing")
+            wrong.append(f"since {since}: answered a {_SNAPSHOT} on a cursor")
         elif served != list(range(since + 1, head + 1)):
             wrong.append(f"since {since}: served lines {served}, the lines past it are {since + 1}..{head}")
         records = [(f["sequence"], f["kind"]) for f in frames if f["kind"] != _SNAPSHOT]
         if off := [(at, kind) for at, kind in records if at >= len(kinds) or kinds[at] != kind]:
             wrong.append(f"since {since}: frames {off} name a kind other than their line's record_type")
-    if "refused" not in (unlanded := read["unlanded"]) or not unlanded["refused"].startswith("ValidationError"):
-        answered = [(f["sequence"], f["kind"]) for f in unlanded.get("frames", [])]
-        wrong.append(f"since {unlanded['asked']['since']} with no landing: answered {answered}, not refused as input")
-    yield from wrong
-
-
-def a_cursor_of_another_landing_is_answered_a_snapshot(leg: ServedLeg) -> Iterator[str]:
-    """A cursor counted under another landing names lines of another ledger: the read answers a snapshot at the head
-    first, and no record frame before it."""
-    if leg.workspace.name != RESUMED_TAIL:
-        return
-    read, wrong = leg_read(leg.workspace), list[str]()
-    head = len(leg_ledger(leg.workspace)) - 1
-    filed = read["other_landing"]
-    if (frames := _frames(filed, f"since {filed['asked']['since']} of another landing", wrong)) is not None:
-        snaps = [i for i, f in enumerate(frames) if f["kind"] == _SNAPSHOT]
-        if before := [f["sequence"] for f in frames[: (snaps or [len(frames)])[0]]]:
-            wrong.append(f"another landing: record frames {before} served before any {_SNAPSHOT}")
-        elif (stamped := frames[0]["sequence"] if frames else None) != head:
-            wrong.append(f"another landing: the {_SNAPSHOT} is stamped {stamped}, the head is {head}")
     yield from wrong
 
 
@@ -2049,7 +2029,6 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_fork_press_is_the_asks_moves, ((FULL, SERVED_PRESSES),)),
     Invariant(a_start_press_is_priced_on_the_keys_it_mints, ((FULL, SERVED_PRESSES),)),
     Invariant(a_resume_is_the_lines_past_its_cursor, ((FULL, RESUMED_TAIL),)),
-    Invariant(a_cursor_of_another_landing_is_answered_a_snapshot, ((FULL, RESUMED_TAIL),)),
     Invariant(no_bank_row_outside_the_fence, ((FULL, ""), (FULL, WARM))),
     Invariant(round_files_are_the_closes, ((FULL, ""), (FULL, WARM), (FULL, REBASED))),
 )

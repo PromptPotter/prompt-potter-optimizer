@@ -226,7 +226,7 @@ class Landing(NamedTuple):
     # Asked with `--reset`: every account's run data, whether it loads or not.
     reset: ResetPlan | None = None
     # What the landing drops unasked: each cache file that does not load, and each line cache's rows that do not. Run
-    # data never: a wipe is the operator's word (`reset`).
+    # data never: a wipe is the operator's word (`--reset`).
     caches: tuple[Unloadable, ...] = ()
     rows: tuple[RowDrops, ...] = ()
     # A workspace campaign a mint left before its manifest: no verb lists it, and a draft's billed
@@ -297,7 +297,7 @@ class Landing(NamedTuple):
             *(f"delete {one.said}, its spend banked" for one in self.torn),
             *(one.said for one in self.refunds),
             *(f"kept {one.said}" for one in self.kept),
-            *(() if self.reset is None else (f"reset {len(self.reset.drops):,} run file(s)",)),
+            *(f"reset {n:,} {name} file(s)" for name, n in sorted(_wiped(self.reset).items())),
         )
 
     @property
@@ -321,6 +321,10 @@ class Landing(NamedTuple):
                 *((f"left {len(self.unproven)} dataset origin(s) unproven",) if self.unproven else ()),
             )
         )
+
+
+def _wiped(plan: ResetPlan | None) -> Counter[str]:
+    return Counter("unnamed" if one.kind is None else one.kind.name for one in (() if plan is None else plan.drops))
 
 
 def _refunded_by_account(refunds: Sequence[Refunded]) -> dict[str, float]:
@@ -383,7 +387,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         why is not None and (found := found_at[path]) is not None and found.kind.fate is Fate.SURVIVOR
         for path, why in why_at.items()
     )
-    swept = plan_reset(projects_root, tenant_id=None) if reset and not survivor_refuses else None
+    swept = plan_reset(projects_root) if reset and not survivor_refuses else None
     # A file no row names outside a campaign or a draft refuses whether or not the reset would drop it: it may be a
     # survivor under a name an older release gave it.
     gone = {path for path, found in found_at.items() if reset and is_run_data(path.relative_to(data_root), found)}
@@ -637,11 +641,6 @@ def land(root: Root, *, reset: bool, writes: bool) -> Landing:
 def _landed(root: Root) -> bool:
     stamp = landed_as_stamped(root.jobs_dir)
     return stamp is not None and stamp.key == landing_key()
-
-
-def landed_on_another_key(root: Root) -> bool:
-    stamp = landed_as_stamped(root.jobs_dir)
-    return stamp is not None and stamp.key != landing_key()
 
 
 def entry_root() -> Root:

@@ -288,7 +288,7 @@ def test_a_root_another_key_wrote_is_refused_on_run_data_that_does_not_load_and_
         ("an entry's landing", None, _OTHER_KEY, 3, "land-data --reset"),
         ("a dry landing", ("land-data", "--dry-run"), _OTHER_KEY, 3, "land-data --reset"),
         ("a dry reset", ("land-data", "--reset", "--dry-run"), _OTHER_KEY, 0, "would land"),
-        ("a dry reset over a root never landed", ("reset", "--all-tenants", "--dry-run"), None, 0, "reset --dry-run"),
+        ("a dry reset over a root never landed", ("land-data", "--reset", "--dry-run"), None, 0, "would land"),
     )
     with holding_landing(root.projects_root):  # a verb takes the landing hold: its lock file is no write of the root's
         pass
@@ -319,7 +319,7 @@ def _verb(monkeypatch: pytest.MonkeyPatch, stores: Stores, *argv: str) -> int:
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_wipe_at_each_door_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
+def test_a_wipe_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
     built_stores: Stores,
     offline: Router,
     tmp_path: Path,
@@ -341,30 +341,20 @@ def test_a_wipe_at_each_door_keeps_the_accounts_charges_coupon_and_own_dataset_b
     planned = land(stores.root, reset=True, writes=False)
     assert planned.reset is not None and planned.reset.drops, "vacuous: the dry run plans no wipe"
     assert not {drop.path for drop in planned.reset.drops} & set(survivors), "a dry run plans a survivor's wipe"
-    # Each row: its door, the other key its root is stamped with (`reset` refuses it, naming the landing that resets:
-    # 3), and its exit.
-    for argv, other_key, exit_code in (
-        (("reset", "--all-tenants", "--yes"), _OTHER_KEY, 3),
-        (("land-data", "--reset"), _OTHER_KEY, 0),
-        (("reset", "--yes"), None, 0),
-        (("reset", "--all-tenants", "--yes"), None, 0),
-        (("land-data", "--reset"), None, 0),
-    ):
+    argv = ("land-data", "--reset")
+    # Each row: the other key its root is stamped with, or the key it stands on.
+    for other_key in (_OTHER_KEY, None):
         hop = asyncio.run(World(stores, offline, tmp_path).minted())
         sent_call(book, CycleLayout(stores.campaigns.cycle_dir(hop)).ledger, 0.25)
         if other_key is not None:
             _stamped(stores.root, other_key)
-        home = {path: path.read_bytes() for path, _st in store_io.iter_files(stores.root.home)}
         bill, before = account_bill(book), {path: path.read_bytes() for path in survivors}
         exited, said = _verb(monkeypatch, stores, *argv), capsys.readouterr().out
-        assert exited == exit_code and ("land-data --reset" in said or not exit_code), f"{argv}: {said}"
-        assert {path: path.read_bytes() for path in survivors} == before, f"{argv} wiped a survivor"
-        if exit_code:
-            assert {path: path.read_bytes() for path, _st in store_io.iter_files(stores.root.home)} == home, argv
-            landed_stamp(jobs_dir(stores.projects_root)).unlink()  # never landed again
-        assert stores.campaigns.campaign_root_dir(hop.campaign_id).exists() is bool(exit_code), f"{argv}: its run"
+        assert exited == 0, f"over key {other_key}: {said}"
+        assert {path: path.read_bytes() for path in survivors} == before, f"over key {other_key}: it wiped a survivor"
+        assert not stores.campaigns.campaign_root_dir(hop.campaign_id).exists(), f"over key {other_key}: its run"
         spent = campaign_spend(stores.campaigns.workspace, book, hop.campaign_id)
-        assert account_bill(book) == bill and spent != NOTHING_PAID, f"{argv} moved a billed number"
+        assert account_bill(book) == bill and spent != NOTHING_PAID, f"over key {other_key}: it moved a billed number"
     fresh = asyncio.run(World(stores, offline, tmp_path).minted())
     assert campaign_spend(stores.campaigns.workspace, book, fresh.campaign_id) == NOTHING_PAID, "a new run bills old"
     coupon, granted = stores.grant.load(), book.money().granted

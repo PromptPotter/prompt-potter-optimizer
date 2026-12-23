@@ -28,9 +28,6 @@ class ProjectionEnvelope(FrozenModel):
         ge=0,
         description="The offset of the last ledger line the frame stands on: a record frame's own, a stream_snapshot's the head it read; null where the ledger holds no line.",
     )
-    landing: str = Field(
-        description="The landing the root stood under when this frame was read: a landing may rewrite any ledger, so a `sequence` is valid within one."
-    )
     activity: ActivityState = Field(
         description="The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing."
     )

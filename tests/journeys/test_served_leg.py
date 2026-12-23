@@ -10,7 +10,6 @@ from journeys.served_leg import (
     a_bill_is_what_its_world_answered,
     a_campaign_runs_the_config_it_froze,
     a_cost_no_bill_can_be_is_kept_unread,
-    a_cursor_of_another_landing_is_answered_a_snapshot,
     a_cut_reply_is_asked_again,
     a_drifted_fork_resume_is_refused,
     a_fork_leaves_its_parent_and_replays_its_cells,
@@ -241,10 +240,6 @@ def test_a_start_press_is_priced_on_the_keys_it_mints(otherwise_than_filed: dict
 
 def test_a_resume_is_the_lines_past_its_cursor(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_resume_is_the_lines_past_its_cursor)
-
-
-def test_a_cursor_of_another_landing_is_answered_a_snapshot(otherwise_than_filed: dict[str, list[str]]) -> None:
-    _held(otherwise_than_filed, a_cursor_of_another_landing_is_answered_a_snapshot)
 
 
 def test_no_request_quotes_a_bank_row_outside_the_dataset_fence(otherwise_than_filed: dict[str, list[str]]) -> None:

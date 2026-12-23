@@ -463,7 +463,7 @@ WEB_PRICED = "web-priced"
 WEB_USD = 0.0005
 # The bodies the fork preview and a draft's start preview serve, asked and filed, nothing pressed.
 SERVED_PRESSES = "served-presses"
-# A finished cycle's events read asked with no cursor, then resumed on cursors of its landing and of another.
+# A finished cycle's events read asked with no cursor, then resumed on cursors.
 RESUMED_TAIL = "resumed-tail"
 # The offsets below the head each resumed on, and how long an ask waits for a frame a right answer would serve.
 RESUMED_CURSORS = 10
@@ -2824,9 +2824,8 @@ async def tailed_answer(body: dict[str, Any], head: int, stores: Stores) -> dict
 
 async def run_resumed_tail(workspace: Path, *, rows: int) -> None:
     """`RESUMED_TAIL`: potter's one round, then its cycle's events read asked with no cursor, resumed on each of the
-    `RESUMED_CURSORS` offsets below the head under the landing its first frame names, on one with no landing and on
-    one of another landing; each body and its frames or refusal filed beside the ledger's line count. Nothing landed,
-    minted or deleted after the run."""
+    `RESUMED_CURSORS` offsets below the head; each body and its frames or refusal filed beside the ledger's line
+    count. Nothing landed, minted or deleted after the run."""
     config = campaign_config("potter", 1, bench_trigger="at_end")
     samples = synthetic_rows(rows)
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
@@ -2843,21 +2842,10 @@ async def run_resumed_tail(workspace: Path, *, rows: int) -> None:
     lines = len(leg_ledger(workspace))
     head = lines - 1
     opened = await tailed_answer(at, head, stores)
-    first: list[dict[str, Any]] = opened.get("frames", [])[:1]
-    landing = first[0].get("landing") if first else None
     resumes = [
-        await tailed_answer(at | {"since": k, "landing": landing}, head, stores)
-        for k in range(max(head - RESUMED_CURSORS, 0), head)
+        await tailed_answer(at | {"since": k}, head, stores) for k in range(max(head - RESUMED_CURSORS, 0), head)
     ]
-    file_read(
-        workspace,
-        addressed=at,
-        ledger_lines=lines,
-        opened=opened,
-        resumes=resumes,
-        unlanded=await tailed_answer(at | {"since": head - 1}, head, stores),
-        other_landing=await tailed_answer(at | {"since": head - 3, "landing": f"other-than-{landing}"}, head, stores),
-    )
+    file_read(workspace, addressed=at, ledger_lines=lines, opened=opened, resumes=resumes)
 
 
 FLOAT_DP = 6

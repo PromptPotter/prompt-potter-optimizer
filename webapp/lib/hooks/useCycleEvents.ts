@@ -27,7 +27,7 @@ export function useCycleEvents(address: string | null): CycleEventsState {
   useEffect(() => {
     if (address === null || addressGone) return;
     // The newest frame's cursor, sent back as read: a reopen asks only what came after it.
-    let cursor: { since: string; landing: string } | null = null;
+    let cursor: { since: string } | null = null;
     return openLiveStream<StampedEnvelope>(
       () => readUrl("cycle-events", { address }, cursor ?? {}),
       { surface: "cycle-events", address },
@@ -36,7 +36,7 @@ export function useCycleEvents(address: string | null): CycleEventsState {
         frame: (env) => {
           // A frame queued across a reconnect would paint and linger: this feed never re-validates.
           if (env.address !== address) return;
-          cursor = env.sequence === null ? null : { since: String(env.sequence), landing: env.landing };
+          cursor = env.sequence === null ? null : { since: String(env.sequence) };
           setActivity(env.activity);
         },
       },
