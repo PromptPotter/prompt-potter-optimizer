@@ -6000,7 +6000,7 @@ def _e2_cycles(tree: StepTree) -> dict[Path, _E2Cycle]:
     lost: dict[Path, str] = {}
     for ledger in ledgers:
         if any(held[ledger.parents[1]].unplaced(line) for line in tree.lines(ledger)):
-            lost[ledger.parents[4]] = "it crowned on a confidence statistic whose admission nothing filed"
+            lost[ledger.parents[3]] = "it crowned on a confidence statistic whose admission nothing filed"
     if lost:
         cycles = {ledger: _MintedCycle(tree, ledger) for ledger in ledgers}
         boxes = {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")}
