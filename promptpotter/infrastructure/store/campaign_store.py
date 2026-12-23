@@ -172,6 +172,10 @@ class CampaignStore:
     def subject(self, hop: CycleHop) -> Subject:
         return Subject.of((*self.inside, hop))
 
+    def campaign_address(self, campaign_id: str) -> str:
+        """Its path: the cycle whose inner tree holds it, then its id, which sibling inner trees repeat."""
+        return Subject(campaign_id, inside=self.inside).address
+
     def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
         cycle_dir, inbox = self.cycle_dir(hop), self._commands.book().controls(self.subject(hop))
         state = derive_run_state(cycle_dir, hop, inbox, self._jobs_dir, self.claimer(hop), own_job=own_job)
@@ -306,8 +310,8 @@ class CampaignStore:
         """What each priced send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
         return self._metered(self.campaign_root_dir(campaign_id), meter).billed
 
-    def unread_replays_usd(self, campaign_id: str, meter: CeilingMeter) -> float | None:
-        """Beside `metered_spend`, its unread replays at their bounds; ``None`` where one has none."""
+    def unreported_usd(self, campaign_id: str, meter: CeilingMeter) -> float | None:
+        """Beside `metered_spend`, its unread replays and unpriced calls at their bounds; ``None`` where one has none."""
         return self._metered(self.campaign_root_dir(campaign_id), meter).unreported_usd
 
     def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Amount:
