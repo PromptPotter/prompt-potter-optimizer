@@ -25,7 +25,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A read asked again answers "unchanged" at every door's row**, so a page left open re-downloads only what moved.
 - **A page re-asks only what a write moved**, and a launch's reading names the address of the cycle it started.
 - **`compact-archive inventory` is `archive-inventory`**, and `trail --json` names each line's `campaign`, `dataset` and `by`, with `by` blank where the account acted itself.
-- **A comparison's campaigns keep their own names when you relabel them**, and a deleted one's draw is never handed out again. The upgrade translates the comparisons you have.
+- **A comparison's campaigns keep their own names when you relabel them**, and a deleted one's draw is never handed out again.
 - **A comparison says why it is not controlled, and still gives its verdict**: another budget, defaults, optimizer model or an operator's steer is named beside the result instead of silencing it. Only campaigns graded on different terms get no verdict.
 - **A read verb's `--help` says what the API and a host's tool say of that read.**
 - **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. A part's id is what its formula says. A dataset of yours that still says `scoring:` refuses the upgrade, named: write its `per_sample` as `fitness` and its `per_cell` as `objective` under `evaluator:`.
