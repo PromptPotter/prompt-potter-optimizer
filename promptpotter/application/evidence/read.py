@@ -83,7 +83,7 @@ from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import campaign_cycles_dir
-from promptpotter.infrastructure.store.read_model import derived, derived_awaiting, line_walks
+from promptpotter.infrastructure.store.read_model import derived, line_walks
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
@@ -361,7 +361,10 @@ def subject_evidence(
         for key, spec in wanted.items()
         if (at := _at(stores, spec)) is not None
         and derived(
-            ("evidence_answers", at.campaign_dir, key), sig=_files_read(at), compute=partial(_answers, at, spec)
+            ("evidence_answers", at.campaign_dir, key),
+            of=[at.root_ledger],
+            sig=_files_read(at),
+            compute=partial(_answers, at, spec),
         )
     }
     campaign_of = {key: spec.campaign_id for key, spec in wanted.items()}
@@ -384,8 +387,9 @@ def subject_evidence(
         found = (
             read()
             if spec.lens
-            else derived_awaiting(
+            else derived(
                 ("evidence_subject", at.campaign_dir, spec.key),
+                of=[at.root_ledger],
                 sig=_files_read(at),
                 compute=read,
                 awaits=lambda found: found is not None and found.awaits(),
@@ -492,6 +496,10 @@ class _Located(NamedTuple):
     campaign: Campaign
     campaign_dir: Path
     cycle_dir: Path
+
+    @property
+    def root_ledger(self) -> Path:
+        return self.stores.campaigns.ledger(self.campaign.root_hop)
 
 
 def _at(stores: Stores, spec: Subject) -> _Located | None:

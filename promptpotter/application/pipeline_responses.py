@@ -566,7 +566,8 @@ def campaign_runs_with(stores: Stores, campaign: Campaign) -> Unread[CampaignRun
         except ROOT_UNRESOLVED as exc:
             return Unread(None, str(exc))
 
-    held = derived(("runs_with", stores.campaigns.cycle_dir(campaign.root_hop)), sig=key, compute=resolved)
+    ledger = stores.campaigns.ledger(campaign.root_hop)
+    held = derived(("runs_with", ledger), of=[ledger], sig=key, compute=resolved)
     assert held is not None, "a keyed derivation always answers"
     return held
 

@@ -141,9 +141,7 @@ def _read_layer(path: Path) -> dict[str, Any] | None:
     """*path*'s layer, parsed once per file signature (every session open reads its definition): the
     caller's own deep copy, since the parse is shared."""
     layer = derived(
-        ("definition_layer", path),
-        sig=file_sig(path),
-        compute=lambda: read_file(path, definition_layer, FileKind.STORED_CONFIG),
+        ("definition_layer", path), of=[path], compute=lambda: read_file(path, definition_layer, FileKind.STORED_CONFIG)
     )
     return copy.deepcopy(layer)
 

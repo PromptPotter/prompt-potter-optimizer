@@ -141,7 +141,7 @@ def build_stores(
         campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches),
         # An inner run writes no draft and no user: both are the account's.
         drafts=DraftStore(owner_dir),
-        archive=MeasurementArchive.at(home.root),
+        archive=MeasurementArchive(home.root),
         optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR, home=root.home),
         evaluator_reuse=LLMReuseCache(home.root, paths.EVALUATOR_REUSE_DIR, home=root.home),
         users=UserStore(owner_dir),

@@ -333,7 +333,10 @@ class CampaignStore:
         # views price alike; the entry keeps them, so no id names another.
         views = (book, *(span.money for span in spans))
         sig = (moment, *map(id, views))
-        return derived((self._charges.path, hop, line), sig=sig, compute=lambda: (views, spans_spend(spans, book)))[1]
+        of = [self._charges.path, *(span.path for span, _ in read)]
+        return derived(
+            (self._charges.path, hop, line), of=of, sig=sig, compute=lambda: (views, spans_spend(spans, book))
+        )[1]
 
     def create_campaign(self, campaign: Campaign) -> Path:
         """Never over one it holds: a second root would orphan every line banked under the first."""

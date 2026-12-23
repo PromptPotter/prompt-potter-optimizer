@@ -56,7 +56,7 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cycle, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import definition_version, resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, derived, derived_awaiting, line_walks, read_line
+from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import (
     BadRequestError,
@@ -391,7 +391,7 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, makers: _Makers) -> Har
         return build_hard_samples(observations, ruler, frontier=None, slots=bank.position_of, cycle_id=None)
 
     key = ("dataset_hard_samples", stores.ruler.path, scope, bank.dataset_hash, thresholds)
-    return derived(key, sig=reach.version, compute=build)
+    return derived(key, of=[stores.ruler.path], sig=reach.version, compute=build)
 
 
 def _trim_unmeasured(order: list[int], measured: set[int], cap: int | None) -> list[int]:
@@ -542,8 +542,9 @@ def _dataset_cells(
         made = [a for a in answers if a.answer in makers.graded]
         if evaluator is None or not made:
             continue
-        sheet = derived_awaiting(
+        sheet = derived(
             ("dataset_sheet", stores.base_dir, key, evaluator.id),
+            of=stores.archive.cell_paths(a.answer for a in made),
             sig=frozenset(a.answer for a in made),
             # Rejoined where a part reads what a compaction moved (`Evaluator.reads_cold`): only such a grade pays.
             compute=partial(

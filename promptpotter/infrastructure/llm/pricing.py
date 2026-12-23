@@ -17,9 +17,9 @@ from typing import Any
 from pydantic import Field, TypeAdapter, ValidationError
 
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_json
-from promptpotter.infrastructure.llm.model_catalogue import catalogue, catalogue_sig
+from promptpotter.infrastructure.llm.model_catalogue import catalogue, catalogue_files
 from promptpotter.infrastructure.store.io import read_bytes_optional, unlink_robust, write_bytes, write_text
-from promptpotter.infrastructure.store.read_model import derived, file_sig
+from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, fault_said
 from promptpotter.shared.hashing import stable_hash
 
@@ -181,12 +181,12 @@ def load_rates(home: Path) -> RateTable:
     path = cache_path(home)
     listed = derived(
         ("rates", path),
-        sig=(file_sig(path), file_sig(BUNDLED_PATH), catalogue_sig(home)),
+        of=[path, BUNDLED_PATH, *catalogue_files(home)],
         compute=lambda: _apart_from(_floor(), _cached(home).models | _catalogued(home)),
     )
     return derived(
         ("rates", BUNDLED_PATH, path if listed else None),
-        sig=(file_sig(BUNDLED_PATH), (file_sig(path), catalogue_sig(home)) if listed else None),
+        of=[BUNDLED_PATH, *([path, *catalogue_files(home)] if listed else ())],
         compute=lambda: _models_to_rates(_floor() | listed),
     )
 
