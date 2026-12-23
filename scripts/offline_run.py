@@ -459,6 +459,9 @@ TAIL_WAIT_S = 5.0
 # How long a terminal leg's verb may run: a rail far past its wall (a verb ran 3 to 7 s cold), so one
 # whose pause never stands fails by name instead of parking its build until the runner's kill.
 TERMINAL_WAIT_S = 300.0
+# How long a pool worker may take to answer one leg, or to exit after its last: the same rail, past a
+# loaded pool's longest leg (`potter/l4-pin`, 291 s).
+LEG_WAIT_S = 1800.0
 # Potter's warm run paused, its dataset's definition then edited to more rounds: the resume runs what it froze.
 RESUMED_EDITED = "resumed-edited"
 # Potter's two rounds forked off round 1's crown, its origin unmodified and edited (`run_forked_origins`).
@@ -1655,8 +1658,8 @@ asyncio.run(offline_run.lost_launch(*sys.argv[1:]))
 
 
 async def lost_launch(workspace: str, rows: str, parks: str, resumes: str, tells: str) -> NoReturn:
-    """A lost launch, in a process of its own: parked for good, its world's half said on stdout, once the ledger line
-    it just appended satisfies *parks*, a function of this module; where *tells* names one, `told` is said once at the
+    """A lost launch, in a process of its own: parked, its world's half said on stdout, until its leg kills it or
+    ends (its stdin's end), once the ledger line it just appended satisfies *parks*, a function of this module; where *tells* names one, `told` is said once at the
     first line satisfying it, and the run goes on. It resumes the campaign's paused cycle where *resumes* is set, else
     launches it first. A readout sink is called inside the append that fed it
     (`read_model.py::LedgerIndex.land`), before the append returns to the run."""
@@ -1675,7 +1678,8 @@ async def lost_launch(workspace: str, rows: str, parks: str, resumes: str, tells
         if parks_when(last):
             sys.stdout.buffer.write(b"parked " + world_half(harness) + b"\n")
             sys.stdout.buffer.flush()
-            threading.Event().wait()
+            sys.stdin.buffer.read()
+            os._exit(1)
 
     launched = _run_hop(stores) if resumes else DATASET
     await run_campaign(
@@ -1718,6 +1722,7 @@ async def lost_child(
             ),
             cwd=workspace,
             env=child_env() | leg_env(data_root(workspace)),
+            stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=log,
         )
@@ -4078,18 +4083,50 @@ def _wall_name(leg: Leg) -> str:
     return f"{leg.optimizer}/{leg.dir}"
 
 
+def ended_past(what: str, wait_s: float, log: Path) -> None:
+    """Name *what*, ended at its bound, by its log and that log's last lines; one ended before it opened
+    its log left none."""
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-20:] if log.is_file() else []
+    said = "".join(f"\n  | {line}" for line in lines)
+    print(f"{what} FAILED (past {wait_s:.0f}s, ended) -- {log}{said}")
+
+
 class Workers:
     """The legs' processes but a terminal's: one per pool thread at most, each importing once
     (`serve_legs`), started as a leg finds none idle; one that died on its leg is not reused. A
     *cold* leg, one whose ran-lines key a behaviour (`unrun`), runs in a worker that ran nothing:
     `traced` files a line once per process, so a worker that served an earlier leg would vouch
-    for that leg's memos. An idle worker is closed before its cold successor starts."""
+    for that leg's memos. An idle worker is closed before its cold successor starts. Each wait on a
+    worker is bounded (`_bounded`); one ended after its last leg fails the build as the pool closes."""
 
     argv = (sys.executable, __file__, "--worker")
 
     def __init__(self) -> None:
         self.idle: queue.SimpleQueue[subprocess.Popen[str]] = queue.SimpleQueue()
-        self.started: list[subprocess.Popen[str]] = []
+        # Each worker by the log of the last leg it took.
+        self.started: dict[subprocess.Popen[str], Path] = {}
+        self.unexited: list[Path] = []
+
+    @contextlib.contextmanager
+    def _bounded(self, worker: subprocess.Popen[str], what: str, log: Path) -> Iterator[list[Path]]:
+        """A wait on *worker*, ended with it at `LEG_WAIT_S`: its pipes' end returns the blocked read, as a
+        pipe read takes no timeout on Windows. Yields what the timer fills with *log* where the bound fell,
+        whatever the worker answered as it did."""
+        past: list[Path] = []
+
+        def end() -> None:
+            past.append(log)
+            worker.kill()
+
+        timer = threading.Timer(LEG_WAIT_S, end)
+        timer.start()
+        try:
+            yield past
+        finally:
+            timer.cancel()
+            timer.join()
+        if past:
+            ended_past(what, LEG_WAIT_S, log)
 
     def run(self, argv: list[str], workspace: Path, root: Path, *, cold: bool) -> int:
         try:
@@ -4097,27 +4134,36 @@ class Workers:
         except queue.Empty:
             worker = None
         if worker is not None and cold:
-            worker.communicate()
-            self.started.remove(worker)
+            with self._bounded(worker, "a worker past its last leg:", self.started.pop(worker)) as past:
+                worker.communicate()
+            self.unexited.extend(past)
             worker = None
         if worker is None:
             worker = subprocess.Popen(
                 self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=child_env(), encoding="utf-8"
             )
-            self.started.append(worker)
         assert worker.stdin is not None and worker.stdout is not None
-        log = str(workspace / "run.log")
-        leg = {"argv": argv, "cwd": str(workspace), "log": log, "env": leg_env(root)}
-        worker.stdin.write(json.dumps(leg) + "\n")
-        worker.stdin.flush()
-        if not (said := worker.stdout.readline()):
-            return worker.wait() or 1
+        self.started[worker] = log = workspace / "run.log"
+        leg = {"argv": argv, "cwd": str(workspace), "log": str(log), "env": leg_env(root)}
+        with self._bounded(worker, "a leg:", log) as past:
+            worker.stdin.write(json.dumps(leg) + "\n")
+            worker.stdin.flush()
+            said = worker.stdout.readline()
+            died = 0 if said else worker.wait()
+        if past or not said:
+            return died or 1
         self.idle.put(worker)
         return int(said)
 
     def close(self) -> None:
-        for worker in self.started:
-            worker.communicate()
+        for worker, log in self.started.items():
+            with self._bounded(worker, "a worker past its last leg:", log) as past:
+                worker.communicate()
+            self.unexited.extend(past)
+        if self.unexited:
+            raise SystemExit(
+                f"offline run: a worker never exited after its last leg: {', '.join(map(str, self.unexited))}"
+            )
 
 
 def serve_legs(ap: argparse.ArgumentParser) -> None:
@@ -4572,8 +4618,7 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
                     timeout=TERMINAL_WAIT_S,
                 ).returncode
             except subprocess.TimeoutExpired:
-                said = "".join(f"\n  | {line}" for line in log.read_text(encoding="utf-8").splitlines()[-20:])
-                print(f"{CLI_HOST}: {at.name}: {verb} FAILED (past {TERMINAL_WAIT_S:.0f}s, ended) -- {log}{said}")
+                ended_past(f"{CLI_HOST}: {at.name}: {verb}", TERMINAL_WAIT_S, log)
                 raise
 
     # The real CLIs right behind the straight runs, before any other worker: a terminal is a process
