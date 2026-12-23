@@ -530,6 +530,8 @@ class ParamFacts(FrozenModel):
 
     # JSON-schema type; without it L1 may emit stringified numbers that break the wire.
     json_type: str | None = None
+    # What its stated schema admits beside that type (`unbounded` over a count).
+    words: list[str] = Field(default_factory=list)
     description: str | None = None
     allowed: list[str] | None = None
     # A search may write it: in `optimizer.param_keys`, and no `narrow` took it.
@@ -699,6 +701,7 @@ class PipelineNode(FrozenModel):
             key=key,
             kind=kind,
             json_type=json_type,
+            words=facts.words,
             description=facts.description or "",
             allowed=allowed,
             open=facts.open or key in self.open_prompt_fields,
@@ -714,6 +717,7 @@ class NodeParam(NamedTuple):
     key: str
     kind: ParamKind
     json_type: str | None  # `None`: the node declared no type
+    words: list[str]  # what it admits beside that type
     description: str
     allowed: list[str] | None  # `None` is no declared space, never an empty one
     open: bool  # a proposer may write it: an opened axis or an unheld prompt field
@@ -858,20 +862,29 @@ class TypedArm(NamedTuple):
     arm: Mapping[str, Any]
     json_type: str
     words: list[str]
-    valued: bool
+    valued: int  # its arms taking any value of their type
     nullable: bool
 
 
 def typed_arm(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> TypedArm:
     """The one reading of a property's typed arm: its widest valued arm (a `number` over an
     `integer`), else its first typed one; every word arm (`unbounded`) an option beside it."""
-    arms = [defs[a["$ref"].rsplit("/", 1)[-1]] if "$ref" in a else a for a in prop.get("anyOf") or [prop]]
+    stated = [prop] if "type" in prop else prop.get("anyOf") or [prop]
+    arms = [defs[a["$ref"].rsplit("/", 1)[-1]] if "$ref" in a else a for a in stated]
     typed = [a for a in arms if a.get("type") != "null"]
     words = [str(v) for a in typed for v in a.get("enum") or ([a["const"]] if "const" in a else [])]
     valued = [a for a in typed if "enum" not in a and "const" not in a]
-    arm = next((a for a in valued if a.get("type") == "number"), valued[0] if valued else typed[0])
+    arm = next((a for a in valued if a.get("type") == "number"), (valued or typed or arms)[0])
     json_type = arm.get("type") or ("object" if "properties" in arm else "string")
-    return TypedArm(arm, json_type, words, bool(valued), len(typed) < len(arms))
+    return TypedArm(arm, json_type, words, len(valued), len(typed) < len(arms))
+
+
+def param_arm(schema: Mapping[str, Any]) -> TypedArm | None:
+    """The typed arm a param's own schema states: `None` where it reaches a `$ref`, names no type, or takes values of two."""
+    if "$ref" in json.dumps(schema):
+        return None
+    read = typed_arm(schema, {})
+    return read if isinstance(read.arm.get("type"), str) and read.valued < 2 else None
 
 
 def knob_row(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> dict[str, Any]:
@@ -1281,6 +1294,8 @@ class PipelineSchema(FrozenModel):
                     # The toggle's whole space is its menu; the run refuses `json` until a schema exists.
                     menu = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
                     options = list(dict.fromkeys([*menu, *permitted]))
+                elif row.words:
+                    options = permitted = list(row.words)
                 never = never_axis(key)
                 reach = {"proposer": row.open, "optimizer": key in (own_axes or {}).get(n.name, set())}
                 movable: list[MovableAgent] = (
