@@ -1,0 +1,163 @@
+diff --git a/scripts/offline_run.py b/scripts/offline_run.py
+index b358484..3da28fc 100644
+--- a/scripts/offline_run.py
++++ b/scripts/offline_run.py
+@@ -225,5 +225,4 @@ from promptpotter.domain.cycle_state import (
+ )
+ from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
+-from promptpotter.domain.judges import JudgeSpec, JudgeStage
+ from promptpotter.domain.l4.cells import cell_key
+ from promptpotter.domain.opt_search_point import OptSearchPoint
+@@ -342,11 +341,11 @@ CAPPED_ROOM = "capped-room"
+ # `CAPPED_ROOM`'s twin, its cells landing `CAPPED_LAG` apart: both latencies count the same.
+ CAPPED_ROOM_APART = "capped-room-apart"
+-# `CAPPED`'s run under one `simpleqa` judge, its grader a row the world answers CORRECT (`ByCallIdentity.grading`),
+-# captured as every call is: a judge's send, made in its
+-# cell's task while sibling cells hold, is the one node send beside cells' holds, so a lowered cap files its wait.
++# `CAPPED`'s run under one `simpleqa` grader, a row the world answers CORRECT (`ByCallIdentity.grading`), captured as
++# every call is: a grader's send, made while sibling cells hold, is the one node send beside cells' holds, so a
++# lowered cap files its wait.
+ CAPPED_GRADED = "capped-graded"
+-# The judges the package ships, spelled here so a judge dropped from the registry under judgement drops from no leg.
+-SHIPPED_JUDGES = (SIMPLEQA, SEALQA, EVIDENCE_RETRIEVAL, ANSWER_GROUNDING)
+-# Every shipped judge its own term on one campaign, over every answer and trace form a judge reads apart.
++# The graders `graders.yaml` ships, spelled here so a grader dropped from it under judgement drops from no leg.
++SHIPPED_GRADERS = ("simpleqa", "sealqa", "evidence_retrieval", "answer_grounding")
++# Every shipped grader its own part on one campaign, over every answer and trace form a grader reads apart.
+ EVERY_JUDGE = "every-judge"
+ # A `simpleqa` verdict as the fitness every decision reads (`--graded-fitness`).
+@@ -832,4 +831,11 @@ class Harness:
+ 
+ 
++def grader_parts(grader: str, part: str) -> list[tuple[str, str]]:
++    """The two parts of a shipped *grader*, as `graders.yaml` states them, named for *part*, at the legs' reply cap."""
++    shipped = yaml.safe_load((PACKAGE_ROOT / "assets/checkin/graders.yaml").read_text(encoding="utf-8"))[grader]
++    asked = shipped[grader].replace(f"{grader}_rubric", f"{part}_rubric")
++    return [(f"{part}_rubric", shipped[f"{grader}_rubric"]), (part, re.sub(r"max_tokens=\w+", "max_tokens=16", asked))]
++
++
+ @dataclass(frozen=True)
+ class Knobs:
+@@ -906,8 +912,8 @@ class Knobs:
+     `READ`, untraced."""
+     graded: bool = False
+-    """Lays one `simpleqa` judge on the world's cell model, its grader a row answered CORRECT
++    """Lays one `simpleqa` grader on the world's cell model as the part `graded`, a row answered CORRECT
+     (`ByCallIdentity.grading`)."""
+     every_judge: bool = False
+-    """Lays each of `SHIPPED_JUDGES` as its own term, named by the judge (`EVERY_JUDGE`)."""
++    """Lays each of `SHIPPED_GRADERS` as its own part, named by the grader (`EVERY_JUDGE`)."""
+     varied_grades: bool = False
+     """Its graders answer each of `GRADER_REPLIES`, drawn by the call (`ByCallIdentity.grader_replies`)."""
+@@ -936,4 +942,11 @@ class Knobs:
+         )
+ 
++    @property
++    def graders(self) -> dict[str, str]:
++        """The shipped grader each part it lays is, by the part's name."""
++        return ({"graded": "simpleqa"} if self.graded else {}) | (
++            {name: name for name in SHIPPED_GRADERS} if self.every_judge else {}
++        )
++
+     def config(self, optimizer: str, rounds: int) -> CampaignConfig:
+         arrival = ARRIVAL if self.arrival else None
+@@ -942,16 +955,14 @@ class Knobs:
+         )
+         config = lay_renamed_rows(config) if self.renamed_rows else config
+-        # A measurement banked beside the row: unless `--graded-fitness`, the formula reads no judge's term, so no
+-        # decision reads it.
+-        grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
+-        judges = {"graded": SIMPLEQA} if self.graded else {}
+-        judges |= {judge.name: judge for judge in SHIPPED_JUDGES} if self.every_judge else {}
++        # A measurement banked beside the row: unless `--graded-fitness`, no role part reads a grader, so no
++        # decision does.
++        parts = {name: text for part, grader in self.graders.items() for name, text in grader_parts(grader, part)}
++        # One role part laid: every other part of the config's map, a composite among them, stands.
++        parts |= {"fitness": "clamp(graded)"} if self.graded_fitness else {}
+         laid = {
+             "task_framing": None if self.framing else "off",
+             "origin_replicates": self.origin_replicates,
+             "run_seed": self.run_seed,
+-            "judges": {term: JudgeSpec(name=j.name, stages=[grade]) for term, j in judges.items()} or None,
+-            # One name laid: every other part of the config's map, a composite among them, stands.
+-            "evaluator": {**config.evaluator, "fitness": "clamp(graded)"} if self.graded_fitness else None,
++            "evaluator": {**config.evaluator, **parts} if parts else None,
+         }
+         return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
+@@ -967,6 +978,6 @@ class Knobs:
+             cell_usd=self.cell_usd,
+         )
+-        for spec in config.judges.values():
+-            harness.llm.grading(next(judge for judge in SHIPPED_JUDGES if judge.name == spec.name))
++        for part, grader in self.graders.items():
++            harness.llm.grading(grader, ast.literal_eval(config.evaluator[f"{part}_rubric"]))
+         if self.varied_grades:
+             harness.llm.grader_replies = GRADER_REPLIES
+diff --git a/scripts/offline_world.py b/scripts/offline_world.py
+index 1d76d2a..a91590e 100644
+--- a/scripts/offline_world.py
++++ b/scripts/offline_world.py
+@@ -43,5 +43,4 @@ from promptpotter.config.settings import settings
+ from promptpotter.connectors import termnorm
+ from promptpotter.domain.cycle_paths import CycleHop
+-from promptpotter.domain.judges import Judge
+ from promptpotter.domain.optimizer_template import PROMPT_FIELDS
+ from promptpotter.domain.pipeline_overlay import normalize_model_id
+@@ -530,7 +529,7 @@ class ByCallIdentity:
+         self.crossing = crossing
+         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
+-        # Each judge's grader laid as a row (`grading`), by node.
++        # Each grader laid as a row (`grading`), by node.
+         self.graders: set[str] = set()
+-        # What a grader answers, drawn by its call: a rubric's letter (`simpleqa.py::_LETTER_TO_LABEL`), "A" being
++        # What a grader answers, drawn by its call: a rubric's letter (`graders.yaml`), "A" being
+         # CORRECT, or a reply naming two letters, which first-match and last-match read apart.
+         self.grader_replies: tuple[str, ...] = ("A",)
+@@ -556,11 +555,10 @@ class ByCallIdentity:
+         return max(opened, key=lambda node: len(self.prefixes[node]))
+ 
+-    def grading(self, judge: Judge) -> None:
+-        """*judge*'s grader laid as a row: its call told by its rubric's head, as a node's by its template's
+-        (`simpleqa.py::_rater`'s `rubric.format`), and named by what it grades (question, gold and answer: a
+-        row an arm and its sibling both answer is graded twice), since a judge sends no seed and its turn
+-        counts arrivals. Answered a reply of `grader_replies`, drawn by its call."""
+-        self.prefixes[judge.name] = judge.rubric.split("{question}")[0]
+-        self.graders.add(judge.name)
++    def grading(self, grader: str, rubric: str) -> None:
++        """*grader* laid as a row: its call told by its *rubric*'s head, as a node's by its template's, and named by
++        what it grades (question, gold and answer: a row an arm and its sibling both answer is graded twice), since a
++        grader sends no seed and its turn counts arrivals. Answered a reply of `grader_replies`, drawn by its call."""
++        self.prefixes[grader] = rubric.split("{question}")[0]
++        self.graders.add(grader)
+ 
+     def __call__(self, body: dict[str, Any]) -> Said:
+@@ -1033,5 +1031,5 @@ class FakeBackend:
+         """The keys a row read apart lays over its cell's `data`, by its query's draw, so every arm answers it
+         alike: under `varied_answers` *said* padded with whitespace, blank or empty; under `varied_traces` three
+-        turns, three whose rendering passes the grounding pair's tail (`grounding.py::_TRACE_CAP`), or no trace.
++        turns, three whose rendering passes the grounding pair's tail (`graders.yaml`'s `tail`), or no trace.
+         A turn is a pure function of the draw and the cell's skill *k*, and quotes no query. `{}` on any other
+         row."""
+diff --git a/tests/journeys/served_leg.py b/tests/journeys/served_leg.py
+index bf29041..8679c8a 100644
+--- a/tests/journeys/served_leg.py
++++ b/tests/journeys/served_leg.py
+@@ -60,5 +60,5 @@ from offline_run import (
+     SERVED,
+     SERVED_PRESSES,
+-    SHIPPED_JUDGES,
++    SHIPPED_GRADERS,
+     SKIPPED,
+     STEPPED,
+@@ -1974,9 +1974,9 @@ def no_bank_row_outside_the_fence(leg: ServedLeg) -> Iterator[str]:
+     wherever an optimizer quotes it (a row, a failure, a critique's evidence). Read off the leg's `requests/`,
+     against the bank its world served (`offline_run.py::synthetic_rows`). A grader is no optimizer, so each
+-    shipped judge's node is skipped (`offline_run.py::SHIPPED_JUDGES`)."""
++    shipped grader's requests are skipped (`offline_run.py::SHIPPED_GRADERS`)."""
+     if not (capture := leg.workspace / "requests").is_dir():
+         return
+     stems = [" ".join(sample.query.split())[:40] for sample in synthetic_rows(ROWS)]
+-    graders = tuple(f"{judge.name}_" for judge in SHIPPED_JUDGES)
++    graders = tuple(f"{grader}_" for grader in SHIPPED_GRADERS)
+     for sent in sorted(p for p in capture.iterdir() if not p.name.startswith(graders)):
+         messages = json.loads(sent.read_text(encoding="utf-8"))["request"]["messages"]
