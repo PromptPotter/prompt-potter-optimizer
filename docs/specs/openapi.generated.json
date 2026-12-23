@@ -9217,22 +9217,6 @@
             "title": "Children",
             "type": "array"
           },
-          "delete": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeleteAct"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": {
-              "keep_results": "Keep its manifest, reports and summary trace; delete only what resuming, auditing and mirroring it needs.",
-              "kind": "delete-campaign",
-              "says": "Delete a campaign for good; other campaigns still reuse its cached measurements."
-            },
-            "description": "The Delete a listed row offers; null under the subtree read."
-          },
           "entry_kind": {
             "const": "campaign",
             "default": "campaign",
@@ -9530,14 +9514,14 @@
             "items": {
               "discriminator": {
                 "mapping": {
-                  "campaign": "#/components/schemas/HierarchyCampaign",
+                  "campaign": "#/components/schemas/StartedCampaign",
                   "unstarted": "#/components/schemas/UnstartedCampaign"
                 },
                 "propertyName": "entry_kind"
               },
               "oneOf": [
                 {
-                  "$ref": "#/components/schemas/HierarchyCampaign"
+                  "$ref": "#/components/schemas/StartedCampaign"
                 },
                 {
                   "$ref": "#/components/schemas/UnstartedCampaign"
@@ -19581,6 +19565,102 @@
           "address"
         ],
         "title": "StartRunPayload",
+        "type": "object"
+      },
+      "StartedCampaign": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Server-minted and stable: the key of every row and open set.",
+            "title": "Address",
+            "type": "string"
+          },
+          "children": {
+            "description": "Its cycles, root first, to `?depth=`.",
+            "items": {
+              "$ref": "#/components/schemas/HierarchyCycle"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "delete": {
+            "$ref": "#/components/schemas/DeleteAct",
+            "default": {
+              "keep_results": "Keep its manifest, reports and summary trace; delete only what resuming, auditing and mirroring it needs.",
+              "kind": "delete-campaign",
+              "says": "Delete a campaign for good; other campaigns still reuse its cached measurements."
+            },
+            "description": "The Delete a listed row offers."
+          },
+          "entry_kind": {
+            "const": "campaign",
+            "default": "campaign",
+            "title": "Entry Kind",
+            "type": "string"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/CampaignFacts"
+          },
+          "figures": {
+            "description": "Its figures for a person, in row order.",
+            "items": {
+              "$ref": "#/components/schemas/Figure"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "label": {
+            "description": "The display name.",
+            "title": "Label",
+            "type": "string"
+          },
+          "lines": {
+            "description": "Its sentences under the figures, the unread among them.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parent's address; null on a top-level campaign.",
+            "title": "Parent"
+          },
+          "span": {
+            "$ref": "#/components/schemas/HierarchySpan"
+          },
+          "state": {
+            "$ref": "#/components/schemas/HierarchyState"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/HierarchyTag"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "address",
+          "parent",
+          "label",
+          "tags",
+          "figures",
+          "lines",
+          "state",
+          "span",
+          "facts",
+          "children"
+        ],
+        "title": "StartedCampaign",
         "type": "object"
       },
       "StepFacts": {

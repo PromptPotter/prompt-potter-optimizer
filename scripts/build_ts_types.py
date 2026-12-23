@@ -590,7 +590,7 @@ _VALUES_PATH = REPO / "webapp" / "lib" / "served-values.generated.ts"
 # the first the offline world's served run answers, so none is hand-written.
 _SERVED_TYPES = (
     *("ArmReading", "ArmedCaps", "CampaignDeep", "CapReading", "CouponStatus", "CurrentRound", "CycleDeep"),
-    *("DashboardCandidate", "DeleteAct", "Estimate", "HierarchyCampaign", "HierarchyCandidate", "HierarchyCycle"),
+    *("DashboardCandidate", "DeleteAct", "Estimate", "StartedCampaign", "HierarchyCandidate", "HierarchyCycle"),
     *("HierarchyRound", "HierarchyState", "HierarchyStep", "HierarchyTag", "InnerCampaignOutline"),
     *("InnerCycleOutline", "LifetimeSpend"),
     *("LiveCandidate", "MeteredSpend", "NodeConfigParam", "OverlapReading", "OwnLevel"),

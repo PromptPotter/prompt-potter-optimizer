@@ -26,7 +26,7 @@ import {
 import { activeRead, dashboardRead, entryRead, hierarchyRead } from "@/lib/api/reads";
 import type { HierarchyCycle, ListedCampaign, RunEntry } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
-import { registryOf, useCampaign, useRegistry } from "@/lib/hooks/useRegistry";
+import { registryOf, useRegistry } from "@/lib/hooks/useRegistry";
 import { shownData } from "@/lib/hooks/useRead";
 import { heldRead, readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/lib/read-cache";
 import { useAuth } from "./auth";
@@ -479,8 +479,6 @@ export function useViewedNode(): SelectedNode | null {
 export function useViewedListing(): ListedCampaign | null {
   const checkin = useCheckin();
   const viewed = useViewed();
-  const { unstarted } = useRegistry();
-  const campaign = useCampaign(checkin === null ? (viewed?.rootCampaign ?? null) : null);
-  if (checkin === null) return campaign;
-  return unstarted.find((c) => c.address === checkin.draftId) ?? null;
+  const listed = checkin === null ? viewed?.rootCampaign : checkin.draftId;
+  return useRegistry().entries.find((c) => c.address === listed) ?? null;
 }

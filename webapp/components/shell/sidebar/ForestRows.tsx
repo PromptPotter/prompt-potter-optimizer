@@ -18,6 +18,7 @@ import type {
   ListedCampaign,
   HierarchyCycle,
   InnerCampaignOutline,
+  StartedCampaign,
   UnstartedCampaign,
 } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
@@ -36,7 +37,7 @@ type SidebarNode = TreeNode<SidebarNode> &
   (
     | { kind: "origin"; group: RootGroup }
     | { kind: "unstarted"; campaign: UnstartedCampaign }
-    | { kind: "run"; campaign: HierarchyCampaign }
+    | { kind: "run"; campaign: StartedCampaign }
     | { kind: "inner"; campaign: InnerCampaignOutline }
     | { kind: "cycle"; cycle: HierarchyCycle }
     | { kind: "candidate"; cand: HierarchyCandidate; cycle: string }

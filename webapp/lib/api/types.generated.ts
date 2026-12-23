@@ -502,7 +502,7 @@ export interface BackendHealthResponse {
 /** Every campaign in one store: the unstarted first, then root-major and newest
  * first. */
 export interface HierarchyResponse {
-  entries: (HierarchyCampaign | UnstartedCampaign)[];
+  entries: (StartedCampaign | UnstartedCampaign)[];
   /** The campaigns no entry could be built for; under no filter, since theirs is
    * unknown. */
   unreadable: UnreadableEntry[];
@@ -510,9 +510,7 @@ export interface HierarchyResponse {
   docked: string[];
 }
 
-/** A campaign listed, or read at its own address at any depth: its state and line
- * stats are its line cycle's. */
-export interface HierarchyCampaign {
+export interface StartedCampaign {
   /** Server-minted and stable: the key of every row and open set. */
   address: string;
   /** The parent's address; null on a top-level campaign. */
@@ -528,10 +526,10 @@ export interface HierarchyCampaign {
   span: HierarchySpan;
   entry_kind: 'campaign';
   facts: CampaignFacts;
-  /** The Delete a listed row offers; null under the subtree read. */
-  delete: DeleteAct | null;
   /** Its cycles, root first, to `?depth=`. */
   children: HierarchyCycle[];
+  /** The Delete a listed row offers. */
+  delete: DeleteAct;
 }
 
 /** One chip an entry wears, worded by the server. */
@@ -675,14 +673,6 @@ export interface CampaignDeep {
   filable_refusals: RefusedKinds[];
   /** Its own cycles' candidates; a nested campaign's are its own. */
   candidates: number;
-}
-
-export interface DeleteAct {
-  kind: 'delete-campaign' | 'discard-draft';
-  /** The payload's own sentence: what the act removes and keeps. */
-  says: string;
-  /** What `keep_results` spares; null without it. */
-  keep_results: string | null;
 }
 
 export interface HierarchyCycle {
@@ -1611,6 +1601,14 @@ export interface InnerCycleFacts {
   standing_rate: number | null;
 }
 
+export interface DeleteAct {
+  kind: 'delete-campaign' | 'discard-draft';
+  /** The payload's own sentence: what the act removes and keeps. */
+  says: string;
+  /** What `keep_results` spares; null without it. */
+  keep_results: string | null;
+}
+
 /** An open check-in listed as a campaign: no Start has minted it; its `address`
  * is the draft id. */
 export interface UnstartedCampaign {
@@ -1665,6 +1663,28 @@ export interface StepFacts {
   /** The candidate its round and arm name on its own cycle, by address; null where
    * either is. */
   candidate: string | null;
+}
+
+/** A campaign listed, or read at its own address at any depth: its state and line
+ * stats are its line cycle's. */
+export interface HierarchyCampaign {
+  /** Server-minted and stable: the key of every row and open set. */
+  address: string;
+  /** The parent's address; null on a top-level campaign. */
+  parent: string | null;
+  /** The display name. */
+  label: string;
+  tags: HierarchyTag[];
+  /** Its figures for a person, in row order. */
+  figures: Figure[];
+  /** Its sentences under the figures, the unread among them. */
+  lines: Said[];
+  state: HierarchyState;
+  span: HierarchySpan;
+  entry_kind: 'campaign';
+  facts: CampaignFacts;
+  /** Its cycles, root first, to `?depth=`. */
+  children: HierarchyCycle[];
 }
 
 /** A cycle's dashboard as SERVED: the fold's facts and what only the serving seam
@@ -5689,7 +5709,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "83fca7d10c2c2a55";
+export const SERVED_CONTRACT = "a2a7585a7dcbed11";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

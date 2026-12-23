@@ -512,10 +512,6 @@ class HierarchyCampaign(_RunEntry):
 
     entry_kind: Literal["campaign"] = "campaign"
     facts: CampaignFacts
-    delete: DeleteAct | None = Field(
-        DeleteAct.of(CommandKind.DELETE_CAMPAIGN),
-        description="The Delete a listed row offers; null under the subtree read.",
-    )
     children: Sequence[HierarchyCycle] = Field(description="Its cycles, root first, to `?depth=`.")
 
 
@@ -615,6 +611,10 @@ def map_entries(entry: HierarchyEntry, fields: Callable[[HierarchyEntry], Mappin
     return entry.model_copy(update={**fields(entry), "children": [map_entries(c, fields) for c in entry.children]})
 
 
+class StartedCampaign(HierarchyCampaign):
+    delete: DeleteAct = Field(DeleteAct.of(CommandKind.DELETE_CAMPAIGN), description="The Delete a listed row offers.")
+
+
 class UnstartedCampaign(_HierarchyEntry):
     """An open check-in listed as a campaign: no Start has minted it; its `address` is the draft id."""
 
@@ -626,7 +626,7 @@ class UnstartedCampaign(_HierarchyEntry):
 # What a listing filter picks: a stored lifecycle, or the open check-ins no manifest holds.
 type ListingLifecycle = Literal["unstarted", "active", "archived", "deleted", "all"]
 
-ListedCampaign = Annotated[HierarchyCampaign | UnstartedCampaign, Field(discriminator="entry_kind")]
+ListedCampaign = Annotated[StartedCampaign | UnstartedCampaign, Field(discriminator="entry_kind")]
 
 
 class HierarchyResponse(StrictModel):

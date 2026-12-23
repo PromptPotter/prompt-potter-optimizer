@@ -1,6 +1,4 @@
 import type {
-  HierarchyCampaign,
-  RunEntry,
   HierarchyTag,
   ListedCampaign,
   Figure,
@@ -30,14 +28,6 @@ export function groupByRoot(entries: readonly ListedCampaign[]): RootGroup[] {
     else groups.push({ rootCycleId, label, campaigns: [campaign] });
   }
   return groups;
-}
-
-export function campaignAt(
-  byAddress: ReadonlyMap<string, RunEntry>,
-  address: string,
-): HierarchyCampaign | null {
-  const entry = byAddress.get(address);
-  return entry?.entry_kind === "campaign" ? entry : null;
 }
 
 // An entry without the entries under it: what a frozen item or a copy holds of one row.
