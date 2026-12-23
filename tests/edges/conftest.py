@@ -59,6 +59,8 @@ from promptpotter.infrastructure.identity.oidc import (
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.io import make_workspace
+from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.main import app
@@ -305,4 +307,5 @@ def token_box(sign_up: _SignUp, monkeypatch: pytest.MonkeyPatch) -> _TokenBox:
         app.state, "job_registry", JobRegistry(fact_root().jobs_dir, capacity=lambda _: 1), raising=False
     )
     session_id, writer = _writer(bundle)
+    make_workspace(tenant_workspace(paths.projects_root, writer.user_id))
     return _TokenBox(paths, session_id, writer, TestClient(app, cookies={SESSION_COOKIE_NAME: session_id}))

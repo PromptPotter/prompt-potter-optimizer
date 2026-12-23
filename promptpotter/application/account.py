@@ -36,7 +36,7 @@ from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.outbound import FiledNotice, filed_notices
 from promptpotter.infrastructure.store.account_trail import TrailLine, in_time_order, workspace_lines
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.io import held_lock, rmtree_robust
+from promptpotter.infrastructure.store.io import held_lock, make_workspace, rmtree_robust
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
@@ -182,6 +182,8 @@ def account_or_opening(stores: Stores) -> User:
 
 
 def sign_in(stores: Stores, *, device: Device | None) -> Arrival:
+    """A person's workspace is opened here and nowhere else, so no act in flight re-makes an erased account."""
+    make_workspace(stores.base_dir)
     arrival = arrive(stores, device=device)
     _consent(stores, "signed_in", at=utcnow_iso(), subject=stores.identity.provider or "", device=device)
     return arrival

@@ -257,7 +257,14 @@ from promptpotter.infrastructure.store.dataset_access import (
     install_dataset,
     resolve_dataset,
 )
-from promptpotter.infrastructure.store.io import await_lock, read_yaml, rmtree_robust, rung_until, write_yaml
+from promptpotter.infrastructure.store.io import (
+    await_lock,
+    make_workspace,
+    read_yaml,
+    rmtree_robust,
+    rung_until,
+    write_yaml,
+)
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.root import Root
@@ -636,6 +643,7 @@ SCALED: dict[str, dict[str, Any]] = {
 
 def stand_in_fetch(stores: Stores, samples: list[Sample], datasets: tuple[str, ...] = (DATASET,)) -> None:
     """The synthetic rows as the cut of each definition's own `source:`: no fetch reaches the hub."""
+    make_workspace(stores.base_dir)
     for name in datasets:
         src = runnable_definition(resolve_dataset(stores, name)).source
         assert src is not None, f"{name} names a source"
