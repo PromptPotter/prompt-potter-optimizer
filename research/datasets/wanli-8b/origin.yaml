@@ -1,0 +1,6 @@
+llm_only:
+  persona: ''
+  task_intent: 'Decide how the hypothesis relates to the premise.'
+  problem_description: ''
+  instruction: 'Answer entailment, neutral or contradiction.'
+  thinking_style: ''
