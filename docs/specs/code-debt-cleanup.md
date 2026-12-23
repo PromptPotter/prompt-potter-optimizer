@@ -49,7 +49,8 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 14 rows | L, T, P, B | next C1 and C2 |
+| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 15 rows | L, T, P, B | next C1 and C2 |
+| C 7 | R35 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 10 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
@@ -532,6 +533,10 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   the ruler's served standing. Under a custom `cuts_on`, `FieldRead.p_best` sits beside a theta from the other fit, and
   `EliminationCut.p_best` beside `paired_breakdown`. Root: one fit per look serves both, or the record names which fit
   each field read. **Re-test:** one `p_best_shares` call a look.
+- **The race reads a graded score on no scale of its own** (rc1, 12-23): `rasch.py::fit_theta` rescales its error by the
+  scores' dispersion, `fit_rasch` does not, so PoBB reads a graded answer as if it were a coin toss and an outer L4 arm
+  0.20 worse is cut only after about 24 cells, one 0.10 worse never. Root: one fit states one dispersion rule (moves the
+  estimator). **Re-test:** `fit_rasch` calls `_dispersion`, and a planted graded arm 0.20 worse is cut inside a draw.
 - **The language cannot state L4 item 5 whole** (e2b): it has no `std` over a family of lifts and no area under a run's
   curve. Root: both are rows of the one function table. **Re-test:** each compiles over `rivals`.
 - **A display column is a fixed name** (C1): `BENCH_COLUMNS`, `scoreboard_rank_key`, the word `composite`. Root:

@@ -160,7 +160,7 @@ def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_pa
         )
     assert falsely_stopped / rounds <= alpha, "equal arms were cut or locked in past alpha on the walk's bound"
 
-    knobs, cut = pobb_knobs(shape="per_candidate"), 0
+    knobs, cut = pobb_knobs(epsilon=0.05, epsilon_floor=0.05), 0
     for _ in range(walks := 6):
         grades = {key: level() for key in (parent, *arms)}
         check, live = PoBBCheck(knobs, n_min=block, ruler=None, parent=parent, admission=None), list(arms)

@@ -90,7 +90,7 @@ EVOLUTION, the advance's words and the served `ServedRound.crown` say the same, 
 (`row_policy.py::send_rows`, off its `RowKnobs` and the field its cut last fit; the race's one answer
 to the loop is `race_protocol.py::Decider.decide`: the stops it cuts, each survivor's row order and
 the calls it sends). `per_candidate` hands every survivor `block_size` calls on the same
-next rows. `per_round` (the default) hands the block's `block_size × survivors` calls one at a time
+next rows (the default). `per_round` hands the block's `block_size × survivors` calls one at a time
 (`row_policy.py::_hand_out`) to the walk whose next answer tells the decision most; a walk handed none
 waits out the block, and the block closes once the calls it handed out are back.
 
@@ -111,7 +111,7 @@ samples it is shown), so a round whose arms were all cut, or that walked none, s
 proposer fresh evidence.
 
 `pobb.dispatch` says when the decision runs (`race_protocol.py::Trigger`). `batch` decides once
-every call it sent is back, each decision closing a block. `rolling` (the default) decides on every
+every call it sent is back, each decision closing a block (the default). `rolling` decides on every
 returned row through the same `decide`, with no block every survivor closes together (no readout
 block line, no `block` on the arm). Each decision hands calls by the same arg-max, as many as § How
 many calls a rolling decision sends derives, the calls out keeping their seats. `pobb.read_order`
@@ -124,6 +124,23 @@ ledger (`cycle_state.py::StandingRounds.reads`), and a resume reads the order fi
 lands on rows the next decision may still take, so a cut wastes at most the press. Under `rolling`
 every read decides, so a call past the decided ones would be no decision's: it would file a send and,
 under `arrival`, move the read order, so the press bounds the calls out and never adds one.
+
+## What a race in step is worth
+
+Potter ships `per_candidate`, `batch`, a block of the larger of `elimination_n_min` and a tenth of the
+draw, and ε 0.02, chosen by replaying 222 banked race rounds (2026-12-23, 219 ending at the depths they
+filed) under row orders drawn afresh:
+
+| race | rows bought, of the whole draw | round's leader wrongly cut, share of row orders |
+|---|---|---|
+| `per_round`, `rolling`, ε 0.05, first cut at 4 rows, no adopted in the field | 75.5% | 3 to 5% |
+| in step, blocks of 12, the adopted in the field, ε 0.02 | 74.9% | 0.5% |
+
+Out of step the arms' depths drift apart, since a walk whose calls cannot settle its cut is sent its
+whole budget: in 17 of 50 cuts one side held at least twice the other's rows, and in 13 an arm with 8
+rows or more was cut against a leader read on 4 or fewer. **ε and the block were chosen on the rounds
+they are scored on**, so the 0.5% is a fit, not a held-out reading. Either race saves little: about 12%
+of an inner run's dollars, under a cent.
 
 ## How many calls a rolling decision sends
 
@@ -147,7 +164,7 @@ is out at once, never what is committed, so a cut wastes at most the press.
 ## Tunable knobs
 
 - potter's `pobb` `stops_on` — the statistic the stop reads: `p_best` (shipped), `e_process` or `off` (capo-pobb reads the same `pobb` config; its selector declares no admission, so `e_process` is refused there: `e_process_without_admission`).
-- potter's `pobb` `epsilon` (`0.05` in its manifest: the planted-arm bar holds there and misses at 0.10), under 0.5. A stopped arm stays in the crown's Holm family, whose size its cut never shrinks, and leads no round, by crown or by move (`domain/arms.py::is_leader_eligible`): a lift on its few rows never ranks beside a sibling's on the whole draw. **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
+- potter's `pobb` `epsilon` (`0.02` in its manifest, § What a race in step is worth; the planted-arm bar held at 0.05 and missed at 0.10), under 0.5. A stopped arm stays in the crown's Holm family, whose size its cut never shrinks, and leads no round, by crown or by move (`domain/arms.py::is_leader_eligible`): a lift on its few rows never ranks beside a sibling's on the whole draw. **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
 - potter's `paired_election` `admission` (`0.85` in its manifest) — the election's own bar (§ The θ rule).
 - potter's `pobb` `epsilon_floor` — ε at `elimination_n_min`, ramping linearly to `epsilon` over the next `elimination_n_min` cells read (`PoBBCheck.epsilon_at`). Equal to `epsilon` (as shipped) = a flat bar. **The bar ramps IN only, and nothing guards the tail** — else every late loser spends its budget; the price is that `PairedReading.reference_level` refuses an arm stopped short of a parent cell (`selected_by_stop`), so it ranks on θ alone. Aggression belongs here, never in `elimination_n_min`; a floor above `epsilon` goes flat and `epsilon_floor_inverted` reports it.
 - `OptimizationConfig.elimination_n_min` (default `6`) — the one min-samples floor, gating PoBB **and** ruler warmth (δ≡0 ⇒ θ = logit-fitness until this many grade-A samples bank): difficulty and ability become trustworthy at one threshold. A dataset-scope measurement log fits its ruler only where every cycle that bought its graded answers runs on one value, a fork's own beside its root's (`views/measurement_log.py::_campaign_made`).
