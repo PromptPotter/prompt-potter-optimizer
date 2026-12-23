@@ -226,6 +226,7 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.l4.cells import cell_key
+from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.optimizer_template import OptimizerResponseModel
@@ -447,6 +448,12 @@ BANKED_ARMS = "banked-arms"
 AUTHORED_ARM = "authored-arm"
 AUTHORED_TEMPERATURE = 0.2
 AUTHORED_TEXT = "Quillfeather rule: close every answer with the single word zephyr."
+# The declared knobs the L4 authored leg's second press lays, an arm each: an election, a union and a race knob.
+LEVER_ARMS: tuple[dict[str, dict[str, Any]], ...] = (
+    {"paired_election": {"next_parent": "crowned"}},
+    {"l1_generate": {"transcript_rounds": 2}},
+    {"pobb": {"stops_on": "off"}},
+)
 # Potter's straight campaign with a reply cut at its ceiling or stopped on a provider error (`CUT_HEALS`).
 HEALED_CUT = "healed-cut"
 # `REPLICATED`'s origin whose second replicate is refused: its noise floor scored cells and reads no band.
@@ -1840,9 +1847,11 @@ async def run_banked_arms(workspace: Path, *, rows: int) -> None:
     await banked(stores, session, result, harness, workspace, name=BANKED_ARMS, bench_trigger="at_end")
 
 
-async def answer_gate(stores: Stores, workspace: Path, origin: CycleHop, arm: SubmittedArm) -> tuple[Any, Any]:
-    """*origin*, paused after its origin, resumed to its end: at round 1's arms gate the operator files *arm*, and
-    keeps the first draft at each gate after; the resume's session and result."""
+async def answer_gate(
+    stores: Stores, workspace: Path, origin: CycleHop, *presses: list[SubmittedArm]
+) -> tuple[Any, Any]:
+    """*origin*, paused after its origin, resumed to its end: at each arms gate from round 1's the operator files the
+    next of *presses*, and keeps the first draft at each gate after; the resume's session and result."""
     gates: asyncio.Queue[int] = asyncio.Queue()
     seen: set[int] = set()
 
@@ -1861,12 +1870,12 @@ async def answer_gate(stores: Stores, workspace: Path, origin: CycleHop, arm: Su
         await asyncio.wait({resume, asyncio.ensure_future(gates.get())}, return_when=asyncio.FIRST_COMPLETED)
         if resume.done() and gates.empty():
             break
-        answer = {"arms": [arm]} if answered == 0 else {"keep": [0]}
+        answer = {"arms": presses[answered]} if answered < len(presses) else {"keep": [0]}
         await _pressed(stores, SubmitArmsPayload(address=origin.address, **answer))
         answered += 1
-    if not answered:
+    if answered < len(presses):
         await resume
-        raise SystemExit("offline run: the resume ended before it opened the arms gate")
+        raise SystemExit(f"offline run: the resume opened {answered} arms gates, {len(presses)} to answer")
     return await resume
 
 
@@ -1890,18 +1899,21 @@ async def run_authored_arm(workspace: Path, *, rows: int) -> None:
         pipeline_overlay={"llm_only": {"temperature": AUTHORED_TEMPERATURE}},
         changes_description="the operator's arm",
     )
-    session, result = await answer_gate(stores, workspace, origin, arm)
+    session, result = await answer_gate(stores, workspace, origin, [arm])
     await banked(stores, session, result, harness, workspace, name=AUTHORED_ARM, bench_trigger="at_end")
 
 
 async def run_authored_outer(dataset: str, config: CampaignConfig, stores: Stores, workspace: Path) -> tuple[Any, Any]:
     """An L4 outer paused after its origin and resumed once to round 1's arms gate, where the operator files an arm of
-    their own that rewrites `l1_generate`'s `answer_format` with `AUTHORED_TEXT`."""
-    origin = await paused_origin(dataset, config, stores)
-    arm = SubmittedArm(
+    their own that rewrites `l1_generate`'s `answer_format` with `AUTHORED_TEXT`; at round 2's, `LEVER_ARMS`, each on
+    the origin: the outer moves on a crown alone, and round 1 crowns nothing."""
+    crowned = {"optimization": {"nodes": {"paired_election": {"config": {"next_parent": "crowned"}}}}}
+    origin = await paused_origin(dataset, config.overlaid(Layer("held", crowned)), stores)
+    text = SubmittedArm(
         prompt_fields={"l1_generate": {"answer_format": AUTHORED_TEXT}}, changes_description="the operator's arm"
     )
-    return await answer_gate(stores, workspace, origin, arm)
+    levers = [SubmittedArm(pipeline_overlay=laid, changes_description=f"laid {laid}") for laid in LEVER_ARMS]
+    return await answer_gate(stores, workspace, origin, [text], levers)
 
 
 async def run_criteria(workspace: Path, *, rows: int) -> None:
@@ -2057,7 +2069,7 @@ def l4_world(
 async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = False, replayed: bool = False) -> None:
     """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
     optimizer code a change touches, and the outer trace reads what they measured. Where *authored*, the outer holds
-    round 1's arms gate and the operator files an arm of their own that edits `l1_generate`'s `answer_format`. Where
+    each round's arms gate and the operator answers it with arms of their own (`run_authored_outer`). Where
     *replayed*, its origin alone, then a second campaign on the same dataset and config replaying its outer cells."""
     if authored and replayed:
         raise SystemExit("offline run: --authored-outer and --replayed-outer run different outers")
@@ -2215,7 +2227,7 @@ async def run_l4_renamed_rows(workspace: Path, *, rows: int) -> None:
     config = renamed_inner_panel(stores, dataset, config)
     origin = await paused_origin(dataset, config, stores)
     arm = SubmittedArm(pipeline_overlay={"crit": {"layout": TWICE_PLACED}}, changes_description="the operator's arm")
-    session, result = await answer_gate(stores, workspace, origin, arm)
+    session, result = await answer_gate(stores, workspace, origin, [arm])
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
 
 

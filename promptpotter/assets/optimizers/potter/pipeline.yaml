@@ -51,7 +51,7 @@ nodes:
     # `param_keys`: the levers an outer run may write here beside the prompt; L2's reach is its own
     # member's `steers`. The rest are menus the operator picks from; `model`'s is `available_models`.
     optimizer:
-      param_keys: [output_schema_field_names]
+      param_keys: [output_schema_field_names, transcript_rounds, transcript_chars]
       param_allowed_values: &node_menus
         # Mirrors `capabilities.py::STANDARD_EFFORT_LADDER`.
         reasoning_effort: [none, default, low, medium, high]
