@@ -106,17 +106,14 @@ class TranscriptKnobs(PanelShareKnobs):
     )
     transcript_chars: Annotated[Annotated[int, Field(ge=1)] | Unbounded, Knob(Estimand.SEARCH)] = Field(
         description=(
-            "The most characters of the run one row's transcript quotes, its head and tail kept around an "
-            "elided middle, the row's query, gold answer, reply and grader's reason cut beside it; "
-            "``unbounded`` shows the row whole. A run that loops is head and tail at either."
+            "The most characters of one row's transcript, its head and tail kept around an "
+            "elided middle; ``unbounded`` shows each whole."
         )
     )
-    transcript_rounds: Annotated[Annotated[int, Field(ge=0)] | Unbounded, Knob(Estimand.SEARCH)] = Field(
+    earlier_runs: Annotated[bool, Knob(Estimand.SEARCH)] = Field(
         description=(
-            "How many of the line's newest rounds ``sample_transcripts`` reads past the parent's own run: on each "
-            "row the line already read (`facade.py::line_reads`) that the parent does not miss, the newest miss by "
-            "a candidate those rounds proposed. ``0`` is the parent's run alone; ``unbounded`` is every round. No "
-            "transcript buys a row."
+            "Past the parent's misses, an earlier candidate's miss on each row the line already read "
+            "(`facade.py::line_reads`), the newest first: no transcript buys a row."
         )
     )
 

@@ -58,9 +58,8 @@ blocked root is asked before any free chain is picked):
 - **R16β — a hold is what the node's declared caps can spend (DECIDED 2026-12-16: all as recommended)** (r16,
   12-15): R16 splits; R16α, a money sum is never rounded, landed with r16. **D1:** holds stay worst-case, and a send
   blocked only by others' holds waits. **D2:** an agent episode's context limit is declared in its node config,
-  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries as
-  `step_tokens` what its inner run read, wrote and incurred, replays included; older banked rows keep the bill they
-  were filed with. **D5:** a replay of unknown price under a Compare campaign's cap
+  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries its inner run's bill as
+  `step_tokens`; older banked rows replay unread. **D5:** a replay of unknown price under a Compare campaign's cap
   meters at the most its node's caps allow, served unpriced. **D6:** a banked reply records its sends that closed
   unread, and the reuse cache's older entries are cleared at that landing (the operator's word). **D6 for a cell row
   (DECIDED 12-16, as recommended):** a dropped cell POST is resent (h16c), so a resent cell's cost reads unknown as a
@@ -417,22 +416,25 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    preset is one point in potter's configuration space. NPO ([2608.27266](https://arxiv.org/abs/2608.27266)) is
    the simplest point that matches GEPA: one lineage, a raw window of the last W iterations' traces, every
    revision kept. That is potter minus its structure. A run starts there and the search widens in three rings:
-   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are its row's transcript
-     knobs (`application/optimizers/potter/knobs.py::TranscriptKnobs`,
-     [#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). Once L2 writes them (chain w97c), a
-     run started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
+   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are one `l1_layout`
+     value ([#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). L2 writes it, so a run
+     started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
    - **Across runs, L4 learns those parameters.** A layer's steer is a lever
      (`application/optimizer_manifest.py::_steer_levers`), so the outer arms lay the same values, with NPO's start
      as the outer origin.
    - **Then L4 unfreezes structure, one switch at a time:** the keep rule, the selector, the race, the minibatch
      size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. A manifest row
      declares its levers (`optimizer.param_keys`), a knob or a key its member renders
-     (`application/optimizer_contract.py::NodeMember.lever_schemas`); potter's election and race rows declare theirs.
+     (`application/optimizer_contract.py::NodeMember.lever_schemas`); no shipped row declares a knob yet.
 
    Structure moves across runs only, never within one, so every inner run measures one configuration. The scorer
    and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
    default, per dollar. NPO as a preset is
    [#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95).
+10. **L1 reads which fields a miss failed** (L4-readiness). A miss row
+   (`application/optimizers/potter/dispatch/injections/panels.py::_miss_row`) shows the reply and the whole gold,
+   never the cell's `domain/scoring.py::Grade` field verdicts, so on a multi-field target L1 guesses which field
+   it lost. Moves potter's behaviour key.
 
 ## Variation and pools
 

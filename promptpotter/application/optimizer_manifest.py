@@ -69,7 +69,6 @@ from promptpotter.domain.pipeline_schema import (
     NodeKind,
     PipelineNode,
     PipelineSchema,
-    param_arm,
 )
 from promptpotter.domain.pool import Access, DemoPool, Pool
 from promptpotter.domain.prompt_block import Presumption
@@ -717,12 +716,12 @@ def _lever_keys(manifest: PipelineManifest, node: str) -> list[str]:
 
 
 def _knob_fields(member: NodeMember) -> dict[str, dict[str, Any]]:
-    """Each knob that can be a lever, one whose schema states one type (`param_arm`), by that schema."""
+    """Each knob that can be a lever, one whose schema is a type of its own, by that schema."""
     fields = member.knobs.model_json_schema().get("properties", {})
     return {
         key: {k: v for k, v in field.items() if k != "title"}
         for key, field in fields.items()
-        if param_arm(field) is not None
+        if "type" in field and "$ref" not in json.dumps(field)
     }
 
 

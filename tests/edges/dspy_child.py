@@ -260,10 +260,10 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
             "score": answered[dspy_module.SCORE_KEY],
             "row_input": answered["step_tokens"][dspy_module.PROGRAM_NODE]["input"],
             "bills": lm_bills(),
-            "sent_usd": purse.count().billed.usd,
+            "sent_usd": purse.spent.sent_usd,
             "row_route": [step.model, step.provider],
             "row_usd": step.rate_priced_usd,
-            "replay_usd": replay_arm.count().billed.usd,
+            "replay_usd": replay_arm.spent.sent_usd,
         }
         paid["halted"] = [ended(3)[0], len(sends), len(lm_bills())]
         paid["holes"] = [

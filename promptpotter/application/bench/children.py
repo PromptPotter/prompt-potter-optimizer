@@ -27,7 +27,7 @@ def carried_writes(
 ) -> tuple[dict[Locus, Any], dict[str, dict[str, Any]], list[ValidationFailure]]:
     """Each carrier writes its own kind or nothing: a refused write is a failure on the child, never a config write.
     A config key is asked what the node's document alone answers, before anything is laid: never an axis, offered no
-    search, or a value neither its row's type nor its words admit."""
+    search, or a value its row's type does not admit."""
     failures: list[ValidationFailure] = []
     ghosts: set[str] = set()
 
@@ -87,18 +87,15 @@ def carried_writes(
         assert node is not None
         offered = movable.get(name, set())
         for key, value in params.items():
-            locus, row = Locus(name, key), node.param_row(key)
+            locus = Locus(name, key)
+            json_type = node.param_row(key).json_type if key in offered else None
             if never_axis(key):
                 failures.append(_off_carrier(locus, value, [], ValidationReason.FORBIDDEN_AXIS))
             elif key not in offered:
                 failures.append(_off_carrier(locus, value, sorted(offered)))
-            elif (
-                row.json_type
-                and value is not None
-                and not (json_type_admits(row.json_type, value) or value in row.words)
-            ):
+            elif json_type and value is not None and not json_type_admits(json_type, value):
                 shown = f"{value!r} ({type(value).__name__})"
-                failures.append(_off_carrier(locus, shown, [row.json_type, *row.words], ValidationReason.TYPE_MISMATCH))
+                failures.append(_off_carrier(locus, shown, [json_type], ValidationReason.TYPE_MISMATCH))
             else:
                 config.setdefault(name, {})[key] = value
     return prompts, config, failures

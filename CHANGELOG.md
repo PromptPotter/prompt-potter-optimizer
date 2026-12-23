@@ -54,14 +54,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A grade's unit and band follow the values its formula can take**: a 0/1 grade reads as a rate with a hit rate's band even when the formula turns it around (`1 - label_match(...)`), and a rank grade (`rr`, `list_rr`) reads as a score.
 - **The head-to-head's token column shows `?`** where a model never reported reasoning or cache tokens, instead of 0.
 - **A dollar spend cap now stops a run with a clear reason** when some of what it has counted has no known dollar figure, instead of counting that part as free.
-- **When a dataset is graded field by field, Potter now sees which fields a wrong answer missed.**
-- **Potter's `earlier_runs` is now `transcript_rounds`, a count of rounds** (`0` as shipped, `unbounded` for all), and `transcript_chars: unbounded` shows a failing row whole. The upgrade translates every campaign's.
-- **A dataset with a fixed set of labels asks for a label**; its prompts no longer show the example of a text span.
 
 ### Fixed
 
-- **The spend an optimizer is shown now matches what its cap has counted.**
-- **In a self-optimization run, a seat's token count no longer depends on which seat asked first.**
 - **A Harbor task that fails on a retry now reports what every attempt cost**, not only the last.
 - **A provider reply that states a negative or impossible cost now counts as unreported**, like any send whose bill never came back.
 - **A cell that fails after a dropped request now records how many of its sends went unbilled.**

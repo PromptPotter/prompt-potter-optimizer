@@ -6906,6 +6906,11 @@
             "title": "Discretionary Chars",
             "type": "integer"
           },
+          "earlier_runs": {
+            "description": "Past the parent's misses, an earlier candidate's miss on each row the line already read (`facade.py::line_reads`), the newest first: no transcript buys a row.",
+            "title": "Earlier Runs",
+            "type": "boolean"
+          },
           "transcript_chars": {
             "anyOf": [
               {
@@ -6917,22 +6922,8 @@
                 "type": "string"
               }
             ],
-            "description": "The most characters of the run one row's transcript quotes, its head and tail kept around an elided middle, the row's query, gold answer, reply and grader's reason cut beside it; ``unbounded`` shows the row whole. A run that loops is head and tail at either.",
+            "description": "The most characters of one row's transcript, its head and tail kept around an elided middle; ``unbounded`` shows each whole.",
             "title": "Transcript Chars"
-          },
-          "transcript_rounds": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "const": "unbounded",
-                "type": "string"
-              }
-            ],
-            "description": "How many of the line's newest rounds ``sample_transcripts`` reads past the parent's own run: on each row the line already read (`facade.py::line_reads`) that the parent does not miss, the newest miss by a candidate those rounds proposed. ``0`` is the parent's run alone; ``unbounded`` is every round. No transcript buys a row.",
-            "title": "Transcript Rounds"
           },
           "transcripts": {
             "anyOf": [
@@ -6953,7 +6944,7 @@
           "discretionary_chars",
           "transcripts",
           "transcript_chars",
-          "transcript_rounds"
+          "earlier_runs"
         ],
         "title": "TranscriptKnobs",
         "type": "object"
@@ -6978,6 +6969,11 @@
             "minimum": 1,
             "title": "Discretionary Chars",
             "type": "integer"
+          },
+          "earlier_runs": {
+            "description": "Past the parent's misses, an earlier candidate's miss on each row the line already read (`facade.py::line_reads`), the newest first: no transcript buys a row.",
+            "title": "Earlier Runs",
+            "type": "boolean"
           },
           "k_max": {
             "description": "The most shots a variant may carry per prompt node in ``shots``, drawn by id from the demo pool's active subset — its access to that pool. ``0`` is ``off``: it withdraws the ``shots`` field and its panel, as does a campaign declaring no demo pool.",
@@ -7041,22 +7037,8 @@
                 "type": "string"
               }
             ],
-            "description": "The most characters of the run one row's transcript quotes, its head and tail kept around an elided middle, the row's query, gold answer, reply and grader's reason cut beside it; ``unbounded`` shows the row whole. A run that loops is head and tail at either.",
+            "description": "The most characters of one row's transcript, its head and tail kept around an elided middle; ``unbounded`` shows each whole.",
             "title": "Transcript Chars"
-          },
-          "transcript_rounds": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "const": "unbounded",
-                "type": "string"
-              }
-            ],
-            "description": "How many of the line's newest rounds ``sample_transcripts`` reads past the parent's own run: on each row the line already read (`facade.py::line_reads`) that the parent does not miss, the newest miss by a candidate those rounds proposed. ``0`` is the parent's run alone; ``unbounded`` is every round. No transcript buys a row.",
-            "title": "Transcript Rounds"
           },
           "transcripts": {
             "anyOf": [
@@ -7078,7 +7060,7 @@
           "discretionary_chars",
           "transcripts",
           "transcript_chars",
-          "transcript_rounds",
+          "earlier_runs",
           "n_variants",
           "k_max",
           "pool_window",

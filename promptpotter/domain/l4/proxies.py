@@ -14,7 +14,7 @@ from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outc
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
-from promptpotter.domain.spend import StepUsage
+from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import CellUnscoreableError
@@ -228,16 +228,25 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
 
 
 def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
-    """What the inner run read, wrote and incurred, a step per node that called, a replay as the send it stands for; no
-    cost where a call held no price, and each no-price send that counted no token an attempt left unreported."""
+    """The inner run's bill, one step per node that sent: its counts as its bucket holds them; its cost where every
+    call reported one; none where any was priced at our rate or at no price, and each no-price call that counted no
+    token an attempt that left unreported."""
     steps: dict[str, StepUsage] = {}
     for node, bucket in result.spend.by_node.items():
-        tokens, unpriced = bucket.incurred_tokens, bucket.unpriced_parts
-        if not (tokens.total or bucket.incurred_usd or bucket.incurred_floor):
+        unpriced = bucket.unpriced_parts
+        if not (bucket.sent or bucket.bill_floor):
             continue
+        tokens = TokenAccount(
+            input=bucket.input_tokens,
+            output=bucket.output_tokens,
+            reasoning=bucket.reasoning_tokens,
+            cache_read=bucket.cache_read_tokens,
+            cache_write=bucket.cache_write_tokens,
+        )
+        reported = not bucket.bill_floor and bucket.rate_priced_usd == 0
         steps[node] = StepUsage(
             tokens=tokens,
-            cost_usd=None if bucket.incurred_floor else bucket.incurred_usd,
+            cost_usd=bucket.used_usd if reported else None,
             unreported_attempts=unpriced if unpriced and not bucket.unpriced_tokens else 0,
         )
     return steps

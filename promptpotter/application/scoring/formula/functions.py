@@ -43,9 +43,8 @@ class AnswerContract:
     # The sentence a text-mode target prompt carries so scoring reads its reply (`reply_form`);
     # `""` where scoring declares no form.
     form: str = ""
-    # Where the reply commits its answer to a bank holding a closed label set, its labels following
-    # (`reply_form`); `""` where the row reads none.
-    closed_form: str = ""
+    # It reads one of a closed label set, so a bank's labels are enumerated under its form.
+    labels: bool = False
     # What a prompt block may presume of a reply this row reads.
     admits: frozenset[Presumption] = frozenset()
     # Where the truth sits in a ranking the row reads of its own, and its width; `None` where it
@@ -55,8 +54,13 @@ class AnswerContract:
     def __post_init__(self) -> None:
         if not self.gold or not self.ports:
             raise ValueError("an answer contract states the gold it grades and the grader it ports")
-        if self.closed_form and not self.form:
-            raise ValueError("an answer contract reading a closed label set declares the form an open bank is asked")
+        if self.labels and not self.form:
+            raise ValueError("an answer contract reading a closed label set declares a form to enumerate it under")
+
+    @property
+    def note(self) -> str:
+        """What scoring reads and the form it asks, told to an optimizer."""
+        return f"{self.reads} {self.form}".strip()
 
 
 class Range(NamedTuple):

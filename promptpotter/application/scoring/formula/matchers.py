@@ -376,7 +376,6 @@ def _object_of(*keys: str) -> Callable[[str], bool]:
 
 
 _LAST_LINE = frozenset({Presumption.LAST_LINE_ANSWER})
-_BOLD_LABEL = "Commit the final answer on its own last line wrapped in double asterisks."
 ENTRY_POINT_GROUP = "promptpotter.functions"
 """Published: renaming it un-registers every third-party function at once."""
 
@@ -394,7 +393,7 @@ _BUILTIN: tuple[Function, ...] = (
             reads="Scoring matches the LAST bolded span (the last **…** run) of the output, lowercased; an "
             "unbolded answer stays buried in the reasoning and scores as a miss.",
             form="Commit the final answer on its own last line wrapped in double asterisks — e.g. **TRUE**.",
-            closed_form=_BOLD_LABEL,
+            labels=True,
             admits=_LAST_LINE,
             ports="google-deepmind/bbeh evaluate.py (preprocess_sample, fuzzy_match) on the last bold span; "
             "departs: an unbolded reply falls back to its last line",
@@ -415,7 +414,7 @@ _BUILTIN: tuple[Function, ...] = (
             form="Commit the final answer on its own last line wrapped in double asterisks, as the exact "
             "span the source states — e.g. **Arthur's Magazine**.",
             # A closed gold set is the answers an exact match reads (the L4 seats' labels on justlogic).
-            closed_form=_BOLD_LABEL,
+            labels=True,
             admits=_LAST_LINE,
             ports="SQuAD normalize_answer exact match; departs: a number keeps its point and sign, read off "
             "the last bold span, else the last line; a gold SQuAD normalization empties is not graded",
@@ -606,16 +605,13 @@ def one_reading[T](rows: Sequence[str], read: Callable[[AnswerContract], T | Non
 
 
 def reply_form(rows: Sequence[str], labels: tuple[str, ...] | None) -> ReplyForm | None:
-    """THE form a reply takes for the contracts of *rows* (`contract_rows`) to read it of a bank holding the closed
-    *labels* (`tabular_ingest.py::closed_label_set`), or an open one (``None``); ``None`` where none states one, so
-    the field stays authored."""
+    """THE form a reply takes for the contracts of *rows* (`contract_rows`) to read it, its bank's closed *labels*
+    (`tabular_ingest.py::closed_label_set`) enumerated under it; ``None`` where none states one, so the field stays
+    authored."""
     if (form := one_reading(rows, lambda c: c.form or None, "form")) is None:
         return None
     spans = any(c.answer is not None for c in contracts(rows) if c.form == form)
-    if not labels or (closed := one_reading(rows, lambda c: c.closed_form or None, "closed form")) is None:
-        return ReplyForm(text=form, spans=spans)
-    one_of = f" It is exactly one of these labels, as spelled: {' | '.join(labels)}"
-    return ReplyForm(text=closed, spans=spans, one_of=one_of)
+    return ReplyForm(text=form, spans=spans, labels=labels or ())
 
 
 def admits(schema: PipelineSchema, rows: Sequence[str]) -> frozenset[Presumption]:

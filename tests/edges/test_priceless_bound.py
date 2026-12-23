@@ -76,10 +76,10 @@ def test_a_send_that_named_no_price_stays_held_at_its_bound_and_one_with_no_bill
     with _billing_on(held_ledger, book):
         jumping_clock(_owned_chat("tls"))
     wire.unbilled = True
-    bills, spent_usd = len(_token_bills(held_ledger)), book.count().billed.usd
+    bills, spent_usd = len(_token_bills(held_ledger)), book.spent.sent_usd
     with _billing_on(held_ledger, book):
         jumping_clock(_owned_chat("unbilled"))
-    assert book.count().counted.usd == spent_usd, (
+    assert book.spent.at_most_usd == spent_usd, (
         "a TLS-broken send, or a reply reporting no usage, ended with no bill and cost something"
     )
     assert len(_token_bills(held_ledger)) == bills, "a reply with no usage wrote a bill"
@@ -88,15 +88,15 @@ def test_a_send_that_named_no_price_stays_held_at_its_bound_and_one_with_no_bill
     sends_before, before, held_usd, spent_usd = (
         _unpriced_sends(held_ledger),
         spent_under(charges, held_ledger.path).host,
-        book.count().unreported.usd_amount,
-        book.count().billed.usd,
+        book.spent.unreported_usd,
+        book.spent.sent_usd,
     )
     with _billing_on(held_ledger, book):
         Admission(book, nitro, cut, model="m:nitro", provider="openrouter", paid_by="host").close(
             _billed(Billed(TokenAccount(input=600, output=100), None))
         )
-    assert book.count().billed.usd == spent_usd, "a bill naming tokens and no price read as free"
-    assert book.count().unreported.usd == pytest.approx(held_usd + _HOLD_USD), "it was not held at its bound"
+    assert book.spent.sent_usd == spent_usd, "a bill naming tokens and no price read as free"
+    assert book.spent.unreported_usd == pytest.approx(held_usd + _HOLD_USD), "it was not held at its bound"
     after = spent_under(charges, held_ledger.path).host
     assert _unpriced_sends(held_ledger) == sends_before + 1, "a priceless bill's hold went unread"
     assert after.unreported_usd == pytest.approx(before.unreported_usd + _HOLD_USD), "a priceless hold left its bound"
@@ -172,6 +172,6 @@ def test_a_backend_cell_is_never_sent_again_while_it_may_still_bill(tmp_path: Pa
     assert [r.price.cost_usd for r in _token_bills(cell_ledger)] == [0.001, None], (
         "a step's unreported attempts closed at nothing, or its reported step went unbilled"
     )
-    assert wallet.count().counted.usd == pytest.approx(0.001 + _CELL_USD), (
+    assert wallet.spent.at_most_usd == pytest.approx(0.001 + _CELL_USD), (
         "a cell whose attempts went unreported was counted at nothing"
     )

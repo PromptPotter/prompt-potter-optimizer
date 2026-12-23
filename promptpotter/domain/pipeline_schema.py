@@ -504,17 +504,12 @@ class ReplyForm(FrozenModel):
     """The form a node's reply must take for its evaluator to read it (`matchers.py::reply_form`):
     laid on the resolved chain, spliced into `REPLY_FORM_FIELD` at render, stored on no individual."""
 
-    # Where a reply in text commits its answer, in the matcher's words.
+    # The matcher's sentence, to a reply in text.
     text: str
     # The matcher reads one answer span, which a reply's one JSON slot can carry.
     spans: bool
-    # The bank's closed label set, asked for wherever the answer is committed; empty where it is open.
-    one_of: str = ""
-
-    def asked(self, slot: str | None) -> str:
-        """The whole ask, to a reply in text or on its one JSON *slot*."""
-        place = self.text if slot is None else f"Put the final answer alone in the '{slot}' field."
-        return place + self.one_of
+    # The bank's closed label set, enumerated under the form; empty where it is open.
+    labels: tuple[str, ...] = ()
 
 
 def refuse_scorers_field(
@@ -545,12 +540,6 @@ class ParamFacts(FrozenModel):
     narrowed: bool = False
     # Its JSON Schema as the declaration states it (`optimizer.param_schemas`); `None` where it states a type alone.
     value_schema: dict[str, Any] | None = None
-
-    @property
-    def words(self) -> list[str]:
-        """What its schema admits beside `json_type`: `unbounded` over a count."""
-        arm = None if self.value_schema is None else param_arm(self.value_schema)
-        return arm.words if arm is not None and arm.valued else []
 
 
 class PipelineNode(FrozenModel):
@@ -654,8 +643,13 @@ class PipelineNode(FrozenModel):
             return ""
         slot = reply_slot(call, self.output_schema)
         if slot is None and not answers_in_json(call, self.output_schema):
-            return form.asked(None)
-        return form.asked(slot) if slot is not None and form.spans else ""
+            ask = form.text
+        elif slot is not None and form.spans:
+            ask = f"Put the final answer alone in the '{slot}' field."
+        else:
+            return ""
+        labels = " | ".join(form.labels)
+        return f"{ask}\nChoose exactly one of these labels: {labels}" if labels else ask
 
     @property
     def provider(self) -> str:
@@ -705,7 +699,6 @@ class PipelineNode(FrozenModel):
             key=key,
             kind=kind,
             json_type=json_type,
-            words=facts.words,
             description=facts.description or "",
             allowed=allowed,
             open=facts.open or key in self.open_prompt_fields,
@@ -721,7 +714,6 @@ class NodeParam(NamedTuple):
     key: str
     kind: ParamKind
     json_type: str | None  # `None`: the node declared no type
-    words: list[str]  # what it admits beside that type
     description: str
     allowed: list[str] | None  # `None` is no declared space, never an empty one
     open: bool  # a proposer may write it: an opened axis or an unheld prompt field
@@ -866,29 +858,20 @@ class TypedArm(NamedTuple):
     arm: Mapping[str, Any]
     json_type: str
     words: list[str]
-    valued: int  # its arms taking any value of their type
+    valued: bool
     nullable: bool
 
 
 def typed_arm(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> TypedArm:
     """The one reading of a property's typed arm: its widest valued arm (a `number` over an
     `integer`), else its first typed one; every word arm (`unbounded`) an option beside it."""
-    stated = [prop] if "type" in prop else prop.get("anyOf") or [prop]
-    arms = [defs[a["$ref"].rsplit("/", 1)[-1]] if "$ref" in a else a for a in stated]
+    arms = [defs[a["$ref"].rsplit("/", 1)[-1]] if "$ref" in a else a for a in prop.get("anyOf") or [prop]]
     typed = [a for a in arms if a.get("type") != "null"]
     words = [str(v) for a in typed for v in a.get("enum") or ([a["const"]] if "const" in a else [])]
     valued = [a for a in typed if "enum" not in a and "const" not in a]
-    arm = next((a for a in valued if a.get("type") == "number"), (valued or typed or arms)[0])
+    arm = next((a for a in valued if a.get("type") == "number"), valued[0] if valued else typed[0])
     json_type = arm.get("type") or ("object" if "properties" in arm else "string")
-    return TypedArm(arm, json_type, words, len(valued), len(typed) < len(arms))
-
-
-def param_arm(schema: Mapping[str, object]) -> TypedArm | None:
-    """The typed arm a param's own schema states: `None` where it reaches a `$ref`, names no type, or takes values of two."""
-    if "$ref" in json.dumps(schema):
-        return None
-    read = typed_arm(schema, {})
-    return read if isinstance(read.arm.get("type"), str) and read.valued < 2 else None
+    return TypedArm(arm, json_type, words, bool(valued), len(typed) < len(arms))
 
 
 def knob_row(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> dict[str, Any]:
@@ -1298,8 +1281,6 @@ class PipelineSchema(FrozenModel):
                     # The toggle's whole space is its menu; the run refuses `json` until a schema exists.
                     menu = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
                     options = list(dict.fromkeys([*menu, *permitted]))
-                elif row.words:
-                    options = permitted = list(row.words)
                 never = never_axis(key)
                 reach = {"proposer": row.open, "optimizer": key in (own_axes or {}).get(n.name, set())}
                 movable: list[MovableAgent] = (

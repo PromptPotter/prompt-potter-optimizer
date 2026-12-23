@@ -83,10 +83,9 @@ matcher sees the raw envelope, and one digging a field out of a whole response i
 Display-side extraction is a third thing (`application/views/render/sample.py`).
 
 **The form a prompt asks for is the scorer's, never authored.** `formula/matchers.py::reply_form` reads it off
-the matcher and the bank (a closed label set is asked for as its labels, never as a span), and
-`pipeline_resolve.py::laid_reply_form` lays it
+the matcher (plus the bank's closed label set, one clause), and `pipeline_resolve.py::laid_reply_form` lays it
 on the resolved chain's scored node, never on an individual. Each point renders it per its own mode
-(`pipeline_schema.py::PipelineNode.reply_at`): in `text` the matcher's `form` (`closed_form`) sentence, in `json` on one slot
+(`pipeline_schema.py::PipelineNode.reply_at`): in `text` the matcher's `form` sentence, in `json` on one slot
 that slot alone, so a mode flip carries its own. Where it answers none (no matcher, a matcher declaring no
 form) the field stays authored. Every door that would write it is refused by one def
 (`pipeline_schema.py::PipelineNode.taking`).
