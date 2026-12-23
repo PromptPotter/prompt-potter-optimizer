@@ -73,13 +73,13 @@ def _critique_line(critique: CritiqueReadout | None) -> str:
     return f"  critique: its fix names {axis.strip() if named else 'no axis'}; {clusters} clusters"
 
 
-class _Edit(NamedTuple):
+class _LocusEdit(NamedTuple):
     locus: str
     # The characters added or cut; ``None`` where the locus holds no prompt text.
     chars: int | None
 
 
-def _edits(arm: ArmState, held: Mapping[str, OptSearchPoint]) -> list[_Edit] | None:
+def _edits(arm: ArmState, held: Mapping[str, OptSearchPoint]) -> list[_LocusEdit] | None:
     """What *arm* moved off its own parent; ``None`` where no round of the line holds that parent."""
     parents = arm.individual.lineage.parent_ids
     if not parents or (parent := held.get(parents[0])) is None:
@@ -87,7 +87,7 @@ def _edits(arm: ArmState, held: Mapping[str, OptSearchPoint]) -> list[_Edit] | N
     delta, before = candidate_delta(arm.individual, parent), parent.loci()
     text = delta.prompt
     return [
-        _Edit(locus.name, len(text[locus]) - len(before.get(locus, "")) if locus in text else None)
+        _LocusEdit(locus.name, len(text[locus]) - len(before.get(locus, "")) if locus in text else None)
         for locus in delta.moved
     ]
 
