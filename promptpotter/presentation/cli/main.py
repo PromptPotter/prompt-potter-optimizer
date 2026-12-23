@@ -27,7 +27,6 @@ from promptpotter.domain.command_payloads import (
     ArchiveMode,
     CampaignAddressed,
     CliSpelled,
-    CommandAddressed,
     CommandPayload,
     CompactArchivePayload,
     CycleAddressed,
@@ -43,12 +42,18 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.read_inputs import (
+    ArchiveInventoryInput,
+    BulletinsInput,
+    CommandInput,
     CycleDashboardInput,
     CycleExportInput,
     DatasetCellsInput,
     EvidenceInput,
     HeadToHeadPriceInput,
     HierarchyInput,
+    MachineStatusInput,
+    ReadInput,
+    TrailInput,
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import OnDivergence
@@ -74,45 +79,21 @@ class Arg:
 
 
 class ReadVerb(NamedTuple):
-    """Its flags are its `fields` model's (`domain/read_inputs.py`), each said by its description,
+    """Its help is its `fields` model's docstring and its flags that model's fields, each said by its description,
     then `args`: the keyword-only parameters of its renderer, which no wire carries."""
 
     name: str
-    help: str
+    fields: type[ReadInput]
     args: tuple[Arg, ...] = ()
-    fields: type[CliSpelled] | None = None
 
 
 READ_VERBS: dict[ReadKind, ReadVerb] = {
-    ReadKind.EVIDENCE: ReadVerb(
-        "evidence",
-        help="What a SET of subjects jointly says: the campaigns' bench headlines head-to-head, "
-        "never paired where one bench set did not grade them all, then the roster, whether their "
-        "levels are comparable at all, the cell/subject/residual decomposition, what the "
-        "selection can resolve at its current width, the run-order confound, and (with --ranking) "
-        "the measured edits. Read-only, zero spend, no LLM calls; naming a leader, never adopting one.",
-        fields=EvidenceInput,
-    ),
-    ReadKind.HEAD_TO_HEAD_PRICE: ReadVerb(
-        "price-head-to-head",
-        help="Price a planned head-to-head before it is minted: every budget point, arm and "
-        "replicate a plan file declares, in dollars, calls and wall clock, at the cell price the "
-        "archive measured on this bank and its models and each optimizer's measured rounds, then "
-        "print the one command that mints them. No LLM call, zero spend.",
-        fields=HeadToHeadPriceInput,
-    ),
-    ReadKind.HIERARCHY: ReadVerb(
-        "cycles",
-        help="Every cycle of every active campaign you own that loads (`--lifecycle` for the others), with its run "
-        "state (`run_phase`) — derived at each read and written to no file, so this is where a terminal reads which "
-        "runs are live, then each head-to-head's arms by key. Read-only, zero spend.",
-        fields=HierarchyInput,
-    ),
+    ReadKind.EVIDENCE: ReadVerb("evidence", EvidenceInput),
+    ReadKind.HEAD_TO_HEAD_PRICE: ReadVerb("price-head-to-head", HeadToHeadPriceInput),
+    ReadKind.HIERARCHY: ReadVerb("cycles", HierarchyInput),
     ReadKind.CYCLE_EXPORT: ReadVerb(
         "export",
-        help="One reading of a cycle, chosen by what you do with it next — the same tiers the webapp's copy and "
-        "download offer and `GET /cycles/{address}/export?tier=` serves. `chat` and `report` print text to paste; `deploy` "
-        "prints `export.json`; `notebook` and `package` write a folder. Read-only, zero spend.",
+        CycleExportInput,
         args=(
             Arg(
                 "--out",
@@ -123,38 +104,14 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
                 "a several-file tier under ./<name>/).",
             ),
         ),
-        fields=CycleExportInput,
     ),
-    ReadKind.CYCLE_DASHBOARD: ReadVerb(
-        "dashboard",
-        help="One cycle's live dashboard, the body `GET /cycles/{address}/dashboard` serves every door: its run phase "
-        "(derived at each read, not the file's `declared_phase`), why it is paused, the verb its admission offers, its "
-        "rounds and spend. `--json` prints the body. Read-only, zero spend.",
-        fields=CycleDashboardInput,
-    ),
-    ReadKind.DATASET_CELLS: ReadVerb(
-        "measurement-log",
-        help="A dataset's measurement log, the body `GET /datasets/{name}/cells` serves every door: its samples "
-        "ranked hardest first, each measurement graded under the campaign that bought it, the ungraded counted and "
-        "an unreadable campaign named. `--json` prints the body. Read-only, zero spend.",
-        fields=DatasetCellsInput,
-    ),
-    ReadKind.COMMAND: ReadVerb(
-        "command",
-        help="Where one command you sent stands, by the id its door answered: running, done, "
-        "refused, or each job a launch launched. Read-only, zero spend.",
-        fields=CommandAddressed,
-    ),
-    ReadKind.BULLETINS: ReadVerb(
-        "bulletins",
-        help="What the host posted to every account, newest first, each marked once you dismissed "
-        "it (`dismiss-bulletin`). Read-only, zero spend.",
-    ),
-    ReadKind.MACHINE_STATUS: ReadVerb(
-        "machine-status",
-        help="How many campaigns the machine runs and admits, and where your queued launches "
-        "stand in line. Read-only, zero spend.",
-    ),
+    ReadKind.CYCLE_DASHBOARD: ReadVerb("dashboard", CycleDashboardInput),
+    ReadKind.DATASET_CELLS: ReadVerb("measurement-log", DatasetCellsInput),
+    ReadKind.COMMAND: ReadVerb("command", CommandInput),
+    ReadKind.BULLETINS: ReadVerb("bulletins", BulletinsInput),
+    ReadKind.TRAIL: ReadVerb("trail", TrailInput),
+    ReadKind.ARCHIVE_INVENTORY: ReadVerb("archive-inventory", ArchiveInventoryInput),
+    ReadKind.MACHINE_STATUS: ReadVerb("machine-status", MachineStatusInput),
 }
 
 
@@ -565,7 +522,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     Verb(
         "ab",
         "cli.commands.measure:cmd_ab",
-        terminal_only="it replays recorded decisions under the engine this checkout runs, which no server door holds",
+        terminal_only="no read: the session it replays in files the dataset's bank and may claim the machine",
         welcome=True,
         help="Re-derive a campaign's decisions under the current engine. A deterministic A/B "
         "replay of the active campaign, or --campaign: re-derive every recorded decision (winner / eliminations / L2-L3 triggers) under "
@@ -635,13 +592,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     Verb(
         "compact-archive",
         "cli.commands.writes:cmd_compact_archive",
-        terminal_only="`inventory` reads the archive's disk across every tenant, which no kind's mode carries",
-        help="Count what the archive holds (`inventory`), move the fields nothing reads out of candidate measurement "
-        "rows into a gzip cold store beside them (`compact`), put them back (`restore`), delete the store "
-        "(`purge-cold`), or delete one dataset's answers (`reclaim`, which needs --dataset). `inventory` writes "
-        "nothing and refuses nothing: runs, cells, bytes and replay rate by dataset, run-label family and age, plus "
-        "the index rows carrying no detail file, which is what makes every other count an upper bound. It is what a "
-        "reclaim is sized against, so it is taken BEFORE a bulk delete — the delete destroys its own evidence. A "
+        help="Move the fields nothing reads out of candidate measurement rows into a gzip cold store beside them "
+        "(`compact`), put them back (`restore`), delete the store (`purge-cold`), or delete one dataset's answers "
+        "(`reclaim`, which needs --dataset; size it with `archive-inventory` first). A "
         "measurement row is paid LLM spend, so `compact` never drops a field — it moves pipeline_data's "
         + ", ".join(f"`{key}`" for key in sorted(COLD_PIPELINE_KEYS))
         + ", and stamps the "
@@ -649,7 +602,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "serve the overwhelming majority of cache replays. Refuses while any cycle can still append. Dry-run by "
         "default; `purge-cold --apply` and `reclaim --apply` are the irreversible steps. Pure disk work, zero spend.",
         args=(
-            Arg("mode", choices=["inventory", *get_args(ArchiveMode.__value__)], help="Which step to run."),
+            Arg("mode", choices=get_args(ArchiveMode.__value__), help="Which step to run."),
             *_model_args(CompactArchivePayload, "mode"),
         ),
     ),
@@ -698,14 +651,13 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         ),
     ),
     Verb(
-        "trail",
-        "cli.commands.reads:cmd_trail",
-        terminal_only="the operator's audit read across accounts, outside every tenant's door",
+        "read",
+        "cli.commands.reads:cmd_read_at",
+        terminal_only="it spells any read by its address, which is every other door's own spelling",
         entry=Entry.READS,
-        help="What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt "
-        "the server refused and every command, the terminal's own included. Bare, this tenant's; "
-        "with an EMAIL, every account on the box that carries it. Read-only, zero spend.",
-        args=(Arg("email", nargs="?", default="", help="An account's email address."),),
+        help="Any read by its address, its route filled and then its query: `read /machine-status`, "
+        "`read '/hierarchy?depth=0'`. A read with a verb of its own prints as that verb does, any other its JSON.",
+        args=(Arg("address", help="The read's address, as the browser asks it below `/api/v1`."),),
     ),
     Verb(
         "offer-extras",
@@ -747,12 +699,21 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
 )
 
 
+def _described(model: type[BaseModel]) -> str:
+    return " ".join((model.__doc__ or "").split())
+
+
 def read_verb(read: ReadKind) -> Verb:
-    """The read's terminal verb, its `READ_VERBS` row: its fields model's flags, then the renderer's."""
+    """The read's terminal verb, its `READ_VERBS` row: its fields model's words and flags, then the renderer's."""
     said = READ_VERBS[read]
-    fields = () if said.fields is None else _addressed(said.fields)
-    args = (*fields, *said.args)
-    return Verb(said.name, "cli.commands.reads:cmd_read", help=said.help, args=args, read=read, entry=Entry.READS)
+    return Verb(
+        said.name,
+        "cli.commands.reads:cmd_read",
+        help=_described(said.fields),
+        args=(*_addressed(said.fields), *said.args),
+        read=read,
+        entry=Entry.READS,
+    )
 
 
 def command_verb(kind: CommandKind) -> Verb:
@@ -762,7 +723,7 @@ def command_verb(kind: CommandKind) -> Verb:
     return Verb(
         kind.cli_verb,
         "cli.commands.writes:cmd_command",
-        help=" ".join((model.__doc__ or "").split()),
+        help=_described(model),
         args=_addressed(model, implied=kind.implied_target),
     )
 
