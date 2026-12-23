@@ -45,7 +45,6 @@ from promptpotter.domain.spend import (
     SpendCount,
     TokenAccount,
     TokenUsageKind,
-    UserSpend,
     draws_coupon,
     parts_sum,
     usd_room,
@@ -326,16 +325,6 @@ class SpendBook:
     def binds(self, kind: TokenUsageKind) -> bool:
         return kind in METER_KINDS[self.meters]
 
-    @property
-    def spent(self) -> UserSpend:
-        """What the share counted, an unread replay at its bound, and what its unpriced bills hold; it counts no
-        unpriced parts, so theirs is unknown."""
-        billed, replays_usd, unpriced = self._spent(money := self.charges.money(), host=False)
-        used = usd_sum(billed.usd, replays_usd)
-        if used is None or billed.tokens is None or unpriced is None:
-            raise self._unknown(self.count(money), "the run's next send")
-        return UserSpend(used, billed.tokens, 0, None, unpriced)
-
     def _filed(self, money: Money, hold: Hold) -> TokenUsageKind | None:
         """*hold*'s kind as this book files it; ``None`` where its kept holds miss its job."""
         kind, above = hold.resource, hold.parent
@@ -458,12 +447,12 @@ class SpendBook:
             return Amount()
         count = self.count(money, host=host, beside=beside)
         if not host and _uncounted(limit, count):
-            raise self._unknown(count, "a run it spawns")
+            raise self.unknown(count, "a run it spawns")
         return limit.less(count.counted, count.out)
 
     def exhausted(self) -> ErrorCategory | None:
         """The share spent by what settled: a call still out stops nothing, and an unknown count refuses the next
-        send in its own words (`_unknown`)."""
+        send in its own words (`unknown`)."""
         share, left = self.allotment, Amount()
         if share.usd is not None or share.tokens is not None:
             left = share.less(self.count().counted)
@@ -609,7 +598,7 @@ class SpendBook:
     def refuse_unless_room(self, side: _Side, each: SendBound, what: str) -> NoReturn:
         """The refusal of *side*, in what the book reads at this refusing read."""
         if side.category is ErrorCategory.NO_RATE:
-            raise self._unknown(self.count(), what)
+            raise self.unknown(self.count(), what)
         refusal = self._refusal(side.category, side.reserve, each, what)
         if side.reserve and not self.reserve_is_own():
             # Whether a key of the account's own would pay this send is not the book's to know.
@@ -633,7 +622,7 @@ class SpendBook:
             if METER_PRICES_REPLAYS[book.meters] and book.binds(filed_as) and book.allotment.usd is not None:
                 raise _no_rate(what, ())
 
-    def _unknown(self, count: SpendCount, what: str) -> SendRefusedError:
+    def unknown(self, count: SpendCount, what: str) -> SendRefusedError:
         """The refusal of *what* under a share whose *count* holds a figure nothing states: no room is left to read."""
         on = "its job's hold" if self.metered_on is None else self.charges.held_on(self.metered_on)
         said = count_text(count, CEILING_METER_LABELS[self.meters], on=self.allotment)

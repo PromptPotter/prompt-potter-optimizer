@@ -320,10 +320,9 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   a hold out with no USD bound makes `spend_book.py::SpendBook.left` null and `_room` skips the dollar axis. Root: an
   amount names which of the two it is. **Re-test:** `left`, under a dollar cap with an unbounded hold out, does not
   read as no bound.
-- **A total does not say what it left out** (r16f, 12-23): `spend_book.py::SpendBook.spent` states `unpriced_tokens` 0
-  for a count it never took, and `bench/line.py::_bench_counted`'s set-aside leaves out a bench part nothing priced.
-  Root: a total carries its unknown part. **Re-test:** the count reads `None` there, and a set-aside over an unpriced
-  bench part reads unknown.
+- **A total does not say what it left out** (r16f, 12-23): `bench/line.py::_bench_counted`'s set-aside leaves out a
+  bench part nothing priced. Root: a total carries its unknown part. **Re-test:** a set-aside over an unpriced bench
+  part reads unknown.
 - **`UserSpend.plus` sums rounded sums pairwise** (r16f, 12-23): `domain/spend.py::UserSpend`'s total can move in its
   last digits with the grouping. Root: a sum is `usd_sum` over its parts. **Re-test:** one set of bills, added in two
   groupings, gives equal digits.
