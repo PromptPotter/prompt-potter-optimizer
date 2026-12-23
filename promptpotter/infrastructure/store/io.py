@@ -517,7 +517,7 @@ CYCLES_DIR = "cycles"
 DRAFTS_DIR = "drafts"
 # Beside `projects/`, never in it: no tenant walk can take an install's home for an account.
 ARCHIVE_HOMES_DIR = ".archives"
-# Under a workspace: its own ledger, its command log, its head-to-heads.
+# Under a workspace: its own ledger, its command log.
 WORKSPACE_STATE_DIR = ".workspace"
 # A workspace, from the data root: an account's, or an inner tree's (`.inner/<owner path>/<tenant>`).
 WORKSPACE_SHAPES = (f"{PROJECTS_DIR}/*", f"{INNER_TREES_DIR}/*/*")

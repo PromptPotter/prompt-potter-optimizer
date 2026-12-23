@@ -122,13 +122,13 @@ def _refuse_membership(stores: Stores, root: Campaign, campaign: str, name: str)
         raise ConflictError(
             f"{root.campaign_id} cannot join {campaign}: these measured different datasets; nothing in them reads side "
             "by side",
-            code="arm_off_bench_set",
+            code="root_off_bench_set",
         )
     if name in others:
         raise ConflictError(
             f"{name} of {campaign} is campaign {others[name].campaign_id} already; nothing was changed: send a `label` "
             "no root there holds",
-            code="arm_taken",
+            code="root_label_taken",
         )
     # An act minting under the name read its roots before this one asks (`CampaignStore.hold_campaign`).
     if (holder := stores.charges.claimer_of(campaign)) is not None:
@@ -137,7 +137,7 @@ def _refuse_membership(stores: Stores, root: Campaign, campaign: str, name: str)
         if hold is not None and hold.hold_id in money.open:
             raise ConflictError(
                 f"another act is minting roots of {campaign}; nothing was changed, so retry once it ends",
-                code="head_to_head_busy",
+                code="campaign_busy",
                 details={"job_id": holder},
             )
 

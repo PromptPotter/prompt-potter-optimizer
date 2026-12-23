@@ -6,7 +6,7 @@ import json
 import re
 from collections import ChainMap
 from collections.abc import Mapping
-from typing import Annotated, Any, ClassVar, Literal, NamedTuple, TypeVar, get_args
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, TypeVar, get_args
 
 from pydantic import (
     AfterValidator,
@@ -23,7 +23,7 @@ from pydantic import (
 )
 
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
-from promptpotter.domain.campaign import ArmName
+from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_paths import CycleAddress, CycleHop, CyclePath, Subject
 from promptpotter.domain.dataset_name import DatasetName
@@ -303,7 +303,7 @@ class CleanupEmptyCyclesPayload(CyclePayload, kind=CommandKind.CLEANUP_EMPTY_CYC
 class ChangeRunLimitsPayload(CyclePayload, kind=CommandKind.SET_LIMITS):
     """Raise or lower an existing cycle's spend, token, round or wall-clock bound, or switch its
     overshoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`.
-    Spend is clamped against the account allowance. On an arm of a head-to-head it moves that arm
+    Spend is clamped against the account allowance. On a root of a comparison it moves that root
     alone, and leaves the comparison only when a ceiling or the switch moved."""
 
     # An axis it does not name stays as it stands; ``unbounded`` lifts it.
@@ -456,7 +456,7 @@ class EditCampaignPayload(CampaignPayload, kind=CommandKind.EDIT_CAMPAIGN):
         max_length=200,
         description='Its name wherever a human reads it, its campaign\'s too; `""` restores the dataset-name fallback.',
     )
-    campaign: ArmName | None = Field(
+    campaign: RootName | None = Field(
         default=None,
         description="The campaign it joins, by name, leaving the one it stands in; null leaves and joins none. Unsent "
         "moves nothing.",
@@ -580,57 +580,8 @@ _M = TypeVar("_M", bound=BaseModel)
 Sent = Annotated[_M, PlainSerializer(sent, return_type=dict[str, JsonValue])]
 
 
-# The terminal's spelling of a `--set` pair, and of an arm with its knobs after its optimizer.
+# The terminal's spelling of a `--set` pair.
 SET_GRAMMAR = "PATH=VALUE"
-ARM_GRAMMAR = f"KEY=OPTIMIZER[,{SET_GRAMMAR}…]"
-
-
-class ArmRequest(StrictModel):
-    """One arm as asked: its key, and the optimizer it runs with that optimizer's knobs."""
-
-    arm_key: ArmName
-    optimization: Sent[OptimizationOverrides] = Field(
-        description="Laid over the dataset's own `optimization`: `optimizer` is required, and "
-        "`halt_at_fitness` is refused, since every arm runs the head-to-head's budget to its end."
-    )
-
-    @model_validator(mode="after")
-    def _runs_the_head_to_heads_budget(self) -> ArmRequest:
-        sent = self.optimization.model_fields_set
-        if "optimizer" not in sent:
-            raise ValueError("an arm names the optimizer it runs")
-        if "halt_at_fitness" in sent:
-            raise ValueError("an arm sets no halt_at_fitness: every arm runs the head-to-head's budget to its end")
-        return self
-
-
-class HeadToHeadRequest(StrictModel):
-    """Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone."""
-
-    head_to_head_id: ArmName
-    arms: list[ArmRequest] = Field(
-        min_length=1,
-        max_length=16,
-        description="An id already declared takes these as further arms, each graded on its bench set; one that searches "
-        "apart from it is read as not controlled.",
-    )
-    budget: Budget = Field(
-        default_factory=Budget,
-        description="Every arm's own: each campaign spends up to it on its own book. An axis left "
-        "out is the dataset's.",
-    )
-
-    @model_validator(mode="after")
-    def _keys_distinct(self) -> HeadToHeadRequest:
-        keys = [arm.arm_key for arm in self.arms]
-        if len(set(keys)) != len(keys):
-            raise ValueError("an arm key names one arm")
-        return self
-
-    def declared_optimization(self, arm: ArmRequest) -> dict[str, JsonValue]:
-        budget = self.budget.model_dump(mode="json", exclude_unset=True)
-        return {**sent(arm.optimization), **({"budget": budget} if budget else {})}
-
 
 # The terminal's spelling of a root: its label, the address it starts from, and each key it lays over that.
 ROOT_GRAMMAR = f"LABEL[:from=ADDRESS][,{SET_GRAMMAR}…]"
@@ -672,7 +623,7 @@ class RootPatch(StrictModel):
 class RootStart(StrictModel):
     """One root a start mints: what its campaign calls it, what it starts from, and what it lays over that."""
 
-    label: ArmName
+    label: RootName
     from_: RootAddress | None = Field(
         default=None,
         description="Null starts from the dataset. A campaign's address brings that root's origin and treatment; a "
@@ -681,46 +632,49 @@ class RootStart(StrictModel):
     patch: Sent[RootPatch] = Field(default_factory=RootPatch, description="Laid over what it starts from, last.")
 
 
-class StartCheckinPayload(LaunchPayload, DraftPayload, kind=CommandKind.START_CHECKIN):
-    """The draft says what the campaign IS; ``budget`` bounds what THIS launch spends, and no
-    draft field holds it. Acked at admission, so it lands with the draft on the root cycle."""
+class RootsPayload(LaunchPayload):
+    """A launch that mints the roots of a campaign, all admitted or none; each then mints or refuses alone."""
 
-    cli_spellings: ClassVar[Mapping[str, str]] = {"draft_id": "--draft"}
-    budget: Budget = Budget()
-    into: ArmName | None = Field(default=None, description="The campaign its root joins, by name; null joins none.")
-    head_to_head: HeadToHeadRequest | None = Field(
+    cli_spellings: ClassVar[Mapping[str, str]] = {"roots": "--root", "into": "--into"}
+    roots: list[RootStart] = Field(
+        default_factory=list,
+        max_length=16,
+        description="Two or more are one comparison, each on the act's budget and graded on one bench set. One from a "
+        "root with nothing laid over it is a copy: that root's own declaration and start, on the next draw.",
+    )
+    into: RootName | None = Field(
         default=None,
-        description="Start the draft as these arms of one head-to-head, its origin every arm's, "
-        "in place of one campaign. Its own `budget` binds each arm, so `budget` is refused "
-        "beside it.",
+        description="The campaign its roots join, by name. Null: a copy joins its source's, any other named root a "
+        "campaign named for this act, and an unnamed one none.",
+    )
+    budget: Budget = Field(
+        default=Budget(),
+        description="Each root's own: it spends up to it on its own book. An axis left out is the dataset's.",
     )
 
+    @property
+    def copies(self) -> bool:
+        """One root from another with nothing laid over it: its source's declaration, whole."""
+        return False
+
     @model_validator(mode="after")
-    def _arms_run_their_own_budget(self) -> StartCheckinPayload:
-        if self.head_to_head is not None and self.budget.named:
-            raise ValueError("a head-to-head's arms run its budget")
-        if self.head_to_head is not None and self.lookahead is not None:
-            raise ValueError("a head-to-head's arms start one at a time; press each arm's own")
-        if self.head_to_head is not None and self.into is not None:
-            raise ValueError("a head-to-head's arms join the campaign its id names")
+    def _roots_are_one_act(self) -> Self:
+        labels = [root.label for root in self.roots]
+        if len(set(labels)) != len(labels):
+            raise ValueError("a label names one root")
+        if len(self.roots) > 1 and self.lookahead is not None:
+            raise ValueError("the roots of one act start one at a time; press each root's own look-ahead")
         return self
 
 
+class StartCheckinPayload(RootsPayload, DraftPayload, kind=CommandKind.START_CHECKIN):
+    """The draft says what the campaign IS, and each root starts from its origin; ``budget`` bounds what THIS launch
+    spends, and no draft field holds it. Acked at admission, so it lands with the draft on the root cycle."""
+
+    cli_spellings: ClassVar[Mapping[str, str]] = {"draft_id": "--draft"}
+
+
 _STATED = "A campaign declaration standing in for the dataset's own `dataset.yaml::campaign`, laid over the defaults"
-
-
-class MintHeadToHeadPayload(CommandPayload, kind=CommandKind.HEAD_TO_HEAD):
-    """Mint arms of one head-to-head on a dataset in one act and launch each — every arm planned,
-    priced and admitted before any is minted, so a refused arm leaves none behind."""
-
-    dataset_name: PayloadDatasetName
-    head_to_head: HeadToHeadRequest
-    campaign_config: Sent[CampaignLayer] | None = Field(default=None, description=f"{_STATED}, every arm's")
-    cli_spellings: ClassVar[Mapping[str, str]] = {
-        "dataset_name": "dataset",
-        "head_to_head.head_to_head_id": "--head-to-head",
-        "head_to_head.arms": "--arm",
-    }
 
 
 # The split as `CampaignLayer` lays it: each count optional, only the sent ones moving.
@@ -728,27 +682,14 @@ class SplitLayer(get_args(CampaignLayer.model_fields["dataset_split"].annotation
     """A `dataset_split` an operator sends, laid over the dataset's own."""
 
 
-class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
+class MintCampaignPayload(RootsPayload, kind=CommandKind.MINT_CAMPAIGN):
     """Mint the roots of a campaign on an authored dataset and launch each; none named is one root from the dataset."""
 
-    cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset", "roots": "--root", "into": "--into"}
+    cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset"}
     dataset_name: PayloadDatasetName
-    roots: list[RootStart] = Field(
-        default_factory=list,
-        max_length=16,
-        description="Two or more are one comparison, all admitted or none, each on the act's budget and graded on one "
-        "bench set. One from a root with nothing laid over it is a copy: that root's own declaration and start, on "
-        "the next draw.",
-    )
-    into: ArmName | None = Field(
-        default=None,
-        description="The campaign its roots join, by name. Null: a copy joins its source's, and any other named root "
-        "a campaign named for this act.",
-    )
     dataset_split: Sent[SplitLayer] | None = Field(
         default=None, description="Laid over the dataset's own `dataset_split`; `bench` rows leave every root's search."
     )
-    budget: Budget = Budget()
     step_rounds: StepRounds = None
     optimization: Sent[OptimizationOverrides] | None = Field(
         default=None,
@@ -767,7 +708,6 @@ class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
 
     @property
     def copies(self) -> bool:
-        """One root from another with nothing laid over it: its source's declaration, whole."""
         laid = (self.optimization, self.campaign_config, self.dataset_split, self.task_text)
         match self.roots:
             case [RootStart(from_=str(address)) as root]:
@@ -776,14 +716,9 @@ class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
         return False
 
     @model_validator(mode="after")
-    def _roots_are_one_act(self) -> MintCampaignPayload:
-        labels = [root.label for root in self.roots]
-        if len(set(labels)) != len(labels):
-            raise ValueError("a label names one root")
+    def _joins_by_a_named_root(self) -> MintCampaignPayload:
         if self.into is not None and not self.roots:
             raise ValueError("`into` names the campaign its roots join: name a root")
-        if len(self.roots) > 1 and self.lookahead is not None:
-            raise ValueError("the roots of one act start one at a time; press each root's own look-ahead")
         return self
 
 

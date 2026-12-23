@@ -46,8 +46,8 @@ class CampaignLaunch:
     draft_id: str | None = None
     # The campaign a fork spends on before its cut names its cycle; null for every other launch.
     campaign_id: str | None = None
-    # The seat of a head-to-head's arm among the jobs asked with it; null for every other launch.
-    arm: str | None = None
+    # The label its root was asked under, whatever its campaign calls it since; null where its start named no root.
+    label: str | None = None
     kind: Literal["campaign_launch"] = "campaign_launch"
 
 
@@ -173,8 +173,8 @@ class Job:
         """What holds the slot, in words: every surface naming a job says it this way."""
         where = None if self.hop is None else f"{self.hop.campaign_id}/{self.hop.cycle_id}"
         match self.holder:
-            case CampaignLaunch(dataset_name=dataset, arm=str(arm)):
-                return f"arm {arm} on {where or dataset}"
+            case CampaignLaunch(dataset_name=dataset, label=str(label)):
+                return f"root {label} on {where or dataset}"
             case CampaignLaunch(campaign_id=str(parent), slot="machine"):
                 return where or f"a fork in {parent}"
             case CampaignLaunch(dataset_name=dataset, slot="machine"):

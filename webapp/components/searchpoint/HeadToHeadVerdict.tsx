@@ -73,13 +73,13 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
           graded by <code>{evaluatorId}</code>
         </span>
       </p>
-      {/* A declared arm that minted no campaign, by its key, with the refusal its job ended on. */}
-      {h2h.refused_arms.map((arm) => (
+      {/* A root asked and never minted, by its label, with the refusal its job ended on. */}
+      {h2h.refused_roots.map((root) => (
         <Said
-          key={arm.arm_key}
-          tone={arm.said.tone}
-          label={arm.said.label}
-          sub={`${arm.refusal.code}: ${refusalText(arm.refusal)}`}
+          key={root.label}
+          tone={root.said.tone}
+          label={root.said.label}
+          sub={`${root.refusal.code}: ${refusalText(root.refusal)}`}
         />
       ))}
       {h2h.notes.map((note) => (

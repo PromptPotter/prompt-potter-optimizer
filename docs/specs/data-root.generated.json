@@ -1084,7 +1084,7 @@
           },
           "Budget": {
             "additionalProperties": false,
-            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
+            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a comparison holds equal across its roots: cells, tokens, rounds and\nseconds are what each root's money bought, and differ by root.",
             "properties": {
               "rounds": {
                 "anyOf": [
@@ -1154,18 +1154,6 @@
             "additionalProperties": false,
             "description": "A campaign run on its *slot*: its hop is ``None`` until a fresh mint or a fork's cut lands it.",
             "properties": {
-              "arm": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Arm"
-              },
               "campaign_id": {
                 "anyOf": [
                   {
@@ -1200,6 +1188,18 @@
                 "title": "Kind",
                 "type": "string"
               },
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Label"
+              },
               "slot": {
                 "enum": [
                   "machine",
@@ -1227,7 +1227,6 @@
               "start-run",
               "fork-cycle",
               "mint-campaign",
-              "head-to-head",
               "start-checkin",
               "verify-candidate",
               "held-out",
@@ -2107,7 +2106,7 @@
           },
           "Budget": {
             "additionalProperties": false,
-            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
+            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a comparison holds equal across its roots: cells, tokens, rounds and\nseconds are what each root's money bought, and differ by root.",
             "properties": {
               "rounds": {
                 "anyOf": [
@@ -3011,7 +3010,7 @@
           },
           "Budget": {
             "additionalProperties": false,
-            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
+            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a comparison holds equal across its roots: cells, tokens, rounds and\nseconds are what each root's money bought, and differ by root.",
             "properties": {
               "rounds": {
                 "anyOf": [
@@ -3096,7 +3095,7 @@
                   }
                 ],
                 "default": null,
-                "description": "When the line's bench passes are sent — each a cell per bench row, the ranked `dataset_split.bench` and every bench-only row the bank declares. `manual` (default): a launch sends none and sets nothing aside for one; the operator asks for the headline (`held-out`), which grades the origin and the selection as they then stand. `at_end`: the origin's pass at launch, its price set aside under the ceiling, and the selection's once the run ends. `every_adoption`: as `at_end`, and the end grades every selection the line adopted, one pass each, so the line's held-out curve reads. No round is graded on the bench, so no selection reads the test set. An arm of a head-to-head is minted `at_end` where this says `manual`: its comparison is the bench score.",
+                "description": "When the line's bench passes are sent — each a cell per bench row, the ranked `dataset_split.bench` and every bench-only row the bank declares. `manual` (default): a launch sends none and sets nothing aside for one; the operator asks for the headline (`held-out`), which grades the origin and the selection as they then stand. `at_end`: the origin's pass at launch, its price set aside under the ceiling, and the selection's once the run ends. `every_adoption`: as `at_end`, and the end grades every selection the line adopted, one pass each, so the line's held-out curve reads. No round is graded on the bench, so no selection reads the test set. A root of a comparison is minted `at_end` where this says `manual`: its comparison is the bench score.",
                 "title": "Bench Trigger"
               },
               "dataset_split": {
@@ -3619,7 +3618,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on an arm of a head-to-head, which stops only on its record's rule.",
+                "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
                 "title": "Halt At Fitness"
               },
               "lives": {
@@ -4073,7 +4072,7 @@
           },
           "Budget": {
             "additionalProperties": false,
-            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
+            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a comparison holds equal across its roots: cells, tokens, rounds and\nseconds are what each root's money bought, and differ by root.",
             "properties": {
               "rounds": {
                 "anyOf": [
@@ -4486,7 +4485,7 @@
         "$defs": {
           "Budget": {
             "additionalProperties": false,
-            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
+            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a comparison holds equal across its roots: cells, tokens, rounds and\nseconds are what each root's money bought, and differ by root.",
             "properties": {
               "rounds": {
                 "anyOf": [
@@ -5952,7 +5951,7 @@
           },
           "Budget": {
             "additionalProperties": false,
-            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
+            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a comparison holds equal across its roots: cells, tokens, rounds and\nseconds are what each root's money bought, and differ by root.",
             "properties": {
               "rounds": {
                 "anyOf": [
