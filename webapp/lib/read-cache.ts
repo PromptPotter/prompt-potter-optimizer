@@ -1,5 +1,6 @@
 import {
   API,
+  door,
   failureKind,
   failurePasses,
   type Conditional,
@@ -333,7 +334,7 @@ export function dropCachedRead(id: string): void {
 function followFeed(signedIn: boolean): void {
   closeFeedStream?.();
   closeFeedStream =
-    signedIn && typeof EventSource !== "undefined"
+    signedIn && door.streams()
       ? openLiveStream<StampedFeedFrame>(() => `${API}${READ_ROUTES.feed}`, { surface: "feed" }, { frame: moved })
       : null;
 }

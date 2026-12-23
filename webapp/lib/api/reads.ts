@@ -1,4 +1,4 @@
-import { API, InvalidInputError, failureKind, failurePasses, jgetIfNoneMatch, jpost, send, toApiError } from "./client";
+import { InvalidInputError, door, failureKind, failurePasses } from "./client";
 import { operatorMessage } from "./errors";
 import { reportIncident } from "../diagnostics";
 import { namesCycle, type Pin } from "../address";
@@ -50,7 +50,7 @@ export function readUrl<K extends ReadKind>(
   const route = READ_ROUTES[kind].replace(/\{(\w+)(?::path)?\}/g, (_, slot: string) => enc(filled[slot]!));
   const q = new URLSearchParams(query);
   q.sort();
-  return `${API}${route}${q.size > 0 ? `?${q}` : ""}`;
+  return `${route}${q.size > 0 ? `?${q}` : ""}`;
 }
 
 // A read at *url*, answered as its row serves it: revalidated by its ETag where the row stamps one
@@ -65,7 +65,7 @@ function read<K extends keyof ReadAnswers, T extends ReadAnswers[K] | null = Rea
     id: url,
     kind,
     load: async (signal, etag, subject) => {
-      const res = await jgetIfNoneMatch<T>(url, tagged ? etag : null, signal, subject);
+      const res = await door.ask<T>(url, tagged ? etag : null, signal, subject);
       return res.kind === "ok" && !tagged ? { ...res, validator: null } : res;
     },
   };
@@ -88,12 +88,12 @@ export function activeRead(): ReadDescriptor<ReadAnswers["active-session"]> {
 
 export function healthRead(): ReadDescriptor<HealthResponse> {
   // No session row serves the public probe: asked once, answered whole.
-  const url = `${API}/health`;
+  const url = "/health";
   return {
     id: url,
     kind: "health",
     load: async (signal, _etag, subject) => {
-      const res = await jgetIfNoneMatch<HealthResponse>(url, null, signal, subject);
+      const res = await door.ask<HealthResponse>(url, null, signal, subject);
       return res.kind === "ok" ? { ...res, validator: null } : res;
     },
   };
@@ -302,14 +302,15 @@ export function machineStatusRead(): ReadDescriptor<ReadAnswers["machine-status"
 }
 
 // One reading of the cycle per tier, serialized by the server for every surface.
-export function exportUrl(address: string, tier: ExportTier): string {
-  return readUrl("cycle-export", { address }, { tier });
+const exportAddress = (address: string, tier: ExportTier) => readUrl("cycle-export", { address }, { tier });
+
+// Null where no link can leave this page.
+export function exportUrl(address: string, tier: ExportTier): string | null {
+  return door.href(exportAddress(address, tier));
 }
 
 export async function exportText(address: string, tier: ExportTier): Promise<string> {
-  const r = await send(exportUrl(address, tier));
-  if (!r.ok) throw await toApiError(r);
-  return r.text();
+  return (await door.send(exportAddress(address, tier))).text;
 }
 
 // `dashboard.json` is not a cycle file — read it through `dashboardRead`.
@@ -391,7 +392,7 @@ const HELD_SERIES_MAX = 16;
 async function loadDashboard(url: string, etag: string | null, signal: AbortSignal, subject?: string) {
   const held = heldSeries.get(url);
   const asked = held ? `${url}${url.includes("?") ? "&" : "?"}series=${enc(held.version)}` : url;
-  const res = await jgetIfNoneMatch<DashboardBody>(asked, etag, signal, subject);
+  const res = await door.ask<DashboardBody>(asked, etag, signal, subject);
   if (res.kind !== "ok" || !("series_version" in res.data)) return res;
   const dash = res.data;
   if (!dash.series_held) {
@@ -404,7 +405,7 @@ async function loadDashboard(url: string, etag: string | null, signal: AbortSign
   // Held is the version the frame was asked with; one dropped meanwhile is asked whole again.
   if (held?.version !== dash.series_version) {
     heldSeries.delete(url);
-    return jgetIfNoneMatch<DashboardBody>(url, null, signal, subject);
+    return door.ask<DashboardBody>(url, null, signal, subject);
   }
   return { ...res, data: { ...dash, rounds: held.rounds, line: [...held.line, ...dash.line] } };
 }
@@ -463,6 +464,12 @@ export function configMapRead(campaignId: string): ReadDescriptor<ReadAnswers["c
   return { ...read("config-map", readUrl("config-map", { campaign_id: campaignId })), subject: ACCOUNT };
 }
 
+// A READ whose subject will not fit in a URL, so it mints no `Idempotency-Key`.
+async function readByPost<T>(address: string, body: unknown, signal: AbortSignal): Promise<T> {
+  const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal };
+  return JSON.parse((await door.send(address, init)).text) as T;
+}
+
 export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "address">;
 
 // A read despite the POST: its subject is a fork asked as the editor holds it, which exists nowhere on disk yet.
@@ -473,7 +480,7 @@ export function forkPreviewRead(address: string, ask: ForkAsk): ReadDescriptor<R
     id: `${url}${SEP}${JSON.stringify(ask)}`,
     load: async (signal) => ({
       kind: "ok",
-      data: await jpost<ReadAnswers["cycle-fork-preview"]>(url, ask, signal),
+      data: await readByPost<ReadAnswers["cycle-fork-preview"]>(url, ask, signal),
       validator: null,
     }),
   };
@@ -494,7 +501,7 @@ export function startPreviewRead(draftId: string, ask: StartAsk): ReadDescriptor
     subject: ACCOUNT,
     load: async (signal) => ({
       kind: "ok",
-      data: await jpost<ReadAnswers["draft-start-preview"]>(url, ask, signal),
+      data: await readByPost<ReadAnswers["draft-start-preview"]>(url, ask, signal),
       validator: null,
     }),
   };
