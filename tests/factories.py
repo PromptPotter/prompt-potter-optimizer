@@ -287,6 +287,7 @@ def evaluator_over(*, verifier_graded: bool = False, **texts: str) -> Evaluator:
         LABEL_PARTS,
         table,
         verifier_graded=verifier_graded,
+        labels=None,
         bound_values={},
         nodes=(),
         replies=lambda _: None,

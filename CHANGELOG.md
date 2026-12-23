@@ -18,6 +18,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. A part's id is what its formula says. A dataset of yours that still says `scoring:` refuses the upgrade, named: write its `per_sample` as `fitness` and its `per_cell` as `objective` under `evaluator:`.
 - **The webapp's matcher picker and weight dials are gone**: you edit the evaluator's text, and a weight is a factor in the composite's formula. A lens names a part as `evaluator:<name>=<expression>`.
+- **Where a dataset's answers are a fixed set of labels, `label_match` and `em_match` read the one label a reply commits**: the label alone, or first and closed by `)`, `.` or `:` (`d) Cedar` commits `d`). Such a reply is in form, bold or not; one committing no label is out of form. Banked answers are graded again, never bought again, except a self-optimization run's inner cells.
 - **A part's unit follows the values it can take**: a 0/1 fitness, or a composite equal to one, reads as a rate.
 - **The round's latency, cost and token means are `mean_latency`, `mean_cost` and `mean_tokens`**, and they count an errored cell that was billed.
 - **Per-node recall and cache hits are parts keyed by node**, `node_recall[<node>]` and `cache_hit_rate[<node>]`.

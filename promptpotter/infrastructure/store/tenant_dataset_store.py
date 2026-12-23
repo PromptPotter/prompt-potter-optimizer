@@ -90,6 +90,12 @@ class TenantDatasetStore:
     def bank(self, digest: str) -> Bank | None:
         return _read_bank_file(self._bank_path(digest), Bank.read)
 
+    def closed_labels(self, digest: str) -> tuple[str, ...] | None:
+        """`Bank.closed_labels` of the bank *digest* names, which a grade off a cycle's records reads its replies by: a
+        bank no longer held refuses, never an open set."""
+        path = self._bank_path(digest)
+        return derived(("bank_closed_labels", path), sig=file_sig(path), compute=partial(_closed_labels, path))
+
     def rows(self, digest: str, slots: Iterable[int]) -> dict[int, Sample] | None:
         """Only *slots* validated: a page of a big bank builds the rows it shows and no others."""
         return _read_bank_file(
@@ -183,6 +189,12 @@ def read_bank(raw: bytes) -> Bank:
 def _read_bank_file[R](path: Path, read: Callable[[list[dict[str, Any]]], R]) -> R | None:
     """Every store read of a bank file, refused as a bank where its bytes or a row are not this build's."""
     return read_file(path, lambda raw: read(_bank_items(raw)), FileKind.BANK)
+
+
+def _closed_labels(path: Path) -> tuple[str, ...] | None:
+    if (bank := _read_bank_file(path, Bank.read)) is None:
+        raise FileUnreadableError(FileKind.BANK, path=path.name, reason="the bank is no longer held")
+    return bank.closed_labels
 
 
 def _keys(path: Path) -> frozenset[str]:

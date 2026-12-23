@@ -24,7 +24,13 @@ from promptpotter.application.scoring.formula.functions import (
     slots_of,
     two_valued,
 )
-from promptpotter.application.scoring.formula.matchers import FUNCTIONS, backend_rank, contracts, one_reading
+from promptpotter.application.scoring.formula.matchers import (
+    FUNCTIONS,
+    backend_rank,
+    closed_calls,
+    contracts,
+    reply_reader,
+)
 from promptpotter.application.scoring.replies import request_of
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -85,8 +91,10 @@ assert not (EVAL_BUILTIN_NAMES & CELL_BINDINGS.keys()), "a cell binding is named
 _CELL_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "cell")
 _PIPELINE_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "pipeline")
 _STATED = {name: row.contract for name, row in FUNCTIONS.table.items() if row.contract is not None}
-# The contract rows reading a span off a reply, and those placing the truth in a ranking of their own.
+# The contract rows reading a span off a reply, and those reading one label of a closed set, and those placing the truth in a
+# ranking of their own.
 _SPAN_ROWS = frozenset(name for name, c in _STATED.items() if c.answer is not None)
+_CLOSED_SET_ROWS = frozenset(name for name, c in _STATED.items() if c.equates is not None)
 _RANKING_ROWS = frozenset(name for name, c in _STATED.items() if c.ranking is not None)
 
 
@@ -496,9 +504,11 @@ class CompiledExpression(NamedTuple):
             return {key: self._number(value, subject) for key, value in cast("dict[str, object]", raw).items()}
         return self._number(raw, subject)
 
-    def number(self, record: Mapping[str, Any], subject: str) -> float:
+    def number(
+        self, record: Mapping[str, Any], subject: str, bound: Mapping[str, Callable[..., Any]] | None = None
+    ) -> float:
         """`evaluate` where one number is asked for: a map-valued text is refused."""
-        if isinstance(value := self.evaluate(record, subject), dict):
+        if isinstance(value := self.evaluate(record, subject, bound), dict):
             self._refuse("reads a number per key, where one number is asked for")
         return value
 
@@ -933,13 +943,15 @@ def compile_evaluator(
     bindings: Mapping[str, CellBinding],
     *,
     verifier_graded: bool,
+    labels: tuple[str, ...] | None,
     bound_values: Mapping[str, float],
     nodes: Sequence[PipelineNode],
     replies: ReplyRead | None = None,
 ) -> Evaluator:
     """THE compile of a campaign's map (B16), once per run. *bindings* is its table (`campaign_bindings`), *bound_values* each aggregate over a selection with a value (filed, or live for
-    a lens), *nodes* the chain's running nodes a cell's record reads (`cell_record`). ``verifier_graded`` has no
-    default: ``False`` would read as armed wherever a caller forgot it."""
+    a lens), *nodes* the chain's running nodes a cell's record reads (`cell_record`). ``verifier_graded`` and
+    *labels*, its bank's closed set (`Bank.closed_labels`), have no default: a forgotten one would read as armed, or
+    as an open bank."""
     _refuse_names(texts, bindings)
     parts = _with_own_parts(texts, graded_parts, bindings)
     knob = dict.fromkeys(graded_parts.model_dump().values())
@@ -960,7 +972,13 @@ def compile_evaluator(
     ranking = _ranking_row(parts)
     said = {
         name: _part_id(
-            {p: parts[p] for p in closures[name]}, reads[name], bindings, ranking, bound_values, named=name in knob
+            {p: parts[p] for p in closures[name]},
+            reads[name],
+            bindings,
+            ranking,
+            bound_values,
+            labels,
+            named=name in knob,
         )
         for name in order
     }
@@ -1003,16 +1021,18 @@ def compile_evaluator(
         filed,
         frozenset(knob),
         tuple(nodes),
+        labels,
     )
     return Evaluator(
         facts=EvaluatorFacts(
             id=evaluator_id({n: f.id for n, f in facts.items()}, graded_parts), parts=facts, graded_parts=graded_parts
         ),
+        labels=labels,
         texts={name: part.text for name, part in parts.items()},
         contract_rows=tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in graded)))),
         pending=pending,
         reads_cell=lambda cell, failed: read_cell(cell, failed)[0],
-        binds_rows=_row_binder(parts, pending, read_cell),
+        binds_rows=_row_binder(parts, pending, read_cell, closed_calls(labels)),
         sending=sending,
         reads_cold=any(row.cold for name in frozenset().union(*reads.values()) if (row := bindings.get(name))),
         asks_cell=_asker({n: parts[n] for n in numbered if not scoped[n]}, read_cell),
@@ -1094,12 +1114,19 @@ def _refuse_selections(
 _NODE_BOUND = frozenset({"cache_hit", "node_rankings"})
 
 
+def refuse_reply_read(compiled: CompiledExpression, evaluator: Evaluator) -> None:
+    """Over a closed label set, a text read off filed cells reads no reply of its own: its grade alone knows the set."""
+    if evaluator.labels is not None and (called := sorted(compiled.calls & _CLOSED_SET_ROWS)):
+        _refused(f"the {compiled.source} calls {called} over a closed label set: name an evaluator part that reads it")
+
+
 def proven_text(
     text: str, marker: PartText, evaluator: Evaluator, bindings: Mapping[str, CellBinding], *, subject: str
 ) -> CompiledExpression:
     """E8: a knob's *text* over the campaign's *evaluator* and table, refused (`ScoringFormulaError`, naming *subject*)
     where it does not compile, names what no cell of the campaign files, or does not fit its knob's *marker*."""
     compiled = compile_expression(text, source=subject)
+    refuse_reply_read(compiled, evaluator)
     parts = {
         name: compile_expression(t, source=f"evaluator part {name!r}", sends=True)
         for name, t in evaluator.texts.items()
@@ -1206,11 +1233,13 @@ def _part_id(
     bindings: Mapping[str, CellBinding],
     ranking: str | None,
     bound_values: Mapping[str, float],
+    labels: tuple[str, ...] | None,
     *,
     named: bool,
 ) -> dict[str, object]:
     """What a part's closure id hashes (`closure_said`): its closure's texts as Python spells them, its rows'
-    revisions, where each binding it reads is bound from: the rank pair, by the row placing it."""
+    revisions, where each binding it reads is bound from (the rank pair, by the row placing it), and the closed set a
+    row of it reads replies by."""
     ranked = "backend_rank" if ranking is None else f"{ranking}/{FUNCTIONS.get(ranking).revision}"
     held = {b: "unbound" if (row := bound(bindings.values(), b)) is None else row.source for b in read}
     return closure_said(
@@ -1218,6 +1247,7 @@ def _part_id(
         {c: FUNCTIONS.get(c).revision for part in closure.values() for c in part.calls},
         {b: ranked if b in _RANK_NAMES else source for b, source in held.items()},
         {a: bound_values.get(a) for part in closure.values() for a in part.closed},
+        labels if any(part.calls & _CLOSED_SET_ROWS for part in closure.values()) else None,
         named=named,
     )
 
@@ -1301,13 +1331,15 @@ def _cell_reader(
     filed: frozenset[str],
     knob: frozenset[str],
     nodes: tuple[PipelineNode, ...],
+    labels: tuple[str, ...] | None,
 ) -> Callable[[MeasuredCell, Mapping[str, str]], tuple[Grade, dict[str, Any]]]:
     """Each cell-scope part on one cell, and the record its parts were read off. *awaited* are the parts over a
     selection not yet closed, *filed* every part a role's part reads, every grader and every part reading one: a
     binding a cell lacks leaves such a part unscored there, and any other part absent, a cell it does not read. A
     grader reads its reply off *replies*, or the words its provider failed with (*failed*, by request)."""
     span_rows = {n: tuple(sorted(part.calls & _SPAN_ROWS)) for n, part in parts.items()}
-    spans = {n: one_reading(rows, lambda c: c.answer, "answer span") for n, rows in span_rows.items() if rows}
+    spans = {n: reply_reader(rows, labels) for n, rows in span_rows.items() if rows}
+    closed = closed_calls(labels)
 
     def read_cell(cell: MeasuredCell, failed: Mapping[str, str]) -> tuple[Grade, dict[str, Any]]:
         rank = None if cell.errored or rank_of is None else rank_of(cell)
@@ -1331,7 +1363,7 @@ def _cell_reader(
                 continue
             # A grader's part names its model, scored or absent: what a printer reads it as (J21).
             said: dict[str, object] = {} if (model := models.get(name)) is None else {"model": model}
-            bound = None if model is None else _grader_rows(name, replies, failed, said)
+            bound = closed if model is None else closed | _grader_rows(name, replies, failed, said)
             try:
                 values[name] = part.evaluate({**record, **values}, _CELL, bound)
             except BindingAbsentError as exc:
@@ -1397,6 +1429,7 @@ def _row_binder(
     parts: Mapping[str, CompiledExpression],
     pending: Iterable[str],
     read_cell: Callable[[MeasuredCell, Mapping[str, str]], tuple[Grade, dict[str, Any]]],
+    closed: Mapping[str, Callable[..., float]],
 ) -> Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]:
     calls = {text: call for part in parts.values() for text, call in part.closed.items() if text in pending}
 
@@ -1410,7 +1443,7 @@ def _row_binder(
             read: list[float] = []
             for record in records:
                 try:
-                    read.append(folded.number(record, "an origin row"))
+                    read.append(folded.number(record, "an origin row", closed))
                 except BindingAbsentError:
                     continue
             if read:
@@ -1437,10 +1470,10 @@ def fitness_rows(config: CampaignConfig) -> tuple[str, ...]:
 
 
 def _unbound(texts: Mapping[str, str], graded_parts: GradedParts, bindings: Iterable[CellBinding] = ()) -> Evaluator:
-    """*texts* compiled unbound over the core's and *bindings*' table. An id reads no bank, so the compile is the
-    labelled one."""
+    """*texts* compiled unbound over the core's and *bindings*' table: no bank is held, so the compile is a labelled,
+    open one's."""
     table = one_table((*CELL_BINDINGS.values(), *bindings))
-    return compile_evaluator(texts, graded_parts, table, verifier_graded=False, bound_values={}, nodes=())
+    return compile_evaluator(texts, graded_parts, table, verifier_graded=False, labels=None, bound_values={}, nodes=())
 
 
 def knob_text_reads(texts: Iterable[str], cfg: CampaignConfig) -> dict[str, dict[str, Any]]:

@@ -134,17 +134,20 @@ def closure_said(
     revisions: Mapping[str, int],
     sources: Mapping[str, str],
     bound: Mapping[str, float | None],
+    labels: tuple[str, ...] | None,
     *,
     named: bool,
 ) -> dict[str, object]:
     """Everything a part's value depends on, and nothing a reader does not read: its closure's texts as Python spells
-    them, the revision of each function it calls, the source of each binding it reads, each
-    bound value it reads (``None`` where none is filed yet), and whether the knob names it (its charge reads its `lo`).
-    What `closure_id` hashes."""
+    them, the revision of each function it calls, the source of each binding it reads, each bound value it reads
+    (``None`` where none is filed yet), the closed label set it reads a reply by, and whether the knob names it (its
+    charge reads its `lo`). What `closure_id` hashes."""
     said: dict[str, object] = {"texts": texts, "revisions": revisions, "sources": sources, "named": named}
     # A clause its closure reads nothing of is not said, not even empty: one changing shape re-keys its readers alone.
     if bound:
         said["bound"] = bound
+    if labels is not None:
+        said["labels"] = labels
     return said
 
 
@@ -165,6 +168,8 @@ class Evaluator:
     sheet carries, never the map."""
 
     facts: EvaluatorFacts
+    # The closed label set its replies are read by (`Bank.closed_labels`); ``None`` over an open bank.
+    labels: tuple[str, ...] | None
     # Each part's text, by name.
     texts: Mapping[str, str]
     # The contract rows the knob's parts' closures apply to `predicted`: what shapes the target.

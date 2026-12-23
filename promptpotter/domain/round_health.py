@@ -120,7 +120,7 @@ class OriginReading(FrozenModel):
     # False where every cell it scored is right; `None` where it scored none.
     headroom: bool | None
     # The misses and hits it read against a truth, and those whose reply its matcher read out of form
-    # (`Grade.answer_form`: a fallback, or no span at all).
+    # (`Grade.out_of_form`).
     misses: int
     misses_out_of_form: int
     hits: int
