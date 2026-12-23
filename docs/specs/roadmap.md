@@ -39,12 +39,9 @@ blocked root is asked before any free chain is picked):
   limit is the machine's capacity, read live.
 - **R04, then R01 and R06 — `LaunchRequest` and `Launched` go (DECIDED 2026-12-11: yes):** the mint runs in the job's process, which moves a
   REST mint's refusal to the job's ended line (no ledger row of its own; R04's first row states it).
-- **The fork-mint landing's wipe (DECIDED 2026-12-11: "Wipe scope yes"):** lost: forks that redrew a node's search
-  rows or cleared a key with no walked candidate named, and every run on top of one (a fork that set a value
-  translates, typed by its chain's filed pipeline); kept: every campaign, its origin run, plain rewinds, forks that
-  only picked a candidate or edited prompts, rebases, the archive, money book, job log and command log; money:
-  nothing refunded, a lost run's bills still count against its campaign's ceiling, and the dry run lists each lost
-  run before landing.
+- **The fork-mint landing's wipe (DECIDED 2026-12-11), superseded 2026-12-23**: no data is ever migrated, so no fork
+  translates; run data that no longer loads goes with `land-data --reset`
+  ([`../decisions.md`](../decisions.md) § 0011).
 - **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
 - **R01 — a last launch's refusal never withholds the offer (DECIDED 2026-12-12)**: `RunAdmission.refused_with` is
   history, cleared by the next claim; what bars a launch is its handler's def run dry, served as the admission's
@@ -64,12 +61,12 @@ blocked root is asked before any free chain is picked):
   meters at the most its node's caps allow, served unpriced. **D6:** a banked reply records its sends that closed
   unread, and the reuse cache's older entries are cleared at that landing (the operator's word). **D6 for a cell row
   (DECIDED 12-16, as recommended):** a dropped cell POST is resent (h16c), so a resent cell's cost reads unknown as a
-  reply's does, and one step marks older such rows unknown. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
+  reply's does. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
   **D1 and D2 DONE** (r16b with r16b2, 12-16): a send held out only by others' holds waits for its book's next
   write (a cell's first send with its scoring phase, in the phase's order), and the planner reads every level the
   door refuses on; a Harbor node declares `context_limit` and its episode is held at it. **D3:** its key half landed (r16e
-  link A, 12-16: the landing key hashes the report an outer cell is held to); **chain r16e2** rebuilds an older
-  row's steps from its inner run's own ledger where the home holds it, measured; only the rest replay unread. **D5
+  link A, 12-16: the landing key hashes the report an outer cell is held to); no older row's steps are rebuilt, since
+  no data is migrated (§ 0011, 12-23). **D5
   and D6 DONE** (r16c, 12-17): an unread replay meters at `(unread_sends+1)×` its node's or request's bound, or is
   refused `no_rate`; a banked reply and a cell row count their sends that closed unread; older rows read unknown,
   but L4 outer rows, which make no request of their own, read `0`. Standing, by design: on `capo/dropped-replayed` the

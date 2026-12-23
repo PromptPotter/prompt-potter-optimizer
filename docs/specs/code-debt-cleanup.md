@@ -21,7 +21,7 @@ roots and the sum of their probes; the row count under them is a reading aid.
    it before acting. A row's own "Rides with: area NN's chain" tag is superseded by the root it sits under.
 
 Keys a root's landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing
-key (a reset) · **T** a treatment digest, cell address or bank cut (voids seats and banked cells) · "unv." = no row
+key (a reset only where run data no longer loads) · **T** a treatment digest, cell address or bank cut (voids seats and banked cells) · "unv." = no row
 or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the operator.
 
 | Lane | Root | Invariant | Status | Probe today | Keys | Needs / operator decision |
@@ -39,7 +39,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, 12-23) | none yet · 10 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
+| B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, ln10, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
@@ -51,10 +51,10 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 14 rows | L, T, P, B | next C1 and C2 |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 10 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,641 · `test_facts` 225 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, 12-23) | `p_served` 3 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24i |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, ln10, 12-23) | `p_served` 3 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24i |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -330,8 +330,9 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
 
-Lane B, last · **DONE** (nm1, 12-23: the steps, their homes and their proof are gone; run data that does not
-load is reset or refused) · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
+Lane B, last · **DONE** (nm1, 12-23: the steps, their homes and their proof are gone; ln10, 12-23: a landing
+reads the files, not the key, and refuses run data that does not load until `land-data --reset`, the one verb that
+drops run data) · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
 framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; no row stands · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
 
@@ -714,7 +715,8 @@ stream resumes on a cursor, the fork and start previews serve the press, the des
 12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
 served field has a reader; r24f-2, 12-17: a run's spend is one served sentence every surface reads; r24h, 12-17: a
 narrowing states only what differs from the layer it is laid over, and the word heading a spend figure or a facet
-is served; r24g, 12-23: a cycle is named by its served address on every read and command) · next: r24i · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
+is served; r24g, 12-23: a cycle is named by its served address on every read and command; ln10, 12-23: a stream's cursor is
+`since` alone) · next: r24i · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
 `p_unread_fields` 1 (`SendWaiting.waits_on`, r16f's reader); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
@@ -910,7 +912,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   grammar; a `capo-b5` arm is priced
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
   `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
-- `tests/edges/test_reset.py` · `git grep -c "def _pass_started" -- tests` 1 → 0: named for the asked pass it builds
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:
   each fact asks for what it needs (R29)
 - `paper/bbeh-comparison/bbeh_potter_runner.py` · pins `promptpotter==0.8.20`, imported by no gate check → names the
