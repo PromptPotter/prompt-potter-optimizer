@@ -1,16 +1,16 @@
 import { useMemo } from "react";
-import { subtreeRead, type SubtreeMask, type SubtreeMoment } from "@/lib/api/reads";
+import { entryRead, subtreeRead, type SubtreeMask, type SubtreeMoment } from "@/lib/api/reads";
 import type { Said, HierarchyCampaign, HierarchyCycle } from "@/lib/api/types";
 import {
   cycleAt,
   indexLineage,
-  pathCampaign,
+  campaignOf,
   tagValue,
   type LineageIndex,
 } from "@/lib/derivations";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
-import { campaignAddressOf, type CyclePath } from "@/lib/ids";
+import { useEntry } from "@/lib/hooks/useRegistry";
 import { useViewState } from "@/lib/state/view-state";
 import { useAt, useKeys, useViewed } from "@/lib/state/workspace";
 
@@ -30,10 +30,10 @@ function useViewedTreeKey(): TreeKey {
   const keys = useKeys();
   const samples = keys.samples && keys.samples.length > 0 ? keys.samples : null;
   return {
-    address: viewed && campaignAddressOf(viewed.path),
+    address: viewed?.campaign ?? null,
     mask: keys.lens || samples ? { lens: keys.lens, samples } : null,
     // The offset is the viewed LEAF's, which the campaign-keyed subtree is not addressed by.
-    moment: at !== null && viewed !== null ? { at, cycle: viewed.path } : null,
+    moment: at !== null && viewed !== null ? { at, cycle: viewed.address } : null,
   };
 }
 
@@ -47,7 +47,7 @@ function useTree(key: TreeKey | null): CampaignTree {
 export const LINEAGE_WARMING = "This run is not in the lineage read yet; it is re-read as it lands.";
 
 interface ViewedLineage {
-  // The viewed leaf's own campaign (`pathCampaign`), the read's root. Null while `treeRead` holds no
+  // The viewed leaf's own campaign (`campaignOf`), the read's root. Null while `treeRead` holds no
   // data (not read yet), or while it stands without the leaf's cycle (a fork whose dashboard landed first).
   tree: HierarchyCampaign | null;
   // The read of the leaf's own campaign, at any depth.
@@ -60,11 +60,11 @@ interface ViewedLineage {
 
 export function useViewedLineage(): ViewedLineage {
   const viewed = useViewed();
-  const leafPath = viewed?.path ?? null;
+  const leaf = viewed?.address ?? null;
   const treeRead = useTree(useViewedTreeKey());
   const index = indexLineage(shownData(treeRead));
-  const cycle = cycleAt(index, leafPath);
-  const tree = pathCampaign(index, leafPath);
+  const cycle = cycleAt(index, leaf);
+  const tree = campaignOf(index, leaf);
   return useMemo(
     () => ({
       tree,
@@ -83,7 +83,7 @@ const NOBODY: ReadonlySet<string> = new Set();
 // runs it; an unknown producer (`null`) reads `?` under any draft.
 export function useWithdrawn(): ReadonlySet<string> {
   const { index } = useViewedLineage();
-  const edited = useViewState(useViewed()?.root.campaignId ?? null, "steerEdited")?.candidate ?? null;
+  const edited = useViewState(useViewed()?.rootCampaign ?? null, "steerEdited")?.candidate ?? null;
   return useMemo(() => {
     if (edited === null) return NOBODY;
     const rests = (on: string[] | null) => on === null || on.includes(edited);
@@ -103,16 +103,26 @@ export function useWithdrawn(): ReadonlySet<string> {
 // The viewed leaf's cycle entry: its `state` is the one word and next step every surface reads.
 export function useViewedCycle(): HierarchyCycle | null {
   const { index } = useViewedLineage();
-  const path = useViewed()?.path ?? null;
-  return useMemo(() => cycleAt(index, path), [index, path]);
+  const address = useViewed()?.address ?? null;
+  return useMemo(() => cycleAt(index, address), [index, address]);
 }
 
-// The cycle at *path* off its own campaign's tree: an act filed on it reads the read its path came
+// Where the cycle at *address* sits, at any depth: its campaign, and the top-level cycle it ran under, as its
+// entry says them: the listing's, or its own where no listing holds it (an inner run's, the exhibit's). Null
+// until one does.
+export function usePlaceAt(address: string | null): { campaign: string | null; root: string | null } {
+  const listed = useEntry(address);
+  const own = shownData(useRead(address !== null && listed === null ? entryRead(address) : null));
+  const entry = listed ?? own;
+  return { campaign: entry?.parent ?? null, root: entry?.entry_kind === "cycle" ? entry.owner : null };
+}
+
+// The cycle at *address* off its own campaign's tree: an act filed on it reads the read its address came
 // from, never the viewed cycle's (a pin's may be another campaign's, the exhibit's).
-export function useCycleAt(path: CyclePath | null): HierarchyCycle | null {
-  const campaign = path && campaignAddressOf(path);
+export function useCycleAt(address: string | null): HierarchyCycle | null {
+  const { campaign } = usePlaceAt(address);
   const tree = shownData(useLineageTree(campaign ?? "", campaign !== null));
-  return useMemo(() => cycleAt(indexLineage(tree), path), [tree, path]);
+  return useMemo(() => cycleAt(indexLineage(tree), address), [tree, address]);
 }
 
 // The viewed LEAF's dataset, its served subtree tag: a drilled-in inner run names its own.

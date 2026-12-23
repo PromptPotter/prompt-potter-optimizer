@@ -25,12 +25,12 @@ from promptpotter.domain.command_payloads import (
     PAYLOAD_MODELS,
     SET_GRAMMAR,
     ArchiveMode,
+    CampaignAddressed,
     CliSpelled,
     CommandAddressed,
     CommandPayload,
     CompactArchivePayload,
     CycleAddressed,
-    CyclePayload,
     ForkCyclePayload,
     LaunchPayload,
     LookaheadAbreast,
@@ -111,7 +111,7 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
     ReadKind.CYCLE_EXPORT: ReadVerb(
         "export",
         help="One reading of a cycle, chosen by what you do with it next — the same tiers the webapp's copy and "
-        "download offer and `GET …/cycles/{id}/export?tier=` serves. `chat` and `report` print text to paste; `deploy` "
+        "download offer and `GET /cycles/{address}/export?tier=` serves. `chat` and `report` print text to paste; `deploy` "
         "prints `export.json`; `notebook` and `package` write a folder. Read-only, zero spend.",
         args=(
             Arg(
@@ -127,7 +127,7 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
     ),
     ReadKind.CYCLE_DASHBOARD: ReadVerb(
         "dashboard",
-        help="One cycle's live dashboard, the body `GET …/cycles/{id}/dashboard` serves every door: its run phase "
+        help="One cycle's live dashboard, the body `GET /cycles/{address}/dashboard` serves every door: its run phase "
         "(derived at each read, not the file's `declared_phase`), why it is paused, the verb its admission offers, its "
         "rounds and spend. `--json` prints the body. Read-only, zero spend.",
         fields=CycleDashboardInput,
@@ -791,7 +791,7 @@ def _unsaid(verb: Verb) -> list[str]:
         name: field
         for model in models
         for name, field in _paths(model).items()
-        if name.split(".")[0] not in CyclePayload.model_fields
+        if name.split(".")[0] not in {*CampaignAddressed.model_fields, *CycleAddressed.model_fields}
     }
     taken = {flag for arg in verb.args for flag in arg.flags}
     spelled = {name for name in fields if any(m.cli_spelling(name) in taken for m in models)}

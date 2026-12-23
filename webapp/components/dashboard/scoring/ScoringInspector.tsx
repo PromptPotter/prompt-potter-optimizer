@@ -5,13 +5,13 @@ import { SearchpointDocument } from "@/components/searchpoint/SearchpointDocumen
 
 // The Candidates pane's detail: the picked candidate's Document, and a door to Leader.
 export function ScoringInspector({ selected }: { selected: SelectedCandidate }) {
-  const path = useViewed()?.path ?? null;
+  const address = useViewed()?.address ?? null;
   return (
     <>
       {/* A door with no write: Leader already reads the pick beside its origin and the pins. */}
       <Button onClick={() => openView("leader")}>Read {selected.label} in Leader</Button>
       <SearchpointDocument
-        at={path && { path, round: selected.round, arm: selected.arm, label: selected.label }}
+        at={address === null ? null : { address, round: selected.round, arm: selected.arm, label: selected.label }}
         beside={null}
       />
     </>

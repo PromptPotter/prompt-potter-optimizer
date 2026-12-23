@@ -248,16 +248,17 @@
         "additionalProperties": false,
         "description": "The run to follow (`followed_cycle`), and the line saying whose it is where it is not the\ncaller's own (`key` ``exhibit``), or why there is none.",
         "properties": {
-          "hop": {
+          "address": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CycleHop"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The cycle of the run to follow; null where none is."
+            "description": "The address of the cycle to follow; null where none is.",
+            "title": "Address"
           },
           "said": {
             "anyOf": [
@@ -272,7 +273,7 @@
           }
         },
         "required": [
-          "hop",
+          "address",
           "said"
         ],
         "title": "ActiveSessionResponse",
@@ -551,7 +552,7 @@
         "description": "Flag a campaign archived: hidden from the default listing, restorable by unarchive; the tree\ndoes not move.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -2321,6 +2322,11 @@
             "title": "Root",
             "type": "string"
           },
+          "root_cycle_id": {
+            "description": "The root cycle's id: campaigns of one specification share it.",
+            "title": "Root Cycle Id",
+            "type": "string"
+          },
           "root_label": {
             "description": "The root cycle's served `label`.",
             "title": "Root Label",
@@ -2341,6 +2347,7 @@
         "required": [
           "label",
           "root",
+          "root_cycle_id",
           "root_label",
           "live_cycle",
           "lifecycle",
@@ -3032,6 +3039,11 @@
             "title": "Stands",
             "type": "boolean"
           },
+          "subject": {
+            "description": "Its evidence subject (`Subject.key`), unmasked.",
+            "title": "Subject",
+            "type": "string"
+          },
           "variations": {
             "description": "The nodes that wrote it, in order run.",
             "items": {
@@ -3042,6 +3054,7 @@
           }
         },
         "required": [
+          "subject",
           "individual",
           "variations",
           "standing",
@@ -4114,35 +4127,16 @@
         "additionalProperties": false,
         "description": "Raise or lower an existing cycle's spend, token, round or wall-clock bound, or switch its\novershoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`.\nSpend is clamped against the account allowance. On an arm of a head-to-head it moves that arm\nalone, and leaves the comparison only when a ceiling or the switch moved.",
         "properties": {
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
           "budget": {
             "$ref": "#/components/schemas/Budget",
             "default": {}
-          },
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           },
           "overshoot": {
             "anyOf": [
@@ -4158,8 +4152,7 @@
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id"
+          "address"
         ],
         "title": "ChangeRunLimitsPayload",
         "type": "object"
@@ -4266,36 +4259,16 @@
         "additionalProperties": false,
         "description": "Remove the stub cycles a mint left behind when it never reached round 0.",
         "properties": {
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
             "minLength": 1,
-            "title": "Campaign Id",
+            "title": "Address",
             "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id"
+          "address"
         ],
         "title": "CleanupEmptyCyclesPayload",
         "type": "object"
@@ -5408,6 +5381,11 @@
             ],
             "description": "Null before round 0 closes."
           },
+          "subject": {
+            "description": "Its evidence subject (`Subject.key`), unmasked.",
+            "title": "Subject",
+            "type": "string"
+          },
           "task": {
             "anyOf": [
               {
@@ -5433,6 +5411,7 @@
           }
         },
         "required": [
+          "subject",
           "mint",
           "spawn",
           "task",
@@ -6142,7 +6121,7 @@
         "description": "Delete a campaign for good; other campaigns still reuse its cached measurements.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -6172,36 +6151,16 @@
         "additionalProperties": false,
         "description": "Remove ONE stub cycle, the singular of the empty-cycle sweep; refused for a cycle holding\nrounds or a live producer (pause it first).",
         "properties": {
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
             "minLength": 1,
-            "title": "Campaign Id",
+            "title": "Address",
             "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id"
+          "address"
         ],
         "title": "DeleteCyclePayload",
         "type": "object"
@@ -8270,128 +8229,25 @@
         "title": "FlipCounts",
         "type": "object"
       },
-      "ForkCyclePayload-Input": {
+      "ForkCyclePayload": {
         "additionalProperties": false,
         "description": "The cut, and the shape of the fork's first run (``mode``) — one act, so one command.\nA parent a producer still holds is paused by the fork's act once the fork's run is admitted.",
         "properties": {
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
           "budget": {
             "$ref": "#/components/schemas/Budget",
             "description": "Bounds the fork's first launch, as a start-run's; an axis left out is the fork's config's, inherited from its parent."
-          },
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Campaign Id",
-            "type": "string"
           },
           "candidate_id": {
             "default": "",
             "maxLength": 128,
             "title": "Candidate Id",
-            "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
-          },
-          "keep_rounds": {
-            "default": false,
-            "description": "False (the default) is `operator_steered`: a clean offshoot from the origin, re-scoring the edited searchpoint. True is `operator_rewind` — rounds 0..round-1 are lifted and the fork continues at `round` under the start's overrides, which is what an 'apply this from here' press means and what the terminal spells `resume --rewind N`.",
-            "title": "Keep Rounds",
-            "type": "boolean"
-          },
-          "lookahead": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LookaheadPress"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
-          },
-          "mode": {
-            "$ref": "#/components/schemas/RunMode",
-            "default": {
-              "on_divergence": "halt"
-            }
-          },
-          "reason": {
-            "default": "",
-            "description": "Recorded with the command.",
-            "maxLength": 512,
-            "title": "Reason",
-            "type": "string"
-          },
-          "round": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Round",
-            "type": "integer"
-          },
-          "start": {
-            "$ref": "#/components/schemas/CycleStart",
-            "default": {
-              "config_overrides": {
-                "budget": {},
-                "evaluator": {},
-                "nodes": {}
-              },
-              "node_narrowing": {},
-              "origin_prompts": {},
-              "pipeline_overlay": {}
-            }
-          }
-        },
-        "required": [
-          "campaign_id",
-          "cycle_id"
-        ],
-        "title": "ForkCyclePayload",
-        "type": "object"
-      },
-      "ForkCyclePayload-Output": {
-        "additionalProperties": false,
-        "description": "The cut, and the shape of the fork's first run (``mode``) — one act, so one command.\nA parent a producer still holds is paused by the fork's act once the fork's run is admitted.",
-        "properties": {
-          "budget": {
-            "$ref": "#/components/schemas/Budget",
-            "description": "Bounds the fork's first launch, as a start-run's; an axis left out is the fork's config's, inherited from its parent."
-          },
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "candidate_id": {
-            "default": "",
-            "maxLength": 128,
-            "title": "Candidate Id",
-            "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
             "type": "string"
           },
           "keep_rounds": {
@@ -8445,8 +8301,7 @@
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id"
+          "address"
         ],
         "title": "ForkCyclePayload",
         "type": "object"
@@ -8463,19 +8318,6 @@
             "maxLength": 128,
             "title": "Candidate Id",
             "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           },
           "keep_rounds": {
             "default": false,
@@ -8548,7 +8390,7 @@
           "press": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ForkCyclePayload-Output"
+                "$ref": "#/components/schemas/ForkCyclePayload"
               },
               {
                 "type": "null"
@@ -9308,7 +9150,7 @@
         "description": "Grade the campaign's origin and its selection on the held-out bench rows.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -9363,22 +9205,6 @@
             },
             "title": "Children",
             "type": "array"
-          },
-          "delete": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeleteAct"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": {
-              "keep_results": "Keep its manifest, reports and summary trace; delete only what resuming, auditing and mirroring it needs.",
-              "kind": "delete-campaign",
-              "says": "Delete a campaign for good; other campaigns still reuse its cached measurements."
-            },
-            "description": "The Delete a listed row offers; null under the subtree read."
           },
           "entry_kind": {
             "const": "campaign",
@@ -9601,6 +9427,11 @@
             "title": "Lines",
             "type": "array"
           },
+          "owner": {
+            "description": "The address of the top-level cycle it ran under: its own where it is one.",
+            "title": "Owner",
+            "type": "string"
+          },
           "parent": {
             "anyOf": [
               {
@@ -9647,6 +9478,7 @@
           "lines",
           "state",
           "span",
+          "owner",
           "facts",
           "climb",
           "said",
@@ -9671,14 +9503,14 @@
             "items": {
               "discriminator": {
                 "mapping": {
-                  "campaign": "#/components/schemas/HierarchyCampaign",
+                  "campaign": "#/components/schemas/StartedCampaign",
                   "unstarted": "#/components/schemas/UnstartedCampaign"
                 },
                 "propertyName": "entry_kind"
               },
               "oneOf": [
                 {
-                  "$ref": "#/components/schemas/HierarchyCampaign"
+                  "$ref": "#/components/schemas/StartedCampaign"
                 },
                 {
                   "$ref": "#/components/schemas/UnstartedCampaign"
@@ -10609,7 +10441,7 @@
           "press": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ForkCyclePayload-Output"
+                "$ref": "#/components/schemas/ForkCyclePayload"
               },
               {
                 "type": "null"
@@ -15242,31 +15074,12 @@
         "additionalProperties": false,
         "description": "Ask a running cycle to stop at its next checkpoint; it resumes from there.",
         "properties": {
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
             "minLength": 1,
-            "title": "Campaign Id",
+            "title": "Address",
             "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           },
           "reason": {
             "default": "",
@@ -15277,8 +15090,7 @@
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id"
+          "address"
         ],
         "title": "PauseCyclePayload",
         "type": "object"
@@ -18947,7 +18759,7 @@
         "description": "Name a campaign wherever it is named to a human; its id still addresses it.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -19002,46 +18814,26 @@
             "default": 1,
             "description": "Candidates at once, counted from the one deciding in walk order: 1 sends ahead for that one alone; `all` for every candidate still walking."
           },
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
           "auto": {
             "default": false,
             "description": "This press stands every round, until pressed off.",
             "title": "Auto",
             "type": "boolean"
           },
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Campaign Id",
-            "type": "string"
-          },
           "cells": {
             "$ref": "#/components/schemas/LookaheadCells",
             "description": "Samples per candidate: 1 is one at a time; `max` holds as many as the backend admits, wherever its ceiling moves."
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id",
+          "address",
           "cells"
         ],
         "title": "SetSampleLookaheadPayload",
@@ -19079,36 +18871,16 @@
         "additionalProperties": false,
         "description": "Cut the candidate being scored at its next sample boundary; the round carries on with the rest.",
         "properties": {
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
             "minLength": 1,
-            "title": "Campaign Id",
+            "title": "Address",
             "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id"
+          "address"
         ],
         "title": "SkipSearchpointPayload",
         "type": "object"
@@ -19243,6 +19015,11 @@
             "$ref": "#/components/schemas/ActivityState",
             "description": "The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing."
           },
+          "address": {
+            "description": "The address of the cycle whose stream it is.",
+            "title": "Address",
+            "type": "string"
+          },
           "contract": {
             "description": "The served contract (`X-Served-Contract`), compared as a fetch's answer is.",
             "title": "Contract",
@@ -19345,6 +19122,7 @@
           "sequence",
           "landing",
           "activity",
+          "address",
           "payload"
         ],
         "title": "StampedEnvelope",
@@ -19649,35 +19427,16 @@
         "additionalProperties": false,
         "description": "A run of an existing cycle: what bounds it (``budget``, ``step_rounds``) and the shape it\ntakes (``mode``).",
         "properties": {
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
           "budget": {
             "$ref": "#/components/schemas/Budget",
             "default": {}
-          },
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           },
           "lookahead": {
             "anyOf": [
@@ -19711,10 +19470,105 @@
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id"
+          "address"
         ],
         "title": "StartRunPayload",
+        "type": "object"
+      },
+      "StartedCampaign": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Server-minted and stable: the key of every row and open set.",
+            "title": "Address",
+            "type": "string"
+          },
+          "children": {
+            "description": "Its cycles, root first, to `?depth=`.",
+            "items": {
+              "$ref": "#/components/schemas/HierarchyCycle"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "delete": {
+            "$ref": "#/components/schemas/DeleteAct",
+            "default": {
+              "keep_results": "Keep its manifest, reports and summary trace; delete only what resuming, auditing and mirroring it needs.",
+              "kind": "delete-campaign",
+              "says": "Delete a campaign for good; other campaigns still reuse its cached measurements."
+            },
+            "description": "The Delete a listed row offers."
+          },
+          "entry_kind": {
+            "const": "campaign",
+            "default": "campaign",
+            "title": "Entry Kind",
+            "type": "string"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/CampaignFacts"
+          },
+          "figures": {
+            "description": "Its figures for a person, in row order.",
+            "items": {
+              "$ref": "#/components/schemas/Figure"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "label": {
+            "description": "The display name.",
+            "title": "Label",
+            "type": "string"
+          },
+          "lines": {
+            "description": "Its sentences under the figures, the unread among them.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parent's address; null on a top-level campaign.",
+            "title": "Parent"
+          },
+          "span": {
+            "$ref": "#/components/schemas/HierarchySpan"
+          },
+          "state": {
+            "$ref": "#/components/schemas/HierarchyState"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/HierarchyTag"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "address",
+          "parent",
+          "label",
+          "tags",
+          "figures",
+          "lines",
+          "state",
+          "span",
+          "facts",
+          "children"
+        ],
+        "title": "StartedCampaign",
         "type": "object"
       },
       "StepFacts": {
@@ -19896,6 +19750,11 @@
         "additionalProperties": false,
         "description": "The cycle a subject's point was read in, shared by every subject of that cycle.",
         "properties": {
+          "address": {
+            "description": "The cycle's hierarchy address.",
+            "title": "Address",
+            "type": "string"
+          },
           "arm_id": {
             "title": "Arm Id",
             "type": "string"
@@ -19918,6 +19777,7 @@
           }
         },
         "required": [
+          "address",
           "arm_id",
           "dataset_hash",
           "dataset_name",
@@ -20229,6 +20089,13 @@
         "additionalProperties": false,
         "description": "Answer a cycle holding for a round's arms (`optimization.arm_gate`) with arms of its own,\ndrafts kept, or both.",
         "properties": {
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
           "arms": {
             "description": "Each an edit of the round's parent: `changes_description` and at least one of `prompt_fields`, `shots`, `pipeline_overlay`.",
             "items": {
@@ -20237,32 +20104,6 @@
             "maxItems": 32,
             "title": "Arms",
             "type": "array"
-          },
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           },
           "keep": {
             "description": "The drafts to measure as proposed, by their index at the hold.",
@@ -20276,8 +20117,7 @@
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id"
+          "address"
         ],
         "title": "SubmitArmsPayload",
         "type": "object"
@@ -20598,7 +20438,7 @@
         "description": "Restore an archived campaign to active.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -21344,13 +21184,13 @@
       },
       "VerifyCandidatePayload": {
         "additionalProperties": false,
-        "description": "``samples`` omitted is the ANSWER, not an absence: the count is derived from the\nper-candidate round budget and the rounds run since this cycle's last verification. A larger\nexplicit count is\nrefused, naming the budget — which is what keeps one click on a million-row dataset from being\na million-cell bill.\n\nAddressed as the ``evidence`` read addresses a searchpoint — cycle, descent, ``candidate_id``\n— so an L4 inner candidate is as reachable as a top-level one.",
+        "description": "``samples`` omitted is the ANSWER, not an absence: the count is derived from the\nper-candidate round budget and the rounds run since this cycle's last verification. A larger\nexplicit count is\nrefused, naming the budget — which is what keeps one click on a million-row dataset from being\na million-cell bill.\n\nAddressed by its cycle and ``candidate_id``, so an L4 inner candidate is as reachable as a top-level one.",
         "properties": {
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-            "maxLength": 128,
+          "address": {
+            "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+            "maxLength": 1024,
             "minLength": 1,
-            "title": "Campaign Id",
+            "title": "Address",
             "type": "string"
           },
           "candidate_id": {
@@ -21358,25 +21198,6 @@
             "minLength": 1,
             "title": "Candidate Id",
             "type": "string"
-          },
-          "cycle_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "descend": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-            "title": "Descend"
           },
           "samples": {
             "anyOf": [
@@ -21416,8 +21237,7 @@
           }
         },
         "required": [
-          "campaign_id",
-          "cycle_id",
+          "address",
           "candidate_id"
         ],
         "title": "VerifyCandidatePayload",
@@ -22542,7 +22362,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
+              "description": "The campaign, by its id or a prefix naming one.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -22578,764 +22398,6 @@
         ]
       }
     },
-    "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/dashboard": {
-      "get": {
-        "description": "Live telemetry for the viewed cycle: the fold of its own ledger chain.\n\nThe ids address the root cycle; ``descend`` walks ``.inner/`` trees one\n``campaign::cycle`` hop at a time. A cycle with no declared wiring answers ``warming_up``, an\nabsent one is not found; over HTTP it honours ``If-None-Match`` with a 304. ``at`` is an\noffset in the LEAF cycle's own ledger, the moment a hierarchy step's ``facts.offset``\ncarries: the state as of that line.",
-        "operationId": "cycle_dashboard_api_v1_campaigns__campaign_id__cycles__cycle_id__dashboard_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cycle_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Cycle Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "descend",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 512,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-              "title": "Descend"
-            }
-          },
-          {
-            "in": "query",
-            "name": "at",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "A line of the leaf cycle's own ledger",
-              "title": "At"
-            }
-          },
-          {
-            "in": "query",
-            "name": "series",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The `series_version` of the closed series the asker holds: matching, the answer does not re-send it (`series_held`)",
-              "title": "Series"
-            }
-          },
-          {
-            "in": "query",
-            "name": "samples",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "A comma-separated sample-id set each arm's overlap is read on",
-              "title": "Samples"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ServedDashboard"
-                    },
-                    {
-                      "$ref": "#/components/schemas/WarmingDashboard"
-                    }
-                  ],
-                  "title": "Response Cycle Dashboard Api V1 Campaigns  Campaign Id  Cycles  Cycle Id  Dashboard Get"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-Dashboard",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
-    "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe": {
-      "get": {
-        "description": "Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it\nread), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s; every frame names\nits ``landing``. Resumed on a frame's ``since`` and ``landing``, it answers only the lines\npast it; on a cursor of another landing, a snapshot first. It ends at the first tick its\ncaller's session or token no longer stands.",
-        "operationId": "cycle_events_api_v1_campaigns__campaign_id__cycles__cycle_id__events_subscribe_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cycle_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Cycle Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "descend",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 512,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-              "title": "Descend"
-            }
-          },
-          {
-            "in": "query",
-            "name": "since",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The `sequence` of the last frame the asker read.",
-              "title": "Since"
-            }
-          },
-          {
-            "in": "query",
-            "name": "landing",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The `landing` that frame named; asked with `since` alone.",
-              "title": "Landing"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-Events",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
-    "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/export": {
-      "get": {
-        "description": "One reading of the cycle, chosen by what its reader does next — the CLI's ``export --tier``.\n\n``chat`` and ``report`` are text to paste, ``deploy`` is ``export.json``; ``notebook`` and\n``package`` are several files, served as one zip. ``deploy`` and ``package`` are refused as a\nconflict until the cycle has written ``export.json``.",
-        "operationId": "cycle_export_api_v1_campaigns__campaign_id__cycles__cycle_id__export_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cycle_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Cycle Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "descend",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 512,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-              "title": "Descend"
-            }
-          },
-          {
-            "in": "query",
-            "name": "tier",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ExportTier",
-              "description": "chat: Chat — the candidates as compact text; report: Report — that text under its provenance header; notebook: Notebook — candidates.jsonl and its dataset card; deploy: Deploy — export.json; package: Package — a skill folder for another agent"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {},
-              "application/zip": {},
-              "text/plain": {}
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-Export",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
-    "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/file": {
-      "get": {
-        "description": "The contents of one file under the cycle or campaign scope; with ``descend``, the inner\ncycle's, never the outer root's.",
-        "operationId": "cycle_file_api_v1_campaigns__campaign_id__cycles__cycle_id__file_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cycle_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Cycle Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "descend",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 512,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-              "title": "Descend"
-            }
-          },
-          {
-            "in": "query",
-            "name": "scope",
-            "required": true,
-            "schema": {
-              "enum": [
-                "cycle",
-                "campaign"
-              ],
-              "title": "Scope",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "path",
-            "required": true,
-            "schema": {
-              "description": "Relative path under the chosen scope root",
-              "minLength": 1,
-              "title": "Path",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileContentResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-File",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
-    "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/files": {
-      "get": {
-        "description": "The recursive file tree of the cycle directory plus the campaign-level artifacts, at any\ndepth through ``descend``.",
-        "operationId": "cycle_files_api_v1_campaigns__campaign_id__cycles__cycle_id__files_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cycle_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Cycle Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "descend",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 512,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-              "title": "Descend"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FilesResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-Files",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
-    "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/fork-preview": {
-      "post": {
-        "description": "The `fork-cycle` press of this ask, with what the fork would meet: its steer's verdict on the\nbabysit path and its launch's refusal, asked without forking. The ask is the press's own field\nset, its `start` as the editor holds it, whole.\n\nA read despite the POST: nothing is written, and no capability is needed to ask.",
-        "operationId": "cycle_fork_preview_api_v1_campaigns__campaign_id__cycles__cycle_id__fork_preview_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cycle_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Cycle Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ForkPreviewBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForkPreviewResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-Fork-Preview",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
-    "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}": {
-      "get": {
-        "description": "One round: a closed one's last close's arms and verdict, or the one no file holds yet.\n\nA fork answers for the rounds it inherited; any other round is not found.\n``at`` is the dashboard read's: the round as it stood at that line of the cycle's own ledger.",
-        "operationId": "cycle_round_api_v1_campaigns__campaign_id__cycles__cycle_id__rounds__round_num__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cycle_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Cycle Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "round_num",
-            "required": true,
-            "schema": {
-              "minimum": 0,
-              "title": "Round Num",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "descend",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 512,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-              "title": "Descend"
-            }
-          },
-          {
-            "in": "query",
-            "name": "at",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "A line of the leaf cycle's own ledger",
-              "title": "At"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RoundView"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-Round",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
-    "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}/audit": {
-      "get": {
-        "description": "The round's audit twin: the per-node LLM I/O, which the round beside it does not carry.\n\nA fork answers for the rounds it inherited; ``null`` where the ledger holds none: a round\nstill open, or one that ran no optimizer call.",
-        "operationId": "cycle_round_audit_api_v1_campaigns__campaign_id__cycles__cycle_id__rounds__round_num__audit_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cycle_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "title": "Cycle Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "round_num",
-            "required": true,
-            "schema": {
-              "minimum": 0,
-              "title": "Round Num",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "descend",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 512,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-              "title": "Descend"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/RoundAudit"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "title": "Response Cycle Round Audit Api V1 Campaigns  Campaign Id  Cycles  Cycle Id  Rounds  Round Num  Audit Get"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-Round-Audit",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
     "/api/v1/campaigns/{campaign_id}/pipeline": {
       "get": {
         "description": "What this campaign runs, the one server-owned answer; ownership-gated, not found on a\ncross-tenant read but the exhibit's (`exhibit.py::read_stores`).",
@@ -23346,8 +22408,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
-              "maxLength": 128,
+              "description": "The campaign's address, at any depth",
               "minLength": 1,
               "title": "Campaign Id",
               "type": "string"
@@ -23403,7 +22464,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
-              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
+              "description": "The campaign, by its id or a prefix naming one.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -24427,7 +23488,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ForkCyclePayload-Input"
+                "$ref": "#/components/schemas/ForkCyclePayload"
               }
             }
           },
@@ -26573,6 +25634,550 @@
         ]
       }
     },
+    "/api/v1/cycles/{address}/dashboard": {
+      "get": {
+        "description": "Live telemetry for the viewed cycle: the fold of its own ledger chain.\n\nA cycle with no declared wiring answers ``warming_up``, an absent one is not found; over HTTP\nit honours ``If-None-Match`` with a 304. ``at`` is an offset in the addressed cycle's own\nledger, the moment a hierarchy step's ``facts.offset`` carries: the state as of that line.",
+        "operationId": "cycle_dashboard_api_v1_cycles__address__dashboard_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A line of the leaf cycle's own ledger",
+              "title": "At"
+            }
+          },
+          {
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `series_version` of the closed series the asker holds: matching, the answer does not re-send it (`series_held`)",
+              "title": "Series"
+            }
+          },
+          {
+            "in": "query",
+            "name": "samples",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A comma-separated sample-id set each arm's overlap is read on",
+              "title": "Samples"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ServedDashboard"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WarmingDashboard"
+                    }
+                  ],
+                  "title": "Response Cycle Dashboard Api V1 Cycles  Address  Dashboard Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Cycle-Dashboard",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/cycles/{address}/events:subscribe": {
+      "get": {
+        "description": "Subscribe to a cycle's live ledger over SSE.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it\nread), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s; every frame names\nits ``landing``. Resumed on a frame's ``since`` and ``landing``, it answers only the lines\npast it; on a cursor of another landing, a snapshot first. It ends at the first tick its\ncaller's session or token no longer stands.",
+        "operationId": "cycle_events_api_v1_cycles__address__events_subscribe_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `sequence` of the last frame the asker read.",
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "landing",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `landing` that frame named; asked with `since` alone.",
+              "title": "Landing"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Cycle-Events",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/cycles/{address}/export": {
+      "get": {
+        "description": "One reading of the cycle, chosen by what its reader does next — the CLI's ``export --tier``.\n\n``chat`` and ``report`` are text to paste, ``deploy`` is ``export.json``; ``notebook`` and\n``package`` are several files, served as one zip. ``deploy`` and ``package`` are refused as a\nconflict until the cycle has written ``export.json``.",
+        "operationId": "cycle_export_api_v1_cycles__address__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ExportTier",
+              "description": "chat: Chat — the candidates as compact text; report: Report — that text under its provenance header; notebook: Notebook — candidates.jsonl and its dataset card; deploy: Deploy — export.json; package: Package — a skill folder for another agent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {},
+              "application/zip": {},
+              "text/plain": {}
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Cycle-Export",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/cycles/{address}/file": {
+      "get": {
+        "description": "The contents of one file under the addressed cycle's scope or its campaign's.",
+        "operationId": "cycle_file_api_v1_cycles__address__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "enum": [
+                "cycle",
+                "campaign"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "Relative path under the chosen scope root",
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Cycle-File",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/cycles/{address}/files": {
+      "get": {
+        "description": "The recursive file tree of the cycle directory plus the campaign-level artifacts.",
+        "operationId": "cycle_files_api_v1_cycles__address__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Address",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Cycle-Files",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/cycles/{address}/fork-preview": {
+      "post": {
+        "description": "The `fork-cycle` press of this ask, with what the fork would meet: its steer's verdict on the\nbabysit path and its launch's refusal, asked without forking. The ask is the press's own field\nset, its `start` as the editor holds it, whole.\n\nA read despite the POST: nothing is written, and no capability is needed to ask.",
+        "operationId": "cycle_fork_preview_api_v1_cycles__address__fork_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Address",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForkPreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForkPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Cycle-Fork-Preview",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/cycles/{address}/rounds/{round_num}": {
+      "get": {
+        "description": "One round: a closed one's last close's arms and verdict, or the one no file holds yet.\n\nA fork answers for the rounds it inherited; any other round is not found.\n``at`` is the dashboard read's: the round as it stood at that line of the cycle's own ledger.",
+        "operationId": "cycle_round_api_v1_cycles__address__rounds__round_num__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "round_num",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Round Num",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A line of the leaf cycle's own ledger",
+              "title": "At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Cycle-Round",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/cycles/{address}/rounds/{round_num}/audit": {
+      "get": {
+        "description": "The round's audit twin: the per-node LLM I/O, which the round beside it does not carry.\n\nA fork answers for the rounds it inherited; ``null`` where the ledger holds none: a round\nstill open, or one that ran no optimizer call.",
+        "operationId": "cycle_round_audit_api_v1_cycles__address__rounds__round_num__audit_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "round_num",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Round Num",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundAudit"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Cycle Round Audit Api V1 Cycles  Address  Rounds  Round Num  Audit Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Cycle-Round-Audit",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
     "/api/v1/datasets": {
       "get": {
         "description": "Every dataset this identity may read: its own tenant origins, then install content.",
@@ -26659,7 +26264,7 @@
             "required": false,
             "schema": {
               "default": "dataset",
-              "description": "dataset=cross-campaign, each measurement graded under its own campaign's criterion and refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line (needs campaign_id); cycle=one cycle (needs both ids).",
+              "description": "dataset=cross-campaign, each measurement graded under its own campaign's criterion and refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line; cycle=the one cycle addressed.",
               "enum": [
                 "cycle",
                 "campaign",
@@ -26671,56 +26276,20 @@
           },
           {
             "in": "query",
-            "name": "campaign_id",
+            "name": "address",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 128,
+                  "maxLength": 1024,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Required when scope is campaign or cycle.",
-              "title": "Campaign Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cycle_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 128,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Required when scope=cycle.",
-              "title": "Cycle Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "descend",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 512,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact. Present, every scope is read from the inner tree; needs campaign_id + cycle_id (the root hop) to walk from.",
-              "title": "Descend"
+              "description": "The hierarchy address the scope is read at: a cycle's for `cycle`; a campaign's, or that of a cycle of it, for `campaign`. Below an L4 inner chain, every scope is read from that inner tree.",
+              "title": "Address"
             }
           },
           {
@@ -27001,13 +26570,13 @@
         "operationId": "evidence_api_v1_evidence_get",
         "parameters": [
           {
-            "description": "Subjects to pool, one per repetition of the parameter: `campaign:<campaign_id>` (its root origin), `cycle:<campaign_id>/<cycle_id>` (one branch, read at its last elected winner) or `candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span campaigns and datasets, which the comparability verdict then reports on.\n\nAn L4 inner run is addressed like any other, plus the inner-tree chain it lives in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, the same codec as `?descend=` because it is the same question. An inner tree is structurally an ordinary projects tree, so every kind above resolves inside one unchanged.\n\nA MASK rides the address, `;`-separated, so the record and the counterfactual can be two channels of one read: `;samples=3,7,11` restricts every value to those samples, and `;lens=score:<formula>` (cycles only) re-decides the branch's elections under another criterion and reads it at the winner that would have stood. The response carries what that changed in `subjects[].scenario`, worded once as `scenario.said`, its caveat the said's detail.",
+            "description": "Subjects to pool, one per repetition of the parameter: `campaign:<campaign_id>` (its root origin), `cycle:<campaign_id>/<cycle_id>` (one branch, read at its last elected winner) or `candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span campaigns and datasets, which the comparability verdict then reports on.\n\nAn L4 inner run is addressed like any other, plus the inner-tree chain it lives in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, its owner cycle's address. An inner tree is structurally an ordinary projects tree, so every kind above resolves inside one unchanged.\n\nA MASK rides the address, `;`-separated, so the record and the counterfactual can be two channels of one read: `;samples=3,7,11` restricts every value to those samples, and `;lens=score:<formula>` (cycles only) re-decides the branch's elections under another criterion and reads it at the winner that would have stood. The response carries what that changed in `subjects[].scenario`, worded once as `scenario.said`, its caveat the said's detail.",
             "in": "query",
             "name": "subject",
             "required": false,
             "schema": {
               "default": [],
-              "description": "Subjects to pool, one per repetition of the parameter: `campaign:<campaign_id>` (its root origin), `cycle:<campaign_id>/<cycle_id>` (one branch, read at its last elected winner) or `candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span campaigns and datasets, which the comparability verdict then reports on.\n\nAn L4 inner run is addressed like any other, plus the inner-tree chain it lives in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, the same codec as `?descend=` because it is the same question. An inner tree is structurally an ordinary projects tree, so every kind above resolves inside one unchanged.\n\nA MASK rides the address, `;`-separated, so the record and the counterfactual can be two channels of one read: `;samples=3,7,11` restricts every value to those samples, and `;lens=score:<formula>` (cycles only) re-decides the branch's elections under another criterion and reads it at the winner that would have stood. The response carries what that changed in `subjects[].scenario`, worded once as `scenario.said`, its caveat the said's detail.",
+              "description": "Subjects to pool, one per repetition of the parameter: `campaign:<campaign_id>` (its root origin), `cycle:<campaign_id>/<cycle_id>` (one branch, read at its last elected winner) or `candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span campaigns and datasets, which the comparability verdict then reports on.\n\nAn L4 inner run is addressed like any other, plus the inner-tree chain it lives in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, its owner cycle's address. An inner tree is structurally an ordinary projects tree, so every kind above resolves inside one unchanged.\n\nA MASK rides the address, `;`-separated, so the record and the counterfactual can be two channels of one read: `;samples=3,7,11` restricts every value to those samples, and `;lens=score:<formula>` (cycles only) re-decides the branch's elections under another criterion and reads it at the winner that would have stood. The response carries what that changed in `subjects[].scenario`, worded once as `scenario.said`, its caveat the said's detail.",
               "items": {
                 "type": "string"
               },
@@ -27221,25 +26790,25 @@
     },
     "/api/v1/hierarchy": {
       "get": {
-        "description": "Every campaign in one store the caller owns, as hierarchy entries, each with its cycles.\n\n``descend`` enters an inner store exactly as every per-cycle read does.",
+        "description": "Every campaign in one store the caller owns, as hierarchy entries, each with its cycles: the account's, or the\ninner store of the cycle at ``address``.",
         "operationId": "hierarchy_api_v1_hierarchy_get",
         "parameters": [
           {
             "in": "query",
-            "name": "descend",
+            "name": "address",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 512,
+                  "maxLength": 1024,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
-              "title": "Descend"
+              "description": "The address of the cycle whose L4 inner campaigns are listed; unset, the account's own.",
+              "title": "Address"
             }
           },
           {

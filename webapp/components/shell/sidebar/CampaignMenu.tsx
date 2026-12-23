@@ -15,8 +15,8 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState("");
   const renameFormId = useId();
-  // The ROOT hop: a drilled-in inner leaf still belongs to the campaign being deleted.
-  const viewedCampaignId = useViewed()?.root.campaignId ?? null;
+  // The top-level campaign: a drilled-in inner leaf still belongs to the campaign being deleted.
+  const viewedCampaign = useViewed()?.rootCampaign ?? null;
   const flow = useIngest();
   // An unstarted campaign has no run to rename or archive: Delete is its one action.
   const unstarted = campaign.entry_kind === "unstarted";
@@ -44,12 +44,11 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
     );
   };
 
-  // The listing serves what Delete files, on every row it lists (only the deep read serves none):
-  // the dialog presses it and decides nothing.
+  // The listing serves what Delete files, on every row it lists: the dialog presses it and decides nothing.
   const act = campaign.delete;
   const runDelete = () => {
     setConfirmDelete(false);
-    if (act?.kind === "discard-draft") {
+    if (act.kind === "discard-draft") {
       void cmd.run(
         "delete",
         () => commands["discard-draft"]({ draft_id: campaign.address }),
@@ -62,7 +61,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       () => commands["delete-campaign"]({ campaign_id: campaign.address, keep_results: keepResults }),
       // Lets go of the view BEFORE the re-poll rather than discovering it by 404.
       () => {
-        if (viewedCampaignId === campaign.address) navigate(null);
+        if (viewedCampaign === campaign.address) navigate(null);
       },
     );
   };
@@ -71,7 +70,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const archived = !unstarted && campaign.facts.lifecycle === "archived";
   const renames = !unstarted && files("rename-campaign");
   const archives = !unstarted && files(archived ? "unarchive-campaign" : "archive-campaign");
-  const deletes = act !== null && files(act.kind);
+  const deletes = files(act.kind);
   if (!renames && !archives && !deletes) return null;
 
   return (
@@ -180,8 +179,8 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
           </>
         }
       >
-        <p>{act?.says}</p>
-        {act?.keep_results != null && (
+        <p>{act.says}</p>
+        {act.keep_results != null && (
           <p>
             <Switch label="Keep its results" checked={keepResults} onChange={() => setKeepResults(!keepResults)} />
             Keep its results: {act.keep_results}

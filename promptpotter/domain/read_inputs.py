@@ -6,7 +6,8 @@ from typing import ClassVar
 from pydantic import Field
 
 from promptpotter.domain.cell_rows import HardSampleOrder, HeatmapScope
-from promptpotter.domain.command_payloads import DESCEND_TAIL, CliSpelled, CycleAddressed
+from promptpotter.domain.command_payloads import CYCLE_ADDRESS_CHARS, CliSpelled, CycleAddressed
+from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.export import EXPORT_TIER_INFO, ExportTier
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
@@ -29,8 +30,7 @@ class EvidenceInput(CliSpelled):
             "`candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span "
             "campaigns and datasets, which the comparability verdict then reports on.\n\n"
             "An L4 inner run is addressed like any other, plus the inner-tree chain it lives "
-            "in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, the same codec as "
-            "`?descend=` because it is the same question. An inner tree is structurally an "
+            "in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, its owner cycle's address. An inner tree is structurally an "
             "ordinary projects tree, so every kind above resolves inside one unchanged.\n\n"
             "A MASK rides the address, `;`-separated, so the record and the "
             "counterfactual can be two channels of one read: `;samples=3,7,11` restricts "
@@ -105,9 +105,13 @@ class EvidenceInput(CliSpelled):
 
 
 class HierarchyInput(CliSpelled):
-    cli_spellings: ClassVar[dict[str, str]] = {"descend": "--inside"}
+    cli_spellings: ClassVar[dict[str, str]] = {"address": "--inside"}
 
-    descend: str | None = Field(default=None, max_length=512, description=DESCEND_TAIL)
+    address: CycleAddress | None = Field(
+        default=None,
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The address of the cycle whose L4 inner campaigns are listed; unset, the account's own.",
+    )
     dataset: str | None = Field(default=None, description="Filter to one dataset")
     lifecycle: ListingLifecycle = Field(
         default="active",
@@ -143,8 +147,6 @@ class HeadToHeadPriceInput(CliSpelled):
 
 
 class DatasetCellsInput(CliSpelled):
-    cli_spellings: ClassVar[dict[str, str]] = {"descend": "--inside"}
-
     name: DatasetName = Field(min_length=1, description="The dataset name")
     limit: int = Field(default=50, ge=1, le=1000, description="Samples per page.")
     max_unmeasured: int | None = Field(
@@ -153,18 +155,14 @@ class DatasetCellsInput(CliSpelled):
     scope: HeatmapScope = Field(
         default="dataset",
         description="dataset=cross-campaign, each measurement graded under its own campaign's criterion and "
-        "refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line "
-        "(needs campaign_id); cycle=one cycle (needs both ids).",
+        "refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line; "
+        "cycle=the one cycle addressed.",
     )
-    campaign_id: str | None = Field(
-        default=None, max_length=128, description="Required when scope is campaign or cycle."
-    )
-    cycle_id: str | None = Field(default=None, max_length=128, description="Required when scope=cycle.")
-    descend: str | None = Field(
+    address: str | None = Field(
         default=None,
-        max_length=512,
-        description=f"{DESCEND_TAIL} Present, every scope is read from the inner tree; needs "
-        "campaign_id + cycle_id (the root hop) to walk from.",
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The hierarchy address the scope is read at: a cycle's for `cycle`; a campaign's, or that of a "
+        "cycle of it, for `campaign`. Below an L4 inner chain, every scope is read from that inner tree.",
     )
     order: HardSampleOrder | None = Field(
         default=None,

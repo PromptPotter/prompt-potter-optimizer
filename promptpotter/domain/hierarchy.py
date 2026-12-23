@@ -204,6 +204,7 @@ class HierarchyState(FrozenModel):
 class CampaignFacts(FrozenModel):
     label: str | None = Field(description="The operator's own name for it; null where none.")
     root: str = Field(description="The root cycle's address.")
+    root_cycle_id: str = Field(description="The root cycle's id: campaigns of one specification share it.")
     root_label: str = Field(description="The root cycle's served `label`.")
     live_cycle: str = Field(description="The cycle holding the line: the root or a supersede.")
     lifecycle: LifecycleStatus
@@ -243,6 +244,7 @@ class CycleSpawn(FrozenModel):
 
 
 class CycleEntryFacts(FrozenModel):
+    subject: str = Field(description="Its evidence subject (`Subject.key`), unmasked.")
     mint: CycleMint = Field(description="How the cycle was minted; the `mint` tag renders it.")
     spawn: CycleSpawn | None = Field(description="Null on a root, and on a cut from another tree.")
     task: str | None = Field(description="The outer panel cell an L4 inner cycle measures.")
@@ -315,9 +317,7 @@ class LensFork(FrozenModel):
         press = None
         if hop is not None and lensed:
             start = CycleStart(config_overrides=lens_overrides(lensed))
-            press = ForkCyclePayload(
-                campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_, start=start, keep_rounds=True
-            )
+            press = ForkCyclePayload(address=hop.address, round=round_, start=start, keep_rounds=True)
         return cls(round=round_, parts=parts, lede=lede, press=press)
 
 
@@ -405,6 +405,7 @@ class GeneSource(FrozenModel):
 class CandidateFacts(FrozenModel):
     """One arm a round proposed; everything measured or decided about it is its `reading`."""
 
+    subject: str = Field(description="Its evidence subject (`Subject.key`), unmasked.")
     individual: str = Field(description="`OptSearchPoint.id`; not a key: it can be proposed again.")
     variations: list[Variation] = Field(description="The nodes that wrote it, in order run.")
     standing: CandidateStanding
@@ -497,6 +498,7 @@ class _RunEntry(_HierarchyEntry):
 
 class HierarchyCycle(_RunEntry):
     entry_kind: Literal["cycle"] = "cycle"
+    owner: str = Field(description="The address of the top-level cycle it ran under: its own where it is one.")
     facts: CycleEntryFacts
     climb: Said | None = Field(description="`RunStanding.climb`; null until lift vs origin reads.")
     said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")
@@ -510,10 +512,6 @@ class HierarchyCampaign(_RunEntry):
 
     entry_kind: Literal["campaign"] = "campaign"
     facts: CampaignFacts
-    delete: DeleteAct | None = Field(
-        DeleteAct.of(CommandKind.DELETE_CAMPAIGN),
-        description="The Delete a listed row offers; null under the subtree read.",
-    )
     children: Sequence[HierarchyCycle] = Field(description="Its cycles, root first, to `?depth=`.")
 
 
@@ -613,6 +611,10 @@ def map_entries(entry: HierarchyEntry, fields: Callable[[HierarchyEntry], Mappin
     return entry.model_copy(update={**fields(entry), "children": [map_entries(c, fields) for c in entry.children]})
 
 
+class StartedCampaign(HierarchyCampaign):
+    delete: DeleteAct = Field(DeleteAct.of(CommandKind.DELETE_CAMPAIGN), description="The Delete a listed row offers.")
+
+
 class UnstartedCampaign(_HierarchyEntry):
     """An open check-in listed as a campaign: no Start has minted it; its `address` is the draft id."""
 
@@ -624,7 +626,7 @@ class UnstartedCampaign(_HierarchyEntry):
 # What a listing filter picks: a stored lifecycle, or the open check-ins no manifest holds.
 type ListingLifecycle = Literal["unstarted", "active", "archived", "deleted", "all"]
 
-ListedCampaign = Annotated[HierarchyCampaign | UnstartedCampaign, Field(discriminator="entry_kind")]
+ListedCampaign = Annotated[StartedCampaign | UnstartedCampaign, Field(discriminator="entry_kind")]
 
 
 class HierarchyResponse(StrictModel):

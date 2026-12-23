@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "channels": {
     "cycleEvents": {
-      "address": "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe",
+      "address": "/api/v1/cycles/{address}/events:subscribe",
       "messages": {
         "projectionFrame": {
           "$ref": "#/components/messages/ProjectionFrame"
@@ -5708,6 +5708,11 @@
             "$ref": "#/components/schemas/ActivityState",
             "description": "The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing."
           },
+          "address": {
+            "description": "The address of the cycle whose stream it is.",
+            "title": "Address",
+            "type": "string"
+          },
           "contract": {
             "description": "The served contract (`X-Served-Contract`), compared as a fetch's answer is.",
             "title": "Contract",
@@ -5810,6 +5815,7 @@
           "sequence",
           "landing",
           "activity",
+          "address",
           "payload"
         ],
         "title": "StampedEnvelope",

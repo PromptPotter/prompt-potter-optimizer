@@ -69,8 +69,7 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     stores = args.stores
     fields = given_fields(args, model)
     if CycleAddressed in model.__mro__:
-        hop = cycle_target(stores, args.campaign, args.cycle)
-        fields |= {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
+        fields["address"] = cycle_target(stores, args.campaign, args.cycle).address
     params = OperatorInputError.validating(model, fields)
     caller = Caller(stores)
     answer = await params.answered(caller)

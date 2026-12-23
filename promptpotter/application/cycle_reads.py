@@ -23,7 +23,7 @@ from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
-from promptpotter.domain.cycle_paths import CycleHop, CyclePath, encode_cycle_path
+from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, encode_cycle_path
 from promptpotter.domain.cycle_state import DASHBOARD
 from promptpotter.domain.dashboard_rows import ServedArm
 from promptpotter.domain.export import ExportTier
@@ -187,6 +187,7 @@ async def _signed_ticks(caller: Caller, every_s: float) -> AsyncIterator[None]:
 class CycleFrame(ProjectionEnvelope):
     """A cycle tail's frame: a snapshot's `payload` is the served dashboard; a record frame's is null."""
 
+    address: str = Field(description="The address of the cycle whose stream it is.")
     payload: ServedDashboard | WarmingDashboard | None
 
 
@@ -194,9 +195,11 @@ def _batch(tail: CycleLedgerTail, cycle: ViewedCycle) -> list[CycleFrame]:
     """The tail's next batch under the landing the root stands in now. A snapshot names the head its tail met, and the
     dashboard, read after it, holds at least that head: a line landing between the two is in the dashboard and is the
     tail's next frame too, a re-ask, never a line missed."""
+    address = Subject.of(cycle.path).address
     return [
         CycleFrame(
             **dict(frame),
+            address=address,
             payload=served_dashboard(cycle.stores, cycle.hop) if frame.kind == "stream_snapshot" else None,
         )
         for frame in tail.read_new(landing_of(cycle.stores.jobs_dir))
