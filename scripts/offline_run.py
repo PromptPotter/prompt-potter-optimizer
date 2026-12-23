@@ -447,7 +447,8 @@ BANKED_ARMS = "banked-arms"
 # the operator answers it with an arm of their own that EDITS a prompt field and a node's param, measured as written.
 AUTHORED_ARM = "authored-arm"
 AUTHORED_TEMPERATURE = 0.2
-AUTHORED_TEXT = "Quillfeather rule: close every answer with the single word zephyr."
+# Marked as the world marks its own, so its backend reads the arm as another prompt (`FakeBackend.decided`).
+AUTHORED_TEXT = "Variant quillfeather: close every answer with the single word zephyr."
 # The declared knobs the L4 authored leg's second press lays, an arm each: an election, a union and a race knob.
 LEVER_ARMS: tuple[dict[str, dict[str, Any]], ...] = (
     {"paired_election": {"next_parent": "crowned"}},

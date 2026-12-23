@@ -80,6 +80,8 @@ INTERRUPT_AT_CELL = 25
 # One row in this many, by its query's draw, answers each form a judge reads apart (`FakeBackend.read_apart`).
 READ_APART_EVERY = 12
 MARKER = re.compile(r"Variant ([\w.]+):")
+# A text this world wrote, whole (`_variant`), wherever a prompt shows it.
+WRITTEN = re.compile(r"Variant [\w.]+: [^.]*\.")
 # The round a structured call's prompt names (potter's `budget_state` panel), at a line's head: a row's text is
 # fenced or indented, so an L4 outer quoting an inner run's prompt names no second one.
 ROUND_NAMED = re.compile(r"^ROUND (\d+)\b", re.MULTILINE)
@@ -540,8 +542,8 @@ class ByCallIdentity:
         self.rebasing = rebasing
         self.crossing = crossing
         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
-        # Each grader laid as a row (`grading`), by node.
-        self.graders: set[str] = set()
+        # Each grader laid as a row (`grading`), its rubric read with a group a slot.
+        self.graders: dict[str, re.Pattern[str]] = {}
         # What a grader answers, drawn by its call: a rubric's letter (`graders.yaml`), "A" being
         # CORRECT, or a reply naming two letters, which first-match and last-match read apart.
         self.grader_replies: tuple[str, ...] = ("A",)
@@ -566,10 +568,10 @@ class ByCallIdentity:
 
     def grading(self, grader: str, rubric: str) -> None:
         """*grader* laid as a row: its call told by its *rubric*'s head, as a node's by its template's, and named by
-        what it grades (question, gold and answer), since a grader sends no seed. Answered a reply of
-        `grader_replies`, drawn by its call."""
+        what fills its *rubric*'s slots (question, gold and answer), never the rubric's words, since a grader sends no
+        seed. Answered a reply of `grader_replies`, drawn by its call."""
         self.prefixes[grader] = rubric.split("{question}")[0]
-        self.graders.add(grader)
+        self.graders[grader] = re.compile(re.sub(r"\\{\w+\\}", "(.*?)", re.escape(rubric)), re.DOTALL)
 
     def __call__(self, body: dict[str, Any]) -> Said:
         # A retry re-sends the call's own turns, then the failed answer and the ask to mend it.
@@ -619,7 +621,9 @@ class ByCallIdentity:
         """The call as its request names it: a grader's by what it grades, a scripted layer's by its round, from
         0, any other's by its seed, which its round and slot draw (a call outside a round sends none)."""
         if node in self.graders:
-            return hashlib.sha256(prompt[len(self.prefixes[node]) :].encode()).hexdigest()[:12]
+            filled = self.graders[node].fullmatch(prompt)
+            assert filled is not None, f"offline run: {node}'s prompt is not its rubric filled"
+            return f"{draw('graded', *filled.groups()):016x}"[:12]
         if layer not in SCRIPTED:
             return str(body.get("seed", 0))
         named = ROUND_NAMED.findall(prompt)
@@ -636,7 +640,7 @@ class ByCallIdentity:
             if self.sends[key] != len(script) + (script[-1] is not Heal.REFUSED)
         ]
         unhealed = [k for k, script in self.unhealed.items() if self.sends[k] != len(script)]
-        return healed + unhealed + sorted(self.graders - self.calls.keys())
+        return healed + unhealed + sorted(self.graders.keys() - self.calls.keys())
 
     def _text(self, node: str, call: str, prompt: str) -> str:
         rng = random.Random(f"{node}:{call}")
@@ -948,7 +952,7 @@ class FakeBackend:
                 hook = self.before_answer
                 # A cell's own lag, in loop turns keyed on what it asks: calls out at once return
                 # in another order than sent, the same order in every process; while an act holds, it waits.
-                lag = draw("lag", prompt, payload["query"]) % 4 * self.lag
+                lag = draw("lag", self.decided(prompt), payload["query"]) % 4 * self.lag
                 if not lag and hook is None and self.acting is None:
                     return _json(200, answer, request)
 
@@ -976,6 +980,13 @@ class FakeBackend:
         """Every node's prompt the cell sent, in walk order."""
         return "\n".join(str(payload["node_config"][n]["prompt"]) for n in self.nodes)
 
+    def decided(self, prompt: str) -> str:
+        """What *prompt* decides, as the world can know it: it recognizes what came from itself, each text it
+        wrote (`WRITTEN`) and each row it holds, shown as a shot, in the order shown. The rest (the
+        definition's framing, the reply form the engine asks) is wording, and draws nothing."""
+        shown = sorted((at, query) for query in self.truth if (at := prompt.find(query)) >= 0)
+        return "\n".join([*WRITTEN.findall(prompt), *(query for _, query in shown)])
+
     def matches(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.cells += 1
         if self.cells == INTERRUPT_AT_CELL and self.interrupts:
@@ -987,8 +998,9 @@ class FakeBackend:
         query = payload["query"]
         terminal = list(self.nodes)[-1]
         node_cfg = payload["node_config"][terminal]
-        # The prompt the skill is read off keys every draw: a wire key's spelling moves none.
+        # What the prompt decides keys every draw: neither its wording nor a wire key's spelling moves one.
         prompt = self.prompt(payload)
+        decided = self.decided(prompt)
         marks = MARKER.findall(prompt)
         tag = marks[-1] if marks else None
         k = self.SKILL.get(tag, 1 + draw("skill", tag) % 9)
@@ -1005,16 +1017,17 @@ class FakeBackend:
         elif tag is None and self.origin_errors and draw("errs", query) % self.origin_errors == 0:
             # The pipeline's own failure on the row, which the walk charges as a miss.
             label = "ERROR"
-        elif draw("cell", prompt, query) % 10 < k:
+        elif draw("cell", decided, query) % 10 < k:
             label = gt
         else:
             wrong = [lab for lab in labels if lab != gt] or [gt]
-            label = wrong[draw("wrong", prompt, query) % len(wrong)]
-        row = draw("cost", prompt, query) % 6 if self.unmeasured_cost else 5
+            label = wrong[draw("wrong", decided, query) % len(wrong)]
+        row = draw("cost", decided, query) % 6 if self.unmeasured_cost else 5
         self.measured_usd += (0.0 if row in (0, 1, 2) else self.cell_usd) + (0.0 if row in (3, 4) else self.web_usd)
         step: dict[str, Any] = {
-            "input": 0 if row == 2 else 400 + len(prompt) // 4,
-            "output": 0 if row == 2 else 200 + draw("out", prompt) % 400,
+            # A fitness reads its tokens, so the wording's share is one flat count.
+            "input": 0 if row == 2 else 700 + len(decided) // 4,
+            "output": 0 if row == 2 else 200 + draw("out", decided) % 400,
             **({"rate_priced_usd": -0.5} if row == 1 else {"cost_usd": -0.5 if row in (0, 2) else self.cell_usd}),
             "model": str(node_cfg["model"]),
             "served_by": UNLISTED_HOST if self.unlisted_host and row != 5 else "OfflineHost",

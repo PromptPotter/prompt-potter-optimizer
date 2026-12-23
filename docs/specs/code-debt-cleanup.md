@@ -569,7 +569,7 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 8 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 7 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -618,11 +618,6 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.
-- **The scripted backend's answers hash the prompt's wording** (rf1, 12-23):
-  `scripts/offline_world.py::FakeBackend.matches` draws `cell`, `wrong` and `out` on the whole prompt, so any reworded
-  ask moves every leg's decisions and `equals-main` cannot tell a wording change from a changed choice. Root: an answer
-  is drawn by what the prompt decides, never its wording. A holdout change. **Re-test:** a reworded reply form leaves
-  every leg's decisions UNMOVED under `--against`.
 - **No leg runs sibling seats in two orders** (r16k, 12-23): `l4-authored` walks its seats in sequence, so
   `FakeBackend.lag` cannot change which one asks first. Root: a leg knob that makes one seat ask first. **Re-test:**
   two builds of the leg differ in which seat replays.
