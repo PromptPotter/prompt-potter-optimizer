@@ -5,7 +5,7 @@ No paid call, no wipe, no step (the landing key stands).
 
 **Done.** The family's `evaluator` line, `_laid`'s clearing and the "declare `evaluator`" refusal are gone. The measurand left `tasks.py::_lever`: `InnerCells.owners` compared it, so it would have refused a panel of two graders. Its other readers read the seat's already.
 
-**Lines.** `inner/tasks.py` 14+/20-, `matchers.py` one comment; `package_lines` 116050 → 116044, `test_lines` 17524 → 17512, `test_facts` 239 → 239. No fact added. `test_mint`'s one-measurand fact keeps only its ladder half. LEAN: yes.
+**Lines.** `inner/tasks.py` 13+/19-, `matchers.py` one comment; `package_lines` 116050 → 116044, `test_lines` 17524 → 17512, `test_facts` 239 → 239. No fact added. `test_mint`'s one-measurand fact keeps only its ladder half. LEAN: yes.
 
 **Gate** `--py --web --against cc3418ad0`: 33 checks, 1 red, `equals-main`, as the brief allows. It moves these eight legs and no other (all seat `justlogic`, `label_match` now): `nested/potter/l4`, `potter/l4-authored`, `l4-forked-in-walk`, `l4-forked-resumed`, `l4-pin`, `l4-renamed-rows`, `l4-replayed`, `l4-seat-refused`. Decisions, outer and inner requests moved in them; capo, capo-pobb, gepa and levi moved nothing.
 
