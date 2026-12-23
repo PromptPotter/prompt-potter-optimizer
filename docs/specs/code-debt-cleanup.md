@@ -795,8 +795,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - **`Stores.stamps` has no caller** (r24k, 12-23): `infrastructure/store/stores.py::Stores.stamps` spells the roots
   `hierarchy_listing.py::store_logs` now names, a second copy of one list. Root: a read's logs are named once.
   **Re-test:** `git grep -c "def stamps" -- promptpotter/infrastructure/store/stores.py` prints nothing.
-- **A host's page cannot ask "unchanged"** (h1, 12-23; chain h2): `read_params.py::ReadParams.enveloped` is framed
-  on HTTP alone. **Re-test:** the MCP door frames the same envelope.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
