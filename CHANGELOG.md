@@ -16,7 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. The upgrade translates every campaign's, draft's and dataset's `scoring:` into the map and drops nothing; a part's id is what its formula says.
+- **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. A part's id is what its formula says. A dataset of yours that still says `scoring:` refuses the upgrade, named: write its `per_sample` as `fitness` and its `per_cell` as `objective` under `evaluator:`.
 - **The webapp's matcher picker and weight dials are gone**: you edit the evaluator's text, and a weight is a factor in the composite's formula. A lens names a part as `evaluator:<name>=<expression>`.
 - **A part's unit follows the values it can take**: a 0/1 fitness, or a composite equal to one, reads as a rate.
 - **The round's latency, cost and token means are `mean_latency`, `mean_cost` and `mean_tokens`**, and they count an errored cell that was billed.
@@ -34,17 +34,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.
 - **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
 - **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
-- **When a release reshapes a dataset's campaign settings, card or starting prompts, the upgrade migrates your datasets** instead of refusing them.
+- **Upgrading resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). No release migrates data any more; one on other data refuses to start and names that command.
 - **A connector declares every key its cells bind in one table**: reported keys, pipeline fields and judge names share it, so a draft that names a judge the same as one of the connector's keys is refused (422), naming the clash.
-- **An LLM judge is a model call inside an evaluator part**, so the `judges:` block is gone. Adding or changing a grader reads the stored answers again and buys only the grader's own calls. The upgrade translates campaigns graded by the four shipped judges and drops, naming it, a campaign graded by a plugin's own judge.
+- **An LLM judge is a model call inside an evaluator part**, so the `judges:` block is gone. Adding or changing a grader reads the stored answers again and buys only the grader's own calls.
 - **API clients: every cycle route and every cycle command's body takes `address`**, the cycle's hierarchy address; `campaign_id`, `cycle_id` and `?descend=` are gone.
 - **The host door lists no resources; every value is read by its tool.** `promptpotter mcp` and the API's MCP door no longer serve campaigns and cycles as `promptpotter://hierarchy/` resources; a host reads a subtree with its tool.
-- **An optimizer's selector elects on a part of your evaluator, by name**: `elects_on` is a knob of CAPO's `population`, GEPA's `pareto` and LEVI's `map_elites`, shipped as `fitness`, `objective` and `objective`. The upgrade sets it on every campaign to the part its round elected on before.
+- **An optimizer's selector elects on a part of your evaluator, by name**: `elects_on` is a knob of CAPO's `population`, GEPA's `pareto` and LEVI's `map_elites`, shipped as `fitness`, `objective` and `objective`.
 - **For an outside optimizer's author: `Selector.elects_on(selected, graded)` returns the name of a part**, a method given the campaign's `graded_parts`, where it was a `"fitness"` or `"composite"` constant.
-- **CAPO's race and GEPA's gate read texts of your evaluator** (`beaten_on`, `stages`), so CAPO's `bar`, `thresholds` and `length_penalty` are gone; the upgrade writes each campaign's as text.
-- **Potter's crown is a text of your evaluator.** `crown: paired_point` is now `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, `sign_test` is `sign_test(fitness, over=rivals)` and `e_process` is `e_process(fitness, over=rivals)`; you can write your own. The upgrade writes each campaign's as text.
+- **CAPO's race and GEPA's gate read texts of your evaluator** (`beaten_on`, `stages`), so CAPO's `bar`, `thresholds` and `length_penalty` are gone.
+- **Potter's crown is a text of your evaluator.** `crown: paired_point` is now `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, `sign_test` is `sign_test(fitness, over=rivals)` and `e_process` is `e_process(fitness, over=rivals)`; you can write your own.
 - **Potter names the part it elects on**: `elects_on`, shipped as `fitness`. A potter campaign that grades fitness or its composite under another part's name states its texts over that part, and one that does not is refused with the lines to change.
-- **`pool_parent` needs a crown that reads `e_process`** and is refused beside any other. The upgrade drops it where it did nothing.
+- **`pool_parent` needs a crown that reads `e_process`** and is refused beside any other.
 - **The race's two stops are texts of your evaluator**: `cuts_on`, shipped as `p_best(objective, over=entrants)`, and `bound_on`, shipped as `e_process(fitness, over=racing)`. `stops_on` still picks between them.
 - **An all-right prompt whose composite charges for length is no longer marked as having no θ**; its note follows what the composite can tell apart.
 - **A round files the admission it crowned at** (`crowned_at`) where it filed the statistic's name (`crowned_on`).
@@ -55,7 +55,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The head-to-head's token column shows `?`** where a model never reported reasoning or cache tokens, instead of 0.
 - **A dollar spend cap now stops a run with a clear reason** when some of what it has counted has no known dollar figure, instead of counting that part as free.
 - **When a dataset is graded field by field, Potter now sees which fields a wrong answer missed.**
-- **Potter's `earlier_runs` is now `transcript_rounds`, a count of rounds** (`0` as shipped, `unbounded` for all), and `transcript_chars: unbounded` shows a failing row whole. The upgrade translates every campaign's.
+- **Potter's `earlier_runs` is now `transcript_rounds`, a count of rounds** (`0` as shipped, `unbounded` for all), and `transcript_chars: unbounded` shows a failing row whole.
 - **A dataset with a fixed set of labels asks for a label**; its prompts no longer show the example of a text span.
 - **In a self-optimization run, each seat is now graded as its own dataset is.** A panel that names an `evaluator` or `graded_parts` for its seats is refused, naming the line.
 

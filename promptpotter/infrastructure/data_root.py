@@ -138,10 +138,6 @@ _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
 _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
 _PICKLED = Opaque("folds this process pickled, by their ledger's file_sig and code")
 
-
-# Where a landing proves its steps: a clone of the root, its files hard links (`landing.py::_proven_on_clone`).
-LANDING_PROOF_DIR = ".landing-proof"
-
 _IDENTITY = IdentityPaths(Path(PROJECTS_DIR))
 _BLOCK_PACK = f"{BLOCK_PACKS_DIR}/*/{PACK_FILE}"
 _INSTALL, _SURVIVOR, _CACHE, _MACHINE, _RUN = Scope.INSTALL, Fate.SURVIVOR, Fate.CACHE, Fate.MACHINE, Fate.RUN
@@ -188,8 +184,6 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         # today's launches off it, so a reset keeps it, and a line no fold takes refuses the landing.
         ("box log", f"{JOBS_DIR}/{BOX_LOG_FILE}", _SURVIVOR, BOX_LINE),
         ("landed schema", f"{JOBS_DIR}/{LANDED_SCHEMA_FILE}", _MACHINE, _LANDED_STAMP),
-        # A crashed proof's: the next landing removes it before its own.
-        ("landing proof", f"{LANDING_PROOF_DIR}/**", _MACHINE, Opaque("a landing's clone of the root, gone with it")),
         ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, HELD),
         ("deploy lock", f"{JOBS_DIR}/{DEPLOY_LOCK}", _MACHINE, HELD),
         ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, HELD),
