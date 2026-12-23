@@ -6651,6 +6651,26 @@ def _unreported_parts_read_null(tree: StepTree) -> None:
             tree.write_json(export, doc)
 
 
+def _replies_keep_each_sends_price(tree: StepTree) -> None:
+    """r16h: a banked reply files its sends one by one. One whose every send was read at a stated cost is one send at
+    it. Any other proposer's reply drops, for its resume to ask again; a grader's is kept, its unknowns said, since a
+    closed round's grade reads it and sends nothing."""
+    for cache in ("optimizer_reuse", "evaluator_reuse"):
+        for path in _archived(tree, f"{cache}/*.json"):
+            if "sends" in (doc := tree.json(path)):
+                continue
+            unread, usd = doc.pop("unread_sends"), doc.pop("cost_usd", None)
+            short = unread or usd is None
+            if short and cache == "optimizer_reuse":
+                tree.remove(path)
+                tree.did["proposer repl(ies) dropped, " + ("a send unread" if unread else "no cost stated")] += 1
+                continue
+            said = [{"usd": None, "closed_unread": True, "bound": None}] * unread
+            doc["sends"] = [*said, {"usd": usd, "closed_unread": False, "bound": None}]
+            tree.write_json(path, doc)
+            tree.did["banked repl(ies) holding their sends" + (", one unknown" if short else "")] += 1
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -7011,5 +7031,12 @@ STEPS: tuple[Step, ...] = (
         "d94d0be59fce6cf8",
         "r16f link 3: a bucket's unreported token parts read null; an unread field drops",
         _unreported_parts_read_null,
+    ),
+    Step(
+        "d94d0be59fce6cf8",
+        "b48ba9bd131e983f",
+        "r16h link 4: a banked reply keeps each send's read price; a proposer's with an unread send or no stated cost "
+        "drops",
+        _replies_keep_each_sends_price,
     ),
 )

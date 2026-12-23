@@ -23,7 +23,7 @@ from promptpotter.infrastructure.run_scope import scoped
 
 @pytest.fixture
 def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
-    reuse = LLMReuseCache(tmp_path / "reuse", "optimizer_reuse", home=fact_root().home)
+    reuse = LLMReuseCache(tmp_path / "reuse", "optimizer_reuse")
 
     def ask(content: str, clamp: DeterminismClamp | None = None, *, seed: int | None = None, **laid: Any) -> Any:
         """One optimizer call as an entry sends it, *laid* on its node's config (a steer's

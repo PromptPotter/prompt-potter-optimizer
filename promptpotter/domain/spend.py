@@ -117,8 +117,9 @@ class StepUsage:
 
     @property
     def reported_no_count(self) -> bool:
-        """Every attempt left unreported: its zero counts are no count, never a measured zero."""
-        return self.left_unreported and not self.tokens.total
+        """Every attempt left unreported: its zero counts are no count, never a measured zero. An attempt that said a
+        cost no bill can be reported its count."""
+        return self.left_unreported and not self.tokens.total and (self.cost_usd or 0) >= 0
 
     @classmethod
     def from_wire(cls, entry: Mapping[str, object]) -> StepUsage:
@@ -421,6 +422,17 @@ class MeterAmount(FrozenModel):
     @classmethod
     def of(cls, amount: Amount) -> MeterAmount:
         return cls(usd=amount.usd, tokens=amount.tokens)
+
+
+def replay_bound(send: Budget | None, unread_sends: int | None) -> Budget | None:
+    """THE bound an unread replay meters at: each of its answer's unread sends and the one that answered at *send*,
+    one send's bound; ``None`` where either is unknown, which nothing multiplies."""
+    if send is None or unread_sends is None:
+        return None
+    sends = unread_sends + 1
+    return Budget(
+        usd=None if send.usd is None else sends * send.usd, tokens=None if send.tokens is None else sends * send.tokens
+    )
 
 
 NOTHING = Amount(0.0, 0)

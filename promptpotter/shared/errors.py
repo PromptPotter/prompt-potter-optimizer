@@ -46,6 +46,8 @@ class CellUnscoreableError(RuntimeError):
     """``spent``: ``{}`` = already ledgered or never sent; ``None`` = unknown, holds the bound."""
 
     category: ErrorCategory = ErrorCategory.UNSCOREABLE
+    # `FailedSendError.unread_sends`, of the cell this ended.
+    unread_sends: int | None = None
 
     def __init__(self, message: str, *, spent: Mapping[str, Mapping[str, object]] | None) -> None:
         super().__init__(message)
@@ -79,6 +81,8 @@ def cell_failure(
         return CellThrottledError(message, spent=spent)
     if category is ErrorCategory.CONNECTION:
         return CellInfrastructureError(message, spent=spent)
+    if category is ErrorCategory.HALTED:
+        return CellHaltedError(message, spent=spent)
     return CellSendRefusedError(message, category=category, spent=spent)
 
 

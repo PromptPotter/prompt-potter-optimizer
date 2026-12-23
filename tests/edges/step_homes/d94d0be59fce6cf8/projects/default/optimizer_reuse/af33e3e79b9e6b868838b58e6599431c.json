@@ -1,0 +1,19 @@
+{
+  "content": "[\"Variant capo_init.164716606.0.0: lemma disjunction entail map answer case enumerate conditional assume ponens isolate closed backward universal open audit track order.\", \"Variant capo_init.164716606.0.1: conditional backward resolve count parity strict negation disjunction audit closed commit map implication verify conjunction literals isolate premise.\", \"Variant capo_init.164716606.0.2: exhaust decide map count conjunction case facts universal open label isolate chain rewrite confirm step table backward parity.\", \"Variant capo_init.164716606.0.3: final contrapositive restate scope resolve verify split rewrite isolate negation tollens conjunction parity consistent universal implication refute chain.\", \"Variant capo_init.164716606.0.4: check facts proven verify step contrapositive literals resolve each track scope trace claim case isolate chain closed conditional.\", \"Variant capo_init.164716606.0.5: final verify track backward check order enumerate case split count quantifier premise label disjunction rewrite derive negation closed.\", \"Variant capo_init.164716606.0.6: audit restate case commit final isolate open each literals assume chain verify disjunction claim tollens stated modus map.\", \"Variant capo_init.164716606.0.7: stated contradict audit universal label literals table commit trace quantifier enumerate each implication ponens evidence order conditional count.\", \"Variant capo_init.164716606.0.8: resolve stated commit conjunction isolate verify contrapositive modus atoms decide restate answer case entail confirm track goal negation.\", \"Variant capo_init.164716606.0.9: contradict quantifier facts final rewrite confirm consistent map parity isolate assume atoms closed tollens answer contrapositive exhaust case.\", \"Variant capo_init.164716606.0.10: step decide split answer refute each premise resolve case conditional proven conjunction derive enumerate modus literals ponens track.\", \"Variant capo_init.164716606.0.11: open backward restate decide universal answer facts premise conjunction negation split implication derive consistent audit disjunction trace proven.\", \"Variant capo_init.164716606.0.12: conditional implication map rewrite goal literals lemma claim commit chain open refute final step verify entail contrapositive premise.\", \"Variant capo_init.164716606.0.13: contrapositive track literals table evidence each answer open label lemma stated contradict trace claim parity entail final split.\", \"Variant capo_init.164716606.0.14: scope assume closed stated track trace count enumerate isolate chain answer facts quantifier disjunction derive premise entail tollens.\"]",
+  "reasoning": "",
+  "model": "minimax/minimax-m3.1-flash",
+  "usage": {
+    "input": 1000,
+    "output": 200,
+    "reasoning": 0,
+    "cache_read": 0,
+    "cache_write": 0
+  },
+  "cost_usd": null,
+  "unread_sends": 1,
+  "served_by": "OfflineHost",
+  "finish_reason": "stop",
+  "parsed": null,
+  "tool_calls": [],
+  "schema_repair_errors": []
+}
