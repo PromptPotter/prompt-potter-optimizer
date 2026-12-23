@@ -11,7 +11,7 @@ from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.domain.money_fold import bill_paid, still_held
 from promptpotter.domain.records.money import Bill, Granted, Hold
 from promptpotter.domain.records.workspace import TombstoneRecord
-from promptpotter.domain.spend import ZERO_SPEND, PaidSpend, UserSpend
+from promptpotter.domain.spend import PaidSpend, UserSpend
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
 from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on
@@ -63,16 +63,13 @@ class _Bills:
     def billed_under(self, under: PurePosixPath) -> UserSpend:
         """What the host's key billed in the coupon's window on the holds whose ledger lies under *under*."""
         start = None if self.since is None else datetime.fromisoformat(self.since)
-        billed = ZERO_SPEND
-        for bill in self._bills:
-            ledger = self._ledger_of.get(bill.hold_id)
-            if (
-                ledger is not None
-                and PurePosixPath(ledger).is_relative_to(under)
-                and (start is None or datetime.fromisoformat(bill.timestamp) >= start)
-            ):
-                billed = billed.plus(bill_paid(bill).host)
-        return billed
+        return UserSpend.sum(
+            bill_paid(bill).host
+            for bill in self._bills
+            if (ledger := self._ledger_of.get(bill.hold_id)) is not None
+            and PurePosixPath(ledger).is_relative_to(under)
+            and (start is None or datetime.fromisoformat(bill.timestamp) >= start)
+        )
 
     def value(self) -> _Bills:
         return self
