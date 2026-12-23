@@ -49,7 +49,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 90 · 15 rows | L, T, P, B | next r19e, then B2 and E1 |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 6 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -586,7 +586,7 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 7 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 6 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -641,10 +641,6 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   leg stores or step homes holds a `resolve-origin` ack, so that half of the step bites on no home. Root: the step-home
   set holds a check-in draft's command log. **Re-test:** a step home's `commands.jsonl` holds a `resolve-origin` ack,
   and the step's translation of it is read in a step fact.
-- **The derived canon masks three content hashes** (p1 landing, 12-23): `scripts/offline_run.py::DerivedCanon` reads
-  `dataset_hash`, `instrument_id` and `config_key` as `<id>`, so a moved dataset, instrument or arm config reads
-  unmoved. Root: a content hash reads by a name its table gives it, as `digest_names` names a 16-hex one. Chain p2
-  (judge lane). **Re-test:** an edited `config_key` moves a leg's derived values.
 - **A crossed leg's decisions move on a treatment move of a knob it never reads** (r30k, 12-17): capo's mating draw
   (`optimizers/capo/members.py::cross_shots`'s `rng`) is seeded through the treatment digest, so a T move of an unread
   knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
@@ -677,11 +673,10 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   coupon (`wallet_store.py::grant`) whose set-limits raise past it is clamped (`admission.py::change_budget` →
   `clamped`), on a line of two cycles. **Rides with:** R29's next chain. **Re-test:** the fact deleted; a clause red on
   a falsifying edit of the clamp.
-- **A pool leg's worker is waited on unbounded** (p1 landing, 12-23): `scripts/offline_run.py::Workers.run`'s `readline`
-  has no bound (a pipe readline takes none on Windows), so a leg whose worker hangs parks the build until CI's
-  `timeout-minutes`. Root: a leg's state dies with its leg, bounded as `TERMINAL_WAIT_S` bounds a terminal leg's child.
-  Chain p3 (judge lane), which also reads on Windows whether a terminal leg's kill at its bound takes the detached job
-  worker (`jobs/spawning.py`; read on Linux alone at p1). **Re-test:** a worker sleeping past the bound fails its leg by name.
+- **A leg's kill at its bound is unread on Windows** (p1 landing, 12-23; every wait bounded by p2, 12-23): whether a
+  terminal leg's kill takes the detached job worker (`jobs/spawning.py`), and a pool leg's its worker, was read on
+  Linux alone. Root: a leg's state dies with its leg. **Re-test:** on Windows, a leg hung past its bound fails by
+  name and leaves no process of its own alive.
 - **An offline-run worker keeps what its legs held** (evj landing, 12-18): each pool worker grows from about 150 to
   about 420 MB across its legs, so the check's peak tracks leg count and leg order (Windows CI 1,233 MB on 12-05,
   1,819 on 12-18), and the cap's base was re-read at the landing (`scripts/metering.py::_OFFLINE_RUN_BASE_MB`).

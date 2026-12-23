@@ -53,7 +53,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A self-optimization seat runs the same whether its outer run optimizes or compares.**
 - **Machine status shows one ceiling**: a throttled scoring pass, check-in or exiting run no longer holds a launch back; each sender still slows its own sends.
 - **A run that ends without closing a round reads its held-out bench for its origin**, so campaigns run at zero rounds can be compared.
-- **A parity check shows which optimizer call wrote an arm**, and a stuck terminal leg fails by name instead of hanging the gate.
+- **A parity check shows which optimizer call wrote an arm** and names a moved dataset, instrument or arm configuration, and a stuck leg fails by name instead of hanging the gate.
 - **A self-optimization candidate an inner optimizer refuses while reading its settings** is recorded as that candidate's failure and names the inner task it was set up for.
 - **A self-optimization cell still waiting for its turn to send** no longer names a previous inner run in its progress.
 - **A check of a data root** (the upgrade's dry run, or a tool handed a data root) reads that root's own model catalogue and price lists, never those of the one its process started in.
