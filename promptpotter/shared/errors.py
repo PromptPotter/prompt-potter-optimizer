@@ -79,6 +79,8 @@ def cell_failure(
         return CellThrottledError(message, spent=spent)
     if category is ErrorCategory.CONNECTION:
         return CellInfrastructureError(message, spent=spent)
+    if category is ErrorCategory.HALTED:
+        return CellHaltedError(message, spent=spent)
     return CellSendRefusedError(message, category=category, spent=spent)
 
 

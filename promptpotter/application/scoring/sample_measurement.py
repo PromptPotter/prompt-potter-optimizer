@@ -50,11 +50,11 @@ from promptpotter.infrastructure.llm.spend_book import (
     require_spend_book,
 )
 from promptpotter.infrastructure.llm.telemetry import (
+    call_price,
     campaign_priced,
     claim_campaign_price,
     current_round,
     emit_replay_usage,
-    rate_priced_usd,
     replay_price,
 )
 from promptpotter.infrastructure.run_scope import scoped
@@ -391,12 +391,21 @@ def _reported_usage(reported: Mapping[str, StepUsage], pairs: Mapping[str, Price
 
 
 def _at_our_rate(usage: StepUsage) -> StepUsage:
-    """Our price of the step is ours alone, never a figure its backend sent beside its bill."""
+    """Our price of the step is ours alone, never a figure its backend sent beside its bill; a said cost that reads
+    as none is kept as said and counts as one more attempt that reported nothing."""
+    price = call_price(
+        "backend",
+        usage.tokens,
+        model=usage.model,
+        provider=usage.provider,
+        served_by=usage.served_by,
+        cost_usd=usage.cost_usd,
+        recorded=None,
+    )
     return replace(
         usage,
-        rate_priced_usd=rate_priced_usd(
-            usage.tokens, model=usage.model, provider=usage.provider, served_by=usage.served_by, cost_usd=usage.cost_usd
-        ),
+        rate_priced_usd=price.rate_priced_usd,
+        unreported_attempts=usage.unreported_attempts + (price.said is not None),
     )
 
 
