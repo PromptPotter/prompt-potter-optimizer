@@ -1,6 +1,5 @@
 """The maintenance verbs' reports: the landing, the measurement archive's compaction and its inventory."""
 
-
 from promptpotter.application.caller import Caller
 from promptpotter.application.maintenance.archive_maintenance import ArchiveInventory, ArchiveReport
 from promptpotter.application.maintenance.landing import LandedStamp, Landing
