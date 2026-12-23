@@ -2332,7 +2332,7 @@
                   "account",
                   "campaign",
                   "cycle",
-                  "group"
+                  "campaign_name"
                 ],
                 "title": "On",
                 "type": "string"
@@ -2418,7 +2418,7 @@
           },
           "Release": {
             "additionalProperties": false,
-            "description": "A hold closed with nothing more billed on it, at no cost: a send never made, or one that\nended with no bill, a run ended, a head-to-head's group hold at its act's end, a deleted campaign's ceiling.",
+            "description": "A hold closed with nothing more billed on it, at no cost: a send never made, or one that\nended with no bill, a run ended, a campaign name's hold at its act's end, a deleted campaign's ceiling.",
             "properties": {
               "hold_id": {
                 "title": "Hold Id",
@@ -3411,7 +3411,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the draw, so without a seed the provider is still free to sample differently on identical input. It rides `hash_call`, so two campaigns differing only here bank separate replies rather than serving one campaign's answer under the other's name. `None` (default) draws each call's seed off the campaign id.",
+                "description": "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the draw, so without a seed the provider is still free to sample differently on identical input. It rides `hash_call`, so two campaigns differing only here bank separate replies rather than serving one campaign's answer under the other's name. `None` (default) draws each call's seed off the run seed.",
                 "title": "Seed"
               },
               "temperature": {

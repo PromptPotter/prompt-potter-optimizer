@@ -20,8 +20,8 @@ from promptpotter.domain.campaign import (
     CampaignCycle,
     Compare,
     DeterminismClamp,
-    Group,
     Purpose,
+    RunSpec,
     StoppingRule,
     bench_set_of,
     ceiling_meter,
@@ -60,13 +60,13 @@ GUARD_STATE_INFO: Worded[GuardState, GuardStateInfo] = Worded(
     {
         GuardState.CONTROLLED: GuardStateInfo(
             "controlled",
-            "One quantity, as declared: every campaign is an arm of one head-to-head, on its bank, split, held-out "
+            "One quantity, as declared: every search was fenced and stands in one campaign, on its bank, split, held-out "
             "rows, evaluator, target model, origin and budget, with one optimizer model set and no operator's steer.",
         ),
         GuardState.UNCONTROLLED: GuardStateInfo(
             "not controlled",
-            "One quantity, undeclared: nothing read here differs, and a campaign that is no arm of a "
-            "head-to-head, or an arm a launch act ran off it, could read other campaigns' "
+            "One quantity, undeclared: nothing read here differs, and a search not fenced in one campaign, "
+            "or one a launch act ran on, could read other searches' "
             "measurements, take an operator's steer or re-run its own rounds.",
         ),
         GuardState.DIFFERS: GuardStateInfo(
@@ -147,11 +147,9 @@ class PairGuard(FrozenModel):
     """Whether the bench headlines it is taken over are one quantity; it LABELS a comparison and refuses none."""
 
     sentence: str = Field(description="`state` in words, with what differs behind it.")
-    head_to_head_id: str | None = Field(
-        description="The declared head-to-head read against; `None` where no campaign is an arm of one."
-    )
+    campaign: str | None = Field(description="The campaign read against; `None` where no root here stands in one.")
     state: GuardState = Field(
-        description="`differs` on any difference; else `controlled` where every campaign is an arm of that head-to-head."
+        description="`differs` on any difference; else `controlled` where every search is a fenced root of that campaign."
     )
     differs_on: list[GuardDifference]
     origins: OriginsRead | None = Field(
@@ -174,15 +172,20 @@ class GuardMember(FrozenModel):
     bench_defaults_pin: str
     optimizer_models: tuple[str, ...]
     human_intervened: bool
-    # The campaign's `ArmActRecord` acts, on any line: an arm with any stands outside its head-to-head.
+    # The root's `ArmActRecord` acts, on any line: one with any is read as no fenced search.
     left_comparison: tuple[ArmAct, ...]
+    # The campaign its last membership line joined.
+    campaign: str | None = None
 
 
-def _joins(member: GuardMember, record: Group) -> bool:
-    purpose = member.purpose
-    return (
-        isinstance(purpose, Compare) and purpose.arm.head_to_head_id == record.group_id and not member.left_comparison
-    )
+class ReadCampaign(NamedTuple):
+    """The campaign a read is taken against: what its oldest standing root declares, and every root declared alike."""
+
+    name: str
+    shared: RunSpec
+
+    def fences(self, member: GuardMember) -> bool:
+        return isinstance(member.purpose, Compare) and member.campaign == self.name and not member.left_comparison
 
 
 def _apart(values: Sequence[object]) -> bool:
@@ -190,7 +193,7 @@ def _apart(values: Sequence[object]) -> bool:
 
 
 def pair_guard(
-    members: Sequence[GuardMember], record: Group | None, *, origins: OriginsRead | None, root: Root
+    members: Sequence[GuardMember], record: ReadCampaign | None, *, origins: OriginsRead | None, root: Root
 ) -> PairGuard:
     bench_sets = [m.bench_set for m in members if m.bench_set is not None]
     budgets = [(m.budget, m.stopping, m.determinism) for m in members]
@@ -211,7 +214,7 @@ def pair_guard(
         differs_on.append(GuardDifference.ORIGIN_READING)
     if differs_on:
         state = GuardState.DIFFERS
-    elif bool(members) and record is not None and all(_joins(m, record) for m in members):
+    elif bool(members) and record is not None and all(map(record.fences, members)):
         state = GuardState.CONTROLLED
     else:
         state = GuardState.UNCONTROLLED
@@ -224,7 +227,7 @@ def pair_guard(
         sentence += _ORIGINS_UNREAD
     return PairGuard(
         sentence=sentence,
-        head_to_head_id=None if record is None else record.group_id,
+        campaign=None if record is None else record.name,
         state=state,
         differs_on=differs_on,
         origins=origins,
@@ -248,6 +251,7 @@ class HeadToHeadRow(StrictModel):
 
     subject: str
     campaign_id: str
+    root_name: str | None = Field(description="What its campaign calls it; null where it stands in none.")
     optimizer: str
     swapped_in: list[str] = Field(description="Members this arm's optimizer walks and some other arm's does not.")
     purpose: Purpose
@@ -315,7 +319,7 @@ class HeadToHeadEntry(NamedTuple):
 
 class Grader(NamedTuple):
     evaluator: Evaluator
-    record: Group | None
+    record: ReadCampaign | None
     # The campaigns its evaluator grades, by address: every other campaign's subjects are unread.
     grades: frozenset[str]
 
@@ -334,15 +338,18 @@ class _Entry(NamedTuple):
     fitness_part: str
 
 
-def _declared(campaigns: list[tuple[Stores, Campaign]]) -> Group | None:
-    """The record most arms name; a tie goes to the oldest arm's, so *campaigns* is oldest first."""
-    named = [(s, p.arm.head_to_head_id) for s, c in campaigns if isinstance(p := c.declaration.purpose, Compare)]
-    if not named:
+def _campaign_read(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
+    """The campaign most of *roots* stand in; a tie goes to the oldest's, so they are oldest first."""
+    standing = [
+        (stores, line.campaign) for stores, root in roots if (line := stores.campaigns.standing(root)) is not None
+    ]
+    if not standing:
         return None
-    ids = [h2h_id for _, h2h_id in named]
-    h2h_id = max(dict.fromkeys(ids), key=ids.count)
-    stores = next(s for s, named_id in named if named_id == h2h_id)
-    return stores.campaigns.load_group(h2h_id)
+    names = [name for _, name in standing]
+    most = max(dict.fromkeys(names), key=names.count)
+    stores = next(stores for stores, name in standing if name == most)
+    oldest = next(iter(stores.campaigns.roots(most).values()))
+    return ReadCampaign(most, oldest.declaration.spec.shared_part())
 
 
 def comparison_grader(
@@ -356,7 +363,7 @@ def comparison_grader(
         evaluators[oldest[0]] if graded_by is None else resolved(graded_by[0], graded_by[1].root_cycle).evaluator
     )
     grades = [address for address in oldest if evaluators[address].id == evaluator.id]
-    return Grader(evaluator, _declared([campaigns[address] for address in grades]), frozenset(grades))
+    return Grader(evaluator, _campaign_read([campaigns[address] for address in grades]), frozenset(grades))
 
 
 def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead | None:
@@ -376,9 +383,9 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     ungraded_arms = [
         g.row.campaign_id
         for g in read
-        if not isinstance(g.row.bench, ReadBench) and record is not None and _joins(g.member, record)
+        if not isinstance(g.row.bench, ReadBench) and record is not None and record.fences(g.member)
     ]
-    refused = [] if record is None else refused_arms(entries[0].stores, [record.group_id])
+    refused = [] if record is None else refused_arms(entries[0].stores, [record.name])
     verdict_absent = (
         ReadingState.UNDER_TWO_CELLS
         if len(graded) < 2
@@ -449,7 +456,7 @@ def _origins_read(graded: Sequence[_Entry], evaluator: Evaluator) -> _Origins:
     }
 
 
-def _guard(graded: Sequence[_Entry], record: Group | None, origins: _Origins, root: Root) -> PairGuard:
+def _guard(graded: Sequence[_Entry], record: ReadCampaign | None, origins: _Origins, root: Root) -> PairGuard:
     """One apart pair makes the set differ; one unread pair leaves it unread, whatever the others read alike."""
     read = {origins.get(frozenset((a.row.campaign_id, b.row.campaign_id))) for a, b in _pairs(graded)}
     said = next((state for state in (OriginsRead.APART, OriginsRead.UNREAD, OriginsRead.ALIKE) if state in read), None)
@@ -465,7 +472,7 @@ def _overlapped(a: _Entry, b: _Entry) -> bool:
     return any(sa < eb and sb < ea for sa, ea in a.windows for sb, eb in b.windows)
 
 
-def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: Group | None) -> _Entry:
+def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | None) -> _Entry:
     reading, stores, campaign_id = entry
     campaign = stores.campaigns.campaign(campaign_id)
     config = cycle_config(stores, campaign.root_cycle).config
@@ -492,6 +499,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: Group | None) ->
         if (start := epoch_seconds(run.started_at)) is not None and (end := epoch_seconds(run.finished_at)) is not None
     ]
     left: list[ArmAct] = stores.campaigns.read(hop, ARM_ACTS)
+    joined = stores.campaigns.standing(campaign)
     member = GuardMember(
         purpose=campaign.declaration.purpose,
         bench_set=bench_set_of(
@@ -510,11 +518,13 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: Group | None) ->
         optimizer_models=tuple(sorted({selected.model(node) for node in selected.llm_nodes})),
         human_intervened=reading.human_intervened,
         left_comparison=tuple(left),
+        campaign=None if joined is None else joined.campaign,
     )
     return _Entry(
         row=HeadToHeadRow(
             subject=reading.key,
             campaign_id=campaign_id,
+            root_name=None if joined is None else joined.name,
             optimizer=config.optimization.optimizer,
             # Set once every arm is read: what an arm was swapped in for is a fact of the set.
             swapped_in=[],
@@ -545,7 +555,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: Group | None) ->
 
 
 def _contrasts(
-    graded: list[_Entry], record: Group | None, evaluator: Evaluator, origins: _Origins, root: Root
+    graded: list[_Entry], record: ReadCampaign | None, evaluator: Evaluator, origins: _Origins, root: Root
 ) -> list[ArmContrast]:
     arms: dict[str, list[_Entry]] = {}
     for g in graded:
@@ -558,7 +568,7 @@ def _contrasts(
         at = [i for i, c in enumerate(read) if c.guard.state is state]
         lifts = in_family(
             [read[i].lift for i in at],
-            record.group_id if record is not None and state is GuardState.CONTROLLED else "bench",
+            record.name if record is not None and state is GuardState.CONTROLLED else "bench",
         )
         q_values = iter(bh_adjusted([lift.p_value for lift in lifts if lift is not None]))
         for i, lift in zip(at, lifts, strict=True):
@@ -607,7 +617,7 @@ def _verdict_line(
         else " ".join([VERDICT_ABSENT_INFO[absent], *counted])
     )
     held = absent is None and guard.state is not GuardState.DIFFERS
-    named = "" if guard.head_to_head_id is None else f" {guard.head_to_head_id}"
+    named = "" if guard.campaign is None else f" {guard.campaign}"
     return Said(key="verdict", tone="success" if held else "warn", label=f"Bench head-to-head{named}", sub=sentence)
 
 
@@ -621,12 +631,12 @@ def _notes(
     elected_apart: list[str],
 ) -> list[str]:
     notes = []
-    if guard.head_to_head_id is not None:
-        notes.append(f"Read against head-to-head {guard.head_to_head_id}'s declared bench set and budget.")
-    if guard.head_to_head_id is not None and uncontrolled:
+    if guard.campaign is not None:
+        notes.append(f"Read against campaign {guard.campaign}'s declared bench set and budget.")
+    if guard.campaign is not None and uncontrolled:
         notes.append(
-            f"NOT CONTROLLED: {', '.join(uncontrolled)}. Ran as no arm of head-to-head {guard.head_to_head_id}, so its "
-            "search could read other campaigns' measurements and take an operator's steer."
+            f"NOT CONTROLLED: {', '.join(uncontrolled)}. Ran as no fenced root of campaign {guard.campaign}, so its "
+            "search could read other searches' measurements and take an operator's steer."
         )
     if verdict is True:
         notes.append("Every contrast below is read on the same rows.")

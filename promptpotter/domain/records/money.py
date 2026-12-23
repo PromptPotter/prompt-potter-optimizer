@@ -74,10 +74,10 @@ class CallPrice(FrozenModel):
 
 
 # What a hold is on: the account's money (a run's, a call's, a cell's), a campaign (its ceiling),
-# a cycle (a job's claim of it) or a head-to-head's group (the job minting its arms).
-HeldOn = Literal["account", "campaign", "cycle", "group"]
+# a cycle (a job's claim of it) or a campaign's name (the job minting roots under it).
+HeldOn = Literal["account", "campaign", "cycle", "campaign_name"]
 # A hold naming the job it is that job's claim of: it holds while that job's money does.
-_CLAIMED: frozenset[HeldOn] = frozenset({"cycle", "group"})
+_CLAIMED: frozenset[HeldOn] = frozenset({"cycle", "campaign_name"})
 
 
 class Hold(FrozenModel):
@@ -101,7 +101,7 @@ class Hold(FrozenModel):
     # The node a call or a cell sends for; ``None`` on a job's (a spawned run's too).
     node: str | None
     # Relative to the account: the ledger a call's sends land on, the one a spawned run's spawner files its sends on,
-    # the cycle's a claim claims, the campaign's directory a ceiling bounds; ``None`` on any other job's or a cell's.
+    # the cycle's a claim claims, the campaign's directory a ceiling bounds, the name a mint holds; ``None`` on any other job's or a cell's.
     ledger: str | None
     # A spawned run's job: every bill under it is filed on its `ledger` at its `resource` too.
     spawned: bool = False
@@ -163,10 +163,10 @@ class Hold(FrozenModel):
         return cls._drawing_none("cycle", bound, ledger, job_id, Budget())
 
     @classmethod
-    def group(cls, job_id: str, group: str) -> Hold:
-        """*job_id*'s hold of the head-to-head whose group file is *group*, relative to the account: the act minting
-        its arms, which no other act passes while it holds."""
-        return cls._drawing_none("group", Budget(), group, job_id, Budget())
+    def campaign(cls, job_id: str, campaign: str) -> Hold:
+        """*job_id*'s hold of the campaign named *campaign*: the act minting its roots, which no other act passes
+        while it holds."""
+        return cls._drawing_none("campaign_name", Budget(), campaign, job_id, Budget())
 
     @classmethod
     def _drawing_none(cls, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget) -> Hold:
@@ -205,7 +205,7 @@ class Bill(FrozenModel):
 
 class Release(FrozenModel):
     """A hold closed with nothing more billed on it, at no cost: a send never made, or one that
-    ended with no bill, a run ended, a head-to-head's group hold at its act's end, a deleted campaign's ceiling."""
+    ended with no bill, a run ended, a campaign name's hold at its act's end, a deleted campaign's ceiling."""
 
     record_type: Literal["release"] = "release"
     hold_id: str

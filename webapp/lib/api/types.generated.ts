@@ -536,7 +536,7 @@ export interface HierarchyCampaign {
 
 /** One chip an entry wears, worded by the server. */
 export interface HierarchyTag {
-  kind: 'dataset' | 'optimizer' | 'vendor' | 'mint' | 'lifecycle' | 'self_optimization' | 'arm' | 'superseded' | 'untaken' | 'verdict';
+  kind: 'dataset' | 'optimizer' | 'vendor' | 'mint' | 'lifecycle' | 'self_optimization' | 'campaign' | 'superseded' | 'untaken' | 'verdict';
   /** What a surface routes on: a slug, vendor id, mint, address. */
   value: string;
   /** The chip as it reads. */
@@ -3002,6 +3002,8 @@ export interface HeadToHead {
 export interface HeadToHeadRow {
   subject: string;
   campaign_id: string;
+  /** What its campaign calls it; null where it stands in none. */
+  root_name: string | null;
   optimizer: string;
   /** Members this arm's optimizer walks and some other arm's does not. */
   swapped_in: string[];
@@ -3025,17 +3027,11 @@ export interface Optimize {
   kind: 'optimize';
 }
 
-/** A run of *arm*: it reads only what a fresh run would. */
+/** A fenced search: it reads only what a fresh run would, and of the tenant ruler
+ * this version plus its own lines. */
 export interface Compare {
   kind: 'compare';
-  arm: Arm;
-}
-
-/** The head-to-head a campaign is an arm of, frozen at mint. */
-export interface Arm {
-  head_to_head_id: string;
-  arm_key: string;
-  replicate: number;
+  ruler_version: number | null;
 }
 
 /** The bench set and grader behind a headline; two compare only where every field
@@ -3076,11 +3072,10 @@ export interface DatasetSplit {
 export interface PairGuard {
   /** `state` in words, with what differs behind it. */
   sentence: string;
-  /** The declared head-to-head read against; `None` where no campaign is an arm of
-   * one. */
-  head_to_head_id: string | null;
-  /** `differs` on any difference; else `controlled` where every campaign is an arm
-   * of that head-to-head. */
+  /** The campaign read against; `None` where no root here stands in one. */
+  campaign: string | null;
+  /** `differs` on any difference; else `controlled` where every search is a fenced
+   * root of that campaign. */
   state: 'controlled' | 'uncontrolled' | 'differs';
   differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin' | 'budget' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'origin_reading')[];
   /** Its campaigns' origins on one bench set, read against each other: `apart`
@@ -3662,7 +3657,7 @@ export interface DeterminismClamp {
    * identical input. It rides `hash_call`, so two campaigns differing only
    * here bank separate replies rather than serving one campaign's answer
    * under the other's name. `None` (default) draws each call's seed off the
-   * campaign id. */
+   * run seed. */
   seed: number | null;
   /** Per model, the upstream HOSTS behind the gateway, in order, every optimizer
    * call to that model is routed to (the gateway's own `provider_name`s —
@@ -5682,7 +5677,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "6a3f2e02a4acefb4";
+export const SERVED_CONTRACT = "db4c23da2fe966a2";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6278,8 +6273,8 @@ export const GUARD_DIFFERENCE_INFO: Record<GuardDifference, string> = {
 
 // Mirror of application/evidence/head_to_head.py::GUARD_STATE_INFO, in display order.
 export const GUARD_STATE_INFO: Record<GuardState, GuardStateInfo> = {
-  "controlled": { label: "controlled", sentence: "One quantity, as declared: every campaign is an arm of one head-to-head, on its bank, split, held-out rows, evaluator, target model, origin and budget, with one optimizer model set and no operator's steer." },
-  "uncontrolled": { label: "not controlled", sentence: "One quantity, undeclared: nothing read here differs, and a campaign that is no arm of a head-to-head, or an arm a launch act ran off it, could read other campaigns' measurements, take an operator's steer or re-run its own rounds." },
+  "controlled": { label: "controlled", sentence: "One quantity, as declared: every search was fenced and stands in one campaign, on its bank, split, held-out rows, evaluator, target model, origin and budget, with one optimizer model set and no operator's steer." },
+  "uncontrolled": { label: "not controlled", sentence: "One quantity, undeclared: nothing read here differs, and a search not fenced in one campaign, or one a launch act ran on, could read other searches' measurements, take an operator's steer or re-run its own rounds." },
   "differs": { label: "differs", sentence: "Not one quantity: what graded or bounded these headlines differs, so a gap between two is not the optimizer's alone." },
 };
 

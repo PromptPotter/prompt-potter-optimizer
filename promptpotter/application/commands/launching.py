@@ -641,8 +641,8 @@ async def _arms_asked[P: CommandPayload](
 
 async def _arm_turn(acting: _Acting[Any], arms: HeadToHeadRequest) -> None:
     """An arm mints in its turn, the order its act asked them in: once each arm before it STARTed or ended, read off
-    their lines. So its replicate counts the arms standing before it, the group's record, a framing its dataset owes
-    and a check-in's draft are each one arm's at a time, as when one act minted them in a row."""
+    their lines. So its draw follows the ones filed before it, and a framing its dataset owes and a check-in's draft
+    are each one arm's at a time, as when one act minted them in a row."""
     holder, command = acting.job.holder, acting.job.command
     assert isinstance(holder, CampaignLaunch) and command is not None, "an arm's job names its seat and its command"
     order = [arm.arm_key for arm in arms.arms]
@@ -674,7 +674,7 @@ async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> La
 
 
 async def _arm_act(acting: _Acting[MintHeadToHeadPayload]) -> CycleHop:
-    """Plans its own seat on the group its act asked, in its turn, and mints it: its money was its ask's."""
+    """Plans its own seat of the head-to-head its act asked, in its turn, and mints it: its money was its ask's."""
     stores, payload = acting.stores, acting.payload
     await _arm_turn(acting, payload.head_to_head)
     dataset = offered_dataset(stores, payload.dataset_name)

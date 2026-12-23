@@ -5,8 +5,9 @@ from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, Unpack
 
-from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, Group, LifecycleFilter
+from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
+from promptpotter.domain.command_events import CampaignRootRecord
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
@@ -67,7 +68,6 @@ from promptpotter.infrastructure.store.layout import (
     campaigns_root_dir_for,
     cycle_dir_for,
     dataset_id_prefix,
-    group_path,
     inner_tree_dir,
     inner_trees,
 )
@@ -260,14 +260,11 @@ class CampaignStore:
             projecting=(CycleIndexProjection(self, hop), *((DashboardCheckout(cycle_dir),) if phase else ())),
         )
 
-    def _read_declared[M: (Campaign, Group)](self, path: Path, model: type[M]) -> M | None:
-        return read_file(path, model.model_validate_json, FileKind.MANIFEST)
-
     def load_campaign(self, campaign_id: str) -> Campaign | None:
         """Its tombstone IS the delete: a delete torn after it reads deleted, whatever the manifest says."""
         if not self._reached(campaign_id):
             return None
-        campaign = self._read_declared(self._manifest_path(campaign_id), Campaign)
+        campaign = read_file(self._manifest_path(campaign_id), Campaign.model_validate_json, FileKind.MANIFEST)
         if campaign is None or not workspace_bank(self._base_dir).deleted(campaign_id):
             return campaign
         return campaign.model_copy(update={"lifecycle_status": "deleted"})
@@ -341,31 +338,36 @@ class CampaignStore:
         write_json(path, filed_dump(campaign))
         return path
 
-    def load_group(self, group_id: str) -> Group | None:
-        return self._read_declared(group_path(self._base_dir, group_id), Group)
+    def root_subject(self, campaign_id: str) -> Subject:
+        return Subject(campaign_id, inside=self.inside)
 
-    def hold_group(self, group_id: str, job_id: str) -> str:
-        """*job_id*'s hold of *group_id* on the account's book, under the admission gate its caller holds: what one act
-        pays toward, declares and mints under it, no other plans past. Never waited on, since the act pays: a second
-        act is refused while another job's claim of it holds on the account's money (`ChargeBook.money`), before its
-        first paid call. The hold's id."""
-        group = self._charges.held_on(group_path(self._base_dir, group_id))
-        holder, money = self._charges.claimer_of(group), self._charges.money()
-        theirs = None if holder in (None, job_id) else money.of_subject("group", group, holder)
+    def standing(self, root: Campaign) -> CampaignRootRecord | None:
+        """The line *root* stands in a campaign by, off the account's log; ``None`` where it stands in none."""
+        return self._commands.book().standing_root(self.root_subject(root.campaign_id))
+
+    def roots(self, campaign: str) -> dict[str, Campaign]:
+        """The roots standing in *campaign* by their names there, oldest first: one its log names and no manifest does
+        (its mint cut short, or its delete done) stands in none."""
+        listed = sorted(self.list_campaigns(lifecycle="all"), key=lambda root: root.created_at)
+        lines = [(line, root) for root in listed if (line := self.standing(root)) is not None]
+        return {line.name: root for line, root in lines if line.campaign == campaign}
+
+    def hold_campaign(self, campaign: str, job_id: str) -> str:
+        """*job_id*'s hold of the name *campaign* on the account's book, under the admission gate its caller holds:
+        what one act pays toward, declares and mints under it, no other plans past. Never waited on, since the act
+        pays: a second act is refused while another job's claim of it holds on the account's money
+        (`ChargeBook.money`), before its first paid call. The hold's id."""
+        holder, money = self._charges.claimer_of(campaign), self._charges.money()
+        theirs = None if holder in (None, job_id) else money.of_subject("campaign_name", campaign, holder)
         if theirs is not None and theirs.hold_id in money.open:
             raise ConflictError(
-                f"another act is minting arms of head-to-head {group_id}; nothing was minted, so retry once it ends",
+                f"another act is minting arms of head-to-head {campaign}; nothing was minted, so retry once it ends",
                 code="head_to_head_busy",
                 details={"job_id": holder},
             )
-        held = money.refiling(Hold.group(job_id, group))
+        held = money.refiling(Hold.campaign(job_id, campaign))
         self._charges.file(held)
         return held.hold_id
-
-    def declare_group(self, group: Group) -> None:
-        """The head-to-head's group as its act declares it, under its hold (`hold_group`)."""
-        path = group_path(self._base_dir, group.group_id)
-        write_json(path, filed_dump(group))
 
     def update_campaign(self, campaign_id: str, **changes: Unpack[CampaignEdit]) -> None:
         """Read and replaced under the manifest's write lock: a label rename racing an archive loses neither."""

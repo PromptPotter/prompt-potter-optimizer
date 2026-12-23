@@ -12,7 +12,7 @@ The on-disk shape of [`../architecture.md`](../architecture.md) § Five entities
 | Dataset | tenant upload `projects/{tenant}/datasets/{slug}/` first, then shipped template `promptpotter/assets/datasets/{name}/` | its content; the slug is a label |
 | Campaign | `campaigns/{campaign_id}/campaign.json` | a root's `{dataset}__{6 hex}`, fresh per `new` (`campaign_store.py::CampaignStore.claim_campaign_id`); an L4 inner campaign's `{dataset}__{12 hex}`, its content (`inner/spawn.py::inner_campaign_id`); a nested name's `/` is written `.` |
 | Cycle | `campaigns/{campaign_id}/cycles/{cycle_id}/` | `cycle_{content_hash[:12]}` (+ `_fork_`); a path resolves as `(campaign_id, cycle_id)` |
-| Group | `groups/{group_id}.json` | a head-to-head's id, its arms' `Arm.head_to_head_id`; declared under its act's hold, a line on the account's book (`CampaignStore.hold_group`) |
+| Campaign by name | no file of its own: each root's last `CampaignRootRecord` on the account's `commands.jsonl` (`CampaignStore.roots`) | the operator's; a root's name there is its line's `name`, never its manifest's `label`; filed under its act's hold, a line on the account's book (`CampaignStore.hold_campaign`) |
 
 ### The hierarchy address
 

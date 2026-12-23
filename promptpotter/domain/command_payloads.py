@@ -597,7 +597,7 @@ class HeadToHeadRequest(StrictModel):
         return {**sent(arm.optimization), **({"budget": budget} if budget else {})}
 
     def seat(self, arm: ArmRequest) -> ArmSeat:
-        """The mint numbers its replicate on the arms standing under its record lock."""
+        """The mint numbers its draw under the campaign name's hold (`mint.py::_drawn`)."""
         return ArmSeat(head_to_head_id=self.head_to_head_id, arm_key=arm.arm_key)
 
 

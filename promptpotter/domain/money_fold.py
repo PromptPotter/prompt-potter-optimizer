@@ -126,7 +126,7 @@ class Money(NamedTuple):
     # Each hold at its latest bound, while open or while a kept hold or an unreported send names
     # it; a claim for good, so a stop reads what its run's line claimed.
     holds: dict[str, Hold]
-    # Each claim, group hold and ceiling `holds` keeps, by its subject (`on`, `ledger`, `job`): its id.
+    # Each claim, campaign name's hold and ceiling `holds` keeps, by its subject (`on`, `ledger`, `job`): its id.
     by_subject: dict[tuple[HeldOn, str | None, str | None], str]
     # What was drawn under each kept hold, by every call beneath it: its bills and an unpriced bill's bound money.
     drawn: dict[str, PaidSpend]
@@ -185,13 +185,13 @@ class Money(NamedTuple):
         return self._replace(open={h: o for h, o in self.open.items() if held(o)})
 
     def of_subject(self, on: HeldOn, ledger: str, job: str | None = None) -> Hold | None:
-        """The claim, group hold or ceiling (*job* ``None``) the book keeps on *ledger*, closed or not."""
+        """The claim, name's hold or ceiling (*job* ``None``) the book keeps on *ledger*, closed or not."""
         hold_id = self.by_subject.get((on, ledger, job))
         return None if hold_id is None else self.holds[hold_id]
 
     def refiling(self, hold: Hold) -> Hold:
         """*hold* under the id the book filed for its subject (`of_subject`), else as minted: THE door a claim, a
-        group's hold or a ceiling is filed through, so a subject keeps one id however its ledger is spelled."""
+        name's hold or a ceiling is filed through, so a subject keeps one id however its ledger is spelled."""
         filed = self.by_subject.get((hold.on, hold.ledger, hold.job))
         return hold if filed is None else hold.model_copy(update={"hold_id": filed})
 
@@ -273,7 +273,7 @@ class Money(NamedTuple):
 
 
 class Claimants:
-    """By a claim's subject (`Hold.ledger`: a cycle's ledger or a group's file), the job whose claim of it the book
+    """By a claim's subject (`Hold.ledger`: a cycle's ledger or a campaign's name), the job whose claim of it the book
     filed last: its holder while in flight (`holders.py::holder_of`), held or not. Its own fold, off the book's holds
     alone, so a run state's one claim resumes kilobytes, never the book's money."""
 

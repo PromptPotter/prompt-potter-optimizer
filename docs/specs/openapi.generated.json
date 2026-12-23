@@ -671,38 +671,6 @@
         "title": "ArchiveReport",
         "type": "object"
       },
-      "Arm": {
-        "additionalProperties": false,
-        "description": "The head-to-head a campaign is an arm of, frozen at mint.",
-        "properties": {
-          "arm_key": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "title": "Arm Key",
-            "type": "string"
-          },
-          "head_to_head_id": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "title": "Head To Head Id",
-            "type": "string"
-          },
-          "replicate": {
-            "minimum": 1.0,
-            "title": "Replicate",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "head_to_head_id",
-          "arm_key",
-          "replicate"
-        ],
-        "title": "Arm",
-        "type": "object"
-      },
       "ArmContrast": {
         "additionalProperties": false,
         "description": "Arm `b` over arm `a` per shared bench row (replicate means differenced), the row the cluster.",
@@ -4552,20 +4520,29 @@
       },
       "Compare": {
         "additionalProperties": false,
-        "description": "A run of *arm*: it reads only what a fresh run would.",
+        "description": "A fenced search: it reads only what a fresh run would, and of the tenant ruler this version plus its own lines.",
         "properties": {
-          "arm": {
-            "$ref": "#/components/schemas/Arm"
-          },
           "kind": {
             "const": "compare",
             "default": "compare",
             "title": "Kind",
             "type": "string"
+          },
+          "ruler_version": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ruler Version"
           }
         },
         "required": [
-          "arm"
+          "ruler_version"
         ],
         "title": "Compare",
         "type": "object"
@@ -6237,7 +6214,7 @@
                 "type": "null"
               }
             ],
-            "description": "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the draw, so without a seed the provider is still free to sample differently on identical input. It rides `hash_call`, so two campaigns differing only here bank separate replies rather than serving one campaign's answer under the other's name. `None` (default) draws each call's seed off the campaign id.",
+            "description": "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the draw, so without a seed the provider is still free to sample differently on identical input. It rides `hash_call`, so two campaigns differing only here bank separate replies rather than serving one campaign's answer under the other's name. `None` (default) draws each call's seed off the run seed.",
             "title": "Seed"
           },
           "temperature": {
@@ -9157,6 +9134,18 @@
             ],
             "title": "Purpose"
           },
+          "root_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its campaign calls it; null where it stands in none.",
+            "title": "Root Name"
+          },
           "rounds": {
             "title": "Rounds",
             "type": "integer"
@@ -9215,6 +9204,7 @@
         "required": [
           "subject",
           "campaign_id",
+          "root_name",
           "optimizer",
           "swapped_in",
           "purpose",
@@ -14755,14 +14745,7 @@
         "additionalProperties": false,
         "description": "Whether the bench headlines it is taken over are one quantity; it LABELS a comparison and refuses none.",
         "properties": {
-          "differs_on": {
-            "items": {
-              "$ref": "#/components/schemas/GuardDifference"
-            },
-            "title": "Differs On",
-            "type": "array"
-          },
-          "head_to_head_id": {
+          "campaign": {
             "anyOf": [
               {
                 "type": "string"
@@ -14771,8 +14754,15 @@
                 "type": "null"
               }
             ],
-            "description": "The declared head-to-head read against; `None` where no campaign is an arm of one.",
-            "title": "Head To Head Id"
+            "description": "The campaign read against; `None` where no root here stands in one.",
+            "title": "Campaign"
+          },
+          "differs_on": {
+            "items": {
+              "$ref": "#/components/schemas/GuardDifference"
+            },
+            "title": "Differs On",
+            "type": "array"
           },
           "origins": {
             "anyOf": [
@@ -14792,12 +14782,12 @@
           },
           "state": {
             "$ref": "#/components/schemas/GuardState",
-            "description": "`differs` on any difference; else `controlled` where every campaign is an arm of that head-to-head."
+            "description": "`differs` on any difference; else `controlled` where every search is a fenced root of that campaign."
           }
         },
         "required": [
           "sentence",
-          "head_to_head_id",
+          "campaign",
           "state",
           "differs_on",
           "origins"
@@ -20430,7 +20420,7 @@
           "mint",
           "lifecycle",
           "self_optimization",
-          "arm",
+          "campaign",
           "superseded",
           "untaken",
           "verdict"
