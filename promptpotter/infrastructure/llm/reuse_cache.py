@@ -11,20 +11,14 @@ from pydantic import BaseModel, ValidationError
 
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, offered_paths
-from promptpotter.domain.spend import TokenUsageKind
+from promptpotter.domain.spend import TokenUsageKind, replay_bound
 from promptpotter.domain.strict_model import filed_dump, filed_json
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.json_parse import try_parse_json
 from promptpotter.infrastructure.llm.openai_compat import request_bound
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.spend_book import bound_book, refuse_unbounded_replay
-from promptpotter.infrastructure.llm.telemetry import (
-    call_priced,
-    claim_call_price,
-    emit_replay_usage,
-    replay_bound,
-    replay_price,
-)
+from promptpotter.infrastructure.llm.telemetry import call_priced, claim_call_price, emit_replay_usage, replay_price
 from promptpotter.infrastructure.store.io import read_bytes_optional, write_text
 from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 

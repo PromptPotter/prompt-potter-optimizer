@@ -55,7 +55,6 @@ from promptpotter.infrastructure.llm.telemetry import (
     current_round,
     emit_replay_usage,
     rate_priced_usd,
-    replay_bound,
     replay_price,
 )
 from promptpotter.infrastructure.run_scope import scoped
@@ -212,7 +211,7 @@ def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | Non
         bound = None
         if price.read == "unread":
             if figures is not None and (figure := figures.by_node.get(node_name)) is not None:
-                bound = replay_bound(figure.budget, pipeline.unread_sends)
+                bound = pipeline.replay_bound(figure.budget)
             refuse_unbounded_replay(price.kind, bound, f"the replay of cell {cell_key}, whose bill was never read")
         lines.append((node_name, usage, price, bound))
     if not claim_campaign_price(cell_key):

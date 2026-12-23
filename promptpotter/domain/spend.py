@@ -384,6 +384,17 @@ class Amount(NamedTuple):
         )
 
 
+def replay_bound(send: Budget | None, unread_sends: int | None) -> Budget | None:
+    """THE bound an unread replay meters at: each of its answer's unread sends and the one that answered at *send*,
+    one send's bound; ``None`` where either is unknown, which nothing multiplies."""
+    if send is None or unread_sends is None:
+        return None
+    sends = unread_sends + 1
+    return Budget(
+        usd=None if send.usd is None else sends * send.usd, tokens=None if send.tokens is None else sends * send.tokens
+    )
+
+
 NOTHING_METERED = Budget.amount(0.0, 0)
 NOTHING = Amount(0.0, 0)
 
