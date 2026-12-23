@@ -207,7 +207,7 @@ def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_
         )
         billed_usd = sum(r.price.usd or 0.0 for r in bills)
         assert purse.count().billed.usd == pytest.approx(billed_usd), "the book read another bill than the turns wrote"
-        assert (purse.count().unreported.usd > 0.0) is cut, "the turn the cancel cut was counted at nothing"
+        assert (purse.count().unreported.usd_amount > 0.0) is cut, "the turn the cancel cut was counted at nothing"
         assert purse.fits(whole, paid_by="host") == 1, "a cell's bound was not reserved whole"
         assert seams[-1].spent.input == sum(r.input_tokens for r in bills), (
             "the cell's row counts other tokens than its sends billed"

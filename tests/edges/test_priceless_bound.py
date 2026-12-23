@@ -88,7 +88,7 @@ def test_a_send_that_named_no_price_stays_held_at_its_bound_and_one_with_no_bill
     sends_before, before, held_usd, spent_usd = (
         _unpriced_sends(held_ledger),
         spent_under(charges, held_ledger.path).host,
-        book.count().unreported.usd,
+        book.count().unreported.usd_amount,
         book.count().billed.usd,
     )
     with _billing_on(held_ledger, book):

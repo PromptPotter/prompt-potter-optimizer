@@ -96,7 +96,8 @@ class StepUsage:
     # THEIR cache parts; the `cached` flag beside a cell says WE replayed it.
     tokens: TokenAccount = field(default_factory=TokenAccount, metadata=FLAT)
     estimated: bool = field(default=False, metadata=ALWAYS)
-    # What the provider REPORTED it billed; absent where it reported nothing, never our rate's price.
+    # What the provider REPORTED it billed; absent where it reported nothing, never our rate's price. On an L4 seat's
+    # step, what its node's calls incurred, replays and our rate's prices included; absent where one held no price.
     cost_usd: float | None = None
     rate_priced_usd: float | None = None
     model: str | None = None

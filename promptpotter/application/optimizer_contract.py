@@ -309,8 +309,7 @@ class Bounds(CycleRead, Protocol):
         """This cycle's share of the campaign's ceiling, which ``spend_used_usd`` counts toward."""
 
     def spend_used_usd(self) -> float:
-        """What that share has counted, as its stop reads it (`SpendCount.counted`): bills, parts at no known price
-        at their bounds and the bench's set-aside. Unknown refuses the send."""
+        """What that share's stop has counted (`SpendCount.counted`), its bench set-aside included; unknown raises."""
 
 
 class Transcript(NamedTuple):
