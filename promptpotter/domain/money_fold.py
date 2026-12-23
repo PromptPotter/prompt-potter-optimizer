@@ -28,6 +28,7 @@ from promptpotter.domain.spend import (
     NOTHING_PAID,
     ZERO_SPEND,
     Amount,
+    Budget,
     CeilingMeter,
     Overshoot,
     PaidSpend,
@@ -493,6 +494,8 @@ class MoneyFold:
         """*bill* filed on its call's ledger at its own kind, and on each spawned job's spawner's
         above it at that job's kind; *unpriced*, the first time a bill closed its call unpriced."""
         filings = self._filings(call.ledger, call.resource, call.parent)
+        # A call counts its hold's bound once, at its first unpriced bill.
+        bound = call.bound if unpriced else Budget(usd=0.0)
         self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, _root_kind(filings))
         for ledger, kind in filings:
             if ledger is None or kind is None:
@@ -501,7 +504,7 @@ class MoneyFold:
             self._filed[ledger] = Filed(
                 was.spent.plus(paid),
                 {
-                    meter: counted.plus(metered(kind, bill.price, bill.tokens, meter, billed=True, bound=None))
+                    meter: counted.plus(metered(kind, bill.price, bill.tokens, meter, billed=True, bound=bound))
                     for meter, counted in was.metered.items()
                 },
                 was.unpriced | {call.hold_id} if unpriced else was.unpriced,

@@ -421,9 +421,9 @@ class CampaignShare(NamedTuple):
 
     def spent(self, money: Money) -> tuple[Amount, bool]:
         """What every send and replay filed under the campaign meters, a deleted cycle's included; and whether it
-        leaves out one nothing priced, whose hold its cycles count."""
-        filed = money.filings_under(self.directory)
-        return (metered := filed.metered[self.meter]).admitted, metered.unbounded or bool(filed.unpriced)
+        leaves out one nothing prices or bounds."""
+        metered = money.filings_under(self.directory).metered[self.meter]
+        return metered.admitted, metered.unbounded
 
     def metered(self, money: Money, on: Landed) -> Amount:
         return money.filings_under(on.ledger).metered[self.meter].admitted

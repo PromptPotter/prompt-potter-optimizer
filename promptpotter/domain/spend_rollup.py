@@ -509,7 +509,7 @@ class FiledMeter(NamedTuple):
     """What a ceiling's meter counts of the bills and replays filed on a ledger."""
 
     billed: Amount = NOTHING
-    # The replays whose price is unread, each at its bound; and whether one holds no USD bound.
+    # The replays whose price is unread and the calls a bill closed unpriced, each at its bound; whether one has none.
     bounded_usd: float = 0.0
     unbounded: bool = False
 
@@ -519,7 +519,7 @@ class FiledMeter(NamedTuple):
 
     @property
     def admitted(self) -> Amount:
-        """What an admission reads: a replay nothing bounds adds nothing, and the run it admits refuses its send."""
+        """What an admission reads: what nothing bounds adds nothing, and the run it admits refuses its send."""
         return self.billed.plus(Amount(self.bounded_usd, 0))
 
     def plus(self, other: FiledMeter) -> FiledMeter:
@@ -533,13 +533,12 @@ class FiledMeter(NamedTuple):
 def metered(
     kind: TokenUsageKind, price: CallPrice, tokens: int, meter: CeilingMeter, *, billed: bool, bound: Budget | None
 ) -> FiledMeter:
-    """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: a replay whose price
-    is unread at its *bound*, a part nothing prices in tokens alone (its hold's bound holds the money,
-    `Money.unpriced`), and a replay's tokens none, which no wallet paid."""
+    """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: one it prices whose
+    price is unread at its *bound*, and a replay's tokens none, which no wallet paid."""
     if kind not in METER_KINDS[meter]:
         return FiledMeter()
-    if price.usd is None and not billed and meter_usd(meter, sent=False, incurred=True):
-        usd = None if bound is None else bound.usd
-        return FiledMeter(bounded_usd=usd or 0.0, unbounded=usd is None)
-    usd = meter_usd(meter, sent=price.usd if billed else 0.0, incurred=price.usd)
-    return FiledMeter(Amount(usd or 0.0, tokens if billed else 0))
+    counted = tokens if billed else 0
+    if (usd := meter_usd(meter, sent=price.usd if billed else 0.0, incurred=price.usd)) is not None:
+        return FiledMeter(Amount(usd, counted))
+    held = None if bound is None else bound.usd
+    return FiledMeter(Amount(0.0, counted), held or 0.0, held is None)
