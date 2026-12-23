@@ -632,9 +632,9 @@ class Resolution:
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
-        """The bank's closed label set, where its evaluator reads one (`AnswerContract.labels`)."""
+        """The bank's closed label set, where its evaluator reads one (`AnswerContract.closed_form`)."""
         read = contracts(fitness_rows(self.cycle.config))
-        if self.bank is None or not any(c.labels for c in read):
+        if self.bank is None or not any(c.closed_form for c in read):
             return None
         truths = [s.ground_truth or "" for s in self.bank.samples]
         return closed_label_set(truths, n_rows=len(truths))
