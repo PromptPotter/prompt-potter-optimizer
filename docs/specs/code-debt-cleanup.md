@@ -806,10 +806,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
   `potter/capped` serves an `end`.
-- **A stream's `landing` cursor guards nothing** (nm1, 12-23): no landing rewrites a ledger now, so
-  `event_stream.py::CycleLedgerTail`'s landing, `ProjectionEnvelope.landing` and `landed.py::landing_of` compare a
-  stamp that cannot matter; the holdout asserts them (`served_leg.py`, `offline_run.py`). Root: the cursor is `since`
-  alone. **Re-test:** `git grep -n landing_of -- promptpotter` prints nothing.
 - **A change is found by a stat walk on a clock, never announced** (h1, 12-23): `cycle_reads.py::feed_frames`,
   `cycle_event_frames`. Root: a read row names the logs it folds, and its streams wait on their writes. The streams'
   wait is chain h1d's, after r24k (h1b closed the stamp, the throttle bound and the deploy's take).
