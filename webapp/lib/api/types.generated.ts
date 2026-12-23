@@ -5151,6 +5151,16 @@ export interface MintedToken {
   secret: string;
 }
 
+/** What the page draws, and all it reads: a run pinned by its address, or why
+ * there is none. */
+export interface ShownRun {
+  /** The cycle's hierarchy address; null where there is no run to draw. */
+  address: string | null;
+  /** Why there is none, or whose a followed run is where not the caller's own. */
+  said: Said | null;
+  views: ('leader' | 'candidates' | 'spend' | 'heatmap' | 'samples' | 'optimizer')[];
+}
+
 /** Record the caller's acceptance of the Terms, server-stamped; a version other
  * than the live one is refused. */
 export interface AcceptTermsPayload {

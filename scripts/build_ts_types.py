@@ -21,7 +21,7 @@ from pydantic.fields import ComputedFieldInfo, FieldInfo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER, FEED_VERSIONS_HEADER
-from promptpotter.application.host_surface import HOST_VIEWS
+from promptpotter.application.host_surface import HOST_VIEWS, ShownRun
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.paths import PACKAGE_ROOT
@@ -799,7 +799,8 @@ def served_values(roots: list[Path]) -> int:
 def main() -> int:
     if sys.argv[1:2] == ["--served"]:
         return served_values([Path(root) for root in sys.argv[2:]])
-    for root in _served_roots():
+    # `ShownRun` is the one answer no route serves: a host's page reads it off its tool.
+    for root in (*_served_roots(), ShownRun):
         _emit_type(root)
     command_contract = _emit_command_contract()
     read_answers = _emit_read_answers()

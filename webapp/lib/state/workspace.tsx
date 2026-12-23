@@ -196,7 +196,15 @@ function followPointer(screen: Address, active: string | null, join: Join): Addr
   return { ...screen, subject: line === null ? null : { cycle: line }, keys: campaignKeys(screen.keys) };
 }
 
-// `replaceState`, not `push`: Back leaves the app. A read hash is written back canonical; the
+// `replaceState`, not `push`: Back leaves the app. The page's whole URL is written: in a host's
+// `about:srcdoc` frame a relative one resolves on the host's address.
+export function showHash(hash: string): void {
+  const url = new URL(window.location.href);
+  url.hash = hash;
+  window.history.replaceState(null, "", url);
+}
+
+// A read hash is written back canonical; the
 // default view carries no hash at all, never a bare `#/`.
 function writeHash(screen: Address): void {
   const want = formatAddress(screen);
@@ -205,7 +213,7 @@ function writeHash(screen: Address): void {
   const bare = want === EMPTY_ADDRESS;
   const now = window.location.hash;
   if (bare ? now === "" || now === EMPTY_ADDRESS : now === want) return;
-  window.history.replaceState(null, "", bare ? window.location.pathname + window.location.search : want);
+  showHash(bare ? "" : want);
 }
 
 // Only a chosen cycle is remembered: a followed line re-reads its leaf, never the one it stood on.

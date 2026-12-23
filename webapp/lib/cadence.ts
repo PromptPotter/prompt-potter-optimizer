@@ -1,9 +1,12 @@
 // No read is asked on a clock: the server's feed says what moved (`read-cache.ts`). These are the
-// clocks left: a failed read's retry and the browser's own timings.
+// clocks left: a failed read's retry, a host's box, which no stream reaches, and the browser's own timings.
 
 // A failed read that passes re-asks on it, a refused feed reopens on it, and the session probe
 // retries on it.
 export const RECONNECT_POLL_MS = 5000;
+
+// A host's box asks its mounted reads on it, while it is on the reader's screen (`api/host-door.ts`).
+export const HOST_BEAT_MS = 10_000;
 
 export const ELAPSED_TICK_MS = 1000;
 export const MASK_LENS_DEBOUNCE_MS = 250;
