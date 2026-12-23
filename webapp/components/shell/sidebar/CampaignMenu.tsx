@@ -1,12 +1,14 @@
 import { useId, useState } from "react";
-import { commands } from "@/lib/api";
+import { commands, namedStartRead } from "@/lib/api";
 import type { ListedCampaign } from "@/lib/api/types";
 import { tagValue } from "@/lib/derivations";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
+import { useLaunch } from "@/lib/hooks/useLaunch";
+import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useIngest } from "@/lib/state/ingest-flow";
 import { navigate, useViewed } from "@/lib/state/workspace";
-import { Button, Dialog, FailureLine, Menu, MenuItem, Switch } from "@/components/ui";
+import { Button, CommitInput, Dialog, FailureLine, Menu, MenuItem, ReadState, Said, Switch } from "@/components/ui";
 
 export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const cmd = useCommand<"archive" | "unarchive" | "rename" | "delete">("campaign-menu", campaign.address);
@@ -15,6 +17,17 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState("");
   const renameFormId = useId();
+  // The copy's name while its dialog is open: one root from this one, nothing laid over it.
+  const [copying, setCopying] = useState<string | null>(null);
+  const dataset = tagValue(campaign, "dataset");
+  const copy =
+    copying === null || dataset === null
+      ? null
+      : { dataset_name: dataset, roots: [{ label: copying, from_: campaign.address }] };
+  const previewed = useRead(copy && namedStartRead(copy));
+  const launch = useLaunch<"duplicate">("campaign-menu", campaign.address, (hop) =>
+    navigate({ campaign: hop.campaign_id }, { resume: true }),
+  );
   // The top-level campaign: a drilled-in inner leaf still belongs to the campaign being deleted.
   const viewedCampaign = useViewed()?.rootCampaign ?? null;
   const flow = useIngest();
@@ -66,12 +79,19 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
     );
   };
 
-  const pending = cmd.pending !== null;
+  const runDuplicate = () => {
+    if (copy === null) return;
+    setCopying(null);
+    void launch.send("duplicate", () => commands["mint-campaign"](copy));
+  };
+
+  const pending = cmd.pending !== null || launch.sending !== null || launch.waiting;
   const archived = !unstarted && campaign.facts.lifecycle === "archived";
   const renames = !unstarted && files("rename-campaign");
   const archives = !unstarted && files(archived ? "unarchive-campaign" : "archive-campaign");
   const deletes = files(act.kind);
-  if (!renames && !archives && !deletes) return null;
+  const duplicates = !unstarted && files("mint-campaign");
+  if (!renames && !archives && !deletes && !duplicates) return null;
 
   return (
     <>
@@ -96,6 +116,17 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       >
         {({ close }) => (
           <>
+            {duplicates && (
+              <MenuItem
+                onClick={() => {
+                  close();
+                  // A root's name is letters, digits, "-" and "_"; the sheet takes another.
+                  setCopying(`${campaign.label.replace(/[^A-Za-z0-9_-]+/g, "-")}-2`);
+                }}
+              >
+                Duplicate
+              </MenuItem>
+            )}
             {renames && (
               <MenuItem
                 onClick={() => {
@@ -132,7 +163,29 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
           </>
         )}
       </Menu>
-      <FailureLine failure={cmd.failure} className="campaign-menu-err" />
+      <FailureLine failure={cmd.failure ?? launch.failure} className="campaign-menu-err" />
+      <Dialog
+        open={copying !== null}
+        title={`Duplicate "${campaign.label}"`}
+        onClose={() => setCopying(null)}
+        footer={
+          <>
+            <Button onClick={() => setCopying(null)}>Cancel</Button>
+            <Button variant="primary" disabled={!readyData(previewed)?.press} onClick={runDuplicate}>
+              Start
+            </Button>
+          </>
+        }
+      >
+        <p>The same setup and origin again, on the next draw, in the same campaign.</p>
+        <label className="campaign-rename-field">
+          <span>Name</span>
+          <CommitInput value={copying ?? ""} onCommit={(name) => setCopying(name.trim())} />
+        </label>
+        <ReadState read={previewed} subject="what it may cost" className="mech-empty">
+          {(start) => (start.refusal ? <Said tone="warn" label={start.refusal.message} /> : <p>{start.costs}</p>)}
+        </ReadState>
+      </Dialog>
       <Dialog
         open={renaming}
         title="Rename campaign"

@@ -100,6 +100,7 @@ from promptpotter.domain.command_payloads import (
     CycleAddressed,
     DraftAddressed,
     ForkCyclePayload,
+    MintCampaignPayload,
     StartCheckinPayload,
 )
 from promptpotter.domain.cycle_paths import CyclePath, Subject, decode_cycle_path, parse_lens, parse_sample_ids
@@ -830,6 +831,19 @@ class StartPreviewParams(
     async def answer(self, caller: Caller) -> StartPreview:
         asked = StartCheckinPayload(**{name: getattr(self, name) for name in StartCheckinPayload.model_fields})
         return await start_preview(caller.stores, asked, self.arms, self.head_to_head_id)
+
+
+class MintPreviewParams(
+    MintCampaignPayload, ReadParams, read=ReadKind.START_PREVIEW, route="/start-preview", method="POST"
+):
+    """The `mint-campaign` press of this ask: every refusal its start owes, and the most it may cost.
+
+    A read despite the POST: no LLM call is made and nothing is minted.
+    """
+
+    async def answer(self, caller: Caller) -> StartPreview:
+        asked = MintCampaignPayload(**{name: getattr(self, name) for name in MintCampaignPayload.model_fields})
+        return await start_preview(caller.stores, asked)
 
 
 class CampaignPipelineParams(

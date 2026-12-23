@@ -48,9 +48,9 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 114873,
+    "package_lines": 115584,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 131,
+    "model_copy_updates": 132,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
@@ -82,7 +82,7 @@ BASELINE = {
     # falls. `--edges` prints each under its pieces' pair.
     "piece_edges": 367,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    "p_record": 12,
+    "p_record": 13,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
@@ -91,7 +91,7 @@ BASELINE = {
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
     "p_unread_fields": 1,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
-    "p_command": 14,
+    "p_command": 15,
     # The rows each file naming most of them leaves out.
     "p_command_drift": 0,
     # What every optimizer member is handed: `NodeContext`'s public members, inherited ones included,

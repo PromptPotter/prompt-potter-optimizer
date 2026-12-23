@@ -234,7 +234,7 @@ class CommandKind(StrEnum):
         "mint-campaign",
         "launching:mint_campaign",
         CAMPAIGN_CREATE_CAP,
-        anyone("new", no_browser=_MINTS_THROUGH_CHECKIN),
+        anyone("new"),
         False,
         "task",
         replay="launching:relaunched",
@@ -553,6 +553,7 @@ class ReadKind(StrEnum):
     DRAFT = "draft"
     # A read on a POST: no LLM call is made and nothing is started.
     DRAFT_START_PREVIEW = "draft-start-preview"
+    START_PREVIEW = "start-preview"
     CAMPAIGN_PIPELINE = "campaign-pipeline"
     # A read on a POST: nothing is written.
     CYCLE_FORK_PREVIEW = "cycle-fork-preview"

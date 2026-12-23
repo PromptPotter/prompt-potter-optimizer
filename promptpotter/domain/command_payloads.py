@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, TypeVar, get_args
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -20,11 +21,12 @@ from pydantic import (
 )
 
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
-from promptpotter.domain.campaign import ArmName, ArmSeat
+from promptpotter.domain.campaign import ArmName
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_paths import CycleAddress, CycleHop, CyclePath, Subject
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
+from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MAX_PASS_ROWS
@@ -376,6 +378,8 @@ class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=Comman
             )
         if self.start.config_overrides.budget.named:
             raise ValueError("a fork's budget is the payload's own `budget`, not the seed's")
+        if self.start.came_from is not None:
+            raise ValueError("a fork is cut at its own `address`, `round` and `candidate_id`, never `came_from`")
         if self.keep_rounds and self.start.origin_prompts:
             raise ValueError(
                 "keep_rounds lifts the parent's round 0 as its origin, so the start must not "
@@ -604,9 +608,54 @@ class HeadToHeadRequest(StrictModel):
         budget = self.budget.model_dump(mode="json", exclude_unset=True)
         return {**sent(arm.optimization), **({"budget": budget} if budget else {})}
 
-    def seat(self, arm: ArmRequest) -> ArmSeat:
-        """The mint numbers its draw under the campaign name's hold (`mint.py::_drawn`)."""
-        return ArmSeat(head_to_head_id=self.head_to_head_id, arm_key=arm.arm_key)
+
+# The terminal's spelling of a root: its label, the address it starts from, and each key it lays over that.
+ROOT_GRAMMAR = f"LABEL[:from=ADDRESS][,{SET_GRAMMAR}…]"
+
+
+def _names_a_root_or_candidate(address: str) -> str:
+    """A campaign, its root cycle, or a round's candidate, each by its hierarchy address."""
+    subject = Subject.parse_address(address)
+    if subject.at is not None or (subject.round is not None and not subject.candidate_id):
+        raise ValueError(f"{address!r} names no root: a campaign's address, or a candidate's `…/r<round>/<candidate>`")
+    return address
+
+
+RootAddress = Annotated[
+    str, Field(min_length=1, max_length=CYCLE_ADDRESS_CHARS), AfterValidator(_names_a_root_or_candidate)
+]
+
+
+class RootPatch(StrictModel):
+    """What one root lays over what it starts from, by a cycle start's own keys. The split, the seed, the budget, the
+    stopping rule and the evaluator are the act's, so no root holds one."""
+
+    origin_prompts: dict[str, NodePrompt] = Field(
+        default_factory=dict, description="Its origin's prompts, each prompt node it names whole."
+    )
+    config_overrides: Sent[OptimizationOverrides] = Field(
+        default_factory=OptimizationOverrides,
+        description="Its `optimizer`, `nodes` and `arm_gate`; `halt_at_fitness` is refused, since a root runs its "
+        "act's budget to its end.",
+    )
+
+    @model_validator(mode="after")
+    def _halts_on_no_fitness(self) -> RootPatch:
+        if "halt_at_fitness" in self.config_overrides.model_fields_set:
+            raise ValueError("a root sets no halt_at_fitness: it runs its act's budget to its end")
+        return self
+
+
+class RootStart(StrictModel):
+    """One root a start mints: what its campaign calls it, what it starts from, and what it lays over that."""
+
+    label: ArmName
+    from_: RootAddress | None = Field(
+        default=None,
+        description="Null starts from the dataset. A campaign's address brings that root's origin and treatment; a "
+        "candidate's brings its prompts, pipeline values and snippet versions, laid as a fork lays them.",
+    )
+    patch: Sent[RootPatch] = Field(default_factory=RootPatch, description="Laid over what it starts from, last.")
 
 
 class StartCheckinPayload(LaunchPayload, DraftPayload, kind=CommandKind.START_CHECKIN):
@@ -615,6 +664,7 @@ class StartCheckinPayload(LaunchPayload, DraftPayload, kind=CommandKind.START_CH
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"draft_id": "--draft"}
     budget: Budget = Budget()
+    into: ArmName | None = Field(default=None, description="The campaign its root joins, by name; null joins none.")
     head_to_head: HeadToHeadRequest | None = Field(
         default=None,
         description="Start the draft as these arms of one head-to-head, its origin every arm's, "
@@ -628,6 +678,8 @@ class StartCheckinPayload(LaunchPayload, DraftPayload, kind=CommandKind.START_CH
             raise ValueError("a head-to-head's arms run its budget")
         if self.head_to_head is not None and self.lookahead is not None:
             raise ValueError("a head-to-head's arms start one at a time; press each arm's own")
+        if self.head_to_head is not None and self.into is not None:
+            raise ValueError("a head-to-head's arms join the campaign its id names")
         return self
 
 
@@ -648,11 +700,31 @@ class MintHeadToHeadPayload(CommandPayload, kind=CommandKind.HEAD_TO_HEAD):
     }
 
 
-class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
-    """Mint a campaign on an authored dataset and launch its root cycle."""
+# The split as `CampaignLayer` lays it: each count optional, only the sent ones moving.
+class SplitLayer(get_args(CampaignLayer.model_fields["dataset_split"].annotation)[0]):  # type: ignore[misc]
+    """A `dataset_split` an operator sends, laid over the dataset's own."""
 
-    cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset"}
+
+class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
+    """Mint the roots of a campaign on an authored dataset and launch each; none named is one root from the dataset."""
+
+    cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset", "roots": "--root", "into": "--into"}
     dataset_name: PayloadDatasetName
+    roots: list[RootStart] = Field(
+        default_factory=list,
+        max_length=16,
+        description="Two or more are one comparison, all admitted or none, each on the act's budget and graded on one "
+        "bench set. One from a root with nothing laid over it is a copy: that root's own declaration and start, on "
+        "the next draw.",
+    )
+    into: ArmName | None = Field(
+        default=None,
+        description="The campaign its roots join, by name. Null: a copy joins its source's, and any other named root "
+        "a campaign named for this act.",
+    )
+    dataset_split: Sent[SplitLayer] | None = Field(
+        default=None, description="Laid over the dataset's own `dataset_split`; `bench` rows leave every root's search."
+    )
     budget: Budget = Budget()
     step_rounds: StepRounds = None
     optimization: Sent[OptimizationOverrides] | None = Field(
@@ -669,6 +741,27 @@ class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
         max_length=16384,
         description="The task description to frame from, in place of the dataset's own",
     )
+
+    @property
+    def copies(self) -> bool:
+        """One root from another with nothing laid over it: its source's declaration, whole."""
+        laid = (self.optimization, self.campaign_config, self.dataset_split, self.task_text)
+        match self.roots:
+            case [RootStart(from_=str(address)) as root]:
+                whole = not root.patch.model_fields_set and all(part is None for part in laid)
+                return whole and not Subject.parse_address(address).candidate_id
+        return False
+
+    @model_validator(mode="after")
+    def _roots_are_one_act(self) -> MintCampaignPayload:
+        labels = [root.label for root in self.roots]
+        if len(set(labels)) != len(labels):
+            raise ValueError("a label names one root")
+        if self.into is not None and not self.roots:
+            raise ValueError("`into` names the campaign its roots join: name a root")
+        if len(self.roots) > 1 and self.lookahead is not None:
+            raise ValueError("the roots of one act start one at a time; press each root's own look-ahead")
+        return self
 
 
 class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):

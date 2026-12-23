@@ -463,20 +463,20 @@ export function configMapRead(campaignId: string): ReadDescriptor<ReadAnswers["c
   return { ...read("config-map", readUrl("config-map", { campaign_id: campaignId })), subject: ACCOUNT };
 }
 
+// A read asked by its body: its id is its address, then what it asks.
+function askedRead<K extends keyof ReadAnswers>(kind: K, url: string, ask: object): ReadDescriptor<ReadAnswers[K]> {
+  return {
+    kind,
+    id: `${url}${SEP}${JSON.stringify(ask)}`,
+    load: async (signal) => ({ kind: "ok", data: await jpost<ReadAnswers[K]>(url, ask, signal), validator: null }),
+  };
+}
+
 export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "address">;
 
 // A read despite the POST: its subject is a fork asked as the editor holds it, which exists nowhere on disk yet.
 export function forkPreviewRead(address: string, ask: ForkAsk): ReadDescriptor<ReadAnswers["cycle-fork-preview"]> {
-  const url = readUrl("cycle-fork-preview", { address });
-  return {
-    kind: "cycle-fork-preview",
-    id: `${url}${SEP}${JSON.stringify(ask)}`,
-    load: async (signal) => ({
-      kind: "ok",
-      data: await jpost<ReadAnswers["cycle-fork-preview"]>(url, ask, signal),
-      validator: null,
-    }),
-  };
+  return askedRead("cycle-fork-preview", readUrl("cycle-fork-preview", { address }), ask);
 }
 
 // `read_params.py::StartPreviewParams`'s body: the launch's own fields, and the arms it starts in place of one campaign.
@@ -487,17 +487,12 @@ export type StartAsk = Omit<CommandPayloads["start-checkin"], "draft_id" | "head
 
 // A read despite the POST: the press a draft's Start posts and its price, nothing started; the draft moves it.
 export function startPreviewRead(draftId: string, ask: StartAsk): ReadDescriptor<ReadAnswers["draft-start-preview"]> {
-  const url = readUrl("draft-start-preview", { draft_id: draftId });
-  return {
-    kind: "draft-start-preview",
-    id: `${url}${SEP}${JSON.stringify(ask)}`,
-    subject: ACCOUNT,
-    load: async (signal) => ({
-      kind: "ok",
-      data: await jpost<ReadAnswers["draft-start-preview"]>(url, ask, signal),
-      validator: null,
-    }),
-  };
+  return { ...askedRead("draft-start-preview", readUrl("draft-start-preview", { draft_id: draftId }), ask), subject: ACCOUNT };
+}
+
+// The same preview of a start that names its dataset and its roots.
+export function namedStartRead(ask: CommandPayloads["mint-campaign"]): ReadDescriptor<ReadAnswers["start-preview"]> {
+  return { ...askedRead("start-preview", readUrl("start-preview", {}), ask), subject: ACCOUNT };
 }
 
 // The evidence subject an entry serves, a line's its leader's (`facts.live_cycle`): never the campaign's
