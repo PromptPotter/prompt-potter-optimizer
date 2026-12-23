@@ -71,6 +71,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Two runs on the same dataset no longer stall each other** on Linux, where each could wait for an example the other was measuring and never be handed it.
 - **A run waiting on another wakes at once**, whichever service or user the other runs as, and every run waiting on one that died gets its turn.
 - **A request still running when its account is deleted is refused** and leaves nothing behind.
+- **A queued launch starts as soon as a refused deploy ends.**
 - **A killed run is recorded as ended when it dies**, so the next run in line or in a head-to-head starts then, not at the next 15-minute check.
 
 ## [0.9.2] — 2026-12-18
