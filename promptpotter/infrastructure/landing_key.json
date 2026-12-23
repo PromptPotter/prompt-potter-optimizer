@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "2a71371244721ad2",
+  "key": "18213f120efdd312",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -139,8 +139,8 @@
     "escalation": "9dab1995f13d2b29",
     "few_shot": "dd6da947dcc1faee",
     "gepa_reflect": "40499be26ba36ff1",
-    "l1_critique": "03fb8c9229ae22ef",
-    "l1_generate": "8b11d45415dd26a0",
+    "l1_critique": "0510da70294211b3",
+    "l1_generate": "236472195a31d9fa",
     "l2_context": "16499541875b4bc9",
     "l3_plan": "16499541875b4bc9",
     "levi_paradigm_shift": "7c16cd44d0c0d0af",
