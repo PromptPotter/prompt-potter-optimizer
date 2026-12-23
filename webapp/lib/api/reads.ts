@@ -1,4 +1,4 @@
-import { API, InvalidInputError, failureKind, jgetIfNoneMatch, jpost, send, toApiError } from "./client";
+import { API, InvalidInputError, failureKind, failurePasses, jgetIfNoneMatch, jpost, send, toApiError } from "./client";
 import { operatorMessage } from "./errors";
 import { reportIncident } from "../diagnostics";
 import { namesCycle, type Pin } from "../address";
@@ -15,6 +15,7 @@ import {
   type DatasetPipelineResponse,
   type HardSamplesScope,
   type HierarchyCampaign,
+  type HierarchyCandidate,
   type HierarchyEntry,
   type ActivityWindow,
   type ActivityGroupBy,
@@ -499,24 +500,49 @@ export function startPreviewRead(draftId: string, ask: StartAsk): ReadDescriptor
   };
 }
 
-// The evidence spelling of a cycle's or a candidate's address.
-export function subjectKey(address: string): string {
-  const [cycle = "", ...pick] = address.split("/");
-  const hops = cycle.split("~");
-  const ids = [...(hops.pop() ?? "").split("::"), ...pick].join("/");
-  return `${pick.length > 0 ? "candidate" : "cycle"}:${ids}${hops.length > 0 ? `;in=${hops.join("~")}` : ""}`;
+// The evidence subject an entry serves, a line's its leader's (`facts.live_cycle`): never the campaign's
+// origin, which is what a `campaign:` subject reads. Null where it serves none.
+export function servedSubject(entry: HierarchyEntry | undefined): string | null {
+  if (entry?.entry_kind === "campaign") return servedSubject(entry.children.find((c) => c.address === entry.facts.live_cycle));
+  return entry?.entry_kind === "cycle" || entry?.entry_kind === "candidate" ? entry.facts.subject : null;
 }
 
-// A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its address's, then its
-// mask, `;lens=` before `;samples=`. A line's pin (a campaign's address) reads the line's leader, the
-// cycle *lines* (the listing) says it runs on; null until it names one, never the campaign's origin,
-// which is what a `campaign:` subject reads.
-export function pinSubject({ address, lens, samples }: Pin, lines: ReadonlyMap<string, RunEntry>): string | null {
-  const line = lines.get(address);
-  const at = line?.entry_kind === "campaign" ? line.facts.live_cycle : namesCycle(address) ? address : null;
-  if (at === null) return null;
+// A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its entry's, then its mask,
+// `;lens=` before `;samples=`.
+export function pinSubject(subject: string, { lens, samples }: Pin): string {
   const mask = [lens ? `${LENS}=${lens}` : "", samples?.length ? `samples=${[...samples].sort((a, b) => a - b).join(",")}` : ""];
-  return [subjectKey(at), ...mask.filter(Boolean)].join(";");
+  return [subject, ...mask.filter(Boolean)].join(";");
+}
+
+// What a pinned address serves as its subject, or the sentence its read refused it with.
+export type PinnedEntry = { subject: string | null; refused: string | null };
+
+// The pinned entries no tree on screen holds, by address: a line's follows its leader, any other never moves.
+export function pinnedRead(addresses: readonly string[]): ReadDescriptor<ReadonlyMap<string, PinnedEntry>> {
+  const sorted = [...addresses].sort();
+  const isPinned = (e: HierarchyEntry): e is RunEntry | HierarchyCandidate => isRun(e) || e.entry_kind === "candidate";
+  return {
+    kind: "pinned",
+    id: `pinned\x1f${sorted.join("\x1e")}`,
+    auth: true,
+    subject: STORES,
+    final: () => sorted.every(namesCycle),
+    keep: "pinned",
+    load: async (signal) => {
+      const load = async (address: string): Promise<[string, PinnedEntry]> => {
+        try {
+          const entry = await readThrough(entryAt(address, new URLSearchParams(), isPinned), signal);
+          return [address, { subject: servedSubject(entry), refused: null }];
+        } catch (e) {
+          const kind = failureKind(e);
+          if (signal.aborted || failurePasses(kind)) throw e;
+          reportIncident(e, { surface: "pinned", address });
+          return [address, { subject: null, refused: operatorMessage(e, kind) }];
+        }
+      };
+      return { kind: "ok", data: new Map(await Promise.all(sorted.map(load))), validator: null };
+    },
+  };
 }
 
 // The lens's one name on the wire: a subject's `;lens=` segment and a tree read's `?lens=`.

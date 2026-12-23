@@ -13,7 +13,6 @@ from promptpotter.shared.errors import BadRequestError
 CycleDir = NewType("CycleDir", Path)
 WorkspaceDir = NewType("WorkspaceDir", Path)
 
-# One author for both languages: `scripts/build_ts_types.py::_emit_cycle_path_grammar` emits all three.
 HOP_SEP = "~"
 # The two workspaces under the data root: an account's (`projects/<tenant>`), and an L4 inner tree's
 # (`.inner/<owner path>/<tenant>`), flat, each named by its owner's path: nested in its cycle, one exceeds MAX_PATH.

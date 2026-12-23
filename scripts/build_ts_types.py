@@ -28,7 +28,7 @@ from promptpotter.domain.bank import SAMPLE_TAG_DIGITS
 from promptpotter.domain.campaign import LifecycleFilter
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS
-from promptpotter.domain.cycle_paths import HOP_SEP, ID_COMPONENT_PATTERN, UNIT_SEP
+from promptpotter.domain.cycle_paths import ID_COMPONENT_PATTERN
 from promptpotter.domain.dashboard_rows import ARM_BILL_UNKNOWN
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import ProducerState, RunPhase
@@ -516,29 +516,16 @@ def _emit_live_windows() -> str:
     )
 
 
-def _emit_cycle_path_grammar() -> str:
+def _emit_id_component() -> str:
     if "/" in ID_COMPONENT_PATTERN:
         raise ValueError(
-            f"cycle-path pattern {ID_COMPONENT_PATTERN!r} contains '/', which cannot ride a TS "
+            f"id pattern {ID_COMPONENT_PATTERN!r} contains '/', which cannot ride a TS "
             "regex literal unescaped. Escape it here deliberately rather than emitting a regex "
             "that differs from the Python one."
         )
-
+    # Anchored and case-folded here, as Python's `fullmatch` under `re.IGNORECASE` reads it.
     return (
-        "// The cycle-address grammar. Mirror of domain/cycle_paths.py, which owns it and\n"
-        "// asserts at import that no separator matches the id charset — the precondition that\n"
-        "// makes encode/decode round-trip. Don't hand-declare these.\n"
-        "//\n"
-        "// Two deliberate asymmetries with the Python side, both correct, neither drift:\n"
-        "//  - decodeCyclePath('') is null here and () there. A CyclePath is non-empty by\n"
-        "//    construction in the browser; in Python () is a real value meaning depth 1.\n"
-        "//  - This decoder validates the charset inline; the Python one defers to\n"
-        "//    inner_tree, which must validate anyway because it also receives hops the\n"
-        "//    codec never produced. The browser has no such downstream boundary.\n"
-        # `json.dumps`, not `!r`: a Python repr picks single quotes, which the file's style forbids.
-        f"export const CYCLE_PATH_HOP_SEP = {json.dumps(HOP_SEP)};\n"
-        f"export const CYCLE_PATH_UNIT_SEP = {json.dumps(UNIT_SEP)};\n"
-        # Anchored and case-folded here, as Python's `fullmatch` under `re.IGNORECASE` reads it.
+        "// One id's charset: domain/cycle_paths.py::ID_COMPONENT_PATTERN.\n"
         f"export const ID_COMPONENT_RE = /^(?:{ID_COMPONENT_PATTERN})$/i;"
     )
 
@@ -830,7 +817,7 @@ def main() -> int:
     blocks.append(_emit_served_words())
     blocks.append(_emit_failure_kinds())
     blocks.append(_emit_live_windows())
-    blocks.append(_emit_cycle_path_grammar())
+    blocks.append(_emit_id_component())
     content = _HEADER + "\n\n".join(blocks) + "\n"
     served = f'{_SERVED_HEADER}SERVED_CONTRACT = "{_served_contract()}"\n'
     for path, text in ((_OUT_PATH, content), (_SERVED_PATH, served)):

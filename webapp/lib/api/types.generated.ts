@@ -712,6 +712,8 @@ export interface HierarchyCycle {
 }
 
 export interface CycleEntryFacts {
+  /** Its evidence subject (`Subject.key`), unmasked. */
+  subject: string;
   /** How the cycle was minted; the `mint` tag renders it. */
   mint: 'root' | 'fork' | 'inner';
   /** Null on a root, and on a cut from another tree. */
@@ -1315,6 +1317,8 @@ export interface HierarchyCandidate {
 /** One arm a round proposed; everything measured or decided about it is its
  * `reading`. */
 export interface CandidateFacts {
+  /** Its evidence subject (`Subject.key`), unmasked. */
+  subject: string;
   /** `OptSearchPoint.id`; not a key: it can be proposed again. */
   individual: string;
   /** The nodes that wrote it, in order run. */
@@ -5685,7 +5689,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7161cb91d80a4d0d";
+export const SERVED_CONTRACT = "83fca7d10c2c2a55";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -7236,16 +7240,5 @@ export const HEARTBEAT_INTERVAL_S = 10;
 // infrastructure/run_state.py::RECENT_STEP_S, the window a producer reads `live` in.
 export const RECENT_STEP_S = 90;
 
-// The cycle-address grammar. Mirror of domain/cycle_paths.py, which owns it and
-// asserts at import that no separator matches the id charset — the precondition that
-// makes encode/decode round-trip. Don't hand-declare these.
-//
-// Two deliberate asymmetries with the Python side, both correct, neither drift:
-//  - decodeCyclePath('') is null here and () there. A CyclePath is non-empty by
-//    construction in the browser; in Python () is a real value meaning depth 1.
-//  - This decoder validates the charset inline; the Python one defers to
-//    inner_tree, which must validate anyway because it also receives hops the
-//    codec never produced. The browser has no such downstream boundary.
-export const CYCLE_PATH_HOP_SEP = "~";
-export const CYCLE_PATH_UNIT_SEP = "::";
+// One id's charset: domain/cycle_paths.py::ID_COMPONENT_PATTERN.
 export const ID_COMPONENT_RE = /^(?:(?!(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?![a-zA-Z0-9_-]))[a-zA-Z0-9_.-]*[a-zA-Z0-9_-])$/i;

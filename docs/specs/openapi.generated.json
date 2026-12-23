@@ -3039,6 +3039,11 @@
             "title": "Stands",
             "type": "boolean"
           },
+          "subject": {
+            "description": "Its evidence subject (`Subject.key`), unmasked.",
+            "title": "Subject",
+            "type": "string"
+          },
           "variations": {
             "description": "The nodes that wrote it, in order run.",
             "items": {
@@ -3049,6 +3054,7 @@
           }
         },
         "required": [
+          "subject",
           "individual",
           "variations",
           "standing",
@@ -5375,6 +5381,11 @@
             ],
             "description": "Null before round 0 closes."
           },
+          "subject": {
+            "description": "Its evidence subject (`Subject.key`), unmasked.",
+            "title": "Subject",
+            "type": "string"
+          },
           "task": {
             "anyOf": [
               {
@@ -5400,6 +5411,7 @@
           }
         },
         "required": [
+          "subject",
           "mint",
           "spawn",
           "task",
