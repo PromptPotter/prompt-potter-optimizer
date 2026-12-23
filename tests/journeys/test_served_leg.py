@@ -16,6 +16,7 @@ from journeys.served_leg import (
     a_fork_leaves_its_parent_and_replays_its_cells,
     a_fork_origin_reads_or_rescores,
     a_fork_press_is_the_asks_moves,
+    a_lever_arm_runs_its_overlay,
     a_manual_bench_waits_for_its_ask,
     a_refused_root_reads_by_its_label,
     a_renamed_row_runs_its_member,
@@ -135,6 +136,7 @@ def test_an_arm_the_operator_wrote_is_measured_as_written(otherwise_than_filed: 
 
 def test_an_l4_outers_authored_arm_is_measured_in_its_inner_runs(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, authored_arm_measured_inner)
+    _held(otherwise_than_filed, a_lever_arm_runs_its_overlay)
 
 
 def test_a_head_to_head_counts_the_bench_rows_its_archive_files_a_verdict_of(
