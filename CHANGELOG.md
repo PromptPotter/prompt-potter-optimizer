@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **Your runs in Langfuse or MLflow.** Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` (`LANGFUSE_HOST` for your own server), or `MLFLOW_TRACKING_URI`, and install `promptpotter[observability]`: every round arrives as a trace with its candidates, calls, tokens, costs and scores. Off until set, out only, the host account's runs alone, and a viewer that is down never fails a run. `promptpotter send-traces` sends finished runs.
-- **An L4 run can vary an optimizer's settings, not only its prompts**: a manifest row lists the settings an outer run may write.
+- **An L4 run can vary an optimizer's settings, not only its prompts**: a manifest row lists the settings an outer run may write, and where it lists the values too, an outer run is offered those and any other is refused. Which candidate potter crowns is one of them, with three rules to choose from.
 - **Claude can draw a run's live views in the chat**, where the app shows a server's pages: ask for a run, or for its leader, candidates, spend, heatmap, samples or optimizer. Each call draws a new box, which refreshes while you look at it and only reads.
 - **Start a campaign from a dataset, an earlier campaign or one of its candidates**, with several roots at once, from the browser too.
 - **Join, move, remove or rename a campaign's roots at any time** (`edit-campaign`, which replaces `rename-campaign`), and read a verdict or the one command that would give it.
@@ -52,6 +52,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **No release migrates data any more, and upgrading from v0.9.2 resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). A release starts on what an earlier one wrote where every file of it loads; where run data does not, it refuses to start and names that command.
 - **`promptpotter reset` is gone**: `promptpotter land-data --reset` drops every account's run data and keeps the accounts, and its `--dry-run` counts each kind of file it would drop.
 - **API clients: a cycle's event stream resumes on `since` alone**; a frame names no `landing`, and the read takes none.
+- **A campaign that narrows a node its pipeline does not have is refused at launch**, naming the node; the narrowing was ignored before.
+- **A self-optimization candidate that would draw more rows than its inner dataset's search side holds is refused** before any cell is bought.
+- **A self-optimization run reads what each inner optimizer did**: every round, each edit and refusal, each rebase, and a closing count, where it read the inner critic's remarks about the task before.
 - **A connector declares every key its cells bind in one table**: reported keys, pipeline fields and judge names share it, so a draft that names a judge the same as one of the connector's keys is refused (422), naming the clash.
 - **An LLM judge is a model call inside an evaluator part**, so the `judges:` block is gone. Adding or changing a grader reads the stored answers again and buys only the grader's own calls.
 - **API clients: every cycle route and every cycle command's body takes `address`**, the cycle's hierarchy address; `campaign_id`, `cycle_id` and `?descend=` are gone.
@@ -80,7 +83,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A server that stays up no longer keeps every ledger and answer it has read.**
 - **The spend an optimizer is shown now matches what its cap has counted.**
-- **In a self-optimization run, a seat's token count no longer depends on which seat asked first.**
+- **In a self-optimization run, a seat's token count no longer depends on which seat asked first**, its reasoning tokens included.
+- **A self-optimization seat decides on its own answers alone**, so the same run on a used machine and a fresh one starts each round from the same lines.
+- **A campaign's share of a spend cap counts a call that came back without a price at that call's limit**, as the cap does, and so does the amount set aside for held-out passes.
+- **A run whose scoring stopped on two failed samples no longer crashes** with "scoring phase stalled" when later answers were already back.
 - **A Harbor task that fails on a retry now reports what every attempt cost**, not only the last.
 - **A provider reply that states a negative or impossible cost now counts as unreported everywhere**, like any send whose bill never came back, and never as a negative cost.
 - **A run no longer stops when one answer came back without a token count**; that answer is left out of the measures that need it.

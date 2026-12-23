@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (b2 link 1, 12-23) | `not phase.cancels` 0 · 1 row | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, 12-23) | none yet · 10 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23) | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, ln10, ln11, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 4 rows | L (moved) | next the `campaign_id` rename |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
-| C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
+| C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 2 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 15 rows | L, T, P, B | next C1 and C2 |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it; next r29c |
@@ -258,7 +258,8 @@ inert: the step door (history behind `ceb9298d6c14fd05`), a reset (reads no ledg
 r16j, desk 4, box not counted; r16f, 12-23: a figure states what was counted; r16m, 12-23: a seat states no money, and its every send asks each
 enclosing book; r16h, 12-23: a cell's parts are read once; r16k, 12-23: a figure beside a cap is the cap's count, and an L4 seat's
 step is what its run read and wrote, replays included; r16n, 12-23: a step's cost is read once, or reads unread; r16p, 12-23:
-what a bound has left is unknown where its count is) · probe: none yet; 1 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+what a bound has left is unknown where its count is; sr1, 12-23: a seat reads its own run, a wait names its hold, and an
+unpriced call counts at its hold's bound; ln12, 12-23: a replay keeps its reasoning count) · probe: none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -281,6 +282,17 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   $0.2367 → $0.0526 a cell at 16000). What stands is the paid re-test, which needs #100's definition, not built
   (the operator, 12-16: land without it). Size `context_limit` so `#cells × 16 × (0.0016896 + L×1e-7) ≤ 0.50`.
   **Re-test:** #100's definition at `--max-usd 0.50` sends its origin cells.
+- **A bench set-aside leaves out what its pass replayed** (sr1, 12-23): `bench/line.py::bench_origin` sizes the reserve
+  for the end's passes off the origin's. A replay sends no tokens, so `reserve_tokens` is smaller where the origin's
+  bench replays, and an unread replay adds nothing to `reserve_usd`; the end's passes are bought all the same. Root: the
+  reserve is the price of the cells the end will send, never what the origin's pass paid. **Re-test:** one definition on
+  a used and a fresh home files one reserve.
+- **No leg proves a wait's close** (sr1, 12-23; a holdout change):
+  `served_leg.py::a_waiting_send_names_holds_that_were_open` gains "each `SendAdmitted` names a filed wait, and the hold
+  taken carries that id". Proven by hand at sr1. **Re-test:** green on `potter/capped-graded`.
+- **No leg ends a graded walk with rows back behind it** (sr1, 12-23; a holdout change): two graded walks ended on errors
+  while a later walk's cells are all back crashed the phase until sr1. Root: the world scripts it. **Re-test:** such a
+  leg crashes with `scoring/walk.py`'s end asking no grader, and ends on its rounds with it.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -376,7 +388,7 @@ origin's C0 did not replay because each seat's `source_pin.instrument` moved (th
 
 ## R33 · What an outer run varies is a lever its manifest row declares
 
-Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` lists its levers; lv2, 12-23: its menu is one read, served and enforced; a treatment leaves out a knob
+Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` lists its levers; lv2, 12-23: its menu is one read, served and enforced; ln12, 12-23: a narrowing names a declared node; a treatment leaves out a knob
 at its code default; potter's row levers are
 `paired_election.{crown, next_parent}`, `pobb.{epsilon, stops_on}` and
 `l1_generate.{transcript_rounds, transcript_chars}`) · next: w97c · probe: `git grep -c "outer_levers" --
@@ -452,7 +464,7 @@ bought the panel cells it lacks, billed to the run, so winners read 1-to-1 (`run
 
 Lane C, after R22 · **OPEN** · probes: the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`gate.py --only schema-builds`; 0 unbounded lists sent), `tests/rules/test_fence.py::test_a_row_holding_the_fence_tags_stays_inside_its_one_fence`
 (0 bare), `tests/rules/test_potter_schemas.py::test_a_reply_whose_prose_holds_a_role_or_fence_tag_fails_its_parse_as_injected_markup`,
-`git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); 1 row stands · keys: P, moved once per
+`git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); 2 rows stand · keys: P, moved once per
 link 1 to 4, each paid proof the lander's (a bound ends a loop only where the host's decoder enforces the schema) ·
 files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optimizers/potter/pipeline.yaml`,
 `bench/cycle.py`. The heading stands while [`roadmap.md`](roadmap.md) cites it.
@@ -462,6 +474,11 @@ files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optim
   (10 to 12 of 120 filed sends, three sessions, 2026-12-23). Eight prompt wordings each moved which fires fork; none ended
   the cut without it. Root: a reply a fork completes (fork alone, or steer), probed as a schema-only arm; a whitespace
   stop or a lower cap is a rail. Keys: T, P.
+- **The critique's fix axis is parsed twice** (op1, 12-23): `application/inner/transcript.py::_critique_line` and
+  potter's `dispatch/injections/layer_state.py::format_l1_critique_for_prompt` each read the text before the first colon
+  of `priority_fix`. Root: the critique files its axis as a field (`dispatch/schemas.py::L1CritiqueOutput`), once cv1's
+  edit of that schema has landed. Keys: P. **Re-test:** `git grep -n "priority_fix" -- promptpotter` shows no reader
+  splitting on a colon.
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
