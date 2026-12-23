@@ -3,11 +3,11 @@
 **Base** `0ac7a0245`. **Tip** `arc/lv1b` = `b2bb0de6d`, one commit (`wip/lv1b` holds the same tree). `origin/main` last committed Fri Dec 18 12:00:05 2026 +0100.
 **Verdict:** proof green but for the one red the stub allows. Link 3 not built.
 
-**Size.** `promptpotter/`: +20/-20, tests and webapp 0. `package_lines` 114854, `test_lines` 17530, `test_facts` 239, each unchanged. LEAN: one keyword (`manifest_values(whole=)`), no new def. No fact added or deleted, no wipe, no step, no ledger hunk, no holdout file.
+**Size.** `promptpotter/`: +20/-20, tests and webapp 0. `package_lines` 114854, `test_lines` 17530, `test_facts` 239, each unchanged. LEAN: one keyword (`whole=`). No fact, wipe, step, ledger or holdout hunk.
 
 **Re-tests (before → after).** `exclude_defaults` in `optimizer_manifest.py` 0 → 1; "code defaults in" 1 → 0; "No knob carries a default" 2 files → 0.
 
-**Guards at base.** A knob default is keyed: `n_variants_steer_cap` 3 → 4 moves potter's un-run material (`7cab83a4` / `00fefe98`). The one code default in all 30 members is that knob, marked `Omittable`; no knob model nests another. `manifest_values`' other readers were as briefed.
+**Guards at base.** A knob default is keyed: `n_variants_steer_cap` 3 → 4 moves potter's un-run material (`7cab83a4` / `00fefe98`). The one code default in all 30 members is that knob, marked `Omittable`; no knob model nests another.
 
 **Throwaway:** every claim of the brief holds (appendix).
 
@@ -15,13 +15,11 @@
 
 **Digests.** Estimator equal. By the hashed dump potter's alone moves (`0bd1333c` → `77d9ef46`). With the regenerated behaviour keys all five move, so **every optimizer's L4 seats are bought again**: land this before the kept seats.
 
-**Finding: two wording hunks move the four other keys.** `optimizer_contract.py` (`Omittable`'s docstring and `_validate`'s message) moves all five; `row_policy.py`'s docstring moves all but levi. The brief lists both under B. Dropping both files' hunks would leave capo, capo-pobb and gepa and levi unmoved, by my reading of the isolation runs, not run as one tree. `knobs.py` and `optimizer_manifest.py` move no key.
+**Finding: wording alone moves the behaviour keys.** `optimizer_contract.py` (a docstring, a message) moves all five, `row_policy.py`'s docstring all but levi. With both files at base (run) all five equal base's, so dropping those two hunks buys no seat again but potter's. The brief lists them under B, so they are in; the lander may drop them.
 
-**Decided in-run**
-- The panel lays `inner_nodes` per optimizer, not per seat, so the throwaway laid the knob on one seat DATASET's nodes (`justlogic/d234-held`, two seats), the others unlaid.
-- The gate ran with `--py --web`; `--release` checks were not asked.
+**Decided in-run:** `inner_nodes` is per optimizer, not per seat, so the throwaway laid the knob on one seat DATASET (`justlogic/d234-held`).
 
-**Not closed:** an `Omittable` knob holding a formula text (`PartText`) whose DEFAULT names a non-role campaign part, or calls a function past revision 1, still adds `knob_text_reads` to the hash, so declaring it re-keys. No such knob exists. E2's texts should be checked against this.
+**Not closed:** an `Omittable` knob holding a formula text (`PartText`) whose DEFAULT names a non-role campaign part, or calls a function past revision 1, still adds `knob_text_reads` to the hash, so declaring it re-keys. None exists; check E2's.
 
 ## Appendix: link 3's lines at this tip
 
@@ -71,6 +69,7 @@ Un-run material on the tip's own traces, one file at a time read at base (first 
 | `row_policy.py` at base | 2ab346 | 0debbd | a1a172 | 9f4713 | 0b507f |
 | `knobs.py` at base | 987c82 | fd2d91 | ea1a59 | 9f4713 | 2eeaac |
 | `optimizer_manifest.py` at base | 987c82 | fd2d91 | ea1a59 | 9f4713 | 2eeaac |
+| both at base | d3f027 | 39cf83 | fb42b3 | 000df6 | 7cab83 |
 | base whole | d3f027 | 39cf83 | fb42b3 | 000df6 | 7cab83 |
 
 ## Appendix: the throwaway, `promptpotter-self/smoke` on the offline world's mixed panel (five seats, two datasets)
