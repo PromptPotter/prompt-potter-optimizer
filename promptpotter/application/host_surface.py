@@ -233,12 +233,7 @@ class HostHold(FrozenModel):
             arms = json.loads(str(content.get("arms") or "[]"))
         except ValueError as exc:
             raise OperatorInputError(f"arms is no JSON list: {exc}") from exc
-        sent = {
-            "campaign_id": self.hold.hop.campaign_id,
-            "cycle_id": self.hold.hop.cycle_id,
-            "arms": arms,
-            "keep": [int(i) for i in content.get("keep") or []],
-        }
+        sent = {"address": self.hold.hop.address, "arms": arms, "keep": [int(i) for i in content.get("keep") or []]}
         return OperatorInputError.validating(SubmitArmsPayload, sent)
 
 

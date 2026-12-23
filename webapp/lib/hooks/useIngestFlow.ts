@@ -8,6 +8,7 @@ import {
   type StartCheckinOptions,
 } from "@/lib/api";
 import type {
+  CycleHop,
   DatasetIndexEntry,
   DraftCampaignWire,
   DraftPatch,
@@ -30,7 +31,7 @@ import {
   reaskRead,
   retireRead,
 } from "@/lib/read-cache";
-type OnMinted = (selection: { campaignId: string; cycleId: string }) => void;
+type OnMinted = (hop: CycleHop) => void;
 
 type IngestPhase =
   | { stage: "idle" }
@@ -233,7 +234,7 @@ export function useIngestFlow({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase({ stage: "idle" });
       setDraftId(null);
-      onMint({ campaignId: launch.hop.campaign_id, cycleId: launch.hop.cycle_id });
+      onMint(launch.hop);
       return;
     }
     // Refused in its job's own process, or withdrawn: the draft is back in review, the refusal beside Start.

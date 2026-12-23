@@ -24,7 +24,7 @@ def _operator_fork(stores: Stores, hop: CycleHop, steer: CycleStart, **asked: An
     """An operator's fork of *hop* at round 2 cut and taken, its *steer* parsed as the fork door
     parses it."""
     campaign = stores.campaigns.campaign(hop.campaign_id)
-    payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, start=steer, **asked)
+    payload = ForkCyclePayload(address=hop.address, round=2, start=steer, **asked)
     fork = cut_operator_fork(stores, payload, fork_laid(stores, CampaignCycle(campaign, hop.cycle_id), payload)[0])
     supersede_parent(stores, fork)
     return fork

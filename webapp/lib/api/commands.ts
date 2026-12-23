@@ -1,4 +1,3 @@
-import { encodeDescend, pathRoot, type CyclePath } from "../ids";
 import { reached } from "@/lib/read-cache";
 import { API, send, toApiError, versionsSaid } from "./client";
 import { mintIdempotencyKey } from "./errors";
@@ -68,20 +67,6 @@ export const commands = Object.fromEntries(
   Object.entries(BROWSER_BODIES).map(([kind, body]) => [kind, SENDERS[body](kind)]),
   // `Object.fromEntries` forgets which key holds which sender; the generated table fixes both.
 ) as Senders;
-// A command is addressed like a read: the root hop, plus the `descend` tail below it.
-export function cycleAddress(path: CyclePath): {
-  campaign_id: string;
-  cycle_id: string;
-  descend?: string;
-} {
-  const root = pathRoot(path);
-  const descend = encodeDescend(path);
-  return {
-    campaign_id: root.campaignId,
-    cycle_id: root.cycleId,
-    ...(descend ? { descend } : {}),
-  };
-}
 // The fork's start as sent (`CommandSent`): absent inherits the parent, a present value is ABSOLUTE.
 export type CycleStart = NonNullable<CommandPayloads["fork-cycle"]["start"]>;
 // The reconcile dialog's subset: the policy knobs break search comparability, so it sets none.

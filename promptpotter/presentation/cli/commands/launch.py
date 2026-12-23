@@ -154,7 +154,7 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
 
     def pause() -> list[CommandPayload]:
         hop = jobs.known(launch.job_id).hop
-        return [] if hop is None else [PauseCyclePayload(**dict(hop), reason="Ctrl+C")]
+        return [] if hop is None else [PauseCyclePayload(address=hop.address, reason="Ctrl+C")]
 
     with _ctrl_c(dispatcher, pause, unheld=True):
         # The render's session is the one the run ended on: under `--on-divergence fork`, it differs.
@@ -326,7 +326,7 @@ async def cmd_head_to_head(args: argparse.Namespace, dispatcher: CommandDispatch
 
     def pauses() -> list[CommandPayload]:
         held = [job.hop for job in map(jobs.known, asked) if job.hop is not None and not job.released]
-        return [PauseCyclePayload(**dict(hop), reason="Ctrl+C") for hop in held]
+        return [PauseCyclePayload(address=hop.address, reason="Ctrl+C") for hop in held]
 
     def every_end(box: Box) -> list[Job] | None:
         arms = [box.jobs[job_id] for job_id in asked]
@@ -363,8 +363,7 @@ async def cmd_head_to_head(args: argparse.Namespace, dispatcher: CommandDispatch
 def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | ForkCyclePayload:
     """The whole payload the flags spell, refused as every door refuses one: a `--rewind` or a `--steer` cuts a fork."""
     shared = {
-        "campaign_id": hop.campaign_id,
-        "cycle_id": hop.cycle_id,
+        "address": hop.address,
         "budget": budget_from_args(args),
         "mode": {"from_round": args.resume_from_round, "on_divergence": args.on_divergence},
         "lookahead": lookahead_from_args(args),
@@ -437,7 +436,7 @@ async def cmd_resume(args: argparse.Namespace, dispatcher: CommandDispatcher) ->
         launched = await _launch(args, dispatcher, payload)
         if isinstance(payload, StartRunPayload):
             after = "" if args.resume_from_round is None else f" from after round {args.resume_from_round}"
-            logger.info("Resuming cycle %s%s", payload.cycle_id, after)
+            logger.info("Resuming cycle %s%s", hop.cycle_id, after)
         # A halt on divergence is the run's DIVERGED stop: its `next_acts` name the fork.
         return await _watch(dispatcher, launched)
     except ConfigDriftError as drift:

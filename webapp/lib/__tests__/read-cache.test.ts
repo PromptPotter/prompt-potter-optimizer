@@ -15,7 +15,7 @@ function body<T>(data: T, validator: string | null = null): ReadLoad<T> {
 }
 
 const at = <T>(id: string, load: ReadLoad<T>, more: Partial<ReadDescriptor<T>> = {}) => ({
-  id,
+  id, kind: "test",
   load,
   ...more,
 });

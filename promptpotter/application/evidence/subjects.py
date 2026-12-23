@@ -86,6 +86,7 @@ class WinnerChainPoint(StrictModel):
 class SubjectCycle(StrictModel):
     """The cycle a subject's point was read in, shared by every subject of that cycle."""
 
+    address: str = Field(description="The cycle's hierarchy address.")
     # Its campaign's treatment digest: replicates of one behaviour key pair, whoever minted them.
     arm_id: str
     # The bank its cycle drew, by content: what two subjects compare on. `dataset_name` labels it.

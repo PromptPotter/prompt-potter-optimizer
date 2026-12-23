@@ -185,7 +185,7 @@ def _stamped(root: Root, key: str) -> None:
 
 def _forked(stores: Stores, parent: CycleHop) -> CycleHop:
     """A fork stub of *parent* at its round 1, cut by the operator's fork door and not yet run."""
-    asked = ForkCyclePayload(campaign_id=parent.campaign_id, cycle_id=parent.cycle_id, round=1, keep_rounds=True)
+    asked = ForkCyclePayload(address=parent.address, round=1, keep_rounds=True)
     fork = cut_operator_fork(stores, asked, CutRead(candidate=None, rows={}, rounds=None))
     supersede_parent(stores, fork)
     return fork

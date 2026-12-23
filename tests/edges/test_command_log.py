@@ -55,7 +55,7 @@ class _Log:
         monkeypatch.setattr(measuring, "verify_candidate", acting)
 
     def verify(self, key: str) -> CommandCall[Any]:
-        payload = VerifyCandidatePayload(campaign_id=self.hop.campaign_id, cycle_id=self.hop.cycle_id, candidate_id=key)
+        payload = VerifyCandidatePayload(address=self.hop.address, candidate_id=key)
         return CommandCall(payload, key, door=Door.HOST)
 
     def first(self, key: str) -> str | None:

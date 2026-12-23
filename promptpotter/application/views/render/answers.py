@@ -110,7 +110,7 @@ def evidence(_params: ReadParams, ev: Evidence, _caller: Caller) -> CommandResul
 def export_written(
     params: CycleExportParams, files: ExportFiles, _caller: Caller, *, out: Path | None
 ) -> CommandResult:
-    ids = {"campaign_id": params.campaign_id, "cycle_id": params.cycle_id, "tier": params.tier}
+    ids = {"address": params.address, "tier": params.tier}
     single = files.single
     if single is not None and out is None:
         return CommandResult(data={**ids, "text": single}, human=single.rstrip("\n"))

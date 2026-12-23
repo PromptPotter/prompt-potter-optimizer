@@ -72,10 +72,7 @@ def _passing(filed: _Filed, stop: Callable[[], Awaitable[object]]) -> Callable[[
 
 
 def _verify_call(hop: CycleHop, candidate_id: str) -> CommandCall[Any]:
-    return CommandCall(
-        VerifyCandidatePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, candidate_id=candidate_id),
-        door=Door.HOST,
-    )
+    return CommandCall(VerifyCandidatePayload(address=hop.address, candidate_id=candidate_id), door=Door.HOST)
 
 
 def test_a_ctrl_c_stops_a_pass_by_its_commands_cancel(monkeypatch: pytest.MonkeyPatch, filed_cycle: _Filed) -> None:

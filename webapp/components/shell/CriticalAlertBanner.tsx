@@ -1,7 +1,7 @@
 import { FailureLine, Said } from "@/components/ui";
 import { BACKEND_REACHABILITY_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
 import { healthRead, meRead } from "@/lib/api";
-import { commands, cycleAddress } from "@/lib/api/commands";
+import { commands } from "@/lib/api/commands";
 import { cx } from "@/lib/cx";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useBackend } from "@/lib/hooks/useConnector";
@@ -14,14 +14,12 @@ import { useChosen, useGoneAddress, useViewed } from "@/lib/state/workspace";
 // backend probe's, the page's own build and a security release. A connection row is the one said row the client makes.
 export function CriticalAlertBanner() {
   const { read, dash } = useViewedDashboard();
-  const viewed = useViewed();
+  const address = useViewed()?.address ?? null;
   const chosen = useChosen();
   const goneAddress = useGoneAddress();
-  const viewedPath = viewed?.path ?? null;
-  const cycleId = viewed?.root.cycleId ?? null;
   const registryFailure = failureOf(useRegistry().read);
   const pointerFailure = failureOf(useActivePointer().read);
-  const pause = useCommand<"pause">("critical-alert", cycleId);
+  const pause = useCommand<"pause">("critical-alert", address);
   const { health } = useBackend();
   const page = readyData(useRead(healthRead()))?.webapp ?? null;
   // Served to the host alone, who can upgrade the install; a newer release is the About tab's line.
@@ -31,8 +29,8 @@ export function CriticalAlertBanner() {
   // The workspace's verdict wins: the dashboard has already reset onto another address. With no
   // unit in view, the reads that list and point at runs are the connection.
   const connection = connectionSaid(
-    cycleId ? failureOf(read) : (pointerFailure ?? registryFailure),
-    goneAddress ? goneAddress.cause : !cycleId ? "listing" : chosen ? "chosen" : "followed",
+    address ? failureOf(read) : (pointerFailure ?? registryFailure),
+    goneAddress ? goneAddress.cause : !address ? "listing" : chosen ? "chosen" : "followed",
   );
   const backend: SaidRow | null =
     health === null || health.status === "live"
@@ -54,7 +52,7 @@ export function CriticalAlertBanner() {
       aria-atomic="true"
     >
       <Said tone={said.tone} label={said.label} value={said.value} sub={said.sub} detail={said.detail} />
-      {said.key === "round_critical" && dash?.admission.offers === "pause" && viewedPath ? (
+      {said.key === "round_critical" && dash?.admission.offers === "pause" && address ? (
         <>
           <button
             type="button"
@@ -62,7 +60,7 @@ export function CriticalAlertBanner() {
             disabled={pause.pending !== null}
             onClick={() =>
               void pause.run("pause", () =>
-                commands["pause"](cycleAddress(viewedPath)),
+                commands["pause"]({ address }),
               )
             }
             aria-label="Pause the campaign"

@@ -108,7 +108,7 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
 - **The account feed never re-asks an exhibit's reads when the host's store moves**: a follower's
   view stands still. Action: the feed's subject includes the exhibit's. **Re-test:** the host's
   round closes; the follower's dashboard moves without a reload.
-- **`ActiveSessionResponse` carries `hop` and `said` together only for an exhibit**: two shapes in one
+- **`ActiveSessionResponse` carries `address` and `said` together only for an exhibit**: two shapes in one
   response. Action: one shape, the follow read as its own row. **Re-test:** every
   `/sessions/active` answer has one shape.
 - **A follower reads with the host's whole `Stores`** (tv-2's access review): `exhibit.py::exhibit_stores`
@@ -745,8 +745,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   - Root: the server serves the number, word or body, and the client reads it through the generated contract
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
-  - **Numbers and words:**
-    - The `lib/ids.ts` parsers: split to r24g (the route takes the served address).
   - The command bodies went with r24e (12-16: the fork and start previews serve the press). Unjudged: the
     terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
     webapp fact r24e deleted.
@@ -812,15 +810,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
   in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
   webd. **Re-test:** the rows riding with root E are closed.
-- **A dataset-cells read holds its own address** (x20-flagfield, 12-03, a symptom; x21-payloads closed the draft id
-  half into `command_payloads.py::DraftAddressed.draft_id`): `read_params.py::DatasetCellsParams` holds its own
-  optional `campaign_id`/`cycle_id`/`descend` beside `CycleAddressed`, where under `descend` the ids name the walk's
-  root and `scope` picks the subject. Root: `scope` and the address fuse into one subject (a wire move). **Re-test:**
-  `DatasetCellsParams` declares no `campaign_id`.
-- **A listed campaign's Delete is typed nullable** (wr3-subtree, 11-29): `CampaignMenu.tsx` guards a null `delete`
-  the listing never serves, because the listing and the deep read share `domain/hierarchy.py::HierarchyCampaign`,
-  whose `delete` is null under the subtree read. Root: a listed row is typed by what the listing serves.
-  **Re-test:** no listing reader guards a null the listing never serves.
 - **A leaf's kind is declared but never served** (n100, 12-09): `domain/value_tree.py::ValueLeaf.kind` (`LeafKind`)
   reaches only `optimized.txt`, and `SubjectDiff.tsx` infers the keyspace from the key's spelling. Gym-general already:
   `candidates/`, `dashboard/`, `criterion/`, most of `searchpoint/`. Prompt-bound: `node-surface/`,

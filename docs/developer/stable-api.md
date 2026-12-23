@@ -106,7 +106,7 @@ Forks within a family share one event stream through `read_model.py::fork_chain`
 
 ### The event stream
 
-`GET /api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe` (`text/event-stream`) tails that ledger; the frame shape is [`events-asyncapi.generated.json`](../specs/events-asyncapi.generated.json) (`application/cycle_reads.py::StampedEnvelope`) — `domain/projection_envelope.py::ProjectionKind` is derived from `RECORDS` plus the synthesized `stream_snapshot`. Code path: `infrastructure/projections/event_stream.py::CycleLedgerTail` → `application/cycle_reads.py::cycle_event_frames` → `routers/reads.py::_framed`. The contract, permanent ([`decisions.md`](../decisions.md) § 0001):
+`GET /api/v1/cycles/{address}/events:subscribe` (`text/event-stream`) tails that ledger; the frame shape is [`events-asyncapi.generated.json`](../specs/events-asyncapi.generated.json) (`application/cycle_reads.py::StampedEnvelope`) — `domain/projection_envelope.py::ProjectionKind` is derived from `RECORDS` plus the synthesized `stream_snapshot`. Code path: `infrastructure/projections/event_stream.py::CycleLedgerTail` → `application/cycle_reads.py::cycle_event_frames` → `routers/reads.py::_framed`. The contract, permanent ([`decisions.md`](../decisions.md) § 0001):
 
 1. **Snapshot first**: a `stream_snapshot` whose `payload` is the cycle's served dashboard (`"warming_up": true` before a launch declared what the cycle runs with) and whose `sequence` is the head it read, the offset of the last line it stands on (one less than it once was; null where the ledger holds no line).
 2. **Live tail**: every later record as one bodiless envelope (`payload` null; its step is the step window's), `sequence` = its ledger offset, dense and in append order; a jump from N to N+2 is a gap, and the recovery is a reopen without a cursor, a fresh snapshot (reopened at `since=N` the tail answers N+2 again). Density is why `kind` must cover every `record_type`: an unmapped kind reads as a gap and drives a reconnect.
@@ -128,7 +128,7 @@ H='Authorization: Bearer pp_…'                       # one credential: never b
 curl -sH "$H" -H 'Idempotency-Key: k1' -H 'Content-Type: application/json' \
   -d '{"dataset_name":"email-tagging"}' $BOX/api/v1/commands/mint-campaign   # submit: 202 + command_id
 curl -sH "$H" $BOX/api/v1/commands/$COMMAND_ID       # poll: the command's status, then its answer
-curl -sH "$H" $BOX/api/v1/campaigns/$CAMPAIGN/cycles/$CYCLE/export   # fetch, once a round closed
+curl -sH "$H" $BOX/api/v1/cycles/$CAMPAIGN::$CYCLE/export   # fetch, once a round closed
 ```
 
 The same token opens an MCP session at `$BOX/mcp/` (Streamable HTTP), serving the host registry the `mcp` verb serves over stdio ([`../operations/access-model.md`](../operations/access-model.md) § The perimeter).

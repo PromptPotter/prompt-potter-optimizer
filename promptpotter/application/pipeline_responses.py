@@ -482,17 +482,18 @@ def resolve_pipeline_for_campaign(stores: Stores, campaign: Campaign, *, at: Sub
 
 
 def pipeline_subject(at: str, campaign_id: str) -> Subject:
+    campaign = Subject.parse_address(campaign_id)
     if not at:
-        return Subject(campaign_id)
+        return campaign
     spec = Subject.parse(at)
     if spec.lens or spec.samples:
         raise BadRequestError(
             f"Subject {at!r} carries a scoring mask, and a mask cannot change what config a "
             "point RAN. Drop `lens=` / `samples=` — this read is configuration, not scoring."
         )
-    if spec.campaign_id != campaign_id:
+    if (held := Subject(spec.campaign_id, inside=spec.inside)) != campaign:
         raise BadRequestError(
-            f"Subject {at!r} addresses campaign {spec.campaign_id!r} but the path names "
+            f"Subject {at!r} addresses campaign {held.address!r} but the path names "
             f"{campaign_id!r} — one request, one subject."
         )
     return spec
@@ -502,7 +503,7 @@ def resolve_pipeline_at(stores: Stores, campaign_id: str, at: str) -> CampaignPi
     spec = pipeline_subject(at, campaign_id)
     # An inner searchpoint lives in the inner tree `;in=` names; the tenant tree answers for the OUTER.
     leaf = inner_tree(stores, spec.inside)
-    return resolve_pipeline_for_campaign(leaf, leaf.campaigns.campaign(campaign_id), at=spec)
+    return resolve_pipeline_for_campaign(leaf, leaf.campaigns.campaign(spec.campaign_id), at=spec)
 
 
 def campaign_config_map(stores: Stores, campaign_id: str) -> ConfigMapResponse:
