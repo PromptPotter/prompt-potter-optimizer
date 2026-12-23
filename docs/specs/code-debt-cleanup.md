@@ -45,11 +45,12 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | PARTLY (r19d, l4w1b, 12-23) | shuffle, mtime, module digest 0 · 1 row | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1 link 1, 12-23) | `outer_levers` 0 · 7 rows | L (moved), T, P | next lv1 links 2 and 3 |
+| C 4 | R34 | a variant is measured whatever it quoted | PARTLY (l1c, 12-23) | `CITATION_NOT_IN_PANEL` 0 in `application/` · 2 rows | P, B unv. | - |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 6 rows | B | first: every chain pays it; next r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 8 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -487,6 +488,20 @@ identity hashes; neither says which settings an outer arm may write, nor what an
 - **`research/datasets/promptpotter-self/family.yaml`'s `checkin` narrowing names no node**, so it is inert.
   **Re-test:** `git grep -c "checkin:" -- research/datasets/promptpotter-self/family.yaml` 1 → 0.
 
+## R34 · A variant is measured whatever it quoted; one rule says which arm is eligible
+
+Lane C, after R33 · **PARTLY** (l1c, 12-23: `potter/validators.py::l1_evidence_grounding` files where a quote was found and
+refuses nothing; the round's close scores it) · probe: `git grep -cE "CITATION_NOT_IN_PANEL" --
+promptpotter/application/*.py` 0 · 2 rows · keys: P (moved by l1c) · A root of its own: no other root says which
+failures cost an arm its election.
+
+- **The mask drops an arm carrying any failure, fatal or not** (`application/mask/load.py::_mask_eligible`; l1c, carried
+  from its brief, not re-verified), while the live election asks `invalid`. Root: one eligibility rule. **Re-test:** an
+  arm with a stripped phantom node reads the same in both.
+- **A vocabulary member with no producer** (`ValidationReason.CITATION_NOT_IN_PANEL`; l1c), kept for banked rounds.
+  Root: the vocabulary holds what a run can file, and a step carries the banked rounds. **Re-test:** the member has a
+  producer, or is gone.
+
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
 Lane C, after R19 · **PARTLY** (a row by the overlap top-up, 12-17) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
@@ -586,10 +601,15 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 6 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 8 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
+- **The world's comment on a retyped citation is stale** (l1c, holdout; `scripts/offline_world.py::_variant_edit`, "so
+  its arm is refused"): the citation now scripts the `in_no_panel` score. **Re-test:** the comment names the score.
+- **No offline leg walks an L1-refused arm** (l1c, holdout): the world's one scripted refusal of a parsed variant went
+  with the citation's. Root: the world scripts one variant whose anchor its field holds twice
+  (`edit_anchor_not_one_span`). **Re-test:** a leg files an arm refused before its walk.
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
   cuts and commands at a named cell, parks an L4 outer, and builds the legs an admitted fact needs. The site left,
