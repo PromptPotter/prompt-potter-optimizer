@@ -6,7 +6,6 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from promptpotter.application.bench.fork import fork_config, fork_edge
-from promptpotter.application.bench.line import live_cycle_run
 from promptpotter.application.config_map import bench_defaults_pin, measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
@@ -21,6 +20,7 @@ from promptpotter.application.datasets.draft_build import draft_task_context
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
 from promptpotter.application.datasets.startability import upload_source
+from promptpotter.application.initialization.roots import elected, stands_in, start_of
 from promptpotter.application.initialization.wiring import (
     bind_resolution,
     declare_run_wiring,
@@ -75,7 +75,7 @@ from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import RootStart, sent
 from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
-from promptpotter.domain.cycle_state import CYCLE_FACTS, LAUNCH_WIRING, RESOLVED_RUN
+from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
@@ -410,7 +410,7 @@ def root_lay(
             narrowing = laid.config.model_dump(mode="json", exclude_unset=True, include={"optimizer_narrowing"})
             origin = laid_over(ConfigLayers((), origin), {"pipeline_overlay": laid.start_overlay, **narrowing}).campaign
         else:
-            own = _start_of(stores, source)
+            own = start_of(stores, source)
         start, came_from = own, subject.address
         if alone:
             seed = {} if spec.run_seed is None else {"run_seed": spec.run_seed}
@@ -440,41 +440,6 @@ def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, Node
         texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
         versions = [v for v in versions or () if any(v.text in text for text in texts)] or None
     return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions, "came_from": came_from})
-
-
-def _start_of(stores: Stores, root: Campaign) -> CycleStart | None:
-    minted = stores.campaigns.read(root.root_hop, CYCLE_FACTS).minted
-    return None if minted is None else minted.start
-
-
-def stands_in(stores: Stores, campaign: str) -> dict[str, str]:
-    """Each root of *campaign* that grades what another root standing there found, by campaign id, and that source's:
-    it reads in its source's place. It started from a candidate of it, or, where its source elected none, from its
-    origin with nothing edited and no round to search."""
-    standing = {root.campaign_id: root for root in stores.campaigns.roots(campaign).values()}
-    placed = {}
-    for campaign_id, root in standing.items():
-        start = _start_of(stores, root)
-        if start is None or start.came_from is None:
-            continue
-        subject = Subject.parse_address(start.came_from)
-        if (source := standing.get(subject.campaign_id)) is None:
-            continue
-        spec, own = root.declaration.spec, _start_of(stores, source) or CycleStart()
-        regrades = (
-            spec.budget.rounds == 0
-            and spec != source.declaration.spec
-            and root.treatment.digest == source.treatment.digest
-            and start == own.model_copy(update={"came_from": start.came_from})
-        )
-        if subject.candidate_id or (regrades and not _elected(stores, source)):
-            placed[campaign_id] = source.campaign_id
-    return placed
-
-
-def _elected(stores: Stores, root: Campaign) -> bool:
-    picked = live_cycle_run(stores, stores.campaigns.live_cycle(root.root_hop)).selection
-    return picked is not None and picked.round > 0
 
 
 def root_purpose(stores: Stores, campaign: str | None, held: Purpose, *, compared: bool) -> Purpose:
@@ -608,7 +573,7 @@ async def root_plans(
         for root in roots
         if (named := sources.get(root.label)) is not None
         for subject, source in (named,)
-        if subject.candidate_id or (grades_origins and not root.patch.model_fields_set and not _elected(stores, source))
+        if subject.candidate_id or (grades_origins and not root.patch.model_fields_set and not elected(stores, source))
     )
     plans = [replace(plan, places=places) for plan in plans]
     await refuse_unjoinable(plans)

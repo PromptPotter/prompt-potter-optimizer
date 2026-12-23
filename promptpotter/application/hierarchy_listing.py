@@ -6,6 +6,7 @@ from typing import NamedTuple
 from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
+from promptpotter.application.initialization.roots import stands_in
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
@@ -361,6 +362,12 @@ def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWi
         tags.append(HierarchyTag(kind="self_optimization", value="l4", label="L4"))
     if (line := stores.campaigns.standing(campaign)) is not None:
         tags.append(HierarchyTag(kind="campaign", value=line.campaign, label=f"{line.name} of {line.campaign}"))
+        # The root reading in its place, whose row it stands under.
+        if stand_in := next(
+            (by for by, source in stands_in(stores, line.campaign).items() if source == campaign.campaign_id), None
+        ):
+            named = {root.campaign_id: name for name, root in stores.campaigns.roots(line.campaign).items()}
+            tags.append(HierarchyTag(kind="superseded", value=stand_in, label=f"read through {named[stand_in]}"))
     return tags
 
 
@@ -444,7 +451,8 @@ def campaign_entry(
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,
-        label=campaign_label(campaign),
+        # A root is called what the campaign it stands in calls it.
+        label=campaign_label(campaign) if (line := stores.campaigns.standing(campaign)) is None else line.name,
         tags=_campaign_tags(stores, campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
         figures=[_state_row(state.status), _spend_figure("spend_lifetime", "Spent", lifetime)]

@@ -2,6 +2,8 @@ import {
   COST_ABSENCE_WORDS,
   READING_STATE_INFO,
   STOP_REASON_INFO,
+  type CampaignAnswer,
+  type CommandPayloads,
   type HeadToHead,
   type HeadToHeadRow,
 } from "@/lib/api/types";
@@ -14,14 +16,55 @@ import {
   sideTone,
 } from "@/lib/format";
 
+import { commands } from "@/lib/api";
 import { readPaired, refusalText } from "@/lib/derivations";
-import { Badge, DataTable, EstimateText, Said, type Column } from "@/components/ui";
+import { useCommand } from "@/lib/hooks/useCommand";
+import { useLaunch } from "@/lib/hooks/useLaunch";
+import { navigate } from "@/lib/state/workspace";
+import { Badge, Button, DataTable, EstimateText, FailureLine, Said, type Column } from "@/components/ui";
+
+type AnswerAct = CampaignAnswer["next_acts"][number];
+
+// Each command as served, its price in the words above it: a press posts its whole payload.
+export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
+  const cmd = useCommand<"held-out">("campaign-answer", answer.campaign);
+  const launch = useLaunch<"mint-campaign">("campaign-answer", answer.campaign, (hop) =>
+    navigate({ campaign: hop.campaign_id }, { resume: true }),
+  );
+  const busy = cmd.pending !== null || launch.sending !== null || launch.waiting;
+  const run = ({ kind, press }: AnswerAct) => {
+    if (kind === "held-out") void cmd.run(kind, () => commands[kind](press as CommandPayloads["held-out"]));
+    if (kind === "mint-campaign")
+      void launch.send(kind, () => commands[kind](press as CommandPayloads["mint-campaign"]));
+  };
+  return (
+    <>
+      {answer.said.split("\n").map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      <p className="ev-badges">
+        {answer.next_acts.map((act) => (
+          <Button key={JSON.stringify(act.press)} disabled={busy} onClick={() => run(act)}>
+            {actLabel(act)}
+          </Button>
+        ))}
+      </p>
+      <FailureLine failure={cmd.failure ?? launch.failure} />
+    </>
+  );
+}
+
+const actLabel = ({ kind, press }: AnswerAct) =>
+  kind === "mint-campaign"
+    ? `Start ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`
+    : "Grade on held-out rows";
 
 export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
   const line = h2h.verdict_line;
   return (
     <>
       <Said tone={line.tone} label={line.label} sub={line.sub} />
+      {h2h.answer && <CampaignAnswerSaid answer={h2h.answer} />}
       <p className="ev-badges">
         <span role="group" aria-label="Comparability guard">
           <GuardBadge guard={h2h.guard} />

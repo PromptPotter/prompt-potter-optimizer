@@ -774,10 +774,9 @@ class EvidenceParams(
             metric=self.metric,
             graded_by=resolve_subject(stores, Subject.parse(self.graded_by)) if self.graded_by else None,
         )
-        against = None if read.head_to_head is None else read.head_to_head.guard.campaign
-        if against is not None:
+        if read.head_to_head is not None and (against := read.head_to_head.guard.campaign) is not None:
             # On a read's own thread, whose loop its commands' prices are asked on.
-            read.campaign = asyncio.run(campaign_answer(stores, against))
+            read.head_to_head.answer = asyncio.run(campaign_answer(stores, against))
         return read
 
 

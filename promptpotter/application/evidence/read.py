@@ -31,13 +31,7 @@ from promptpotter.application.evidence.grid import (
     grid_reading,
     levels_by_subject,
 )
-from promptpotter.application.evidence.head_to_head import (
-    CampaignAnswer,
-    HeadToHead,
-    HeadToHeadEntry,
-    comparison_grader,
-    head_to_head,
-)
+from promptpotter.application.evidence.head_to_head import HeadToHead, HeadToHeadEntry, comparison_grader, head_to_head
 from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
@@ -128,10 +122,6 @@ class Evidence(StrictModel):
     branch_subjects: int = Field(description="How many of `subjects` a winner chain stands behind: every non-campaign.")
     comparability: Comparability
     head_to_head: HeadToHead | None = None
-    campaign: CampaignAnswer | None = Field(
-        default=None,
-        description="What the whole campaign these are read against says, every root standing in it; null for none.",
-    )
     metric: MetricReading
     unread_subjects: list[str] = Field(
         description="Asked and absent from every number under the metric: nothing scored, another evaluator grades "

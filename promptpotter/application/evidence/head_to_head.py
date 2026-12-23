@@ -12,7 +12,7 @@ from promptpotter.application.commands.launching import start_preview
 from promptpotter.application.datasets.authored import ConfigLayers, defaults_config
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.hierarchy_listing import campaign_status
-from promptpotter.application.initialization.mint import stands_in
+from promptpotter.application.initialization.roots import stands_in
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.path_patch import path_sets, root_spec
@@ -417,6 +417,23 @@ class ArmContrast(StrictModel):
     )
 
 
+type AnswerState = Literal[
+    "single", "same_draw", "one_side", "running", "apart", "needs_rows", "needs_bench", "verdict"
+]
+
+
+class CampaignAnswer(StrictModel):
+    """What a campaign's roots say side by side, or the one priced command that would let them: a fold over the roots
+    it reads, each by its name there, never stored."""
+
+    campaign: str | None = Field(description="Null where the root asked about stands in none.")
+    state: AnswerState | None = Field(description="Null beside no campaign, or roots that do not read: `said` says.")
+    said: str = Field(description="SERVED: the answer in words, a line each, its commands as a terminal types them.")
+    next_acts: list[NextAct] = Field(
+        description="Each command `said` prices, its payload whole, posted as served; none its reader may not file."
+    )
+
+
 class HeadToHead(StrictModel):
     """The campaigns' bench headlines side by side, and whether one bench set graded them all."""
 
@@ -432,6 +449,10 @@ class HeadToHead(StrictModel):
     )
     verdict_line: Said
     notes: list[str]
+    answer: CampaignAnswer | None = Field(
+        default=None,
+        description="What the campaign these stand in says, over every root of it; null where they stand in none.",
+    )
 
 
 class HeadToHeadEntry(NamedTuple):
@@ -873,23 +894,6 @@ def _notes(
             "spend, which counts a replay as paid; the worked-seconds ratio stays confounded."
         )
     return notes
-
-
-type AnswerState = Literal[
-    "single", "same_draw", "one_side", "running", "apart", "needs_rows", "needs_bench", "verdict"
-]
-
-
-class CampaignAnswer(StrictModel):
-    """What a campaign's roots say side by side, or the one priced command that would let them: a fold over the roots
-    it reads, each by its name there, never stored."""
-
-    campaign: str | None = Field(description="Null where the root asked about stands in none.")
-    state: AnswerState | None = Field(description="Null beside no campaign, or roots that do not read: `said` says.")
-    said: str = Field(description="SERVED: the answer in words, a line each, its commands as a terminal types them.")
-    next_acts: list[NextAct] = Field(
-        description="Each command `said` prices, its payload whole, posted as served; none its reader may not file."
-    )
 
 
 class _Ask(NamedTuple):

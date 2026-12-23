@@ -522,6 +522,19 @@
         "title": "AheadArm",
         "type": "object"
       },
+      "AnswerState": {
+        "enum": [
+          "single",
+          "same_draw",
+          "one_side",
+          "running",
+          "apart",
+          "needs_rows",
+          "needs_bench",
+          "verdict"
+        ],
+        "type": "string"
+      },
       "AnswerTermsFile": {
         "additionalProperties": false,
         "description": "Uploaded answer terms, under every upload's one bound.",
@@ -714,7 +727,7 @@
                 "type": "null"
               }
             ],
-            "description": "Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's. Null under two rows."
+            "description": "Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's over the controlled contrasts, null where `guard` is not controlled: that lift is corrected for no other. Null under two rows."
           },
           "q_value": {
             "anyOf": [
@@ -2077,6 +2090,56 @@
           "model"
         ],
         "title": "CallTarget",
+        "type": "object"
+      },
+      "CampaignAnswer": {
+        "additionalProperties": false,
+        "description": "What a campaign's roots say side by side, or the one priced command that would let them: a fold over the roots\nit reads, each by its name there, never stored.",
+        "properties": {
+          "campaign": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null where the root asked about stands in none.",
+            "title": "Campaign"
+          },
+          "next_acts": {
+            "description": "Each command `said` prices, its payload whole, posted as served; none its reader may not file.",
+            "items": {
+              "$ref": "#/components/schemas/NextAct"
+            },
+            "title": "Next Acts",
+            "type": "array"
+          },
+          "said": {
+            "description": "SERVED: the answer in words, a line each, its commands as a terminal types them.",
+            "title": "Said",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null beside no campaign, or roots that do not read: `said` says."
+          }
+        },
+        "required": [
+          "campaign",
+          "state",
+          "said",
+          "next_acts"
+        ],
+        "title": "CampaignAnswer",
         "type": "object"
       },
       "CampaignConfig": {
@@ -4285,7 +4348,7 @@
           "archive-campaign",
           "unarchive-campaign",
           "delete-campaign",
-          "rename-campaign",
+          "edit-campaign",
           "compact-archive",
           "edit-draft-campaign",
           "resolve-origin",
@@ -6524,6 +6587,52 @@
         "title": "DraftReopenResponse",
         "type": "object"
       },
+      "EditCampaignPayload": {
+        "additionalProperties": false,
+        "description": "Name a root, or move it into or out of a campaign; answered with what that campaign's roots now say side by\nside, or the one priced command that would let them. Its id still addresses it, and nothing of it is measured\nagain.",
+        "properties": {
+          "campaign": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign it joins, by name, leaving the one it stands in; null leaves and joins none. Unsent moves nothing.",
+            "title": "Campaign"
+          },
+          "campaign_id": {
+            "description": "The campaign, by its id or a prefix naming one.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its name wherever a human reads it, its campaign's too; `\"\"` restores the dataset-name fallback.",
+            "title": "Label"
+          }
+        },
+        "required": [
+          "campaign_id"
+        ],
+        "title": "EditCampaignPayload",
+        "type": "object"
+      },
       "EditDraftCampaignPayload": {
         "additionalProperties": false,
         "description": "Sparse-patch a check-in draft; answers the draft as the patch left it.",
@@ -8592,6 +8701,17 @@
         "additionalProperties": false,
         "description": "The campaigns' bench headlines side by side, and whether one bench set graded them all.",
         "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CampaignAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the campaign these stand in says, over every root of it; null where they stand in none."
+          },
           "contrasts": {
             "description": "Every two bench-graded pairs of origin and treatment, oldest arm as `a`.",
             "items": {
@@ -12836,7 +12956,7 @@
       },
       "NextAct": {
         "additionalProperties": false,
-        "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads.",
+        "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads; or an answer's\ncommand, its payload whole.",
         "properties": {
           "field": {
             "default": "",
@@ -12852,6 +12972,21 @@
                 "type": "null"
               }
             ]
+          },
+          "press": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The whole payload of its `kind`, posted as served; null where the act names a field.",
+            "title": "Press"
           },
           "reads": {
             "default": "",
@@ -19126,31 +19261,6 @@
         "title": "SetApiKeyPayload",
         "type": "object"
       },
-      "SetCampaignLabelPayload": {
-        "additionalProperties": false,
-        "description": "Name a campaign wherever it is named to a human; its id still addresses it.",
-        "properties": {
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "label": {
-            "description": "`\"\"` restores the dataset-name fallback.",
-            "maxLength": 200,
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "campaign_id",
-          "label"
-        ],
-        "title": "SetCampaignLabelPayload",
-        "type": "object"
-      },
       "SetCouponPayload": {
         "additionalProperties": false,
         "description": "Set an account's coupon face: dollars and tokens, `unbounded` leaving a unit unbounded; `afresh` starts its draw now. Only the host may.",
@@ -24002,6 +24112,79 @@
         ]
       }
     },
+    "/api/v1/commands/edit-campaign": {
+      "post": {
+        "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
+        "operationId": "edit_campaign_api_v1_commands_edit_campaign_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Command-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Command-Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 256,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditCampaignPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Edit-Campaign",
+        "tags": [
+          "Commands"
+        ]
+      }
+    },
     "/api/v1/commands/edit-draft-campaign": {
       "post": {
         "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
@@ -24960,79 +25143,6 @@
           }
         },
         "summary": "Remove-Api-Key",
-        "tags": [
-          "Commands"
-        ]
-      }
-    },
-    "/api/v1/commands/rename-campaign": {
-      "post": {
-        "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
-        "operationId": "rename_campaign_api_v1_commands_rename_campaign_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Command-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Command-Id"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 256,
-              "title": "Idempotency-Key",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetCampaignLabelPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandAcceptedBody"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Rename-Campaign",
         "tags": [
           "Commands"
         ]

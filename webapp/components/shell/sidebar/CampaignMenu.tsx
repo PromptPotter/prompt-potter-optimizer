@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { commands, namedStartRead } from "@/lib/api";
-import type { ListedCampaign } from "@/lib/api/types";
+import type { CampaignAnswer, ListedCampaign } from "@/lib/api/types";
 import { tagValue } from "@/lib/derivations";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
@@ -10,13 +10,17 @@ import { useIngest } from "@/lib/state/ingest-flow";
 import { navigate, useViewed } from "@/lib/state/workspace";
 import { Button, CommitInput, Dialog, FailureLine, Menu, MenuItem, ReadState, Said, Switch } from "@/components/ui";
 
+// Where an edit's answer is drawn.
+export const AnswerContext = createContext<(answer: CampaignAnswer) => void>(() => {});
+
 export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
-  const cmd = useCommand<"archive" | "unarchive" | "rename" | "delete">("campaign-menu", campaign.address);
+  const cmd = useCommand<"archive" | "unarchive" | "edit" | "delete">("campaign-menu", campaign.address);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [keepResults, setKeepResults] = useState(false);
-  const [renaming, setRenaming] = useState(false);
+  // Which edit its one dialog takes the words of.
+  const [editing, setEditing] = useState<"label" | "campaign" | null>(null);
   const [draft, setDraft] = useState("");
-  const renameFormId = useId();
+  const editFormId = useId();
   // The copy's name while its dialog is open: one root from this one, nothing laid over it.
   const [copying, setCopying] = useState<string | null>(null);
   const dataset = tagValue(campaign, "dataset");
@@ -46,14 +50,17 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       commands["unarchive-campaign"]({ campaign_id: campaign.address }),
     );
 
-  const runRename = () => {
-    setRenaming(false);
-    // `""` is a real value: it clears the label back to the dataset-name fallback.
-    void cmd.run("rename", () =>
-      commands["rename-campaign"]({
-        campaign_id: campaign.address,
-        label: draft.trim(),
-      }),
+  const answered = useContext(AnswerContext);
+  const standsIn = tagValue(campaign, "campaign");
+  const runEdit = (edit: { label: string } | { campaign: string | null }) => {
+    setEditing(null);
+    void cmd.run(
+      "edit",
+      () => commands["edit-campaign"]({ campaign_id: campaign.address, ...edit }),
+      // A rename outside any campaign compares nothing.
+      (answer) => {
+        if ("campaign" in edit || answer.campaign !== null) answered(answer);
+      },
     );
   };
 
@@ -87,11 +94,11 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
 
   const pending = cmd.pending !== null || launch.sending !== null || launch.waiting;
   const archived = !unstarted && campaign.facts.lifecycle === "archived";
-  const renames = !unstarted && files("rename-campaign");
+  const edits = !unstarted && files("edit-campaign");
   const archives = !unstarted && files(archived ? "unarchive-campaign" : "archive-campaign");
   const deletes = files(act.kind);
   const duplicates = !unstarted && files("mint-campaign");
-  if (!renames && !archives && !deletes && !duplicates) return null;
+  if (!edits && !archives && !deletes && !duplicates) return null;
 
   return (
     <>
@@ -127,17 +134,39 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                 Duplicate
               </MenuItem>
             )}
-            {renames && (
-              <MenuItem
-                onClick={() => {
-                  close();
-                  cmd.clear();
-                  setDraft(campaign.facts.label ?? "");
-                  setRenaming(true);
-                }}
-              >
-                Rename
-              </MenuItem>
+            {edits && (
+              <>
+                <MenuItem
+                  onClick={() => {
+                    close();
+                    cmd.clear();
+                    setDraft(standsIn ?? "");
+                    setEditing("campaign");
+                  }}
+                >
+                  Move to campaign…
+                </MenuItem>
+                {standsIn !== null && (
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      runEdit({ campaign: null });
+                    }}
+                  >
+                    Remove from campaign
+                  </MenuItem>
+                )}
+                <MenuItem
+                  onClick={() => {
+                    close();
+                    cmd.clear();
+                    setDraft(standsIn === null ? (campaign.facts.label ?? "") : campaign.label);
+                    setEditing("label");
+                  }}
+                >
+                  Rename
+                </MenuItem>
+              </>
             )}
             {archives && (
               <MenuItem
@@ -187,32 +216,35 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
         </ReadState>
       </Dialog>
       <Dialog
-        open={renaming}
-        title="Rename campaign"
-        onClose={() => setRenaming(false)}
+        open={editing !== null}
+        title={editing === "campaign" ? `Move "${campaign.label}" to a campaign` : `Rename "${campaign.label}"`}
+        onClose={() => setEditing(null)}
         footer={
           <>
-            <Button onClick={() => setRenaming(false)}>Cancel</Button>
-            <Button variant="primary" type="submit" form={renameFormId}>
+            <Button onClick={() => setEditing(null)}>Cancel</Button>
+            <Button variant="primary" type="submit" form={editFormId}>
               Save
             </Button>
           </>
         }
       >
         <form
-          id={renameFormId}
+          id={editFormId}
           onSubmit={(e) => {
             e.preventDefault();
-            runRename();
+            const said = draft.trim();
+            // `""` is a real label: it clears the name back to the dataset-name fallback.
+            runEdit(editing === "campaign" ? { campaign: said } : { label: said });
           }}
         >
           <label className="campaign-rename-field">
-            <span>Name</span>
+            <span>{editing === "campaign" ? "Campaign" : "Name"}</span>
             <input
               type="text"
               value={draft}
               maxLength={200}
-              placeholder={tagValue(campaign, "dataset") ?? undefined}
+              required={editing === "campaign"}
+              placeholder={editing === "campaign" ? "letters, digits, - and _" : (dataset ?? undefined)}
               onChange={(e) => setDraft(e.target.value)}
             />
           </label>
