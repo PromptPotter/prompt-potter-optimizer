@@ -3631,8 +3631,8 @@ def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
         legs = (homes[name] / name / leg for leg in straight_draws(name))
         draws = {at: BehaviourTrace.read(at) for at in legs}
         code = unrun(name, homes[name])
-        for kept in code.whole:
-            print(f"{name}: keyed whole: {kept}")
+        for unnarrowed in code.whole:
+            print(f"{name}: keyed whole: {unnarrowed}")
         material = draws_material(list(draws.values()), code.material)
         fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()}, code.behind)
     fingerprint, corpus_file = held.estimator, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
@@ -3740,7 +3740,7 @@ _BUILTINS = frozenset(dir(builtins)) | {"__file__", "__path__", "__class__"}
 
 
 def _undocumented(node: Any) -> list[ast.stmt]:
-    """A module's, def's or class's body less its docstring, which is prose (a wire model's is not: `_NormalForm.body`)."""
+    """A module's, def's or class's body less its docstring, which is prose (a wire model's is not: `_NormalForm.class_body`)."""
     body: list[ast.stmt] = node.body
     return body[1:] if ast.get_docstring(node, clean=False) is not None else body
 
@@ -3841,21 +3841,26 @@ class _PackageSource:
             return self.referent(imported[name])
         return ["builtin", name] if name in _BUILTINS else None
 
-    def on_wire(self, what: Any) -> bool | None:
-        """Whether *what*, a class's base as its form reads, is a wire model: `OptimizerResponseModel` or a class
-        under it. A builtin or another package's is none; None where the source does not tell."""
-        match what:
-            case _Referent(module, str(name)):
-                if what == _WIRE_MODEL:
+    def on_wire(self, module: str, node: ast.ClassDef, scopes: tuple[_Scope, ...] = ()) -> bool | None:
+        """Whether a request can carry the schema of *module*'s class *node*: it stands under
+        `OptimizerResponseModel`, by its bases. None where one does not tell; a builtin's or another
+        package's class stands under none of ours."""
+        form, told = _NormalForm(self, module), set[bool | None]()
+        for base in node.bases:
+            generic = base.value if isinstance(base, ast.Subscript) else base
+            match form.of(generic, form.typed(node, scopes)):
+                case _Referent() as what if what == _WIRE_MODEL:
                     return True
-                match self._names(module)[0][name]:
-                    case [ast.ClassDef() as node]:
-                        return _NormalForm(self, module).on_wire(node, ())
-            case ["import" | "builtin", str()]:
-                return False
-            case ["Subscript", generic, _]:
-                return self.on_wire(generic)
-        return None
+                case _Referent(at, str(name)):
+                    bound = self._names(at)[0][name]
+                    told.add(
+                        self.on_wire(at, bound[0]) if len(bound) == 1 and isinstance(bound[0], ast.ClassDef) else None
+                    )
+                case ["import" | "builtin", str()] | ["Attribute", ["import", str()], str()]:
+                    told.add(False)
+                case _:
+                    told.add(None)
+        return True if True in told else None if None in told else False
 
     def literal(self, read: _Referent) -> Any:
         """The form of *read*'s value where its one statement binds it alone to a literal, else None."""
@@ -3928,32 +3933,14 @@ class _NormalForm:
             raise self._unresolved(node, name)
         return what
 
-    def on_wire(self, node: ast.ClassDef, scopes: tuple[_Scope, ...]) -> bool | None:
-        """Whether a request can carry *node*'s schema, by its bases; None where one does not tell."""
-        told = {self._source.on_wire(self.of(base, self.typed(node, scopes))) for base in node.bases}
-        return True if True in told else None if None in told else False
-
-    def body(self, node: Any, scopes: tuple[_Scope, ...]) -> list[ast.stmt]:
-        """*node*'s statements less its docstring, kept on a wire model, whose schema carries it, and on a class
-        whose bases do not tell."""
+    def class_body(self, node: ast.ClassDef, scopes: tuple[_Scope, ...]) -> list[ast.stmt]:
+        """*node*'s statements less its docstring, unless its schema can carry it to a request or its bases do not tell."""
         undocumented = _undocumented(node)
-        if (
-            undocumented is node.body
-            or not isinstance(node, ast.ClassDef)
-            or (wire := self.on_wire(node, scopes)) is False
-        ):
+        if undocumented is node.body or (wire := self._source.on_wire(self._module, node, scopes)) is False:
             return undocumented
         if wire is None:
             self._source.untold.add(f"class {self._module}.{node.name}")
         return node.body
-
-    def _taken(self, node: ast.Attribute, held: Any) -> Any:
-        """The binding *node* reads off a module object, as `from module import name` takes it; None off
-        any other value, or where the module binds no such name (its `__file__`)."""
-        match held:
-            case _Referent(module, None) | [_Referent(module, None)]:
-                return self._source.referent((module, node.attr))
-        return None
 
     def _target(self, node: Any, name: str | None, scopes: tuple[_Scope, ...]) -> Any:
         """The name a statement binds; at a module's top level only whether it is the one defined."""
@@ -3977,7 +3964,12 @@ class _NormalForm:
                 return self._target(node, node.id, scopes)
             case ast.Attribute(ctx=ast.Load()):
                 held = self.of(node.value, scopes)
-                return [kind, held, node.attr] if (taken := self._taken(node, held)) is None else taken
+                match held:  # off a module object, the binding `from module import name` takes
+                    case _Referent(module, None) | [_Referent(module, None)] if taken := self._source.referent(
+                        (module, node.attr)
+                    ):
+                        return taken
+                return [kind, held, node.attr]
             case ast.Global() | ast.Nonlocal():
                 return [kind]  # what it names is read where the body binds it
             case ast.FunctionDef() | ast.AsyncFunctionDef():
@@ -3986,7 +3978,7 @@ class _NormalForm:
                 return [kind, self._target(node, node.name, scopes), *each(node.decorator_list), *header, body]
             case ast.ClassDef():
                 header = each(node.type_params, node.bases, node.keywords, within=self.typed(node, scopes))
-                body = self.of(self.body(node, scopes), self.scoped(node, scopes))
+                body = self.of(self.class_body(node, scopes), self.scoped(node, scopes))
                 name = [node.name, self._target(node, node.name, scopes)]
                 return [kind, *name, *each(node.decorator_list), *header, body]
             case ast.TypeAlias():
@@ -4098,7 +4090,7 @@ def _unvouched(
         within = form.scoped(node, scopes) if isinstance(node, ast.ClassDef) else scopes
         for field in bodies:
             into = f"{path}{type(node).__name__}.{field}/"
-            nested = form.body(node, scopes) if isinstance(node, ast.ClassDef) else getattr(node, field)
+            nested = form.class_body(node, scopes) if isinstance(node, ast.ClassDef) else getattr(node, field)
             keyed += _unvouched(nested, ran, into, form, within, inside=inside)
     return keyed
 
