@@ -127,6 +127,7 @@ from promptpotter.domain.read_inputs import (
     HierarchyInput,
     MachineStatusInput,
     ReadInput,
+    TrailInput,
 )
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import Said
@@ -443,6 +444,24 @@ class ActivityParams(ReadParams, read=ReadKind.ACTIVITY, route="/auth/activity",
 
     def answer(self, caller: Caller) -> ActivityResponse:
         return account_activity(caller.stores, window=self.window, group_by=self.group_by)
+
+
+class TrailParams(
+    TrailInput,
+    ReadParams,
+    read=ReadKind.TRAIL,
+    route="/auth/trail",
+    framing="hashed",
+    render="application.views.render.answers:trail",
+    relayed=True,
+):
+    def answer(self, caller: Caller) -> account.AccountTrail:
+        stores, email = caller.stores, self.email.strip()
+        if not email:
+            return account.tenant_trail(stores)
+        if not stores.identity.host:
+            raise OperatorInputError("Only whoever runs this box reads a trail by email.", code="administered_by_host")
+        return account.trail_by_email(stores.root, email)
 
 
 class ActiveSessionParams(ReadParams, read=ReadKind.ACTIVE_SESSION, route="/sessions/active", framing="hashed"):

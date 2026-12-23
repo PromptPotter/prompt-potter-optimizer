@@ -213,6 +213,42 @@
         "title": "AccountTokens",
         "type": "object"
       },
+      "AccountTrail": {
+        "additionalProperties": false,
+        "description": "What an account did, oldest first.",
+        "properties": {
+          "accounts": {
+            "description": "Whose it is: empty where no readable account carries the email asked for.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TrailEntry"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "unreadable": {
+            "description": "Workspaces that could not be read, so what they hold is missing from `lines`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unreadable",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts",
+          "lines",
+          "unreadable"
+        ],
+        "title": "AccountTrail",
+        "type": "object"
+      },
       "ActValue": {
         "anyOf": [
           {
@@ -20506,6 +20542,54 @@
         ],
         "type": "string"
       },
+      "TrailEntry": {
+        "additionalProperties": false,
+        "description": "One `account_trail.py::TrailLine`, a blank where it has nothing to say.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "description": "Who acted, where it is somebody else.",
+            "title": "By",
+            "type": "string"
+          },
+          "campaign": {
+            "description": "The campaign it acted on.",
+            "title": "Campaign",
+            "type": "string"
+          },
+          "dataset": {
+            "description": "That campaign's dataset, while it still exists.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "what",
+          "subject",
+          "campaign",
+          "dataset",
+          "by",
+          "device"
+        ],
+        "title": "TrailEntry",
+        "type": "object"
+      },
       "TriggeredReading": {
         "additionalProperties": false,
         "description": "Fired once, re-read every round the panel reads: a later cut or lost election takes none back.",
@@ -22326,6 +22410,51 @@
           }
         },
         "summary": "Quota-Status",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/auth/trail": {
+      "get": {
+        "description": "What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt the server\nrefused and every command, the terminal's own included. Bare, the caller's own account's; with an ``email``, every\naccount on the box that carries it, which only whoever runs the box may ask.",
+        "operationId": "trail_api_v1_auth_trail_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "email",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "An account's email address.",
+              "title": "Email",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountTrail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Trail",
         "tags": [
           "Reads"
         ]

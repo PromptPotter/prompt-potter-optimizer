@@ -530,6 +530,7 @@ class ReadKind(StrEnum):
     QUOTA_STATUS = "quota-status"
     COUPON = "coupon"
     ACTIVITY = "activity"
+    TRAIL = "trail"
     ACTIVE_SESSION = "active-session"
     MACHINE_STATUS = "machine-status"
     COMMAND = "command"

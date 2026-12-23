@@ -1,5 +1,5 @@
 """Every read verb: its ``ReadKind`` row's params off argv, answered as every door answers it, then said by its row's
-renderer (`read_params.py::ReadParams.render`); and the small verbs that read the machine and the trail."""
+renderer (`read_params.py::ReadParams.render`); and the small verbs that read the machine."""
 
 import argparse
 import asyncio
@@ -12,13 +12,11 @@ from pydantic import ConfigDict
 from pydantic_core import to_jsonable_python
 
 from promptpotter.application import health, notices
-from promptpotter.application.account import tenant_trail, trail_by_email
 from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.jobs.interlock import deploy_lock, stamp_deploy_hold
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams, read_at
-from promptpotter.application.views.trail import trail_notes, trail_rows
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_payloads import CycleAddressed
 from promptpotter.domain.strict_model import FrozenModel
@@ -121,18 +119,4 @@ async def cmd_health(args: argparse.Namespace) -> CommandResult:
         # The state leads each line: `deploy-linux/update.sh` reads it.
         human="\n".join(f"{one.reading.state} {health.row(one)}" for one in checked),
         exit_code=int(any(one.reading.state == "broken" for one in checked)),
-    )
-
-
-async def cmd_trail(args: argparse.Namespace) -> CommandResult:
-    email = args.email.strip()
-    trail = trail_by_email(args.stores.root, email) if email else tenant_trail(args.stores)
-    nothing = "Nothing recorded yet." if trail.own else f"No account with email {email}."
-    return CommandResult(
-        data={
-            "accounts": sorted(trail.own),
-            "lines": [line._asdict() for line in trail.lines],
-            "unreadable": trail.unreadable,
-        },
-        human="\n".join([*(trail_rows(trail) or [nothing]), *trail_notes(trail)]),
     )

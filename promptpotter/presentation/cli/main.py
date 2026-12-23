@@ -52,6 +52,7 @@ from promptpotter.domain.read_inputs import (
     HierarchyInput,
     MachineStatusInput,
     ReadInput,
+    TrailInput,
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import OnDivergence
@@ -107,6 +108,7 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
     ReadKind.DATASET_CELLS: ReadVerb("measurement-log", DatasetCellsInput),
     ReadKind.COMMAND: ReadVerb("command", CommandInput),
     ReadKind.BULLETINS: ReadVerb("bulletins", BulletinsInput),
+    ReadKind.TRAIL: ReadVerb("trail", TrailInput),
     ReadKind.MACHINE_STATUS: ReadVerb("machine-status", MachineStatusInput),
 }
 
@@ -649,16 +651,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 help="Print what the landing would write, drop and refuse; write nothing.",
             ),
         ),
-    ),
-    Verb(
-        "trail",
-        "cli.commands.reads:cmd_trail",
-        terminal_only="the operator's audit read across accounts, outside every tenant's door",
-        entry=Entry.READS,
-        help="What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt "
-        "the server refused and every command, the terminal's own included. Bare, this tenant's; "
-        "with an EMAIL, every account on the box that carries it. Read-only, zero spend.",
-        args=(Arg("email", nargs="?", default="", help="An account's email address."),),
     ),
     Verb(
         "read",

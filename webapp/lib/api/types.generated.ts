@@ -217,6 +217,29 @@ export interface ActivityBucket {
   series_requests: Record<string, number>;
 }
 
+/** What an account did, oldest first. */
+export interface AccountTrail {
+  /** Whose it is: empty where no readable account carries the email asked for. */
+  accounts: string[];
+  lines: TrailEntry[];
+  /** Workspaces that could not be read, so what they hold is missing from `lines`. */
+  unreadable: string[];
+}
+
+/** One `account_trail.py::TrailLine`, a blank where it has nothing to say. */
+export interface TrailEntry {
+  at: string;
+  what: string;
+  subject: string;
+  /** The campaign it acted on. */
+  campaign: string;
+  /** That campaign's dataset, while it still exists. */
+  dataset: string;
+  /** Who acted, where it is somebody else. */
+  by: string;
+  device: string;
+}
+
 /** The run to follow (`followed_cycle`), and the line saying whose it is where it
  * is not the caller's own (`key` ``exhibit``), or why there is none. */
 export interface ActiveSessionResponse {
@@ -5699,6 +5722,7 @@ export const READ_ROUTES = {
   "optimizers": "/optimizers",
   "origins": "/origins",
   "quota-status": "/auth/quota-status",
+  "trail": "/auth/trail",
   "user-settings": "/auth/user-settings",
   "workspace-storage": "/workspace/storage",
 } as const;
@@ -5709,7 +5733,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a2a7585a7dcbed11";
+export const SERVED_CONTRACT = "702f63ff091895bd";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5886,6 +5910,10 @@ export interface ReadQueries {
     /** A whole cycle path, root hop included; absent, the root's */
     at_cycle?: string | null;
   };
+  "trail": {
+    /** An account's email address. */
+    email?: string;
+  };
 }
 
 // Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.
@@ -5925,6 +5953,7 @@ export interface ReadAnswers {
   "optimizers": OptimizerRoster;
   "origins": OriginListResponse;
   "quota-status": QuotaStatus;
+  "trail": AccountTrail;
   "user-settings": UserSettings;
   "workspace-storage": WorkspaceStorageResponse;
 }
@@ -5966,6 +5995,7 @@ export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
   "optimizers",
   "origins",
   "quota-status",
+  "trail",
   "user-settings",
   "workspace-storage",
 ]);

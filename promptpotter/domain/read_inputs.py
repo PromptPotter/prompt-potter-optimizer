@@ -26,6 +26,16 @@ class BulletinsInput(ReadInput):
     """What the host posted to every account, newest first, each marked if this account dismissed it."""
 
 
+class TrailInput(ReadInput):
+    """What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt the server
+    refused and every command, the terminal's own included. Bare, the caller's own account's; with an ``email``, every
+    account on the box that carries it, which only whoever runs the box may ask."""
+
+    cli_spellings: ClassVar[dict[str, str]] = {"email": "email"}
+
+    email: str = Field(default="", description="An account's email address.")
+
+
 class MachineStatusInput(ReadInput):
     """Machine occupancy: how many campaigns may run here and how many do, and the slots the
     caller may see."""
