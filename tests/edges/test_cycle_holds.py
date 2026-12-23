@@ -33,8 +33,8 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     # gate, before it holds the cycle.
     hop, jobs = held_cycle.hop, fact_root().jobs_dir
     stub = _forked(built_stores, hop)
-    queue = JobRegistry(jobs, capacity=lambda _live: 0)
-    passes = JobRegistry(jobs, capacity=lambda _live: 1)
+    queue = JobRegistry(jobs, capacity=0)
+    passes = JobRegistry(jobs, capacity=1)
     launch = functools.partial(
         request_jobs, stores=built_stores, job_registry=queue, holder=CampaignLaunch("ds1", slot="machine"), hop=hop
     )
