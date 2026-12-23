@@ -21,5 +21,5 @@ origin prompt, so the depth is the one thing that differs.
 - **No published number compares**: the setting is ours. BIG-Bench Hard's `multistep_arithmetic_two` is one level
   (`depth_levels [2]`), 8 operands a row.
 - Scored by `gsm8k_match`, which reads the `#### N` field (else the last number) as a float, not BIG-bench's first
-  `[-+]?\d+` string match; every gold is a float held exactly. A seat of an L4 panel is scored by the panel's
-  `em_match` instead (`research/datasets/promptpotter-self/family.yaml::panel`), another scale and another reply form.
+  `[-+]?\d+` string match; every gold is a float held exactly. A seat of an L4 panel is graded by this
+  same evaluator: each seat reads its own dataset's.
