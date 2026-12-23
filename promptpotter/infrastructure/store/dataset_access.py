@@ -111,9 +111,9 @@ def definition_files(dataset: ResolvedDataset) -> list[Path]:
 
 
 def definition_places(dataset: ResolvedDataset) -> list[Path]:
-    """What a definition's version stands on: each file it reads, and in each directory above it either file that
-    would make that one a layer, standing or not, so a wait hears a layer appear."""
-    layers = (d / name for d in _between(dataset) for name in (FAMILY_FILE, DEFINITION_FILE))
+    """What a definition's version stands on: each file it reads, and in each directory above it, the install's
+    root included, either file that would be that one's layer, standing or not, so a wait hears a layer appear."""
+    layers = (d / name for d in (dataset.install_root, *_between(dataset)) for name in (FAMILY_FILE, DEFINITION_FILE))
     return list(dict.fromkeys((*definition_files(dataset), *layers)))
 
 
