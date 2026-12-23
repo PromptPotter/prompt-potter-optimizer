@@ -256,6 +256,10 @@ class Connector:
     measured_unit: MeasuredUnit = "sample"
     """Declared, never sniffed off a row."""
 
+    panel_entry: Callable[[InProcessWorkload, Sample], object] | None = None
+    """THE lookup of a row's cell in the panel its launch opened with, raising `CellUnscoreableError` where it holds
+    none, which refuses a resume before any send (`mint.py::resolve_resume`); ``None``: a row carries its whole cell."""
+
     two_valued_observations: Callable[[BaseModel | None], frozenset[str]] = lambda _experiment: frozenset()
     """Per experiment, the observation keys only 0 or 1 ever answer; filed on the draw
     (`PartitionRecord.two_valued_observations`). Unobserved is graded, never two-valued."""
