@@ -166,7 +166,7 @@ class DifficultyView:
         return self.judging.stamp
 
     def open_round(self, rounds: Sequence[Round], reach: RulerReach) -> None:
-        """At the round's open, before its draw: the parent line is what the round judges so far."""
+        """At the round's open, before its adapters and its draw: the parent line is what the round judges so far."""
         self.judged = frozenset(parent_line(rounds))
         self.judging = _session_ruler(self.session, reach, self.judged, self.n_min)
 
