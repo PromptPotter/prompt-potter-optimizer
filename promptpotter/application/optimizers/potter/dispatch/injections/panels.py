@@ -3,7 +3,7 @@ import re
 import sys
 import zlib
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise, zip_longest
 from typing import NamedTuple
@@ -312,7 +312,7 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     lost = _repeatedly_lost(b)
     lost_keys = {key for key, _ in lost}
     earlier = _earlier_misses(b)
-    misses = [r for r in _misses(b) if r.key not in lost_keys]
+    misses = _misses(b)
     by = {key: label for key, (label, _) in earlier.items() if key not in lost_keys}
     if not misses and not by and not lost:
         return None
@@ -370,8 +370,8 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
     pools = [
         text
         for n, text in (
-            (plan.lost, f"{plan.lost} {unit} the parent's run hit that edits keep missing"),
-            (plan.misses, f"{plan.misses} {unit} the parent still misses"),
+            (plan.lost, f"{plan.lost} {unit} {_hit_by(plan.losses.values())} hit that edits keep missing"),
+            (plan.misses, f"{plan.misses} {unit} {_parent_name(b)} still misses"),
             (len(plan.earlier), f"{len(plan.earlier)} read {unit} an earlier candidate missed"),
         )
         if n
@@ -385,11 +385,9 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
     for r in plan.shown:
         parts = [f"[{sample_tag(b.ruler.position_of[r.key])}] QUERY:\n{_query_excerpt(r, cuts.query)}"]
         if (loss := plan.losses.get(r.key)) is not None:
-            parts.append(
-                f"THE PARENT'S RUN HIT THIS — {loss.lost} of {loss.tried} edits missed it; this is {loss.by}'s run."
-            )
+            parts.append(f"{loss.hit} HIT THIS — {loss.lost} of {loss.tried} edits missed it; this is {loss.by}'s run.")
         if (by := plan.earlier.get(r.key)) is not None:
-            parts.append(f"AN EARLIER CANDIDATE'S RUN — {by}'s, not the parent's.")
+            parts.append(f"AN EARLIER CANDIDATE'S RUN — {by}'s, not {_parent_name(b)}'s.")
         if (said := _run_said(b, r)) is not None:
             parts.append(f"{said.heading}:\n{_trace_excerpt(said.text, cuts.run)}")
         if r.facts.verifier_graded:
@@ -441,6 +439,18 @@ def clustered_sample_ids(b: PotterView) -> list[int]:
         b.ruler.position_of[key]
         for key in (*(r.key for _, r in _shown_misses(b)), *(key for key, _ in _repeatedly_lost(b)))
     ]
+
+
+@view_fact
+def _labels(b: PotterView) -> dict[str, str]:
+    """Each individual a round of the cycle walked, by the one label its newest walk gave it; a refused arm walked none."""
+    arms = (arm for rr in b.lineage.rounds for arm in rr.arms.values())
+    return {arm.individual.id: arm.position.label for arm in arms if arm.position is not None and not arm.invalid}
+
+
+def _parent_name(b: PotterView) -> str:
+    label = _labels(b).get(b.lineage.parent.id)
+    return "the parent" if label is None else f"the parent {label}"
 
 
 def _misses(b: PotterView) -> list[GradedCell]:
@@ -652,7 +662,7 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
     else:
         order.append("the difficulty ruler is still cold, so unordered")
     header = (
-        f"FAILING SAMPLES ({len(rows)} the parent still misses{held} — its own latest outcome "
+        f"FAILING SAMPLES ({len(rows)} {_parent_name(b)} still misses{held} — its own latest outcome "
         f"per {b.target.measured_unit}; {'; '.join(order)}):"
     )
     out = trusted(header)
@@ -684,12 +694,24 @@ class _Edit:
     round: Round
     key: ArmKey
     candidate: Concluded
+    made_from: str
     idea: frozenset[str]
 
     @property
     def mechanism(self) -> str:
         """L1's `mechanism`, filed as the child's `changes_description`; an arm no L1 wrote has none."""
         return self.candidate.changes_description or "no mechanism stated"
+
+    @property
+    def name(self) -> str:
+        return f"{self.candidate.label} from {self.made_from}" if self.made_from else self.candidate.label
+
+    @property
+    def against(self) -> str:
+        """The arm its round read it against: the adopted pick, which its maker need not be."""
+        member = None if self.reading is None else self.reading.a
+        named = None if member is None else member.address.arm
+        return "the adopted" if named is None else named.label
 
     @property
     def reading(self) -> PairedReading | None:
@@ -709,15 +731,20 @@ class _Edit:
         return self.round.rows(self.key)
 
 
+def _made_from(cand: Concluded, labels: Mapping[str, str]) -> str:
+    return " + ".join(labels[i] for i in cand.individual.lineage.parent_ids if i in labels)
+
+
 @view_fact
 def _edits(b: PotterView) -> list[_Edit]:
     """Windowed on rounds that EDITED: C0 carries a candidate that changed nothing; a refused arm
     counts whatever it changed, its refusal being what the generator is told."""
     by_round: list[list[_Edit]] = []
+    labels = _labels(b)
     for parent_round, rr in pairwise(b.lineage.rounds):
         parent = parent_round.head.individual
         edits = [
-            _Edit(rr, key, cand, candidate_idea(cand.individual, parent))
+            _Edit(rr, key, cand, _made_from(cand, labels), candidate_idea(cand.individual, parent))
             for key, cand in rr.proposed.items()
             if isinstance(cand, Cut | Measured) and (cand.invalid or candidate_delta(cand.individual, parent).moved)
         ]
@@ -732,10 +759,18 @@ class _Loss:
     lost: int = 0
     run: GradedCell | None = None
     by: str = ""
+    hit: str = ""
+
+
+def _hit_by(losses: Iterable[_Loss]) -> str:
+    return " or ".join(sorted({loss.hit for loss in losses}))
 
 
 @view_fact
 def _repeatedly_lost(b: PotterView) -> list[tuple[str, _Loss]]:
+    """The cells edits lost against the arm their round read them against, which a line that moved uncrowned has left:
+    one the parent misses is a miss, never a hit to keep."""
+    missed = {r.key for r in _misses(b)}
     cells: dict[str, _Loss] = {}
     for edit in _edits(b):
         delta = edit.flipped()
@@ -745,9 +780,10 @@ def _repeatedly_lost(b: PotterView) -> list[tuple[str, _Loss]]:
             cell = cells[key]
             cell.lost += 1
             cell.run = next(r for r in edit.cells() if r.key == key)
-            cell.by = edit.candidate.label
+            cell.by, cell.hit = edit.candidate.label, edit.against
     return sorted(
-        ((key, c) for key, c in cells.items() if c.lost >= LOST_CELL_MIN), key=lambda item: (-item[1].lost, item[0])
+        ((key, c) for key, c in cells.items() if c.lost >= LOST_CELL_MIN and key not in missed),
+        key=lambda item: (-item[1].lost, item[0]),
     )
 
 
@@ -767,7 +803,7 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
         echoes = [r for r, prev in seen if same_idea(edit.idea, prev, threshold=IDEA_MATCH_MARK)]
         seen.append((edit.round.round, edit.idea))
         whole = None if edit.reading is None else edit.reading.on_whole_set
-        label = edit.candidate.label
+        label = edit.name
         if edit.candidate.invalid:
             refusals = "; ".join(
                 vf.reason.value if vf.axis is None else f"{vf.reason.value} at {vf.axis}"
@@ -791,8 +827,8 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
     items = (
         [
             *trusted(
-                "ALREADY TRIED (this cycle, newest round first — every edit by the mechanism it "
-                "tested: one that separated from its parent with its score and the parent's cells "
+                "ALREADY TRIED (this cycle, newest round first — every edit by the arm it was made from and the mechanism it "
+                "tested: one that separated from the arm it was read against with both scores and the cells "
                 "it gained and lost, one inside the noise, eliminated or unread as that alone, one "
                 "refused before a cell with the refusal's reason; one that lost here does not "
                 "improve by being proposed again; ↺ marks an idea already tried in an earlier "
@@ -804,19 +840,20 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
         else []
     )
     if lost := _repeatedly_lost(b):
-        cells = " · ".join(f"{sample_tag(b.ruler.position_of[key])} in {c.lost} of {c.tried}" for key, c in lost)
-        items += trusted(f"CELLS THE PARENT'S RUN HIT THAT EDITS KEEP MISSING: {cells} edits")
+        cells = " · ".join(
+            f"{sample_tag(b.ruler.position_of[key])} {c.hit} hit, {c.lost} of {c.tried} edits missed" for key, c in lost
+        )
+        items += trusted(f"CELLS EDITS KEEP MISSING: {cells}")
     return items
 
 
 def _edit_row(edit: _Edit, position_of: Mapping[str, int], *, charged: bool) -> str:
-    cand = edit.candidate
     fold = edit.round.folds.get(edit.key)
     # A verdict's reading covers the parent's whole set, so its two levels share their cells.
     reading = edit.reading
     parent = reading.reference_level("fitness") if reading else None
     if fold is not None and (fitness := fold.role("fitness")) is not None and parent is not None:
-        scored = f"{level_text(fitness.value, fitness.unit)} vs parent {level_text(parent, fitness.unit)}"
+        scored = f"{level_text(fitness.value, fitness.unit)} vs {edit.against} {level_text(parent, fitness.unit)}"
     else:
         scored = "scored in full"
     composite = reading.reference_level("composite") if reading and charged else None
@@ -828,7 +865,7 @@ def _edit_row(edit: _Edit, position_of: Mapping[str, int], *, charged: bool) -> 
         for verb, keys in (("gained", delta.gained), ("lost", delta.lost))
         if keys
     )
-    return f"{cand.label} {scored} · {edit.mechanism}{cells}"
+    return f"{edit.name} {scored} · {edit.mechanism}{cells}"
 
 
 @signal("measurand", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
