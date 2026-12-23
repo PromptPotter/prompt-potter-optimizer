@@ -268,18 +268,17 @@ class Landing(NamedTuple):
             )
         if self.reset is not None and self.reset.refusal is not None:
             return LandingRefusal(self.reset.refusal, ())
-        # Before a file no row names: an older release's, inside a run, goes with the run.
-        if self.unloadable:
-            return LandingRefusal(
-                "a run's file does not load",
-                tuple(one.path for one in self.unloadable),
-                "pause or stop a live run first; else `land-data --reset` wipes run data on your word",
-            )
         if self.unknown:
             return LandingRefusal(
                 "a file no row names is in the way",
                 self.unknown,
                 "move it out of the data root; one this code writes owes a row in `data_root.py::KINDS`",
+            )
+        if self.unloadable:
+            return LandingRefusal(
+                "a run's file does not load",
+                tuple(one.path for one in self.unloadable),
+                "pause or stop a live run first; else `land-data --reset` wipes run data on your word",
             )
         return None
 
