@@ -218,8 +218,10 @@ def feed_fold[T](fold: _Feeds[T], record: T, *, ledger: Path, offset: int, kind:
 logger = logging.getLogger(__name__)
 
 LEDGER_INDEX_MAX = 256
-# A fold grows with its file, so a registry's count alone bounds no memory: what its unpinned tails have read.
+# A fold grows with its file, so a registry's count alone bounds no memory: what its unpinned tails have read, its
+# last-used ones spared, since a holder joins its projection to a tail only once it has it.
 _TAILS_MAX_BYTES = 32 << 20
+_TAILS_SPARED = 16
 # How many lines a cold read folds at most past a file's checkpoint (`_CheckpointedTail`).
 CHECKPOINT_EVERY_LINES = 500
 PREFIXES_MAX = 16
@@ -244,9 +246,9 @@ def _registered[K, I: _LineTail](registry: OrderedDict[K, I], key: K, make: Call
             _unfed(registry.pop(gone))
         registry[key] = made
         _fed_on(made)
-        unpinned = [(at, tail._mark.end) for at, tail in registry.items() if not tail.pinned and tail is not made]
+        unpinned = [(at, tail._mark.end) for at, tail in registry.items() if not tail.pinned]
         weight = sum(size for _, size in unpinned)
-        for gone, size in unpinned:
+        for gone, size in unpinned[:-_TAILS_SPARED]:
             if len(registry) <= LEDGER_INDEX_MAX and weight <= _TAILS_MAX_BYTES:
                 break
             weight -= size
