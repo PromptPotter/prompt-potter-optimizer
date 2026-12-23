@@ -154,10 +154,14 @@ def _spawn_of(workload: InProcessWorkload) -> InnerSpawnContext:
     return ctx
 
 
-def _arm_selection(cells: InnerCells, seat: Seat, arm: OuterArm, root: Root) -> ManifestSelection:
-    """*seat*'s selection with *arm* laid last, a refusal its author's."""
-    armed = cells.held(seat).campaign.overlaid(Layer("outer_arm", arm.edit))
-    return select_optimizer(armed.optimization, root, author=arm.author)
+def _refuse_arm(cells: InnerCells, seat: Seat, arm: OuterArm, root: Root) -> None:
+    """THE door an arm is laid on *seat* at, by its mint (`_overlay_refusals`) and by each cell (`_resolve_inner_cell`):
+    each edit a lever its row declares, on its menu, and the whole a selection its optimizer takes; a refusal its
+    author's."""
+    own = cells.held(seat).campaign
+    laid = {node: edit["config"] for node, edit in arm.edit["optimization"]["nodes"].items()}
+    select_optimizer(own.optimization, root).refuse_off_lever(laid, author=arm.author)
+    select_optimizer(own.overlaid(Layer("outer_arm", arm.edit)).optimization, root, author=arm.author)
 
 
 def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _InnerCell:
@@ -180,7 +184,7 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     tree = inner_tree(ctx.stores, around[-1].path[-1:])
     try:
         if arm is not None:
-            _arm_selection(cells, seat, arm, ctx.stores.root)
+            _refuse_arm(cells, seat, arm, ctx.stores.root)
         campaign_id = inner_campaign_id(dataset, seat, arm, inner)
     except OptimizerOutputError as refused:
         # The arm's fault, banked on its cell under the selection's code, before anything is sent.
@@ -453,7 +457,7 @@ def _overlay_refusals(
     def refusal(seat: Seat, edit: Overrides) -> str | None:
         try:
             if (arm := arm_edit(edit, author)) is not None:
-                _arm_selection(cells, seat, arm, stores.root)
+                _refuse_arm(cells, seat, arm, stores.root)
         except REFUSED_BY[author] as breach:
             return str(breach)
         return None
