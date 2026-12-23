@@ -52,12 +52,13 @@ e2b
 r16h
 r19d
 lv1
-l4w1
 r16f
 r24g
 r16m
 cmp2a
 p2
 l4w1b
+ln1
+cmp2a2
 h1f2
 r24k
