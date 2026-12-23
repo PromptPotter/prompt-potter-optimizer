@@ -756,38 +756,6 @@
         "title": "ArchiveReport",
         "type": "object"
       },
-      "Arm": {
-        "additionalProperties": false,
-        "description": "The head-to-head a campaign is an arm of, frozen at mint.",
-        "properties": {
-          "arm_key": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "title": "Arm Key",
-            "type": "string"
-          },
-          "head_to_head_id": {
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "title": "Head To Head Id",
-            "type": "string"
-          },
-          "replicate": {
-            "minimum": 1.0,
-            "title": "Replicate",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "head_to_head_id",
-          "arm_key",
-          "replicate"
-        ],
-        "title": "Arm",
-        "type": "object"
-      },
       "ArmContrast": {
         "additionalProperties": false,
         "description": "Arm `b` over arm `a` per shared bench row (replicate means differenced), the row the cluster.",
@@ -1983,7 +1951,7 @@
       },
       "BenchSet": {
         "additionalProperties": false,
-        "description": "The bench set and grader behind a headline; two compare only where every field agrees.",
+        "description": "The bench set and grader behind a headline; two compare only where `graded_apart` names nothing.",
         "properties": {
           "bench_rows": {
             "$ref": "#/components/schemas/CellSet"
@@ -4609,20 +4577,29 @@
       },
       "Compare": {
         "additionalProperties": false,
-        "description": "A run of *arm*: it reads only what a fresh run would.",
+        "description": "A fenced search: it reads only what a fresh run would, and of the tenant ruler this version plus its own lines.",
         "properties": {
-          "arm": {
-            "$ref": "#/components/schemas/Arm"
-          },
           "kind": {
             "const": "compare",
             "default": "compare",
             "title": "Kind",
             "type": "string"
+          },
+          "ruler_version": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ruler Version"
           }
         },
         "required": [
-          "arm"
+          "ruler_version"
         ],
         "title": "Compare",
         "type": "object"
@@ -5054,10 +5031,14 @@
       },
       "ContrastArm": {
         "additionalProperties": false,
-        "description": "One arm of the matrix: a treatment, and the campaigns that ran it — its replicates.",
+        "description": "One arm of the matrix: a treatment on an origin, and the campaigns that ran it — its replicates.",
         "properties": {
           "optimizer": {
             "title": "Optimizer",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
             "type": "string"
           },
           "replicates": {
@@ -5076,6 +5057,7 @@
         "required": [
           "optimizer",
           "treatment_digest",
+          "origin",
           "replicates"
         ],
         "title": "ContrastArm",
@@ -6280,7 +6262,7 @@
                 "type": "null"
               }
             ],
-            "description": "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the draw, so without a seed the provider is still free to sample differently on identical input. It rides `hash_call`, so two campaigns differing only here bank separate replies rather than serving one campaign's answer under the other's name. `None` (default) draws each call's seed off the campaign id.",
+            "description": "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the draw, so without a seed the provider is still free to sample differently on identical input. It rides `hash_call`, so two campaigns differing only here bank separate replies rather than serving one campaign's answer under the other's name. `None` (default) draws each call's seed off the run seed.",
             "title": "Seed"
           },
           "temperature": {
@@ -8644,7 +8626,7 @@
         "type": "object"
       },
       "GuardDifference": {
-        "description": "One thing two bench headlines can differ on. The first seven are ``BenchSet``'s fields.",
+        "description": "One thing two campaigns ran apart on. The first seven made their headlines two quantities (`PairGuard.differs_on`:\n`campaign.py::graded_apart`'s fields, then the origins' reading); the rest only searched apart, in the order\n`PairGuard.uncontrolled_on` serves them.",
         "enum": [
           "instrument_id",
           "dataset_hash",
@@ -8652,12 +8634,17 @@
           "bench_rows",
           "evaluator_id",
           "models",
-          "origin",
+          "origin_reading",
+          "origin_and_optimizer",
+          "unfenced",
+          "ruler_version",
           "budget",
+          "bench_trigger",
+          "halt_at_fitness",
           "defaults",
           "optimizer_models",
           "human_intervened",
-          "origin_reading"
+          "draws_unpaired"
         ],
         "title": "GuardDifference",
         "type": "string"
@@ -8677,7 +8664,7 @@
         "description": "The campaigns' bench headlines side by side, and whether one bench set graded them all.",
         "properties": {
           "contrasts": {
-            "description": "Every two bench-graded treatments, oldest arm as `a`.",
+            "description": "Every two bench-graded pairs of origin and treatment, oldest arm as `a`.",
             "items": {
               "$ref": "#/components/schemas/ArmContrast"
             },
@@ -8953,7 +8940,7 @@
         "description": "Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone.",
         "properties": {
           "arms": {
-            "description": "An id already declared takes these as further arms, each held to its record.",
+            "description": "An id already declared takes these as further arms, each graded on its bench set; one that searches apart from it is read as not controlled.",
             "items": {
               "$ref": "#/components/schemas/ArmRequest-Input"
             },
@@ -8986,7 +8973,7 @@
         "description": "Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone.",
         "properties": {
           "arms": {
-            "description": "An id already declared takes these as further arms, each held to its record.",
+            "description": "An id already declared takes these as further arms, each graded on its bench set; one that searches apart from it is read as not controlled.",
             "items": {
               "$ref": "#/components/schemas/ArmRequest-Output"
             },
@@ -9083,6 +9070,18 @@
             ],
             "title": "Purpose"
           },
+          "root_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its campaign calls it; null where it stands in none.",
+            "title": "Root Name"
+          },
           "rounds": {
             "title": "Rounds",
             "type": "integer"
@@ -9131,6 +9130,7 @@
         "required": [
           "subject",
           "campaign_id",
+          "root_name",
           "optimizer",
           "swapped_in",
           "purpose",
@@ -14763,14 +14763,7 @@
         "additionalProperties": false,
         "description": "Whether the bench headlines it is taken over are one quantity; it LABELS a comparison and refuses none.",
         "properties": {
-          "differs_on": {
-            "items": {
-              "$ref": "#/components/schemas/GuardDifference"
-            },
-            "title": "Differs On",
-            "type": "array"
-          },
-          "head_to_head_id": {
+          "campaign": {
             "anyOf": [
               {
                 "type": "string"
@@ -14779,8 +14772,16 @@
                 "type": "null"
               }
             ],
-            "description": "The declared head-to-head read against; `None` where no campaign is an arm of one.",
-            "title": "Head To Head Id"
+            "description": "The campaign read against; `None` where no root here stands in one.",
+            "title": "Campaign"
+          },
+          "differs_on": {
+            "description": "What graded the headlines apart.",
+            "items": {
+              "$ref": "#/components/schemas/GuardDifference"
+            },
+            "title": "Differs On",
+            "type": "array"
           },
           "origins": {
             "anyOf": [
@@ -14800,14 +14801,23 @@
           },
           "state": {
             "$ref": "#/components/schemas/GuardState",
-            "description": "`differs` on any difference; else `controlled` where every campaign is an arm of that head-to-head."
+            "description": "`differs` where `differs_on` names anything, and no verdict is served; else `controlled` where a campaign is read against and `uncontrolled_on` names nothing."
+          },
+          "uncontrolled_on": {
+            "description": "What the searches ran apart on, the first in `sentence`: the verdict stands, labelled.",
+            "items": {
+              "$ref": "#/components/schemas/GuardDifference"
+            },
+            "title": "Uncontrolled On",
+            "type": "array"
           }
         },
         "required": [
           "sentence",
-          "head_to_head_id",
+          "campaign",
           "state",
           "differs_on",
+          "uncontrolled_on",
           "origins"
         ],
         "title": "PairGuard",
@@ -20309,7 +20319,7 @@
           "mint",
           "lifecycle",
           "self_optimization",
-          "arm",
+          "campaign",
           "superseded",
           "untaken",
           "verdict"

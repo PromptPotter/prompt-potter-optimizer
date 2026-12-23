@@ -77,10 +77,10 @@ None folds into another.
 
 A campaign minted as an **arm** of a declared head-to-head (`RunDeclaration.purpose` is `Compare`)
 is **controlled**; every mechanism reading past the declaration asks that predicate alone
-([`decisions.md`](decisions.md) § 0009). The head-to-head pins one bench set and one budget; under
-it search is the prompt's own fields, memory is the arm's own line on a frozen ruler (the cache
-still replays), an act on an arm takes it out of the comparison, and one served guard labels each
-pair and refuses none.
+([`decisions.md`](decisions.md) § 0009). The head-to-head pins one bench set; under it search is the
+prompt's own fields, memory is the arm's own line on a frozen ruler (the cache still replays), and
+one served guard labels each pair: what graded two arms apart leaves no verdict, what only searched
+them apart (a budget, a steer, an act) serves it as not controlled.
 
 ### Central loop
 
@@ -126,9 +126,9 @@ bounded where it is PRODUCED**; a composition site selects whole items, never cu
   declaration is the `RunDeclaration`, written by every door through one `declare`.
 - **Cycle** — one node of that tree (root | fork). A check-in is a draft, never a cycle. On
   disk: [`operations/persistence-and-state.md`](operations/persistence-and-state.md).
-- **Group** — campaigns declared as one for a purpose, beside the campaigns it names
-  (`domain/campaign.py::Group`): a head-to-head is a group whose purpose is to compare, what its
-  arms declare alike.
+- **Campaign by name** — the roots filed under one name (`domain/command_events.py::CampaignRootRecord`),
+  each a campaign directory with its own declaration, fence and draw, called there by a name of its own
+  that no label moves: joining and leaving file a line and move no file.
 
 #### Two resolution seams
 

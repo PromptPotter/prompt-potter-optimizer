@@ -1,0 +1,40 @@
+{
+  "group_id": "h2h",
+  "purpose": "compare",
+  "created_at": "2026-12-23T15:13:14.218318Z",
+  "origin": "b4046e382c2d",
+  "cell_identity": {},
+  "shared": {
+    "dataset_hash": "bfbb24c2a8cbc9cc2ec08972eec0a03c",
+    "run_seed": null,
+    "loop": {
+      "dataset_split": {
+        "bench": 10,
+        "demo": 10
+      },
+      "bench_trigger": "at_end",
+      "optimization": {
+        "determinism": {
+          "temperature": null,
+          "seed": 0,
+          "route_order": null
+        }
+      }
+    },
+    "budget": {
+      "usd": 1000.0,
+      "rounds": 0
+    },
+    "environment": {
+      "connector": "termnorm",
+      "target": {
+        "evaluator": {
+          "length": "clamp(keep(tokens, 0.08, 692))",
+          "objective": "clamp(length * (0.2 + 0.8 * fitness))"
+        }
+      }
+    },
+    "bench_defaults_pin": "97c5ac8565550b1e"
+  },
+  "ruler_version": 0
+}

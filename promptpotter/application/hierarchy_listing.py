@@ -19,7 +19,6 @@ from promptpotter.domain.campaign import (
     Campaign,
     CampaignCycle,
     CampaignRunsWith,
-    Compare,
     LifecycleFilter,
 )
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -353,7 +352,7 @@ def _run(stores: Stores, at: CampaignCycle, head: CycleIndex | None) -> tuple[Ru
     return run, HierarchyState.of(run, head, lifecycle=lifecycle, admission=admitted(stores, at, run))
 
 
-def _campaign_tags(campaign: Campaign, runs_with: CampaignRunsWith | None) -> list[HierarchyTag]:
+def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWith | None) -> list[HierarchyTag]:
     tags = [HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name)]
     if runs_with is not None:
         tags.append(HierarchyTag(kind="optimizer", value=runs_with.optimizer, label=runs_with.optimizer))
@@ -363,16 +362,8 @@ def _campaign_tags(campaign: Campaign, runs_with: CampaignRunsWith | None) -> li
         tags.append(HierarchyTag(kind="lifecycle", value=status, label=LIFECYCLE_STATUS_LABELS[status].lower()))
     if CONNECTORS.get(campaign.connector).self_optimization:
         tags.append(HierarchyTag(kind="self_optimization", value="l4", label="L4"))
-    if isinstance(purpose := campaign.declaration.purpose, Compare):
-        arm = purpose.arm
-        # The value names the head-to-head and the key, so a taken id is read off the listing.
-        tags.append(
-            HierarchyTag(
-                kind="arm",
-                value=f"{arm.head_to_head_id}:{arm.arm_key}",
-                label=f"arm {arm.arm_key} of {arm.head_to_head_id}",
-            )
-        )
+    if (line := stores.campaigns.standing(campaign)) is not None:
+        tags.append(HierarchyTag(kind="campaign", value=line.campaign, label=f"{line.name} of {line.campaign}"))
     return tags
 
 
@@ -457,7 +448,7 @@ def campaign_entry(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,
         label=campaign_label(campaign),
-        tags=_campaign_tags(campaign, runs_with),
+        tags=_campaign_tags(stores, campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
         figures=[_state_row(state.status), _spend_figure("spend_lifetime", "Spent", lifetime)]
         if live is None

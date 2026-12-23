@@ -421,8 +421,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         help="Mint the arms of one controlled head-to-head on a dataset NAME in one act, each a campaign on the same "
         "origin and bench set that searches prompts alone, and run them side by side, each in its own process, until "
         "every arm ends. Every arm is planned, priced on the budget axes below (each arm's own) and admitted before "
-        "any is minted: a refused arm leaves none behind. An id already declared takes these as further arms, held to "
-        "its record. `evidence` reads the result.",
+        "any is minted: a refused arm leaves none behind. An id already declared takes these as further arms, each "
+        "graded on its bench set. `evidence` reads the result, and says what was not controlled.",
         args=(
             Arg("dataset", help="The dataset name every arm runs on."),
             Arg(
