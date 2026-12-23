@@ -10,9 +10,8 @@ from pydantic_core import to_json
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.exhibit import exhibit_stores, read_stores
-from promptpotter.application.hierarchy_listing import account_version, store_version
+from promptpotter.application.hierarchy_listing import account_version, machine_version, store_version
 from promptpotter.application.hierarchy_subtree import subtree_cycle
-from promptpotter.application.jobs.machine_status import machine_version
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_round
@@ -34,7 +33,6 @@ from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.landed import landing_of
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
-from promptpotter.infrastructure.store.dataset_access import definition_names, definition_version
 from promptpotter.infrastructure.store.family_ray_queries import (
     RayCursor,
     build_family_ray,
@@ -295,7 +293,7 @@ class _Owned:
         never a raise: the command whose ack reads it was already filed."""
         subject = f"{_STORE}{encode_cycle_path(stores.campaigns.inside)}"
         try:
-            stats = store_version(stores)
+            stats = store_version(stores).version
             if (kept := self.trees.get(subject)) is None or kept[0] != stats:
                 hops = stores.campaigns.cycle_hops()
                 kept = self.trees[subject] = (stats, [inner_tree(stores, (hop,)) for hop in hops])
@@ -324,16 +322,6 @@ class _Owned:
 _OWNED: dict[str, _Owned] = {}
 
 
-def _offered_definitions(stores: Stores) -> tuple[object, ...]:
-    """Each definition the account is offered, its own then the install's, at its files' stats: an authored tier has no
-    writer, so a hand edit moves no stamp, and the listing that offers one no campaign names stands on `account`."""
-    if not stores.holds_account:
-        return ()
-    install = stores.root.install_datasets_root
-    names = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
-    return tuple(definition_version(stores, name) for name in sorted(names))
-
-
 def feed_versions(stores: Stores, jobs: JobRegistry, named: str = "") -> dict[str, FeedVersion]:
     """Each subject *named* covers, by prefix (every one by default), at its version, counted from
     its writers' stamps, never a walk, per the kinds its reader files."""
@@ -345,14 +333,14 @@ def feed_versions(stores: Stores, jobs: JobRegistry, named: str = "") -> dict[st
         with owned.lock:
             found = owned.stores_found(stores, named) if stored else {}
             if _EXHIBIT.startswith(named) and (exhibit := exhibit_stores(stores)) is not None:
-                found[_EXHIBIT] = store_version(exhibit)
+                found[_EXHIBIT] = store_version(exhibit).version
             if "account".startswith(named):
-                found["account"] = (*account_version(stores), *_offered_definitions(stores))
+                found["account"] = account_version(stores).version
             versions |= owned.counted(reader, named, found)
     if "machine".startswith(named):
         machined = _OWNED.setdefault(f"{jobs.jobs_dir}\x1f{owner}", _Owned())
         with machined.lock:
-            versions |= machined.counted(reader, named, {"machine": machine_version(jobs)})
+            versions |= machined.counted(reader, named, {"machine": machine_version(jobs).version})
     return versions
 
 

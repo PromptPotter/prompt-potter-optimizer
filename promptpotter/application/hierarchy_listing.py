@@ -68,12 +68,16 @@ from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
-from promptpotter.infrastructure.store.dataset_access import definition_version
-from promptpotter.infrastructure.store.io import stamp_of
-from promptpotter.infrastructure.store.layout import dataset_of_campaign_id
-from promptpotter.infrastructure.store.read_model import Moment
+from promptpotter.infrastructure.store.dataset_access import definition_files, definition_names, resolve_dataset
+from promptpotter.infrastructure.store.io import STAMP_FILE, stamp_of
+from promptpotter.infrastructure.store.layout import (
+    campaign_root_dir_for,
+    campaigns_root_dir_for,
+    dataset_of_campaign_id,
+)
+from promptpotter.infrastructure.store.read_model import Moment, file_sig
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
-from promptpotter.shared.errors import BadRequestError
+from promptpotter.shared.errors import BadRequestError, DatasetAccessError
 
 _UNMINTED = "Its live cycle has no mint record, so its rounds and standing are unread."
 _UNSCORED = "Its config did not resolve, so its limits and bench are unread."
@@ -498,17 +502,77 @@ def unstarted_entry(stores: Stores, draft: DraftFile, *, start: LaunchStage | No
     )
 
 
-def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> tuple[object, ...]:
-    """The `store:` subject's version, or its *campaign_ids*' alone: the stamps its writers left
-    (its campaigns and ledgers, and the account's ruler, datasets, charges and archive it reads),
-    and each producer it holds, whose liveness and beat no write marks, and each definition its
-    campaigns name, which no writer stamps (`dataset_access.py::definition_version`)."""
+@dataclass(frozen=True, slots=True)
+class FoldedLogs:
+    """What a read folds, named once: its version is computed from it, and a wait on the read listens to its `logs`."""
+
+    # Subject roots, each stamped by its writers (`io.py::stamp`).
+    stamped: tuple[Path, ...] = ()
+    # Read by their stats: a ledger, or a file a hand may edit.
+    files: tuple[Path, ...] = ()
+    # Each fact no write marks, computed at the ask.
+    unmarked: tuple[object, ...] = ()
+
+    @classmethod
+    def of(cls, parts: Iterable[FoldedLogs]) -> FoldedLogs:
+        """Every log and fact of *parts*, each log once."""
+        held = list(parts)
+        return cls(
+            tuple(dict.fromkeys(root for part in held for root in part.stamped)),
+            tuple(dict.fromkeys(path for part in held for path in part.files)),
+            tuple(fact for part in held for fact in part.unmarked),
+        )
+
+    @property
+    def version(self) -> tuple[object, ...]:
+        return (
+            *((str(root), stamp_of(root)) for root in self.stamped),
+            *((str(path), file_sig(path)) for path in self.files),
+            *self.unmarked,
+        )
+
+    @property
+    def logs(self) -> tuple[Path, ...]:
+        """What a wait listens to: a stamped root's own stamp, which every write there appends to."""
+        return (*(root / STAMP_FILE for root in self.stamped), *self.files)
+
+
+def store_roots(stores: Stores, campaign_ids: Collection[str] | None = None) -> tuple[Path, ...]:
+    """What the store's writers stamp: its campaigns and ledgers (*campaign_ids*' alone where named), and the account's
+    ruler, datasets and charges and the archive home it reads. A store reaching one campaign reads it and the archive
+    home alone."""
+    if (reaches := stores.account.reaches) is not None and not stores.account.inside:
+        campaign_ids = (reaches,)
+    campaigns = (
+        [campaigns_root_dir_for(stores.base_dir)]
+        if campaign_ids is None
+        else [campaign_root_dir_for(stores.base_dir, c) for c in sorted(set(campaign_ids))]
+    )
+    own = (stores.base_dir, stores.account_dir) if stores.holds_account else ()
+    return tuple(dict.fromkeys((*campaigns, *own, stores.archive_home.root)))
+
+
+def definition_logs(stores: Stores, names: Iterable[str]) -> tuple[Path, ...]:
+    """Every file each definition named reads, in the tier its name resolves to; none where it resolves to none."""
+    files: list[Path] = []
+    for name in sorted(names):
+        try:
+            dataset = resolve_dataset(stores, name)
+        except DatasetAccessError:
+            continue
+        files += definition_files(dataset)
+    return tuple(files)
+
+
+def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
+    """The `store:` subject's, or its *campaign_ids*' alone: what its writers stamp (`store_roots`), each definition
+    its campaigns name, which no writer stamps, and each producer it holds, whose liveness and beat no write marks."""
     jobs = JobRegistry.attach(stores.jobs_dir)
     held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
-    return (
-        *stores.stamps(campaign_ids),
-        *(definition_version(stores, name) for name in sorted({dataset_of_campaign_id(cid) for cid in held})),
-        *(
+    return FoldedLogs(
+        store_roots(stores, campaign_ids),
+        definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held}),
+        tuple(
             (
                 job.job_id,
                 *producer_stamps(stores.campaigns.cycle_dir(hop), hop, stores.jobs_dir, stores.campaigns.claimer(hop)),
@@ -521,13 +585,28 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
     )
 
 
-def account_version(stores: Stores) -> tuple[object, ...]:
+def account_version(stores: Stores) -> FoldedLogs:
     """The `account` subject's: what the account filed (its command log and workspace state, a grant), its drafts, and
-    its own tree's writes (its charges and coupon, which a draft's Start refusal reads). A run's appends to its campaign
-    move none; a store reaching one campaign holds none of it (`Stores.holds_account`)."""
+    its own tree's writes (its charges and coupon, which a draft's Start refusal reads); each definition it is offered,
+    its own and the install's, which a hand edits; and each held draft's Start stage, which moves no draft file. A run's
+    appends to its campaign move none; a store reaching one campaign holds none of it (`Stores.holds_account`)."""
     if not stores.holds_account:
-        return ()
-    return tuple(stamp_of(d) for d in (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir))
+        return FoldedLogs()
+    install = stores.root.install_datasets_root
+    offered = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
+    return FoldedLogs(
+        (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir),
+        definition_logs(stores, offered),
+        tuple(sorted(draft_starts(stores).items())) if stores.drafts.draft_ids() else (),
+    )
+
+
+def machine_version(jobs: JobRegistry) -> FoldedLogs:
+    """The `machine` subject's, the same for every reader of it: the jobs dir's stamp (a box log line), and beside it the
+    producers its live jobs stand on and why admission is closed."""
+    return FoldedLogs(
+        (jobs.jobs_dir,), unmarked=(*(job.job_id for job in jobs.list_holding_spend()), jobs.admission_closed())
+    )
 
 
 def entries_version(
@@ -541,10 +620,8 @@ def entries_version(
         *{str(s.identity.user_id) for s in stores},
         # A grant or a token's scope moves no store, yet every offer the body serves.
         *{filable(s.identity) for s in stores},
-        *(store_version(s, None if campaigns is None else campaigns[s.base_dir]) for s in stores),
-        *{account_version(s) for s in stores},
-        # A Start's stage moves no draft file: its own fact, read only where a draft could be held.
-        *(sorted(draft_starts(s).items()) for s in stores if s.holds_account and s.drafts.draft_ids()),
+        *(store_version(s, None if campaigns is None else campaigns[s.base_dir]).version for s in stores),
+        *(account_version(s).version for s in stores),
     )
 
 
