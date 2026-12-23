@@ -344,7 +344,7 @@ def parse_manifest(manifest: PipelineManifest, schemas: Mapping[str, object]) ->
     nodes = {
         n: _Node(node.type, NodeOptimizerBlock(param_allowed_values=menus), config, node.description or "", {})
         for n, node in manifest.nodes.items()
-        for menus in [node.optimizer and node.optimizer.param_allowed_values]
+        for menus in [None if node.optimizer is None else node.optimizer.param_allowed_values]
         for config in [NodeCall.model_validate(strip_lone_surrogates(node.config.laid_keys()))]
     }
     return _parsed(
