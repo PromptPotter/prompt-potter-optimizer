@@ -119,13 +119,6 @@ class CatchUps:
     passes: Mapping[ArmKey, PriorPass]
 
 
-class PhaseEnd(NamedTuple):
-    """A phase's end: its budget stop where ``keep_cut`` kept one, and each prior's caught-up cells."""
-
-    stop: StopLoop | None
-    caught: Mapping[ArmKey, Sequence[GradedCell]]
-
-
 # A started catch-up: its call, the commit writing its row once a walk takes the cell, the discard, its
 # send again on its own walk once the door handed its call back (`held_out`), and that walk, which asks.
 type _CatchUp = tuple[
@@ -170,7 +163,7 @@ async def run_walks[K: Hashable](
     race: Decider[K] | None = None,
     on_turn: Callable[[K, Turn], None] | None = None,
     on_decided: Callable[[K, Walk | None], None] | None = None,
-) -> PhaseEnd:
+) -> StopLoop | None:
     """Rows, cuts and events land where a SERIAL phase lands them: one walk's turn at a time, the
     calls its race's decisions sent read in the order its trigger names, a prior's catch-up on a
     cell beside the walk that took it; ``keep_cut`` returns a budget stop, its words whole."""
@@ -204,7 +197,6 @@ class Exiting(Protocol):
     """What a phase's one exit reads of it: `_ScoringPhase` is the one that runs."""
 
     cancels: bool
-    caught: dict[ArmKey, list[GradedCell]]
 
     def cancel_out(self) -> None: ...
     async def land(self) -> None: ...
@@ -213,7 +205,7 @@ class Exiting(Protocol):
     def discard(self) -> None: ...
 
 
-async def phase_exit(phase: Exiting, stop: BaseException | None, *, keep_cut: bool) -> PhaseEnd:
+async def phase_exit(phase: Exiting, stop: BaseException | None, *, keep_cut: bool) -> StopLoop | None:
     """Every exit of a phase, one way: no call outlives it, so each files before the round's close reads
     it. A raise past *stop* (from `land` or `bank`, a second cancel among them) keeps *stop* as its
     context; a closed coroutine (`GeneratorExit`) awaits nothing, so its calls are only cancelled."""
@@ -224,12 +216,12 @@ async def phase_exit(phase: Exiting, stop: BaseException | None, *, keep_cut: bo
             phase.cancel_out()
         await phase.land()
         if stop is None:
-            return PhaseEnd(None, phase.caught)
+            return None
         phase.bank()
         if (budget := budget_cut(stop)) is None or not keep_cut:
             raise stop
         phase.keep_cut()
-        return PhaseEnd(budget, phase.caught)
+        return budget
     except BaseException as fault:
         if fault is not stop and fault.__context__ is None:
             fault.__context__ = stop
@@ -287,10 +279,9 @@ class _ScoringPhase[K: Hashable]:
     # The walks with no row whose turn has not passed, in walk order.
     unwalked: list[int] = field(default_factory=list)
     # By (prior, sample id), each catch-up started and not yet taken; by prior, the cells it SCORED,
-    # kept as the race admits them so a turn costs priors, not rows; each one's committed catch-ups.
+    # kept as the race admits them so a turn costs priors, not rows.
     catching: dict[tuple[ArmKey, int], _CatchUp] = field(default_factory=dict)
     prior_scored: dict[ArmKey, set[str]] = field(default_factory=dict)
-    caught: dict[ArmKey, list[GradedCell]] = field(default_factory=dict)
     # The holds its stall last filed a `SendWaiting` on.
     waited: tuple[Hold, ...] = ()
     # The book is asked for each grader's hold under it, one row's asks at a time, in the turns' read order (J16).
@@ -789,7 +780,6 @@ class _ScoringPhase[K: Hashable]:
                 cells = started[1]()
                 catch.race.catch_up(key, cells)
                 self.prior_cells(key).update(c.key for c in cells if c.scored(fitness))
-                self.caught.setdefault(key, []).extend(cells)
 
     def bank(self) -> None:
         for i, walk in self.racing().items():

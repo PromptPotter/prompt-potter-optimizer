@@ -124,6 +124,7 @@ class Test:
     consults: ClassVar[frozenset[type]] = frozenset()
     abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = MappingProxyType({})
     stop_disqualifies: ClassVar[bool] = True
+    races_adopted: ClassVar[bool] = False
     rows: RowKnobs = _SAMPLER_ORDER
     ruler: DeltaRuler | None = None
 
@@ -526,8 +527,8 @@ class PoBBKnobs(RowKnobs):
             name="epsilon_at_a_tied_share",
             knobs=("epsilon",),
             relation=(
-                "p_best is each member's share of one P(best) over the parent and every arm standing; "
-                "the shares sum to 1, so a round the parent and k arms open is tied at 1/(k+1)."
+                "p_best is each member's share of one P(best) over the adopted pick and every arm standing; "
+                "the shares sum to 1, so a round the adopted and k arms open is tied at 1/(k+1)."
             ),
             consequence=(
                 "epsilon sits at or above the share a tied opening field holds, so an arm level with "
@@ -620,8 +621,9 @@ class PoBBKnobs(RowKnobs):
         Knob(Estimand.STOPPING),
         PartText(scopes=frozenset({"field"}), answers="probability", references=frozenset({"entrants", "adopted"})),
     ] = Field(
-        description="The probability, per arm, that ``stops_on: p_best`` cuts below ε(n), over the arms the race's "
-        "fit holds (`p_best(x, over=entrants)`, P(best of the field) on a cell score x)."
+        description="The probability, per arm, that ``stops_on: p_best`` cuts below ε(n), over the race's field: "
+        "every arm standing and the adopted pick, which walks beside them and is never cut "
+        "(`p_best(x, over=entrants)`, P(best of the field) on a cell score x)."
     )
     bound_on: Annotated[
         str,
@@ -848,7 +850,7 @@ class EliminationCut(Replayed, kind="elimination_cut"):
     text: str
     epsilon: float
     # Each side's cells the field was read on by `Sample.key`, the arm's and every rival's: the
-    # round banks every side (the parent re-read on its cells), so a replay re-reads them all.
+    # round banks every side, the adopted's walk among them, so a replay re-reads them all.
     cells: dict[ArmKey, list[str]]
 
     @classmethod
@@ -941,10 +943,10 @@ class PBestTest(Test):
     abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = ABORT_LENS_SUPPRESS
     # A PoBB stop ends the buying of an arm: its election reads it on its draw.
     stop_disqualifies: ClassVar[bool] = False
+    races_adopted: ClassVar[bool] = True
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
-        # The one prior no arm of this round labels; a cell it never answered is caught up, never borrowed.
         lineage = ctx.read(Lineage)
         parent = ArmKey(lineage.adopted.id)
         self._replay = ctx.read(Replay)
@@ -967,8 +969,8 @@ class PBestTest(Test):
             else fit_theta(responses_of(own_rows), ruler.entries(), binary=responses_binary(own_rows))
         )
         self._round_theta = None if seated is None else seated[0]
-        # The field borrows none of the adopted's rows: it is caught up on each cell an arm walks, the
-        # rows the round banks as its reading, so a replay re-reads the field the live check read.
+        # The field borrows none of those rows: the adopted walks the round's own beside the arms, which the round
+        # banks as its reading, so a replay re-reads the field the live check read.
 
     @classmethod
     def limits(cls, node: str, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:

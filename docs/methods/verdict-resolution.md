@@ -293,8 +293,8 @@ start, `per_decision` (the default) the survivors' in PoBB's last field fit, lin
 on the cells it carries (`rasch.py::theta_on_ruler`). A cold ruler tells every row alike, so the draw's
 order stands. An arm cut short read the rows its race chose, no blind prefix; the election pairs it
 with the adopted on the rows both answered. Every survivor answers the same next
-row under `pobb.shape: per_candidate`, rows of its own under `per_round` (the default). A row the adopted never answered is caught up as on the draw, so
-PoBB's field always holds the adopted on the rows the arms raced.
+row under `pobb.shape: per_candidate`, rows of its own under `per_round` (the default). The adopted walks the
+draw beside them (`runner/measure.py::measure_population`), so PoBB's field holds it on rows the arms raced.
 
 **PoBB reads every answered cell** (`race.py::PoBBCheck.check`), on the ruler and off it: an
 off-ruler cell enters the field fit, and only the shift onto the ruler's scale reads the cells the
