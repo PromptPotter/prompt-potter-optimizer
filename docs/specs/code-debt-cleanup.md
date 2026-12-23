@@ -791,10 +791,19 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   committed step home, landed) reads a cursor of a home's pre-landing stamp against the walked ledger.
   **Re-test:** a leg resumes such a cursor.
 - **A change is found by a stat walk on a clock, never announced** (h1, 12-23): `cycle_reads.py::feed_frames`,
-  `cycle_event_frames`. Root: a read row names the logs it folds, and its streams wait on their writes. Blocked by
-  two facts no write marks: `interlock.py::admission_closed`'s deploy lock and
-  `send_pacing.py::throttle_stall_seconds` both move `machine_status.py::machine_version`.
+  `cycle_event_frames`. Root: a read row names the logs it folds, and its streams wait on their writes. The streams'
+  wait is chain h1d's, after r24k (h1b closed the stamp, the throttle bound and the deploy's take).
   **Re-test:** `infrastructure/CLAUDE.md`'s clock probe prints 0.
+- **A wait re-makes a deleted subject's directory** (h1b, 12-23; chain h1e): `store/io.py::rung_until` listens through
+  `_created`, which makes every missing parent that is no anchor. `commands/dispatcher.py::_settled` and
+  `host_surface.py::_task_result` wait on an account's command log, and `spend_book.py` on its charges book, so an
+  account erased while one waits has its directory re-made (the mechanism run on Windows; the callers read). Root: a
+  wait makes no directory. **Re-test:** a waiter on a deleted workspace's log leaves no directory.
+- **`sweep_deaths` never restarts after a fault** (h1b, 12-23; chain h1d): `reaper.py::sweep_deaths`' `except*` files
+  the fault and ends, so no later death is filed. **Re-test:** a fault in one sweep leaves the next death filed.
+- **The registry's capacity is a callable of a count nothing varies by** (h1b, 12-23; chain h1c, after b2):
+  `jobs/registry.py::JobRegistry.__init__`'s `capacity` and its 16 `capacity=lambda` sites under `tests/edges`.
+  **Re-test:** `git grep -c "capacity=lambda" -- tests` prints nothing.
 - **A read row names no log it folds** (h1, 12-23; chain r24k): none of the 40 rows in `read_params.py` states what
   it stands on, so each validator is hand-built. **Re-test:** every row declares it.
 - **The browser says what each read stands on** (h1, 12-23; r24g): `webapp/lib/api/reads.ts`'s `subject:` lines

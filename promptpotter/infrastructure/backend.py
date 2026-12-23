@@ -34,8 +34,8 @@ from promptpotter.infrastructure.llm.send_pacing import (
     SendBudget,
     Wake,
     drawn_budget,
+    give_back_wait,
     loop_now,
-    report_throttle_stall,
 )
 from promptpotter.infrastructure.llm.spend_book import (
     UNREAD_SEND,
@@ -174,7 +174,7 @@ class MachineSlots:
         started, pause = loop_now(), run_scope().pause
         handed = await_lock(*(self._root / f"{name}.lock" for name in names))
         held = await (handed if pause is None else handed_unless(handed, pause.pause_requested, *pause.rung_by))
-        report_throttle_stall(loop_now() - started)
+        give_back_wait(loop_now() - started)
         if held is None:
             raise asyncio.CancelledError("machine-slot wait aborted")
         return held
@@ -295,7 +295,7 @@ class BackendClient[C: CellConnector]:
             started = loop_now()
             await asyncio.sleep(_OUTAGE_POLL_S)
             answered = await self._connector.unreachable(self._endpoint) is None
-            report_throttle_stall(loop_now() - started)
+            give_back_wait(loop_now() - started)
             if answered:
                 return True
         return False

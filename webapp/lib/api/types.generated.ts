@@ -142,7 +142,7 @@ export interface QuotaStatus {
   /** The machine's `MACHINE_RUN_CAPACITY`. */
   ceiling: number;
   /** `machine` while `max_concurrent_cycles` passes `ceiling`, else null. */
-  bound: 'throttle' | 'machine' | null;
+  bound: 'machine' | null;
   campaigns_today: number;
   max_campaigns_per_day: number;
 }
@@ -234,13 +234,9 @@ export interface CycleHop {
 }
 
 export interface MachineStatusResponse {
-  /** Campaigns the machine admits now: `ceiling`, lowered while the throttle
-   * stalls. */
-  capacity: number;
-  /** The operator's `MACHINE_RUN_CAPACITY`, set in the server environment. */
+  /** Campaigns the machine admits at once: the operator's `MACHINE_RUN_CAPACITY`,
+   * set in the server environment. */
   ceiling: number;
-  /** `throttle` while `capacity` is below `ceiling`; else null. */
-  bound: 'throttle' | 'machine' | null;
   /** Machine slots held machine-wide, whoever holds them; `running` may list fewer. */
   occupied: number;
   /** Its own jobs in flight, oldest first; all to the host or scope `all`. */
@@ -5755,7 +5751,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c009b60e7da50df3";
+export const SERVED_CONTRACT = "d606b6a7e4f46c4f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6006,7 +6002,7 @@ export type GuardState = 'controlled' | 'uncontrolled' | 'differs';
 export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 
 // promptpotter.application.jobs.capacity::SlotBound
-export type SlotBound = 'throttle' | 'machine';
+export type SlotBound = 'machine';
 
 // promptpotter.shared.errors::LaunchRefusalReason
 export type LaunchRefusalReason = 'used_up' | 'held' | 'over_declared' | 'no_key' | 'unpriced';
@@ -6371,7 +6367,6 @@ export const SUBJECT_KIND_LABELS: Record<'campaign' | 'cycle' | 'candidate', str
 
 // Mirror of application/jobs/capacity.py::SLOT_BOUND_WORDS, in display order.
 export const SLOT_BOUND_WORDS: Record<SlotBound, string> = {
-  "throttle": "admitting {capacity} of {ceiling} while the provider throttle is saturated",
   "machine": "This account's limit of {max_concurrent_cycles} is above the machine's {ceiling}, so the machine is what binds.",
 };
 
@@ -7026,7 +7021,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [GUARD_STATE_INFO, ["controlled", "uncontrolled", "differs"]],
   [VERDICT_ABSENT_INFO, ["under_two_cells", "pending"]],
   [SUBJECT_KIND_LABELS, ["campaign", "cycle", "candidate"]],
-  [SLOT_BOUND_WORDS, ["throttle", "machine"]],
+  [SLOT_BOUND_WORDS, ["machine"]],
   [LAUNCH_REFUSAL_LABELS, ["used_up", "held", "over_declared", "no_key", "unpriced"]],
   [SNIPPET_FACET_WORDS, ["source", "method", "pack", "tag"]],
   [ABORT_LENS_LABELS, ["abort:all_off"]],

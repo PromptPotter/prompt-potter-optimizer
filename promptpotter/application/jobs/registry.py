@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import IO
 
 from promptpotter.application.jobs import spawning
-from promptpotter.application.jobs.capacity import resolve_run_capacity, run_limit
+from promptpotter.application.jobs.capacity import run_limit
 from promptpotter.application.jobs.interlock import (
     ADMISSION_CLOSED_WORDS,
     AdmissionClosed,
@@ -97,7 +97,7 @@ class JobRegistry:
 
     @classmethod
     def attach(cls, jobs_dir: Path) -> JobRegistry:
-        return cls(jobs_dir, capacity=resolve_run_capacity)
+        return cls(jobs_dir, capacity=lambda _live: settings.MACHINE_RUN_CAPACITY)
 
     def __init__(self, jobs_dir: Path, *, capacity: Callable[[int], int]) -> None:
         self.jobs_dir = jobs_dir

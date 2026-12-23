@@ -39,6 +39,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A campaign paused inside a round resumes after an upgrade instead of forking**, and an export names the optimizer that ran the round its prompt was measured in.
 - **A self-optimization seat runs the same whether its outer run optimizes or compares.**
+- **Machine status shows one ceiling**: a throttled scoring pass, check-in or exiting run no longer holds a launch back; each sender still slows its own sends.
 - **A run that ends without closing a round reads its held-out bench for its origin**, so campaigns run at zero rounds can be compared.
 - **A parity check shows which optimizer call wrote an arm**, and a stuck terminal leg fails by name instead of hanging the gate.
 - **A self-optimization candidate an inner optimizer refuses while reading its settings** is recorded as that candidate's failure and names the inner task it was set up for.

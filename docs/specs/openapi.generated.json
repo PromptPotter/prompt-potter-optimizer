@@ -11619,29 +11619,13 @@
       "MachineStatusResponse": {
         "additionalProperties": false,
         "properties": {
-          "bound": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SlotBound"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`throttle` while `capacity` is below `ceiling`; else null."
-          },
           "busy": {
             "description": "True iff no machine slot is free past those the queue's heads take: a launch then queues.",
             "title": "Busy",
             "type": "boolean"
           },
-          "capacity": {
-            "description": "Campaigns the machine admits now: `ceiling`, lowered while the throttle stalls.",
-            "title": "Capacity",
-            "type": "integer"
-          },
           "ceiling": {
-            "description": "The operator's `MACHINE_RUN_CAPACITY`, set in the server environment.",
+            "description": "Campaigns the machine admits at once: the operator's `MACHINE_RUN_CAPACITY`, set in the server environment.",
             "title": "Ceiling",
             "type": "integer"
           },
@@ -11708,9 +11692,7 @@
           }
         },
         "required": [
-          "capacity",
           "ceiling",
-          "bound",
           "occupied",
           "running",
           "queued",
@@ -19174,7 +19156,6 @@
       "SlotBound": {
         "description": "What holds a launch below the slots it is offered, as `SLOT_BOUND_WORDS` words it.",
         "enum": [
-          "throttle",
           "machine"
         ],
         "title": "SlotBound",

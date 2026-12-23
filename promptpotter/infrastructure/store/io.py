@@ -101,7 +101,7 @@ if sys.platform == "win32":
     )
 
     def _open_stamp(name: str) -> int:
-        """Shared for delete, so a stamp held open never blocks a delete of its subject (NTFS
+        """Shared for delete, so a stamp's open never blocks a delete of its subject (NTFS
         unlinks it at once); append-only, so each byte lands at the end however it was truncated."""
         append_and_stat, share_all, open_always, normal = 0x0004 | 0x0080, 0x7, 4, 0x80
         handle = _kernel32.CreateFileW(name, append_and_stat, share_all, None, open_always, normal, None)
@@ -227,7 +227,7 @@ _HOMES: set[str] = set()
 
 
 def open_home(home: Path) -> None:
-    with _STAMPS_LOCK:
+    with _STAMP_LOCK:
         _HOMES.add(_spelled(home))
 
 
@@ -271,37 +271,28 @@ def stamp(path: Path | str) -> None:
                 _compact_stamp(root)
 
 
-# Name → this process's one write handle on that stamp, the oldest closed past `_STAMPS_HELD`. A
-# handle its name no longer reaches (its subject deleted, or another process moved it) is closed,
-# and its byte written again on a fresh open; this process's own move closes them first.
-_STAMPS: dict[str, int] = {}
-_STAMPS_HELD = 64
-_STAMPS_LOCK = threading.Lock()
+# One lock over a stamp's open-to-close and `move_tree`'s rename: this process holds no stamp open under its own move.
+_STAMP_LOCK = threading.Lock()
 
 
 def _stamped(name: str) -> int:
-    with _STAMPS_LOCK:
-        for _ in range(2):
-            if (fd := _STAMPS.get(name)) is None:
-                fd = _STAMPS[name] = _open_stamp(name)
-                if len(_STAMPS) > _STAMPS_HELD:
-                    os.close(_STAMPS.pop(next(iter(_STAMPS))))
+    """Opened and closed per write, so a listener hears it (rule one of `infrastructure/CLAUDE.md`'s wait); a subject
+    deleted between the open and the write loses that one byte."""
+    with _STAMP_LOCK:
+        fd = _open_stamp(name)
+        try:
             os.write(fd, b".")
-            if _names_its_file(name, st := os.fstat(fd)):
-                break
-            os.close(_STAMPS.pop(name))
-        return st.st_size
+            return os.fstat(fd).st_size
+        finally:
+            os.close(fd)
 
 
 def move_tree(src: Path, dst: Path) -> None:
-    """THE move of a directory a subject root may sit in: this process's stamps under it close first, since Windows
-    moves no directory a handle is open below (another process's refuses it, a `PermissionError`). Its fold
-    checkpoints are filed at the path it left (`checkpoints_of`), so they go."""
-    under = _spelled(src) + os.sep
-    with _STAMPS_LOCK:
-        for name in [held for held in _STAMPS if _spelled(held).startswith(under)]:
-            os.close(_STAMPS.pop(name))
-        os.rename(long_form(src), long_form(dst))
+    """THE move of a directory a subject root may sit in, under the stamp's lock and retried: Windows moves no directory
+    a handle is open below, and another process's stamp holds one for its write. Its fold checkpoints are filed at the
+    path it left (`checkpoints_of`), so they go."""
+    with _STAMP_LOCK:
+        _retried(lambda: os.rename(long_form(src), long_form(dst)))
     drop_checkpoints(src)
 
 
