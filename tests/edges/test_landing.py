@@ -422,7 +422,7 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     torn_dir = campaigns.campaign_root_dir(torn_hop.campaign_id)
     assert campaigns.iter_campaign_dirs() == [campaigns.campaign_root_dir(kept_hop.campaign_id)]
     # A mint's job names its cycle before the mint writes any of it.
-    holders = JobRegistry(built_stores.jobs_dir, capacity=lambda _live: 1)
+    holders = JobRegistry(built_stores.jobs_dir, capacity=1)
     (holding,) = request_jobs(
         stores=built_stores, job_registry=holders, holder=CampaignLaunch("ds1", slot="machine"), hop=None
     ).jobs

@@ -68,7 +68,7 @@ class _HeldSlot(NamedTuple):
 
 def _held_slot(tmp_path: Path) -> _HeldSlot:
     """A one-place machine whose place ada's campaign holds."""
-    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=1)
     ada_hop = CycleHop(campaign_id="camp-ada", cycle_id="cycle_ada")
     held = registry.create(
         user_id="ada-id",
