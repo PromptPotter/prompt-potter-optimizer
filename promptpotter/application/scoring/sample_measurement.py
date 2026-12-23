@@ -4,7 +4,6 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from math import isfinite
 from pathlib import Path
 from statistics import fmean
 from types import TracebackType
@@ -268,9 +267,7 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
         reported = ReportedSpend(tuple(parts), unread=unread or search.closed_unread)
         if node is None:
             return reported, CellBill(row, undeclared_search=usd or None)
-        # No row reads a NaN or an infinity back: its bill alone keeps one, and the row's replay leaves it out.
-        steps = {**row.step_tokens, node: search} if isfinite(usd) else row.step_tokens
-        return reported, CellBill(replace(row, step_tokens=steps))
+        return reported, CellBill(replace(row, step_tokens={**row.step_tokens, node: search}))
 
     return billed
 
