@@ -105,21 +105,22 @@ nodes:
     config: {}
   # A candidate keeps measuring while its share of P(best of the field) holds, the field every arm
   # standing and the adopted pick, never cut; ε is a family-wise share, so a field of six reads 1/6
-  # apiece on a tie (`methods/candidate-elimination.md`).
+  # apiece on a tie (`methods/candidate-elimination.md`). The arms walk in step, so a cut compares
+  # them on the same rows, a block at a time (§ What a race in step is worth).
   pobb:
     member: pobb
     optimizer:
       param_keys: [epsilon, stops_on]
     config:
-      epsilon: 0.05
-      epsilon_floor: 0.05
+      epsilon: 0.02
+      epsilon_floor: 0.02
       stops_on: p_best
       cuts_on: "p_best(objective, over=entrants)"
       bound_on: "e_process(fitness, over=racing)"
       row_choice: informative
       refit: per_decision
-      shape: per_round
-      dispatch: rolling
+      shape: per_candidate
+      dispatch: batch
       read_order: launch
   # The next parent: the arm ranked first on `elects_on` of those `crown` reads true for
   # (`election.py::RoundWinner.decide`), else the round's leader where the adopted did not beat it.

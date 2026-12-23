@@ -751,4 +751,11 @@ routing before the library grows.
   regimes) is paid to 6. The floor, which also gates ruler warmth, is the cost lever, not the order
   the calls go out in. The switches above and that floor are ablated on cost and wall clock per
   decided round, read on held-out rows, so each setting is a measured choice and none is assumed by
-  another. The paper runs the shipped defaults.
+  another. The paper runs the shipped defaults. **Its offline part is read** (rc1, 12-23; numbers in
+  [`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § What a race in step is worth):
+  222 banked race rounds replayed, `per_round` with `rolling` against `per_candidate` with `batch` in blocks of 12
+  and ε 0.02, the adopted in the field. The rows bought are the same and the leader is wrongly cut about a tenth as
+  often, so the race in step ships; `per_round`, `rolling` and `arrival` stay as knobs. **Still open:** (1) that
+  reading on rounds it was not chosen on; (2) paid cost and wall clock per decided round on held-out rows; (3) whether
+  `rolling` holds up once its cuts compare arms at one depth, the default built toward above; (4) the block and the
+  floor apart, `elimination_n_min` still gating ruler warmth too.

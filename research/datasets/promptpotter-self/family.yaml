@@ -104,13 +104,12 @@ campaign:
           l1_patience: 1
       pobb:
         config:
-          # Per-campaign, NOT the global 0.05: one candidate-cell is a whole inner campaign, so a
+          # Per-campaign, NOT the manifest's 0.02: one candidate-cell is a whole inner campaign, so a
           # false survival (the rest of a 6-cell panel spent on an arm already losing) costs more
           # than a false cut (one arm of a 3-variant round). p_best is a share of the field, tied
-          # at 1/(k+1); the global 0.05 is 0.3 of a tie at its 5 variants, the 0.15 it replaced on
-          # the pairwise statistic (tied at 0.5), and this campaign's 0.30 there was 0.6 of a tie:
-          # 0.6 / 4 here, under the 0.25 a tied field holds (`epsilon_at_a_tied_share`).
+          # at 1/(k+1): 0.15 is 0.6 of the 0.25 a tied field of three holds (`epsilon_at_a_tied_share`).
           epsilon: 0.15
+          epsilon_floor: 0.05
 
 panel:
   # Each outer cell runs an inner campaign on a cheap proxy benchmark; docs/concepts/l4.md. One
