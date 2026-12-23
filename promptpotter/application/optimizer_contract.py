@@ -326,7 +326,7 @@ class Target(CycleRead, Protocol):
 
     def transcript(self, cell: GradedCell) -> Transcript | None:
         """What a row's run said: an L4 cell's inner campaign, read where it ran and once per
-        reader, else the model's reasoning."""
+        reader, else the model's reasoning, else, where it kept none apart, its whole reply."""
 
     @property
     def schema(self) -> PipelineSchema: ...
@@ -595,10 +595,10 @@ class NodeMember(Protocol):
 
 @dataclass(frozen=True)
 class CheckResult:
-    """Scored, never gating."""
+    """Scored, never gating; ``passed`` is ``None`` where the round asked nothing of the check."""
 
     check_id: str
-    passed: bool
+    passed: bool | None
     evidence: str
 
 

@@ -323,11 +323,11 @@ def framing_asks(framing: TaskDecomposition) -> list[str]:
 
 
 def check_fact(check: CheckResult) -> OptimizerFact:
-    """One behaviour check, scored and never gating: its value 1 where it passed, 0 where not."""
-    mark = "✓" if check.passed else "✗"
-    return stat_fact(
-        f"check_{check.check_id}", f"behaviour check {check.check_id}", f"{mark} {check.evidence}", float(check.passed)
-    )
+    """One behaviour check, scored and never gating: its value 1 where it passed, 0 where not, none where the
+    round asked nothing of it."""
+    mark = {True: "✓", False: "✗", None: "—"}[check.passed]
+    value = None if check.passed is None else float(check.passed)
+    return stat_fact(f"check_{check.check_id}", f"behaviour check {check.check_id}", f"{mark} {check.evidence}", value)
 
 
 def review_stat_fact(key: str, stat: ReviewStat) -> OptimizerFact:

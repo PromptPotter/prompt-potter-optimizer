@@ -89,8 +89,6 @@ MISS_NOTE_CAP = 120
 MISS_STEP_CAP = 160
 # The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size.
 MISS_ROWS_CAP = 20
-# Rows on a δ the ruler hands several cells carry no order among themselves, so a few stand for all.
-MISS_TIED_CAP = 5
 MEMORY_ROUND_CAP = 4
 # One loss is a noisy cell's chance flip; from here it is evidence about EDITING.
 LOST_CELL_MIN = 2

@@ -676,8 +676,8 @@ class ByCallIdentity:
             _recombine(obj, props, filler, call)
         elif layer == "l1_critique":
             # Read off the prompt as a model would: the rows a cluster may span are the `[#id]` marks.
-            # Pairs of them, then one row alone: the parse drops the lone row, and every pair where
-            # the detectable move is wider (`critique_response_model`), keeping the rest.
+            # Pairs of them, then one row alone: the parse drops the lone row
+            # (`critique_response_model`), keeping the rest.
             ids = _marks(prompt)
             clusters = [*(ids[k : k + 2] for k in range(0, min(len(ids), 4) - 1, 2)), ids[4:5]]
             obj["failure_highlights"] = [
