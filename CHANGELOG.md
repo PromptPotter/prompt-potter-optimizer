@@ -16,6 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A read asked again answers "unchanged" at every door's row**, so a page left open re-downloads only what moved.
 - **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. The upgrade translates every campaign's, draft's and dataset's `scoring:` into the map and drops nothing; a part's id is what its formula says.
 - **The webapp's matcher picker and weight dials are gone**: you edit the evaluator's text, and a weight is a factor in the composite's formula. A lens names a part as `evaluator:<name>=<expression>`.
 - **A part's unit follows the values it can take**: a 0/1 fitness, or a composite equal to one, reads as a rate.

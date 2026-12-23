@@ -10,9 +10,10 @@ import inspect
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Literal, Self, cast, get_args
+from typing import Any, ClassVar, Literal, Self, get_args
 
 from pydantic import BaseModel, Field, model_validator
+from pydantic_core import to_json
 
 from promptpotter.application import account, cycle_files
 from promptpotter.application.account_activity import (
@@ -29,7 +30,7 @@ from promptpotter.application.backend_listing import (
 )
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
-from promptpotter.application.command_reading import CommandReading, read_command
+from promptpotter.application.command_reading import CommandReading, launched_jobs, owned_command, read_command
 from promptpotter.application.commands.launching import fork_preview, start_preview
 from promptpotter.application.cycle_addressing import ActiveSessionResponse, followed_cycle, resolve_subject
 from promptpotter.application.cycle_files import FileContentResponse, FileScope, FilesResponse
@@ -52,10 +53,10 @@ from promptpotter.application.cycle_reads import (
 )
 from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
 from promptpotter.application.datasets.startability import offered_dataset
-from promptpotter.application.evidence.read import Evidence, evidence_version, select_evidence
+from promptpotter.application.evidence.read import Evidence, evidence_logs, located, select_evidence
 from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, StartPreview, dataset_price
-from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
+from promptpotter.application.hierarchy_listing import FoldedLogs, entry_logs, list_hierarchy, producer_of, store_roots
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
 from promptpotter.application.jobs.launcher.admission import account_wallet
 from promptpotter.application.jobs.machine_status import MachineStatusResponse, machine_status
@@ -90,9 +91,10 @@ from promptpotter.application.read_workers import off_loop
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, served_dashboard
 from promptpotter.application.views.measurement_log import CellsScope, cells_scope, measurement_log, open_cell
 from promptpotter.application.views.render.export import ExportFiles
+from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.campaign import ArmName
 from promptpotter.domain.cell_rows import Cell, CellsResponse
-from promptpotter.domain.command_kinds import ReadKind
+from promptpotter.domain.command_kinds import ReadKind, filable
 from promptpotter.domain.command_payloads import (
     ArmRequest,
     CampaignAddressed,
@@ -136,31 +138,31 @@ from promptpotter.shared.named_rows import require_own_docstring
 # Filled as each model declares the row it answers: the ONE row → params table.
 PARAMS_FOR_READ: dict[ReadKind, type[ReadParams]] = {}
 
-# How HTTP frames a row's answer: its model; its model under an ETag of the body, decided after
-# the work, for a read no input stamp covers (`hashed`); or the download its `ExportFiles` holds.
+# How HTTP frames a row's answer: its JSON, under an ETag of what it `folds`, or of the body, decided
+# after the work, where it reads what no `FoldedLogs` names (`hashed`: the network, a clock window, the
+# environment); or the download its `ExportFiles` holds.
 type Framing = Literal["answer", "hashed", "file"]
 
 
-@dataclass(frozen=True, slots=True)
-class Validated:
-    """A row's input stamp, on which "unchanged" is answered before *build* runs: an input left out of
-    *version* goes stale."""
-
-    version: tuple[object, ...]
-    build: Callable[[], BaseModel]
+# What a row folds, and its build over what naming them located, run only where they moved.
+type Folds[M: BaseModel | None = BaseModel | None] = tuple[FoldedLogs, Callable[[], M]]
 
 
 @dataclass(frozen=True, slots=True)
 class ReadEnvelope:
-    """A read's one envelope: its *body*, ``None`` for "unchanged" against the validator the caller
-    held, and the *validator* a caller holds, ``None`` where the row declares none (`validates`)."""
+    """A read's one envelope: its *body* as JSON, ``None`` for "unchanged" against the validator the
+    caller held, and the *validator* a caller holds."""
 
-    body: BaseModel | None
-    validator: str | None
+    body: bytes | None
+    validator: str
 
 
-def _weak(hashed: str) -> str:
-    return f'W/"{hashlib.sha256(hashed.encode()).hexdigest()[:32]}"'
+def _json(answer: object) -> bytes:
+    return to_json(answer, by_alias=True, inf_nan_mode="null")
+
+
+def _weak(hashed: bytes) -> str:
+    return f'W/"{hashlib.sha256(hashed).hexdigest()[:32]}"'
 
 
 def _holds(held: str | None, validator: str) -> bool:
@@ -176,7 +178,7 @@ class ReadParams(StrictModel):
     is the read's one description, a host tool's and the route's alike; `route` is where
     `api/routers/reads.py` mounts it (a GET's fields not in the route ride the query, a POST's its
     body), `framing` how HTTP frames its answer, `frame` the one frame a stream documents and
-    `validated` the input stamp its envelope answers "unchanged" on (`enveloped`); `render` names its terminal text
+    `folds` the logs its envelope answers "unchanged" on (`enveloped`); `render` names its terminal text
     (`module:function` under `promptpotter`, each keyword-only parameter a flag of its verb),
     `relayed` has the host's admin bot relay its verb, and `host` whether a host calls it
     (`host_surface.py::HOST_TOOLS`, `embedded_run.py::answer_read`), as `Press.host` says of a
@@ -213,37 +215,36 @@ class ReadParams(StrictModel):
             raise TypeError(f"{read} already answers through {PARAMS_FOR_READ[read].__name__}")
         if not route.startswith("/"):
             raise TypeError(f"{cls.__name__} declares no route for {read}")
+        if frame is None and framing == "answer" and cls.folds is ReadParams.folds:
+            raise TypeError(f"{cls.__name__} declares neither the logs it folds nor `hashed`")
         cls.read, cls.route, cls.method = read, route, method
         cls.framing, cls.frame, cls.render, cls.relayed, cls.host = framing, frame, render, relayed, host
         PARAMS_FOR_READ[read] = cls
-
-    @classmethod
-    def validates(cls) -> bool:
-        """Whether the row's answer carries a validator: an input stamp (its own `validated`) or
-        its body's hash (`hashed`)."""
-        return cls.framing == "hashed" or cls.validated is not ReadParams.validated
 
     def answer(self, caller: Caller) -> object:
         """Overridden by each row's model; the override's return is the read's answer model."""
         raise NotImplementedError(type(self).__name__)
 
-    def validated(self, caller: Caller) -> Validated:
-        """The row's input stamp, declared by a row whose answer one covers (`validates`)."""
+    def folds(self, caller: Caller) -> Folds:
+        """The logs the row's answer folds, and beside them each fact no write marks: one left out goes stale."""
         raise NotImplementedError(type(self).__name__)
 
-    def enveloped(self, caller: Caller, held: str | None) -> ReadEnvelope:
-        """The row's answer against the validator *held*: "unchanged" before the build where an
-        input stamp covers it, after it where only the body's hash does. A row with no validator
-        answers its body."""
-        if self.framing == "hashed":
-            body = cast(BaseModel, self.answer(caller))
-            validator = _weak(body.model_dump_json(by_alias=True))
-            return ReadEnvelope(None if _holds(held, validator) else body, validator)
-        if not self.validates():
-            return ReadEnvelope(cast(BaseModel, self.answer(caller)), None)
-        stamp = self.validated(caller)
-        validator = _weak("\x1f".join(map(repr, (SERVING_PROCESS, *stamp.version))))
-        return ReadEnvelope(None if _holds(held, validator) else stamp.build(), validator)
+    async def enveloped(self, caller: Caller, held: str | None) -> ReadEnvelope:
+        """The row's answer against the validator *held*: "unchanged" before the build where its
+        logs answer it, after it where only the body's hash does (`hashed`)."""
+        if self.framing != "hashed":
+            return await off_loop(self._stamped, caller, held)
+        body = await off_loop(_json, await self.answered(caller))
+        validator = _weak(body)
+        return ReadEnvelope(None if _holds(held, validator) else body, validator)
+
+    def _stamped(self, caller: Caller, held: str | None) -> ReadEnvelope:
+        folded, build = self.folds(caller)
+        # A grant or a token's scope moves no log, yet every offer the body serves: the caller's kinds are stamped.
+        reader = caller.stores.identity
+        stood = (SERVING_PROCESS, str(reader.user_id), filable(reader), self, *folded.version)
+        validator = _weak("\x1f".join(map(repr, stood)).encode())
+        return ReadEnvelope(None if _holds(held, validator) else _json(build()), validator)
 
     async def answered(self, caller: Caller) -> object:
         """`answer`, awaited by every door alike: a sync answer reads the disk, so it runs off the
@@ -262,16 +263,15 @@ class _CycleRead(CycleAddressed, ReadParams):
 
 
 class _LeafServed(_CycleRead):
-    """A read served off its viewed cycle, stamped by its campaign's version in the leaf store,
-    whose feed frame re-asks it: it covers the derived phase's edges."""
+    """A read served off its viewed cycle, folding its campaign in the leaf store, whose feed frame
+    re-asks it: it covers the derived phase's edges."""
 
-    def served(self, cycle: ViewedCycle) -> BaseModel:
+    def served(self, cycle: ViewedCycle) -> BaseModel | None:
         raise NotImplementedError(type(self).__name__)
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds:
         cycle = self.viewed(caller)
-        read = {Path(cycle.stores.base_dir): frozenset({cycle.hop.campaign_id})}
-        return Validated((entries_version([cycle.stores], read), self), lambda: self.served(cycle))
+        return entry_logs(cycle.stores, [cycle.hop.campaign_id]), lambda: self.served(cycle)
 
 
 def _addressed(caller: Caller, address: str) -> Stores:
@@ -279,7 +279,7 @@ def _addressed(caller: Caller, address: str) -> Stores:
     return read_stores(caller.stores, Subject.parse_address(address).root_campaign_id)
 
 
-class MeParams(ReadParams, read=ReadKind.ME, route="/auth/me"):
+class MeParams(ReadParams, read=ReadKind.ME, route="/auth/me", framing="hashed"):
     """The caller's identity envelope; ``available_providers`` is the configured ones minus the
     connected one."""
 
@@ -292,6 +292,7 @@ class BulletinsParams(
     ReadParams,
     read=ReadKind.BULLETINS,
     route="/auth/bulletins",
+    framing="hashed",
     render="application.views.render.answers:bulletins",
     relayed=True,
 ):
@@ -301,14 +302,14 @@ class BulletinsParams(
         return account_bulletins(caller.stores)
 
 
-class UserSettingsParams(ReadParams, read=ReadKind.USER_SETTINGS, route="/auth/user-settings"):
+class UserSettingsParams(ReadParams, read=ReadKind.USER_SETTINGS, route="/auth/user-settings", framing="hashed"):
     """The current user's preferences."""
 
     def answer(self, caller: Caller) -> account.UserSettings:
         return account.user_settings(caller.stores)
 
 
-class ApiTokensParams(ReadParams, read=ReadKind.API_TOKENS, route="/auth/api-tokens", host=False):
+class ApiTokensParams(ReadParams, read=ReadKind.API_TOKENS, route="/auth/api-tokens", framing="hashed", host=False):
     """The account's API tokens, oldest first, the revoked beside the live, each by its id, name,
     scopes and dates, never its text; and the scopes a new one may carry. Its owner's alone
     (`account.tokens`), read in its browser: no host calls it."""
@@ -317,7 +318,7 @@ class ApiTokensParams(ReadParams, read=ReadKind.API_TOKENS, route="/auth/api-tok
         return account.listed_tokens(caller.stores)
 
 
-class QuotaStatusParams(ReadParams, read=ReadKind.QUOTA_STATUS, route="/auth/quota-status"):
+class QuotaStatusParams(ReadParams, read=ReadKind.QUOTA_STATUS, route="/auth/quota-status", framing="hashed"):
     """The caller's live quota: usage is unclamped, and the ceilings are the resolved ones, never
     the raw nullable overrides."""
 
@@ -401,7 +402,7 @@ class CouponParams(ReadParams, read=ReadKind.COUPON, route="/auth/coupon", frami
         return coupon_status(caller.stores)
 
 
-class ActivityParams(ReadParams, read=ReadKind.ACTIVITY, route="/auth/activity"):
+class ActivityParams(ReadParams, read=ReadKind.ACTIVITY, route="/auth/activity", framing="hashed"):
     """Time-bucketed spend, requests and tokens over the window, each billed call at the price it
     was stamped with."""
 
@@ -416,7 +417,7 @@ class ActivityParams(ReadParams, read=ReadKind.ACTIVITY, route="/auth/activity")
         return account_activity(caller.stores, window=self.window, group_by=self.group_by)
 
 
-class ActiveSessionParams(ReadParams, read=ReadKind.ACTIVE_SESSION, route="/sessions/active"):
+class ActiveSessionParams(ReadParams, read=ReadKind.ACTIVE_SESSION, route="/sessions/active", framing="hashed"):
     """The run to follow, by one rule for every follower; nothing to follow is a null `hop` and
     the line saying why, never a not-found."""
 
@@ -428,6 +429,7 @@ class MachineStatusParams(
     ReadParams,
     read=ReadKind.MACHINE_STATUS,
     route="/machine-status",
+    framing="hashed",
     render="application.views.render.answers:machine_status",
 ):
     """Machine occupancy: how many campaigns may run here and how many do, and the slots the
@@ -447,11 +449,23 @@ class CommandParams(
     """One command the caller filed, by its id: where it stands, at the address it was filed
     on; a launch's by the jobs it launched. Not found for another's."""
 
+    def folds(self, caller: Caller) -> Folds:
+        """Its command's log, the box log its jobs move on and each launched cycle's ledger; and, unmarked, a filer's
+        death (its status), each job's and the liveness of what holds each cycle."""
+        stores, jobs = caller.stores, caller.jobs
+        owned = owned_command(stores, self.command_id)
+        launched = launched_jobs(jobs, owned) or []
+        hops = [job.hop for job in launched if job.hop is not None]
+        return FoldedLogs(
+            files=(stores.commands.path, jobs.jobs_dir / BOX_LOG_FILE, *map(stores.campaigns.ledger, hops)),
+            unmarked=(owned.status, *map(jobs.in_flight, launched), *(producer_of(stores, hop) for hop in hops)),
+        ), lambda: self.answer(caller)
+
     def answer(self, caller: Caller) -> CommandReading:
         return read_command(caller.stores, caller.jobs, self.command_id)
 
 
-class OptimizersParams(ReadParams, read=ReadKind.OPTIMIZERS, route="/optimizers"):
+class OptimizersParams(ReadParams, read=ReadKind.OPTIMIZERS, route="/optimizers", framing="hashed"):
     """The optimizers this install can run, one per registered manifest: what
     ``optimization.optimizer`` accepts."""
 
@@ -459,7 +473,7 @@ class OptimizersParams(ReadParams, read=ReadKind.OPTIMIZERS, route="/optimizers"
         return optimizer_roster(caller.stores.root)
 
 
-class LibraryParams(ReadParams, read=ReadKind.LIBRARY, route="/library"):
+class LibraryParams(ReadParams, read=ReadKind.LIBRARY, route="/library", framing="hashed"):
     """Every snippet the caller's library holds, the install's packs beside its own, for a target
     or an optimizer prompt alike."""
 
@@ -467,14 +481,16 @@ class LibraryParams(ReadParams, read=ReadKind.LIBRARY, route="/library"):
         return library(caller.stores.block_packs)
 
 
-class BackendsParams(ReadParams, read=ReadKind.BACKENDS, route="/backends"):
+class BackendsParams(ReadParams, read=ReadKind.BACKENDS, route="/backends", framing="hashed"):
     """Every registered connector, at the endpoint the operator configured for it."""
 
     def answer(self, caller: Caller) -> list[BackendResponse]:  # noqa: ARG002 -- install-wide
         return list_backends()
 
 
-class BackendHealthParams(ReadParams, read=ReadKind.BACKEND_HEALTH, route="/backends/{backend_id}/health"):
+class BackendHealthParams(
+    ReadParams, read=ReadKind.BACKEND_HEALTH, route="/backends/{backend_id}/health", framing="hashed"
+):
     """Whether a launch against this backend would be admitted, by the reading admission itself
     takes.
 
@@ -506,9 +522,8 @@ class HierarchyParams(
         inside = self.inside
         return read_stores(caller.stores, inside[0].campaign_id if inside else self.campaign)
 
-    def validated(self, caller: Caller) -> Validated:
-        version = entries_version([inner_tree(self.stores(caller), self.inside)])
-        return Validated((version, self), lambda: self.answer(caller))
+    def folds(self, caller: Caller) -> Folds:
+        return entry_logs(inner_tree(self.stores(caller), self.inside)), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> HierarchyResponse:
         stores, inside = self.stores(caller), self.inside
@@ -545,9 +560,9 @@ class HierarchyStepsParams(ReadParams, read=ReadKind.HIERARCHY_STEPS, route="/hi
             before=self.before,
         )
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds:
         steps = self.opened(caller)
-        return Validated(steps.validator, steps.window)
+        return steps.folds, steps.window
 
     def answer(self, caller: Caller) -> HierarchySteps:
         return self.opened(caller).window()
@@ -577,7 +592,7 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     def stores(self, caller: Caller) -> Stores:
         return _addressed(caller, self.address)
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds:
         """The stores the body reads for its address, a scoring pass on one among its live jobs
         (`hierarchy_listing.py::store_version`): its own campaign's family, which it builds, and each campaign
         enclosing it, down whose lines it is placed (`hierarchy_subtree.py::_Build.holding`); a sibling's is none."""
@@ -591,11 +606,10 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
             ),
             *((c.store, c.path[-1].campaign_id) for c in iter_family_cycles(stores, (*subject.inside, own))),
         ]
-        campaigns: dict[Path, frozenset[str]] = {}
+        campaigns: dict[Path, tuple[Stores, set[str]]] = {}
         for store, campaign_id in read:
-            campaigns[store.base_dir] = campaigns.get(store.base_dir, frozenset()) | {campaign_id}
-        version = entries_version([store for store, _ in read], campaigns)
-        return Validated((version, self), lambda: self.answer(caller))
+            campaigns.setdefault(store.base_dir, (store, set()))[1].add(campaign_id)
+        return FoldedLogs.of(entry_logs(*held) for held in campaigns.values()), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> HierarchyEntry:
         stores = self.stores(caller)
@@ -655,7 +669,7 @@ class CycleRoundParams(_LeafServed, read=ReadKind.CYCLE_ROUND, route="/cycles/{a
 
 
 class CycleRoundAuditParams(
-    _CycleRead, read=ReadKind.CYCLE_ROUND_AUDIT, route="/cycles/{address}/rounds/{round_num}/audit"
+    _LeafServed, read=ReadKind.CYCLE_ROUND_AUDIT, route="/cycles/{address}/rounds/{round_num}/audit"
 ):
     """The round's audit twin: the per-node LLM I/O, which the round beside it does not carry.
 
@@ -665,8 +679,11 @@ class CycleRoundAuditParams(
 
     round_num: int = Field(ge=0)
 
+    def served(self, cycle: ViewedCycle) -> RoundAudit | None:
+        return round_audit(cycle, self.round_num)
+
     def answer(self, caller: Caller) -> RoundAudit | None:
-        return round_audit(self.viewed(caller), self.round_num)
+        return self.served(self.viewed(caller))
 
 
 class CycleExportParams(
@@ -722,14 +739,14 @@ class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFee
         return feed_frames(caller)
 
 
-class CycleFilesParams(_CycleRead, read=ReadKind.CYCLE_FILES, route="/cycles/{address}/files"):
+class CycleFilesParams(_CycleRead, read=ReadKind.CYCLE_FILES, route="/cycles/{address}/files", framing="hashed"):
     """The recursive file tree of the cycle directory plus the campaign-level artifacts."""
 
     def answer(self, caller: Caller) -> FilesResponse:
         return cycle_files.list_cycle_files(self.stores(caller), self.path)
 
 
-class CycleFileParams(_CycleRead, read=ReadKind.CYCLE_FILE, route="/cycles/{address}/file"):
+class CycleFileParams(_CycleRead, read=ReadKind.CYCLE_FILE, route="/cycles/{address}/file", framing="hashed"):
     """The contents of one file under the addressed cycle's scope or its campaign's."""
 
     scope: FileScope
@@ -751,26 +768,27 @@ class EvidenceParams(
     decomposition, then a merged interval per subject with every pairwise test under the selected
     metric."""
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds[Evidence]:
         stores = caller.stores
+        subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in self.subject]
         # The grading subject's campaign is read too: its evaluator decides what the rest read under.
-        named = [*self.subject, self.graded_by] if self.graded_by else self.subject
-        subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in named]
-        return Validated((evidence_version(stores, subjects, self.dataset), self), lambda: self.answer(caller))
-
-    def answer(self, caller: Caller) -> Evidence:
-        stores = caller.stores
-        return select_evidence(
+        graded_by = resolve_subject(stores, Subject.parse(self.graded_by)) if self.graded_by else None
+        held = located(stores, subjects if graded_by is None else [*subjects, graded_by])
+        return evidence_logs(stores, held, self.dataset), lambda: select_evidence(
             stores,
-            subjects=[resolve_subject(stores, Subject.parse(raw)) for raw in self.subject],
+            subjects=subjects,
             dataset=self.dataset,
             grid=self.grid,
             include_ranking=self.ranking,
             include_winner_chain=self.winner_chain,
             include_config=self.config,
             metric=self.metric,
-            graded_by=resolve_subject(stores, Subject.parse(self.graded_by)) if self.graded_by else None,
+            graded_by=graded_by,
+            held=held,
         )
+
+    def answer(self, caller: Caller) -> Evidence:
+        return self.folds(caller)[1]()
 
 
 class HeadToHeadPriceParams(
@@ -778,6 +796,7 @@ class HeadToHeadPriceParams(
     ReadParams,
     read=ReadKind.HEAD_TO_HEAD_PRICE,
     route="/head-to-head/price",
+    framing="hashed",
     method="POST",
     render="application.views.render.answers:head_to_head_price",
 ):
@@ -792,7 +811,7 @@ class HeadToHeadPriceParams(
         return await dataset_price(caller.stores, self.plan, dataset)
 
 
-class DraftParams(DraftAddressed, ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}"):
+class DraftParams(DraftAddressed, ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}", framing="hashed"):
     """Re-open a check-in: its draft and its last resolver turn. Not found once started or
     discarded."""
 
@@ -805,6 +824,7 @@ class StartPreviewParams(
     ReadParams,
     read=ReadKind.DRAFT_START_PREVIEW,
     route="/drafts/{draft_id}/start-preview",
+    framing="hashed",
     method="POST",
 ):
     """The `start-checkin` press of this ask and what it costs: the launch's own fields, and the arms it starts as
@@ -857,6 +877,7 @@ class ForkPreviewParams(
     ReadParams,
     read=ReadKind.CYCLE_FORK_PREVIEW,
     route="/cycles/{address}/fork-preview",
+    framing="hashed",
     method="POST",
 ):
     """The `fork-cycle` press of this ask, with what the fork would meet: its steer's verdict on the
@@ -873,7 +894,11 @@ class ForkPreviewParams(
 
 
 class ConfigMapParams(
-    CampaignAddressed, ReadParams, read=ReadKind.CONFIG_MAP, route="/campaigns/{campaign_id}/config-map"
+    CampaignAddressed,
+    ReadParams,
+    read=ReadKind.CONFIG_MAP,
+    route="/campaigns/{campaign_id}/config-map",
+    framing="hashed",
 ):
     """One campaign's knob coupling and provenance map: what moves which estimand, what
     overwrites what, which knobs collide.
@@ -886,7 +911,11 @@ class ConfigMapParams(
 
 
 class CampaignStorageParams(
-    CampaignAddressed, ReadParams, read=ReadKind.CAMPAIGN_STORAGE, route="/campaigns/{campaign_id}/storage"
+    CampaignAddressed,
+    ReadParams,
+    read=ReadKind.CAMPAIGN_STORAGE,
+    route="/campaigns/{campaign_id}/storage",
+    framing="hashed",
 ):
     """On-disk size of the campaign tree, split into its MECE leaves. Not found on a
     cross-user read."""
@@ -895,7 +924,7 @@ class CampaignStorageParams(
         return campaign_storage(caller.stores, self.campaign_id)
 
 
-class WorkspaceStorageParams(ReadParams, read=ReadKind.WORKSPACE_STORAGE, route="/workspace/storage"):
+class WorkspaceStorageParams(ReadParams, read=ReadKind.WORKSPACE_STORAGE, route="/workspace/storage", framing="hashed"):
     """On-disk size per campaign across the caller's workspace, fattest first, archived
     campaigns included.
 
@@ -911,18 +940,24 @@ class ArchiveDatasetsParams(ReadParams, read=ReadKind.ARCHIVE_DATASETS, route="/
     """The datasets the account's measurement archive holds answers of, by label: the only scopes
     a compaction pass or a reclaim can name."""
 
+    def folds(self, caller: Caller) -> Folds:
+        # The archive's cells and the account's dataset labels.
+        return FoldedLogs(store_roots(caller.stores)), lambda: self.answer(caller)
+
     def answer(self, caller: Caller) -> ArchiveDatasets:
         return archive_datasets(caller.stores)
 
 
-class DatasetsParams(ReadParams, read=ReadKind.DATASETS, route="/datasets"):
+class DatasetsParams(ReadParams, read=ReadKind.DATASETS, route="/datasets", framing="hashed"):
     """Every dataset this identity may read: its own tenant origins, then install content."""
 
     def answer(self, caller: Caller) -> DatasetIndexResponse:
         return DatasetIndexResponse(datasets=list_datasets(caller.stores))
 
 
-class DatasetPipelineParams(ReadParams, read=ReadKind.DATASET_PIPELINE, route="/datasets/{name:path}/pipeline"):
+class DatasetPipelineParams(
+    ReadParams, read=ReadKind.DATASET_PIPELINE, route="/datasets/{name:path}/pipeline", framing="hashed"
+):
     """One dataset's declared pipeline, gated by the resolver every dataset read shares."""
 
     name: DatasetName = Field(min_length=1, description="The dataset name")
@@ -945,7 +980,7 @@ class DatasetCellsParams(
         return cells_scope(stores, self.name, scope=self.scope, at=self.at, address=self.address)
 
     def logged(self, cells: CellsScope) -> CellsResponse:
-        """Resolved here, lazily: `validated` builds the scope on every poll, an unmoved one
+        """Resolved here, lazily: `folds` builds the scope on every poll, an unmoved one
         reads nothing more."""
         return measurement_log(
             cells,
@@ -957,15 +992,15 @@ class DatasetCellsParams(
             status=self.status,
         )
 
-    def validated(self, caller: Caller) -> Validated:
+    def folds(self, caller: Caller) -> Folds:
         cells = self.scoped(caller.stores)
-        return Validated((cells.version(), self), lambda: self.logged(cells))
+        return cells.folds, lambda: self.logged(cells)
 
     def answer(self, caller: Caller) -> CellsResponse:
         return self.logged(self.scoped(caller.stores))
 
 
-class AnswerParams(ReadParams, read=ReadKind.ANSWER, route="/answers/{answer}"):
+class AnswerParams(ReadParams, read=ReadKind.ANSWER, route="/answers/{answer}", framing="hashed"):
     """One answer opened: its row assembled into a trace, graded as it was filed."""
 
     # `answer` on the wire; `answer` is the read's own method.
@@ -975,7 +1010,7 @@ class AnswerParams(ReadParams, read=ReadKind.ANSWER, route="/answers/{answer}"):
         return open_cell(caller.stores, self.answer_id)
 
 
-class OriginsParams(ReadParams, read=ReadKind.ORIGINS, route="/origins"):
+class OriginsParams(ReadParams, read=ReadKind.ORIGINS, route="/origins", framing="hashed"):
     """Every minted origin in the caller's tenant, newest first; a dataset no campaign ran is the
     ``datasets`` read's.
 

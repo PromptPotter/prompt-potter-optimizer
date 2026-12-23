@@ -5910,18 +5910,46 @@ export interface ReadAnswers {
   "user-settings": UserSettings;
   "workspace-storage": WorkspaceStorageResponse;
 }
-// The reads an ETag revalidates (`ReadParams.validated`, or a `hashed` framing): a client
+// The reads an ETag revalidates (`ReadParams.enveloped`): a client
 // keeps the tag of these alone.
 export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
+  "active-session",
+  "activity",
+  "answer",
+  "api-tokens",
+  "archive-datasets",
+  "backend-health",
+  "backends",
+  "bulletins",
   "campaign-pipeline",
+  "campaign-storage",
+  "command",
+  "config-map",
   "coupon",
   "cycle-dashboard",
+  "cycle-file",
+  "cycle-files",
+  "cycle-fork-preview",
   "cycle-round",
+  "cycle-round-audit",
   "dataset-cells",
+  "dataset-pipeline",
+  "datasets",
+  "draft",
+  "draft-start-preview",
   "evidence",
+  "head-to-head-price",
   "hierarchy",
   "hierarchy-steps",
   "hierarchy-subtree",
+  "library",
+  "machine-status",
+  "me",
+  "optimizers",
+  "origins",
+  "quota-status",
+  "user-settings",
+  "workspace-storage",
 ]);
 
 // promptpotter.domain.checkin_draft::SetupStep
