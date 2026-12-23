@@ -103,8 +103,9 @@ nodes:
     description: >-
       L1 Score: runs each candidate over the dataset, computes its evaluator's levels.
     config: {}
-  # A candidate keeps measuring while its share of P(best of the field) holds; ε is a family-wise
-  # share, so a field of six reads 1/6 apiece on a tie (`methods/candidate-elimination.md`).
+  # A candidate keeps measuring while its share of P(best of the field) holds, the field every arm
+  # standing and the adopted pick, never cut; ε is a family-wise share, so a field of six reads 1/6
+  # apiece on a tie (`methods/candidate-elimination.md`).
   pobb:
     member: pobb
     optimizer:

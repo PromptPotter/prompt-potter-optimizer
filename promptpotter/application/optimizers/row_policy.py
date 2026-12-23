@@ -233,7 +233,7 @@ def _settles[K: Hashable](read: FieldRead[K] | None, key: K, depth: int, out: in
     if out == 0 or depth + out < n_min:
         return False
     if read is not None and key in read.p_best and key not in read.bar:
-        # The parent stands no bar: the cut never decides it, so its calls settle nothing.
+        # The adopted stands no bar: the cut never decides it, so its calls settle nothing.
         return False
     if read is None or key not in read.p_best:
         return True
