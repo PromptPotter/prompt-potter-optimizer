@@ -74,7 +74,8 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
     (projects / "owner-9").mkdir(parents=True)
 
     def claim() -> str | None:
-        return claim_box(fact_root(), user_id="owner-9", email="owner-9@x.com")
+        with claim_box(fact_root(), user_id="owner-9", email="owner-9@x.com") as refused:
+            return refused
 
     assert claim() is not None and (projects / "default").is_dir(), "a claim merged two accounts"
     (projects / "owner-9").rmdir()

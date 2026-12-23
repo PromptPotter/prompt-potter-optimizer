@@ -1,14 +1,16 @@
 """The browser sign-in: above admission, since the host's first one claims the terminal's tree
 under the gate every destroyer holds (`jobs/launcher/opening.py::destroying`)."""
 
-from contextlib import ExitStack
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager, nullcontext
 from typing import NamedTuple
 
 from promptpotter.application import health
 from promptpotter.application.account import AccountCeilingError, Arrival, SignInRefusal, record_refusal, sign_in
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.config.settings import settings
+from promptpotter.config.paths import ACCOUNTS_LOCK
+from promptpotter.config.settings import LOCK_TIMEOUT, settings
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import accounts
 from promptpotter.infrastructure.identity.accounts import (
@@ -19,6 +21,7 @@ from promptpotter.infrastructure.identity.accounts import (
 )
 from promptpotter.infrastructure.identity.oidc import ProviderIdentity
 from promptpotter.infrastructure.outbound import forward_new_account_to_crm, notify_operator
+from promptpotter.infrastructure.store.io import held_lock
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.user_store import count_accounts
@@ -26,18 +29,22 @@ from promptpotter.shared.errors import CycleBusyError, fault_said
 from promptpotter.shared.identity import TERMINAL_IDENTITY_ID, IdentityContext, default_identity, display_name
 
 
-def claim_box(root: Root, *, user_id: str, email: str | None) -> str | None:
+@contextmanager
+def claim_box(root: Root, *, user_id: str, email: str | None) -> Iterator[str | None]:
     """`accounts.py::claim_default` under `destroying` of each of the terminal's campaigns, so no
-    run or pass takes a cycle of the tree it moves: ``None`` once claimed, else why it refused."""
+    run or pass takes a cycle of the tree it moves: ``None`` once claimed, else why it refused. The
+    accounts lock stays held inside, where the host's record is written, so no entry reads a box without a host."""
     terminal = build_stores(default_identity(tenant_id=TERMINAL_IDENTITY_ID), root=root)
     registry = JobRegistry.attach(terminal.jobs_dir)
-    try:
-        with ExitStack() as gated:
+    refused = None
+    with ExitStack() as held:
+        try:
             for campaign_id in terminal.campaigns.list_campaign_ids():
-                gated.enter_context(destroying(terminal, registry, campaign_id))
-            return accounts.claim_default(projects_root=root.projects_root, user_id=user_id, email=email)
-    except CycleBusyError:
-        return f"a run holds a cycle under {terminal.base_dir}: pause it or let it end, then sign in"
+                held.enter_context(destroying(terminal, registry, campaign_id))
+        except CycleBusyError:
+            refused = f"a run holds a cycle under {terminal.base_dir}: pause it or let it end, then sign in"
+        held.enter_context(held_lock(root.projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT))
+        yield refused or accounts.claim_default(projects_root=root.projects_root, user_id=user_id, email=email)
 
 
 def sign_in_refused(root: Root, provider: str, why: str, refusal: SignInRefusal) -> SignInRefusal:
@@ -97,12 +104,9 @@ def sign_in_oidc(
     rings = list[str]()
     # A blocked account still gets a session: the session seam empties its capabilities per request.
     blocked = resolve_access_state(verified.email, bundle.paths) == "blocked"
-    if host_admin and not blocked:
-        # The terminal's tree is the box's own, so who takes it is declared, never inferred from arrival order.
-        refused = claim_box(root, user_id=user_id, email=verified.email)
-        if refused is not None:
-            rings.append(f"Your sign-in did not claim this box: {refused}")
-    elif not blocked and accounts.host_user_id(root.projects_root) is None:
+    # The terminal's tree is the box's own, so who takes it is declared, never inferred from arrival order.
+    claiming = host_admin and not blocked
+    if not claiming and not blocked and accounts.host_user_id(root.projects_root) is None:
         why = (
             "HOST_ADMIN_EMAIL's account has not signed in yet"
             if settings.HOST_ADMIN_EMAIL.strip()
@@ -122,9 +126,12 @@ def sign_in_oidc(
     )
     refusal: SignInRefusal
     try:
-        # Resolved as every later request resolves it, so a delegate's sign-in lands where its commands do.
-        identity = identity_of_session(session, bundle)
-        arrival = sign_in(build_stores(identity, root=root), device=device)
+        with claim_box(root, user_id=user_id, email=verified.email) if claiming else nullcontext() as refused:
+            if refused is not None:
+                rings.append(f"Your sign-in did not claim this box: {refused}")
+            # Resolved as every later request resolves it, so a delegate's sign-in lands where its commands do.
+            identity = identity_of_session(session, bundle)
+            arrival = sign_in(build_stores(identity, root=root), device=device, claiming=claiming)
         return SignedIn(session_id, identity, arrival, device, host_admin, tuple(rings))
     except AccountCeilingError as full:
         rings.append(f"Sign-up refused for {verified.email or 'no email'}: {full.message}")

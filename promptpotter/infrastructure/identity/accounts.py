@@ -3,8 +3,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from promptpotter.config.paths import ACCOUNTS_LOCK
-from promptpotter.config.settings import LOCK_TIMEOUT, auth_is_open, settings
+from promptpotter.config.settings import auth_is_open, settings
 from promptpotter.domain.command_kinds import Door, NextAct
 from promptpotter.infrastructure.identity import bulletin_board
 from promptpotter.infrastructure.identity.grants import (
@@ -25,7 +24,7 @@ from promptpotter.infrastructure.identity.oidc import (
     load_provider_config,
 )
 from promptpotter.infrastructure.identity.tokens import TOKEN_CHARS, TOKEN_PREFIX, ApiToken, account_tokens, token_of
-from promptpotter.infrastructure.store.io import held_lock, move_tree
+from promptpotter.infrastructure.store.io import move_tree
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.user_store import User, UserStore, read_accounts
 from promptpotter.shared.errors import UnauthorizedError
@@ -52,30 +51,27 @@ logger = logging.getLogger(__name__)
 
 
 def claim_default(*, projects_root: Path, user_id: str, email: str | None) -> str | None:
-    """The host's account takes the terminal's: ONE act under the accounts lock, so no sign-in
-    opens either directory meanwhile; its caller holds the admission gate over the terminal's
-    cycles (`application/browser_sign_in.py::claim_box`). ``None`` once claimed; else why it refused, the
-    terminal's tree left in place so the host's next sign-in asks again."""
-    with held_lock(projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
-        user_dir = projects_root / user_id
-        default_dir = projects_root / TERMINAL_IDENTITY_ID
-        if not default_dir.is_dir():
-            return None
-        if user_dir.exists():
-            return f"both {default_dir} and {user_dir} exist: merge or remove one, then sign in"
-        # The terminal's record becomes the signer's before the rename, which commits the claim: a
-        # crash between the two leaves the terminal's tree for the next sign-in to claim again.
-        users = UserStore(default_dir)
-        if users.load() is not None:
-            users.update(
-                lambda held: held.model_copy(update={"user_id": user_id, "tenant_id": user_id, "email": email})
-            )
-        bulletin_board.rekey(IdentityPaths(projects_root).bulletins, old_id=TERMINAL_IDENTITY_ID, new_id=user_id)
-        try:
-            move_tree(default_dir, user_dir)
-        except PermissionError as refused:
-            return f"{default_dir} did not move ({refused.strerror}): close what holds it, then sign in"
-        logger.info("Claimed default tenant: %s → %s", default_dir, user_dir)
+    """The host's account takes the terminal's: its caller holds the admission gate over the terminal's
+    cycles and the accounts lock (`application/browser_sign_in.py::claim_box`), so no sign-in opens either
+    directory meanwhile. ``None`` once claimed; else why it refused, the terminal's tree left in place so
+    the host's next sign-in asks again."""
+    user_dir = projects_root / user_id
+    default_dir = projects_root / TERMINAL_IDENTITY_ID
+    if not default_dir.is_dir():
+        return None
+    if user_dir.exists():
+        return f"both {default_dir} and {user_dir} exist: merge or remove one, then sign in"
+    # The terminal's record becomes the signer's before the rename, which commits the claim: a
+    # crash between the two leaves the terminal's tree for the next sign-in to claim again.
+    users = UserStore(default_dir)
+    if users.load() is not None:
+        users.update(lambda held: held.model_copy(update={"user_id": user_id, "tenant_id": user_id, "email": email}))
+    bulletin_board.rekey(IdentityPaths(projects_root).bulletins, old_id=TERMINAL_IDENTITY_ID, new_id=user_id)
+    try:
+        move_tree(default_dir, user_dir)
+    except PermissionError as refused:
+        return f"{default_dir} did not move ({refused.strerror}): close what holds it, then sign in"
+    logger.info("Claimed default tenant: %s → %s", default_dir, user_dir)
     return None
 
 
