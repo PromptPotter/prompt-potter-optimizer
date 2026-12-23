@@ -531,14 +531,16 @@ class Narration:
     def _progress(self, wait: _Wait, record: LLMCallProgressRecord | CellBeatRecord, who: str) -> _Line | None:
         """A wait is a state with a start: said at its first beat, and again only where what it
         says moves (``detail`` VERBATIM, its inner campaign); its reader ages it off the start."""
-        inner, says = record.inner, (record.detail, record.inner)
+        cell = record if isinstance(record, CellBeatRecord) else None
+        inner = None if cell is None else cell.inner
+        says = (record.detail, inner)
         if self._waits.get(wait) == says:
             return None
         self._waits[wait] = says
         inner_at = None if inner is None else f"inner {inner.campaign_id}/{inner.cycle_id}"
         start = datetime.fromisoformat(record.timestamp) - timedelta(seconds=record.elapsed_s)
         since = f"since {start.astimezone(UTC):%H:%M:%S}Z"
-        arm = record.arm if isinstance(record, CellBeatRecord) else None
+        arm = None if cell is None else cell.arm
         return _Line("quiet", f"{who} waiting", _joined([since, record.detail, inner_at]), round=record.round, arm=arm)
 
     def _hold(self, key: str, record: ProviderHoldRecord) -> _Line | None:

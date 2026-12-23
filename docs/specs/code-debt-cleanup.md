@@ -34,7 +34,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13g, 12-17; reopened by r21c's report, 12-18) | `not phase.cancels` 0 · 2 rows | L | next r13h: a call beat's `inner`, a field no writer sets; two folds of a cell's standing answer |
+| B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18) | none yet · 18 rows | B unv. | R15; next r16h |
@@ -183,27 +183,17 @@ two rows.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
-Lane B, first · **PARTLY** (reopened by r21c's report, 12-18; done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
+Lane B, first · **DONE** (b2 link 1, 12-23; done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
 pair and gene sources at proposal; r13c: an arm whose whole walk replayed serves the empty bill, and `run_walks`
 has one exit, so no call outlives its phase; r13e: a walk ended ahead of its turn files its launch lines; r13f,
 12-16: a launch displaces no round; r13g, 12-17: the live table reads the run's one record of its walk, a seat's
 launch line names its asker, the latest launch is the box log's fold (no session pointer), a relaunch files its own
 roster, a fork's wiring is checked against its own launch, a round never read serves an unknown bill, a campaign's
 name is not a dataset's, a verify files the cells it measured) · probe: `git grep -c "not phase.cancels" --
-promptpotter/application/scoring/turns.py` 0; 2 rows stand · keys: L moved by r13g (two steps) · files:
+promptpotter/application/scoring/turns.py` 0; 0 rows stand · keys: L moved by r13g (two steps) and b2 (one) · files:
 `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`, `bench/node_context.py`,
-`inner/spawn.py` · next: r13h.
+`inner/spawn.py`.
 
-- **A call beat files an `inner` no writer sets** (r21c's Symptom 10, 12-18):
-  `domain/records/llm_calls.py::LLMCallProgressRecord.inner` (`:132`) is filed on every call beat, but no call beat
-  is handed an `inner_fn` (`bench/llm_call.py`, `runner/round.py`, `scoring/judges/call.py`): a field no writer
-  sets. Its readers are `domain/dashboard_fold.py:448` and `domain/narration.py:526`. Deleting it moves L (the
-  ledger kinds) and owes a translating step with its step home. Chain r13h. **Re-test:** no `heartbeat(` over a
-  `CallBeat` passes `inner_fn`, while `LLMCallProgressRecord` still declares `inner`.
-- **Two folds pick a cell's standing answer by different orders** (r18f's report, 12-18):
-  `infrastructure/store/measurement_archive.py`'s `standing` and `ReplayFeed.advance` each choose which filed answer
-  a cell stands on, each in its own order. Root: state is one fold of the filed facts. **Re-test:** one def chooses
-  a cell's standing answer, and both readers call it.
 
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note

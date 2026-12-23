@@ -65,12 +65,7 @@ async def heartbeat(
                     case CallBeat(call_id, node):
                         ledger.append(
                             LLMCallProgressRecord(
-                                call_id=call_id,
-                                node=node,
-                                round=round_num,
-                                elapsed_s=elapsed_s,
-                                detail=detail,
-                                inner=inner,
+                                call_id=call_id, node=node, round=round_num, elapsed_s=elapsed_s, detail=detail
                             )
                         )
                     case CellBeat(position):

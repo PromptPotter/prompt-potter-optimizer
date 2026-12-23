@@ -5397,6 +5397,22 @@ def _rounds_name_what_they_ran(tree: StepTree) -> None:
             tree.did["export(s) given the treatment their round ran"] += 1
 
 
+# ---- c057f951 → (b2): a judge is a part that sends; an answer is filed once -----------------------------------------
+
+
+def _call_beat_names_no_cycle(_ledger: Path, line: dict[str, Any]) -> bool:
+    """A call beat files no `inner`: no writer ever set one."""
+    return line["record_type"] == "llm_call_progress" and line.pop("inner", _ABSENT) is not _ABSENT
+
+
+def _judge_is_a_part(tree: StepTree) -> None:
+    """b2: a call beat files no `inner`, and every sample fold goes, a cache that one rank now re-reads."""
+    _mend_lines(tree, _LEDGER, _call_beat_names_no_cycle)
+    for fold in _archived(tree, "measurements/sample_folds/*.jsonl"):
+        tree.remove(fold)
+        tree.did["sample fold(s) dropped, a cache"] += 1
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -5727,5 +5743,11 @@ STEPS: tuple[Step, ...] = (
         "c057f951200d6232",
         "r19e: a paused round is keyed by what was decided; an export names the treatment its round ran",
         _rounds_name_what_they_ran,
+    ),
+    Step(
+        "c057f951200d6232",
+        "179664342033453f",
+        "b2: a judge is a part that sends; an answer is filed once",
+        _judge_is_a_part,
     ),
 )

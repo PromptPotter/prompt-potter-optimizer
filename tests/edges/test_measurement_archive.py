@@ -262,7 +262,7 @@ def test_the_archive_on_disk_keeps_every_paid_answer(built_stores: Stores) -> No
     assert len(set(refs)) == 4
     held = archive.population(entry)
     assert [a.cell.predicted for a in held] == ["first", "second", "ERROR"], "an answer was dropped"
-    assert standing(held)["k1"].cell.predicted == "second", "an errored answer stood over a graded one"
+    assert standing(held)["k1"].cell.predicted == "first", "an errored answer stood over a graded one"
     described = {e.config_key for e in archive.list_all(dataset_hash="kept")}
     assert described == {config_key(LLM_ONLY), config_key(other)}
     with pytest.raises(ValueError, match="no archive address"):

@@ -34,7 +34,7 @@ from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phase_acts import MeasureOpened, PassOpened, ProposeOpened, RowsRan, StepOpened
 from promptpotter.domain.phases import CampaignPhase, RunPhase
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
+from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.passes import CellBeatRecord, PassGradedRecord, SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import BackendWarningRecord, FlightRecord, FlightWaiting
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, line_standing
@@ -353,7 +353,6 @@ _Dashboarded = (
     | SampleScoredRecord
     | FlightRecord
     | LLMCallStartRecord
-    | LLMCallProgressRecord
     | CellBeatRecord
     | LLMCallRecord
 )
@@ -455,7 +454,7 @@ class DashboardFold:
                 self._waiting = record.waiting
             case LLMCallStartRecord():
                 self._open_calls[record.call_id] = record.node
-            case LLMCallProgressRecord() | CellBeatRecord():
+            case CellBeatRecord():
                 if record.inner is not None:
                     self._inner = record.inner
             case LLMCallRecord():
