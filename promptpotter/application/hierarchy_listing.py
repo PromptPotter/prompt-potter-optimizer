@@ -551,16 +551,23 @@ def store_roots(stores: Stores, campaign_ids: Collection[str] | None = None) -> 
     return tuple(dict.fromkeys((*campaigns, *own, stores.archive_home.root)))
 
 
-def definition_logs(stores: Stores, names: Iterable[str]) -> tuple[Path, ...]:
-    """Every file each definition named reads, in the tier its name resolves to; none where it resolves to none."""
+def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
+    """Every file each definition named reads, in the tier its name resolves to; a name no tier holds is itself a fact."""
     files: list[Path] = []
+    unheld: list[str] = []
     for name in sorted(names):
         try:
             dataset = resolve_dataset(stores, name)
         except DatasetAccessError:
-            continue
-        files += definition_files(dataset)
-    return tuple(files)
+            unheld.append(name)
+        else:
+            files += definition_files(dataset)
+    return FoldedLogs(files=tuple(files), unmarked=tuple(unheld))
+
+
+def producer_of(stores: Stores, hop: CycleHop) -> tuple[object, ...]:
+    """The liveness and beat of what holds the cycle, which no write marks."""
+    return producer_stamps(stores.campaigns.cycle_dir(hop), hop, stores.jobs_dir, stores.campaigns.claimer(hop))
 
 
 def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
@@ -568,20 +575,15 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
     its campaigns name, which no writer stamps, and each producer it holds, whose liveness and beat no write marks."""
     jobs = JobRegistry.attach(stores.jobs_dir)
     held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
-    return FoldedLogs(
-        store_roots(stores, campaign_ids),
-        definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held}),
-        tuple(
-            (
-                job.job_id,
-                *producer_stamps(stores.campaigns.cycle_dir(hop), hop, stores.jobs_dir, stores.campaigns.claimer(hop)),
-            )
-            for job in jobs.list_holding_spend()
-            if (hop := job.hop) is not None
-            and job.runs_in(stores.campaigns.workspace)
-            and (campaign_ids is None or hop.campaign_id in campaign_ids)
-        ),
+    producers = tuple(
+        (job.job_id, *producer_of(stores, hop))
+        for job in jobs.list_holding_spend()
+        if (hop := job.hop) is not None
+        and job.runs_in(stores.campaigns.workspace)
+        and (campaign_ids is None or hop.campaign_id in campaign_ids)
     )
+    named = definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held})
+    return FoldedLogs.of((FoldedLogs(store_roots(stores, campaign_ids), unmarked=producers), named))
 
 
 def account_version(stores: Stores) -> FoldedLogs:
@@ -593,11 +595,9 @@ def account_version(stores: Stores) -> FoldedLogs:
         return FoldedLogs()
     install = stores.root.install_datasets_root
     offered = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
-    return FoldedLogs(
-        (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir),
-        definition_logs(stores, offered),
-        tuple(sorted(draft_starts(stores).items())) if stores.drafts.draft_ids() else (),
-    )
+    starts = tuple(sorted(draft_starts(stores).items())) if stores.drafts.draft_ids() else ()
+    filed = (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir)
+    return FoldedLogs.of((FoldedLogs(filed, unmarked=starts), definition_logs(stores, offered)))
 
 
 def machine_version(jobs: JobRegistry) -> FoldedLogs:

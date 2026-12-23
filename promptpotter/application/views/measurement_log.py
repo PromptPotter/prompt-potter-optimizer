@@ -225,10 +225,8 @@ class CellsScope:
     @property
     def folds(self) -> FoldedLogs:
         """The leaf's store (a fork's chain is its), its scoped campaign's alone, and the authored definition."""
-        return FoldedLogs(
-            store_roots(self.art_store, None if self.hop is None else [self.hop.campaign_id]),
-            definition_logs(self.stores, [self.name]),
-        )
+        filed = store_roots(self.art_store, None if self.hop is None else [self.hop.campaign_id])
+        return FoldedLogs.of((FoldedLogs(filed), definition_logs(self.stores, [self.name])))
 
 
 def cells_scope(stores: Stores, name: str, *, scope: HeatmapScope, address: str | None, at: int | None) -> CellsScope:
