@@ -10,8 +10,7 @@ Base `58541eb64` (under `origin/arc/ln6`, not under `origin/release/next`; the b
 |---|---|
 | base + sg2 | `e51e39f5409ce5e6`, base's: sg2's report is right on its own base |
 | base to sg1 | `8e0f93fb1eac1c34`, sg1's reported value |
-| base to sg1, + sg2 | `00484e8f5b619349` |
-| base to lv1c, + sg2 (commit 4b) | `00484e8f5b619349` |
+| base to sg1, + sg2; and base to lv1c, + sg2 (commit 4b) | `00484e8f5b619349` |
 
 The nested L4 leg shares a data root with potter's straight run, which files five ruler lines first. Before sg1 the seats (`em_match`) read another
 scope than those lines (`part_738b8aa5` against `part_67ffdcc2`). sg1 puts both on `label_match`, one scope, so seats read the five; sg2 cuts them out.
@@ -44,9 +43,7 @@ Prefix: `package_lines` 116050 → 116020, `test_lines` 17524 → 17512, `test_f
 L4 legs sg1 names. sg2's and lv1c's named legs are among those eight, so their moves are not told apart here. capo, capo-pobb, gepa and levi: UNMOVED.
 
 **Holdout hunks:** `scripts/offline_run.py` +25/-13, lv1c's. Nothing else.
-
 **Steps:** r16n's now leaves `df6608f60ed0cc25` and enters `f0095fdc3984810e`; `step-homes` walks every home twice, green, r16n's own still at `c7c4c49dd6093142`.
-
 **What ln6 changed since `cc3418ad0`:** three regenerated files only (`behaviour_keys.json`, `estimator_corpus.json`, `served-values.generated.ts`).
 
 ## Where they meet (throwaway, on r16n to ds1)
@@ -63,19 +60,15 @@ Sent requests; hub banks are stand-ins, since Hugging Face is blocked here. The 
 | `run`, `dev` | hotpotqa-distractor | `em_match` | "... as the exact span the source states — e.g. **Arthur's Magazine**." |
 
 Reply form: the same text as the line sent, but justlogic's slot. No arithmetic or label seat is sent a span example.
-
 **The ruler**, same tree, `pin` paused at its origin, resumed with one arm editing only `l3_plan`: 5 origin seats and 4 arm seats, all since 0. All 99 inner
 ruler reads name their own campaign: no foreign line.
 
-## Decided in-run
-- r16p's ledger hunk met r16k's: the row "A campaign's share leaves out holds the cap counts" stays, cut to what "at least" leaves open.
-- r16n's second CHANGELOG line joins the line already there on impossible costs.
+**Decided in-run:** r16p's ledger hunk met r16k's: the row "A campaign's share leaves out holds the cap counts" stays, cut to what "at least" leaves open;
+r16n's second CHANGELOG line joins the line already there on impossible costs.
 
-## Rows closed
-By r16n and r16p, as their reports list; lv1c's two in R33.
+**Rows closed:** by r16n and r16p, as their reports list; lv1c's two in R33.
 
-## Rows to file (written in `6dfaeed14`)
-R16: sg2's three. R29: "A replayed send does not advance the offline world's turn". R32: "The composite block's reference is always absent", "A closed set is
+**Rows to file** (written in `6dfaeed14`). R16: sg2's three. R29: "A replayed send does not advance the offline world's turn". R32: "The composite block's reference is always absent", "A closed set is
 guessed from a share of the rows". R33: "Holdout: no invariant judges a lever arm". Rows now: R16 10, R29 12, R32 18, R33 11.
 
 ## Freeze sheet: NOT a freeze, the tip is unproven
