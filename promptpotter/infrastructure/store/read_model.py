@@ -816,8 +816,9 @@ class _CheckpointedTail(_LineTail):
             caught.remove(group)
             self._mark, self._lines = group.mark, group.lines
             self._feeder = self._held_from(group)
-        # A whole read restarts every held fold, adopted ones included.
+        # A whole read restarts every held fold, adopted ones included: those held are read after it.
         self._refresh()
+        held = self._feeder.folds
         for group in caught:
             if group.lines > self._lines or not self._fold_from(
                 joiner := self._held_from(group), group.mark, group.lines
