@@ -5,7 +5,7 @@ from collections.abc import Collection, Iterable
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple, Self
 
-from pydantic import model_validator
+from pydantic import Field, JsonValue, model_validator
 
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
@@ -324,8 +324,14 @@ class CommandKind(StrEnum):
         "delete-campaign", "campaign_acts:campaign_lifecycle", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-campaign"), True
     )
     # The label is how every other surface addresses the campaign to a human.
-    RENAME_CAMPAIGN = Row(
-        "rename-campaign", "campaign_acts:set_campaign_label", CAMPAIGN_LIFECYCLE_CAP, anyone("rename-campaign"), True
+    EDIT_CAMPAIGN = Row(
+        "edit-campaign",
+        "campaign_acts:edit_campaign",
+        CAMPAIGN_LIFECYCLE_CAP,
+        anyone("edit-campaign"),
+        True,
+        replay="campaign_acts:answered",
+        follow_up="{said}",
     )
     # Its purge step destroys paid spend.
     COMPACT_ARCHIVE = Row(
@@ -451,9 +457,13 @@ class CommandKind(StrEnum):
 
 
 class NextAct(PlainAct):
-    """A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads."""
+    """A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads; or an answer's
+    command, its payload whole."""
 
     kind: CommandKind | None = None
+    press: dict[str, JsonValue] | None = Field(
+        default=None, description="The whole payload of its `kind`, posted as served; null where the act names a field."
+    )
 
     @model_validator(mode="after")
     def _one_remedy(self) -> Self:
@@ -461,6 +471,8 @@ class NextAct(PlainAct):
             raise ValueError("an act reads a file or names a field, never both")
         if self.kind is None and not (self.field or self.reads):
             raise ValueError("an act with no kind sets a field or reads a file")
+        if self.press is not None and (self.kind is None or self.field):
+            raise ValueError("a whole payload is its kind's, beside no field")
         return self
 
     @property

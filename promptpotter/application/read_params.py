@@ -5,6 +5,7 @@ Every door reads through it: a route builds the model from its path and query, a
 call's arguments (`host_surface.py`), so a parse or a resolution lives here once.
 """
 
+import asyncio
 import hashlib
 import inspect
 from collections.abc import AsyncIterator, Callable
@@ -52,6 +53,7 @@ from promptpotter.application.cycle_reads import (
 )
 from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
 from promptpotter.application.datasets.startability import offered_dataset
+from promptpotter.application.evidence.head_to_head import campaign_answer
 from promptpotter.application.evidence.read import Evidence, evidence_version, select_evidence
 from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, StartPreview, dataset_price
@@ -761,7 +763,7 @@ class EvidenceParams(
 
     def answer(self, caller: Caller) -> Evidence:
         stores = caller.stores
-        return select_evidence(
+        read = select_evidence(
             stores,
             subjects=[resolve_subject(stores, Subject.parse(raw)) for raw in self.subject],
             dataset=self.dataset,
@@ -772,6 +774,10 @@ class EvidenceParams(
             metric=self.metric,
             graded_by=resolve_subject(stores, Subject.parse(self.graded_by)) if self.graded_by else None,
         )
+        if read.head_to_head is not None and (against := read.head_to_head.guard.campaign) is not None:
+            # On a read's own thread, whose loop its commands' prices are asked on.
+            read.head_to_head.answer = asyncio.run(campaign_answer(stores, against))
+        return read
 
 
 class HeadToHeadPriceParams(

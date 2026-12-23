@@ -16,7 +16,9 @@ from pydantic import (
     JsonValue,
     PlainSerializer,
     SecretStr,
+    SerializerFunctionWrapHandler,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -444,11 +446,32 @@ class DeleteCampaignPayload(ReasonedPayload, CampaignPayload, kind=CommandKind.D
 LifecyclePayload = ArchiveCampaignPayload | UnarchiveCampaignPayload | DeleteCampaignPayload
 
 
-class SetCampaignLabelPayload(CampaignPayload, kind=CommandKind.RENAME_CAMPAIGN):
-    """Name a campaign wherever it is named to a human; its id still addresses it."""
+class EditCampaignPayload(CampaignPayload, kind=CommandKind.EDIT_CAMPAIGN):
+    """Name a root, or move it into or out of a campaign; answered with what that campaign's roots now say side by
+    side, or the one priced command that would let them. Its id still addresses it, and nothing of it is measured
+    again."""
 
-    # Required, and `""` is the clear: a default would give "clear" two spellings.
-    label: str = Field(max_length=200, description='`""` restores the dataset-name fallback.')
+    label: str | None = Field(
+        default=None,
+        max_length=200,
+        description='Its name wherever a human reads it, its campaign\'s too; `""` restores the dataset-name fallback.',
+    )
+    campaign: ArmName | None = Field(
+        default=None,
+        description="The campaign it joins, by name, leaving the one it stands in; null leaves and joins none. Unsent "
+        "moves nothing.",
+    )
+
+    @model_validator(mode="after")
+    def _edits_something(self) -> EditCampaignPayload:
+        if self.label is None and "campaign" not in self.model_fields_set:
+            raise ValueError("an edit names a `label` or a `campaign`")
+        return self
+
+    # A null campaign leaves and an unsent one moves nothing, so the record keeps what was sent alone.
+    @model_serializer(mode="wrap")
+    def _as_sent(self, dump: SerializerFunctionWrapHandler) -> dict[str, JsonValue]:
+        return {name: value for name, value in dump(self).items() if name in self.model_fields_set}
 
 
 class DraftAddressed(CliSpelled):

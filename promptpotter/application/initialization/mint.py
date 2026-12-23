@@ -3,7 +3,7 @@ import functools
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from promptpotter.application.bench.fork import fork_config, fork_edge
 from promptpotter.application.config_map import bench_defaults_pin, measured_address
@@ -20,6 +20,7 @@ from promptpotter.application.datasets.draft_build import draft_task_context
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
 from promptpotter.application.datasets.startability import upload_source
+from promptpotter.application.initialization.roots import elected, stands_in, start_of
 from promptpotter.application.initialization.wiring import (
     bind_resolution,
     declare_run_wiring,
@@ -74,7 +75,7 @@ from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import RootStart, sent
 from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
-from promptpotter.domain.cycle_state import CYCLE_FACTS, LAUNCH_WIRING, RESOLVED_RUN
+from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
@@ -225,18 +226,27 @@ def _planned(
     res = configured.bound_resolution
     schema, pipeline_params = res.declared, configured.pipeline_params
     partition = runnable_partition(res, dataset, stores=session.store)
+    origin = resolve_origin_opt_search_point(
+        session.store.root.home,
+        dataset=session.dataset,
+        start=cycle.origin,
+        pipeline_params=pipeline_params,
+        schema=schema,
+    )
+    # `partition_bank` ranks its bench rows ahead of its demo rows, so a split that moved may hold a shot out.
+    shots = {key for prompt in origin.prompts.values() for key in prompt.shots}
+    if strays := shots - {row.key for row in partition.demo}:
+        raise OperatorInputError(
+            f"the prompt this starts from quotes {len(strays)} example row(s) this split keeps outside its demo pool, "
+            "where they may be graded: start it on the split it was found on",
+            code="pipeline_config_invalid",
+        )
     return CyclePlan(
         spec=spec,
         purpose=purpose,
         schema=schema,
         pipeline_params=pipeline_params,
-        origin=resolve_origin_opt_search_point(
-            session.store.root.home,
-            dataset=session.dataset,
-            start=cycle.origin,
-            pipeline_params=pipeline_params,
-            schema=schema,
-        ),
+        origin=origin,
         framing=campaign_framing(session.store, cycle.config, session.dataset),
         admits=campaign_admits(cycle.config, res.chain),
         partition=partition,
@@ -400,7 +410,7 @@ def root_lay(
             narrowing = laid.config.model_dump(mode="json", exclude_unset=True, include={"optimizer_narrowing"})
             origin = laid_over(ConfigLayers((), origin), {"pipeline_overlay": laid.start_overlay, **narrowing}).campaign
         else:
-            own = _start_of(stores, source)
+            own = start_of(stores, source)
         start, came_from = own, subject.address
         if alone:
             seed = {} if spec.run_seed is None else {"run_seed": spec.run_seed}
@@ -432,26 +442,6 @@ def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, Node
     return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions, "came_from": came_from})
 
 
-def _start_of(stores: Stores, root: Campaign) -> CycleStart | None:
-    minted = stores.campaigns.read(root.root_hop, CYCLE_FACTS).minted
-    return None if minted is None else minted.start
-
-
-def stands_in(stores: Stores, campaign: str) -> dict[str, str]:
-    """Each root of *campaign* started from a candidate of another root standing there, by campaign id, and that
-    source's: it reads in its source's place."""
-    standing = {root.campaign_id: root for root in stores.campaigns.roots(campaign).values()}
-    placed = {}
-    for campaign_id, root in standing.items():
-        start = _start_of(stores, root)
-        if start is None or start.came_from is None:
-            continue
-        source = Subject.parse_address(start.came_from)
-        if source.candidate_id and source.campaign_id in standing:
-            placed[campaign_id] = source.campaign_id
-    return placed
-
-
 def root_purpose(stores: Stores, campaign: str | None, held: Purpose, *, compared: bool) -> Purpose:
     """The fence of a root that *held* its source's purpose: *compared* (its act's roots are one comparison, or the
     campaign it is started into holds a fenced one), a comparison whose version its mint names."""
@@ -479,15 +469,15 @@ def _graded_on(res: Resolution, spec: RunSpec, drawn: PartitionRecord, origin: s
 
 def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
     """Each plan's headline one quantity with its campaign's oldest standing root's, or the first plan's where none
-    stands (`campaign.py::graded_apart`), under a name no standing root holds. A root whose place its act takes is not
+    stands (`campaign.py::graded_apart`), under a name no standing root holds. A root whose place another takes is not
     read against, and a copy stands where its source does. What only searched apart mints: the read serves it as not
     controlled (`head_to_head.py::pair_guard`)."""
     first, stores, name = plans[0], plans[0].session.store, plans[0].campaign
     assert name is not None, "a root is asked alike of the campaign it joins"
     refuse_root_named(stores, name)
-    standing = stores.campaigns.roots(name)
+    standing, replaced = stores.campaigns.roots(name), first.places | set(stands_in(stores, name).values())
     graded = [_graded_on(plan.session.bound_resolution, plan.spec, plan.drawn, plan.origin_hash) for plan in plans]
-    if read := {label: root for label, root in standing.items() if root.campaign_id not in first.places}:
+    if read := {label: root for label, root in standing.items() if root.campaign_id not in replaced}:
         called, oldest = next(iter(read.items()))
         drawn = drawn_partition(stores.campaigns, oldest.root_hop)
         root = _graded_on(resolved(stores, oldest.root_cycle), oldest.declaration.spec, drawn, oldest.root_content_hash)
@@ -557,8 +547,6 @@ async def root_plans(
     refusal it owes, before any label is taken or anything paid. *only* plans that label's root, for its own job."""
     stores = session.store
     sources = {root.label: root_source(stores, root.from_) for root in roots if root.from_ is not None}
-    # A root started from a candidate reads in its source's place.
-    places = frozenset(source.campaign_id for subject, source in sources.values() if subject.candidate_id)
     plans: list[CyclePlan] = []
     for root in roots:
         if only not in (None, root.label):
@@ -577,7 +565,17 @@ async def root_plans(
                     "an arm stops on its budget, never on a fitness: drop the halt fitness", code="arm_halt_refused"
                 )
             plan = resolve_cycle_plan(armed, config, purpose, dataset, start=laid)
-        plans.append(replace(plan, campaign=campaign, label=root.label, places=places))
+        plans.append(replace(plan, campaign=campaign, label=root.label))
+    # What `stands_in` will read of them once minted: the act's roots share its budget.
+    grades_origins = not copies and plans[0].spec.budget.rounds == 0
+    places = frozenset(
+        source.campaign_id
+        for root in roots
+        if (named := sources.get(root.label)) is not None
+        for subject, source in (named,)
+        if subject.candidate_id or (grades_origins and not root.patch.model_fields_set and not elected(stores, source))
+    )
+    plans = [replace(plan, places=places) for plan in plans]
     await refuse_unjoinable(plans)
     return plans
 
@@ -632,7 +630,7 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         # A campaign this copy opens holds its source too, which so far stood in none.
         held = plan.session.store.campaigns
         if (source := plan.copied) is not None and held.standing(source) is None and not held.roots(plan.campaign):
-            join(plan.session.store, source, plan.campaign, None, command_id=command_id)
+            file_root(plan.session.store, source, plan.campaign, None, command_id=command_id)
         plan, draw = _drawn(plan, plan.campaign)
     # Never sweep the inner tree here: its name carries the campaign id, so only ANOTHER's dies.
     hop = CycleHop(campaign_id=campaign_id, cycle_id=plan.cycle_id)
@@ -674,7 +672,7 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     declare_run_wiring(session, plan.cycle.config.optimization.budget)
     # Before its manifest, so a draw taken is counted whatever cuts the mint short.
     if plan.campaign is not None:
-        join(session.store, campaign, plan.campaign, plan.label, command_id=command_id)
+        file_root(session.store, campaign, plan.campaign, plan.label, command_id=command_id)
     # The mint's commit, last: a mint that dies before it leaves no campaign to list.
     campaigns.create_campaign(campaign)
     # The name labels the bank its newest campaign declares; an inner tree's datasets are the account's.
@@ -683,13 +681,22 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     return session
 
 
-def join(stores: Stores, root: Campaign, campaign: str, label: str | None, *, command_id: str | None) -> None:
-    """Files that *root* stands in *campaign*, called *label*, its own id where none is given."""
+def file_root(
+    stores: Stores,
+    root: Campaign,
+    campaign: str,
+    label: str | None,
+    *,
+    command_id: str | None,
+    state: Literal["joined", "left"] = "joined",
+) -> None:
+    """Files that *root* stands in *campaign*, called *label*, its own id where none is given, or that it left it: its
+    draw is its manifest's, so one that leaves and joins again is the same measurement."""
     line = CampaignRootRecord(
         subject=stores.campaigns.root_subject(root.campaign_id).key,
         campaign=campaign,
         name=label or root.campaign_id,
-        state="joined",
+        state=state,
         origin=root.root_content_hash,
         treatment=root.treatment.digest,
         draw=root.draw,

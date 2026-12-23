@@ -128,17 +128,17 @@ def root_request(raw: str) -> dict[str, Any]:
 
 def root_spec(root: RootStart) -> str:
     sets = [] if root.from_ is None else [f"from={root.from_}"]
-    sets += _paths(root.patch.model_dump(mode="json", exclude_unset=True))
+    sets += path_sets(root.patch.model_dump(mode="json", exclude_unset=True))
     return ":".join([root.label, ",".join(sets)] if sets else [root.label])
 
 
-def _paths(laid: Mapping[str, Any], under: str = "") -> list[str]:
-    """Each leaf of *laid* at its dotted path; a node's knob is laid as JSON (`_laid`), a string's quotes included."""
+def path_sets(laid: Mapping[str, Any], under: str = "") -> list[str]:
+    """Each leaf of *laid* at its dotted path, as `path_patch` lays it; a node's knob is laid as JSON (`_laid`), a string's quotes included."""
     out = []
     for key, value in laid.items():
         path = f"{under}{key}"
         if isinstance(value, dict) and value:
-            out += _paths(value, f"{path}.")
+            out += path_sets(value, f"{path}.")
         else:
             out.append(f"{path}={json.dumps(value) if '.nodes.' in path else spelled(value)}")
     return out
