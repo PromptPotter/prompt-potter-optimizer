@@ -1251,11 +1251,6 @@ class Listening:
                 await self.rung()
 
 
-# Line i of a keyed lock file names key i, and key i's lock is the byte at `_KEYED_AT + i`, past
-# every line: no two keys share a byte, and Windows' mandatory lock never refuses a read of a name.
-_KEYED_AT = 1 << 30
-
-
 class KeyHold:
     """A `KeyedLocks` key's lock, on its wait's own handle where it waited for one (`_waiting_handle`); a second
     release frees nothing."""
@@ -1277,27 +1272,26 @@ class KeyHold:
 
 
 class KeyedLocks:
-    """`take_lock` for many fixed-width keys in one file, made once: the kernel drops a key's lock
-    with its holder. Off Linux, POSIX's record lock is the process's (a second handle takes a held byte again,
-    and its close drops every one), so a process asks its own holds first and keeps one handle, on
-    Windows open only while it holds a key, and a key's wait there on a handle of its own (`_waiting_handle`).
-    A key is appended once, under the byte before the locks."""
+    """`take_lock` for many hex keys in one file, made once and left empty: the kernel drops a key's lock with its
+    holder. A key's byte is its own first 60 bits, past the file's end, which both kernels lock, so a hold reads and
+    writes nothing; two keys on one byte wait on each other needlessly, about 1 chance in 10^7 among a million keys.
+    Off Linux, POSIX's record lock is the process's (a second handle takes a held byte again, and its close drops
+    every one), so a process asks its own holds first and keeps one handle, on Windows open only while it holds a
+    key, and a key's wait there on a handle of its own (`_waiting_handle`)."""
 
     _books: ClassVar[dict[str, KeyedLocks]] = {}
     _books_lock: ClassVar[threading.Lock] = threading.Lock()
 
     @classmethod
-    def at(cls, path: Path, width: int) -> KeyedLocks:
+    def at(cls, path: Path) -> KeyedLocks:
         with cls._books_lock:
-            return cls._books.setdefault(long_form(path), cls(path, width))
+            return cls._books.setdefault(long_form(path), cls(path))
 
-    def __init__(self, path: Path, width: int) -> None:
-        self._path, self._width = path, width
+    def __init__(self, path: Path) -> None:
+        self._path = path
         self._lock = threading.Lock()
         self._freed = threading.Condition(self._lock)
         self._fd: int | None = None
-        self._slots: dict[bytes, int] = {}
-        self._read_off: tuple[int, int] | None = None
         # This process's keys, each held or being waited on in the kernel by one thread.
         self._held: set[int] = set()
 
@@ -1305,25 +1299,22 @@ class KeyedLocks:
         """Handed over as its holder lets go, this process's first, then the kernel's, for up to *wait_s*, so ``0`` is
         one try; ``None`` is another holder's, this process's included. A wedged holder refuses its waiter at the
         deadline; a wait given up frees the key it is handed later."""
-        if len(name := key.encode("ascii")) != self._width or b"\n" in name:
-            raise ValueError(f"{key!r} is no {self._width}-character key")
-        deadline = time.monotonic() + wait_s
+        slot, deadline = int(key[:15], 16), time.monotonic() + wait_s
         with self._lock:
-            while (slot := self._slot(self._opened(), name)) in self._held:
+            while slot in self._held:
                 if (left := deadline - time.monotonic()) <= 0 or not self._freed.wait(
                     None if math.isinf(left) else left
                 ):
-                    self._close_idle()
                     return None
-            self._held.add(slot)
             fd = self._opened()
+            self._held.add(slot)
         # Outside the book's lock: another process's holder is waited on, this process's other keys are not.
-        at, left = _KEYED_AT + slot, deadline - time.monotonic()
+        left = deadline - time.monotonic()
 
         def held_once_free() -> KeyHold:
             own = _waiting_handle(long_form(self._path))
             try:
-                _lock_at(fd if own is None else own, at, block=True)
+                _lock_at(fd if own is None else own, slot, block=True)
             except BaseException:
                 if own is not None:
                     os.close(own)
@@ -1332,7 +1323,7 @@ class KeyedLocks:
             return KeyHold(self, slot, own)
 
         try:
-            if _lock_at(fd, at):
+            if _lock_at(fd, slot):
                 return KeyHold(self, slot)
             if math.isinf(left):
                 return held_once_free()
@@ -1347,28 +1338,24 @@ class KeyedLocks:
         return None
 
     def _opened(self) -> int:
-        """Under the lock: the book's one handle. A file remade at the path (its archive deleted) names none of the
-        slots read."""
+        """Under the lock: the book's one handle, on the file now at the path (a deleted archive's is remade)."""
         fd, at = self._fd, long_form(self._path)
         if fd is not None and not self._held and not _names_its_file(at, os.fstat(fd)):
             os.close(fd)
-            self._fd, self._read_off = None, None
+            self._fd = None
         if self._fd is None:
             flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
             self._fd = _created(self._path, lambda: os.open(at, flags, 0o600))
-            st = os.fstat(self._fd)
-            if (st.st_dev, st.st_ino) != self._read_off:
-                self._slots, self._read_off = {}, (st.st_dev, st.st_ino)
         return self._fd
 
     def free(self, slot: int, own: int | None = None) -> None:
         if own is not None:
-            _unlock_at(own, _KEYED_AT + slot)
+            _unlock_at(own, slot)
             os.close(own)
         else:
             with self._lock:
                 assert self._fd is not None, "a key held on no handle"
-                _unlock_at(self._fd, _KEYED_AT + slot)
+                _unlock_at(self._fd, slot)
         self._let_go(slot)
 
     async def once_free(self, key: str) -> KeyHold:
@@ -1391,29 +1378,6 @@ class KeyedLocks:
         if not self._held and self._fd is not None and not _HOLDS_IDLE_HANDLE:
             fd, self._fd = self._fd, None
             os.close(fd)
-
-    def _slot(self, fd: int, name: bytes) -> int:
-        """Under the byte before the locks, waited on in the kernel with no deadline: its holder holds
-        it for one read and one line, and dies with it. A key read off the lines (each named once),
-        else appended at the last whole one, so a crashed append's torn tail is written over."""
-        line = self._width + 1
-        _lock_at(fd, _KEYED_AT - 1, block=True)
-        try:
-            os.lseek(fd, len(self._slots) * line, os.SEEK_SET)
-            tail = b""
-            while chunk := os.read(fd, 1 << 16):
-                tail += chunk
-            for at in range(0, len(tail) - line + 1, line):
-                self._slots[tail[at : at + line - 1]] = len(self._slots)
-            if (slot := self._slots.get(name)) is None:
-                if (slot := len(self._slots)) * line + line >= _KEYED_AT - 1:
-                    raise RuntimeError(f"{self._path} holds no room for another key")
-                os.lseek(fd, slot * line, os.SEEK_SET)
-                os.write(fd, name + b"\n")
-                self._slots[name] = slot
-            return slot
-        finally:
-            _unlock_at(fd, _KEYED_AT - 1)
 
 
 def held_lock(path: Path, *, wait_s: float) -> HeldLock:
@@ -1449,7 +1413,7 @@ _ARCHIVE_FILE = re.compile(rf"((?:{PROJECTS_DIR}|{re.escape(ARCHIVE_HOMES_DIR)})
 
 
 def archive_locks(measurements: Path) -> KeyedLocks:
-    return KeyedLocks.at(measurements / ARCHIVE_LOCKS_FILE, ADDRESS_HEX)
+    return KeyedLocks.at(measurements / ARCHIVE_LOCKS_FILE)
 
 
 def keyed_hold(rel: str) -> bool:
