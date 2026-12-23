@@ -436,6 +436,7 @@ CHECKS: tuple[Check, ...] = (
         "py",
         pytest(journeys=True),
         # One measured line per platform, judging alone: 929 MB Windows CI, 687 Linux (cloud, 4 cores), 12-10.
+        # Neither cap is raised since: r30l (12-23) read 838 Linux, 1225 at its base; its Windows CI reading is owed.
         mb=round(1.25 * (929 if sys.platform == "win32" else 687)),
         read_on=_BOTH,
         tier="landing",
