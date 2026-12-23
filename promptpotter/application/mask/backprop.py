@@ -108,11 +108,12 @@ def select_branch_round(
     if node not in picks:
         return ForkDecline.NO_PICK
     stale = {origin_id, picks[node].individual.id}
-    valued = [
-        a for a in (node, *_ancestors(stats, spine, node)) if a in qs and a in picks and is_leader_eligible(picks[a])
-    ]
-    if not valued:
+    levelled = [a for a in (node, *_ancestors(stats, spine, node)) if a in qs and a in picks]
+    if not levelled:
         return ForkDecline.NO_LEVEL
+    valued = [a for a in levelled if is_leader_eligible(picks[a])]
+    if not valued:
+        return ForkDecline.ONLY_CUT
     candidates = [a for a in valued if changing or picks[a].individual.id not in stale]
     if not candidates:
         return ForkDecline.NOTHING_NEW

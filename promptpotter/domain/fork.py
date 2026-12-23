@@ -35,6 +35,7 @@ class ForkDecline(enum.Enum):
 
     NO_PICK = "the round it was proposed in holds no pick on the line's spine"
     NO_LEVEL = "no pick on the line's spine has a paired reading to rank it by"
+    ONLY_CUT = "every pick with a paired reading on the line's spine was cut before its draw's end"
     NOTHING_NEW = (
         "every pick with a paired reading is the origin or the one the line stands on, and the fork "
         "changes nothing, so it would replay what it left"
