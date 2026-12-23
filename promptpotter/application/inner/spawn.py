@@ -155,10 +155,18 @@ def _spawn_of(workload: InProcessWorkload) -> InnerSpawnContext:
     return ctx
 
 
-def _arm_selection(cells: InnerCells, seat: Seat, arm: OuterArm, root: Root) -> ManifestSelection:
-    """*seat*'s selection with *arm* laid last, a refusal its author's."""
-    armed = cells.held(seat).campaign.overlaid(Layer("outer_arm", arm.edit))
-    return select_optimizer(armed.optimization, root, author=arm.author)
+def _refuse_arm(cells: InnerCells, seat: Seat, arm: OuterArm, root: Root, search: int) -> None:
+    """THE door an arm is laid on *seat* at, by its mint (`_overlay_refusals`) and by each cell (`_resolve_inner_cell`):
+    each edit a lever its row declares, on its menu, and the whole a selection its optimizer takes, drawing within the
+    seat's *search* rows; a refusal its author's."""
+    own = cells.held(seat).campaign
+    laid = {node: edit["config"] for node, edit in arm.edit["optimization"]["nodes"].items()}
+    select_optimizer(own.optimization, root).refuse_off_lever(laid, author=arm.author)
+    armed = own.overlaid(Layer("outer_arm", arm.edit))
+    selected = select_optimizer(armed.optimization, root, author=arm.author)
+    if (over := overrun_split(armed, selected, search)) is not None:
+        said = f"the arm on {cells.dataset(seat)!r} {over}"
+        raise REFUSED_BY[arm.author](said, code="optimizer_overlay", details={"refused": said})
 
 
 def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _InnerCell:
@@ -182,7 +190,7 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     make_workspace(tree.base_dir)
     try:
         if arm is not None:
-            _arm_selection(cells, seat, arm, ctx.stores.root)
+            _refuse_arm(cells, seat, arm, ctx.stores.root, ctx.search_rows[seat.id])
         campaign_id = inner_campaign_id(dataset, seat, arm, inner)
     except OptimizerOutputError as refused:
         # The arm's fault, banked on its cell under the selection's code, before anything is sent.
@@ -257,7 +265,8 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
                 plan = _keyed_plan(_laid_seat(session, cells, seat, None), rows)
                 laid = plan.cycle.config
-                if (refused := overrun_split(laid, plan.session.optimizer, len(plan.partition.search))) is not None:
+                panel.search_rows[seat.id] = len(plan.partition.search)
+                if (refused := overrun_split(laid, plan.session.optimizer, panel.search_rows[seat.id])) is not None:
                     raise OperatorInputError(
                         f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
                     )
@@ -445,17 +454,19 @@ def _cell_transcript(workload: InProcessWorkload, buyer: CycleHop | None, pipeli
 def _overlay_refusals(
     stores: Stores, experiment: ResolvedInnerPanel | None, config: Overrides, author: InputAuthor
 ) -> dict[tuple[str, str], str]:
-    """What each manifest's selection refuses of *config* as one of its seats lays it (`InnerCells.own`), judged as
+    """What each seat dataset's selection refuses of *config* as one of its seats lays it (`InnerCells.own`), judged as
     *author*'s, sending nothing: each key alone, then the whole, whose refusal no single key explained is every
     laid key's."""
     cells = _inner_cells(stores, experiment)
-    seats = {cells.held(seat).optimizer.name: seat for seat in reversed(cells.cells)}
+    assert experiment is not None
+    search = experiment.search_rows
+    seats = {(cells.dataset(seat), search[seat.id]): seat for seat in reversed(cells.cells)}
     refused: dict[tuple[str, str], str] = {}
 
     def refusal(seat: Seat, edit: Overrides) -> str | None:
         try:
             if (arm := arm_edit(edit, author)) is not None:
-                _arm_selection(cells, seat, arm, stores.root)
+                _refuse_arm(cells, seat, arm, stores.root, search[seat.id])
         except REFUSED_BY[author] as breach:
             return str(breach)
         return None

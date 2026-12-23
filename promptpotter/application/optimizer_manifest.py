@@ -24,6 +24,7 @@ from promptpotter.application.optimizer_contract import (
     LlmNode,
     MintFacts,
     NodeMember,
+    Omittable,
     Proposer,
     RoundWalk,
     Sampler,
@@ -31,7 +32,7 @@ from promptpotter.application.optimizer_contract import (
     Steer,
     Survivor,
 )
-from promptpotter.application.scoring.formula.compiler import grader_calls, knob_text_reads
+from promptpotter.application.scoring.formula.compiler import compile_expression, grader_calls, knob_text_reads
 from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimizers_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arms import ArmRole
@@ -62,6 +63,7 @@ from promptpotter.domain.pipeline_parsing import parse_manifest
 from promptpotter.domain.pipeline_schema import (
     DEFAULT_PIPELINE,
     INITIAL_POPULATION,
+    JSON_TYPES,
     MEMBER_KINDS,
     PHASE_PIPELINES,
     RUN_INIT,
@@ -69,12 +71,13 @@ from promptpotter.domain.pipeline_schema import (
     NodeKind,
     PipelineNode,
     PipelineSchema,
+    json_type_admits,
     param_arm,
 )
 from promptpotter.domain.pool import Access, DemoPool, Pool
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.scoring import GradedParts
+from promptpotter.domain.scoring import GradedParts, ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
@@ -567,12 +570,33 @@ class ManifestSelection:
 
     def lever_schemas(self, node: str) -> dict[str, dict[str, Any]]:
         """Each lever *node*'s row declares, what an outer run may write there beyond its prompt, by its wire schema:
-        a knob's its model's field, the `default` what this selection runs, any other key's its member's."""
+        a knob's its model's field under its row's menu (`_on_menu`), the `default` what this selection runs, any other
+        key's its member's. The one read: what is served is what `refuse_off_lever` holds an arm to."""
         if not (keys := _lever_keys(self.manifest, node)):
             return {}
-        stated, runs = self.member(node).lever_schemas, self.knobs(node).model_dump(mode="json")
-        fields = _knob_fields(self.member(node))
-        return {k: {**fields[k], "default": runs[k]} if k in fields else stated[k] for k in keys}
+        stated, knobs = self.member(node).lever_schemas, self.knobs(node)
+        fields, menus = _knob_fields(self.member(node)), _menus(self.manifest, node)
+        runs = knobs.model_dump(mode="json")
+        return {
+            k: {**(_on_menu(knobs, k, fields[k], menus[k]) if k in menus else fields[k]), "default": runs[k]}
+            if k in fields
+            else stated[k]
+            for k in keys
+        }
+
+    def refuse_off_lever(self, edits: Mapping[str, Mapping[str, Any]], *, author: InputAuthor) -> None:
+        """An outer arm's *edits* on this selection, *author*'s refusal where one writes a key its row declares no
+        lever (its prompt and call settings aside) or a value off that lever's served menu."""
+        for node, laid in edits.items():
+            levers = self.lever_schemas(node)
+            refused = None
+            if strays := sorted(laid.keys() - {*PROMPT_FIELDS, *CALL_CONFIG_KEYS, *levers}):
+                refused = f"its row in optimizer {self.name!r} declares no lever {strays}"
+            for key, value in laid.items():
+                if (menu := levers.get(key, {}).get("enum")) is not None and value not in menu:
+                    refused = refused or f"{key} {value!r} is off the menu its row declares, {menu}"
+            if refused is not None:
+                raise REFUSED_BY[author](f"{node}: {refused}", code="optimizer_overlay", details={"refused": refused})
 
     def declared_levers(self, node: str) -> dict[str, Any]:
         """Each lever *node*'s row declares at the value this selection runs; one its member resolves away is unsaid."""
@@ -716,6 +740,27 @@ def _lever_keys(manifest: PipelineManifest, node: str) -> list[str]:
     return [] if block is None else block.param_keys or []
 
 
+def _menus(manifest: PipelineManifest, node: str) -> dict[str, list[str]]:
+    """The menu *node*'s row lays on each of its levers; any other key's is the row's own search space."""
+    block, levers = manifest.nodes[node].optimizer, _lever_keys(manifest, node)
+    menus = {} if block is None else block.param_allowed_values or {}
+    return {key: menu for key, menu in menus.items() if key in levers}
+
+
+def _on_menu(knobs: StrictModel, key: str, field: Mapping[str, Any], menu: Sequence[str]) -> dict[str, Any]:
+    """*key*'s schema *field* narrowed to *menu*, each value as the knob's model reads it, a text compiled; RAISES on a
+    value the model refuses and on a menu of no one type."""
+    held = knobs.model_dump(mode="json")
+    values = [type(knobs).model_validate(held | {key: value}).model_dump(mode="json")[key] for value in menu]
+    if any(isinstance(mark, PartText) for mark in type(knobs).model_fields[key].metadata):
+        for text in values:
+            compile_expression(text, source=f"menu of {key}")
+    json_type = next((t for t in JSON_TYPES if values and all(json_type_admits(t, v) for v in values)), None)
+    if json_type is None:
+        raise ValueError(f"the menu of {key!r} holds {values}, of no one type")
+    return {k: v for k, v in field.items() if k == "description"} | {"type": json_type, "enum": values}
+
+
 def _knob_fields(member: NodeMember) -> dict[str, dict[str, Any]]:
     """Each knob that can be a lever, one whose schema states one type (`param_arm`), by that schema."""
     fields = member.knobs.model_json_schema().get("properties", {})
@@ -753,8 +798,22 @@ def _refuse_unknown_main(selected: ManifestSelection) -> None:
             )
 
 
+def _refuse_stated_omittables(selected: ManifestSelection) -> None:
+    """A shipped manifest leaves an `Omittable` knob to its code default; an operator's own may state one."""
+    if not all(manifest_file(selected.root, d).is_relative_to(PACKAGE_ROOT) for d in selected.directories):
+        return
+    for node, member in selected.node_members.items():
+        fields, laid = member.knobs.model_fields, selected.manifest.nodes[node].config.laid_keys()
+        if stated := [k for k in laid if k in fields and any(isinstance(m, Omittable) for m in fields[k].metadata)]:
+            raise ValueError(
+                f"optimizer {selected.name!r} states {stated} on row {node!r}: a shipped manifest leaves an `Omittable` "
+                "knob to its code default."
+            )
+
+
 def _refuse_undeclarable_levers(selected: ManifestSelection) -> None:
-    """A lever is a knob of its row's member or a key it renders: never the measurement's, nor what a pool holds."""
+    """A lever is a knob of its row's member or a key it renders: never the measurement's, nor what a pool holds; a
+    menu narrows a knob, so it is read here once (`lever_schemas`), an unusable value refused at load."""
     pools = {initializer.name for initializer in selected.plan.initializers}
     for node in selected.manifest.nodes:
         member = selected.node_members.get(node)
@@ -763,6 +822,12 @@ def _refuse_undeclarable_levers(selected: ManifestSelection) -> None:
             raise ValueError(
                 f"optimizer {selected.name!r} declares {strays} levers of row {node!r}, which holds {sorted(held)}."
             )
+        if strays := sorted(_menus(selected.manifest, node).keys() - (_knob_fields(member) if member else {}).keys()):
+            raise ValueError(f"optimizer {selected.name!r} lays a menu on {strays} of row {node!r}, no knob of it.")
+        try:
+            selected.lever_schemas(node)
+        except (ValueError, ScoringFormulaError) as exc:
+            raise ValueError(f"optimizer {selected.name!r} lays a menu on row {node!r} it cannot take: {exc}") from exc
 
 
 def _refuse_layout_out_of_schema_order(selected: ManifestSelection) -> None:
@@ -1062,6 +1127,7 @@ def _select(
         )
     _refuse_unknown_main(selected)
     _refuse_undeclarable_levers(selected)
+    _refuse_stated_omittables(selected)
     _refuse_layout_out_of_schema_order(selected)
     _refuse_unnamed_arms(selected)
     _refuse_unheld_steers(selected)
@@ -1302,13 +1368,9 @@ def resolved_overrides(
 ) -> dict[str, dict[str, Any]]:
     """The identity `inner_campaign_id` hashes, each node's edit as *inner* resolves it: a knob as laid, a key its
     member renders as that member resolves it, dropped at its floor, so declarations rendering ONE prompt hash
-    alike. A key its row declares no lever (a call setting aside, an operator's steer), and a member's raise,
-    whatever its type, are *author*'s refusal."""
+    alike. A member's raise, whatever its type, is *author*'s refusal."""
     nodes: dict[str, dict[str, Any]] = {}
     for node, raw in edits.items():
-        if strays := sorted(raw.keys() - {*PROMPT_FIELDS, *CALL_CONFIG_KEYS, *_lever_keys(inner.manifest, node)}):
-            refused = {"refused": f"its row in optimizer {inner.name!r} declares no lever {strays}"}
-            raise REFUSED_BY[author](f"{node}: {refused['refused']}", code="optimizer_overlay", details=refused)
         member = inner.node_members.get(node)
         held = {} if member is None else member.lever_schemas
         try:

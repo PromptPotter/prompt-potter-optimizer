@@ -46,7 +46,9 @@ async def inner_seat(
     seats = inner_cells(optimizer, dataset=LAUNCHED_DATASET, campaign=laid)
     (cell_seat,) = seats.cells
     stores.campaigns.mint_cycle(owner := CycleHop(campaign_id="outer", cycle_id="cycle-0"))
-    spawning = InnerSpawnContext(stores=stores, cells=seats, definitions=seat_definitions(stores, seats))
+    spawning = InnerSpawnContext(
+        stores=stores, cells=seats, definitions=seat_definitions(stores, seats), search_rows={cell_seat.id: 40}
+    )
     pin = PinnedCell(cell=cell_seat, instrument="i").pin()
     asked = Sample(id=0, query=cell_seat.id, ground_truth=None, source_pin=pin)
     # Under the outer run's book, as a cell's spawn reads it (`tasks.py::enter_inner_cell`).

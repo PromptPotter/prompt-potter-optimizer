@@ -281,6 +281,8 @@ class InnerSpawnContext:
     cells: InnerCells | None = None
     # Each seat dataset's definition, read with the cells: a seat's session opens on it.
     definitions: Mapping[str, RunnableDefinition] = field(default_factory=dict)
+    # By seat id, its search split's rows, which an arm may not draw past (`spawn.py::_refuse_arm`).
+    search_rows: Mapping[str, int] = field(default_factory=dict)
 
 
 def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
@@ -289,8 +291,10 @@ def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
         return None
     client = session.backend_client
     panel = client.workload.experiment if client.connector.self_optimization else None
-    cells, definitions = (None, {}) if panel is None else panel.resolved(session.store)
-    return InnerSpawnContext(stores=session.store, cells=cells, definitions=definitions)
+    if panel is None:
+        return InnerSpawnContext(stores=session.store)
+    cells, definitions = panel.resolved(session.store)
+    return InnerSpawnContext(session.store, cells, definitions, panel.search_rows)
 
 
 # What every cycle a run enters projects past its dashboard's checkout, in the order its line reaches them, the

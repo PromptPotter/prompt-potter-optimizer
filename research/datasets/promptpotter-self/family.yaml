@@ -32,7 +32,6 @@ campaign:
     l1_critique: *pp_self_narrowing
     l2_context: *pp_self_narrowing
     l3_plan: *pp_self_narrowing
-    checkin: *pp_self_narrowing
   # ONE measurand: what the inner search DELIVERED on rows it never searched — `held_out_lift`, the
   # ADOPTED prompt's headline fitness on the cell's held-out bench minus the origin's, over the
   # round budget, so exploring costs nothing and a promotion that fits its own rows buys nothing.

@@ -191,6 +191,12 @@ class ResolvedInnerPanel(FrozenModel):
 
     inner_panel: InnerTasks
     _resolved: tuple[InnerCells, dict[str, RunnableDefinition]] | None = PrivateAttr(None)
+    # By seat id, the rows its plan's search split holds: laid as the bank is built, before any arm is.
+    _search_rows: dict[str, int] = PrivateAttr(default_factory=dict)
+
+    @property
+    def search_rows(self) -> dict[str, int]:
+        return self._search_rows
 
     @classmethod
     def read(cls, stores: Stores, panel: Mapping[str, Any]) -> ResolvedInnerPanel:
@@ -252,7 +258,7 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
 def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int) -> str | None:
     """A seat whose origin and rounds draw past its *search*-row split re-reads rows its line was selected
     on, which a draw reading unseen rows first promises it never does. Asked of the seat's plan, off the
-    cut it made (`spawn.py::panel_rows`): what the cells are reads no row."""
+    cut it made (`spawn.py::panel_rows`), and of each arm laid on it (`spawn.py::_refuse_arm`)."""
     rounds = laid.optimization.budget.rounds
     if not selected.sampler.reads_unseen or rounds is None:
         return None
