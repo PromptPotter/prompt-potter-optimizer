@@ -579,16 +579,17 @@ class CommandParams(
 ):
     def folds(self, caller: Caller) -> Folds:
         """Its command's log, the box log its jobs move on and each launched cycle's ledger; and, unmarked, a filer's
-        death (its status), each job's and the liveness of what holds each cycle."""
+        death (its status), each job's, and what holds each cycle (`hierarchy_listing.py::producer_of`)."""
         stores, jobs = caller.stores, caller.jobs
         owned = owned_command(stores, self.command_id)
         launched = launched_jobs(jobs, owned) or []
         hops = [job.hop for job in launched if job.hop is not None]
-        return FoldedLogs(
+        own = FoldedLogs(
             (ACCOUNT_SUBJECT, MACHINE_SUBJECT, *((store_subject(stores),) if hops else ())),
             files=(stores.commands.path, jobs.jobs_dir / BOX_LOG_FILE, *map(stores.campaigns.ledger, hops)),
-            unmarked=(owned.status, *map(jobs.in_flight, launched), *(producer_of(stores, hop) for hop in hops)),
-        ), lambda: self.answer(caller)
+            unmarked=(owned.status, *map(jobs.in_flight, launched)),
+        )
+        return FoldedLogs.of((own, *(producer_of(stores, hop) for hop in hops))), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> CommandReading:
         return read_command(caller.stores, caller.jobs, self.command_id)
