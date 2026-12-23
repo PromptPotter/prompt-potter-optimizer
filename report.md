@@ -21,7 +21,7 @@ Whole arc: `promptpotter/` +405/−204, so it **grows**; `package_lines` 114676 
 
 **Digests.** `estimator` unmoved. All five `treatment:*` differ from base's committed values because base's `behaviour_keys.json` is stale: base's own offline run writes the same file and gives the same digests.
 
-**The red fact: nothing is dead.** A grader's send can still wait on a cell's hold; the leg stopped showing it. Holdout patch and proof below.
+**The red fact: nothing is dead.** A grader's send can still wait on a cell's hold; the leg stopped showing it. Holdout patch below; with it on the tip, all 57 journey facts pass.
 
 **Please look at:**
 1. Link 4 is three commits, not one. The first changed a prompt's spend line through `bench/node_context.py`, outside the file set; the second undoes that. Auto mode blocked amending the pushed commit. Squash at the landing if you want one.
@@ -93,7 +93,7 @@ None. The symptoms below are the lander's to place.
 
 **Why no leg shows it since B2:** `turns.py::_ScoringPhase.ask_ready` asks a row's graders only once every earlier row's cell is back. The leg's cap falls as its third cell in order answers, so every other cell has billed before the first grader holds, and nothing is out to wait on.
 
-**The patch** lowers the cap as the walk's next row is answered, on the `graded` leg alone. With it on base, `capped-graded` files a wait of `graded` on `backend_cell`, every leg builds, and all of `tests/journeys` passes. It is not on `arc/r16f`. It was not run on the arc's tip. Regenerate `behaviour_keys.json` after applying it.
+**The patch** lowers the cap as the walk's next row is answered, on the `graded` leg alone. With it on base, `capped-graded` files a wait of `graded` on `backend_cell`. Applied to the arc's tip in a scratch worktree, `gate.py --only offline-run` is green with `behaviour_keys.json` unmoved, and all 57 facts of `tests/journeys` pass. It is not on `arc/r16f`.
 
 ```diff
 diff --git a/scripts/offline_run.py b/scripts/offline_run.py
