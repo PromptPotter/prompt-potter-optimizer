@@ -11,6 +11,7 @@ from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
+from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading, criterion_reads_text
 from promptpotter.domain.arms import ARM_END_INFO, ArmEnd
@@ -68,8 +69,8 @@ from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
-from promptpotter.infrastructure.store.dataset_access import definition_files, definition_names, resolve_dataset
-from promptpotter.infrastructure.store.io import STAMP_FILE, stamp_of
+from promptpotter.infrastructure.store.dataset_access import definition_names, definition_places, resolve_dataset
+from promptpotter.infrastructure.store.io import stamp_files, stamp_of
 from promptpotter.infrastructure.store.layout import (
     campaign_root_dir_for,
     campaigns_root_dir_for,
@@ -520,8 +521,12 @@ class FoldedLogs:
     stamped: tuple[Path, ...] = ()
     # Read by their stats: a ledger, or a file a hand may edit.
     files: tuple[Path, ...] = ()
-    # Each fact no write marks, computed at the ask.
+    # Each fact read off no log's stats, computed at the ask, and the files a write of one lands in, which move for
+    # others too: a wait hears them, and no version reads them.
     unmarked: tuple[object, ...] = ()
+    marks: tuple[Path, ...] = ()
+    # The first instant the version moves with no write.
+    until: float | None = None
 
     @classmethod
     def of(cls, parts: Iterable[FoldedLogs]) -> FoldedLogs:
@@ -532,6 +537,8 @@ class FoldedLogs:
             tuple(dict.fromkeys(root for part in held for root in part.stamped)),
             tuple(dict.fromkeys(path for part in held for path in part.files)),
             tuple(fact for part in held for fact in part.unmarked),
+            tuple(dict.fromkeys(path for part in held for path in part.marks)),
+            min((part.until for part in held if part.until is not None), default=None),
         )
 
     @property
@@ -544,8 +551,9 @@ class FoldedLogs:
 
     @property
     def logs(self) -> tuple[Path, ...]:
-        """What a wait listens to: a stamped root's own stamp, which every write there appends to."""
-        return (*(root / STAMP_FILE for root in self.stamped), *self.files)
+        """What a wait listens to, beside `until`: every file whose write moves the version."""
+        stamps = (path for root in self.stamped for path in stamp_files(root))
+        return tuple(dict.fromkeys((*stamps, *self.files, *self.marks)))
 
 
 def store_subject(stores: Stores) -> str:
@@ -581,8 +589,9 @@ def spend_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> F
 
 
 def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
-    """Every file each definition named reads, in the tier its name resolves to; a name no tier holds is itself a fact.
-    It names no subject: the store or the account it is read for does."""
+    """What each definition named stands on, in the tier its name resolves to; a name no tier holds is itself a fact,
+    and no file is known to listen for: an account's own is stamped as it is written, one a hand makes is heard at the
+    next wake. It names no subject: the store or the account it is read for does."""
     files: list[Path] = []
     unheld: list[str] = []
     for name in sorted(names):
@@ -591,35 +600,39 @@ def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
         except DatasetAccessError:
             unheld.append(name)
         else:
-            files += definition_files(dataset)
+            files += definition_places(dataset)
     return FoldedLogs((), files=tuple(files), unmarked=tuple(unheld))
 
 
-def producer_of(stores: Stores, hop: CycleHop) -> tuple[object, ...]:
-    """The liveness and beat of what holds the cycle, which no write marks."""
-    return producer_stamps(stores.campaigns.cycle_dir(hop), hop, stores.jobs_dir, stores.campaigns.claimer(hop))
+def producer_of(stores: Stores, hop: CycleHop) -> FoldedLogs:
+    """What holds the cycle, which the box log marks, and whether it beats, until its beat's edge."""
+    campaigns, jobs_dir = stores.campaigns, stores.jobs_dir
+    held, edge = producer_stamps(campaigns.cycle_dir(hop), hop, jobs_dir, campaigns.claimer(hop))
+    return FoldedLogs((), unmarked=(held, edge is not None), marks=(jobs_dir / BOX_LOG_FILE,), until=edge)
 
 
 def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
     """The `store:` subject's, or its *campaign_ids*' alone: what its writers stamp (`store_logs`), each definition
-    its campaigns name, which no writer stamps, and each producer it holds, whose liveness and beat no write marks."""
-    jobs = JobRegistry.attach(stores.jobs_dir)
+    its campaigns name, which no writer stamps, and each job it holds with its producer (`producer_of`). An inner tree
+    is opened before its run's job is asked, so the box log marks one appearing too."""
     held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
-    producers = tuple(
-        (job.job_id, *producer_of(stores, hop))
-        for job in jobs.list_holding_spend()
+    holding = {
+        job.job_id: hop
+        for job in JobRegistry.attach(stores.jobs_dir).list_holding_spend()
         if (hop := job.hop) is not None
         and job.runs_in(stores.campaigns.workspace)
         and (campaign_ids is None or hop.campaign_id in campaign_ids)
-    )
+    }
+    jobs = FoldedLogs((), unmarked=tuple(holding), marks=(stores.jobs_dir / BOX_LOG_FILE,))
+    producers = (producer_of(stores, hop) for hop in holding.values())
     named = definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held})
-    return FoldedLogs.of((store_logs(stores, campaign_ids), FoldedLogs((), unmarked=producers), named))
+    return FoldedLogs.of((store_logs(stores, campaign_ids), jobs, *producers, named))
 
 
 def account_version(stores: Stores) -> FoldedLogs:
     """The `account` subject's: what the account filed (its command log and workspace state, a grant), its drafts, and
     its own tree's writes (its charges and coupon, which a draft's Start refusal reads); each definition it is offered,
-    its own and the install's, which a hand edits; and each held draft's Start stage, which moves no draft file. A run's
+    its own and the install's, which a hand edits; and each held draft's Start stage, which the box log marks. A run's
     appends to its campaign move none. A store reaching one campaign holds none of it (`Stores.holds_account`): it names
     its reader's, whose switch decides that it is read at all."""
     if not stores.holds_account:
@@ -628,12 +641,14 @@ def account_version(stores: Stores) -> FoldedLogs:
     offered = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
     starts = tuple(sorted(draft_starts(stores).items())) if stores.drafts.draft_ids() else ()
     filed = (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir)
-    return FoldedLogs.of((FoldedLogs((ACCOUNT_SUBJECT,), filed, unmarked=starts), definition_logs(stores, offered)))
+    own = FoldedLogs((ACCOUNT_SUBJECT,), filed, unmarked=starts, marks=(stores.jobs_dir / BOX_LOG_FILE,))
+    return FoldedLogs.of((own, definition_logs(stores, offered)))
 
 
 def machine_version(jobs: JobRegistry) -> FoldedLogs:
-    """The `machine` subject's, the same for every reader of it: the jobs dir's stamp (a box log line), and beside it the
-    producers its live jobs stand on and why admission is closed."""
+    """The `machine` subject's, the same for every reader of it: the jobs dir's stamp, which marks what is read beside
+    it: its live jobs (a box log line) and why admission is closed (a landing's stamp; a deploy's hold, stamped as it
+    is taken by `interlock.py::stamp_deploy_hold` and as it ends by `reaper.py::sweep_deaths`)."""
     held = (*(job.job_id for job in jobs.list_holding_spend()), jobs.admission_closed())
     return FoldedLogs((MACHINE_SUBJECT,), (jobs.jobs_dir,), unmarked=held)
 

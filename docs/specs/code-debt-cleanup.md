@@ -811,11 +811,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
   `potter/capped` serves an `end`.
-- **A change is found by a stat walk on a clock, never announced** (h1, 12-23): `cycle_reads.py::feed_frames`,
-  `cycle_event_frames`. Root: each fact a read folds that no write marks (`hierarchy_listing.py::FoldedLogs.unmarked`:
-  a producer's liveness and beat, a Start's stage, the holding jobs and `admission_closed`, a command filer's death, a
-  job's `in_flight`) gets a write, and the streams wait on the rows' `logs`. Chain h1d's links 3 and 4.
-  **Re-test:** `infrastructure/CLAUDE.md`'s clock probe prints 0.
 - **A wait re-makes a deleted subject's directory** (h1b, 12-23; chain h1e): `store/io.py::Listening` listens through
   `_created`, which makes every missing parent that is no anchor. `commands/dispatcher.py::_settled` and
   `host_surface.py::_task_result` wait on an account's command log, and `spend_book.py` on its charges book, so an

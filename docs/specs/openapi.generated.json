@@ -26529,7 +26529,7 @@
     },
     "/api/v1/cycles/{address}/events:subscribe": {
       "get": {
-        "description": "Subscribe to a cycle's live ledger over SSE.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it\nread), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s. Resumed on\na frame's ``since``, it answers only the lines past it. It ends at the first tick its caller's\nsession or token no longer stands.",
+        "description": "Subscribe to a cycle's live ledger over SSE.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it\nread), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s. Resumed on\na frame's ``since``, it answers only the lines past it. It ends once its caller's\nsession or token no longer stands.",
         "operationId": "cycle_events_api_v1_cycles__address__events_subscribe_get",
         "parameters": [
           {

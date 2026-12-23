@@ -91,9 +91,12 @@ def definition_chain(dataset: ResolvedDataset) -> list[Path]:
     `campaign_defaults`'s one home), every directory strictly between the tier root and the leaf holding ``family.yaml``
     or a ``dataset.yaml``, then the leaf; a plain directory between them is a path segment, never a layer. An account's
     own has no tier root, so it is its leaf over the defaults alone: no family lies under it."""
-    leaf, root = dataset.directory, dataset.tier_root
-    between = [d for d in reversed(leaf.parents) if root and d.is_relative_to(root) and d != root]
-    return [dataset.install_root, *(d for d in between if _holds_definition(d)), leaf]
+    return [dataset.install_root, *(d for d in _between(dataset) if _holds_definition(d)), dataset.directory]
+
+
+def _between(dataset: ResolvedDataset) -> list[Path]:
+    root = dataset.tier_root
+    return [d for d in reversed(dataset.directory.parents) if root and d.is_relative_to(root) and d != root]
 
 
 def _layer_file(directory: Path, leaf: Path) -> Path:
@@ -105,6 +108,13 @@ def _layer_file(directory: Path, leaf: Path) -> Path:
 def definition_files(dataset: ResolvedDataset) -> list[Path]:
     """Every file a definition reads, so a cache keyed on them sees any layer's edit."""
     return [_layer_file(d, dataset.directory) for d in definition_chain(dataset)]
+
+
+def definition_places(dataset: ResolvedDataset) -> list[Path]:
+    """What a definition's version stands on: each file it reads, and in each directory above it, the install's
+    root included, either file that would be that one's layer, standing or not, so a wait hears a layer appear."""
+    layers = (d / name for d in (dataset.install_root, *_between(dataset)) for name in (FAMILY_FILE, DEFINITION_FILE))
+    return list(dict.fromkeys((*definition_files(dataset), *layers)))
 
 
 class DatasetCard(FrozenModel):
@@ -381,12 +391,12 @@ def resolve_dataset(stores: Stores, name: str) -> ResolvedDataset:
 
 
 def definition_version(stores: Stores, name: str) -> tuple[object, ...]:
-    """Stats only: which tier *name* resolves to, and every file its definition reads there."""
+    """Stats only: which tier *name* resolves to, and what its definition stands on there (`definition_places`)."""
     try:
         dataset = resolve_dataset(stores, name)
     except DatasetAccessError:
         return (name, None)
-    return (name, str(dataset.directory), *(file_sig(path) for path in definition_files(dataset)))
+    return (name, str(dataset.directory), *(file_sig(path) for path in definition_places(dataset)))
 
 
 # What resolving a name to its `authored.py::runnable_definition` raises: each reader that answers it unread.
