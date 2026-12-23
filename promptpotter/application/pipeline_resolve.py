@@ -424,15 +424,10 @@ def defaults_drift(
     parts = [
         p for p in Treatment.model_fields if p != "manifest" and getattr(before.treatment, p) != getattr(treatment, p)
     ]
-    drift = DefaultsDrift(manifest=_moved_leaves(before.manifest_laid, manifest), parts=parts)
-    return None if drift.manifest == [] and not parts else drift
-
-
-def _moved_leaves(filed: dict[str, Any] | None, now: dict[str, Any]) -> list[MovedDefault] | None:
-    if filed is None:
-        return None
-    paths = sorted({*filed, *now})
-    return [MovedDefault(path=p, filed=filed.get(p), now=now.get(p)) for p in paths if filed.get(p) != now.get(p)]
+    filed = before.manifest_laid
+    paths = sorted(p for p in {*filed, *manifest} if filed.get(p) != manifest.get(p))
+    moved = [MovedDefault(path=p, filed=filed.get(p), now=manifest.get(p)) for p in paths]
+    return DefaultsDrift(manifest=moved, parts=parts) if moved or parts else None
 
 
 def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:

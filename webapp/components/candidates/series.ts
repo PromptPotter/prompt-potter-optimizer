@@ -235,7 +235,6 @@ export function costSeries(
       outline: true,
       // The served bill's kinds, stacked into the one mark the round draws.
       values: rest.map((r) => (r?.spend ? r.spend.billed_usd.reduce((a, b) => a + b, 0) : null)),
-      unknown: rest.map((r) => r !== null && r.spend === null),
     },
   ];
 }

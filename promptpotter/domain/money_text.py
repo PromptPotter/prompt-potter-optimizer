@@ -40,10 +40,9 @@ def bill_text(usd: float, *, floor: bool) -> str:
     return f"{'≥' if floor else ''}{usd_text(usd)}"
 
 
-def unpriced_parts_text(parts: int | None) -> str:
-    """THE wording of a count of parts at no known price; ``None``, not counted."""
-    counted = "parts" if parts is None else f"{parts} part{'' if parts == 1 else 's'}"
-    return f"{counted} at no known price{', how many not kept' * (parts is None)}"
+def unpriced_parts_text(parts: int) -> str:
+    """THE wording of a count of parts at no known price."""
+    return f"{parts} part{'' if parts == 1 else 's'} at no known price"
 
 
 def rate_priced_text(usd: float) -> str | None:

@@ -1127,7 +1127,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null where its round's split is unknown (`RoundRemainder.unknown`) and off the dashboard; where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
+            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null off the dashboard; where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
           },
           "state": {
             "description": "Where the arm's walk stands: proposed, being measured, or ended.",
@@ -6019,18 +6019,11 @@
         "description": "What the run's treatment lays that moved since the launch before, so this launch runs today's\nvalue under the same declaration, whose bench defaults it filed; filed at that launch alone.",
         "properties": {
           "manifest": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MovedDefault"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Manifest"
+            "items": {
+              "$ref": "#/components/schemas/MovedDefault"
+            },
+            "title": "Manifest",
+            "type": "array"
           },
           "parts": {
             "items": {
@@ -10908,19 +10901,12 @@
         "description": "A candidate of the round in flight, with its sample tape beside its served arm.",
         "properties": {
           "built_from": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ReplyItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed before arms named them.",
-            "title": "Built From"
+            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did.",
+            "items": {
+              "$ref": "#/components/schemas/ReplyItem"
+            },
+            "title": "Built From",
+            "type": "array"
           },
           "evidence_grounding": {
             "anyOf": [
@@ -16678,7 +16664,7 @@
                 "type": "null"
               }
             ],
-            "description": "The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of it (a parent re-read, a displaced arm); null where `unknown` says why."
+            "description": "The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of it (a parent re-read, a displaced arm); never null."
           },
           "unknown": {
             "anyOf": [
@@ -16689,13 +16675,12 @@
                 "type": "null"
               }
             ],
-            "description": "Why neither this nor any arm's own bill reads: which arm paid a call is unknown. Null where the split is known.",
+            "description": "Always null: every filed call names its arm.",
             "title": "Unknown"
           }
         },
         "required": [
-          "spend",
-          "unknown"
+          "spend"
         ],
         "title": "RoundRemainder",
         "type": "object"
@@ -17868,19 +17853,12 @@
         "description": "One arm as every round read serves it: its reading, its searchpoint and why it was refused.",
         "properties": {
           "built_from": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ReplyItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed before arms named them.",
-            "title": "Built From"
+            "description": "The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did.",
+            "items": {
+              "$ref": "#/components/schemas/ReplyItem"
+            },
+            "title": "Built From",
+            "type": "array"
           },
           "evidence_grounding": {
             "anyOf": [

@@ -141,9 +141,8 @@ class ServedArm(DashboardCandidate):
     resolved_params: dict[str, Any] | None = None
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
     evidence_grounding: EvidenceGrounding | None = None
-    built_from: list[ReplyItem] | None = Field(
-        description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed"
-        " before arms named them."
+    built_from: list[ReplyItem] = Field(
+        description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did."
     )
 
     @classmethod
@@ -396,34 +395,25 @@ class RoundHealth(FrozenModel):
         )
 
 
-ARM_SPLIT_UNKNOWN = (
-    "A call of an arm's pass in this round was filed before calls named their arm, so which arm paid it is unknown."
-)
-
-
 class RoundRemainder(FrozenModel):
     """What a round billed beyond its arms' own (`ArmReading.spend`)."""
 
     spend: BilledSpend | None = Field(
         description="The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of "
-        "it (a parent re-read, a displaced arm); null where `unknown` says why."
+        "it (a parent re-read, a displaced arm); never null."
     )
-    unknown: str | None = Field(
-        description="Why neither this nor any arm's own bill reads: which arm paid a call is unknown. Null where the "
-        "split is known."
-    )
+    # The holdout reads both as nullable (`served_leg.py::arm_bills_as_filed`): they go with its branch.
+    unknown: str | None = Field(default=None, description="Always null: every filed call names its arm.")
 
 
-# A closed arm served no bill where the split is known: no call names it, and a line of it may have sent.
+# A closed arm served no bill: no call names it, and a line of it may have sent.
 ARM_BILL_UNKNOWN = "unknown: no call names it, it may have paid"
 
 
 def round_spend_lines(rnd: int, remainder: RoundRemainder | None, arms: Sequence[DashboardCandidate]) -> list[str]:
     """A closed round's remainder, then each arm's own bill, a null one unknown: the terminal's rendering."""
-    if remainder is None:
+    if remainder is None or remainder.spend is None:
         head = "no call filed"
-    elif remainder.spend is None:
-        return [f"round {rnd} · {remainder.unknown}"]
     else:
         head = f"beyond its arms {remainder.spend.reading}"
     return [f"round {rnd} · {head}", *(arm.spend_line(ARM_BILL_UNKNOWN) for arm in arms)]
@@ -472,10 +462,7 @@ class ServedRound(FrozenModel):
         remainder = (
             None
             if spent is None
-            else RoundRemainder(
-                spend=spent.bill_beyond({row.reading.arm.key for row in self.candidates}),
-                unknown=ARM_SPLIT_UNKNOWN if spent.arm_unknown else None,
-            )
+            else RoundRemainder(spend=spent.bill_beyond({row.reading.arm.key for row in self.candidates}))
         )
         candidates = [
             DashboardCandidate(reading=row.reading.served(verify.get(row.reading.arm.key), spent))

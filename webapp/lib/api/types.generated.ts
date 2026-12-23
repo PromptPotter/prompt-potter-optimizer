@@ -1403,11 +1403,10 @@ export interface ArmReading {
    * the dashboard). */
   launches_unreplayed: number | null;
   /** Its own calls' bill: every pass on it filed in its round, so far on the live
-   * round, a shared call never split in. Null where its round's split is
-   * unknown (`RoundRemainder.unknown`) and off the dashboard; where no call
-   * names it, the empty bill if it took its whole walk, all of it replayed,
-   * with no verify or bench reading and every launch line answered replayed
-   * (`launches_unreplayed` 0), else null. */
+   * round, a shared call never split in. Null off the dashboard; where no
+   * call names it, the empty bill if it took its whole walk, all of it
+   * replayed, with no verify or bench reading and every launch line answered
+   * replayed (`launches_unreplayed` 0), else null. */
   spend: BilledSpend | null;
   /** Its rate on the origin panel, per the newest overlap reading. */
   on_origin_panel: LineRate | null;
@@ -1884,11 +1883,9 @@ export interface OptimizerFact {
 /** What a round billed beyond its arms' own (`ArmReading.spend`). */
 export interface RoundRemainder {
   /** The calls its arms share (L1 generate, critique, L2, a panel's) and every pass
-   * on no arm of it (a parent re-read, a displaced arm); null where `unknown`
-   * says why. */
+   * on no arm of it (a parent re-read, a displaced arm); never null. */
   spend: BilledSpend | null;
-  /** Why neither this nor any arm's own bill reads: which arm paid a call is
-   * unknown. Null where the split is known. */
+  /** Always null: every filed call names its arm. */
   unknown: string | null;
 }
 
@@ -1927,7 +1924,7 @@ export interface ServedBackpressure {
  * launch runs today's value under the same declaration, whose bench defaults
  * it filed; filed at that launch alone. */
 export interface DefaultsDrift {
-  manifest: MovedDefault[] | null;
+  manifest: MovedDefault[];
   parts: string[];
 }
 
@@ -1971,9 +1968,8 @@ export interface LiveCandidate {
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
-  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did;
-   * null unknown, filed before arms named them. */
-  built_from: ReplyItem[] | null;
+  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did. */
+  built_from: ReplyItem[];
   pipeline_overlay: Record<string, Record<string, unknown>> | null;
   samples: DashboardSample[];
   /** The positions of this arm's cells out now, oldest first; empty between its
@@ -2732,9 +2728,8 @@ export interface ServedArm {
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
-  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did;
-   * null unknown, filed before arms named them. */
-  built_from: ReplyItem[] | null;
+  /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did. */
+  built_from: ReplyItem[];
 }
 
 /** One round's audit twin: each optimizer node's calls in firing order, and the
@@ -5689,7 +5684,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "ebb8a7e496fb0113";
+export const SERVED_CONTRACT = "289eb127055158db";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

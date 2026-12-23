@@ -2000,23 +2000,15 @@
         "$defs": {
           "BankedSpend": {
             "additionalProperties": false,
-            "description": "One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and\ntokens are. A refund filed before it counted them reads ``None``, not counted.",
+            "description": "One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and\ntokens are.",
             "properties": {
               "rate_priced_usd": {
                 "title": "Rate Priced Usd",
                 "type": "number"
               },
               "unpriced_parts": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Unpriced Parts"
+                "title": "Unpriced Parts",
+                "type": "integer"
               },
               "unpriced_tokens": {
                 "title": "Unpriced Tokens",
@@ -2035,7 +2027,8 @@
               "used_usd",
               "rate_priced_usd",
               "used_tokens",
-              "unpriced_tokens"
+              "unpriced_tokens",
+              "unpriced_parts"
             ],
             "title": "BankedSpend",
             "type": "object"
