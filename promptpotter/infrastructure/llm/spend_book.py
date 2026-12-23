@@ -623,7 +623,7 @@ class SpendBook:
                 raise _no_rate(what, ())
 
     def unknown(self, count: SpendCount, what: str) -> SendRefusedError:
-        """The refusal of *what* under a share whose *count* holds a figure nothing states, its calls out included: no room is left to read."""
+        """The refusal of *what* under a share whose *count*, its calls out included, holds a figure nothing states."""
         on = "its job's hold" if self.metered_on is None else self.charges.held_on(self.metered_on)
         said = count_text(count, CEILING_METER_LABELS[self.meters], on=self.allotment)
         if None in (count.out.usd, count.out.tokens):
