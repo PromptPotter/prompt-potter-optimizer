@@ -6615,7 +6615,7 @@ def _l4w_authored(tree: StepTree) -> None:
 
 def _pins_hold_no_label(tree: StepTree) -> None:
     """Each filed roster and authored panel of L4's loses `kind: seat`, which every row's pin held: so each banked row
-    is void, and a standing outer's resume answers a moved origin."""
+    is void. A standing outer still resumes, on the bank it drew, whose every pin names no task of its roster now."""
     outers: set[Path] = set()
 
     def unlabelled(ledger: Path, line: dict[str, Any]) -> bool:
@@ -6628,7 +6628,7 @@ def _pins_hold_no_label(tree: StepTree) -> None:
 
     _mend_lines(tree, _LEDGER, unlabelled)
     for outer in sorted(outers):
-        tree.did[f"L4 outer(s) that resume no more, their rows re-keyed: {outer.name}"] += 1
+        tree.did[f"L4 outer(s) never to resume (each cell asked would fail), start a fresh one: {outer.name}"] += 1
     _l4_rows_voided(tree, outers)
     _l4w_authored(tree)
 
