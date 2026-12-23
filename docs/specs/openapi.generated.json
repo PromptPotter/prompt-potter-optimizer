@@ -626,6 +626,54 @@
         "title": "ArchiveDatasets",
         "type": "object"
       },
+      "ArchiveInventory": {
+        "additionalProperties": false,
+        "description": "What the archive HOLDS, cut three ways — never what a pass would do to it.\n\nApart from :class:`ArchiveReport` because the two answer different questions: that one is a plan over the answers a\nmode is eligible to touch, this one is a census over every answer there is.",
+        "properties": {
+          "archive_writers": {
+            "default": 0,
+            "title": "Archive Writers",
+            "type": "integer"
+          },
+          "by_age": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryRow"
+            },
+            "title": "By Age",
+            "type": "array"
+          },
+          "by_dataset": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryRow"
+            },
+            "title": "By Dataset",
+            "type": "array"
+          },
+          "by_role": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryRow"
+            },
+            "title": "By Role",
+            "type": "array"
+          },
+          "orphan_index_rows": {
+            "default": 0,
+            "title": "Orphan Index Rows",
+            "type": "integer"
+          },
+          "total": {
+            "$ref": "#/components/schemas/InventoryRow"
+          }
+        },
+        "required": [
+          "by_dataset",
+          "by_role",
+          "by_age",
+          "total"
+        ],
+        "title": "ArchiveInventory",
+        "type": "object"
+      },
       "ArchiveMode": {
         "enum": [
           "compact",
@@ -9971,6 +10019,41 @@
           "children"
         ],
         "title": "InnerCycleOutline",
+        "type": "object"
+      },
+      "InventoryRow": {
+        "additionalProperties": false,
+        "description": "One cut of the archive — a dataset, a pass role, or an age band.",
+        "properties": {
+          "answers": {
+            "title": "Answers",
+            "type": "integer"
+          },
+          "cold_bytes": {
+            "title": "Cold Bytes",
+            "type": "integer"
+          },
+          "configurations": {
+            "title": "Configurations",
+            "type": "integer"
+          },
+          "hot_bytes": {
+            "title": "Hot Bytes",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "configurations",
+          "answers",
+          "hot_bytes",
+          "cold_bytes"
+        ],
+        "title": "InventoryRow",
         "type": "object"
       },
       "JsonValue": {},
@@ -27536,6 +27619,57 @@
           }
         },
         "summary": "Archive-Datasets",
+        "tags": [
+          "Reads"
+        ]
+      }
+    },
+    "/api/v1/workspace/archive/inventory": {
+      "get": {
+        "description": "What the measurement archive holds: configurations, answers and bytes by dataset, role and age, with the index\nrows no answer stands behind, which make every other count an upper bound. What a reclaim is sized against, so it is\nread before one, which destroys its own evidence. An archive the install owns only whoever runs the box may count.",
+        "operationId": "archive_inventory_api_v1_workspace_archive_inventory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scope to one dataset (default: every dataset).",
+              "title": "Dataset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveInventory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Archive-Inventory",
         "tags": [
           "Reads"
         ]

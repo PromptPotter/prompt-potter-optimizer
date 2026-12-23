@@ -561,6 +561,7 @@ class ReadKind(StrEnum):
     CAMPAIGN_STORAGE = "campaign-storage"
     WORKSPACE_STORAGE = "workspace-storage"
     ARCHIVE_DATASETS = "archive-datasets"
+    ARCHIVE_INVENTORY = "archive-inventory"
     DATASETS = "datasets"
     DATASET_PIPELINE = "dataset-pipeline"
     DATASET_CELLS = "dataset-cells"

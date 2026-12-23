@@ -1,11 +1,14 @@
-"""The maintenance verbs' reports: reset, landing and the measurement archive's compaction."""
+"""The maintenance verbs' reports: reset, landing, the measurement archive's compaction and its inventory."""
 
 from collections import Counter
 
+from promptpotter.application.caller import Caller
 from promptpotter.application.maintenance.archive_maintenance import ArchiveInventory, ArchiveReport
 from promptpotter.application.maintenance.landing import LandedStamp, Landing
 from promptpotter.application.maintenance.reset import ResetPlan
+from promptpotter.application.read_params import ArchiveInventoryParams
 from promptpotter.domain.command_payloads import ARCHIVE_MODE_INFO, ArchiveMode
+from promptpotter.shared.command_result import CommandResult
 
 _MB = 1024 * 1024
 
@@ -74,11 +77,11 @@ def render_compaction(mode: ArchiveMode, report: ArchiveReport, *, dataset: str 
     return "\n".join(lines)
 
 
-def render_inventory(inv: ArchiveInventory, *, dataset: str | None) -> str:
-    scope = dataset or "every dataset"
+def inventory(params: ArchiveInventoryParams, inv: ArchiveInventory, _caller: Caller) -> CommandResult:
+    scope = params.dataset or "every dataset"
     megabytes = (inv.total.hot_bytes + inv.total.cold_bytes) / _MB
     lines = [
-        f"compact-archive[inventory] over {scope}: {inv.total.configurations} configuration(s), "
+        f"archive-inventory over {scope}: {inv.total.configurations} configuration(s), "
         f"{inv.total.answers} answer(s), {megabytes:.2f} MB."
     ]
     for axis, rows in (("dataset", inv.by_dataset), ("role", inv.by_role), ("age", inv.by_age)):
@@ -99,4 +102,4 @@ def render_inventory(inv: ArchiveInventory, *, dataset: str | None) -> str:
             f"\n{inv.archive_writers} cycle(s) can still append, so this is a snapshot of a store "
             "that is moving. Nothing was written."
         )
-    return "\n".join(lines)
+    return CommandResult(data=inv.model_dump(mode="json"), human="\n".join(lines))

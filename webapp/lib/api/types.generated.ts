@@ -4764,6 +4764,25 @@ export interface ArchiveDatasets {
   labels: string[];
 }
 
+/** What the archive HOLDS, cut three ways — never what a pass would do to it. */
+export interface ArchiveInventory {
+  by_dataset: InventoryRow[];
+  by_role: InventoryRow[];
+  by_age: InventoryRow[];
+  total: InventoryRow;
+  orphan_index_rows: number;
+  archive_writers: number;
+}
+
+/** One cut of the archive — a dataset, a pass role, or an age band. */
+export interface InventoryRow {
+  key: string;
+  configurations: number;
+  answers: number;
+  hot_bytes: number;
+  cold_bytes: number;
+}
+
 export interface DatasetIndexResponse {
   datasets: DatasetIndexEntry[];
 }
@@ -5689,6 +5708,7 @@ export const READ_ROUTES = {
   "answer": "/answers/{answer}",
   "api-tokens": "/auth/api-tokens",
   "archive-datasets": "/workspace/archive/datasets",
+  "archive-inventory": "/workspace/archive/inventory",
   "backend-health": "/backends/{backend_id}/health",
   "backends": "/backends",
   "bulletins": "/auth/bulletins",
@@ -5733,7 +5753,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "702f63ff091895bd";
+export const SERVED_CONTRACT = "fad1fd2e180e8fd3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5746,6 +5766,10 @@ export interface ReadQueries {
   "answer": {
     /** The answer's address in the log */
     answer: string;
+  };
+  "archive-inventory": {
+    /** Scope to one dataset (default: every dataset). */
+    dataset?: string | null;
   };
   "campaign-pipeline": {
     /** Searchpoint subject (`Subject.parse` grammar); defaults to the campaign root */
@@ -5923,6 +5947,7 @@ export interface ReadAnswers {
   "answer": Cell;
   "api-tokens": AccountTokens;
   "archive-datasets": ArchiveDatasets;
+  "archive-inventory": ArchiveInventory;
   "backend-health": BackendHealthResponse;
   "backends": BackendResponse[];
   "bulletins": AccountBulletins;
@@ -5965,6 +5990,7 @@ export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
   "answer",
   "api-tokens",
   "archive-datasets",
+  "archive-inventory",
   "backend-health",
   "backends",
   "bulletins",

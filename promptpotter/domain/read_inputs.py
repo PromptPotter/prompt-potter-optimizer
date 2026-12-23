@@ -46,6 +46,14 @@ class CommandInput(CommandAddressed, ReadInput):
     on; a launch's by the jobs it launched. Not found for another's."""
 
 
+class ArchiveInventoryInput(ReadInput):
+    """What the measurement archive holds: configurations, answers and bytes by dataset, role and age, with the index
+    rows no answer stands behind, which make every other count an upper bound. What a reclaim is sized against, so it is
+    read before one, which destroys its own evidence. An archive the install owns only whoever runs the box may count."""
+
+    dataset: DatasetName | None = Field(default=None, description="Scope to one dataset (default: every dataset).")
+
+
 class EvidenceInput(ReadInput):
     """The cross-subject read: the bench head-to-head, roster, comparability, replicates and
     decomposition, then a merged interval per subject with every pairwise test under the selected

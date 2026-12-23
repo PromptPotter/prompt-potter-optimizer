@@ -64,7 +64,12 @@ from promptpotter.application.jobs.launcher.admission import account_wallet
 from promptpotter.application.jobs.machine_status import MachineStatusResponse, machine_status
 from promptpotter.application.jobs.quota import QuotaStatus, quota_status
 from promptpotter.application.library import LibraryResponse, library
-from promptpotter.application.maintenance.archive_maintenance import ArchiveDatasets, archive_datasets
+from promptpotter.application.maintenance.archive_maintenance import (
+    ArchiveDatasets,
+    ArchiveInventory,
+    archive_datasets,
+    inventory_measurement_archive,
+)
 from promptpotter.application.maintenance.storage_report import (
     LeafBytes,
     WorkspaceStorageResponse,
@@ -117,6 +122,7 @@ from promptpotter.domain.hierarchy import (
 from promptpotter.domain.money_admit import ALLOWANCE_STATE_INFO
 from promptpotter.domain.money_text import LifetimeSpend, budget_text
 from promptpotter.domain.read_inputs import (
+    ArchiveInventoryInput,
     BulletinsInput,
     CommandInput,
     CycleDashboardInput,
@@ -961,6 +967,18 @@ class ArchiveDatasetsParams(ReadParams, read=ReadKind.ARCHIVE_DATASETS, route="/
 
     def answer(self, caller: Caller) -> ArchiveDatasets:
         return archive_datasets(caller.stores)
+
+
+class ArchiveInventoryParams(
+    ArchiveInventoryInput,
+    ReadParams,
+    read=ReadKind.ARCHIVE_INVENTORY,
+    route="/workspace/archive/inventory",
+    framing="hashed",
+    render="application.views.render.maintenance:inventory",
+):
+    def answer(self, caller: Caller) -> ArchiveInventory:
+        return inventory_measurement_archive(caller.stores, dataset=self.dataset)
 
 
 class DatasetsParams(ReadParams, read=ReadKind.DATASETS, route="/datasets", framing="hashed"):

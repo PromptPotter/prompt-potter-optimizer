@@ -42,6 +42,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.read_inputs import (
+    ArchiveInventoryInput,
     BulletinsInput,
     CommandInput,
     CycleDashboardInput,
@@ -109,6 +110,7 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
     ReadKind.COMMAND: ReadVerb("command", CommandInput),
     ReadKind.BULLETINS: ReadVerb("bulletins", BulletinsInput),
     ReadKind.TRAIL: ReadVerb("trail", TrailInput),
+    ReadKind.ARCHIVE_INVENTORY: ReadVerb("archive-inventory", ArchiveInventoryInput),
     ReadKind.MACHINE_STATUS: ReadVerb("machine-status", MachineStatusInput),
 }
 
@@ -590,13 +592,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     Verb(
         "compact-archive",
         "cli.commands.writes:cmd_compact_archive",
-        terminal_only="`inventory` reads the archive's disk across every tenant, which no kind's mode carries",
-        help="Count what the archive holds (`inventory`), move the fields nothing reads out of candidate measurement "
-        "rows into a gzip cold store beside them (`compact`), put them back (`restore`), delete the store "
-        "(`purge-cold`), or delete one dataset's answers (`reclaim`, which needs --dataset). `inventory` writes "
-        "nothing and refuses nothing: runs, cells, bytes and replay rate by dataset, run-label family and age, plus "
-        "the index rows carrying no detail file, which is what makes every other count an upper bound. It is what a "
-        "reclaim is sized against, so it is taken BEFORE a bulk delete — the delete destroys its own evidence. A "
+        help="Move the fields nothing reads out of candidate measurement rows into a gzip cold store beside them "
+        "(`compact`), put them back (`restore`), delete the store (`purge-cold`), or delete one dataset's answers "
+        "(`reclaim`, which needs --dataset; size it with `archive-inventory` first). A "
         "measurement row is paid LLM spend, so `compact` never drops a field — it moves pipeline_data's "
         + ", ".join(f"`{key}`" for key in sorted(COLD_PIPELINE_KEYS))
         + ", and stamps the "
@@ -604,7 +602,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "serve the overwhelming majority of cache replays. Refuses while any cycle can still append. Dry-run by "
         "default; `purge-cold --apply` and `reclaim --apply` are the irreversible steps. Pure disk work, zero spend.",
         args=(
-            Arg("mode", choices=["inventory", *get_args(ArchiveMode.__value__)], help="Which step to run."),
+            Arg("mode", choices=get_args(ArchiveMode.__value__), help="Which step to run."),
             *_model_args(CompactArchivePayload, "mode"),
         ),
     ),
