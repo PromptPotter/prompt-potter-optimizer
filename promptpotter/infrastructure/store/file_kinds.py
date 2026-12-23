@@ -31,7 +31,7 @@ class Fate(Enum):
     # or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.
     CACHE = "CACHE"
     # Dropped by a reset, on the operator's word alone. One a landing cannot prove (it does not load, or its fold
-    # refuses) refuses it, named: a step owes it a translation (`application/maintenance/steps.py::STEPS`).
+    # refuses) refuses it, named.
     RUN = "RUN"
     # A lock or marker the box's processes hold: kept, never parsed.
     MACHINE = "MACHINE"
