@@ -1021,7 +1021,7 @@ async def handed_unless[T: HeldLock | KeyHold](
 
 # What a wait listens to (a platform's place: a watch, a directory, an open file), mapped onto its waits: the name each
 # waits on and what wakes it. The kernel tells the place of a write, never its writer: a writer in any unit, user or
-# release wakes it, and nothing is filed, so a killed waiter leaves nothing behind.
+# release wakes it, and a wait writes nothing, a directory least, so a killed waiter leaves nothing behind.
 _WAITS: dict[Hashable, set[tuple[str, Callable[[], object]]]] = {}
 _WAITS_LOCK = threading.Lock()
 
@@ -1052,13 +1052,13 @@ if sys.platform == "win32":
     _LISTENING: dict[str, int] = {}
 
     def _listen(subject: Path) -> str:
-        """Its directory, told of each file named, sized or written there and never which: a write is told as its
-        handle closes. Its handle lets the directory be deleted or moved, never one above it moved."""
+        """Its directory, told of each file or directory named, sized or written there and never which: a write is
+        told as its handle closes. Its handle lets the directory be deleted or moved, never one above it moved."""
         at = os.path.normcase(directory := long_form(subject.parent))
         if at in _LISTENING:
             return at
-        named, sized, written, forever = 0x1, 0x8, 0x10, 0xFFFFFFFF
-        told = _kernel32.FindFirstChangeNotificationW(directory, False, named | sized | written)
+        named, dir_named, sized, written, forever = 0x1, 0x2, 0x8, 0x10, 0xFFFFFFFF
+        told = _kernel32.FindFirstChangeNotificationW(directory, False, named | dir_named | sized | written)
         if told in (None, ctypes.c_void_p(-1).value):
             raise ctypes.WinError(ctypes.get_last_error())
         ended = _LISTENING[at] = _kernel32.CreateEventW(None, True, False, None)
@@ -1089,20 +1089,21 @@ elif sys.platform == "linux":
     _INOTIFY: list[int] = []
 
     def _refused(what: str, path: str) -> OSError:
-        """Its errno's own class: a missing directory is a `FileNotFoundError` (`_created` makes it), and a full
-        watch table is no full disk."""
+        """Its errno's own class: a missing directory is a `FileNotFoundError` (the wait climbs past it,
+        `_listened`), and a full watch table is no full disk."""
         told = ctypes.get_errno()
         return OSError(told, f"inotify: {what}: {os.strerror(told)}", path)
 
     def _listen(subject: Path) -> tuple[int, int]:
-        """Its directory's watch, told of a file closed after a write there or moved in, by name (`0x8 | 0x80`). Asked
-        again, the kernel answers the same watch. The place names its handle too: a watch outlives no handle."""
+        """Its directory's watch, told by name of a file closed after a write there, moved in or made, and of a
+        directory made: one mask for every watch, as a second ask replaces it, and asked again the kernel answers the
+        same watch. The place names its handle too: a watch outlives no handle."""
         if not _INOTIFY:
             if (fd := _libc.inotify_init1(0o2000000)) < 0:
                 raise _refused("init", "")
             _INOTIFY.append(fd)
             threading.Thread(target=_hear, args=(fd,), name="listening", daemon=True).start()
-        if (wd := _libc.inotify_add_watch(_INOTIFY[0], os.fsencode(at := str(subject.parent)), 0x8 | 0x80)) < 0:
+        if (wd := _libc.inotify_add_watch(_INOTIFY[0], os.fsencode(at := str(subject.parent)), 0x8 | 0x80 | 0x100)) < 0:
             raise _refused("watch", at)
         return _INOTIFY[0], wd
 
@@ -1136,8 +1137,8 @@ else:
     _OPENED: dict[str, int] = {}
 
     def _listen(subject: Path) -> str:
-        """The subject itself, or its directory until it is there: one deleted or renamed is opened anew at the next
-        read. Untested: nobody runs a macOS desk."""
+        """The subject itself, or its directory until it is there (an absent one is climbed past, `_listened`): one
+        deleted or renamed is opened anew at the next read. Untested: nobody runs a macOS desk."""
         at = str(subject if os.path.exists(subject) else subject.parent)
         if at not in _OPENED:
             if not _KQUEUE:
@@ -1164,11 +1165,32 @@ else:
                 _wake(at)
 
 
+def _listened(subject: Path) -> tuple[Hashable, str]:
+    """Where a wait on *subject* listens and the name it waits on there: the nearest level that stands, within its data
+    root (an absent home raises the listen's `FileNotFoundError`). A level made between the listen and the look after
+    it starts the climb over, its listen dropped where no wait is filed. Held under `_WAITS_LOCK`."""
+    level = subject
+    while True:
+        try:
+            place = _listen(level)
+        except FileNotFoundError:
+            if _from_root(level.parent) is None:
+                raise
+            level = level.parent
+            continue
+        if level == subject or not os.path.isdir(long_form(level)):
+            return place, level.name
+        if place not in _WAITS:
+            _unlisten(place)
+        level = subject
+
+
 async def rung_until[T](take: Callable[[], T | None], *subjects: Path) -> T:
     """What *take* first answers, read once the waiter listens to each of *subjects* and again at each write to one: no
     clock, so a loaded desk reads as an idle one. It listens anew before every read, so no write falls between and a
-    directory made anew is heard. *take* writes nothing in a subject's directory, or it wakes itself (Windows hears
-    every write there)."""
+    directory made anew is heard; it makes none, and a subject not there yet is heard where it would appear
+    (`_listened`). What a gone subject means is *take*'s. *take* writes nothing in a subject's directory, or it wakes
+    itself (Windows hears every write there)."""
     assert subjects, "a wait no write wakes never ends"
     loop, rung = asyncio.get_running_loop(), asyncio.Event()
 
@@ -1177,26 +1199,34 @@ async def rung_until[T](take: Callable[[], T | None], *subjects: Path) -> T:
         with contextlib.suppress(RuntimeError):
             loop.call_soon_threadsafe(rung.set)
 
+    def unfiled(gone: set[tuple[Hashable, str]]) -> None:
+        for at, name in gone:
+            if (waits := _WAITS.get(at)) is not None:
+                waits.discard((name, woken))
+                if not waits:
+                    del _WAITS[at]
+                    _unlisten(at)
+
     filed: set[tuple[Hashable, str]] = set()
     try:
         while True:
             with _WAITS_LOCK:
+                # Filed as each is listened, so a raise past one leaves none listened unfiled.
+                now: set[tuple[Hashable, str]] = set()
                 for subject in subjects:
-                    place = _created(subject, partial(_listen, subject))
-                    _WAITS.setdefault(place, set()).add((subject.name, woken))
-                    filed.add((place, subject.name))
+                    place, name = heard = _listened(subject)
+                    _WAITS.setdefault(place, set()).add((name, woken))
+                    now.add(heard)
+                    filed.add(heard)
+                unfiled(filed - now)
+                filed = now
             if (got := take()) is not None:
                 return got
             await rung.wait()
             rung.clear()
     finally:
         with _WAITS_LOCK:
-            for at, name in filed:
-                if (waits := _WAITS.get(at)) is not None:
-                    waits.discard((name, woken))
-                    if not waits:
-                        del _WAITS[at]
-                        _unlisten(at)
+            unfiled(filed)
 
 
 # Line i of a keyed lock file names key i, and key i's lock is the byte at `_KEYED_AT + i`, past
