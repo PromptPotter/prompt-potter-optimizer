@@ -234,11 +234,6 @@ def _r_axis_memory(b: PotterView) -> list[Item]:
     return [*trusted(header), Item(UntrustedText("\n".join(lines)))] if lines else []
 
 
-def _query_stem(cell: GradedCell, n: int = 70) -> str:
-    q = cell.facts.query.replace("\n", " ").strip()
-    return truncate(q, n)
-
-
 def _head_at_line(text: str, cap: int) -> str:
     """Collapses blank lines: the façade truncates on them, so quoted content must never mint one."""
     text = re.sub(r"\n\s*\n+", "\n", text.strip())
@@ -457,12 +452,9 @@ def _r_answer_distribution(b: PotterView) -> list[Item]:
         return trusted("")
 
     tally = (
-        f"  you answer : "
-        f"{_tally(said, n, rows=ANSWER_TALLY_ROWS) if said else '(nothing parsed)'}"
-        + chr(10)
-        + f"  the truth  : {_tally(truth, n)}"
-        + chr(10)
-        + f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {constant:.2f}. '
+        f"  you answer : {_tally(said, n, rows=ANSWER_TALLY_ROWS) if said else '(nothing parsed)'}\n"
+        f"  the truth  : {_tally(truth, n)}\n"
+        f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {constant:.2f}. '
         f"You score {scored.value:.2f}."
     )
     return [
@@ -472,15 +464,29 @@ def _r_answer_distribution(b: PotterView) -> list[Item]:
 
 
 def _miss_difficulty(b: PotterView, cell: GradedCell) -> float | None:
-    ruler = b.ruler.delta_ruler
-    if ruler is None:
-        return None
-    return ruler.delta.get(cell.key)
+    return None if (ruler := b.ruler.delta_ruler) is None else ruler.delta.get(cell.key)
 
 
-def _verifier_outcome(cell: GradedCell, fitness: str) -> str:
+def _keys_missed(b: PotterView, cell: GradedCell) -> list[str]:
+    """The keys the cell read below its top of each keyed part `fitness` reads whole, the level said where it is no
+    bottom either; a part with no derived top says none."""
+    parts = b.parent_rows.evaluator.parts
+    graded = b.parent_rows.evaluator.role("fitness").reads
+    read = {name: cell.grade.parts.get(name) for name, part in parts.items() if part.reads <= graded}
+    keyed = {name: held for name, held in read.items() if isinstance(held, dict) and held}
+    out: list[str] = []
+    for name, held in keyed.items():
+        lo, top = parts[name].lo, parts[name].hi
+        if lost := [(key, "" if v == lo else f" {v:g}") for key, v in held.items() if top is not None and v < top]:
+            said = ", ".join(truncate(key, ANSWER_LABEL_STEM) + level for key, level in lost[:ANSWER_TALLY_ROWS])
+            more = f" (+{len(lost) - ANSWER_TALLY_ROWS} more)" if len(lost) > ANSWER_TALLY_ROWS else ""
+            out.append(f"{f'{name} ' if len(keyed) > 1 else ''}missed: {said}{more}")
+    return out
+
+
+def _verifier_outcome(b: PotterView, cell: GradedCell) -> str:
     pd = cell.facts.pipeline
-    parts = [f"score {cell.grade.parts.get(fitness)}"]
+    parts = [f"score {cell.grade.parts.get(b.parent_rows.part('fitness'))}", *_keys_missed(b, cell)]
     if note := pd.outcome_note:
         parts.append(truncate(note, MISS_NOTE_CAP))
     spent = [f"{len(turns)} turns"] if (turns := pd.turns) else []
@@ -551,11 +557,12 @@ def _shown_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     return [*near, *read, *pinned, *uncarried][:MISS_ROWS_CAP]
 
 
-def _miss_outcome(r: GradedCell) -> str:
+def _miss_outcome(b: PotterView, r: GradedCell) -> str:
     scored, reply = _answer_read(r, MISS_PREDICTED_CAP)
     return (
         ("" if scored is None else f" | scored: {scored}")
         + f" | true: {truncate(r.facts.ground_truth, MISS_GT_CAP)}"
+        + "".join(f" | {missed}" for missed in _keys_missed(b, r))
         + ("" if reply is None else f" | reply ends: {reply}")
     )
 
@@ -565,8 +572,8 @@ def _miss_row(b: PotterView, r: GradedCell, delta: float | None, tied: frozenset
     row = (
         f"  [{sample_tag(at)}] "
         + ("δ=?" if delta is None else ("δ=tied" if delta in tied else f"δ={delta:+.2f}"))
-        + f" | {_query_stem(r, MISS_QUERY_CAP)}"
-        + (_verifier_outcome(r, b.parent_rows.part("fitness")) if verifier else _miss_outcome(r))
+        + f" | {truncate(r.facts.query.replace('\n', ' ').strip(), MISS_QUERY_CAP)}"
+        + (_verifier_outcome(b, r) if verifier else _miss_outcome(b, r))
         + (" | RAN TO THE OUTPUT CEILING" if ran_to_output_ceiling(r.facts) else "")
     )
     if (said := b.target.transcript(r)) is None:
