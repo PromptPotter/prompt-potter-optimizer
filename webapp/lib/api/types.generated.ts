@@ -217,6 +217,29 @@ export interface ActivityBucket {
   series_requests: Record<string, number>;
 }
 
+/** What an account did, oldest first. */
+export interface AccountTrail {
+  /** Whose it is: empty where no readable account carries the email asked for. */
+  accounts: string[];
+  lines: TrailEntry[];
+  /** Workspaces that could not be read, so what they hold is missing from `lines`. */
+  unreadable: string[];
+}
+
+/** One `account_trail.py::TrailLine`, a blank where it has nothing to say. */
+export interface TrailEntry {
+  at: string;
+  what: string;
+  subject: string;
+  /** The campaign it acted on. */
+  campaign: string;
+  /** That campaign's dataset, while it still exists. */
+  dataset: string;
+  /** Who acted, where it is somebody else. */
+  by: string;
+  device: string;
+}
+
 /** The run to follow (`followed_cycle`), and the line saying whose it is where it
  * is not the caller's own (`key` ``exhibit``), or why there is none. */
 export interface ActiveSessionResponse {
@@ -376,6 +399,7 @@ export interface ArmsHold {
 export interface LaunchStanding {
   job_id: string;
   started: boolean;
+  address: string | null;
   refusal: Refusal | null;
 }
 
@@ -4707,6 +4731,25 @@ export interface ArchiveDatasets {
   labels: string[];
 }
 
+/** What the archive HOLDS, cut three ways — never what a pass would do to it. */
+export interface ArchiveInventory {
+  by_dataset: InventoryRow[];
+  by_role: InventoryRow[];
+  by_age: InventoryRow[];
+  total: InventoryRow;
+  orphan_index_rows: number;
+  archive_writers: number;
+}
+
+/** One cut of the archive — a dataset, a pass role, or an age band. */
+export interface InventoryRow {
+  key: string;
+  configurations: number;
+  answers: number;
+  hot_bytes: number;
+  cold_bytes: number;
+}
+
 export interface DatasetIndexResponse {
   datasets: DatasetIndexEntry[];
 }
@@ -4975,7 +5018,7 @@ export interface OriginEntry {
 export interface StampedFeedFrame {
   /** The served contract (`X-Served-Contract`), compared as a fetch's answer is. */
   contract: string;
-  /** `account`, `machine`, or `store:` and a store's hops. */
+  /** An opaque name, which an answer's versions are keyed by (`X-Feed-Versions`). */
   subject: string;
   version: FeedVersion;
 }
@@ -5632,6 +5675,7 @@ export const READ_ROUTES = {
   "answer": "/answers/{answer}",
   "api-tokens": "/auth/api-tokens",
   "archive-datasets": "/workspace/archive/datasets",
+  "archive-inventory": "/workspace/archive/inventory",
   "backend-health": "/backends/{backend_id}/health",
   "backends": "/backends",
   "bulletins": "/auth/bulletins",
@@ -5665,17 +5709,16 @@ export const READ_ROUTES = {
   "optimizers": "/optimizers",
   "origins": "/origins",
   "quota-status": "/auth/quota-status",
+  "trail": "/auth/trail",
   "user-settings": "/auth/user-settings",
   "workspace-storage": "/workspace/storage",
 } as const;
 export type ReadKind = keyof typeof READ_ROUTES;
-// The feed subject a read names, and the versions its answer stood on
-// (application/cycle_reads.py::FEED_SUBJECT_HEADER, ::FEED_VERSIONS_HEADER).
-export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
+// The versions a read's answer stood on (application/cycle_reads.py::FEED_VERSIONS_HEADER).
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d45cd0bd379f9ec6";
+export const SERVED_CONTRACT = "efa6986b857ba26d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5688,6 +5731,10 @@ export interface ReadQueries {
   "answer": {
     /** The answer's address in the log */
     answer: string;
+  };
+  "archive-inventory": {
+    /** Scope to one dataset (default: every dataset). */
+    dataset?: string | null;
   };
   "campaign-pipeline": {
     /** Searchpoint subject (`Subject.parse` grammar); defaults to the campaign root */
@@ -5850,6 +5897,10 @@ export interface ReadQueries {
     /** A whole cycle path, root hop included; absent, the root's */
     at_cycle?: string | null;
   };
+  "trail": {
+    /** An account's email address. */
+    email?: string;
+  };
 }
 
 // Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.
@@ -5859,6 +5910,7 @@ export interface ReadAnswers {
   "answer": Cell;
   "api-tokens": AccountTokens;
   "archive-datasets": ArchiveDatasets;
+  "archive-inventory": ArchiveInventory;
   "backend-health": BackendHealthResponse;
   "backends": BackendResponse[];
   "bulletins": AccountBulletins;
@@ -5889,22 +5941,10 @@ export interface ReadAnswers {
   "optimizers": OptimizerRoster;
   "origins": OriginListResponse;
   "quota-status": QuotaStatus;
+  "trail": AccountTrail;
   "user-settings": UserSettings;
   "workspace-storage": WorkspaceStorageResponse;
 }
-// The reads an ETag revalidates (`ReadParams.validated`, or a `hashed` framing): a client
-// keeps the tag of these alone.
-export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
-  "campaign-pipeline",
-  "coupon",
-  "cycle-dashboard",
-  "cycle-round",
-  "dataset-cells",
-  "evidence",
-  "hierarchy",
-  "hierarchy-steps",
-  "hierarchy-subtree",
-]);
 
 // promptpotter.domain.checkin_draft::SetupStep
 export type SetupStep = 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'head_to_head' | 'run';

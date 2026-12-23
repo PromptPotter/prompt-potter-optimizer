@@ -1,32 +1,19 @@
 """**A ray reads each cycle's own `CycleState`**, which a fork starts from its parent's at the cut."""
 
 import base64
-import hashlib
 import json
 import math
 from bisect import bisect_left
 from functools import partial
-from pathlib import Path
 
-from promptpotter.domain import activity, cycle_state, narration
 from promptpotter.domain.cycle_paths import CyclePath, Subject
 from promptpotter.domain.cycle_state import CycleState, RayRow
 from promptpotter.domain.hierarchy import HierarchyStep, HierarchySteps, StepFacts
-from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import FamilyCycle
-from promptpotter.infrastructure.store.read_model import LedgerIndex, file_sig
+from promptpotter.infrastructure.store.read_model import LedgerIndex
 
 # `encoded_path`, not the walk's rank: a rank is request-relative, so cursors would not compare.
 RayCursor = tuple[float, str, int]
-
-# A validator input that moves on DEPLOY, not on a write: left out, a changed one 304s forever.
-_CURATION_TAG = (
-    sorted(cycle_state.RAY_INNER_KINDS),
-    *(
-        hashlib.sha256(Path(f).read_bytes()).hexdigest()
-        for f in (activity.__file__, narration.__file__, cycle_state.__file__, __file__)
-    ),
-)
 
 
 def _page(cycle: FamilyCycle, key: str, keep: int, bound: RayCursor | None) -> tuple[list[RayRow], bool]:
@@ -65,16 +52,6 @@ def decode_ray_cursor(raw: str | None) -> RayCursor | None:
     ):
         raise ValueError("Malformed ray cursor: expected [epoch, path, offset]")
     return (float(data[0]), data[1], data[2])
-
-
-def ray_validator_parts(cycles: list[FamilyCycle], *, limit: int, before: str | None) -> tuple[object, ...]:
-    """Deep windows revalidate like the head: immutability would bet against a backdated append."""
-    parts: list[object] = ["ray", _CURATION_TAG, limit, before]
-    for cycle in cycles:
-        parts.append(Subject.of(cycle.path).address)
-        cycle_dir = cycle_dir_for(cycle.store.base_dir, cycle.path[-1])
-        parts.append(file_sig(CycleLayout(cycle_dir).ledger))
-    return tuple(parts)
 
 
 def _silence(epoch: float, heard: list[float]) -> float:

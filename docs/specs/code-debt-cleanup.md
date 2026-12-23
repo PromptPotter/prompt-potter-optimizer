@@ -29,7 +29,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
-| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
+| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 514/76 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | — |
@@ -54,7 +54,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,641 · `test_facts` 225 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, ln10, 12-23) | `p_served` 3 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24i |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, 12-23) | `p_served` 3 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -88,8 +88,8 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
-Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 491 / 78 files;
-`complexity_ledger.py`'s `type_cycles` 6 · keys: none (the embedding API changes) · files: the 78 · needs: R01.
+Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 514 / 76 files;
+`complexity_ledger.py`'s `type_cycles` 6 · keys: none (the embedding API changes) · files: the 76 · needs: R01.
 
 - **The layering is fictional at runtime**: the package holds no function-local import and its
   runtime file graph is acyclic, but 6 `TYPE_CHECKING` imports lie on a file-level cycle, so a
@@ -107,23 +107,20 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
   Action: each knot is cut at its root, held by `complexity_ledger.py::_type_cycles`. **Rides with:**
   the move that owns its files. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0 with no
   module added to cut it.
-- **The account feed never re-asks an exhibit's reads when the host's store moves**: a follower's
-  view stands still. Action: the feed's subject includes the exhibit's. **Re-test:** the host's
-  round closes; the follower's dashboard moves without a reload.
 - **`ActiveSessionResponse` carries `address` and `said` together only for an exhibit**: two shapes in one
   response. Action: one shape, the follow read as its own row. **Re-test:** every
   `/sessions/active` answer has one shape.
 - **A follower reads with the host's whole `Stores`** (tv-2's access review): `exhibit.py::exhibit_stores`
   serves every host store, so the exhibit's ETag folds the host's command log, drafts and every
-  campaign (`application/hierarchy_listing.py::entries_version`), an activity side channel; the raw cycle and campaign
+  campaign (`application/hierarchy_listing.py::entry_logs`), an activity side channel; the raw cycle and campaign
   files a follower reads carry the host's `issued_by` principal (`ForkSpec`, `RebaseRequest`). The
   descent, the moment and the root are refused off the exhibit (landing 89's fix pass), each a
   check. Action: a `Stores` narrowed to the exhibit's campaign, so no read can name another, and the
   served files carry no principal a follower may not see. **Rides with:** the next access chain.
   **Re-test:** the exhibit's hierarchy ETag holds while the host edits a draft. w11-reads (11-28): this
-  row is the root of the two above it. `exhibit.py::read_stores` hands the follower the host's
-  `Stores`, so the feed, the session's shape and the follow check are each spelled per reader. The
-  narrowed `Stores` lives in `infrastructure/store/stores.py`, and the three rows ride it (areas 13
+  row is the root of the one above it. `exhibit.py::read_stores` hands the follower the host's
+  `Stores`, so the session's shape and the follow check are each spelled per reader. The
+  narrowed `Stores` lives in `infrastructure/store/stores.py`, and both rows ride it (areas 13
   and 02). x16-acct (12-03): a follower's `Account` now reaches one campaign and the exhibit's listing, load
   and `store:exhibit` feed version stand on it; open are the descent (`Account.descend` carrying `reaches`)
   and `exhibit_stores` rebuilt on every `feed_versions` read (each reads the host user and the settings).
@@ -715,8 +712,9 @@ stream resumes on a cursor, the fork and start previews serve the press, the des
 12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
 served field has a reader; r24f-2, 12-17: a run's spend is one served sentence every surface reads; r24h, 12-17: a
 narrowing states only what differs from the layer it is laid over, and the word heading a spend figure or a facet
-is served; r24g, 12-23: a cycle is named by its served address on every read and command; ln10, 12-23: a stream's cursor is
-`since` alone) · next: r24i · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
+is served; r24g, 12-23: a cycle is named by its served address on every read and command; r24k, r24i, r24l, 12-23: a
+read is a row that names what it folds, asked at its address, and its answer says so; ln10, 12-23: a stream's cursor is
+`since` alone) · next: r24m · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
 `p_unread_fields` 1 (`SendWaiting.waits_on`, r16f's reader); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
@@ -725,17 +723,9 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `arm {by.individual_id}`, a 16-hex id a reader cannot place. Root: a surface words nothing; the row serves the arm
   and the browser labels it. **Re-test:** `git grep -n "arm {by.individual_id}" -- promptpotter/domain/narration.py`
   prints nothing.
-- **A `Validated` hands its body what it located** (x15-feed, 12-03; refiled from R02 by r02, 12-16):
-  `evidence/read.py::evidence_version` runs `_at` per subject and `subject_evidence` runs it again (`_Located` is not
-  carried from the validator to the body, `read_params.py::EvidenceParams.validated`). Root: the validator hands its
-  location to the body. Chain r24k. **Re-test:** a spy on `_at` counts one call per subject per read.
-- **A launch's filed `hop` is joined by the browser** (r24g, 12-23): `domain/command_effects.py::LaunchedJob.hop` is
-  served as two ids, which `useLaunch.ts` and `useIngestFlow.ts` hand on and `state/ingest-flow.tsx` joins through
-  `address.ts::hopAddress`. Root: the launch serves its cycle's address (moves the landing key). Chain r24l.
-  **Re-test:** `hopAddress` has no launch caller.
 - **The evidence subject is a second served spelling of a cycle** (r24g, 12-23): `Subject.key` beside `Subject.address`,
   asked by `EvidenceParams` and joined with its mask by `reads.ts::pinSubject`. Root: evidence is asked at the address,
-  whose grammar lacks a mask. Chain r24l. **Re-test:** `Subject` has one spelling on the wire.
+  whose grammar lacks a mask. Chain r24m. **Re-test:** `Subject` has one spelling on the wire.
 - **An operator-added enum value is not marked `user_added`** (r24h, 12-17): `pipeline_schema.py::_axis` reads only
   the served row, whose enum `options` folds the laid set into the declaration's menu (`node_config_schema`,
   `options = [*menu, *permitted]`), so `AxisValue.user_added` is false for a value only the operator stated;
@@ -795,25 +785,18 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
   `potter/capped` serves an `end`.
 - **A change is found by a stat walk on a clock, never announced** (h1, 12-23): `cycle_reads.py::feed_frames`,
-  `cycle_event_frames`. Root: a read row names the logs it folds, and its streams wait on their writes. The streams'
-  wait is chain h1d's, after r24k (h1b closed the stamp, the throttle bound and the deploy's take).
+  `cycle_event_frames`. Root: each fact a read folds that no write marks (`hierarchy_listing.py::FoldedLogs.unmarked`:
+  a producer's liveness and beat, a Start's stage, the holding jobs and `admission_closed`, a command filer's death, a
+  job's `in_flight`) gets a write, and the streams wait on the rows' `logs`. Chain h1d's links 3 and 4.
   **Re-test:** `infrastructure/CLAUDE.md`'s clock probe prints 0.
-- **A wait re-makes a deleted subject's directory** (h1b, 12-23; chain h1e): `store/io.py::rung_until` listens through
+- **A wait re-makes a deleted subject's directory** (h1b, 12-23; chain h1e): `store/io.py::Listening` listens through
   `_created`, which makes every missing parent that is no anchor. `commands/dispatcher.py::_settled` and
   `host_surface.py::_task_result` wait on an account's command log, and `spend_book.py` on its charges book, so an
   account erased while one waits has its directory re-made (the mechanism run on Windows; the callers read). Root: a
   wait makes no directory. **Re-test:** a waiter on a deleted workspace's log leaves no directory.
-- **`sweep_deaths` never restarts after a fault** (h1b, 12-23; chain h1d): `reaper.py::sweep_deaths`' `except*` files
-  the fault and ends, so no later death is filed. **Re-test:** a fault in one sweep leaves the next death filed.
-- **The registry's capacity is a callable of a count nothing varies by** (h1b, 12-23; chain h1c, after b2):
-  `jobs/registry.py::JobRegistry.__init__`'s `capacity` and its 16 `capacity=lambda` sites under `tests/edges`.
-  **Re-test:** `git grep -c "capacity=lambda" -- tests` prints nothing.
-- **A read row names no log it folds** (h1, 12-23; chain r24k): none of the 40 rows in `read_params.py` states what
-  it stands on, so each validator is hand-built. **Re-test:** every row declares it.
-- **The browser says what each read stands on** (h1, 12-23; r24g): `webapp/lib/api/reads.ts`'s `subject:` lines
-  and the `X-Feed-Subject` header. **Re-test:** `git grep -c "subject: " -- webapp/lib/api/reads.ts` prints nothing.
-- **Three terminal reads have no row** (h1, 12-23; r24i): `trail`, `ab` and the archive inventory.
-  **Re-test:** each is a `ReadKind`.
+- **`Stores.stamps` has no caller** (r24k, 12-23): `infrastructure/store/stores.py::Stores.stamps` spells the roots
+  `hierarchy_listing.py::store_logs` now names, a second copy of one list. Root: a read's logs are named once.
+  **Re-test:** `git grep -c "def stamps" -- promptpotter/infrastructure/store/stores.py` prints nothing.
 - **A host's page cannot ask "unchanged"** (h1, 12-23; chain h2): `read_params.py::ReadParams.enveloped` is framed
   on HTTP alone. **Re-test:** the MCP door frames the same envelope.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's

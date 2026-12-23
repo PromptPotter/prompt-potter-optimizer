@@ -53,7 +53,7 @@ from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.read_model import closing_audit, round_audits
 from promptpotter.shared.errors import SendRefusedError, fault_said
 
@@ -75,7 +75,7 @@ async def hold_for_operator[T](
         return None if (arms := take()) is None else (arms,)
 
     async with heartbeat(CallBeat(f"{node}:{session.cycle_id}", node), round_num=round_num):
-        return (await rung_until(answered, *control.rung_by))[0]
+        return (await Listening().until(answered, *control.rung_by))[0]
 
 
 def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> Proposal:

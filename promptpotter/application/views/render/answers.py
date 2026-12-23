@@ -6,6 +6,7 @@ import shlex
 from pathlib import Path
 from typing import Any
 
+from promptpotter.application.account import AccountTrail
 from promptpotter.application.bulletins import AccountBulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading
@@ -18,7 +19,13 @@ from promptpotter.application.jobs.install_spend import InstallSpend
 from promptpotter.application.jobs.machine_status import MachineStatusResponse
 from promptpotter.application.jobs.quota import quota_status
 from promptpotter.application.path_patch import arm_request, arm_spec, spelled
-from promptpotter.application.read_params import CycleDashboardParams, CycleExportParams, HierarchyParams, ReadParams
+from promptpotter.application.read_params import (
+    CycleDashboardParams,
+    CycleExportParams,
+    HierarchyParams,
+    ReadParams,
+    TrailParams,
+)
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.application.views.render.evidence import evidence_lines
 from promptpotter.application.views.render.export import ExportFiles
@@ -49,6 +56,17 @@ def bulletins(_params: ReadParams, read: AccountBulletins, _caller: Caller) -> C
         for b in read.bulletins
     ]
     return CommandResult(data=read.model_dump(mode="json"), human="\n".join(lines) or "none")
+
+
+def trail(params: TrailParams, read: AccountTrail, _caller: Caller) -> CommandResult:
+    said = (
+        (line.at[:19].replace("T", " "), line.what, line.subject, line.by and f"by {line.by}", line.device)
+        for line in read.lines
+    )
+    rows = [" ".join(filter(None, parts)) for parts in said]
+    nothing = "Nothing recorded yet." if read.accounts else f"No account with email {params.email.strip()}."
+    unread = [f"Could not read: {', '.join(read.unreadable)}"] if read.unreadable else []
+    return CommandResult(data=read.model_dump(mode="json"), human="\n".join([*(rows or [nothing]), *unread]))
 
 
 def command(_params: ReadParams, read: CommandReading, _caller: Caller) -> CommandResult:
