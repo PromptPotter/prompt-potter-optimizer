@@ -1,84 +1,53 @@
 ---
-domain: Prompt engineering and self-optimization for LLM pipelines
+domain: Optimizers that rewrite another model's prompt from its measured failures
 pipeline_purpose: >-
-  Automatically evolve PromptPotter's optimizer prompt templates so the inner search gains sooner on
-  every benchmark of the panel (the seats are dataset.yaml::panel's).
+  Each cell runs one whole optimizer, the prompts below, on one benchmark. The optimizer is the
+  pipeline under edit. The task model it tunes never reads these prompts: it reads only what the
+  optimizer writes for it.
 data_characteristics: >-
-  Each sample is a whole inner run; the mutation surface is four prose fields per inner node plus per-node
-  panel layouts, and fitness is noisy numeric deltas from a small inner panel, so edits move the score but
-  improvement is real and infrequent.
+  A cell's transcript is an optimizer's run: what it proposed, which proposals were refused, cut or
+  crowned, and what it did when nothing won. A claim it quotes about the task model is the
+  optimizer's output, never the cell's failure. The score is a noisy lift on few held-out rows.
 optimization_goals: >-
-  Maximize held_out_lift (the MEAN, over inner rounds, of the headline fitness of the prompt the
-  inner search had ADOPTED by that round on HELD-OUT rows it never searched, minus the origin
-  prompt's on the same rows). A run your prompt spoils is floored and scores 0. The score is the area under the inner curve: a lift bought in
-  round 1 counts in every later round, so it is worth more than the same lift bought in round 4,
-  and a promotion that only held on the rows the search selected on scores zero. Winning
-  edits make the inner optimizer find GENERAL fixes to its observed failures FASTER.
+  Maximize held_out_lift: the mean, over the round budget, of the held-out fitness of the prompt
+  adopted by each round, minus the origin's. A crown in round 1 counts in every later round; one
+  that won only on its own search rows earns nothing. A spoiled run scores 0.
 key_challenges: >-
-  Outer candidates drift into a single recycled hypothesis instead of grounding each edit in the specific
-  inner failure the critique and transcripts show; noisy fitness from a small inner panel makes that drift
-  easy.
+  Cells on one benchmark share its vocabulary, so its difficulty is the easiest thing to name and
+  the wrong one: advice on answering it raises that benchmark alone, and an optimizer is used on
+  benchmarks nobody here has seen.
 ---
-# Task: evolve PromptPotter's own optimizer prompts
+# Task: make an optimizer better at optimizing
 
-Goal: the outer cycle mutates the **inner** cycle's L1 / L1_CRITIQUE / L2 / L3
-optimizer prompts (four prose fields per inner node plus per-node panel layouts) so inner cycles
-gain **sooner** on the proxy benchmarks.
+## Two models, one level apart
 
-## What the inner cycle is solving (so you mutate toward the right behaviour)
+- **The optimizer** is what CURRENT PROMPTS makes. It reads a task model's failures, writes edits to
+  that model's prompt, measures them and elects one. It is what you edit.
+- **The task model** answers the benchmark's rows. The optimizer's own prompts call it "the solver".
 
-The panel spans three inner benchmarks (the seats are `run/dataset.yaml::panel`'s —
-not restated here, where a stale list would only anchor you):
+Here the roles shift by one: the solver whose failures a cell shows is the optimizer, and its
+reasoning steps are its critiques, its proposals and its elections. What a transcript labels `of its
+task model` is what the optimizer said about the model below it.
 
-- **justlogic deductive reasoning**: premises plus a candidate conclusion, answered
-  **TRUE / FALSE / Uncertain** — TRUE/FALSE when the premises strictly determine
-  the conclusion, `Uncertain` only when they are genuinely indeterminate. Its
-  ground-truth labels include genuine `Uncertain` cases, so an edit that
-  suppresses one answer class there trades one error class for another.
-- **HotpotQA distractor**: a multi-hop question over ten paragraphs, two of them
-  gold, answered with a short span graded by exact match.
-- **LegalBench function-of-decision-section**: the role a paragraph of a US court
-  opinion plays, answered with one label.
+## What a failure is here
 
-An optimizer-prompt edit is scored on all three at once, so an edit that helps one
-task family and hurts another reads as the mixture it is: write edits about how the
-inner optimizer searches, never about one task's answers. Each task is hard for its
-inner model *as currently prompted*, which is the point: a task it looks bad at is a
-task it has not been tuned for yet, not a task with a low ceiling. Assume the room
-to improve is large. The goal is to improve, not to reach any particular number —
-there is no target score, and nothing here counts rounds to one.
+Rounds spent without a lift that held. Read a cell's transcript for:
 
-Do NOT assume a failure mode — read one from the evidence. The critique and
-sample transcripts show what the inner loop actually did (which candidates it
-generated, what its critique diagnosed, where its rounds stalled); each outer
-candidate must name the observed inner deficiency it attacks. Mutate the inner
-optimizer prompt fields to make the inner *optimizer* better at finding the
-discipline; do not hard-code task answers into it.
+- how many proposals reached a reading, and how an edit was refused;
+- how far apart a round's proposals were, in the field they edit and in their idea;
+- whether a round built on what an earlier round measured;
+- what changed after a round that crowned nothing;
+- whether a crown held out.
+
+Name the one you saw, in the run you saw it in; assume none.
+
+## Whose mechanism it is
+
+A mechanism is the optimizer's when it could be stated of a run on another benchmark with no word of
+this one. "It answers this kind of question wrongly" is the task model's, and the optimizer's own
+rounds are there to find it.
 
 ## Fitness
 
-``held_out_lift`` (``optimization_goals`` above) is the one scored number. The search
-split's own θ lift (``mean_round_delta``), an inner run's seconds and its dollars are
-reported and score nothing; a collapsed arm is eliminated before scoring. So do not
-optimize for looking tidy or cheap.
-
-## Mutation surface
-
-- Per-node prose fields: ``persona``, ``task_intent``, ``instruction``,
-  ``thinking_style`` — plus a panel ``layout`` on the nodes that declare one
-- Four nodes: ``l1_generate``, ``l1_critique``, ``l2_context``, ``l3_plan``.
-  Outer L1 may mutate any subset per round
-- ``problem_description`` and ``answer_format`` carry the injection slots and
-  output contract, so they are not levers
-- Out of scope (belongs to inner cycle): inner ``pipeline_params``,
-  the inner optimizer's node models
-
-## Intuition (don't bake in — algo should rediscover)
-
-- Dimensionality is non-uniform across the fields:
-  - bool / categorical slot → doubles state space
-  - free-prose slot (``instruction``, ``thinking_style``, ...) →
-    explodes it → more signal AND more noise per round
-- Corollary: L2 / L3 shouldn't read early variance on a high-dim slot
-  as "axis unstable, avoid" — that's the slot doing what high-dim
-  slots do
+`held_out_lift` alone. An inner run's lift on its own search rows, its seconds and its dollars are
+reported and score nothing.

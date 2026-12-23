@@ -213,7 +213,7 @@ def _rebase_line(span: _Span, before: _Span) -> str:
     at, cut = span.minted.from_candidate, span.minted.cut_round
     stood = arm_name(at.arm, before.standing.rounds[at.round].arms[at.arm], at.round).label
     left = ", ".join(f"R{n}" for n in sorted(before.standing.rounds) if n >= cut)
-    return f"REBASED: the line stands on {stood} again from R{cut}; discarded {left or 'no round'}"
+    return f"REBASED: the line stands on {stood} from R{cut} on; discarded {left or 'no round'}"
 
 
 def inner_transcript(
