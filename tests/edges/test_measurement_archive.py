@@ -137,7 +137,7 @@ _HOLD_KEY = """
 import sys
 from pathlib import Path
 from promptpotter.infrastructure.store.io import KeyedLocks
-assert KeyedLocks.at(Path(sys.argv[1]), len(sys.argv[2])).take(sys.argv[2]) is not None
+assert KeyedLocks.at(Path(sys.argv[1])).take(sys.argv[2]) is not None
 print("held", flush=True)
 sys.stdin.read()
 """
@@ -145,7 +145,7 @@ sys.stdin.read()
 
 def test_a_keyed_lock_excludes_another_process_until_its_holder_dies(tmp_path: Path) -> None:
     # Another process's claim is the one a POSIX record lock lets a second handle of its own take.
-    book = KeyedLocks.at(tmp_path / "keys.lock", 2)
+    book = KeyedLocks.at(tmp_path / "keys.lock")
     beside = book.take("bb")
     assert beside is not None
     with subprocess.Popen(
