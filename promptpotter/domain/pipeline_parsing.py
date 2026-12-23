@@ -337,11 +337,18 @@ def _wire_node(name: str, declared: object, *, author: InputAuthor) -> _Node | N
 
 
 def parse_manifest(manifest: PipelineManifest, schemas: Mapping[str, object]) -> PipelineSchema:
-    """Each prompt a manifest resolves is an `OptimizerPromptTemplate`, so its loci are that class's."""
+    """Each prompt a manifest resolves is an `OptimizerPromptTemplate`, so its loci are that class's. A row's
+    `param_keys` are what an OUTER run may write (`NodeOptimizerBlock`), so they open no axis of this schema."""
     fields = list(OptimizerPromptTemplate.RENDER_ORDER)
     prompts = {key: {"fields": fields} for key in manifest.resolved_prompts}
     nodes = {
-        n: _Node(node.type, node.optimizer or NodeOptimizerBlock(), config, node.description or "", {})
+        n: _Node(
+            node.type,
+            (node.optimizer or NodeOptimizerBlock()).model_copy(update={"param_keys": None}),
+            config,
+            node.description or "",
+            {},
+        )
         for n, node in manifest.nodes.items()
         for config in [NodeCall.model_validate(strip_lone_surrogates(node.config.laid_keys()))]
     }

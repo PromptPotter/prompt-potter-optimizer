@@ -542,6 +542,20 @@ class NodeMember(Protocol):
         """The members whose knobs it reads (`NodeContext.knobs`) or whose row it addresses (`NodeContext.row`)."""
         return frozenset()
 
+    @property
+    def lever_schemas(self) -> Mapping[str, dict[str, Any]]:
+        """The keys it renders beyond its knobs, call keys and prompt fields, which its row may declare as levers
+        (`optimizer.param_keys`), each by its wire schema (a JSON Schema whose `type` is the key's)."""
+        return {}
+
+    def resolved_levers(self, _laid: Mapping[str, Any]) -> dict[str, Any]:
+        """Its laid `lever_schemas` keys as they RESOLVE, the one form its render and the inner cell's identity read."""
+        return {}
+
+    def lever_refusals(self, _laid: Mapping[str, Any]) -> list[str]:
+        """Why its laid levers cannot render, which selection refuses (`optimizer_manifest.py::_select`)."""
+        return []
+
     def limits(self, _selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
         return ()
 
@@ -625,23 +639,9 @@ class LlmNode(NodeMember):
     # whose ONE row the roster holds (`NodeContext.row`).
     steers: ClassVar[Mapping[type, frozenset[str]]] = {}
 
-    @property
-    def outer_levers(self) -> Mapping[str, dict[str, Any]]:
-        """Config keys beyond the call keys and prompt fields an outer may lay on this node, each by its wire schema
-        (a JSON Schema whose `type` is the key's), served on the cell's declaration (`InnerCells.pipeline`)."""
-        return {}
-
-    def resolved_levers(self, _declared: Mapping[str, Any]) -> dict[str, Any]:
-        """Its laid levers as they RESOLVE, the one form its render and the inner cell's identity read."""
-        return {}
-
     def bounded_steer(self, _knobs: StrictModel, steer: Mapping[str, Any]) -> dict[str, Any]:
         """A steer onto this node as a round lays it, bounded by its unsteered *_knobs*."""
         return dict(steer)
-
-    def lever_refusals(self, _declared: Mapping[str, Any]) -> list[str]:
-        """Why its laid levers cannot render, which selection refuses (`optimizer_manifest.py::_select`)."""
-        return []
 
     def unknown_slots(self, _template: OptimizerPromptTemplate) -> set[str]:
         """The ``{{slot}}`` names its running template holds and its call never fills, which selection refuses."""

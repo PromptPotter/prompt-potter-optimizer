@@ -223,8 +223,8 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         return frozenset({AdaptiveQueue, Escalation, PairedElection})
 
     @property
-    def outer_levers(self) -> Mapping[str, dict[str, Any]]:
-        """L2 steers this node's panels, so the outer's only lever here is its output schema's names, a closed map."""
+    def lever_schemas(self) -> Mapping[str, dict[str, Any]]:
+        """L2 steers this node's panels, so its one lever is its output schema's names, a closed map."""
         return {
             SCHEMA_RENAME_PARAM: {
                 "type": "object",
@@ -399,7 +399,6 @@ class L2Context(LayoutNode):
     response_model: ClassVar[type[BaseModel] | None] = L2ContextOutput
     layout_spec: ClassVar[NodeLayoutSpec] = L2_CONTEXT_LAYOUT
     phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.REFINE_STRATEGY, activity="refining strategy")
-    # `l1_generate`'s empty manifest `param_keys` say L1 does not search its own config; L2 does.
     steers: ClassVar[Mapping[type, frozenset[str]]] = {L1Generate: frozenset({"temperature", "n_variants", "layout"})}
 
     @property
