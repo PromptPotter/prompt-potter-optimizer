@@ -220,17 +220,10 @@ export interface ActivityBucket {
 /** The run to follow (`followed_cycle`), and the line saying whose it is where it
  * is not the caller's own (`key` ``exhibit``), or why there is none. */
 export interface ActiveSessionResponse {
-  /** The cycle of the run to follow; null where none is. */
-  hop: CycleHop | null;
+  /** The address of the cycle to follow; null where none is. */
+  address: string | null;
   /** Null on the caller's own run. */
   said: Said | null;
-}
-
-/** One ``(campaign, cycle)`` step of a cycle path; neither id names a cycle
- * alone. */
-export interface CycleHop {
-  campaign_id: string;
-  cycle_id: string;
 }
 
 export interface MachineStatusResponse {
@@ -307,6 +300,13 @@ export interface ScoringPass {
 export interface PaidCall {
   bucket: 'checkin' | 'turn';
   kind: 'paid_call';
+}
+
+/** One ``(campaign, cycle)`` step of a cycle path; neither id names a cycle
+ * alone. */
+export interface CycleHop {
+  campaign_id: string;
+  cycle_id: string;
 }
 
 /** Always a launch: a scoring pass finding no slot is refused, never queued. */
@@ -623,6 +623,8 @@ export interface CampaignFacts {
   label: string | null;
   /** The root cycle's address. */
   root: string;
+  /** The root cycle's id: campaigns of one specification share it. */
+  root_cycle_id: string;
   /** The root cycle's served `label`. */
   root_label: string;
   /** The cycle holding the line: the root or a supersede. */
@@ -698,6 +700,8 @@ export interface HierarchyCycle {
   state: HierarchyState;
   span: HierarchySpan;
   entry_kind: 'cycle';
+  /** The address of the top-level cycle it ran under: its own where it is one. */
+  owner: string;
   facts: CycleEntryFacts;
   /** `RunStanding.climb`; null until lift vs origin reads. */
   climb: Said | null;
@@ -2744,6 +2748,8 @@ export interface StampedEnvelope {
    * holds. Whole on every frame, so a client renders the newest one and folds
    * nothing. */
   activity: ActivityState;
+  /** The address of the cycle whose stream it is. */
+  address: string;
   payload: ServedDashboard | WarmingDashboard | null;
 }
 
@@ -2884,6 +2890,8 @@ export interface SubjectReading {
 /** The cycle a subject's point was read in, shared by every subject of that
  * cycle. */
 export interface SubjectCycle {
+  /** The cycle's hierarchy address. */
+  address: string;
   arm_id: string;
   dataset_hash: string;
   dataset_name: string;
@@ -5677,7 +5685,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7df6e3e7a18aba7c";
+export const SERVED_CONTRACT = "7161cb91d80a4d0d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

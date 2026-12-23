@@ -18,16 +18,17 @@ export function BenchGradeAction() {
   const stopping = acting?.at === scope ? acting.id : null;
   if (!viewed || !status?.offered) return null;
   const grading = cmd.pending !== null || status.refusal === "in_flight";
-  const campaignId = viewed.root.campaignId;
+  const campaign = viewed.rootCampaign;
   function grade() {
+    if (campaign === null) return;
     const commandId = mintCommandId();
     setActing({ at: scope, id: commandId });
     void cmd
-      .run("held-out", () => commands["held-out"]({ campaign_id: campaignId }, commandId))
+      .run("held-out", () => commands["held-out"]({ campaign_id: campaign }, commandId))
       .finally(() => setActing((a) => (a?.id === commandId ? null : a)));
   }
   const button = (
-    <Button disabled={grading || !status.can_run} onClick={grade}>
+    <Button disabled={grading || campaign === null || !status.can_run} onClick={grade}>
       {grading ? "Grading…" : "Grade held-out"}
     </Button>
   );

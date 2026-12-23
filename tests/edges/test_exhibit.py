@@ -64,7 +64,7 @@ async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(
     # blocked one, one with its switch off, or one on a box naming none reads none of it.
     hop, follower = exhibit
     followed = followed_cycle(follower)
-    assert followed.hop == hop and followed.said is not None, "a new account followed no exhibit"
+    assert followed.address == hop.address and followed.said is not None, "a new account followed no exhibit"
     drawn = HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(follower))
     assert hop.cycle_id in drawn.model_dump_json(), "a follower could not draw the host's exhibit"
     assert CampaignPipelineParams(campaign_id=hop.campaign_id).answer(Caller(follower)).connector
@@ -87,7 +87,7 @@ async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(
     for reader, named in ((blocked, hop.campaign_id), (follower, hop.campaign_id), (follower, "")):
         monkeypatch.setattr(settings_mod.settings, "EXHIBIT_CAMPAIGN", named)
         followed = followed_cycle(reader)
-        assert followed.hop is None and followed.said is not None, "it followed no exhibit, unsaid"
+        assert followed.address is None and followed.said is not None, "it followed no exhibit, unsaid"
 
 
 # A follower's Account reaches one campaign: the exhibit's reads stand on it alone.

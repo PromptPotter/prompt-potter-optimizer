@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { failurePasses } from "@/lib/api/client";
 import { dashboardRead, earlierStepsRead, stepsRead } from "@/lib/api/reads";
-import { encodeCyclePath, type CyclePath } from "@/lib/ids";
 import type {
   HierarchyStep,
   HierarchySteps,
@@ -75,15 +74,15 @@ interface DashboardPoll {
 
 // A cycle's dashboard: every caller naming one unit and moment shares one read, re-asked when the
 // feed says its store moved.
-export function useDashboard(path: CyclePath | null): DashboardPoll {
+export function useDashboard(address: string | null): DashboardPoll {
   const keys = useKeys();
   const viewed = useViewed();
-  const at = useMomentAt(path);
+  const at = useMomentAt(address);
   // The pinned sample set is the viewed cycle's view key, so only its read is asked on it.
-  const samples = path && viewed && encodeCyclePath(path) === viewed.address ? keys.samples : null;
+  const samples = address !== null && viewed?.address === address ? keys.samples : null;
   const read = useRead<ServedDashboard, ServedDashboard | WarmingDashboard>(
-    path
-      ? { ...dashboardRead(path, at, samples), onGone: () => reportAddressGone(encodeCyclePath(path)) }
+    address
+      ? { ...dashboardRead(address, at, samples), onGone: () => reportAddressGone(address) }
       : null,
   );
   const gone = read.status === "failed" && read.failure.kind === "gone";
@@ -93,7 +92,7 @@ export function useDashboard(path: CyclePath | null): DashboardPoll {
 }
 
 export function useViewedDashboard(): DashboardPoll {
-  return useDashboard(useViewed()?.path ?? null);
+  return useDashboard(useViewed()?.address ?? null);
 }
 
 const RAY_WINDOW = 200;
@@ -108,16 +107,14 @@ interface TimeRay {
 
 // The viewed cycle's steps: a head window the feed moves, then pages asked one by one.
 export function useTimeRay(): TimeRay {
-  const viewed = useViewed();
-  const path = viewed?.path ?? null;
-  const unit = viewed?.address ?? null;
-  const head = useRead(path ? stepsRead(path, RAY_WINDOW, null) : null);
+  const unit = useViewed()?.address ?? null;
+  const head = useRead(unit ? stepsRead(unit, RAY_WINDOW, null) : null);
   const headWindow = shownData(head);
   // The pages ride the cursor the head had when first paged, so a moving head never slides them.
   const paged = useViewState(unit, "paging");
   const own = paged.anchor !== null ? paged : null;
   const anchor = own?.anchor ?? null;
-  const earlierAsk = path && anchor ? earlierStepsRead(path, RAY_WINDOW, anchor, { pages: paged.pages }) : null;
+  const earlierAsk = unit && anchor ? earlierStepsRead(unit, RAY_WINDOW, anchor, { pages: paged.pages }) : null;
   const earlier = useRead(earlierAsk);
   const earlierId = earlierAsk?.id ?? null;
   const earlierWindow = shownData(earlier);
@@ -125,8 +122,8 @@ export function useTimeRay(): TimeRay {
   // back to the newest one a page shows.
   const newest = earlierWindow?.steps.at(-1)?.address ?? null;
   const headCursor = headWindow?.cursor_prev ?? null;
-  const bridged = path && anchor && newest && headCursor && headCursor !== anchor;
-  const bridge = useRead(bridged ? earlierStepsRead(path, RAY_WINDOW, headCursor, { newerThan: newest }) : null);
+  const bridged = unit && anchor && newest && headCursor && headCursor !== anchor;
+  const bridge = useRead(bridged ? earlierStepsRead(unit, RAY_WINDOW, headCursor, { newerThan: newest }) : null);
   const bridgeSteps = bridged ? shownData(bridge)?.steps : undefined;
   const cursor = own ? (earlierWindow?.cursor_prev ?? null) : (headWindow?.cursor_prev ?? null);
   const earlierStatus = earlier.status;

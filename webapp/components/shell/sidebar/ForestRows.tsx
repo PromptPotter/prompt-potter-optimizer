@@ -12,7 +12,6 @@ import {
   tagLabel,
   tagValue,
 } from "@/lib/derivations";
-import { campaignAddressOf, encodeCyclePath, ownerOfAddress, pathOfAddress } from "@/lib/ids";
 import type {
   HierarchyCampaign,
   HierarchyCandidate,
@@ -40,15 +39,16 @@ type SidebarNode = TreeNode<SidebarNode> &
     | { kind: "run"; campaign: HierarchyCampaign }
     | { kind: "inner"; campaign: InnerCampaignOutline }
     | { kind: "cycle"; cycle: HierarchyCycle }
-    | { kind: "candidate"; cand: HierarchyCandidate }
+    | { kind: "candidate"; cand: HierarchyCandidate; cycle: string }
     | { kind: "retired"; group: RetiredGroup }
     | { kind: "never-ran" }
   );
 
-const under = (address: string) => ({ key: address, subject: ownerOfAddress(address) });
+// *top* is the top-level campaign's address, whose view memory every row under it is kept in.
+const under = (address: string, top: string) => ({ key: address, subject: top });
 
 // An open campaign, top-level or inner, reads its own subtree: mounted only while its row is open.
-const subtree = (address: string) => <RunSubtree address={address} />;
+const subtree = (address: string, top: string) => <RunSubtree address={address} top={top} />;
 
 // A campaign's own candidates are the dashboard's candidate window, so the tree stops above them
 // unless the preference asks; a self-optimization campaign opens regardless, since each of its
@@ -56,7 +56,7 @@ const subtree = (address: string) => <RunSubtree address={address} />;
 function listedNode(campaign: ListedCampaign, showCandidates: boolean): SidebarNode {
   if (campaign.entry_kind === "unstarted") return { kind: "unstarted", campaign, key: campaign.address, subject: null };
   const opens = showCandidates || hasTag(campaign, "self_optimization");
-  return { kind: "run", campaign, ...under(campaign.address), ...(opens ? { branch: subtree(campaign.address) } : {}) };
+  return { kind: "run", campaign, ...under(campaign.address, campaign.address), ...(opens ? { branch: subtree(campaign.address, campaign.address) } : {}) };
 }
 
 // A header, never a fold: closed, it would hide whole campaigns.
@@ -74,42 +74,43 @@ function originNode(group: RootGroup, showCandidates: boolean): SidebarNode {
 }
 
 // Closed, an inner run draws its outline, with no card of its own; opened, it reads its own address.
-const innerNode = (campaign: InnerCampaignOutline): SidebarNode => ({
+const innerNode = (campaign: InnerCampaignOutline, top: string): SidebarNode => ({
   kind: "inner",
   campaign,
-  ...under(campaign.address),
-  branch: subtree(campaign.address),
+  ...under(campaign.address, top),
+  branch: subtree(campaign.address, top),
 });
 
-function candidateNode(cand: HierarchyCandidate): SidebarNode {
-  const inner = cand.children.map(innerNode);
-  return { kind: "candidate", cand, ...under(cand.address), ...(inner.length > 0 ? { branch: inner } : {}) };
+function candidateNode(cand: HierarchyCandidate, cycle: string, top: string): SidebarNode {
+  const inner = cand.children.map((c) => innerNode(c, top));
+  return { kind: "candidate", cand, cycle, ...under(cand.address, top), ...(inner.length > 0 ? { branch: inner } : {}) };
 }
 
-function cycleNodes(cycle: HierarchyCycle): SidebarNode[] {
+function cycleNodes(cycle: HierarchyCycle, top: string): SidebarNode[] {
+  const candidate = (c: HierarchyCandidate) => candidateNode(c, cycle.address, top);
   const rows = candidatesOf(cycle);
   const unplaced = cycle.children.filter((c): c is InnerCampaignOutline => c.entry_kind === "inner_campaign");
   const { live, retired } = splitRetired(rows);
   return [
     ...(rows.length === 0 ? [{ kind: "never-ran" as const, key: `${cycle.address}/never-ran`, subject: null }] : []),
-    ...live.map(candidateNode),
+    ...live.map(candidate),
     ...retired.map(
       (group): SidebarNode => ({
         kind: "retired",
         group,
-        ...under(`${cycle.address}/retired/${group.branch}`),
-        branch: group.candidates.map(candidateNode),
+        ...under(`${cycle.address}/retired/${group.branch}`, top),
+        branch: group.candidates.map(candidate),
       }),
     ),
-    ...unplaced.map(innerNode),
+    ...unplaced.map((c) => innerNode(c, top)),
   ];
 }
 
 // A campaign of one cycle draws that cycle's rows in its place.
-function campaignNodes(body: HierarchyCampaign): SidebarNode[] {
+function campaignNodes(body: HierarchyCampaign, top: string): SidebarNode[] {
   const [only] = body.children;
-  if (only && body.children.length === 1) return cycleNodes(only);
-  return body.children.map((cycle) => ({ kind: "cycle", cycle, ...under(cycle.address), branch: cycleNodes(cycle) }));
+  if (only && body.children.length === 1) return cycleNodes(only, top);
+  return body.children.map((cycle) => ({ kind: "cycle", cycle, ...under(cycle.address, top), branch: cycleNodes(cycle, top) }));
 }
 
 export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
@@ -121,26 +122,25 @@ export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
   return <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />;
 }
 
-function RunSubtree({ address }: { address: string }) {
+function RunSubtree({ address, top }: { address: string; top: string }) {
   const tree = useLineageTree(address, true);
   return (
     <ReadState read={tree} subject="its candidates" className="sidebar-tree-empty">
-      {(root) => <CampaignBranch body={root} />}
+      {(root) => <CampaignBranch body={root} top={top} />}
     </ReadState>
   );
 }
 
-function CampaignBranch({ body }: { body: HierarchyCampaign }) {
-  const nodes = useMemo(() => campaignNodes(body), [body]);
+function CampaignBranch({ body, top }: { body: HierarchyCampaign; top: string }) {
+  const nodes = useMemo(() => campaignNodes(body, top), [body, top]);
   return <TreeBranch nodes={nodes} />;
 }
 
-// The WHOLE path, not the leaf cycleId: `cycle_id` is an origin hash two campaigns can share. A
-// candidate picked on the viewed path selects no cycle row.
+// A candidate picked on the viewed cycle selects no cycle row.
 function useIsViewed(cycleAddress: string): boolean {
   const viewed = useViewed();
   const pick = usePick();
-  return viewed != null && encodeCyclePath(viewed.path) === cycleAddress && pick === null;
+  return viewed?.address === cycleAddress && pick === null;
 }
 
 type RowProps<K extends SidebarNode["kind"]> = { node: Extract<SidebarNode, { kind: K }>; row: TreeRowAt };
@@ -265,7 +265,7 @@ function InnerCampaignRow({ node, row }: RowProps<"inner">) {
   const viewed = useViewed();
   const pick = usePick();
   // The row is its line: any of its cycles viewed, no candidate picked.
-  const selected = viewed != null && pick === null && campaignAddressOf(viewed.path) === campaign.address;
+  const selected = viewed != null && pick === null && viewed.campaign === campaign.address;
   const press = () => navigate({ campaign: campaign.address }, { resume: true });
   return (
     <Family row={row} press={press} current={selected} className={selected && "selected"}>
@@ -300,7 +300,7 @@ function CycleRow({ node, row }: RowProps<"cycle">) {
   const { cycle } = node;
   const selected = useIsViewed(cycle.address);
   const lift = figureOf(cycle, "lift")?.value ?? PLACEHOLDER;
-  const press = () => navigate({ path: pathOfAddress(cycle.address) }, { resume: true });
+  const press = () => navigate({ cycle: cycle.address }, { resume: true });
   return (
     <RowHoverCard card={cycle}>
       <Family row={row} press={press} current={selected} className={selected && "selected"}>
@@ -344,13 +344,13 @@ function RetiredGroupRow({ node, row }: RowProps<"retired">) {
 }
 
 function CandidateRow({ node, row }: RowProps<"candidate">) {
-  const { cand } = node;
+  const { cand, cycle } = node;
   const { isPicked, pick } = useSelectNode({ resume: true });
   const selected = isPicked(cand);
   const retired = tagValue(cand, "superseded") !== null;
   const elected = tagValue(cand, "verdict") === "elected";
   const [headline] = cand.figures;
-  const press = () => pick(cand);
+  const press = () => pick(cand, cycle);
   return (
     <RowHoverCard card={cand}>
       <Family row={row} press={press} current={selected} className={cx(selected && "selected", retired && "retired")}>

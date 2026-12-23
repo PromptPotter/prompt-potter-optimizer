@@ -733,6 +733,7 @@ def _cycle_basis(
     opt = cycle_config(stores, at).config.optimization
     scale = None if series is None else restamped(stores.ruler, series.stamp, n_min=opt.elimination_n_min)
     cycle = SubjectCycle(
+        address=stores.campaigns.subject(hop).address,
         arm_id=campaign.treatment.digest,
         dataset_hash=drawn.dataset_hash,
         dataset_name=campaign.dataset_name,

@@ -314,6 +314,7 @@ def cycle_entry(
     return HierarchyCycle(
         address=Subject(hop.campaign_id, hop.cycle_id, inside=inside).address,
         parent=Subject(hop.campaign_id, inside=inside).address,
+        owner=(*inside, hop)[0].address,
         label=label,
         tags=tags,
         figures=_cycle_figures(
@@ -467,6 +468,7 @@ def campaign_entry(
         facts=CampaignFacts(
             label=campaign.label or None,
             root=Subject(campaign.campaign_id, campaign.root_cycle_id, inside=inside).address,
+            root_cycle_id=campaign.root_cycle_id,
             root_label=campaign.dataset_name,
             live_cycle=Subject(campaign.campaign_id, holder.cycle_id, inside=inside).address,
             lifecycle=campaign.lifecycle_status,

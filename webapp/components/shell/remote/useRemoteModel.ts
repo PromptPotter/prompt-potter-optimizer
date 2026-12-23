@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { commands } from "@/lib/api";
-import type { LookaheadAbreastStep, LookaheadDepth } from "@/lib/api/types";
+import type { CycleHop, LookaheadAbreastStep, LookaheadDepth } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useViewedDashboard } from "@/lib/state/poll";
-import { encodeCyclePath } from "@/lib/ids";
+import { hopAddress } from "@/lib/address";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { setViewState, useViewState } from "@/lib/state/view-state";
 import { navigate, useViewed } from "@/lib/state/workspace";
@@ -16,15 +16,13 @@ type Abreast = LookaheadAbreastStep["abreast"];
 
 export function useRemoteModel() {
   const viewed = useViewed();
-  const viewedPath = viewed?.path ?? null;
-  const leaf = viewedPath ? encodeCyclePath(viewedPath) : null;
+  const leaf = viewed?.address ?? null;
   const leafEntry = useEntry(leaf);
   const { dash, isLive } = useViewedDashboard();
-  const cmd = useCommand<"skip" | "sample-lookahead">("remote-control", viewed?.address ?? null);
+  const cmd = useCommand<"skip" | "sample-lookahead">("remote-control", leaf);
   const beforeMax = useViewState(leaf, "beforeMaxSpeed");
-  const isOuterView = (viewedPath?.length ?? 1) === 1;
   // The kinds the viewed cycle's reader may file: a control outside them is not drawn.
-  const files = useFiles(viewedPath);
+  const files = useFiles(leaf);
   // Max speed off returns to the last served look-ahead short of it, whichever door set Max.
   const served = dash?.lookahead;
   const servedMax = served?.max_speed ?? true;
@@ -35,16 +33,17 @@ export function useRemoteModel() {
     setViewState(leaf, { beforeMaxSpeed: { cells: servedCells, abreast: servedAbreast } });
   }, [leaf, servedMax, servedCells, servedAbreast]);
 
-  if (!viewedPath) return null;
+  if (!viewed || !leaf) return null;
 
   // No `settled` gate: a verb is still offered there, and this gates `RunControlButton`'s only mount.
   if (!dash) return null;
   const { lookahead } = dash;
+  const { root } = viewed;
   const innerHop = isLive ? dash.current_round.inner : null;
   const arm = (cells: Cells, abreast: Abreast, auto: boolean) => {
     void cmd.run("sample-lookahead", () =>
       // `cells: 1, abreast: 1` disarms; sent unclamped, the walk clamps it to `lookahead.ceiling`.
-      commands["set-sample-lookahead"]({ address: encodeCyclePath(viewedPath), cells, abreast, auto }),
+      commands["set-sample-lookahead"]({ address: leaf, cells, abreast, auto }),
     );
   };
   // A press on one row keeps the other row and the every-round switch where they stand.
@@ -67,11 +66,10 @@ export function useRemoteModel() {
 
   return {
     babysat: leafEntry?.entry_kind === "cycle" && leafEntry.state.intervened,
-    inner: !isOuterView,
+    inner: root !== null && root !== leaf,
     innerHop,
-    toOuter: () => navigate({ path: viewedPath.slice(0, 1) }),
-    toInner: (campaignId: string, cycleId: string) =>
-      navigate({ path: [...viewedPath, { campaignId, cycleId }] }),
+    toOuter: () => root && navigate({ cycle: root }),
+    toInner: (hop: CycleHop) => navigate({ cycle: hopAddress(hop, leaf) }),
     files,
     skipRefusal: dash.skip_refusal,
     caps: dash.caps.caps,
@@ -85,7 +83,7 @@ export function useRemoteModel() {
     armAbreast,
     toggleMaxSpeed,
     skip: () =>
-      void cmd.run("skip", () => commands["skip-searchpoint"]({ address: encodeCyclePath(viewedPath) })),
+      void cmd.run("skip", () => commands["skip-searchpoint"]({ address: leaf })),
     pending: cmd.pending,
     failure: cmd.failure,
   };

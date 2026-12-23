@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { activeRead, hierarchyRead } from "@/lib/api/reads";
 import type {
   ActiveSessionResponse,
-  CycleHop,
   HierarchyCampaign,
   HierarchyCycle,
   HierarchyResponse,
@@ -86,20 +85,12 @@ export function useCampaign(address: string | null): HierarchyCampaign | null {
 
 interface ActivePointer {
   read: ReadResult<ActiveSessionResponse>;
-  // Null while none is: nothing to follow is a null `hop` and its `said` on a 200
+  // Null while none is: nothing to follow is a null `address` and its `said` on a 200
   // (`cycle_addressing.py::followed_cycle`), never a failure.
-  active: CycleHop | null;
+  active: string | null;
 }
 
 export function useActivePointer(): ActivePointer {
   const read = useRead(activeRead());
-  const hop = shownData(read)?.hop ?? null;
-  const campaignId = hop?.campaign_id ?? null;
-  const cycleId = hop?.cycle_id ?? null;
-  // Keyed on the ids: a re-read's fresh body is the same hop.
-  const active = useMemo(
-    () => (campaignId && cycleId ? { campaign_id: campaignId, cycle_id: cycleId } : null),
-    [campaignId, cycleId],
-  );
-  return { read, active };
+  return { read, active: shownData(read)?.address ?? null };
 }

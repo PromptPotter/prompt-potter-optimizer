@@ -15,8 +15,8 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState("");
   const renameFormId = useId();
-  // The ROOT hop: a drilled-in inner leaf still belongs to the campaign being deleted.
-  const viewedCampaignId = useViewed()?.root.campaignId ?? null;
+  // The top-level campaign: a drilled-in inner leaf still belongs to the campaign being deleted.
+  const viewedCampaign = useViewed()?.rootCampaign ?? null;
   const flow = useIngest();
   // An unstarted campaign has no run to rename or archive: Delete is its one action.
   const unstarted = campaign.entry_kind === "unstarted";
@@ -62,7 +62,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       () => commands["delete-campaign"]({ campaign_id: campaign.address, keep_results: keepResults }),
       // Lets go of the view BEFORE the re-poll rather than discovering it by 404.
       () => {
-        if (viewedCampaignId === campaign.address) navigate(null);
+        if (viewedCampaign === campaign.address) navigate(null);
       },
     );
   };

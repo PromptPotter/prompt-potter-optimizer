@@ -5,7 +5,6 @@ import type {
   ListedCampaign,
   Figure,
 } from "@/lib/api/types";
-import { decodeCyclePath } from "@/lib/ids";
 
 export type FigureKey = Figure["key"];
 
@@ -25,9 +24,7 @@ export function groupByRoot(entries: readonly ListedCampaign[]): RootGroup[] {
       groups.push({ rootCycleId: campaign.address, label: campaign.label, campaigns: [campaign] });
       continue;
     }
-    const { root, root_label: label } = campaign.facts;
-    const rootCycleId = decodeCyclePath(root)?.at(-1)?.cycleId;
-    if (rootCycleId === undefined) throw new Error(`undecodable root ${root}`);
+    const { root_cycle_id: rootCycleId, root_label: label } = campaign.facts;
     const last = groups.at(-1);
     if (last?.rootCycleId === rootCycleId) last.campaigns.push(campaign);
     else groups.push({ rootCycleId, label, campaigns: [campaign] });
