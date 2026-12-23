@@ -78,7 +78,7 @@ async def test_a_revoked_token_or_one_of_a_revoked_sub_principal_acts_on_nothing
     # delegator's: the grant read after it is what the bearer stands on. Each stream ends within a tick.
     bundle = cast(IdentityBundle, app.state.identity_bundle)
     paths, writer = token_box.paths, token_box.writer
-    monkeypatch.setattr(cycle_reads, "_FEED_TICK_S", 0)
+    monkeypatch.setattr(cycle_reads, "_FEED_FLOOR_S", 0)
 
     def tenant_of(acted: Any) -> object:
         return acted.json().get("tenant_id") if acted.status_code == 200 else acted.status_code

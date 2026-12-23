@@ -437,11 +437,11 @@ class OIDCSessionStore:
         return session_id, data
 
     def read(self, session_id: str) -> SessionData | None:
-        path = self._path(session_id)
+        path = self.path_of(session_id)
         return None if path is None else _live(path)
 
     def delete(self, session_id: str) -> None:
-        if (path := self._path(session_id)) is not None:
+        if (path := self.path_of(session_id)) is not None:
             unlink_robust(path)
 
     def end_account(self, user_id: str) -> int:
@@ -453,7 +453,7 @@ class OIDCSessionStore:
                 ended += 1
         return ended
 
-    def _path(self, session_id: str) -> Path | None:
+    def path_of(self, session_id: str) -> Path | None:
         """``None`` for an id that names no file: the cookie is the caller's input."""
         try:
             return self._dir / f"{validate_path_component(session_id)}.json"
