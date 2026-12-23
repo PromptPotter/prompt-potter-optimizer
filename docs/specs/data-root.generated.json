@@ -2642,7 +2642,7 @@
             "type": "string"
           },
           "NodeOptimizerBlock": {
-            "description": "A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as\n`pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored.",
+            "description": "A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as\n`pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored. On an optimizer manifest's row,\n`param_keys` are its levers, what an outer run may write there: a knob of its member or a key it renders\n(`NodeMember.lever_schemas`). A permission, so no measurement identity reads the block.",
             "properties": {
               "observation_mappings": {
                 "anyOf": [
@@ -5593,7 +5593,7 @@
             "type": "string"
           },
           "NodeOptimizerBlock": {
-            "description": "A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as\n`pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored.",
+            "description": "A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as\n`pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored. On an optimizer manifest's row,\n`param_keys` are its levers, what an outer run may write there: a knob of its member or a key it renders\n(`NodeMember.lever_schemas`). A permission, so no measurement identity reads the block.",
             "properties": {
               "observation_mappings": {
                 "anyOf": [
