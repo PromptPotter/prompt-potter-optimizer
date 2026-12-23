@@ -157,9 +157,8 @@ names the five entry points. `→` chains, `·` runs abreast.
      presets ([#102](https://github.com/PromptPotter/prompt-potter-optimizer/issues/102)) · the run-data logs and
      consent onto `Log` · the environment read at the edge, the Docker door denying by default · views that decide
      nothing · TermNorm serving `/version`, then the probe that reads it.
-   - *The box landing*, after the account and identity logs, so the box's survivors move once: run data on the
-     box and the desk is wiped, not migrated (operator, 2026-12-09); the user list, API keys and grants move in the
-     one confirmed step; v0.9.2 is cut there.
+   - *The box landing*, after the account and identity logs, so the box is reset once: its run data
+     goes, its accounts stay.
 3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · one reading type per
    bench read · the route roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
 4. **Features, each after the backbone it needs.**

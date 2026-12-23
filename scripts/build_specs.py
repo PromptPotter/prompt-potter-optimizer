@@ -87,7 +87,7 @@ def row_schema(kind: Kind) -> dict[str, Any]:
 
 
 def data_root() -> dict[str, Any]:
-    """The shapes a release must keep loading, or rewrite on every box first."""
+    """The shapes a release must keep loading, or name a hand edit for."""
     pinned = {k.name: row_schema(k) for k in KINDS if k.fate in (Fate.SURVIVOR, Fate.CACHE)}
     return {
         "description": _DATA_ROOT_DESCRIPTION,
@@ -154,7 +154,7 @@ def _hashed(shape: TypeAdapter[Any] | type[BaseModel] | KindTable[Any]) -> objec
 
 def panel_models() -> dict[str, Any]:
     """The panel each shipped connector files a roster in (`Connector.experiment_model`), which a roster's own
-    record leaves an open dict (`ResolvedRunRecord.experiment`): a moved default on it owes a step."""
+    record leaves an open dict (`ResolvedRunRecord.experiment`): a moved default on it moves the landing key."""
     return {
         name: _hashed(connector.experiment_model)
         for name, connector in connectors.CONNECTORS.table.items()
