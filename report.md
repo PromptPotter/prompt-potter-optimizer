@@ -6,7 +6,7 @@ Fri Dec 18 12:00:05 2026 +0100. **`arc/l4w1b` = `0b45cbc2f`**, two commits. `wip
 | Link | Commit | `promptpotter/` | tests |
 |---|---|---|---|
 | 1, l4w1's | `559fa8548` | +102 / -7 | +7 / -9 |
-| 2, the refusal | `0b45cbc2f` | +28 / -3 | 0 |
+| 2, the refusal | `0b45cbc2f` | +30 / -5 | 0 |
 
 `test_lines` 17540 -> 17538, `test_facts` 239 -> 239: no fact added. `package_lines` 114674 -> 114794: +95 the landing step, +25 the
 check, its declaration and its words. Both `BASELINE` rows are set, the reasons in the commit bodies.
