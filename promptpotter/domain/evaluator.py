@@ -203,7 +203,7 @@ class Evaluator:
         return self.facts.graded_parts
 
     def part(self, role: RoleWord) -> str:
-        return self.facts.graded_parts.part(role)
+        return self.facts.part(role)
 
     def role(self, role: RoleWord) -> PartFacts:
         return self.facts.role(role)

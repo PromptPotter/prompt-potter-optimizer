@@ -418,8 +418,11 @@ class EvaluatorFacts(FrozenModel):
     parts: dict[str, PartFacts]
     graded_parts: GradedParts
 
+    def part(self, role: RoleWord) -> str:
+        return self.graded_parts.part(role)
+
     def role(self, role: RoleWord) -> PartFacts:
-        return self.parts[self.graded_parts.part(role)]
+        return self.parts[self.part(role)]
 
 
 def _readings(value: object) -> dict[str, dict[str, object]]:
@@ -581,7 +584,7 @@ class CellSheet:
 
     def part(self, role: RoleWord) -> str:
         """The part the campaign's knob names for *role*."""
-        return self.evaluator.graded_parts.part(role)
+        return self.evaluator.part(role)
 
     def scored(self, cell: GradedCell) -> bool:
         """Whether *cell* holds the `fitness` role's part."""
