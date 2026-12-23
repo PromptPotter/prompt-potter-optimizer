@@ -1,6 +1,0 @@
-llm_only:
-  persona: ''
-  task_intent: 'Answer the question about where the objects are.'
-  problem_description: ''
-  instruction: 'Choose the correct option.'
-  thinking_style: ''

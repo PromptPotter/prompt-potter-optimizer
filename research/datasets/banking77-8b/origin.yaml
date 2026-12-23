@@ -1,6 +1,0 @@
-llm_only:
-  persona: ''
-  task_intent: 'Name the intent of the bank customer''s message.'
-  problem_description: ''
-  instruction: 'Choose the one intent that fits best.'
-  thinking_style: ''

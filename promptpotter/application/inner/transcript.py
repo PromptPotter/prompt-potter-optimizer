@@ -1,30 +1,24 @@
-from collections import Counter
-from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import NamedTuple
 
 from promptpotter.domain.arm_reading import fold_fitness_text
-from promptpotter.domain.arms import ArmState, Cut, Measured, arm_name
+from promptpotter.domain.arms import Cut
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
+from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, series_reason_head
 from promptpotter.domain.l4.proxies import floor_words
-from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 from promptpotter.domain.optimizer_state import CritiqueReadout
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_audit import RoundAudit
-from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import LevelSeries, UnreadAbility, withheld
-from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.read_model import round_audits
 
-# One line's clip: a round shows every arm, each in a line.
-MECHANISM_CAP = 100
+# One line's clip: a round shows every arm and cluster, each in a line.
+CLAIM_CAP = 200
+MECHANISM_CAP = 160
 ERROR_CAP = 120
 
 
@@ -63,109 +57,44 @@ def _level(series: LevelSeries, rnd: int) -> str:
     return f"θ {read.theta:+.2f}{over}{note}"
 
 
-def _critique_line(critique: CritiqueReadout | None) -> str:
-    """The axis its fix names and how many clusters it drew: its claims are about the task model."""
+def _steer(critique: CritiqueReadout | None) -> list[str]:
     if not critique:
-        return "  acted on no critique"
-    axis, colon, _ = critique.get("priority_fix", "").partition(":")
-    named = colon and all(part.isidentifier() for part in axis.strip().split("."))
-    clusters = len(critique.get("failure_highlights") or [])
-    return f"  critique: its fix names {axis.strip() if named else 'no axis'}; {clusters} clusters"
+        return ["  acted on no critique"]
+    lines = []
+    if fix := critique.get("priority_fix"):
+        lines.append(f"  critique's priority: {_clip(fix, CLAIM_CAP)}")
+    for cluster in critique.get("failure_highlights") or []:
+        lines.append(
+            f"  cluster {_clip(cluster['mechanism'], MECHANISM_CAP)} "
+            f"({len(cluster['sample_ids'])} rows): {_clip(cluster['claim'], CLAIM_CAP)}"
+        )
+    return lines
 
 
-class _LocusEdit(NamedTuple):
-    locus: str
-    # The characters added or cut; ``None`` where the locus holds no prompt text.
-    chars: int | None
-
-
-def _edits(arm: ArmState, held: Mapping[str, OptSearchPoint]) -> list[_LocusEdit] | None:
-    """What *arm* moved off its own parent; ``None`` where no round of the line holds that parent."""
-    parents = arm.individual.lineage.parent_ids
-    if not parents or (parent := held.get(parents[0])) is None:
-        return None
-    delta, before = candidate_delta(arm.individual, parent), parent.loci()
-    text = delta.prompt
-    return [
-        _LocusEdit(locus.name, len(text[locus]) - len(before.get(locus, "")) if locus in text else None)
-        for locus in delta.moved
-    ]
-
-
-def _reasons(arm: ArmState) -> list[str]:
-    return sorted({failure.reason.value for failure in arm.validation_failures})
-
-
-def _end(arm: ArmState) -> str:
-    match arm:
-        case Cut():
-            return "refused" if arm.invalid else "cut short"
-        case Measured():
-            return "read whole" if arm.locked_in is None else "locked in early"
-        case _:
-            return arm.state
-
-
-def _arm_line(close: RoundClosedRecord, key: ArmKey, held: Mapping[str, OptSearchPoint]) -> str:
+def _arm_line(close: RoundClosedRecord, key: ArmKey) -> str:
     arm = close.proposed[key]
-    said = [_end(arm)]
-    if (edits := _edits(arm, held)) is not None:
-        moved = [e.locus if e.chars is None else f"{e.locus} {e.chars:+d} chars" for e in edits]
-        said.insert(0, ", ".join(moved) or "changed nothing")
-    why = [str(arm.kind)] if isinstance(arm, Cut) and not arm.invalid else []
-    if why := [*why, *_reasons(arm)]:
-        said[-1] += f" ({', '.join(why)})"
-    if not arm.invalid:
-        # A lift read short of the parent's whole set stands on cells its stop selected.
-        whole = None if (pair := close.vs_reference(key)) is None else pair.on_whole_set
-        measured = f"fitness {fold_fitness_text(close.folds.get(key))}"
-        if whole is not None:
-            flips = whole.flips
-            flipped = f" (gained {flips.gained}, lost {flips.lost})" if whole.measurand.binary else ""
-            band = f" {whole.estimate.band}" if whole.estimate.band else ""
-            measured += f" lift {whole.estimate.point}{band} {whole.side}{flipped}"
-        said.append(measured)
-    if mechanism := _clip(arm.changes_description, MECHANISM_CAP):
-        said.append(f'of its task model: "{mechanism}"')
-    return f"  {arm.label} {'; '.join(said)}"
+    mechanism = _clip(arm.changes_description, MECHANISM_CAP) or "(no mechanism stated)"
+    reasons = ", ".join(sorted({v.reason.value for v in arm.validation_failures}))
+    flagged = f" ({reasons})" if reasons else ""
+    outcome = (arm.kind if isinstance(arm, Cut) else arm.state) + flagged
+    if arm.invalid:
+        return f"  {arm.label} {outcome} — {mechanism}"
+    # A lift read short of the parent's whole set stands on cells its stop selected.
+    whole = None if (pair := close.vs_reference(key)) is None else pair.on_whole_set
+    measured = f"fitness {fold_fitness_text(close.folds.get(key))}"
+    if whole is not None:
+        flips = whole.flips
+        moved = f" (gained {flips.gained}, lost {flips.lost})" if whole.measurand.binary else ""
+        band = f" {whole.estimate.band}" if whole.estimate.band else ""
+        measured += f" lift {whole.estimate.point}{band} {whole.side}{moved}"
+    return f"  {arm.label} {outcome} {measured} — {mechanism}"
 
 
-def _ending(close: RoundClosedRecord) -> str:
-    match close.election.ending:
-        case RoundEnding.CROWNED:
-            return f"crowned {close.head.label}"
-        case RoundEnding.MOVED:
-            return f"moved to {close.head.label}, uncrowned"
-        case ending:
-            return ending.value
-
-
-def _tally(counts: Counter[str]) -> str:
-    return ", ".join(name if n == 1 else f"{name} \N{MULTIPLICATION SIGN}{n}" for name, n in counts.most_common())
-
-
-def _account(spent: Sequence[RoundClosedRecord], discarded: int, held: Mapping[str, OptSearchPoint]) -> str:
-    """The run counted off its filed records, an arm whose parent none holds left out of the edits."""
-    arms = [arm for close in spent for arm in close.proposed.values()]
-    ends = Counter(_end(arm) for arm in arms)
-    refused = Counter(reason for arm in arms if arm.invalid for reason in _reasons(arm))
-    undone = f" ({discarded} discarded by a rebase)" if discarded else ""
-    crowned = sum(close.improved for close in spent)
-    proposals = ", ".join(
-        [
-            f"{len(arms)} proposals",
-            *(f"{n} {end}" + (f" ({_tally(refused)})" if end == "refused" else "") for end, n in ends.items()),
-        ]
-    )
-    said = [f"{len(spent)} rounds spent{undone}, {crowned} crowned", proposals]
-    if edits := [edit for arm in arms for edit in _edits(arm, held) or ()]:
-        ((locus, n),) = Counter(edit.locus for edit in edits).most_common(1)
-        where = f"{n} of {len(edits)} edits in {locus}"
-        if chars := [edit.chars for edit in edits if edit.chars is not None]:
-            grown = sum(moved > 0 for moved in chars)
-            where += f", {grown} of {len(chars)} text edits longer than what they replaced ({min(chars):+d} to {max(chars):+d} chars)"
-        said.append(where)
-    return f"THE OPTIMIZER'S RUN: {'; '.join(said)}"
+def _elected(close: RoundClosedRecord) -> str:
+    selected = close.election.selected
+    if selected is None or selected not in close.arms:
+        return "elected nothing"
+    return f"elected {close.arms[selected].label}"
 
 
 def _head(hop: CycleHop, stop: StopReason, facts: InnerCellFacts, *, floored: bool) -> str:
@@ -194,72 +123,30 @@ def _unread(why: TranscriptUnread) -> str:
     return f"inner run: UNREADABLE — {why}; only this cell's numbers remain."
 
 
-class _Span(NamedTuple):
-    """One cycle of the inner line: what it stands on, and its own rounds, from its cut on."""
-
-    hop: CycleHop
-    standing: StandingRounds
-    minted: CycleMintedRecord | None
-
-    @property
-    def own(self) -> list[RoundClosedRecord]:
-        cut = 1 if self.minted is None else max(1, self.minted.cut_round or 0)
-        return [close for n, close in sorted(self.standing.rounds.items()) if n >= cut]
-
-
-def _rebase_line(span: _Span, before: _Span) -> str:
-    assert span.minted is not None and span.minted.from_candidate is not None, "a line moves on to a fork"
-    assert span.minted.cut_round is not None, "a fork's mint names its cut"
-    at, cut = span.minted.from_candidate, span.minted.cut_round
-    stood = arm_name(at.arm, before.standing.rounds[at.round].arms[at.arm], at.round).label
-    left = ", ".join(f"R{n}" for n in sorted(before.standing.rounds) if n >= cut)
-    return f"REBASED: the line stands on {stood} from R{cut} on; discarded {left or 'no round'}"
-
-
 def inner_transcript(
     ran: tuple[CampaignStore, CycleHop] | TranscriptUnread, facts: InnerCellFacts, *, floored: bool
 ) -> str:
-    """Every round the inner run spent, read where it ran (*ran*, the buying cycle's inner tree and the run's root in
-    it), a rebase's discarded ones included: what its optimizer did, then the run counted."""
+    """Every round the inner run closed, read where it ran (*ran*, the buying cycle's inner tree and
+    the run's hop in it): what it was told, what each arm tried and how it measured."""
     if isinstance(ran, TranscriptUnread):
         return _unread(ran)
-    campaigns, root = ran
-    line = campaigns.line(root)
-    stated = campaigns.read(line[-1], CYCLE_FACTS, moment=None)
+    campaigns, hop = ran
+    stated = campaigns.read(hop, CYCLE_FACTS, moment=None)
     if stated.final is None or stated.stop_reason is None:
         return _unread(TranscriptUnread.UNCLOSED)
-    head = _head(line[-1], stated.stop_reason, facts, floored=floored)
-    spans = [
-        _Span(hop, campaigns.standing_rounds(hop, moment=None), campaigns.read(hop, CYCLE_FACTS, moment=None).minted)
-        for hop in line
-    ]
-    spent = [close for span in spans for close in span.own]
-    if not spent:
-        return f"{head}; it closed no round past its origin"
-    held = {
-        arm.individual.id: arm.individual
-        for span in spans
-        for close in span.standing.rounds.values()
-        for arm in close.arms.values()
-    }
-    lines = [head]
-    for i, span in enumerate(spans):
-        if i:
-            lines.append(_rebase_line(span, spans[i - 1]))
-        if own := span.own:
-            series = span.standing.series[own[-1].round]
-            closes = [close for _, close in sorted(span.standing.rounds.items())]
-            audits = round_audits(Path(campaigns.cycle_dir(span.hop)), [close.round for close in own])
-            for close, audit in zip(own, audits, strict=True):
-                stall = rounds_without_advance([c for c in closes if c.round <= close.round])
-                lines.append(
-                    f"R{close.round} {_level(series, close.round)}; {_ending(close)}; stall {stall}; {_fired(audit)}"
-                )
-                # The critique its opening wrote, which its generator acted on.
-                lines.append(_critique_line(close.closed_state.feedback()))
-                lines.extend(_arm_line(close, key, held) for key in close.proposed)
-                if not close.proposed:
-                    lines.append("  no arm proposed")
-    kept = sum(n > 0 for n in spans[-1].standing.rounds)
-    lines.append(_account(spent, len(spent) - kept, held))
+    head = _head(hop, stated.stop_reason, facts, floored=floored)
+    scanned = campaigns.standing_rounds(hop, moment=None)
+    closes = [scanned.rounds[n] for n in sorted(scanned.rounds)]
+    if not closes:
+        return f"{head}; it closed no round"
+    audits = round_audits(Path(campaigns.cycle_dir(hop)), [c.round for c in closes])
+    lines = [f"{head}; {len(closes) - 1} rounds closed past its origin"]
+    series = scanned.series[closes[-1].round]
+    for close, audit in zip(closes[1:], audits[1:], strict=True):
+        lines.append(f"R{close.round} {_level(series, close.round)}; {_elected(close)}; {_fired(audit)}")
+        # The critique its opening wrote, which its generator acted on.
+        lines.extend(_steer(close.closed_state.feedback()))
+        lines.extend(_arm_line(close, key) for key in close.proposed)
+        if not close.proposed:
+            lines.append("  no arm proposed")
     return "\n".join(lines)

@@ -1,7 +1,0 @@
-llm_only:
-  persona: ''
-  task_intent: 'Answer the question by applying the rule to the person''s situation.'
-  problem_description: ''
-  instruction: 'Answer Yes or No. Answer Irrelevant if the rule does not concern the question, and Clarification needed if
-    the answer depends on something the person has not said.'
-  thinking_style: ''

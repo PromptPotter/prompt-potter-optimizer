@@ -1,7 +1,0 @@
-llm_only:
-  persona: ''
-  task_intent: 'Classify the SQL query by its complexity.'
-  problem_description: ''
-  instruction: 'Answer with one class: basic SQL, aggregation, single join, multiple_joins, subqueries, window functions, set
-    operations or CTEs.'
-  thinking_style: ''
