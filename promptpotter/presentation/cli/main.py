@@ -111,7 +111,7 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
     ReadKind.CYCLE_EXPORT: ReadVerb(
         "export",
         help="One reading of a cycle, chosen by what you do with it next — the same tiers the webapp's copy and "
-        "download offer and `GET …/cycles/{id}/export?tier=` serves. `chat` and `report` print text to paste; `deploy` "
+        "download offer and `GET /cycles/{address}/export?tier=` serves. `chat` and `report` print text to paste; `deploy` "
         "prints `export.json`; `notebook` and `package` write a folder. Read-only, zero spend.",
         args=(
             Arg(
@@ -127,7 +127,7 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
     ),
     ReadKind.CYCLE_DASHBOARD: ReadVerb(
         "dashboard",
-        help="One cycle's live dashboard, the body `GET …/cycles/{id}/dashboard` serves every door: its run phase "
+        help="One cycle's live dashboard, the body `GET /cycles/{address}/dashboard` serves every door: its run phase "
         "(derived at each read, not the file's `declared_phase`), why it is paused, the verb its admission offers, its "
         "rounds and spend. `--json` prints the body. Read-only, zero spend.",
         fields=CycleDashboardInput,
@@ -397,10 +397,10 @@ def _model_args(model: type[CliSpelled], *skip: str) -> tuple[Arg, ...]:
 def _addressed(model: type[CliSpelled], *, implied: bool = True) -> tuple[Arg, ...]:
     """*model*'s arguments, a cycle's address as the terminal names one: the active cycle's
     unless not *implied*."""
-    if not issubclass(model, CycleAddressed):
+    if not issubclass(model, (CycleAddressed, CyclePayload)):
         return _model_args(model)
     cycle = ACTIVE_CYCLE if implied else Arg(*ACTIVE_CYCLE.flags, required=True)
-    return (ACTIVE_CAMPAIGN, cycle, *_model_args(model, *CycleAddressed.model_fields))
+    return (ACTIVE_CAMPAIGN, cycle, *_model_args(model, *CycleAddressed.model_fields, *CyclePayload.model_fields))
 
 
 _WRITTEN_VERBS: tuple[Verb, ...] = (
@@ -619,7 +619,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "'candidate:<campaign>/<cycle>/r<round>/<candidate_id>', with ';in=<c::y~…>' for an L4 inner "
                 "cycle. The id is the key of its row in the round file's `arms`.",
             ),
-            *_model_args(VerifyCandidatePayload, *CycleAddressed.model_fields, "candidate_id"),
+            *_model_args(VerifyCandidatePayload, *CyclePayload.model_fields, "candidate_id"),
         ),
     ),
     Verb(

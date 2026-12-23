@@ -5,7 +5,6 @@ import { parsePick, type Pin } from "../address";
 import {
   cycleAddressOf,
   encodeCyclePath,
-  encodeDescend,
   pathLeaf,
   pathOfAddress,
   pathRoot,
@@ -50,14 +49,14 @@ type SlotsOf<R extends string> = R extends `${string}{${infer S}}${infer Rest}`
   : never;
 
 // A read's URL: its served route with each slot filled, then its query; a slot it lacks fails to compile.
-function readUrl<K extends ReadKind>(
+export function readUrl<K extends ReadKind>(
   kind: K,
   slots: Record<SlotsOf<(typeof READ_ROUTES)[K]>, string>,
-  query: URLSearchParams = new URLSearchParams(),
+  query: Record<string, string> | URLSearchParams = {},
 ): string {
   const filled: Record<string, string> = slots;
   const route = READ_ROUTES[kind].replace(/\{(\w+)(?::path)?\}/g, (_, slot: string) => enc(filled[slot]!));
-  const q = query.toString();
+  const q = new URLSearchParams(query).toString();
   return `${API}${route}${q ? `?${q}` : ""}`;
 }
 
@@ -310,25 +309,9 @@ export function machineStatusRead(): ReadDescriptor<ReadAnswers["machine-status"
   };
 }
 
-type CycleKind = Extract<ReadKind, `cycle-${string}`>;
-
-// A cycle read: the ROOT hop in the route, the hops under it as `descend`.
-export function cyclePathUrl<K extends CycleKind>(
-  kind: K,
-  path: CyclePath,
-  slots: Omit<Record<SlotsOf<(typeof READ_ROUTES)[K]>, string>, "campaign_id" | "cycle_id">,
-  query: Record<string, string> = {},
-): string {
-  const root = pathRoot(path);
-  const params = new URLSearchParams(query);
-  const descend = encodeDescend(path);
-  if (descend) params.set("descend", descend);
-  return readUrl(kind, { ...slots, campaign_id: root.campaignId, cycle_id: root.cycleId } as Record<SlotsOf<(typeof READ_ROUTES)[K]>, string>, params);
-}
-
 // One reading of the cycle per tier, serialized by the server for every surface.
 export function exportUrl(path: CyclePath, tier: ExportTier): string {
-  return cyclePathUrl("cycle-export", path, {}, { tier });
+  return readUrl("cycle-export", { address: encodeCyclePath(path) }, { tier });
 }
 
 export async function exportText(path: CyclePath, tier: ExportTier): Promise<string> {
@@ -343,23 +326,23 @@ export function cycleFileRead(
   scope: string,
   filePath: string,
 ): ReadDescriptor<ReadAnswers["cycle-file"]> {
-  return read("cycle-file", cyclePathUrl("cycle-file", path, {}, { scope, path: filePath }));
+  return read("cycle-file", readUrl("cycle-file", { address: encodeCyclePath(path) }, { scope, path: filePath }));
 }
 
 export function roundRead(path: CyclePath, round: number, at: number | null = null): ReadDescriptor<ReadAnswers["cycle-round"]> {
-  const url = cyclePathUrl("cycle-round", path, { round_num: String(round) }, at == null ? {} : { at: String(at) });
+  const url = readUrl("cycle-round", { address: encodeCyclePath(path), round_num: String(round) }, at == null ? {} : { at: String(at) });
   // In flight it moves with its store. Filed, it is final: its rows re-read the archive
   // (`closed_rounds.py::walked_rows`), so no close stamps it, and a live store's version moves per tick.
   return { ...read("cycle-round", url), auth: true, subject: storeOf(path), final: (view) => !view.unfiled };
 }
 
 export function roundAuditRead(path: CyclePath, round: number): ReadDescriptor<ReadAnswers["cycle-round-audit"]> {
-  return read("cycle-round-audit", cyclePathUrl("cycle-round-audit", path, { round_num: String(round) }));
+  return read("cycle-round-audit", readUrl("cycle-round-audit", { address: encodeCyclePath(path), round_num: String(round) }));
 }
 
 export function filesRead(campaignId: string, cycleId: string): ReadDescriptor<ReadAnswers["cycle-files"]> {
   // The ROOT hop's files: a drilled-in leaf's live under its `.inner/`.
-  return read("cycle-files", cyclePathUrl("cycle-files", [{ campaignId, cycleId }], {}));
+  return read("cycle-files", readUrl("cycle-files", { address: encodeCyclePath([{ campaignId, cycleId }]) }));
 }
 
 export interface CellsFilter {
@@ -368,7 +351,6 @@ export interface CellsFilter {
   status?: CellStatus | undefined;
 }
 
-// The server walks `descend` from the ROOT hop, so both root ids ride along whatever the scope.
 export function cellsRead(
   name: string,
   path: CyclePath,
@@ -379,15 +361,8 @@ export function cellsRead(
   // The server replays the CYCLE scope alone and refuses `at` elsewhere.
   at: number | null,
 ): ReadDescriptor<ReadAnswers["dataset-cells"] | null> {
-  const root = pathRoot(path);
-  const descend = encodeDescend(path);
-  const params = new URLSearchParams({ limit: "1000", scope });
+  const params = new URLSearchParams({ limit: "1000", scope, address: encodeCyclePath(path) });
   if (order) params.set("order", order);
-  if (scope === "campaign" || scope === "cycle" || descend) {
-    params.set("campaign_id", root.campaignId);
-  }
-  if (scope === "cycle" || descend) params.set("cycle_id", root.cycleId);
-  if (descend) params.set("descend", descend);
   if (filter.candidateId) params.set("candidate_id", filter.candidateId);
   if (filter.round != null) params.set("round", String(filter.round));
   if (filter.status) params.set("status", filter.status);
@@ -450,7 +425,7 @@ export function dashboardRead(
   const query: Record<string, string> = {};
   if (at != null) query.at = String(at);
   if (samples && samples.length > 0) query.samples = samples.join(",");
-  const url = cyclePathUrl("cycle-dashboard", path, {}, query);
+  const url = readUrl("cycle-dashboard", { address: encodeCyclePath(path) }, query);
   return {
     ...read("cycle-dashboard", url),
     load: (signal, etag, subject) => loadDashboard(url, etag, signal, subject),
@@ -498,7 +473,8 @@ export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "campaign_id" | "cycle
 
 // A read despite the POST: its subject is a fork asked as the editor holds it, which exists nowhere on disk yet.
 export function forkPreviewRead(path: CyclePath, ask: ForkAsk): ReadDescriptor<ReadAnswers["cycle-fork-preview"]> {
-  const url = cyclePathUrl("cycle-fork-preview", path, {});
+  const root = pathRoot(path);
+  const url = readUrl("cycle-fork-preview", { campaign_id: root.campaignId, cycle_id: root.cycleId });
   return {
     id: `fork-preview${SEP}${url}${SEP}${JSON.stringify(ask)}`,
     load: async (signal) => ({

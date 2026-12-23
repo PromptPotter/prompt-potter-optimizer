@@ -815,11 +815,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
   in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
   webd. **Re-test:** the rows riding with root E are closed.
-- **A dataset-cells read holds its own address** (x20-flagfield, 12-03, a symptom; x21-payloads closed the draft id
-  half into `command_payloads.py::DraftAddressed.draft_id`): `read_params.py::DatasetCellsParams` holds its own
-  optional `campaign_id`/`cycle_id`/`descend` beside `CycleAddressed`, where under `descend` the ids name the walk's
-  root and `scope` picks the subject. Root: `scope` and the address fuse into one subject (a wire move). **Re-test:**
-  `DatasetCellsParams` declares no `campaign_id`.
 - **A listed campaign's Delete is typed nullable** (wr3-subtree, 11-29): `CampaignMenu.tsx` guards a null `delete`
   the listing never serves, because the listing and the deep read share `domain/hierarchy.py::HierarchyCampaign`,
   whose `delete` is null under the subtree read. Root: a listed row is typed by what the listing serves.

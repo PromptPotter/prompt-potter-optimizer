@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { cyclePathUrl } from "@/lib/api";
+import { readUrl } from "@/lib/api";
 import { openLiveStream } from "@/lib/live-stream";
 import { encodeCyclePath, pathLeaf, type CyclePath } from "@/lib/ids";
 import { useGoneAddress } from "@/lib/state/workspace";
@@ -36,8 +36,8 @@ export function useCycleEvents(path: CyclePath | null): CycleEventsState {
     // The newest frame's cursor, sent back as read: a reopen asks only what came after it.
     let cursor: { since: string; landing: string } | null = null;
     return openLiveStream<StampedEnvelope>(
-      () => cyclePathUrl("cycle-events", held, {}, cursor ?? {}),
-      { surface: "cycle-events", address: encodeCyclePath(held) },
+      () => readUrl("cycle-events", { address: key }, cursor ?? {}),
+      { surface: "cycle-events", address: key },
       {
         connected: setConnected,
         frame: (env) => {
@@ -47,7 +47,7 @@ export function useCycleEvents(path: CyclePath | null): CycleEventsState {
         },
       },
     );
-  }, [held, addressGone]);
+  }, [held, key, addressGone]);
 
   return { ...activity, connected };
 }

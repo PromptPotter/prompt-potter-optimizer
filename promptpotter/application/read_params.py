@@ -254,12 +254,8 @@ class ReadParams(StrictModel):
 
 
 class _CycleRead(CycleAddressed, ReadParams):
-    @property
-    def path(self) -> CyclePath:
-        return Subject.below(self.campaign_id, self.cycle_id, self.descend).path
-
     def stores(self, caller: Caller) -> Stores:
-        return read_stores(caller.stores, self.campaign_id)
+        return _addressed(caller, self.address)
 
     def viewed(self, caller: Caller) -> ViewedCycle:
         return view_cycle(self.stores(caller), self.path)
@@ -498,17 +494,15 @@ class HierarchyParams(
     route="/hierarchy",
     render="application.views.render.answers:cycles",
 ):
-    """Every campaign in one store the caller owns, as hierarchy entries, each with its cycles.
-
-    ``descend`` enters an inner store exactly as every per-cycle read does.
-    """
+    """Every campaign in one store the caller owns, as hierarchy entries, each with its cycles: the account's, or the
+    inner store of the cycle at ``address``."""
 
     @property
     def inside(self) -> CyclePath:
-        return decode_cycle_path(self.descend)
+        return () if self.address is None else Subject.parse_address(self.address).path
 
     def stores(self, caller: Caller) -> Stores:
-        # The chain's root, never the leaf filter: `descend` is the chain above `campaign`.
+        # The address's root, never the leaf filter: `campaign` is read inside it.
         inside = self.inside
         return read_stores(caller.stores, inside[0].campaign_id if inside else self.campaign)
 
@@ -618,16 +612,14 @@ class CycleDashboardParams(
     CycleDashboardInput,
     _LeafServed,
     read=ReadKind.CYCLE_DASHBOARD,
-    route="/campaigns/{campaign_id}/cycles/{cycle_id}/dashboard",
+    route="/cycles/{address}/dashboard",
     render="application.views.render.answers:dashboard",
 ):
     """Live telemetry for the viewed cycle: the fold of its own ledger chain.
 
-    The ids address the root cycle; ``descend`` walks ``.inner/`` trees one
-    ``campaign::cycle`` hop at a time. A cycle with no declared wiring answers ``warming_up``, an
-    absent one is not found; over HTTP it honours ``If-None-Match`` with a 304. ``at`` is an
-    offset in the LEAF cycle's own ledger, the moment a hierarchy step's ``facts.offset``
-    carries: the state as of that line.
+    A cycle with no declared wiring answers ``warming_up``, an absent one is not found; over HTTP
+    it honours ``If-None-Match`` with a 304. ``at`` is an offset in the addressed cycle's own
+    ledger, the moment a hierarchy step's ``facts.offset`` carries: the state as of that line.
     """
 
     def served(self, cycle: ViewedCycle) -> ServedDashboard | WarmingDashboard:
@@ -640,9 +632,7 @@ class CycleDashboardParams(
         return self.served(self.viewed(caller))
 
 
-class CycleRoundParams(
-    _LeafServed, read=ReadKind.CYCLE_ROUND, route="/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}"
-):
+class CycleRoundParams(_LeafServed, read=ReadKind.CYCLE_ROUND, route="/cycles/{address}/rounds/{round_num}"):
     """One round: a closed one's last close's arms and verdict, or the one no file holds yet.
 
     A fork answers for the rounds it inherited; any other round is not found.
@@ -665,9 +655,7 @@ class CycleRoundParams(
 
 
 class CycleRoundAuditParams(
-    _CycleRead,
-    read=ReadKind.CYCLE_ROUND_AUDIT,
-    route="/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}/audit",
+    _CycleRead, read=ReadKind.CYCLE_ROUND_AUDIT, route="/cycles/{address}/rounds/{round_num}/audit"
 ):
     """The round's audit twin: the per-node LLM I/O, which the round beside it does not carry.
 
@@ -685,7 +673,7 @@ class CycleExportParams(
     CycleExportInput,
     _CycleRead,
     read=ReadKind.CYCLE_EXPORT,
-    route="/campaigns/{campaign_id}/cycles/{cycle_id}/export",
+    route="/cycles/{address}/export",
     framing="file",
     render="application.views.render.answers:export_written",
 ):
@@ -701,12 +689,9 @@ class CycleExportParams(
 
 
 class CycleEventsParams(
-    _CycleRead,
-    read=ReadKind.CYCLE_EVENTS,
-    route="/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe",
-    frame=StampedEnvelope,
+    _CycleRead, read=ReadKind.CYCLE_EVENTS, route="/cycles/{address}/events:subscribe", frame=StampedEnvelope
 ):
-    """Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.
+    """Subscribe to a cycle's live ledger over SSE.
 
     Not found only for an unknown cycle; a running, paused or finished one answers one
     ``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it
@@ -737,20 +722,18 @@ class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFee
         return feed_frames(caller)
 
 
-class CycleFilesParams(_CycleRead, read=ReadKind.CYCLE_FILES, route="/campaigns/{campaign_id}/cycles/{cycle_id}/files"):
-    """The recursive file tree of the cycle directory plus the campaign-level artifacts, at any
-    depth through ``descend``."""
+class CycleFilesParams(_CycleRead, read=ReadKind.CYCLE_FILES, route="/cycles/{address}/files"):
+    """The recursive file tree of the cycle directory plus the campaign-level artifacts."""
 
     def answer(self, caller: Caller) -> FilesResponse:
         return cycle_files.list_cycle_files(self.stores(caller), self.path)
 
 
-class CycleFileParams(_CycleRead, read=ReadKind.CYCLE_FILE, route="/campaigns/{campaign_id}/cycles/{cycle_id}/file"):
-    """The contents of one file under the cycle or campaign scope; with ``descend``, the inner
-    cycle's, never the outer root's."""
+class CycleFileParams(_CycleRead, read=ReadKind.CYCLE_FILE, route="/cycles/{address}/file"):
+    """The contents of one file under the addressed cycle's scope or its campaign's."""
 
     scope: FileScope
-    # `path` on the wire; the cycle's own `path` is the address.
+    # `path` on the wire; `path` here is the cycle's own.
     file: str = Field(min_length=1, alias="path", description="Relative path under the chosen scope root")
 
     def answer(self, caller: Caller) -> FileContentResponse:
@@ -870,7 +853,7 @@ class CampaignPipelineParams(
 
 class ForkPreviewParams(
     ForkCyclePayload,
-    _CycleRead,
+    ReadParams,
     read=ReadKind.CYCLE_FORK_PREVIEW,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/fork-preview",
     method="POST",
@@ -883,7 +866,8 @@ class ForkPreviewParams(
     """
 
     def answer(self, caller: Caller) -> ForkPreviewResponse:
-        cycle = self.viewed(caller)
+        path = Subject.below(self.campaign_id, self.cycle_id, self.descend).path
+        cycle = view_cycle(read_stores(caller.stores, self.campaign_id), path)
         asked = ForkCyclePayload(**{name: getattr(self, name) for name in ForkCyclePayload.model_fields})
         return fork_preview(cycle.stores, cycle.hop, asked)
 
@@ -958,15 +942,7 @@ class DatasetCellsParams(
     holding a kept cell."""
 
     def scoped(self, stores: Stores) -> CellsScope:
-        return cells_scope(
-            stores,
-            self.name,
-            scope=self.scope,
-            campaign_id=self.campaign_id,
-            cycle_id=self.cycle_id,
-            descend=decode_cycle_path(self.descend),
-            at=self.at,
-        )
+        return cells_scope(stores, self.name, scope=self.scope, at=self.at, address=self.address)
 
     def logged(self, cells: CellsScope) -> CellsResponse:
         """Resolved here, lazily: `validated` builds the scope on every poll, an unmoved one

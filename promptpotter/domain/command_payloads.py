@@ -22,6 +22,7 @@ from pydantic import (
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import ArmName, ArmSeat
 from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.cycle_paths import CycleAddress, CyclePath, Subject
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.records.lineage import CycleStart
@@ -35,6 +36,9 @@ from promptpotter.shared.worded import Worded
 
 # A dataset a payload names, as long as a store's path segment may run.
 PayloadDatasetName = Annotated[DatasetName, Field(min_length=1, max_length=64)]
+
+# The longest cycle address: a chain of `store/lineage_queries.py::MAX_CYCLE_DEPTH` hops, each of two ids.
+CYCLE_ADDRESS_CHARS = 1024
 
 # The longest command id a door sends or names; `CommandCall` mints a uuid's 36.
 COMMAND_ID_CHARS = 64
@@ -79,14 +83,22 @@ class CampaignAddressed(CliSpelled):
     )
 
 
-class CycleAddressed(CampaignAddressed):
-    """A cycle's address, a command's or a read's: the root hop, plus the ``?descend=`` tail."""
+class CycleAddressed(CliSpelled):
+    """A cycle's address."""
 
-    cycle_id: str = Field(min_length=1, max_length=128)
-    # Excluded: the dispatcher spends it resolving the leaf, so a recorded tail addresses it twice.
-    descend: str | None = Field(default=None, max_length=512, exclude=True, description=DESCEND_TAIL)
+    address: CycleAddress = Field(
+        min_length=1,
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, "
+        "`~`-joined.",
+    )
 
+    # A person types the address as its two ids, joined at the terminal (`cycle_addressing.py::cycle_target`).
     cli_spellings: ClassVar[Mapping[str, str]] = {"campaign_id": "--campaign", "cycle_id": "--cycle"}
+
+    @property
+    def path(self) -> CyclePath:
+        return Subject.parse_address(self.address).path
 
 
 class CommandAddressed(CliSpelled):
@@ -153,8 +165,15 @@ class CampaignPayload(CampaignAddressed, CommandPayload):
     """Filed on a campaign, whose prefix the dispatcher resolves for every door."""
 
 
-class CyclePayload(CycleAddressed, CampaignPayload):
-    """Filed on a cycle; its kind's row answers whether it acts on an inner run (`Row.on_inner`)."""
+class CyclePayload(CampaignPayload):
+    """Filed on a cycle: the root hop, plus the ``descend`` tail; its kind's row answers whether it acts on an inner
+    run (`Row.on_inner`)."""
+
+    cycle_id: str = Field(min_length=1, max_length=128)
+    # Excluded: the dispatcher spends it resolving the leaf, so a recorded tail addresses it twice.
+    descend: str | None = Field(default=None, max_length=512, exclude=True, description=DESCEND_TAIL)
+
+    cli_spellings: ClassVar[Mapping[str, str]] = CycleAddressed.cli_spellings
 
 
 class LoopPayload(CyclePayload):

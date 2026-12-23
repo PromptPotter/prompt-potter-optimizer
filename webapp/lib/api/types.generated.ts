@@ -5647,14 +5647,14 @@ export const READ_ROUTES = {
   "command": "/commands/{command_id}",
   "config-map": "/campaigns/{campaign_id}/config-map",
   "coupon": "/auth/coupon",
-  "cycle-dashboard": "/campaigns/{campaign_id}/cycles/{cycle_id}/dashboard",
-  "cycle-events": "/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe",
-  "cycle-export": "/campaigns/{campaign_id}/cycles/{cycle_id}/export",
-  "cycle-file": "/campaigns/{campaign_id}/cycles/{cycle_id}/file",
-  "cycle-files": "/campaigns/{campaign_id}/cycles/{cycle_id}/files",
+  "cycle-dashboard": "/cycles/{address}/dashboard",
+  "cycle-events": "/cycles/{address}/events:subscribe",
+  "cycle-export": "/cycles/{address}/export",
+  "cycle-file": "/cycles/{address}/file",
+  "cycle-files": "/cycles/{address}/files",
   "cycle-fork-preview": "/campaigns/{campaign_id}/cycles/{cycle_id}/fork-preview",
-  "cycle-round": "/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}",
-  "cycle-round-audit": "/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}/audit",
+  "cycle-round": "/cycles/{address}/rounds/{round_num}",
+  "cycle-round-audit": "/cycles/{address}/rounds/{round_num}/audit",
   "dataset-cells": "/datasets/{name:path}/cells",
   "dataset-pipeline": "/datasets/{name:path}/pipeline",
   "datasets": "/datasets",
@@ -5682,7 +5682,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "6a3f2e02a4acefb4";
+export const SERVED_CONTRACT = "8a0a3594cdb64a3b";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5738,18 +5738,13 @@ export interface ReadQueries {
     max_unmeasured?: number | null;
     /** dataset=cross-campaign, each measurement graded under its own campaign's
      * criterion and refused (`log_criteria_differ`) where those differ;
-     * campaign=the cycle holding the campaign's line (needs campaign_id);
-     * cycle=one cycle (needs both ids). */
+     * campaign=the cycle holding the campaign's line; cycle=the one cycle
+     * addressed. */
     scope?: 'cycle' | 'campaign' | 'dataset';
-    /** Required when scope is campaign or cycle. */
-    campaign_id?: string | null;
-    /** Required when scope=cycle. */
-    cycle_id?: string | null;
-    /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
-     * the hierarchy address's `inside` byte-exact. Present, every scope is read
-     * from the inner tree; needs campaign_id + cycle_id (the root hop) to walk
-     * from. */
-    descend?: string | null;
+    /** The hierarchy address the scope is read at: a cycle's for `cycle`; a
+     * campaign's, or that of a cycle of it, for `campaign`. Below an L4 inner
+     * chain, every scope is read from that inner tree. */
+    address?: string | null;
     /** Override the ranking key for this read; unset, the cycle's
      * `CampaignConfig.hard_sample_order`, a dataset scope's `difficulty`. The
      * resolved value comes back on `order`. */
@@ -5776,16 +5771,16 @@ export interface ReadQueries {
      * (one searchpoint, at its round). May span campaigns and datasets, which
      * the comparability verdict then reports on.  An L4 inner run is addressed
      * like any other, plus the inner-tree chain it lives in:
-     * `;in=<campaign>::<cycle>`, root-first and `~`-joined, the same codec as
-     * `?descend=` because it is the same question. An inner tree is
-     * structurally an ordinary projects tree, so every kind above resolves
-     * inside one unchanged.  A MASK rides the address, `;`-separated, so the
-     * record and the counterfactual can be two channels of one read:
-     * `;samples=3,7,11` restricts every value to those samples, and
-     * `;lens=score:<formula>` (cycles only) re-decides the branch's elections
-     * under another criterion and reads it at the winner that would have stood.
-     * The response carries what that changed in `subjects[].scenario`, worded
-     * once as `scenario.said`, its caveat the said's detail. */
+     * `;in=<campaign>::<cycle>`, root-first and `~`-joined, its owner cycle's
+     * address. An inner tree is structurally an ordinary projects tree, so
+     * every kind above resolves inside one unchanged.  A MASK rides the
+     * address, `;`-separated, so the record and the counterfactual can be two
+     * channels of one read: `;samples=3,7,11` restricts every value to those
+     * samples, and `;lens=score:<formula>` (cycles only) re-decides the
+     * branch's elections under another criterion and reads it at the winner
+     * that would have stood. The response carries what that changed in
+     * `subjects[].scenario`, worded once as `scenario.said`, its caveat the
+     * said's detail. */
     subject?: string[];
     /** Expand to one `campaign:` subject per campaign measuring the bank this dataset
      * name labels now, in addition to any named by `subject`. Matched on the
@@ -5834,9 +5829,9 @@ export interface ReadQueries {
     grid?: string;
   };
   "hierarchy": {
-    /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
-     * the hierarchy address's `inside` byte-exact. */
-    descend?: string | null;
+    /** The address of the cycle whose L4 inner campaigns are listed; unset, the
+     * account's own. */
+    address?: string | null;
     /** Filter to one dataset */
     dataset?: string | null;
     /** 'active' (default), 'archived' or 'deleted' — the visibility intent;

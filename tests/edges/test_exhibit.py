@@ -106,7 +106,7 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
     assert shown.campaigns.list_campaign_ids() == [hop.campaign_id], "a follower listed another"
     with pytest.raises(NotFoundError):
         shown.campaigns.campaign(other.campaign_id)
-    cycle = CycleDashboardParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
+    cycle = CycleDashboardParams(address=encode_cycle_path((hop,)))
     validator = cycle.validated(Caller(follower)).version
     drafted = new_draft(slug="x", basis=DatasetBasis(dataset="x"), n_samples=1, sample_preview=[], headers=[])
     host.drafts.write_draft(drafted)
@@ -127,9 +127,7 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
         inner_tree(host, (outer,)).campaigns.mint_cycle(inner)
 
     def viewed(*descend: CycleHop) -> object:
-        return CycleDashboardParams(
-            campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, descend=encode_cycle_path(descend)
-        ).viewed(Caller(follower))
+        return CycleDashboardParams(address=encode_cycle_path((hop, *descend))).viewed(Caller(follower))
 
     assert viewed(inner), "guard: a follower could not open the exhibit's own inner run"
     with pytest.raises(NotFoundError):

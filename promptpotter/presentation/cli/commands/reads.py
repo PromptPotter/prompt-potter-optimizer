@@ -21,6 +21,7 @@ from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.application.views.trail import trail_notes, trail_rows
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_payloads import CycleAddressed
+from promptpotter.domain.cycle_paths import encode_cycle_path
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.presentation.cli.commands.writes import given_fields
 from promptpotter.presentation.cli.main import READ_VERBS, VERBS
@@ -69,8 +70,7 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     stores = args.stores
     fields = given_fields(args, model)
     if CycleAddressed in model.__mro__:
-        hop = cycle_target(stores, args.campaign, args.cycle)
-        fields |= {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
+        fields["address"] = encode_cycle_path((cycle_target(stores, args.campaign, args.cycle),))
     params = OperatorInputError.validating(model, fields)
     caller = Caller(stores)
     answer = await params.answered(caller)

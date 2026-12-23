@@ -212,7 +212,7 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.cycle_index import CycleIndex
-from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
+from promptpotter.domain.cycle_paths import CycleHop, Subject, encode_cycle_path, sibling_cycle_id
 from promptpotter.domain.cycle_state import (
     CYCLE_FACTS,
     CYCLE_INDEX,
@@ -1504,9 +1504,7 @@ def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> list
             past = lines[:at]
             if not any(r.get("record_type") == "round_closed" and crowned(r) for r in past):
                 continue
-            log = DatasetCellsParams(
-                name=DATASET, scope="cycle", campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, at=at, limit=1000
-            )
+            log = DatasetCellsParams(name=DATASET, scope="cycle", address=encode_cycle_path((hop,)), at=at, limit=1000)
             logged = log.logged(log.scoped(stores))
             label = {c.key: c.label for c in logged.candidates}
             seen: dict[int, set[str]] = {}
@@ -1528,11 +1526,8 @@ async def hold_up_doors(stores: Stores, hop: CycleHop, line: list[CycleHop]) -> 
     """What each door reads of a promotion's θ hold, or of its ruler's withholding: the embedded and
     MCP reads of *hop*'s served rounds, and whether the readouts of *line* name every hold the
     promoting rounds serve (a close's round block reads its own) and every caveat that withholds one."""
-    embedded = cast(
-        ServedDashboard,
-        await answer_read(CycleDashboardParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id), stores),
-    )
-    asked = {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
+    embedded = cast(ServedDashboard, await answer_read(CycleDashboardParams(address=encode_cycle_path((hop,))), stores))
+    asked = {"address": encode_cycle_path((hop,))}
     mcp = await HostSession(Caller(stores)).answer(CallTool(ReadKind.CYCLE_DASHBOARD, asked))
     readout = "".join(stores.campaigns.layout(at).readout.read_text("utf-8") for at in line)
     fields = {"hold_up", "hold_withheld"}
@@ -2814,7 +2809,7 @@ async def run_resumed_tail(workspace: Path, *, rows: int) -> None:
     if strayed := harness.llm.off_script():
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
     # Asked after the run's every write, so the ledger the facts read raw is the one the asks met.
-    at = {"campaign_id": session.hop.campaign_id, "cycle_id": session.hop.cycle_id}
+    at = {"address": encode_cycle_path((session.hop,))}
     lines = len(leg_ledger(workspace))
     head = lines - 1
     opened = await tailed_answer(at, head, stores)

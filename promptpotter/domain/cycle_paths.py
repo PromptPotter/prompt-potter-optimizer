@@ -165,8 +165,8 @@ class Subject(NamedTuple):
     mask it is read through (``lens``, ``samples``).
 
     Every wire spelling of an address is one of its encodings, each read back here: the evidence
-    subject string (`parse` / `key`), the hierarchy address (`parse_address` / `address`) and a
-    per-cycle read's or command's ``descend`` tail (`below` / `descend`).
+    subject string (`parse` / `key`), the hierarchy address (`parse_address` / `address`), which a
+    cycle read takes, and a cycle command's ``descend`` tail (`below` / `descend`).
     """
 
     campaign_id: str
@@ -304,6 +304,20 @@ class Subject(NamedTuple):
             return cycle
         stepped = f"{cycle}/r{self.round}"
         return f"{stepped}/{self.candidate_id}" if self.candidate_id else stepped
+
+
+def _names_a_cycle(address: str) -> str:
+    try:
+        path = Subject.parse_address(address).path
+    except BadRequestError as exc:
+        raise ValueError(exc.message) from exc
+    if encode_cycle_path(path) != address:
+        raise ValueError(f"{address!r} names a step in a cycle; address the cycle.")
+    return address
+
+
+# A cycle on every wire: its hierarchy address, whole, which `Subject.parse_address` reads back.
+CycleAddress = Annotated[str, AfterValidator(_names_a_cycle)]
 
 
 def parent_address(cycle_dir: Path, parent_dir: Path) -> str:

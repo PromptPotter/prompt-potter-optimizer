@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "channels": {
     "cycleEvents": {
-      "address": "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe",
+      "address": "/api/v1/cycles/{address}/events:subscribe",
       "messages": {
         "projectionFrame": {
           "$ref": "#/components/messages/ProjectionFrame"
