@@ -229,12 +229,12 @@ Surface whose work is invisible to a sweep that counts readers. A PR touching on
   is keyed by its behaviour, what it never ran by what the code means: every name it reads by what that
   name is, never its spelling. A local is its place in its scope, a literal its value, a member's or the
   toolkit's binding the hash of its definition with all that reads there, an engine binding its own
-  definition's text. **Blind spot:** which package names an engine definition reads, and the engine past
+  definition's text, a name read off a module object the binding it names. **Blind spot:** which package names an engine definition reads, and the engine past
   it, are not keyed; there the trace stands for the engine, as on every engine line a straight run
-  reaches. So renaming a top-level binding, a local or a module, moving a file or rewording a def's
-  docstring re-keys no cell; an edit to an un-run statement, or to a definition one reads, re-keys its
-  optimizer once. Spelled still: a class's name and docstring (a model's schema reads them), an
-  attribute, a keyword, a class body's own names. The whole-tree hash is recorded beside it, never keyed on.
+  reaches. So renaming a top-level binding, a local or a module, moving a file or rewording a def's or
+  class's docstring re-keys no cell; an edit to an un-run statement, or to a definition one reads, re-keys its
+  optimizer once. Spelled still: a class's name, a wire model's docstring (a request can
+  carry its schema), an object's attribute, a keyword, a class body's own names. The whole-tree hash is recorded beside it, never keyed on.
 - **The core/extra split** — moving a package into core charges every embedder.
 - **Resume and fork-on-divergence** (`DecisionRecord`, `DecisionInputs`).
 - **No campaign fact on a side file** — a campaign's result is a fold of its line's ledgers. <!-- probe: git grep -cE "result\.json" -- promptpotter/infrastructure/store/layout.py == 0 -->
