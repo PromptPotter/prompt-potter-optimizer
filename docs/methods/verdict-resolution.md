@@ -280,9 +280,9 @@ bench would read: a draw ranked on θ or on the origin's headroom buys the paren
 lift is a lift on that slice (measured: a θ-elected winner trailed its parent on the bench while the
 iid panel's best arm went unchosen). **The draw is the line's unseen rows**
 (`potter/members.py::unseen_prefix`): search rows no line member (an individual a round ended on,
-the origin first) holds a cell on, then those read longest ago (`potter/dispatch/facade.py::line_reads`), so no
-crown reads a row the line was selected on while the split holds one it never read; a round's
-`seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
+the origin first, a rebase's discarded rounds' included) holds a cell on, then those read longest ago
+(`bench/line.py::line_reads`), so no crown reads a row the line was selected on while the split holds
+one it never read; a round's `seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
 stratum is shuffled on the round's seed before that order (a resume redraws the same cells);
 `adaptive_queue_mechanism.py::covered_prefix` fronts one cell per `source_pin` level some but not
 all cells of a tier share, and the strata interleave, so a prefix a cut stops at reads each benchmark

@@ -40,7 +40,6 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     DispatchHub,
     PotterView,
     l1_overrides,
-    line_reads,
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode
 from promptpotter.application.optimizers.potter.dispatch.layout import (
@@ -140,15 +139,8 @@ def _strata(pool: list[Sample], by: CellStrata) -> list[list[Sample]]:
     return list(out.values())
 
 
-def seen_rows(line: Sequence[Round]) -> int:
-    """The rows of *line*'s last round's draw a line member held before it opened."""
-    *before, rr = line
-    read = line_reads(before)
-    return len({cell.key for sheet in rr.held_rows.cells.values() for cell in sheet if cell.key in read})
-
-
 def unseen_prefix(ordered: Sequence[Sample], read: Mapping[str, int], budget: int) -> list[Sample]:
-    """*budget* rows of *ordered*, the never-read first, then by the round that last read them,
+    """*budget* rows of *ordered*, the never-read first, then the longest unread,
     each tier covered (`covered_prefix`) in its own order."""
 
     def last_read(s: Sample) -> int:
@@ -178,7 +170,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         knobs = ctx.knobs(AdaptiveQueueKnobs)
         # The line's unseen rows first, then the longest unread: no crown reads a row the line was
         # selected on while the split holds one it never read.
-        read = line_reads(ctx.read(Lineage).rounds)
+        read = ctx.read(Lineage).line_reads
         # No outcome and no ability choose a cell, so the walks and the election read one draw.
         # A cold ruler keeps the bank's order, whose shared cells warm it fastest.
         resubset = knobs.per_round_resubset and ctx.read(Ruler).delta_ruler is not None
@@ -195,7 +187,8 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         return round_samples([cell for at in itertools.zip_longest(*picks) for cell in at if cell is not None], 1)
 
     def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
-        seen = seen_rows(closing.line)
+        drawn = {cell.key for sheet in closing.round.held_rows.cells.values() for cell in sheet}
+        seen = len(drawn & closing.line_reads.keys())
         return [stat_fact("seen_rows", "draw rows the line had read", str(seen), float(seen))]
 
 
