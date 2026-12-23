@@ -228,9 +228,6 @@ class Cycle:
         last = self.rounds[-1]
         self.population = list(last.closed_state.population)
         self.slices.seat(last.closed_state)
-        # The scale the last round opened on, as the live run holds it into the next opening.
-        if (walked := self.banked_walk(last.round)) is not None:
-            self.difficulty.open_round(self.rounds[:-1], walked.opened_on)
 
     @property
     def rounds(self) -> Sequence[Round]:
