@@ -115,8 +115,9 @@ class StepUsage:
 
     @property
     def reported_no_count(self) -> bool:
-        """Every attempt left unreported: its zero counts are no count, never a measured zero."""
-        return self.left_unreported and not self.tokens.total
+        """Every attempt left unreported: its zero counts are no count, never a measured zero. An attempt that said a
+        cost no bill can be reported its count."""
+        return self.left_unreported and not self.tokens.total and (self.cost_usd or 0) >= 0
 
     @classmethod
     def from_wire(cls, entry: Mapping[str, object]) -> StepUsage:
