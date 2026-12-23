@@ -321,7 +321,7 @@ class Target(CycleRead, Protocol):
 
     def transcript(self, cell: GradedCell) -> Transcript | None:
         """What a row's run said: an L4 cell's inner campaign, read where it ran and once per
-        reader, else the model's reasoning."""
+        reader, else the model's reasoning, else, where it kept none apart, its whole reply."""
 
     @property
     def schema(self) -> PipelineSchema: ...

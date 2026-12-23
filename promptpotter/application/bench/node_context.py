@@ -446,10 +446,12 @@ class BenchTarget(_BenchRead, Target):
                 answer, store = cell.facts.answer, self._cycle.session.store
                 buyer = None if answer is None else buying_cycle(store, answer)
                 self._inner_runs[seen] = read(client.workload, buyer, pipeline)
-            if (said := self._inner_runs[seen]) is not None:
-                return Transcript("INNER RUN", said)
-        trace = pipeline.reasoning_trace
-        return Transcript("MODEL REASONING", trace) if trace else None
+            said = self._inner_runs[seen]
+            return None if said is None else Transcript("INNER RUN", said)
+        if trace := pipeline.reasoning_trace:
+            return Transcript("MODEL REASONING", trace)
+        reply = cell.facts.predicted
+        return Transcript("MODEL REPLY", reply) if reply.strip() else None
 
     @property
     def schema(self) -> PipelineSchema:
