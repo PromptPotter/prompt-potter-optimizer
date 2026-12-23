@@ -30,21 +30,19 @@ class MovedDefault(FrozenModel):
 
 
 class DefaultsDrift(FrozenModel):
-    """What the run's declaration is a delta over that moved since the launch before, so this launch
-    runs today's value under the same declaration; filed at that launch alone."""
+    """What the run's treatment lays that moved since the launch before, so this launch runs today's
+    value under the same declaration, whose bench defaults it filed; filed at that launch alone."""
 
-    # Each leaf of the bench's defaults (`RunWiringRecord.default_laid`) and of the optimizer's manifest
-    # (`.manifest_laid`) that moved; ``None``: the launch before filed none, so what moved is unknown.
-    bench: list[MovedDefault] | None
+    # Each leaf of the optimizer's manifest (`RunWiringRecord.manifest_laid`) that moved; ``None``: the
+    # launch before filed none, so what moved is unknown.
     manifest: list[MovedDefault] | None
     # Each other part of the treatment that differs, of which no value is filed: a prompt hash, `behaviour`.
     parts: list[str]
 
     def moved(self) -> list[str]:
         """Each leaf that moved, filed → now, and each other part of the treatment that did."""
-        bench = _said(self.bench, "bench defaults unknown (minted before a mint filed them)")
         manifest = _said(self.manifest, "optimizer manifest unknown (launched before a launch filed it)")
-        return [*bench, *manifest, *self.parts]
+        return [*manifest, *self.parts]
 
 
 def _said(leaves: list[MovedDefault] | None, unknown: str) -> list[str]:
@@ -98,10 +96,8 @@ class RunWiringRecord(CycleRecord):
     budget: Budget
     optimizer_limits: list[OptimizerLimit]
     # What the launch ran that its declaration did not state: its treatment, and by dotted path the
-    # leaves the bench's defaults laid (`authored.py::default_laid`) and its optimizer's manifest
-    # (`ManifestSelection.manifest_laid`); ``None``: filed before a launch filed them.
+    # leaves of its optimizer's manifest (`ManifestSelection.manifest_laid`); ``None``: filed before a launch filed them.
     treatment: Treatment
-    default_laid: dict[str, Any] | None
     manifest_laid: dict[_RanLeaf, Any] | None
     # `None`: nothing moved since the launch before (a mint has none).
     defaults_drift: DefaultsDrift | None

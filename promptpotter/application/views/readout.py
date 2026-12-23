@@ -358,8 +358,8 @@ class ReadoutProjection(Projection):
     def _handle_run_wiring(self, record: RunWiringRecord) -> None:
         if (drift := record.defaults_drift) is not None:
             self._write(
-                f"  {YELLOW}⚠ what this campaign's declaration is a delta over moved since it was "
-                f"declared ({', '.join(drift.moved())}): this launch runs today's values{RESET}"
+                f"  {YELLOW}⚠ what this campaign's optimizer lays moved since the launch before "
+                f"({', '.join(drift.moved())}): this launch runs today's values{RESET}"
             )
         if record.backend_revision is not None and (said := record.backend_revision.drift()):
             self._write(f"  {YELLOW}⚠ {said}: this launch measures on it as it is{RESET}")

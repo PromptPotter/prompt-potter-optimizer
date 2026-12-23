@@ -30,7 +30,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`field`, `keys`, `same` and `average` are reserved function names**: a connector or plugin that reports a key by one of these names is refused until it renames it.
 - **`f(**x)` in a scoring formula is refused.**
 - **A head-to-head opened before this release takes no new arm**, because the shipped defaults changed; its finished arms read as before.
-- **A campaign declared before this release notes a defaults drift** for `dataset_split.validation` on its next launch; a note, never a refusal.
+- **A campaign keeps the defaults it was declared over**: an edit to `defaults.yaml` moves the campaigns started after it, and a resume runs the settings its campaign started with.
 - **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.
 - **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
 - **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.

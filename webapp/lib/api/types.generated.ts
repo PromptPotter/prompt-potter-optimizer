@@ -1701,12 +1701,11 @@ export interface ServedDashboard {
   current_query_payload: string | null;
   backpressure: ServedBackpressure | null;
   measured_unit: 'sample' | 'cell';
-  /** Set where a leaf the bench defaults or the optimizer's manifest laid, or
-   * another part of the treatment the campaign's declaration is a delta over,
-   * moved since the launch before, under an unchanged origin: this launch
-   * runs today's values. Filed at the launch it moved alone. `bench` or
-   * `manifest` null: the launch before filed no values, so what moved is
-   * unknown. */
+  /** Set where a leaf the optimizer's manifest laid, or another part of the
+   * treatment the campaign's declaration is a delta over, moved since the
+   * launch before, under an unchanged origin: this launch runs today's
+   * values. Filed at the launch it moved alone. `bench` or `manifest` null:
+   * the launch before filed no values, so what moved is unknown. */
   defaults_drift: DefaultsDrift | null;
   /** What this launch read of the backend's revision beside the one its connector
    * expects; `None` where the connector checks none. A drift is served, never
@@ -1924,11 +1923,10 @@ export interface ServedBackpressure {
   resumes_in_s: number | null;
 }
 
-/** What the run's declaration is a delta over that moved since the launch before,
- * so this launch runs today's value under the same declaration; filed at that
- * launch alone. */
+/** What the run's treatment lays that moved since the launch before, so this
+ * launch runs today's value under the same declaration, whose bench defaults
+ * it filed; filed at that launch alone. */
 export interface DefaultsDrift {
-  bench: MovedDefault[] | null;
   manifest: MovedDefault[] | null;
   parts: string[];
 }
@@ -5691,7 +5689,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "e1bd6778f07c651d";
+export const SERVED_CONTRACT = "ebb8a7e496fb0113";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -14,9 +14,6 @@ from promptpotter.domain.phase_acts import Coupling, CouplingFacts, CouplingSeve
 from promptpotter.domain.pipeline_params import node_config_path
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import Budget
-from promptpotter.infrastructure.store.dataset_access import campaign_defaults
-from promptpotter.infrastructure.store.root import Root
-from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
 
 
@@ -78,12 +75,6 @@ def node_decls(selected: SelectedOptimizer) -> dict[tuple[str, ...], KnobDecl]:
     return out
 
 
-def bench_defaults_pin(root: Root) -> str:
-    """`defaults.yaml`'s hash: a bench knob's one default (`campaign_config.py` refuses a code
-    default at import); the optimizer's are its ``Treatment.manifest``."""
-    return stable_hash(campaign_defaults(root))
-
-
 _UNMEASURED = frozenset({Estimand.SPEND, Estimand.DISPLAY})
 
 
@@ -103,9 +94,9 @@ def _measured(loop: Mapping[str, Any], prefix: tuple[str, ...]) -> dict[str, Any
 
 
 def measured_address(declaration: RunDeclaration) -> dict[str, Any]:
-    """What a root id addresses: the declaration less its budget, defaults pin and spend- or display-only keys."""
+    """What a root id addresses: the declaration less its budget, filed defaults and spend- or display-only keys."""
     spec = declaration.spec
-    dumped = spec.model_dump(mode="json", exclude={"budget", "bench_defaults_pin", "loop"})
+    dumped = spec.model_dump(mode="json", exclude={"budget", "bench_defaults", "loop"})
     purpose = declaration.model_dump(mode="json", include={"purpose"})
     return {**dumped, **purpose, "loop": _measured(spec.loop, ())}
 

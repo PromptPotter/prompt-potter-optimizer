@@ -150,8 +150,8 @@ class Environment(FrozenModel):
 
 class RunSpec(FrozenModel):
     """What a run runs, before what it is FOR: every part is what a layer named, never a default
-    restated, beside ``bench_defaults_pin``, the bench defaults it is a delta over as they stood
-    when it was declared — its optimizer's are its campaign's ``Treatment``."""
+    restated, beside ``bench_defaults``, the defaults it is a delta over as they stood when it was
+    declared, so an edited default moves no declared run — its optimizer's are its campaign's ``Treatment``."""
 
     dataset_hash: str = Field(min_length=1)
     run_seed: int | None
@@ -160,7 +160,14 @@ class RunSpec(FrozenModel):
     # Only the axes that differ from the default.
     budget: Budget
     environment: Environment
-    bench_defaults_pin: str = Field(min_length=1)
+    # `defaults.yaml`'s campaign, every knob it held then at its value.
+    bench_defaults: dict[str, Any]
+
+    @property
+    def whole_budget(self) -> Budget:
+        """Its bounds alone: an axis the declaration lifts off the defaults runs with none."""
+        laid = Budget.model_validate(self.bench_defaults["optimization"]["budget"]).over(self.budget)
+        return laid.only(axis for axis in laid.named if getattr(laid, axis) is not None)
 
     def shared_part(self) -> RunSpec:
         """What every arm of a head-to-head declares alike: its loop is `PINNED_LOOP_KEYS`' only."""

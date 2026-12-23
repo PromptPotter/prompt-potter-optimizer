@@ -7543,4 +7543,10 @@ STEPS: tuple[Step, ...] = (
         "rf1: a closed label set is asked for as labels, never as a span",
         _forms_ask_for_labels,
     ),
+    Step(
+        "df6608f60ed0cc25",
+        "a6845094915e7745",
+        "sp1: a campaign files its defaults whole; its shapes hold only fields always filed",
+        translate=None,
+    ),
 )

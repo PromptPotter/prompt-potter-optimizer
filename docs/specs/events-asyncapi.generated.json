@@ -1473,22 +1473,8 @@
       },
       "DefaultsDrift": {
         "additionalProperties": false,
-        "description": "What the run's declaration is a delta over that moved since the launch before, so this launch\nruns today's value under the same declaration; filed at that launch alone.",
+        "description": "What the run's treatment lays that moved since the launch before, so this launch runs today's\nvalue under the same declaration, whose bench defaults it filed; filed at that launch alone.",
         "properties": {
-          "bench": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MovedDefault"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bench"
-          },
           "manifest": {
             "anyOf": [
               {
@@ -1512,7 +1498,6 @@
           }
         },
         "required": [
-          "bench",
           "manifest",
           "parts"
         ],
@@ -5111,7 +5096,7 @@
               }
             ],
             "default": null,
-            "description": "Set where a leaf the bench defaults or the optimizer's manifest laid, or another part of the treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: the launch before filed no values, so what moved is unknown."
+            "description": "Set where a leaf the optimizer's manifest laid, or another part of the treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: the launch before filed no values, so what moved is unknown."
           },
           "display_metric": {
             "$ref": "#/components/schemas/BenchColumn"
