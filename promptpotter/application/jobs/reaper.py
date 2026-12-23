@@ -1,6 +1,5 @@
 import asyncio
 import contextlib
-import logging
 from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,10 +19,8 @@ from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inn
 from promptpotter.infrastructure.store.read_model import file_checkpoints
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
-from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said
+from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said, graceful
 from promptpotter.shared.identity import default_identity
-
-logger = logging.getLogger(__name__)
 
 # The sweep's steps, each returning its faults to `recorded`, any process's.
 SWEEP_STEP, ORPHANS_STEP, CHECKPOINTS_STEP, DEATHS_STEP = "sweep", "orphans", "checkpoints", "deaths"
@@ -81,10 +78,8 @@ def recorded(root: Root, step: str, run: Callable[[], list[str]]) -> None:
         faults = run()
     except Exception as fault:  # noqa: BLE001
         faults = [fault_said(fault)[0]]
-    try:
+    with graceful(f"the {step} pass could not be filed, its faults: {faults}"):
         JobRegistry.attach(root.jobs_dir).record_pass(step, faults)
-    except Exception:
-        logger.exception("the %s pass could not be filed, its faults: %s", step, faults)
 
 
 def tenants(root: Root) -> list[Path]:
