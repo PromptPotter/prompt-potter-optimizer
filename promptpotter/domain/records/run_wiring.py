@@ -1,6 +1,6 @@
 """What a launch wired and run init resolved: the run's wiring, its locked scoring, its resolved pipeline."""
 
-from typing import Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import Field
 
@@ -71,6 +71,17 @@ class BackendRevision(FrozenModel):
         return f"the backend's connector expects revision {self.expected}, and {said}"
 
 
+# What a launch files of its optimizer's manifest is what it RAN (`optimizer_manifest.py::ManifestSelection.manifest_laid`):
+# a row's prose, or its `optimizer` block, a permission, is no leaf, so a menu that moved is no drift.
+_RanLeaf = Annotated[
+    str,
+    Field(
+        pattern=r"^(nodes\.[^.]+\.(type|member|member_data)|knobs|pipelines|name|available_models"
+        r"|initial_population_walks)(\.|$)"
+    ),
+]
+
+
 class RunWiringRecord(CycleRecord):
     """LAST wins, over the whole chain: a fork stands on its parent's until its own lands."""
 
@@ -91,7 +102,7 @@ class RunWiringRecord(CycleRecord):
     # (`ManifestSelection.manifest_laid`); ``None``: filed before a launch filed them.
     treatment: Treatment
     default_laid: dict[str, Any] | None
-    manifest_laid: dict[str, Any] | None
+    manifest_laid: dict[_RanLeaf, Any] | None
     # `None`: nothing moved since the launch before (a mint has none).
     defaults_drift: DefaultsDrift | None
     # `None` where the connector checks no revision; a drift is served, never refused (`wiring.py`).

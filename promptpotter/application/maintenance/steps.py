@@ -1436,6 +1436,10 @@ class _ManifestLines:
         if (at := self._at.get(path)) is not None:
             self._lines[at] = ""
 
+    def line(self, path: tuple[Any, ...]) -> str:
+        """The key line at *path*; no line holds it: empty."""
+        return "" if (at := self._at.get(path)) is None else self._lines[at]
+
     @property
     def text(self) -> str:
         return "".join(self._lines)
@@ -5082,8 +5086,8 @@ def _b1b_refusal(tree: StepTree, campaign: Path) -> str | None:
 
 
 def _b1b_seats(tree: StepTree, ledgers: Iterable[Path]) -> None:
-    """Each banked L4 seat the translated *ledgers* drew (a bank row pinned `kind: seat`): its key reads the parts'
-    closure ids, which moved, so it is bought again. Named with its instrument and its inner campaign's billed cost,
+    """Each banked L4 seat the translated *ledgers* drew (a bank row pinned `kind: seat`): its key reads what
+    the step moved, so it is bought again. Named with its instrument and its inner campaign's billed cost,
     the sum its cells filed, unknown where a cell filed none or the campaign is gone."""
     for ledger in ledgers:
         cycle = ledger.parents[1]
@@ -6542,6 +6546,85 @@ def _b2_readdressed(tree: StepTree, moved: Mapping[str, str]) -> None:
             raise StepRefusedError(path, f"still holds {stray} after the walk")
 
 
+# ---- lv1: what L4 varies is a lever a manifest row declares -----------------------------------------------------------
+
+# The keys the key this step leaves opened to an outer run in member code (`outer_levers`), by member.
+_LV1_LEVERS = {
+    "l1_generate": ["output_schema_field_names"],
+    "l1_critique": ["layout"],
+    "l2_context": ["layout"],
+    "l3_plan": ["layout"],
+}
+_LV1_SHIPPED = frozenset({"capo", "capo-pobb", "gepa", "levi", "potter"})
+# A row's `optimizer` said on its own line: another row's block by its alias, or a flow mapping's opening.
+_LV1_ONE_LINE = re.compile(r":\s*(?:(?P<alias>\*[\w-]+)|\{)")
+_LV1_BLOCK_LEAF = re.compile(r"nodes\.[^.]+\.optimizer(\..*)?")
+
+
+def _lv1_manifest(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
+    """An account's manifest: each row whose member opened a lever in code declares it. A block another row aliases
+    stays that row's, the declaration merged over it."""
+    did: Counter[str] = Counter()
+    for node, row in rows.items():
+        if not isinstance(row, dict) or (member := row.get("member")) is None:
+            continue
+        levers, block = _LV1_LEVERS.get(member), row.get("optimizer")
+        held = block.get("param_keys") if isinstance(block, dict) else None
+        if member not in _SHIPPED_KINDS and held is None and lines.file.parent.name in _LV1_SHIPPED:
+            raise StepRefusedError(
+                lines.file,
+                f"its `{node}` row names {member!r}, whose levers no literal holds: state its `optimizer.param_keys`",
+            )
+        if levers is None or held == levers:
+            continue
+        if held:
+            raise StepRefusedError(lines.file, f"its `{node}` row states `param_keys` {held}: state {levers} instead")
+        stated = "optimizer" in row
+        row["optimizer"] = {**(block or {}), "param_keys": levers}
+        said, at = f"param_keys: [{', '.join(levers)}]", (node, "optimizer")
+        if not stated:
+            lines.under((node,), f"  optimizer: {{{said}}}")
+        elif (one_line := _LV1_ONE_LINE.search(lines.line(at))) is None:
+            lines.under(at, f"  {said}")  # a block, its keys on the lines below
+        elif one_line["alias"]:
+            lines.reworded(at, _LV1_ONE_LINE, f": {{<<: {one_line['alias']}, {said}}}")
+        else:
+            lines.reworded(at, _LV1_ONE_LINE, f": {{{said}{', ' if block else ''}")
+        did["optimizer manifest row(s) given the levers their member opened in code"] += 1
+    return did
+
+
+def _levers_are_declared(tree: StepTree) -> None:
+    """lv1: a manifest row declares its levers, and its `optimizer` block, a permission, leaves what a launch files it
+    ran and what drifted; each L4 seat, whose treatment hashed the block, is counted bought again."""
+    _carry_manifests(
+        tree, _lv1_manifest, cannot="its rows' `optimizer` blocks hold no line `param_keys` can be placed at"
+    )
+    moved: dict[Path, None] = {}
+
+    def mend(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "run_wiring":
+            return False
+        drift = line["defaults_drift"]
+        laid, leaves = line["manifest_laid"] or {}, (drift or {}).get("manifest") or []
+        kept = {leaf: value for leaf, value in laid.items() if _LV1_BLOCK_LEAF.fullmatch(leaf) is None}
+        stood = [leaf for leaf in leaves if _LV1_BLOCK_LEAF.fullmatch(leaf["path"]) is None]
+        if len(kept) == len(laid) and len(stood) == len(leaves):
+            return False
+        moved[ledger] = None
+        if line["manifest_laid"] is not None:
+            line["manifest_laid"] = kept
+        if len(stood) != len(leaves):
+            drift["manifest"] = stood
+            if not (stood or drift["parts"]) and drift["bench"] == []:
+                line["defaults_drift"] = None
+        tree.did["launch(es) that file no `optimizer` block as a value they ran"] += 1
+        return True
+
+    _mend_lines(tree, _LEDGER, mend)
+    _b1b_seats(tree, (ledger for ledger in moved if ledger.parents[1].parts[-6] == "projects"))
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -6890,5 +6973,11 @@ STEPS: tuple[Step, ...] = (
         "b4a64a69a794c846",
         "b2: a grader is a part that sends; an answer names no grader",
         _graders_are_parts,
+    ),
+    Step(
+        "b4a64a69a794c846",
+        "2a71371244721ad2",
+        "lv1: what L4 varies is a lever a manifest row declares",
+        _levers_are_declared,
     ),
 )
