@@ -785,6 +785,21 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   under a kept id answers an old cursor with one snapshot on r24e's walk (c) alone. Judge chain h24f (WAITS-ON h10b's
   committed step home, landed) reads a cursor of a home's pre-landing stamp against the walked ledger.
   **Re-test:** a leg resumes such a cursor.
+- **A change is found by a stat walk on a clock, never announced** (h1, 12-23): `cycle_reads.py::feed_frames`,
+  `cycle_event_frames`. Root: a read row names the logs it folds, and its streams wait on their writes. Blocked by
+  two facts no write marks: `interlock.py::admission_closed`'s deploy lock and
+  `send_pacing.py::throttle_stall_seconds` both move `machine_status.py::machine_version`.
+  **Re-test:** `infrastructure/CLAUDE.md`'s clock probe prints 0.
+- **A read row names no log it folds** (h1, 12-23; chain r24k): none of the 40 rows in `read_params.py` states what
+  it stands on, so each validator is hand-built. **Re-test:** every row declares it.
+- **The browser says what each read stands on** (h1, 12-23; r24g): `webapp/lib/api/reads.ts`'s `subject:` lines
+  and the `X-Feed-Subject` header. **Re-test:** `git grep -c "subject: " -- webapp/lib/api/reads.ts` prints nothing.
+- **Two doors to one read at the MCP door** (h1, 12-23; chain m1): `host_surface.py::RESOURCE_PREFIX` beside the
+  subtree's tool. **Re-test:** `git grep -c "RESOURCE_PREFIX" -- promptpotter` prints nothing.
+- **Three terminal reads have no row** (h1, 12-23; r24i): `trail`, `ab` and the archive inventory.
+  **Re-test:** each is a `ReadKind`.
+- **A host's page cannot ask "unchanged"** (h1, 12-23; chain h2): `read_params.py::ReadParams.enveloped` is framed
+  on HTTP alone. **Re-test:** the MCP door frames the same envelope.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,

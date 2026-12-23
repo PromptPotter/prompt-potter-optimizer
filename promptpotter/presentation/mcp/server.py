@@ -43,7 +43,7 @@ from promptpotter.application.caller import Caller
 from promptpotter.application.host_surface import HostAnswer, HostHold, HostSession, HostTask
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.config.settings import settings
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import FAILURE_KINDS, Refusal
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import PotterError
 from promptpotter.shared.identity import acting_principal
@@ -91,9 +91,10 @@ _RATE_LIMITED = -32029
 
 
 def _rpc_code(exc: PotterError) -> int:
-    if exc.http_status == 429:
+    kind = FAILURE_KINDS[exc.code]
+    if kind == "throttled":
         return _RATE_LIMITED
-    return types.INVALID_PARAMS if exc.http_status < 500 else types.INTERNAL_ERROR
+    return types.INTERNAL_ERROR if kind == "transient" else types.INVALID_PARAMS
 
 
 def _refused(exc: PotterError) -> MCPError:

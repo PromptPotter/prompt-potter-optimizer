@@ -34,6 +34,7 @@ from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import ProducerState, RunPhase
 from promptpotter.domain.pipeline_schema import SCHEMA_DESCRIPTION_PREFIX
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply
+from promptpotter.domain.refusal import FAILURE_KINDS, FailureKind
 from promptpotter.domain.said import TONES
 from promptpotter.domain.spend import LiftWord
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
@@ -271,7 +272,7 @@ def _emit_read_answers() -> str:
         for kind, model in rows
         if model.frame is None and model.framing != "file"
     ]
-    validated = [json.dumps(kind.value) for kind, model in rows if model.framing == "hashed" or model.validates()]
+    validated = [json.dumps(kind.value) for kind, model in rows if model.validates()]
     return (
         "// Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.\n"
         "export interface ReadAnswers {\n" + "\n".join(answers) + "\n}\n"
@@ -493,6 +494,16 @@ def _emit_command_kinds() -> str:
     return (
         "// Every command kind, in its table's order (domain/command_kinds.py::CommandKind).\n"
         f"export const COMMAND_KINDS = {json.dumps([k.value for k in CommandKind])} as const;"
+    )
+
+
+def _emit_failure_kinds() -> str:
+    kinds = " | ".join(json.dumps(kind) for kind in typing.get_args(FailureKind.__value__))
+    rows = "".join(f"  {json.dumps(code)}: {json.dumps(kind)},\n" for code, kind in sorted(FAILURE_KINDS.items()))
+    return (
+        "// What a reader does with a refusal, by its filed code (domain/refusal.py::FAILURE_KINDS).\n"
+        f"export type FailureKind = {kinds};\n"
+        "export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {\n" + rows + "};"
     )
 
 
@@ -818,6 +829,7 @@ def main() -> int:
     blocks.append(read_answers)
     blocks.append(word_tables)
     blocks.append(_emit_served_words())
+    blocks.append(_emit_failure_kinds())
     blocks.append(_emit_live_windows())
     blocks.append(_emit_cycle_path_grammar())
     content = _HEADER + "\n\n".join(blocks) + "\n"

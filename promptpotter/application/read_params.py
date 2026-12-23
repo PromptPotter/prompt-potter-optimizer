@@ -5,11 +5,12 @@ Every door reads through it: a route builds the model from its path and query, a
 call's arguments (`host_surface.py`), so a parse or a resolution lives here once.
 """
 
+import hashlib
 import inspect
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Literal, Self, get_args
+from typing import Any, ClassVar, Literal, Self, cast, get_args
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -33,6 +34,7 @@ from promptpotter.application.commands.launching import fork_preview, start_prev
 from promptpotter.application.cycle_addressing import ActiveSessionResponse, followed_cycle, resolve_subject
 from promptpotter.application.cycle_files import FileContentResponse, FileScope, FilesResponse
 from promptpotter.application.cycle_reads import (
+    SERVING_PROCESS,
     CycleFrame,
     FamilyRay,
     FeedFrame,
@@ -141,11 +143,30 @@ type Framing = Literal["answer", "hashed", "file"]
 
 @dataclass(frozen=True, slots=True)
 class Validated:
-    """A row's input stamp, which a 304 answers before *build* runs: an input left out of
+    """A row's input stamp, on which "unchanged" is answered before *build* runs: an input left out of
     *version* goes stale."""
 
     version: tuple[object, ...]
     build: Callable[[], BaseModel]
+
+
+@dataclass(frozen=True, slots=True)
+class ReadEnvelope:
+    """A read's one envelope: its *body*, ``None`` for "unchanged" against the validator the caller
+    held, and the *validator* a caller holds, ``None`` where the row declares none (`validates`)."""
+
+    body: BaseModel | None
+    validator: str | None
+
+
+def _weak(hashed: str) -> str:
+    return f'W/"{hashlib.sha256(hashed.encode()).hexdigest()[:32]}"'
+
+
+def _holds(held: str | None, validator: str) -> bool:
+    """Weak comparison, so a proxy having stripped ``W/`` still holds it; ``*`` holds any."""
+    wanted = validator.removeprefix("W/")
+    return any(tag == "*" or tag.removeprefix("W/") == wanted for tag in map(str.strip, (held or "").split(",")))
 
 
 class ReadParams(StrictModel):
@@ -155,7 +176,7 @@ class ReadParams(StrictModel):
     is the read's one description, a host tool's and the route's alike; `route` is where
     `api/routers/reads.py` mounts it (a GET's fields not in the route ride the query, a POST's its
     body), `framing` how HTTP frames its answer, `frame` the one frame a stream documents and
-    `validated` the input stamp a 304 answers on; `render` names its terminal text
+    `validated` the input stamp its envelope answers "unchanged" on (`enveloped`); `render` names its terminal text
     (`module:function` under `promptpotter`, each keyword-only parameter a flag of its verb),
     `relayed` has the host's admin bot relay its verb, and `host` whether a host calls it
     (`host_surface.py::HOST_TOOLS`, `embedded_run.py::answer_read`), as `Press.host` says of a
@@ -198,8 +219,9 @@ class ReadParams(StrictModel):
 
     @classmethod
     def validates(cls) -> bool:
-        """Whether the row declares an input stamp: its own `validated`."""
-        return cls.validated is not ReadParams.validated
+        """Whether the row's answer carries a validator: an input stamp (its own `validated`) or
+        its body's hash (`hashed`)."""
+        return cls.framing == "hashed" or cls.validated is not ReadParams.validated
 
     def answer(self, caller: Caller) -> object:
         """Overridden by each row's model; the override's return is the read's answer model."""
@@ -208,6 +230,20 @@ class ReadParams(StrictModel):
     def validated(self, caller: Caller) -> Validated:
         """The row's input stamp, declared by a row whose answer one covers (`validates`)."""
         raise NotImplementedError(type(self).__name__)
+
+    def enveloped(self, caller: Caller, held: str | None) -> ReadEnvelope:
+        """The row's answer against the validator *held*: "unchanged" before the build where an
+        input stamp covers it, after it where only the body's hash does. A row with no validator
+        answers its body."""
+        if self.framing == "hashed":
+            body = cast(BaseModel, self.answer(caller))
+            validator = _weak(body.model_dump_json(by_alias=True))
+            return ReadEnvelope(None if _holds(held, validator) else body, validator)
+        if not self.validates():
+            return ReadEnvelope(cast(BaseModel, self.answer(caller)), None)
+        stamp = self.validated(caller)
+        validator = _weak("\x1f".join(map(repr, (SERVING_PROCESS, *stamp.version))))
+        return ReadEnvelope(None if _holds(held, validator) else stamp.build(), validator)
 
     async def answered(self, caller: Caller) -> object:
         """`answer`, awaited by every door alike: a sync answer reads the disk, so it runs off the

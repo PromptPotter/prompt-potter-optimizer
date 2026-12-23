@@ -9,5 +9,10 @@ export function InWorkspace({ children }: { children: ReactNode }) {
   return createElement(AuthProvider, null, createElement(WorkspaceListener), children);
 }
 
-// An anonymous visitor: `/auth/me` and every other read answer 401, so no feed opens (I5).
-export const anonymous = async (): Promise<Response> => new Response(null, { status: 401 });
+// An anonymous visitor: `/auth/me` and every other read answer the server's 401 envelope, so no
+// feed opens (I5).
+export const anonymous = async (): Promise<Response> =>
+  Response.json(
+    { code: "sign_in_required", message: "", details: {}, next_acts: [], notes: [], error_id: "anonymous" },
+    { status: 401 },
+  );
