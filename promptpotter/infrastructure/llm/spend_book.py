@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, NamedTuple, NoReturn
 from pydantic import Field
 
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.money_fold import Money, still_held, unpriced_usd
+from promptpotter.domain.money_fold import NO_MONEY, Money, still_held, unpriced_usd
 from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, count_text, counted_tokens_text, usd_text
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
@@ -323,6 +323,15 @@ class SpendBook:
         self.enclosing: SpendBook | None = None
         self.root_round: int | None = None
         self.root_pass: MeasuredPass | None = None
+        # What `fits` answered on the money it last read: the room moves only as a line of the book lands.
+        self._fitted: tuple[Money, dict[tuple[SendBound, str, TokenUsageKind, KeySource], int]] = (NO_MONEY, {})
+
+    @property
+    def money(self) -> Money:
+        """The account's lines folded, no job's liveness asked: a book reads its own job's hold tree alone, and
+        `Money.leased` drops only other jobs' holds, which it never counts, so leasing could free no room here. Were
+        its own job read dead, its holds would still count out: never more room than the leased read."""
+        return self.charges.folded
 
     def binds(self, kind: TokenUsageKind) -> bool:
         return kind in METER_KINDS[self.meters]
@@ -368,7 +377,7 @@ class SpendBook:
 
     def unpriced_as(self, kind: TokenUsageKind) -> dict[str, Hold]:
         """By id, the calls a bill closed unpriced that this book files as *kind*."""
-        money = self.charges.money()
+        money = self.money
         return {h.hold_id: h for h in self.unpriced(money, host=True) if self._filed(money, h) == kind}
 
     def _holds_out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> Iterator[Hold]:
@@ -389,7 +398,7 @@ class SpendBook:
         self, money: Money | None = None, *, host: bool = False, beside: TokenUsageKind | None = None
     ) -> SpendCount:
         """THE share's (*host*: the reserve's) count, by part, as every door serves it."""
-        money = self.charges.money() if money is None else money
+        money = self.money if money is None else money
         billed, unreported = self._spent(money, host=host)
         holds = self._holds_out(money, host=host, beside=beside)
 
@@ -428,14 +437,14 @@ class SpendBook:
 
     @property
     def reserve(self) -> Budget:
-        return self.headroom.over(self.charges.money().holds[self.hold_id].bound)
+        return self.headroom.over(self.money.holds[self.hold_id].bound)
 
     def root(self) -> SpendBook:
         return self if self.enclosing is None else self.enclosing.root()
 
     def nested_kind(self) -> TokenUsageKind:
         """The kind the book enclosing this one files its sends as (`money_admit.py::job_hold`)."""
-        if (kind := self.charges.money().holds[self.hold_id].resource) is None:
+        if (kind := self.money.holds[self.hold_id].resource) is None:
             raise RuntimeError(f"job {self.hold_id}'s hold names no kind its enclosing run files")
         return kind
 
@@ -492,11 +501,16 @@ class SpendBook:
         """The least that every level `reading` refuses on admits, *kind*'s own holds out on this
         book the caller's to count, each share binding only a kind it meters. ``None`` counts every
         side and every hold of this book."""
-        money = self.charges.money()
+        money = self.money
         if kind is None:
             return min((side.admits for side in self._room(money, (bound, bound), None, paid_by)), default=sys.maxsize)
-        parent = draws_on(self, money)
-        return min(
+        # The fold hands one view until a line lands, so the view itself is the version.
+        if money is not self._fitted[0]:
+            self._fitted = (money, {})
+        fitted, parent = self._fitted[1], draws_on(self, money)
+        if (known := fitted.get(asked := (bound, parent, kind, paid_by))) is not None:
+            return known
+        fitted[asked] = min(
             (
                 side.admits
                 for book, filed_as in self._levels(kind)
@@ -507,6 +521,7 @@ class SpendBook:
             ),
             default=sys.maxsize,
         )
+        return fitted[asked]
 
     def reading(self, bound: SendBound, label: CallLabel, *, what: str, paid_by: KeySource) -> tuple[Hold, ...]:
         """THE read of one send the door, its wait and a phase's stall ask, at every level it binds
@@ -515,7 +530,7 @@ class SpendBook:
         fill the room, answers the holds it waits on: on this book's own level alone, for an asker
         holding nothing. An enclosing level, the reserve, or a send asking past its cell's
         reservation could wait on itself, so it is refused there."""
-        money = self.charges.money()
+        money = self.money
         return self._reading(money, draws_on(self, money), bound, label, what, paid_by)
 
     def _reading(
@@ -549,7 +564,7 @@ class SpendBook:
         reads it, held out (`HeldOut`) where only other holds fill the room it asks (a cell's first
         send is handed back to its phase; any other send waits in `room`), else one write on the
         account, under its run's open cell or else its job, at the id its wait named (*waited*, `room`'s)."""
-        parent = draws_on(self, money := self.charges.money())
+        parent = draws_on(self, money := self.money)
         if self._reading(money, parent, bound, label, what, paid_by):
             raise HeldOut(what)
         hold_id = uuid.uuid4().hex if waited is None else waited
@@ -575,7 +590,7 @@ class SpendBook:
         cycle = self.root().cycle
         if cycle is None or not cycle.overshoot():
             return bound
-        if (calls := self.charges.money().by_node.get((self.hold_id, node))) is None:
+        if (calls := self.money.by_node.get((self.hold_id, node))) is None:
             return bound
         usd, tokens = calls.mean
         return SendBound(
@@ -694,7 +709,7 @@ class SpendBook:
         )
 
     def release_aside(self) -> None:
-        if self._aside_id in self.charges.money().open:
+        if self._aside_id in self.money.open:
             self.charges.release(self._aside_id)
 
     def root_filing(self) -> RootFiling | None:
@@ -768,7 +783,9 @@ def spend_counts(
         )
         for cycle in {hop, *campaigns.campaign_cycle_hops(hop.campaign_id)}
     }
-    counts = {cycle: book.count() for cycle, book in books.items()}
+    # A cycle's claimer may be dead: its holds are read as its job stands.
+    money = charges.money()
+    counts = {cycle: book.count(money) for cycle, book in books.items()}
     parts = reduce(SpendCount.plus, {books[c].hold_id: n for c, n in counts.items()}.values())
     return counts[hop], SpendCount(
         billed=MeterAmount.of(campaigns.metered_spend(hop.campaign_id, meter)),
@@ -795,7 +812,7 @@ def filed(label: CallLabel) -> CallLabel:
 def reservation_left() -> SendBound:
     if run_scope().reservation is None:
         raise RuntimeError("no cell reservation is open to bound this send")
-    money = (book := require_spend_book("a cell's reservation")).charges.money()
+    money = (book := require_spend_book("a cell's reservation")).money
     room = money.left(money.holds[draws_on(book, money)]).budget
     return SendBound(
         input_tokens=0,
