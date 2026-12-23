@@ -246,6 +246,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     ships_prompts = dataset is not None and bool(dataset.origin)
     res = Resolution(
         verifier_graded=session.bank.verifier_graded,
+        closed_labels=session.bank.closed_labels,
         two_valued_observations=session.backend_client.connector.two_valued_observations(
             session.backend_client.workload.experiment
         ),

@@ -469,6 +469,11 @@ class Grade:
         """The one reading *key* a part filed; ``None`` where none did."""
         return next((read[key] for read in self.readings.values() if key in read), None)
 
+    @property
+    def out_of_form(self) -> bool:
+        """Its matcher read the reply by a fallback, as no label of the bank's closed set, or as no answer at all."""
+        return self.reading("answer_form") not in (None, "in_form")
+
 
 GRADE_KEYS: frozenset[str] = frozenset(Grade.__dataclass_fields__)
 

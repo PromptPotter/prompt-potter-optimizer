@@ -93,5 +93,7 @@ def test_a_part_is_two_valued_by_the_walk_of_its_expression() -> None:
     ):
         texts = {**LABEL_MATCH, **graders, "probe": formula}
         bindings = campaign_bindings(connectors.CONNECTORS.get("dspy"), reward, declared)
-        evaluator = compile_evaluator(texts, LABEL_PARTS, bindings, verifier_graded=False, bound_values={}, nodes=())
+        evaluator = compile_evaluator(
+            texts, LABEL_PARTS, bindings, verifier_graded=False, labels=None, bound_values={}, nodes=()
+        )
         assert evaluator.facts.parts["probe"].binary is binary, f"{formula} over {sorted(declared)}"

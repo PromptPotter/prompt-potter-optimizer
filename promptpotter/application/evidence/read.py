@@ -59,7 +59,7 @@ from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
-from promptpotter.application.scoring.formula.compiler import CompiledExpression
+from promptpotter.application.scoring.formula.compiler import CompiledExpression, refuse_reply_read
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import Campaign, CampaignCycle
@@ -429,6 +429,7 @@ def subject_evidence(
         grader.evaluator.facts.parts
     )
     spec_metric, compiled = resolve_metric(metric, available, grader.evaluator.part("fitness"))
+    refuse_reply_read(compiled, grader.evaluator)
 
     rows = [
         _reading_row(

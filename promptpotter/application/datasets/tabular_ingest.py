@@ -495,11 +495,3 @@ def read_answer_terms_file(dataset_dir: Path) -> tuple[str, ...]:
 
 def answer_terms_from_rows(rows: Iterable[dict[str, Any]], column: str) -> tuple[str, ...]:
     return _dedup_terms(str(row.get(column, "")) for row in rows)
-
-
-def closed_label_set(values: Iterable[str], *, n_rows: int) -> tuple[str, ...] | None:
-    distinct = sorted({v.strip() for v in values if v and v.strip()})
-    # A taxonomy repeats its labels at any size; sums and spans repeat too, only less (0.44 distinct a row, measured).
-    if len(distinct) < 2 or len(distinct) > n_rows // 3:
-        return None
-    return tuple(distinct)

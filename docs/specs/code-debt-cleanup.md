@@ -491,7 +491,8 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 
 Lane C, after R21 · **PARTLY** (B1: b1b2 + b1b3, 12-22: the scorer, the grade, the origin's lock, the function
 row, a cell's eight name owners and the graded field's channel are gone; a part's id is what it says; the landing
-drops nothing; e2b, 12-23: potter's crown, the race's stops and what an election elects on are texts of the map) · probes, in `promptpotter/**/*.py`:
+drops nothing; e2b, 12-23: potter's crown, the race's stops and what an election elects on are texts of the map; lb1, 12-23: on a closed label set the answer is
+the one label a reply commits, and its form is judged by that) · probes, in `promptpotter/**/*.py`:
 P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|origin_anchors|scoring_lock|DraftCriterion|scorer_id"` 0 ·
 P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 38, all `two_valued` (B2, C2) ·
 P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 3, each the word `Judge` (a grader's line, a usage kind's label) ·
@@ -544,11 +545,11 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   `pair.reference_level("objective")`, but a measurand's key is its role (`fitness`, `composite`, `hit`), so it reads
   `None`. Root: a measurand is named by its role alone. **Re-test:** `git grep -n 'reference_level("objective")' --
   promptpotter` prints nothing.
-- **A closed set is guessed from a share of the rows** (rf2, 12-23): `tabular_ingest.py::closed_label_set` reads a bank
+- **A closed set is guessed from a share of the rows** (rf2, 12-23): `domain/bank.py::Bank.closed_labels` reads a bank
   as closed where its distinct answers are at most a third of its rows, so a numeric bank reads as closed once it is
   large enough (the multistep generator's at 3,000 rows) and a small labelled bank as open. No bank in the tree does.
   Root: a dataset definition cannot state that its answers are a fixed set. **Re-test:** a definition states it, and
-  `closed_label_set` reads no share.
+  `closed_labels` reads no share.
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
