@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Claude can draw a run's live views in the chat**, where the app shows a server's pages: ask for a run, or for its leader, candidates, spend, heatmap, samples or optimizer. Each call draws a new box, which refreshes while you look at it and only reads.
 - **A scoring formula can hold a list of constants, pass text to any function, and run one generator** of at most 256 items inside `average`, `min` or `max`. New functions `field`, `keys` and `same` read a JSON reply's and gold's fields, and `average` averages numbers; a field the reply lacks, read as a number, leaves the sample unscorable, never a 0.
 - **A dataset split can hold rows back for validation**: `dataset_split.validation` sets aside that many distinct samples beside the bench set and the demo pool, and no optimizer draws from them. Default 0, where nothing changes; a campaign that states only some of the split's keys takes the rest from the defaults.
 - **Validation rows come from the search side only**, so the bench set and demo pool of the same dataset and seed stay as they were. Nothing reads them yet: a campaign that sets the key gives up those search rows, and its partition record names them.

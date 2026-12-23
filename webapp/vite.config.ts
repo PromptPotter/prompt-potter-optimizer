@@ -151,7 +151,9 @@ function shell(brand: Brand): Plugin {
     name: "promptpotter-shell",
     applyToEnvironment: (env) => env.name !== BOXES,
     // After the page's own `<meta charset>`, which must open the head.
-    transformIndexHtml: () => head(brand).map((tag) => ({ ...tag, injectTo: "head" as const })),
+    // Vite calls this hook for every environment's page, whatever `applyToEnvironment` says.
+    transformIndexHtml: (_html, { path: page }) =>
+      page === `/${BOXES}/index.html` ? [] : head(brand).map((tag) => ({ ...tag, injectTo: "head" as const })),
     configureServer(server) {
       server.middlewares.use(`/${THEME_INIT}`, (_req, res) => {
         res.setHeader("Content-Type", "text/javascript");
