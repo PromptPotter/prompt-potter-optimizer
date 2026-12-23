@@ -135,7 +135,7 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             _row("terminal_node", "pipeline", "The node that answered.", kind="text"),
             _row("total_time", "pipeline", "Seconds the backend took over the cell.", cold=True),
             _row("turns", "pipeline", "The cell's agent turns.", kind="many", cold=True),
-            _row("unread_sends", "pipeline", "Sends the backend made and never read."),
+            _row("unread_sends", "pipeline", "The cell's sends that closed with their bill unread.", on_error=True),
             _row("unworked_s", "pipeline", "Seconds the cell sat blocked, as filed."),
             _row("n_turns", "turn", "Agent turns the cell took."),
             _row("n_tool_calls", "turn", "Tool calls the cell's turns made."),
