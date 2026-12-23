@@ -284,6 +284,11 @@ def _edges_at_line(text: str, cap: int, head_frac: float = 0.55) -> str:
     return f"{head}\n[…middle elided]\n{tail}"
 
 
+def _limit(knob: int | Unbounded) -> int | None:
+    """A transcript knob as a slice's end: ``None`` takes all."""
+    return None if knob == UNBOUNDED else knob
+
+
 class _TranscriptPlan(NamedTuple):
     shown: list[GradedCell]
     losses: dict[str, _Loss]
@@ -299,8 +304,7 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     rows = [r for r in (*_misses(b), *(r for _, r in earlier.values())) if r.key not in lost_keys]
     if not rows and not lost:
         return None
-    knob = b.ctx.knobs(TranscriptKnobs).transcripts
-    shown = None if knob == UNBOUNDED else knob
+    shown = _limit(b.ctx.knobs(TranscriptKnobs).transcripts)
     # Ties rotate by round: the pool's order froze at round 0, so a fixed one serves one head forever.
     latest = b.latest_sample_keys
     fresh = [r for r in rows if r.key in latest]
@@ -316,11 +320,13 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
 
 
 def _earlier_misses(b: PotterView) -> dict[str, tuple[str, GradedCell]]:
-    """With `earlier_runs` on, each row the line read (`line_reads`) the parent does not miss, its newest earlier
-    candidate's miss: the rows stay the line's, so no transcript buys one."""
-    read = line_reads(b.lineage.rounds) if b.ctx.knobs(TranscriptKnobs).earlier_runs else {}
+    """Each row the line read (`line_reads`) the parent does not miss, its newest miss by a candidate of the line's
+    newest `transcript_rounds` rounds: the rows stay the line's, so no transcript buys one."""
+    rounds = b.lineage.rounds
+    window = rounds[::-1][: _limit(b.ctx.knobs(TranscriptKnobs).transcript_rounds)]
+    read = line_reads(rounds) if window else {}
     out: dict[str, tuple[str, GradedCell]] = {r.key: ("", r) for r in _misses(b)}
-    for rr, (key, cand) in ((on, arm) for on in reversed(b.lineage.rounds) for arm in on.proposed.items()):
+    for rr, (key, cand) in ((on, arm) for on in window for arm in on.proposed.items()):
         sheet = rr.rows(key)
         missed = (r for r in sheet if not sheet.hit(r) and not r.facts.errored)
         out |= {r.key: (cand.label, r) for r in missed if r.key in read.keys() - out}
