@@ -7,10 +7,12 @@ call's arguments (`host_surface.py`), so a parse or a resolution lives here once
 
 import hashlib
 import inspect
+import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Literal, Self, get_args
+from typing import Any, ClassVar, Literal, Self, get_args, get_origin
+from urllib.parse import parse_qsl, quote, unquote, urlencode
 
 from pydantic import BaseModel, Field, model_validator
 from pydantic_core import to_json
@@ -132,8 +134,11 @@ from promptpotter.infrastructure.llm.wallet import paying_key
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.lineage_queries import iter_family_cycles
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
-from promptpotter.shared.errors import NotFoundError
+from promptpotter.shared.errors import NotFoundError, OperatorInputError
 from promptpotter.shared.named_rows import require_own_docstring
+
+# A route's slot: a field by its wire name, one segment or (`:path`) the rest.
+_SLOT = re.compile(r"\{(\w+)(:path)?\}")
 
 # Filled as each model declares the row it answers: the ONE row → params table.
 PARAMS_FOR_READ: dict[ReadKind, type[ReadParams]] = {}
@@ -220,6 +225,24 @@ class ReadParams(StrictModel):
         cls.read, cls.route, cls.method = read, route, method
         cls.framing, cls.frame, cls.render, cls.relayed, cls.host = framing, frame, render, relayed, host
         PARAMS_FOR_READ[read] = cls
+
+    @classmethod
+    def route_slots(cls) -> frozenset[str]:
+        """The fields the route's path fills, by wire name; every other rides the query, or a POST's body."""
+        return frozenset(slot[1] for slot in _SLOT.finditer(cls.route))
+
+    @property
+    def read_address(self) -> str:
+        """The read as one string, `read_at`'s inverse and spelled as the browser's `reads.ts::readUrl` prints it: the
+        route, each slot percent-encoded whole, then what is not its default as a query sorted by name, a list repeated."""
+        if self.method != "GET":
+            raise TypeError(f"{self.read} is asked by its body, so it has no address")
+        said = self.model_dump(mode="json", by_alias=True, exclude_defaults=True)
+        route = _SLOT.sub(lambda slot: quote(str(said.pop(slot[1])), safe="!*'()"), self.route)
+        texts = {name: str(value).lower() if isinstance(value, bool) else value for name, value in said.items()}
+        # A URL's query leaves `*` and encodes `~`; Python's the reverse.
+        query = urlencode(sorted(texts.items()), doseq=True, safe="*").replace("~", "%7E")
+        return f"{route}?{query}" if query else route
 
     def answer(self, caller: Caller) -> object:
         """Overridden by each row's model; the override's return is the read's answer model."""
@@ -1024,3 +1047,31 @@ class OriginsParams(ReadParams, read=ReadKind.ORIGINS, route="/origins", framing
 # The last model is declared above, so a row answered by none fails right here.
 if _unanswered := sorted(set(ReadKind) - PARAMS_FOR_READ.keys()):
     raise RuntimeError(f"read kinds answered by no params model: {_unanswered}")
+
+
+def _at_route(model: type[ReadParams], path: str) -> dict[str, str] | None:
+    """*path*'s slots under the row's route; ``None`` where it is another's. Matched still encoded, so a slot
+    encoded whole is one segment whatever it holds."""
+    pattern = _SLOT.sub(lambda slot: f"(?P<{slot[1]}>{'.+' if slot[2] else '[^/]+'})", model.route)
+    found = re.fullmatch(pattern, path)
+    return None if found is None else {name: unquote(text) for name, text in found.groupdict().items()}
+
+
+def read_at(address: str) -> ReadParams:
+    """The read an address asks (`ReadParams.read_address`): the first row, in `ReadKind` order as the routes mount,
+    whose route takes its path, its fields read as text and refused as every door refuses them."""
+    path, _, query = address.partition("?")
+    for model in (PARAMS_FOR_READ[read] for read in ReadKind):
+        if model.method != "GET" or (slots := _at_route(model, path)) is None:
+            continue
+        lists = {
+            field.alias or name for name, field in model.model_fields.items() if get_origin(field.annotation) is list
+        }
+        asked: dict[str, list[str]] = {}
+        for name, text in parse_qsl(query, keep_blank_values=True):
+            asked.setdefault(name, []).append(text)
+        if doubled := sorted(asked.keys() & slots.keys() | {n for n, texts in asked.items() if len(texts) > 1} - lists):
+            raise OperatorInputError(f"{path} takes one value of {', '.join(doubled)}")
+        fields = {name: texts if name in lists else texts[0] for name, texts in asked.items()}
+        return OperatorInputError.validating(model, {**slots, **fields})
+    raise NotFoundError(f"No read is asked at {path!r}")
