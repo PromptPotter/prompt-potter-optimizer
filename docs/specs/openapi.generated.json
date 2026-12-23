@@ -727,7 +727,7 @@
                 "type": "null"
               }
             ],
-            "description": "Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's over the controlled contrasts, null where `guard` is not controlled: that lift is corrected for no other. Null under two rows."
+            "description": "Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's. Null under two rows."
           },
           "q_value": {
             "anyOf": [

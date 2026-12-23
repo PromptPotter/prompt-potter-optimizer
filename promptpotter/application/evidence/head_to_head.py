@@ -407,8 +407,7 @@ class ArmContrast(StrictModel):
     guard: PairGuard
     differences: dict[str, float] = Field(description="Per-row differences by `Sample.key`; every figure reads them.")
     lift: MeasuredLift | None = Field(
-        description="Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's over the controlled "
-        "contrasts, null where `guard` is not controlled: that lift is corrected for no other. Null under two rows."
+        description="Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's. Null under two rows."
     )
     q_value: float | None = Field(description="Benjamini-Hochberg's q over `lift.family`, never gating; null if none.")
     design_effect: float | None = Field(
@@ -581,7 +580,6 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
             sum(not isinstance(g.row.bench, ReadBench) for g in read) - len(ungraded_arms),
             [g.row.campaign_id for g in read if any(_overlapped(g, o) for o in read if o is not g)],
             uncontrolled=[g.row.campaign_id for g in read if g.row.guard.state is GuardState.UNCONTROLLED],
-            uncorrected=sum(c.guard.state is GuardState.UNCONTROLLED for c in contrasts),
             doubled=[(_called(g), _called(older)) for g, older in doubled],
             elected_apart=[
                 g.row.campaign_id for g in graded if g.row.elects_on is not None and g.row.elects_on != g.fitness_part
@@ -787,12 +785,16 @@ def _contrasts(
             arms.setdefault(g.member.side, []).append(g)
     headline = next(m for m in grade_measurands(evaluator) if m.key == BENCH_COLUMNS[BENCH_HEADLINE].role)
     read = [_contrast(a, b, headline, _guard([*a, *b], record, origins, root)) for a, b in _pairs(list(arms.values()))]
-    # decisions.md § 0009: the controlled contrasts are the one family; one not controlled, or that differs, is in none.
-    at = [i for i, c in enumerate(read) if c.guard.state is GuardState.CONTROLLED]
-    lifts = in_family([read[i].lift for i in at], "bench" if record is None else record.name)
-    q_values = iter(bh_adjusted([lift.p_value for lift in lifts if lift is not None]))
-    for i, lift in zip(at, lifts, strict=True):
-        read[i] = read[i].model_copy(update={"lift": lift, "q_value": None if lift is None else next(q_values)})
+    # decisions.md § 0009: a controlled and an uncontrolled reading never share a family; one that differs is in none.
+    for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED):
+        at = [i for i, c in enumerate(read) if c.guard.state is state]
+        lifts = in_family(
+            [read[i].lift for i in at],
+            record.name if record is not None and state is GuardState.CONTROLLED else "bench",
+        )
+        q_values = iter(bh_adjusted([lift.p_value for lift in lifts if lift is not None]))
+        for i, lift in zip(at, lifts, strict=True):
+            read[i] = read[i].model_copy(update={"lift": lift, "q_value": None if lift is None else next(q_values)})
     return read
 
 
@@ -851,7 +853,6 @@ def _notes(
     concurrent: list[str],
     *,
     uncontrolled: list[str],
-    uncorrected: int,
     doubled: list[tuple[str, str]],
     elected_apart: list[str],
 ) -> list[str]:
@@ -865,11 +866,6 @@ def _notes(
         )
     if verdict is True:
         notes.append("Every contrast below is read on the same rows.")
-    if uncorrected:
-        notes.append(
-            f"{uncorrected} contrast(s) below are not controlled, so each serves its lift and interval with no adjusted "
-            "p: the correction is over the controlled contrasts alone."
-        )
     if verdict is False:
         notes.append(
             "A row off the declared or most shared bench set is marked, and a contrast across two "
@@ -926,8 +922,8 @@ async def campaign_answer(stores: Stores, campaign: str | None) -> CampaignAnswe
         ends = f" {price}{after}." if price or after else ""
         said.append(f"{line.before}{command}.{ends}")
         if admitted:
-            press = line.press.model_dump(mode="json", exclude_unset=True)
-            acts.append(NextAct(kind=line.press.kind, press=press))
+            kind, press = line.press.kind, line.press.model_dump(mode="json", exclude_unset=True)
+            acts.append(NextAct(kind=kind, press=press))
     return CampaignAnswer(
         campaign=campaign, state=state, said="\n".join(said), next_acts=list(acts_filed(acts, filable(stores.identity)))
     )

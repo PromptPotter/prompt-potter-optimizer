@@ -3179,9 +3179,8 @@ export interface ArmContrast {
   guard: PairGuard;
   /** Per-row differences by `Sample.key`; every figure reads them. */
   differences: Record<string, number>;
-  /** Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's over
-   * the controlled contrasts, null where `guard` is not controlled: that lift
-   * is corrected for no other. Null under two rows. */
+  /** Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's.
+   * Null under two rows. */
   lift: MeasuredLift | null;
   /** Benjamini-Hochberg's q over `lift.family`, never gating; null if none. */
   q_value: number | null;
@@ -5806,7 +5805,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a5d330c31a26e469";
+export const SERVED_CONTRACT = "813b1bdb31d1f400";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

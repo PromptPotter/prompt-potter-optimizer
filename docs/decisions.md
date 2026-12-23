@@ -66,7 +66,7 @@ Each entry is a boundary and why it sits there. Paths are under `promptpotter/` 
 - **The cache is not memory**: replaying a paid cell by content is the same measurement, admitted under both purposes.
 - **Anything is editable at any time by whoever's layer reaches it, and every edit is an event in the run's trace.** The host bounds spend, an owner grants a delegate capabilities, and the loop reaches least — an optimizer never searches the route, L4 never reaches the instrument. An edit lands hashed into the declaration or at a recorded round boundary, so the run stays replayable.
 - **An act on a controlled arm is admitted, and the arm leaves the comparison as that act's event**, through one door that alone reads the purpose. **The arm is the campaign, never a line**, since a fork spends the campaign's one ceiling. **Why:** a refusal on some acts and an exit on others is two doors for one input. <!-- probe: git grep -cE "isinstance\([a-z.]*purpose, Compare\)" -- promptpotter/application/commands/*.py == 0 -->
-- **Every reading carries its purpose, and a controlled and an uncontrolled reading never share a column.** What graded two campaigns apart serves no verdict; what only searched them apart serves it labelled `not controlled`, never refused, in no family an adjusted p corrects over ([`verdict-resolution.md`](methods/verdict-resolution.md)).
+- **Every reading carries its purpose, and a controlled and an uncontrolled reading never share a column.** What graded two campaigns apart serves no verdict; what only searched them apart serves it labelled `not controlled`, never refused ([`verdict-resolution.md`](methods/verdict-resolution.md)).
 
 ## 0010 — Every paid pass lean, stoppable, visible
 
