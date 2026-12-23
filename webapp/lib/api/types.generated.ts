@@ -6347,7 +6347,7 @@ export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'outer_ar
 
 // Mirror of application/pipeline_responses.py::STEER_OUTSIDE_INFO, in display order.
 export const STEER_OUTSIDE_INFO: Record<'babysat' | 'refused', SteerOutsideInfo> = {
-  "babysat": { title: "This steer leaves what the campaign permits, so the branch is marked babysat.", detail: "Steering to it marks this branch — and every round after it — operator-babysat: it pairs in no head-to-head, and no difficulty ruler is fitted on its cells. Its cells still replay wherever the same configuration is measured. Pick a permitted model to keep a clean branch.", tone: "warn" },
+  "babysat": { title: "This steer leaves what the campaign permits, so the branch is marked babysat.", detail: "Steering to it marks this branch — and every round after it — operator-babysat: a head-to-head reads it as not controlled, and no difficulty ruler is fitted on its cells. Its cells replay wherever the same configuration is measured. Pick a permitted model to keep it clean.", tone: "warn" },
   "refused": { title: "This steer leaves what the campaign permits.", detail: "Steering outside it is a babysit act this account may not take. Pick a permitted model.", tone: "danger" },
 };
 
