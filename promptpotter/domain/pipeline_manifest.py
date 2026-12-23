@@ -53,7 +53,7 @@ class NodeOptimizerBlock(FrozenModel):
     param_types: dict[str, str] | None = None
     param_descriptions: dict[str, str] | None = None
     param_allowed_values: dict[str, list[str]] | None = None
-    # An object- or array-valued key's JSON Schema, its `type` the key's: the shape a proposer is offered.
+    # A key's JSON Schema, its `type` the key's: the shape a proposer is offered.
     param_schemas: dict[str, dict[str, Any]] | None = None
     observation_name: str | None = None
     observation_mappings: list[ObservationMapping] | None = None
