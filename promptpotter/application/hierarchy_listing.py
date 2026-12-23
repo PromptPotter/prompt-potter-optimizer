@@ -565,16 +565,18 @@ def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
     return FoldedLogs(files=tuple(files), unmarked=tuple(unheld))
 
 
+def producer_of(stores: Stores, hop: CycleHop) -> tuple[object, ...]:
+    """The liveness and beat of what holds the cycle, which no write marks."""
+    return producer_stamps(stores.campaigns.cycle_dir(hop), hop, stores.jobs_dir, stores.campaigns.claimer(hop))
+
+
 def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
     """The `store:` subject's, or its *campaign_ids*' alone: what its writers stamp (`store_roots`), each definition
     its campaigns name, which no writer stamps, and each producer it holds, whose liveness and beat no write marks."""
     jobs = JobRegistry.attach(stores.jobs_dir)
     held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
     producers = tuple(
-        (
-            job.job_id,
-            *producer_stamps(stores.campaigns.cycle_dir(hop), hop, stores.jobs_dir, stores.campaigns.claimer(hop)),
-        )
+        (job.job_id, *producer_of(stores, hop))
         for job in jobs.list_holding_spend()
         if (hop := job.hop) is not None
         and job.runs_in(stores.campaigns.workspace)

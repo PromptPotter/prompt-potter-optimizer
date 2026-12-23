@@ -30,7 +30,7 @@ from promptpotter.application.backend_listing import (
 )
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
-from promptpotter.application.command_reading import CommandReading, read_command
+from promptpotter.application.command_reading import CommandReading, launched_jobs, owned_command, read_command
 from promptpotter.application.commands.launching import fork_preview, start_preview
 from promptpotter.application.cycle_addressing import ActiveSessionResponse, followed_cycle, resolve_subject
 from promptpotter.application.cycle_files import FileContentResponse, FileScope, FilesResponse
@@ -56,7 +56,7 @@ from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.evidence.read import Evidence, evidence_logs, located, select_evidence
 from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, StartPreview, dataset_price
-from promptpotter.application.hierarchy_listing import FoldedLogs, entry_logs, list_hierarchy, store_roots
+from promptpotter.application.hierarchy_listing import FoldedLogs, entry_logs, list_hierarchy, producer_of, store_roots
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
 from promptpotter.application.jobs.launcher.admission import account_wallet
 from promptpotter.application.jobs.machine_status import MachineStatusResponse, machine_status
@@ -91,6 +91,7 @@ from promptpotter.application.read_workers import off_loop
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, served_dashboard
 from promptpotter.application.views.measurement_log import CellsScope, cells_scope, measurement_log, open_cell
 from promptpotter.application.views.render.export import ExportFiles
+from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.campaign import ArmName
 from promptpotter.domain.cell_rows import Cell, CellsResponse
 from promptpotter.domain.command_kinds import ReadKind, filable
@@ -443,11 +444,22 @@ class CommandParams(
     ReadParams,
     read=ReadKind.COMMAND,
     route="/commands/{command_id}",
-    framing="hashed",
     render="application.views.render.answers:command",
 ):
     """One command the caller filed, by its id: where it stands, at the address it was filed
     on; a launch's by the jobs it launched. Not found for another's."""
+
+    def folds(self, caller: Caller) -> Folds:
+        """Its command's log, the box log its jobs move on and each launched cycle's ledger; and, unmarked, a filer's
+        death (its status), each job's and the liveness of what holds each cycle."""
+        stores, jobs = caller.stores, caller.jobs
+        owned = owned_command(stores, self.command_id)
+        launched = launched_jobs(jobs, owned) or []
+        hops = [job.hop for job in launched if job.hop is not None]
+        return FoldedLogs(
+            files=(stores.commands.path, jobs.jobs_dir / BOX_LOG_FILE, *map(stores.campaigns.ledger, hops)),
+            unmarked=(owned.status, *map(jobs.in_flight, launched), *(producer_of(stores, hop) for hop in hops)),
+        ), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> CommandReading:
         return read_command(caller.stores, caller.jobs, self.command_id)
