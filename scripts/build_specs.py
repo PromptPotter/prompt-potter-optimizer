@@ -1,12 +1,9 @@
 import json
-import re
-import subprocess
 import sys
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, cast
 
-import yaml
 from processes import replace_changed
 from pydantic import BaseModel, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema, NoDefault
@@ -16,19 +13,14 @@ from pydantic_core import core_schema
 _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO))
 
-from function_verdicts import function_verdicts
-
 from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import kept_answer_shape
 from promptpotter.application.cycle_reads import StampedEnvelope
 from promptpotter.application.maintenance.landing import shipped_members
 from promptpotter.application.optimizer_contract import NodeMember
-from promptpotter.application.scoring.formula.compiler import part_closures
-from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.command_events import recorded_shape
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.kinds import KindTable
-from promptpotter.domain.scoring import GradedParts
 from promptpotter.infrastructure.data_root import KINDS
 from promptpotter.infrastructure.landed import SHIPPED_KEY
 from promptpotter.infrastructure.store.file_kinds import Fate, Kind, Opaque, Shape
@@ -41,7 +33,6 @@ _SPECS = _REPO / "docs" / "specs"
 _OPENAPI_PATH = _SPECS / "openapi.generated.json"
 _ASYNCAPI_PATH = _SPECS / "events-asyncapi.generated.json"
 _DATA_ROOT_PATH = _SPECS / "data-root.generated.json"
-_FUNCTION_VERDICTS_PATH = _SPECS / "function-verdicts.generated.json"
 
 _REGENERATE = "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`."
 
@@ -239,112 +230,24 @@ def asyncapi(paths: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def function_verdicts_document() -> dict[str, Any]:
-    """The functions' verdicts as read now, beside each shipped map's closure ids (`map_freeze`); a function whose
-    digest moved under its filed revision refuses."""
-    read = function_verdicts()
-    held = json.loads(_FUNCTION_VERDICTS_PATH.read_text("utf-8")) if _FUNCTION_VERDICTS_PATH.exists() else {}
-    filed = held.get("functions", {})
-    for name, now in read.items():
-        before = filed.get(name)
-        if before is not None and before["revision"] == now["revision"] and before["digest"] != now["digest"]:
-            raise SystemExit(
-                f"function {name} reads otherwise under revision {now['revision']}: raise Function.revision"
-            )
-    return {"description": _REGENERATE, "functions": read, "maps": map_freeze(held.get("maps", {}))}
+def _dumped(document: object, *, indent: int | None = None) -> str:
+    return json.dumps(document, indent=indent, ensure_ascii=False, sort_keys=True) + ("\n" if indent else "")
 
 
-# The offline legs' maps as the holdout spells them, each laid over justlogic's (`offline_run.py::CRITERION_DIALS`,
-# `CRITERION_HALVED`, `served_leg.py::NESTED_LENSES`, a graded leg's `fitness`).
-_KEEP_TOKENS = "keep(tokens, 0.5, median(tokens, rows=origin))"
-_KEPT = "keep(tokens, 0.5, median(tokens, rows=origin)) * keep(latency, 0.25, median(latency, rows=origin))"
-_HALVED = "clamp(clamp(fitness / 2) + 0.2 * (clamp(1.0 / 2) - clamp(fitness / 2)))"
-_GRADERS = yaml.safe_load((_REPO / "promptpotter/assets/checkin/graders.yaml").read_text("utf-8"))
-
-
-def _grader_parts(grader: str, part: str) -> dict[str, str]:
-    """A shipped *grader*'s two parts named for *part*, at the legs' reply cap (`offline_run.py::grader_parts`)."""
-    asked = _GRADERS[grader][grader].replace(f"{grader}_rubric", f"{part}_rubric")
-    return {
-        f"{part}_rubric": _GRADERS[grader][f"{grader}_rubric"],
-        part: re.sub(r"max_tokens=\w+", "max_tokens=16", asked),
-    }
-
-
-_LEG_MAPS = {
-    "leg criterion": {
-        "fitness": "clamp(1 - label_match(predicted, ground_truth))",
-        "objective": f"clamp(clamp(fitness * {_KEEP_TOKENS}) + 0.2 * (clamp(1.0 * {_KEEP_TOKENS})"
-        f" - clamp(fitness * {_KEEP_TOKENS})))",
-    },
-    "leg criterion halved": {"fitness": "clamp(label_match(predicted, ground_truth))", "objective": _HALVED},
-    "leg lens halved": {"objective": _HALVED},
-    "leg lens kept": {
-        "objective": f"clamp(clamp(fitness * {_KEPT}) + 0.2 * (clamp(1.0 * {_KEPT}) - clamp(fitness * {_KEPT})))"
-    },
-    "leg graded": {**_grader_parts("simpleqa", "graded"), "fitness": "clamp(graded)"},
-}
-
-
-def _maps_in(node: object, at: tuple[str, ...]) -> Iterator[tuple[tuple[str, ...], dict[str, str]]]:
-    """Every `evaluator` map a definition spells, by its key path."""
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key == "evaluator" and isinstance(value, dict):
-                yield (*at, key), {str(k): str(v) for k, v in value.items()}
-            else:
-                yield from _maps_in(value, (*at, str(key)))
-
-
-def shipped_maps() -> dict[str, dict[str, Any]]:
-    """Each tracked definition's map laid as its chain lays it: a `campaign` map over the defaults' and its families'
-    (root-down), any other (an L4 seat's inner) over the defaults' alone (`tasks.py::_laid`); and the legs' maps."""
-    tracked = subprocess.run(
-        ["git", "ls-files", "--", "promptpotter/assets/datasets", "research/datasets"],
-        cwd=_REPO,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.split()
-    docs = {path: yaml.safe_load((_REPO / path).read_text("utf-8")) for path in tracked if path.endswith(".yaml")}
-    defaults = docs["promptpotter/assets/datasets/defaults.yaml"]["campaign"]
-    knob = defaults["graded_parts"]
-    out: dict[str, tuple[dict[str, str], str | None]] = {"defaults.yaml": (dict(defaults["evaluator"]), None)}
-    for path, doc in sorted(docs.items()):
-        for at, own in _maps_in(doc, ()):
-            if path.endswith("defaults.yaml"):
-                continue
-            laid, connector = dict(defaults["evaluator"]), None
-            if at == ("campaign", "evaluator"):
-                for layer in [*(docs.get(str(p / "family.yaml")) for p in reversed(Path(path).parents)), doc]:
-                    if isinstance(layer, dict):
-                        connector = (layer.get("pipeline") or {}).get("connector") or connector
-                        if layer is not doc:
-                            laid |= (layer.get("campaign") or {}).get("evaluator") or {}
-            out[f"{path}::{'.'.join(at)}"] = (laid | own, connector)
-    justlogic, connector = out["promptpotter/assets/datasets/justlogic/family.yaml::campaign.evaluator"]
-    out |= {label: (justlogic | parts, connector) for label, parts in _LEG_MAPS.items()}
-    return {
-        label: {"graded_parts": knob, "evaluator": laid, "connector": connector}
-        for label, (laid, connector) in out.items()
-    }
-
-
-def map_freeze(filed: Mapping[str, Any]) -> dict[str, Any]:
-    """Each shipped map's parts by closure id, compiled over its connector's bindings as a run compiles it, beside
-    everything the id hashes; a part whose id moved while all of that stands refuses: its id was computed otherwise."""
-    read: dict[str, Any] = {}
-    for label, spec in shipped_maps().items():
-        held = () if spec["connector"] is None else CONNECTORS.get(spec["connector"]).cell_bindings
-        read[label] = part_closures(spec["evaluator"], GradedParts(**spec["graded_parts"]), held)
-        for name, now in read[label].items():
-            before = (filed.get(label) or {}).get(name)
-            if before is not None and before["id"] != now["id"] and {**before, "id": None} == {**now, "id": None}:
-                raise SystemExit(
-                    f"{label} part {name!r}: its closure id moved {before['id']} -> {now['id']} while all it hashes "
-                    "stands: an id computed otherwise re-reads every one filed"
-                )
-    return read
+def _by_row(document: dict[str, Any]) -> str:
+    """The data root at one line a row, so a diff of it names each row whose shape moved and nothing else."""
+    parts = [
+        f"  {json.dumps(part)}: "
+        + (
+            "{\n"
+            + ",\n".join(f"    {json.dumps(name)}: {_dumped(one)}" for name, one in sorted(rows.items()))
+            + "\n  }"
+            if isinstance(rows, dict)
+            else _dumped(rows)
+        )
+        for part, rows in sorted(document.items())
+    ]
+    return "{\n" + ",\n".join(parts) + "\n}\n"
 
 
 def main() -> int:
@@ -355,10 +258,9 @@ def main() -> int:
         (_DATA_ROOT_PATH, data_root()),
         # Shipped, so an entry reads the key its code lands under, never derives it.
         (SHIPPED_KEY, {"description": _REGENERATE, **landing_key_table(shipped_members())}),
-        (_FUNCTION_VERDICTS_PATH, function_verdicts_document()),
     ):
         # `sort_keys` so a registration reorder is not a diff.
-        content = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+        content = _by_row(document) if path is _DATA_ROOT_PATH else _dumped(document, indent=2)
         verb = "wrote" if replace_changed(path, content) else "unchanged"
         print(f"{verb} {path.relative_to(_REPO)}")
     return 0

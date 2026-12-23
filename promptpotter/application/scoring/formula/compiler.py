@@ -65,7 +65,6 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.infrastructure.llm.reuse_cache import hash_call
 from promptpotter.shared.errors import OperatorInputError
-from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.statistics import TWO_VALUES
 
 # The eval's own helpers beside the rows; no formula writes one (the compiler's rewrite does).
@@ -1010,7 +1009,6 @@ def compile_evaluator(
             id=evaluator_id({n: f.id for n, f in facts.items()}, graded_parts), parts=facts, graded_parts=graded_parts
         ),
         texts={name: part.text for name, part in parts.items()},
-        said=said,
         contract_rows=tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in graded)))),
         pending=pending,
         reads_cell=lambda cell, failed: read_cell(cell, failed)[0],
@@ -1470,15 +1468,3 @@ def knob_part_ids(cfg: CampaignConfig) -> dict[str, str]:
     minted before any origin of the cell binds."""
     evaluator = _unbound(cfg.evaluator, cfg.graded_parts)
     return {evaluator.part(role): evaluator.role(role).id for role in get_args(RoleWord)}
-
-
-def part_closures(
-    texts: Mapping[str, str], graded_parts: GradedParts, bindings: Iterable[CellBinding] = ()
-) -> dict[str, dict[str, Any]]:
-    """Each part's closure id over the core's and *bindings*' table, beside everything it hashes (its
-    `closure_said`, its texts by digest): `build_specs.py`'s freeze check."""
-    evaluator = _unbound(texts, graded_parts, bindings)
-    return {
-        name: {"id": facts.id, **evaluator.said[name], "texts": stable_hash(evaluator.said[name]["texts"], length=8)}
-        for name, facts in evaluator.facts.parts.items()
-    }

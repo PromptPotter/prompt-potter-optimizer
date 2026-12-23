@@ -140,7 +140,7 @@ def closure_said(
     """Everything a part's value depends on, and nothing a reader does not read: its closure's texts as Python spells
     them, the revision of each function it calls, the source of each binding it reads, each
     bound value it reads (``None`` where none is filed yet), and whether the knob names it (its charge reads its `lo`).
-    What `closure_id` hashes, and what the freeze (`build_specs.py::map_freeze`) files and compares."""
+    What `closure_id` hashes."""
     said: dict[str, object] = {"texts": texts, "revisions": revisions, "sources": sources, "named": named}
     # A clause its closure reads nothing of is not said, not even empty: one changing shape re-keys its readers alone.
     if bound:
@@ -167,8 +167,6 @@ class Evaluator:
     facts: EvaluatorFacts
     # Each part's text, by name.
     texts: Mapping[str, str]
-    # What each part's closure id hashes (`closure_said`), by name.
-    said: Mapping[str, Mapping[str, object]]
     # The contract rows the knob's parts' closures apply to `predicted`: what shapes the target.
     contract_rows: tuple[str, ...]
     # Each aggregate over a selection with no value yet, with the parts reading it, absent on every cell.
