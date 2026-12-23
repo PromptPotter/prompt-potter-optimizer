@@ -239,9 +239,9 @@ def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
         tokens = TokenAccount(
             input=bucket.input_tokens,
             output=bucket.output_tokens,
-            reasoning=bucket.reasoning_tokens or None,
-            cache_read=bucket.cache_read_tokens or None,
-            cache_write=bucket.cache_write_tokens or None,
+            reasoning=bucket.reasoning_tokens,
+            cache_read=bucket.cache_read_tokens,
+            cache_write=bucket.cache_write_tokens,
         )
         reported = not bucket.bill_floor and bucket.rate_priced_usd == 0
         steps[node] = StepUsage(

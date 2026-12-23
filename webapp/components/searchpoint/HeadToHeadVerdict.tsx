@@ -107,10 +107,11 @@ function Spent({ row }: { row: HeadToHeadRow }) {
 }
 
 function Tokens({ row }: { row: HeadToHeadRow }) {
-  if (row.spend === null) return PLACEHOLDER;
-  return Object.entries(row.spend.by_kind).map(([kind, b]) => (
+  if (row.spend_metered === null) return PLACEHOLDER;
+  const said = (tokens: number | null) => (tokens === null ? "?" : fmtCompact(tokens));
+  return Object.entries(row.spend_metered.kinds).map(([kind, k]) => (
     <span key={kind} className="l4-dim">
-      {kind}: {fmtCompact(b.reasoning_tokens)} reasoning · {fmtCompact(b.cache_write_tokens)} cache write{" "}
+      {kind}: {said(k.reasoning_tokens)} reasoning · {said(k.cache_write_tokens)} cache write{" "}
     </span>
   ));
 }

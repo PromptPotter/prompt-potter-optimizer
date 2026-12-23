@@ -573,7 +573,7 @@ def reserve_selection_pass(cycle: Cycle) -> None:
     """The set-aside opens at the ORIGIN's price; a selection that writes more would end its pass short."""
     book = require_spend_book("the selection's set-aside")
     aside = book.count().set_aside
-    if not aside.usd_amount:
+    if not aside.usd:
         return
     costs = [
         cost
@@ -587,8 +587,8 @@ def reserve_selection_pass(cycle: Cycle) -> None:
         else 1
     )
     usd = selection_set_aside(passes, len(cycle.session.drawn.bench), costs)
-    if usd is not None and usd > aside.usd_amount:
-        tokens = round(aside.token_amount * usd / aside.usd_amount)
+    if usd is not None and usd > aside.usd:
+        tokens = None if aside.tokens is None else round(aside.tokens * usd / aside.usd)
         paid_by = cycle.session.backend_client.cells_paid_by(cycle.session.pipeline_params)
         book.set_aside(usd, tokens, paid_by=paid_by)
 

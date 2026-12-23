@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import reduce
-from typing import Annotated, Literal, NamedTuple, get_args, overload
+from typing import Annotated, Any, Literal, NamedTuple, get_args, overload
 
 from pydantic import (
     Field,
@@ -24,7 +24,8 @@ from promptpotter.domain.wire_record import ALWAYS, FLAT, WireRecord
 from promptpotter.shared.worded import Worded
 
 
-def _reported_sum(a: int | None, b: int | None) -> int | None:
+def reported_sum(a: int | None, b: int | None) -> int | None:
+    """THE sum of a part a provider may not report: one not reported adds nothing, and none reported is unknown."""
     return b if a is None else a if b is None else a + b
 
 
@@ -60,9 +61,9 @@ class TokenAccount(FrozenModel):
         return TokenAccount(
             input=self.input + other.input,
             output=self.output + other.output,
-            reasoning=_reported_sum(self.reasoning, other.reasoning),
-            cache_read=_reported_sum(self.cache_read, other.cache_read),
-            cache_write=_reported_sum(self.cache_write, other.cache_write),
+            reasoning=reported_sum(self.reasoning, other.reasoning),
+            cache_read=reported_sum(self.cache_read, other.cache_read),
+            cache_write=reported_sum(self.cache_write, other.cache_write),
         )
 
     @classmethod
@@ -288,7 +289,7 @@ class Budget(FrozenModel):
         kept = frozenset(axes)
         return Budget.model_validate({a: v for a, v in self.model_dump().items() if a in kept})
 
-    # The two reads of a Budget carrying an AMOUNT (metered, spent), which names both money axes.
+    # The two reads of a Budget carrying an amount (a reserve, a face), which names both money axes.
     @property
     def usd_amount(self) -> float:
         if self.usd is None:
@@ -305,17 +306,14 @@ class Budget(FrozenModel):
     def as_amount(self) -> Amount:
         return Amount(self.usd, self.tokens)
 
-    def less(self, *taken: Budget) -> Amount:
-        """What is LEFT per money axis this bound names once *taken* (amounts) is out."""
+    def less(self, *taken: MeterAmount) -> Amount:
+        """What is LEFT per money axis this bound names once *taken* is out."""
         return reduce(Amount.less, (amount.as_amount for amount in taken), self.as_amount)
 
     @classmethod
     def amount(cls, usd: float | None, tokens: int | None) -> Budget:
         """An axis never learnt stays unnamed, so a read of it raises rather than reading 0."""
         return cls(usd=usd, tokens=tokens)
-
-    def plus(self, other: Budget) -> Budget:
-        return Budget.amount(usd_sum(self.usd_amount, other.usd_amount), self.token_amount + other.token_amount)
 
 
 @overload
@@ -392,29 +390,53 @@ class Amount(NamedTuple):
             tokens=UNBOUNDED if self.tokens is None else max(0, self.tokens),
         )
 
-    def bound_over(self, spent: Budget) -> Budget:
-        """The bound that leaves this past *spent* (an amount)."""
-        room = self.budget
-        return Budget(
-            usd=UNBOUNDED if room.usd is None else usd_sum(room.usd, spent.usd_amount),
-            tokens=UNBOUNDED if room.tokens is None else room.tokens + spent.token_amount,
-        )
+    def bound_over(self, spent: MeterAmount) -> Budget:
+        """The bound that leaves this past *spent*."""
+        return self.budget.as_amount.plus(spent.as_amount).budget
 
 
-NOTHING_METERED = Budget.amount(0.0, 0)
+class MeterAmount(FrozenModel):
+    """What a meter counted on both money axes, filed as counted; ``None`` where the count is unknown, through every
+    sum: never the lift a `Budget`'s ``None`` is."""
+
+    usd: float | None = None
+    tokens: int | None = None
+
+    # `usd` and `tokens` untyped, for a reader that adds a count it holds known: an unknown one raises at its sum.
+    @property
+    def usd_amount(self) -> Any:
+        return self.usd
+
+    @property
+    def token_amount(self) -> Any:
+        return self.tokens
+
+    @property
+    def as_amount(self) -> Amount:
+        return Amount(self.usd, self.tokens)
+
+    def plus(self, other: MeterAmount) -> MeterAmount:
+        return MeterAmount.of(self.as_amount.plus(other.as_amount))
+
+    @classmethod
+    def of(cls, amount: Amount) -> MeterAmount:
+        return cls(usd=amount.usd, tokens=amount.tokens)
+
+
 NOTHING = Amount(0.0, 0)
+NOTHING_METERED = MeterAmount.of(NOTHING)
 
 
 class SpendCount(FrozenModel):
     """A spend book's count by part, each an amount: the ceiling's stop reads `counted`, a send's room `out` too."""
 
-    billed: Budget = Field(description="Sent and billed, or priced off the rate table.")
-    unreported: Budget = Field(description="Unpriced sends billed in tokens, each at the bound it was held at.")
-    set_aside: Budget = Field(description="Held back for the bench's passes.")
-    out: Budget = Field(description="What the calls and cells still out hold.")
+    billed: MeterAmount = Field(description="Sent and billed, or priced off the rate table.")
+    unreported: MeterAmount = Field(description="Unpriced sends billed in tokens, each at the bound it was held at.")
+    set_aside: MeterAmount = Field(description="Held back for the bench's passes.")
+    out: MeterAmount = Field(description="What the calls and cells still out hold.")
 
     @property
-    def counted(self) -> Budget:
+    def counted(self) -> MeterAmount:
         return self.billed.plus(self.unreported).plus(self.set_aside)
 
     def plus(self, other: SpendCount) -> SpendCount:

@@ -25,6 +25,7 @@ from promptpotter.domain.spend import (
     CeilingMeter,
     HeldBudget,
     KeySource,
+    MeterAmount,
     TokenUsageKind,
     UserSpend,
     draws_coupon,
@@ -73,7 +74,7 @@ class Coupon(NamedTuple):
 
     @property
     def left(self) -> Amount:
-        return self.face.less(self.drawn)
+        return self.face.as_amount.less(self.spent.drawn)
 
     @property
     def exhausted(self) -> bool:
@@ -178,7 +179,7 @@ class AccountWallet(NamedTuple):
     # The excluded campaign's own spend, which `headroom` makes room for: its ceiling counts it.
     history: UserSpend = ZERO_SPEND
     # What the account's other live runs reserve of the coupon: `headroom` is net of it.
-    held: Budget = NOTHING_METERED
+    held: MeterAmount = NOTHING_METERED
 
     @property
     def _coupon_left(self) -> Amount:
@@ -423,11 +424,11 @@ class CampaignShare(NamedTuple):
     meter: CeilingMeter
     landed: tuple[Landed, ...]
 
-    def spent(self, money: Money) -> Budget:
+    def spent(self, money: Money) -> MeterAmount:
         """What every send and replay filed under the campaign meters, a deleted cycle's included."""
         return money.filings_under(self.directory).metered[self.meter]
 
-    def metered(self, money: Money, on: Landed) -> Budget:
+    def metered(self, money: Money, on: Landed) -> MeterAmount:
         return money.filings_under(on.ledger).metered[self.meter]
 
 
@@ -443,10 +444,10 @@ def _claimed(money: Money, landed: Landed) -> Hold:
     return claim
 
 
-def _held(share: Budget, own: Budget) -> Budget:
+def _held(share: Budget, own: MeterAmount) -> MeterAmount:
     """A sibling's share less what its cycle has metered, which the campaign's spend counts."""
     left = share.less(own)
-    return Budget.amount(max(0.0, left.usd or 0.0), max(0, left.tokens or 0))
+    return MeterAmount(usd=max(0.0, left.usd or 0.0), tokens=max(0, left.tokens or 0))
 
 
 def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on: Landed | None) -> Budget:
@@ -525,7 +526,9 @@ def reshare(
         held[on.job.job_id] = (claimed, campaign.metered(money, on))
     for job_id, (claim, own) in held.items():
         beside = reduce(
-            Budget.plus, (_held(c.bound, metered) for o, (c, metered) in held.items() if o != job_id), NOTHING_METERED
+            MeterAmount.plus,
+            (_held(c.bound, metered) for o, (c, metered) in held.items() if o != job_id),
+            NOTHING_METERED,
         )
         share = claim.bound.over(moved.less(spent, beside).bound_over(own).only(moved.named))
         if share != claim.bound:

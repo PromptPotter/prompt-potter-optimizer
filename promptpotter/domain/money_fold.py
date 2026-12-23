@@ -28,8 +28,8 @@ from promptpotter.domain.spend import (
     NOTHING_PAID,
     ZERO_SPEND,
     Amount,
-    Budget,
     CeilingMeter,
+    MeterAmount,
     Overshoot,
     PaidSpend,
     TokenUsageKind,
@@ -77,7 +77,7 @@ class Filed(NamedTuple):
     and the calls among them a bill closed unpriced (`Money.unpriced`)."""
 
     spent: PaidSpend
-    metered: dict[CeilingMeter, Budget]
+    metered: dict[CeilingMeter, MeterAmount]
     unpriced: frozenset[str]
 
     def plus(self, other: Filed) -> Filed:
@@ -261,7 +261,7 @@ class Money(NamedTuple):
         drawn = self.drawn_under(hold.hold_id, host=False).drawn
         return hold.bound.as_amount.less(drawn).less(self._below(hold.hold_id, False))
 
-    def held_back(self, excluding: Collection[str]) -> Budget:
+    def held_back(self, excluding: Collection[str]) -> MeterAmount:
         """What the open holds on the account still hold of its coupon, from each root but those
         *excluding* names (`kept`): a bill past a bound is drawn all the same."""
         roots = (
@@ -269,7 +269,7 @@ class Money(NamedTuple):
             for hold in self.open.values()
             if hold.parent is None and hold.on == "account" and hold.hold_id not in excluding
         )
-        return Budget.amount(*reduce(Amount.plus, roots, NOTHING))
+        return MeterAmount.of(reduce(Amount.plus, roots, NOTHING))
 
 
 class Claimants:

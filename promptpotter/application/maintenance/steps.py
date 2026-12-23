@@ -6542,6 +6542,32 @@ def _b2_readdressed(tree: StepTree, moved: Mapping[str, str]) -> None:
             raise StepRefusedError(path, f"still holds {stray} after the walk")
 
 
+# ---- b4a64a69 → r16f link 3: a bucket's unreported token parts read null; an unread field drops --------------------
+
+_UNREPORTED_AT_0 = ("reasoning_tokens", "cache_read_tokens", "cache_write_tokens")
+
+
+def _unreported_parts_read_null(tree: StepTree) -> None:
+    """Each cycle's and draft's `export.json`: a bucket of its `spend.by_kind` drops `incurred_unpriced_tokens`, and a
+    token part filed 0, which said no call reported one or each reported none, reads null. A bucket without the dropped
+    field is this step's own output, walked. A stop's counts read as filed."""
+    for export in tree.files(
+        *(f"{ws}/campaigns/*/cycles/*/export.json" for ws in _WORKSPACES),
+        *(f"{ws}/drafts/*/export.json" for ws in _WORKSPACES),
+    ):
+        doc = tree.json(export)
+        left = [bucket for bucket in doc["spend"]["by_kind"].values() if "incurred_unpriced_tokens" in bucket]
+        for bucket in left:
+            del bucket["incurred_unpriced_tokens"]
+            for part in _UNREPORTED_AT_0:
+                if bucket[part] == 0:
+                    bucket[part] = None
+                    tree.did["bucket token part(s) of 0 read as unreported"] += 1
+        if left:
+            tree.did["bucket(s) without the unread field"] += len(left)
+            tree.write_json(export, doc)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -6890,5 +6916,11 @@ STEPS: tuple[Step, ...] = (
         "b4a64a69a794c846",
         "b2: a grader is a part that sends; an answer names no grader",
         _graders_are_parts,
+    ),
+    Step(
+        "b4a64a69a794c846",
+        "49c6816d50b56cd1",
+        "r16f link 3: a bucket's unreported token parts read null; an unread field drops",
+        _unreported_parts_read_null,
     ),
 )
