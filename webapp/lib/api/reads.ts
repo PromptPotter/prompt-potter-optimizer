@@ -1,8 +1,16 @@
-import { API, InvalidInputError, failureKind, failurePasses, jgetIfNoneMatch, jpost, send, toApiError } from "./client";
+import { API, InvalidInputError, failureKind, failurePasses, jgetIfNoneMatch, send, toApiError } from "./client";
 import { operatorMessage } from "./errors";
 import { reportIncident } from "../diagnostics";
 import { namesCycle, type Pin } from "../address";
-import { heldRead, readThrough, type ReadDescriptor, type ReadResult } from "../read-cache";
+import {
+  answerThrough,
+  heldRead,
+  readThrough,
+  stoodOnAll,
+  type Answer,
+  type ReadDescriptor,
+  type ReadResult,
+} from "../read-cache";
 import {
   type NestedPipelineRef,
   type NodeConfigParam,
@@ -24,7 +32,6 @@ import {
   type ServedDashboard,
   type WarmingDashboard,
   READ_ROUTES,
-  VALIDATED_READS,
   type CommandPayloads,
   type ReadAnswers,
   type ReadKind,
@@ -53,37 +60,30 @@ export function readUrl<K extends ReadKind>(
   return `${API}${route}${q.size > 0 ? `?${q}` : ""}`;
 }
 
-// A read at *url*, answered as its row serves it: revalidated by its ETag where the row stamps one
-// (`VALIDATED_READS`), else asked unconditionally and answered whole, its ETag never kept.
+// A read at *url*, answered as its row serves it: revalidated by the ETag its last answer carried, and standing
+// on what that answer said it folded, which no line here names. *ask* is a `POST` row's body, a part of its id.
 // A `gone` read may widen its answer to null: its 404 is an honest empty.
 function read<K extends keyof ReadAnswers, T extends ReadAnswers[K] | null = ReadAnswers[K]>(
   kind: K,
   url: string,
+  ask?: object,
 ): ReadDescriptor<T> {
-  const tagged = VALIDATED_READS.has(kind);
   return {
-    id: url,
+    id: ask === undefined ? url : `${url}${SEP}${JSON.stringify(ask)}`,
     kind,
-    load: async (signal, etag, subject) => {
-      const res = await jgetIfNoneMatch<T>(url, tagged ? etag : null, signal, subject);
-      return res.kind === "ok" && !tagged ? { ...res, validator: null } : res;
-    },
+    load: (signal, etag) => jgetIfNoneMatch<T>(url, etag, signal, ask),
   };
 }
 
-// The feed's subjects (`StampedFeedFrame.subject`), matched by prefix: what the account filed (`account`:
-// its commands, drafts and workspace state), a store's campaigns, cycles and ledgers (`store:` and the
-// hops above it; bare, every store, and `store:exhibit`, the host's exhibit a follower reads), the
-// machine's slots. A read naming none reads once; one standing on
-// both names both. `ACCOUNT` is also an account-level command's scope.
+// A pane that reads once a mount, whatever moves.
+const once = { final: () => true };
+
+// An account-level command's scope (`useCommand`).
 export const ACCOUNT = "account";
-const STORES = "store:";
-const MACHINE = "machine";
-const STORES_AND_ACCOUNT = [STORES, ACCOUNT];
 
 // The run to follow, by the server's one rule (`cycle_addressing.py::followed_cycle`).
 export function activeRead(): ReadDescriptor<ReadAnswers["active-session"]> {
-  return { ...read("active-session", readUrl("active-session", {})), auth: true, subject: STORES_AND_ACCOUNT };
+  return { ...read("active-session", readUrl("active-session", {})), auth: true };
 }
 
 export function healthRead(): ReadDescriptor<HealthResponse> {
@@ -92,34 +92,34 @@ export function healthRead(): ReadDescriptor<HealthResponse> {
   return {
     id: url,
     kind: "health",
-    load: async (signal, _etag, subject) => {
-      const res = await jgetIfNoneMatch<HealthResponse>(url, null, signal, subject);
-      return res.kind === "ok" ? { ...res, validator: null } : res;
+    load: async (signal) => {
+      const res = await jgetIfNoneMatch<HealthResponse>(url, null, signal);
+      return res.kind === "ok" ? { ...res, validator: null, stood: {} } : res;
     },
   };
 }
 
 export function meRead(): ReadDescriptor<ReadAnswers["me"]> {
-  return { ...read("me", readUrl("me", {})), subject: ACCOUNT };
+  return read("me", readUrl("me", {}));
 }
 
 // The host's word to every account; this account's dismissals move it.
 export function bulletinsRead(): ReadDescriptor<ReadAnswers["bulletins"]> {
-  return { ...read("bulletins", readUrl("bulletins", {})), auth: true, subject: ACCOUNT };
+  return { ...read("bulletins", readUrl("bulletins", {})), auth: true };
 }
 
 export function userSettingsRead(): ReadDescriptor<ReadAnswers["user-settings"]> {
-  return { ...read("user-settings", readUrl("user-settings", {})), subject: ACCOUNT };
+  return read("user-settings", readUrl("user-settings", {}));
 }
 
 export function quotaRead(): ReadDescriptor<ReadAnswers["quota-status"]> {
-  return { ...read("quota-status", readUrl("quota-status", {})), auth: true, subject: STORES };
+  return { ...read("quota-status", readUrl("quota-status", {})), auth: true };
 }
 
 // The account's money: the host's allowance, what each wallet paid, and the keys it holds; every
 // ledger's spend moves it.
 export function couponRead(): ReadDescriptor<ReadAnswers["coupon"]> {
-  return { ...read("coupon", readUrl("coupon", {})), auth: true, subject: STORES };
+  return { ...read("coupon", readUrl("coupon", {})), auth: true };
 }
 
 // The account's tokens and the scopes a new one may carry; a mint's and a revoke's ack name the account.
@@ -129,41 +129,33 @@ export function apiTokensRead(): ReadDescriptor<ReadAnswers["api-tokens"] | null
     // A 404 is an honest empty, answered null: its reader holds no `account.tokens`.
     expects: "gone",
     auth: true,
-    subject: ACCOUNT,
   };
 }
 
 // Its own draft, and Start's refusal tracks the wallet, which every ledger moves.
 export function draftRead(draftId: string): ReadDescriptor<ReadAnswers["draft"]> {
-  return { ...read("draft", readUrl("draft", { draft_id: draftId })), subject: ACCOUNT };
+  return read("draft", readUrl("draft", { draft_id: draftId }));
 }
 
 // A command as every door reads it: a queued launch's job names its cycle once a slot mints it, the
 // minted run's appends move its store, and a job refused before it minted ends on the machine's log alone.
 export function commandRead(commandId: string): ReadDescriptor<ReadAnswers["command"]> {
-  return {
-    ...read("command", readUrl("command", { command_id: commandId })),
-    auth: true,
-    subject: [...STORES_AND_ACCOUNT, MACHINE],
-  };
+  return { ...read("command", readUrl("command", { command_id: commandId })), auth: true };
 }
 
 export function activityRead(
   window: ActivityWindow,
   groupBy: ActivityGroupBy,
 ): ReadDescriptor<ReadAnswers["activity"]> {
-  return {
-    ...read("activity", readUrl("activity", {}, new URLSearchParams({ window, group_by: groupBy }))),
-    subject: STORES_AND_ACCOUNT,
-  };
+  return read("activity", readUrl("activity", {}, new URLSearchParams({ window, group_by: groupBy })));
 }
 
 export function datasetIndexRead(): ReadDescriptor<ReadAnswers["datasets"]> {
-  return { ...read("datasets", readUrl("datasets", {})), auth: true, subject: ACCOUNT };
+  return { ...read("datasets", readUrl("datasets", {})), auth: true };
 }
 
 export function originsRead(): ReadDescriptor<ReadAnswers["origins"]> {
-  return { ...read("origins", readUrl("origins", {})), auth: true, subject: STORES_AND_ACCOUNT };
+  return { ...read("origins", readUrl("origins", {})), auth: true };
 }
 
 export function optimizerRosterRead(): ReadDescriptor<ReadAnswers["optimizers"]> {
@@ -177,11 +169,9 @@ export function campaignPipelineRead(
   at: string | null,
 ): ReadDescriptor<ReadAnswers["campaign-pipeline"]> {
   const q = new URLSearchParams(at ? { at } : {});
-  // A filed edit moves it; a run's appends do not.
-  return { ...read("campaign-pipeline", readUrl("campaign-pipeline", { campaign_id: campaign }, q)), subject: ACCOUNT };
+  return read("campaign-pipeline", readUrl("campaign-pipeline", { campaign_id: campaign }, q));
 }
 
-// One-shot: topology is bound into the cycle identity hash and never changes mid-loop.
 export function datasetPipelineRead(name: string): ReadDescriptor<DatasetPipelineResponse> {
   return read("dataset-pipeline", readUrl("dataset-pipeline", { name }));
 }
@@ -276,7 +266,7 @@ export function nestedPipelinesRead(roots: NestedPipelineRef[]): ReadDescriptor<
         collect(ref.dataset, resp, CAMPAIGN_LAYER, 0, out);
       }
       const data = { layers: out.layers, unread: out.unread.length > 0 ? out.unread.join("; ") : null };
-      return { kind: "ok", data, validator: null };
+      return { kind: "ok", data, validator: null, stood: {} };
     },
   };
 }
@@ -286,19 +276,11 @@ export function backendsRead(): ReadDescriptor<ReadAnswers["backends"]> {
 }
 
 export function backendHealthRead(backendId: string): ReadDescriptor<ReadAnswers["backend-health"]> {
-  return {
-    ...read("backend-health", readUrl("backend-health", { backend_id: backendId })),
-    auth: true,
-    subject: MACHINE,
-  };
+  return { ...read("backend-health", readUrl("backend-health", { backend_id: backendId })), auth: true };
 }
 
 export function machineStatusRead(): ReadDescriptor<ReadAnswers["machine-status"]> {
-  return {
-    ...read("machine-status", readUrl("machine-status", {})),
-    auth: true,
-    subject: MACHINE,
-  };
+  return { ...read("machine-status", readUrl("machine-status", {})), auth: true };
 }
 
 // One reading of the cycle per tier, serialized by the server for every surface.
@@ -318,23 +300,23 @@ export function cycleFileRead(
   scope: string,
   filePath: string,
 ): ReadDescriptor<ReadAnswers["cycle-file"]> {
-  return read("cycle-file", readUrl("cycle-file", { address }, { scope, path: filePath }));
+  return { ...read("cycle-file", readUrl("cycle-file", { address }, { scope, path: filePath })), ...once };
 }
 
 export function roundRead(address: string, round: number, at: number | null = null): ReadDescriptor<ReadAnswers["cycle-round"]> {
   const url = readUrl("cycle-round", { address, round_num: String(round) }, at == null ? {} : { at: String(at) });
   // In flight it moves with its store. Filed, it is final: its rows re-read the archive
   // (`closed_rounds.py::walked_rows`), so no close stamps it, and a live store's version moves per tick.
-  return { ...read("cycle-round", url), auth: true, subject: STORES, final: (view) => !view.unfiled };
+  return { ...read("cycle-round", url), auth: true, final: (view) => !view.unfiled };
 }
 
 export function roundAuditRead(address: string, round: number): ReadDescriptor<ReadAnswers["cycle-round-audit"]> {
-  return read("cycle-round-audit", readUrl("cycle-round-audit", { address, round_num: String(round) }));
+  return { ...read("cycle-round-audit", readUrl("cycle-round-audit", { address, round_num: String(round) })), ...once };
 }
 
 // A TOP-LEVEL cycle's files: an inner one's live under its `.inner/`.
 export function filesRead(address: string): ReadDescriptor<ReadAnswers["cycle-files"]> {
-  return read("cycle-files", readUrl("cycle-files", { address }));
+  return { ...read("cycle-files", readUrl("cycle-files", { address })), ...once };
 }
 
 export interface CellsFilter {
@@ -366,13 +348,12 @@ export function cellsRead(
     ...read<"dataset-cells", ReadAnswers["dataset-cells"] | null>("dataset-cells", readUrl("dataset-cells", { name }, params)),
     // A 404 is an honest empty, answered null: no pooled slice exists before the first round closes.
     expects: "gone",
-    subject: STORES,
     keep,
   };
 }
 
 export function cellRead(answer: string): ReadDescriptor<ReadAnswers["answer"]> {
-  return read("answer", readUrl("answer", { answer }));
+  return { ...read("answer", readUrl("answer", { answer })), ...once };
 }
 
 type DashboardBody = ServedDashboard | WarmingDashboard;
@@ -388,10 +369,10 @@ interface ClosedSeries {
 const heldSeries = new Map<string, ClosedSeries>();
 const HELD_SERIES_MAX = 16;
 
-async function loadDashboard(url: string, etag: string | null, signal: AbortSignal, subject?: string) {
+async function loadDashboard(url: string, etag: string | null, signal: AbortSignal) {
   const held = heldSeries.get(url);
   const asked = held ? `${url}${url.includes("?") ? "&" : "?"}series=${enc(held.version)}` : url;
-  const res = await jgetIfNoneMatch<DashboardBody>(asked, etag, signal, subject);
+  const res = await jgetIfNoneMatch<DashboardBody>(asked, etag, signal);
   if (res.kind !== "ok" || !("series_version" in res.data)) return res;
   const dash = res.data;
   if (!dash.series_held) {
@@ -404,7 +385,7 @@ async function loadDashboard(url: string, etag: string | null, signal: AbortSign
   // Held is the version the frame was asked with; one dropped meanwhile is asked whole again.
   if (held?.version !== dash.series_version) {
     heldSeries.delete(url);
-    return jgetIfNoneMatch<DashboardBody>(url, null, signal, subject);
+    return jgetIfNoneMatch<DashboardBody>(url, null, signal);
   }
   return { ...res, data: { ...dash, rounds: held.rounds, line: [...held.line, ...dash.line] } };
 }
@@ -422,14 +403,12 @@ export function dashboardRead(
   const url = readUrl("cycle-dashboard", { address }, query);
   return {
     ...read("cycle-dashboard", url),
-    load: (signal, etag, subject) => loadDashboard(url, etag, signal, subject),
+    load: (signal, etag) => loadDashboard(url, etag, signal),
     auth: true,
     // A warming cycle has no dashboard yet.
     accept: (body): body is ServedDashboard => "series_version" in body,
     // Moving the viewed moment keeps the unit's last snapshot rather than blanking the page.
     keep: readUrl("cycle-dashboard", { address }),
-    // Its run state reads the account's inbox (a pause asked).
-    subject: [STORES, ACCOUNT],
   };
 }
 
@@ -438,45 +417,34 @@ export function hierarchyRead(): ReadDescriptor<ReadAnswers["hierarchy"]> {
   return {
     ...read("hierarchy", readUrl("hierarchy", {}, new URLSearchParams({ depth: "1", lifecycle: "all" }))),
     auth: true,
-    subject: STORES_AND_ACCOUNT,
   };
 }
 
 export function campaignStorageRead(campaignId: string): ReadDescriptor<ReadAnswers["campaign-storage"]> {
-  return read("campaign-storage", readUrl("campaign-storage", { campaign_id: campaignId }));
+  return { ...read("campaign-storage", readUrl("campaign-storage", { campaign_id: campaignId })), ...once };
 }
 
 export function workspaceStorageRead(): ReadDescriptor<ReadAnswers["workspace-storage"]> {
-  return read("workspace-storage", readUrl("workspace-storage", {}));
+  return { ...read("workspace-storage", readUrl("workspace-storage", {})), ...once };
 }
 
-// A reclaim or a scoped pass files on the account, which re-asks it.
 export function archiveDatasetsRead(): ReadDescriptor<ReadAnswers["archive-datasets"]> {
-  return { ...read("archive-datasets", readUrl("archive-datasets", {})), subject: ACCOUNT };
+  return read("archive-datasets", readUrl("archive-datasets", {}));
 }
 
 export function libraryRead(): ReadDescriptor<ReadAnswers["library"]> {
-  return { ...read("library", readUrl("library", {})), subject: ACCOUNT };
+  return read("library", readUrl("library", {}));
 }
 
 export function configMapRead(campaignId: string): ReadDescriptor<ReadAnswers["config-map"]> {
-  return { ...read("config-map", readUrl("config-map", { campaign_id: campaignId })), subject: ACCOUNT };
+  return read("config-map", readUrl("config-map", { campaign_id: campaignId }));
 }
 
 export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "address">;
 
 // A read despite the POST: its subject is a fork asked as the editor holds it, which exists nowhere on disk yet.
 export function forkPreviewRead(address: string, ask: ForkAsk): ReadDescriptor<ReadAnswers["cycle-fork-preview"]> {
-  const url = readUrl("cycle-fork-preview", { address });
-  return {
-    kind: "cycle-fork-preview",
-    id: `${url}${SEP}${JSON.stringify(ask)}`,
-    load: async (signal) => ({
-      kind: "ok",
-      data: await jpost<ReadAnswers["cycle-fork-preview"]>(url, ask, signal),
-      validator: null,
-    }),
-  };
+  return { ...read("cycle-fork-preview", readUrl("cycle-fork-preview", { address }), ask), ...once };
 }
 
 // `read_params.py::StartPreviewParams`'s body: the launch's own fields, and the arms it starts in place of one campaign.
@@ -487,17 +455,7 @@ export type StartAsk = Omit<CommandPayloads["start-checkin"], "draft_id" | "head
 
 // A read despite the POST: the press a draft's Start posts and its price, nothing started; the draft moves it.
 export function startPreviewRead(draftId: string, ask: StartAsk): ReadDescriptor<ReadAnswers["draft-start-preview"]> {
-  const url = readUrl("draft-start-preview", { draft_id: draftId });
-  return {
-    kind: "draft-start-preview",
-    id: `${url}${SEP}${JSON.stringify(ask)}`,
-    subject: ACCOUNT,
-    load: async (signal) => ({
-      kind: "ok",
-      data: await jpost<ReadAnswers["draft-start-preview"]>(url, ask, signal),
-      validator: null,
-    }),
-  };
+  return read("draft-start-preview", readUrl("draft-start-preview", { draft_id: draftId }), ask);
 }
 
 // The evidence subject an entry serves, a line's its leader's (`facts.live_cycle`): never the campaign's
@@ -525,22 +483,23 @@ export function pinnedRead(addresses: readonly string[]): ReadDescriptor<Readonl
     kind: "pinned",
     id: `pinned\x1f${sorted.join("\x1e")}`,
     auth: true,
-    subject: STORES,
     final: () => sorted.every(namesCycle),
     keep: "pinned",
     load: async (signal) => {
-      const load = async (address: string): Promise<[string, PinnedEntry]> => {
+      const load = async (address: string): Promise<Answer<[string, PinnedEntry]>> => {
         try {
-          const entry = await readThrough(entryAt(address, new URLSearchParams(), isPinned), signal);
-          return [address, { subject: servedSubject(entry), refused: null }];
+          const { data, stood } = await answerThrough(entryAt(address, new URLSearchParams(), isPinned), signal);
+          return { data: [address, { subject: servedSubject(data), refused: null }], stood };
         } catch (e) {
           const kind = failureKind(e);
           if (signal.aborted || failurePasses(kind)) throw e;
           reportIncident(e, { surface: "pinned", address });
-          return [address, { subject: null, refused: operatorMessage(e, kind) }];
+          return { data: [address, { subject: null, refused: operatorMessage(e, kind) }], stood: null };
         }
       };
-      return { kind: "ok", data: new Map(await Promise.all(sorted.map(load))), validator: null };
+      const parts = await Promise.all(sorted.map(load));
+      const stood = stoodOnAll(parts.map((part) => part.stood));
+      return { kind: "ok", data: new Map(parts.map((part) => part.data)), validator: null, ...(stood && { stood }) };
     },
   };
 }
@@ -549,7 +508,7 @@ export function pinnedRead(addresses: readonly string[]): ReadDescriptor<Readonl
 const LENS = "lens";
 
 // Subjects are sorted into the id, so one selection is one read whatever order it was picked in.
-// Built whole on each ask, so only a live measured cycle (`live`) is moved by the feed.
+// Built whole on each ask, so it follows its moves only while a measured cycle is live (`live`).
 export function evidenceRead(
   subjects: readonly string[],
   opts: {
@@ -574,8 +533,7 @@ export function evidenceRead(
   if (opts.grid) qs.set("grid", opts.grid);
   return {
     ...read("evidence", readUrl("evidence", {}, qs)),
-    // Only while a measured cycle is attached: a settled one's answer stands.
-    ...(live ? { subject: STORES } : {}),
+    ...(live ? {} : once),
     keep,
   };
 }
@@ -603,10 +561,8 @@ function entryAt<E extends HierarchyEntry>(
     id: entry.id,
     kind: entry.kind,
     auth: true,
-    // Its family spans the inner stores under it; its run states read the account's inbox.
-    subject: STORES_AND_ACCOUNT,
-    load: async (signal, validator, subject) => {
-      const res = await entry.load(signal, validator, subject);
+    load: async (signal, validator) => {
+      const res = await entry.load(signal, validator);
       if (res.kind === "not_modified") return res;
       // The address named a level this read does not serve: a verdict, never a retried outage.
       if (!is(res.data)) throw new InvalidInputError(`not what this address was read for: ${res.data.entry_kind}`);
@@ -642,15 +598,11 @@ export function subtreeRead(
 }
 
 // A cycle's steps, windowed newest-first, delivered oldest-first; `before` is a prior `cursor_prev`.
-// The head window moves with the cycle's family; a page never moves and reads once.
+// The head window is mounted and follows its family; a page never moves and is read through.
 export function stepsRead(address: string, limit: number, before: string | null): ReadDescriptor<HierarchySteps> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (before) params.set("before", before);
-  return {
-    ...read("hierarchy-steps", readUrl("hierarchy-steps", { address }, params)),
-    auth: true,
-    ...(before === null ? { subject: STORES } : {}),
-  };
+  return { ...read("hierarchy-steps", readUrl("hierarchy-steps", { address }, params)), auth: true };
 }
 
 // The windows before `anchor` (a served `cursor_prev`), as one body oldest-first, each page its own
@@ -679,7 +631,7 @@ export function earlierStepsRead(
         steps = [...window.steps.slice(met + 1), ...steps];
         cursor = met >= 0 ? null : window.cursor_prev;
       }
-      return { kind: "ok", data: { steps, cursor_prev: cursor }, validator: null };
+      return { kind: "ok", data: { steps, cursor_prev: cursor }, validator: null, stood: {} };
     },
   };
 }

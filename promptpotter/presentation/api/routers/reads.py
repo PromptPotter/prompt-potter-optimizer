@@ -2,7 +2,7 @@
 its params' docstring, its input its params (`deps.py::read_input`) and its answer their `answer`.
 
 How HTTP frames the answer is the row's too (`read_params.py::ReadParams`): its envelope (`ReadParams.enveloped`),
-whose validator is the `ETag` and whose "unchanged" a 304, or a file or a stream in place of JSON.
+whose validator is the `ETag`, whose `stood` the versions a frame is compared with, and whose "unchanged" a 304, or a file or a stream in place of JSON.
 """
 
 import inspect
@@ -15,12 +15,7 @@ from fastapi.routing import APIRoute
 from sse_starlette import EventSourceResponse
 
 from promptpotter.application.caller import Caller
-from promptpotter.application.cycle_reads import (
-    FEED_SUBJECT_HEADER,
-    FEED_VERSIONS_HEADER,
-    feed_versions_said,
-    stamped_frames,
-)
+from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER, stamped_frames, versions_said
 from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.views.render.export import ExportFiles
@@ -56,7 +51,7 @@ async def _framed(request: Request, caller: Caller, read: ReadParams) -> Respons
     if read.framing == "file":
         return await off_loop(_file, cast(ExportFiles, await read.answered(caller)))
     answered = await read.enveloped(caller, request.headers.get("if-none-match"))
-    tagged = {"ETag": answered.validator}
+    tagged = {"ETag": answered.validator, FEED_VERSIONS_HEADER: versions_said(answered.stood)}
     if answered.body is None:
         return Response(status_code=304, headers=tagged)
     return Response(content=answered.body, media_type="application/json", headers=tagged)
@@ -77,13 +72,7 @@ def _framed_route(params: type[ReadParams]) -> dict[str, Any]:
 
 def _endpoint(params: type[ReadParams]) -> Callable[..., Any]:
     async def answer(request: Request, caller: Caller, read: ReadParams) -> Response:
-        # Taken before the body, so the body stands on at least these.
-        named = request.headers.get(FEED_SUBJECT_HEADER)
-        stood = None if named is None else await off_loop(feed_versions_said, caller.stores, caller.jobs, named)
-        answered = await _framed(request, caller, read)
-        if stood is not None:
-            answered.headers[FEED_VERSIONS_HEADER] = stood
-        return answered
+        return await _framed(request, caller, read)
 
     keyword = inspect.Parameter.KEYWORD_ONLY
     answer.__signature__ = inspect.Signature(  # type: ignore[attr-defined]

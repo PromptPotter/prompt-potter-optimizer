@@ -48,7 +48,7 @@ from promptpotter.application.evidence.subjects import (
     WinnerChainPoint,
     scenario_said,
 )
-from promptpotter.application.hierarchy_listing import FoldedLogs, campaign_short_label, store_roots
+from promptpotter.application.hierarchy_listing import FoldedLogs, campaign_short_label, spend_logs, store_logs
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
@@ -521,7 +521,7 @@ def _at(stores: Stores, spec: Subject) -> _Located | None:
 
 def _folded(at: _Located) -> FoldedLogs:
     """Its campaign's stamps: the archive, the manifest and the ledger it reads are its writers'."""
-    return FoldedLogs(store_roots(at.stores, [at.campaign.campaign_id]))
+    return spend_logs(at.stores, [at.campaign.campaign_id])
 
 
 def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
@@ -532,10 +532,8 @@ def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
 def evidence_logs(stores: Stores, held: Locations, dataset: str) -> FoldedLogs:
     """What a read of the subjects *held* folds: each one's campaign, a subject naming none yet its
     store, whose mint may make it, and a pool's store, every manifest of which picks its members."""
-    pool = () if not dataset else (FoldedLogs(store_roots(inner_tree(stores, parse_pool(dataset)[1]))),)
-    return FoldedLogs.of(
-        (*(FoldedLogs(store_roots(stores)) if at is None else _folded(at) for at in held.values()), *pool)
-    )
+    pool = () if not dataset else (spend_logs(inner_tree(stores, parse_pool(dataset)[1])),)
+    return FoldedLogs.of((*(store_logs(stores) if at is None else _folded(at) for at in held.values()), *pool))
 
 
 def _answers(at: _Located, spec: Subject) -> bool:

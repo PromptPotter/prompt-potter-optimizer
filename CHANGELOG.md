@@ -20,6 +20,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **A read asked again answers "unchanged" at every door's row**, so a page left open re-downloads only what moved.
+- **A page re-asks only what a write moved**, and a launch's reading names the address of the cycle it started.
 - **`compact-archive inventory` is `archive-inventory`**, and `trail --json` names each line's `campaign`, `dataset` and `by`, with `by` blank where the account acted itself.
 - **A read verb's `--help` says what the API and a host's tool say of that read.**
 - **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. The upgrade translates every campaign's, draft's and dataset's `scoring:` into the map and drops nothing; a part's id is what its formula says.
