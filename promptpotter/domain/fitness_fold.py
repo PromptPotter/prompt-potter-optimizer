@@ -33,9 +33,12 @@ def _number(value: float | None) -> float | None:
 
 
 def _step_cost(steps: Mapping[str, StepUsage]) -> float | None:
-    """A step that reported no count is a part at an unknown price: the row's cost is unknown (`usd_sum`)."""
+    """A step no attempt of which reported a bill is a part at an unknown price: the row's cost is unknown
+    (`usd_sum`)."""
     costs = [
-        None if usage.reported_no_count else bill_or_rate_usd(usage.cost_usd, usage.rate_priced_usd)
+        None
+        if usage.left_unreported and not usage.tokens.total
+        else bill_or_rate_usd(usage.cost_usd, usage.rate_priced_usd)
         for usage in steps.values()
     ]
     return usd_sum(*costs) if costs else None

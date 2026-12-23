@@ -949,6 +949,11 @@ class Knobs:
         )
 
     @property
+    def searches(self) -> bool:
+        """Its cells bill a web search, so its graph declares the node and its definition names it."""
+        return self.unmeasured_cost or bool(self.web_usd)
+
+    @property
     def graders(self) -> dict[str, str]:
         """The shipped grader each part it lays is, by the part's name."""
         return ({"graded": "simpleqa"} if self.graded else {}) | (
@@ -997,13 +1002,20 @@ class Knobs:
         harness.backend.unmeasured_cost = self.unmeasured_cost
         harness.backend.refuse_from_ask = REPLICATES if self.unread_band else None
         harness.backend.web_usd = self.web_usd
+        harness.backend.searches = self.searches
         if self.cap_in_walk is not None:
             harness.backend.lag = self.capped_lag
         return harness
 
     def stores(self, workspace: Path) -> tuple[Stores, Path | None]:
-        """The run's stores, on a leg-owned install tier where the definition is edited (that tier)."""
-        tier = owned_install_tier(workspace) if self.edit_definition else None
+        """The run's stores, on a leg-owned install tier where the definition is edited (that tier), or where it
+        names the search its graph serves: a served node the definition does not name leaves the chain."""
+        tier = owned_install_tier(workspace) if self.edit_definition or self.searches else None
+        if tier is not None and self.searches:
+            family = tier / DATASET.split("/")[0] / FAMILY_FILE
+            held = read_yaml(family)
+            held["pipeline"]["nodes"] = {"web_search": {}, **held["pipeline"]["nodes"]}
+            write_yaml(family, held)
         root = Root.from_env() if tier is None else replace(Root.from_env(), install_datasets_root=tier)
         return build_stores(default_identity(), root=root), tier
 

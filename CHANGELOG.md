@@ -48,6 +48,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A Harbor task that fails on a retry now reports what every attempt cost**, not only the last.
+- **A provider reply that states a negative or impossible cost now counts as unreported**, like any send whose bill never came back.
+- **A cell that fails after a dropped request now records how many of its sends went unbilled.**
+- **Replaying a cell that searched the web now counts the search's cost against a dollar cap.** A search that reports an impossible cost counts as unreported. A backend that bills a web search on a pipeline that declares none now stops the run, naming the breach; the cost is still booked.
+- **Replaying a cached answer now counts each attempt at its own price or its own limit**, instead of treating the whole answer as unpriced when one attempt was. Cached optimizer answers that had an unpriced attempt, or that stated no cost, are cleared once and asked again when next needed; cached judge answers are all kept.
 - **In a self-optimization run, an inner campaign no longer sees or inherits** what was left of the outer run's budget when it started. The outer cap still bounds every call.
 - **A spend total no longer changes in its last digits** depending on whether the run was read fresh or from a saved checkpoint.
 - **A campaign paused inside a round resumes after an upgrade instead of forking**, and an export names the optimizer that ran the round its prompt was measured in.
