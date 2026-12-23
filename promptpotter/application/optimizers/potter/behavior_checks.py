@@ -8,6 +8,7 @@ from typing import Any, cast
 from promptpotter.application.optimizer_contract import CheckResult
 from promptpotter.application.optimizers.potter.dispatch.bundle import WIDE_REBUT
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import HELD_PROMPT_FIELD_MARK
+from promptpotter.application.optimizers.potter.dispatch.injections.registry import injection_table
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     CLUSTER_ROWS_MIN,
     L1_REPLY_KIND,
@@ -16,7 +17,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1Variant,
     L2ContextReply,
 )
-from promptpotter.domain.opt_search_point import Locus
+from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.records.llm_calls import FiledReply
@@ -37,6 +38,9 @@ class ValidatorContext:
     peaked_axes: frozenset[str] = field(default_factory=frozenset)
     # The row sets of the critique this round's generator read; empty where it read none.
     clusters: tuple[frozenset[int], ...] = ()
+    # Per reply item (`variants.<i>`), its arm's grounding: ``None`` where no panel holds the quote. An item
+    # no arm names is absent, its grounding unknown.
+    groundings: Mapping[str, EvidenceGrounding | None] = field(default_factory=dict)
 
 
 # Whether the layer's output passed, and why; the registry key it is filed under names the check.
@@ -136,13 +140,21 @@ def _check_param_scope_discipline(variants: Variants, audit: RoundAudit, ctx: Va
 def _check_evidence_grounding_present(
     variants: Variants, _audit: RoundAudit, ctx: ValidatorContext
 ) -> tuple[bool, str]:
-    """Whether a panel holds the quote is `validators.py::l1_evidence_grounding`'s, which rejects."""
+    """Where the quote was found is its arm's fact (`validators.py::l1_evidence_grounding`), scored here alone."""
+    uncitable = {name for name, panel in injection_table().items() if not panel.citable}
     offenders: list[tuple[str, str]] = []
     for i, v in enumerate(variants):
         label = f"C{i + 1}"
         if (eg := v.evidence_grounding) is None:
             offenders.append((label, "missing"))
             continue
+        if (item := f"variants.{i}") in ctx.groundings:
+            if (found := ctx.groundings[item]) is None:
+                offenders.append((label, "in_no_panel"))
+                continue
+            if found.field in uncitable:
+                offenders.append((label, f"uncitable={found.field}"))
+                continue
         citation = eg.citation.strip()
         peaked_hit = _cited_peaked_axis(v, citation, ctx)
         if peaked_hit and not _has_peaked_rebut(v, citation, ctx):
@@ -151,7 +163,7 @@ def _check_evidence_grounding_present(
     if offenders:
         sample = ", ".join(f"{label}({reason})" for label, reason in offenders[:3])
         return False, f"{len(offenders)}/{len(variants)} variants lack valid evidence: {sample}"
-    return True, f"{len(variants)}/{len(variants)} variants cite a panel"
+    return True, f"0/{len(variants)} variants cite nothing, or outside the citable panels"
 
 
 def _check_not_only_param_variants(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool, str]:
