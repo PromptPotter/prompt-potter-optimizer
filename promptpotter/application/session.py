@@ -40,8 +40,6 @@ from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.validators import StopRule
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.spend_book import spend_counts
-from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.archive_queries import ArmOf
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
@@ -279,8 +277,6 @@ class InnerSpawnContext:
     # The spawner's, so a cell resolves its dataset where the spawner does and its inner tree is built
     # by the one builder (`stores.py::inner_tree`), on the REAL shared root.
     stores: Stores
-    # The ruler version every cell of the spawner's cycle reads, plus its own lines since (`inner_spawn_of`).
-    ruler: int
     # Resolved ONCE at publish: a per-cell read lets an edit split one run's cells.
     cells: InnerCells | None = None
     # Each seat dataset's definition, read with the cells: a seat's session opens on it.
@@ -288,20 +284,13 @@ class InnerSpawnContext:
 
 
 def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
-    """``None`` is a run measuring no definition; its cells' ruler is a compare arm's frozen one, else round 0's."""
+    """``None`` is a run measuring no definition."""
     if session.dataset is None:
         return None
     client = session.backend_client
     panel = client.workload.experiment if client.connector.self_optimization else None
     cells, definitions = (None, {}) if panel is None else panel.resolved(session.store)
-    ruler = memory.ruler_version if isinstance(memory := run_scope().memory, ArmOf) else _round_zero_ruler(session)
-    return InnerSpawnContext(stores=session.store, ruler=ruler, cells=cells, definitions=definitions)
-
-
-def _round_zero_ruler(session: Session) -> int:
-    """The version round 0 closed on, so a resume and a replay pin the first launch's; until then, the clock's."""
-    held = session.store.campaigns.standing_rounds(session.hop, moment=None).series.get(0)
-    return session.store.ruler.version() if held is None else held.stamp.version
+    return InnerSpawnContext(stores=session.store, cells=cells, definitions=definitions)
 
 
 # What every cycle a run enters projects past its dashboard's checkout, in the order its line reaches them, the

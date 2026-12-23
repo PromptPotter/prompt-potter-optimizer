@@ -15,7 +15,6 @@ from promptpotter.application.optimizer_manifest import (
     fired_on,
     select_optimizer,
 )
-from promptpotter.application.session import InnerSpawnContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import DECLARED, CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
@@ -330,9 +329,10 @@ def seat_layer(cell: Seat, solver: Sequence[PipelineNode]) -> Layer[str]:
 
 
 def enter_inner_cell(
-    ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str, host: MeasuredPass, task: str
+    campaigns: CampaignStore, campaign_id: str, host: MeasuredPass, task: str
 ) -> tuple[ArmOf, Spawner]:
-    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks; *host* is the
+    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks, its ruler that campaign's
+    lines alone, whoever asks and whenever; *host* is the
     outer pass whose cell it is, which only the outer task knows, and *task* the panel cell it measures."""
     # INSIDE the cell's own task, or the cleared bucket leaks to the spawner.
     spawner = Spawner(
@@ -344,4 +344,4 @@ def enter_inner_cell(
         task,
     )
     rescope(filed_as=None)
-    return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler), spawner
+    return ArmOf(CampaignWalks(campaigns, campaign_id), ruler_version=0), spawner

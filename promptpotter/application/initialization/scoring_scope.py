@@ -44,7 +44,6 @@ def session_scope(session: Session) -> Iterator[RunScope]:
     """The scope's fields a session lays, for a run and a pass outside one."""
     client = session.backend_client
     held = client.workload
-    # Entered under the memory just scoped: its ruler reads it.
     with scoped(memory=run_memory(session)) as scope:
         client.workload = replace(held, spawn=inner_spawn_of(session))
         try:

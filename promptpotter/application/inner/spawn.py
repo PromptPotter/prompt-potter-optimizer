@@ -320,7 +320,7 @@ async def _run_inner_campaign(cell: _InnerCell, task: str) -> tuple[CycleResult,
     LINE spent (`bench/line.py::line_rounds`), a rebase's discarded ones included."""
     store = cell.tree
     # Over the seat too: its init reads what this cell remembers.
-    memory, spawner = enter_inner_cell(cell.ctx, store.campaigns, cell.campaign_id, cell.host, task)
+    memory, spawner = enter_inner_cell(store.campaigns, cell.campaign_id, cell.host, task)
     # Its own control and gauge over the spawner's this task copied: its pause hears every run enclosing it.
     control = RunControl(commands=store.commands, enclosing=cell.around, acting=cell.acting)
     with scoped(memory=memory, spawner=spawner, pause=control, flight=None):
