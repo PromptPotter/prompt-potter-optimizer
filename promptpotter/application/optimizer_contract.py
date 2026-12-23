@@ -77,8 +77,8 @@ PromptArity = Literal["none", "one", "each"]
 
 
 class Omittable:
-    """``Annotated`` metadata on a knob an install's manifest may omit (its shadow of an older
-    shipped one): the code default is its one source, and no shipped manifest declares it."""
+    """``Annotated`` metadata on a knob a manifest may omit, the one kind that carries a code default: what its
+    member did before the knob existed. No shipped manifest declares it, and at its default no treatment hashes it."""
 
 
 class RewriteKnobs(StrictModel):
@@ -1135,8 +1135,8 @@ def _validate(obj: object, origin: str) -> NodeMember:
         if not f.is_required() and not any(isinstance(m, Omittable) for m in f.metadata)
     ):
         raise RuntimeError(
-            f"{where}: knobs {defaulted} carry a default. The manifest declares every value, so "
-            "a code default would be a second source for one number."
+            f"{where}: knobs {defaulted} carry a default and are not `Omittable`. The manifest "
+            "declares every other value, so a code default would be a second source for one number."
         )
     return member
 

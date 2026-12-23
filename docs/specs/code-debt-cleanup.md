@@ -44,7 +44,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | PARTLY (r19d, l4w1b, 12-23) | shuffle, mtime, module digest 0 · 1 row | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d) | — |
-| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1 link 1, 12-23) | `outer_levers` 0 · 7 rows | L (moved), T, P | next lv1 links 2 and 3 |
+| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1 links 1 and 2, 12-23) | `outer_levers` 0 · 7 rows | L (moved), T, P, B (moved) | next lv1 link 3 |
 | C 4 | R34 | a variant is measured whatever it quoted | PARTLY (l1c, 12-23) | `CITATION_NOT_IN_PANEL` 0 in `application/` · 2 rows | P, B unv. | - |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
@@ -462,9 +462,9 @@ origin's C0 did not replay because each seat's `source_pin.instrument` moved (th
 
 ## R33 · What an outer run varies is a lever its manifest row declares
 
-Lane C, after R10 · **PARTLY** (lv1 link 1, 12-23: a row's `optimizer.param_keys` lists its levers) · next: lv1 links 2
-and 3 (`paired_election.next_parent`, `pobb.{epsilon, stops_on}`) · probe: `git grep -c "outer_levers" --
-promptpotter` 0 · 7 rows · keys: L (moved), T, P · A root of its own: R10 owns which members run and R19 what an
+Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` lists its levers; a treatment leaves out a knob
+at its code default) · next: lv1 link 3 (`paired_election.next_parent`, `pobb.{epsilon, stops_on}`) · probe: `git grep -c "outer_levers" --
+promptpotter` 0 · 7 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
 identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
 
 - **No spend knob is a lever** (`adaptive_queue.sp_budget_round`, `l1_generate.{n_variants, recombine}`,
