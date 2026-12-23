@@ -14,6 +14,7 @@ from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import LineCells, walked_rows
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
+from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BENCH_COLUMNS, PASS_REFUSAL_INFO, BenchColumn, PassStop
@@ -25,7 +26,6 @@ from promptpotter.domain.cycle_state import VERIFY_LEDGER
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, Estimate, MeasurandUnit, ReadingState
 from promptpotter.domain.phases import stop_refused
-from promptpotter.domain.pipeline_params import laid_chain
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
@@ -33,6 +33,7 @@ from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.verification import NoiseBand, NoiseFloorPass, VerifyPass, VerifyReading, VerifyStrategy
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.archive_queries import load_population
 from promptpotter.infrastructure.store.read_model import line_walks
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import DiagnosticError
@@ -210,16 +211,12 @@ async def verify_candidate(
     async with open_diagnostic(stores, at) as opened:
         session, campaign = opened.session, at.campaign
         campaign_config = session.bound_resolution.cycle.config
-        schema = session.bound_resolution.chain
         # Before a cell is bought: fresh cells of another searchpoint would read as this one's.
         jsp = opened.points.measured(entry)
-        sp_hash = schema.sp_hash(jsp.pipeline_params)
-        # Carries the prompt: keyed on config alone, candidates sharing a model read as one.
-        predicate = dict(laid_chain(schema.node_configs(jsp.pipeline_params.keyed_by(session.cell_identity))))
-
-        # By sample key under every bank: a re-cut bank re-measures none of the rows it kept.
-        prior = stores.archive.measurements_for_config(predicate)
-        measured_keys = {m.cell.sample_key for m in prior} & session.bank.position_of.keys()
+        sp_hash = session.bound_resolution.chain.sp_hash(jsp.pipeline_params)
+        # What this run remembers of it, on this bank's rows whichever bank measured them.
+        remembered = load_population(stores, filed_entry(jsp, session), session.bank)
+        measured_keys = {answer.cell.sample_key for answer in remembered}
         # Search split only: `verify_on_saturation` runs inside the loop, which must decide on no bench row.
         search = session.drawn.search
         unmeasured = [s for s in search if s.key not in measured_keys]

@@ -254,7 +254,7 @@ inert: the step door (history behind `ceb9298d6c14fd05`), a reset (reads no ledg
 r16j, desk 4, box not counted; r16f, 12-23: a figure states what was counted; r16m, 12-23: a seat states no money, and its every send asks each
 enclosing book; r16h, 12-23: a cell's parts are read once; r16k, 12-23: a figure beside a cap is the cap's count, and an L4 seat's
 step is what its run read and wrote, replays included; r16n, 12-23: a step's cost is read once, or reads unread; r16p, 12-23:
-what a bound has left is unknown where its count is) · probe: none yet; 9 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+what a bound has left is unknown where its count is) · probe: none yet; 8 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -308,11 +308,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   `SendRefusedError` as the phase stops on another row's refused ask logs "Task exception was never retrieved". Root:
   the phase reads the end of every task it started. **Re-test:** a phase stopping on one of two refused asks logs no
   such line.
-- **The loop's saturation verify picks rows off the whole archive** (sg2, 12-23; not reproduced):
-  `held_out.py::verify_candidate` subtracts `measurements_for_config(predicate)` unscoped, so which rows a seat
-  verifies, and what its own walks then hold, follows what any campaign measured. Reached only where a crown reads
-  fitness 1.0. Root: under `ArmOf` it subtracts its own walks' rows alone. **Re-test:** a seat verified on a home
-  holding another campaign's rows picks the rows it picks on a fresh one.
 - **A replayed answer's grade is its buyer's** (sg2, 12-23; not reproduced): `difficulty.py::ruler_rows` folds grade-A
   answers alone, so a cell first bought by a steered cycle (grade B) leaves a seat's ruler, and the same cell bought by
   the seat enters it. Decided for Optimize ([`../decisions.md`](../decisions.md)); open for a seat. Root: a seat's
