@@ -208,8 +208,13 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   );
 }
 
-// The run's export doors: copy a pasted tier, download a filed one.
+// The run's export doors: copy a pasted tier, download a filed one. None where no link can leave the page.
 function RunExports({ address }: { address: string }) {
+  const filed = wordRows(EXPORT_TIER_INFO).flatMap(([id, t]) => {
+    const url = t.pasted ? null : exportUrl(address, id);
+    return url === null ? [] : [{ id, url, label: t.label }];
+  });
+  if (filed.length === 0) return null;
   return (
     <>
       <CopyButton
@@ -236,15 +241,15 @@ function RunExports({ address }: { address: string }) {
         )}
       >
         {({ close }) =>
-          wordRows(EXPORT_TIER_INFO).filter(([, t]) => !t.pasted).map(([id, t]) => (
+          filed.map(({ id, url, label }) => (
             <MenuItem
               key={id}
               onClick={() => {
                 close();
-                window.location.assign(exportUrl(address, id));
+                window.location.assign(url);
               }}
             >
-              {t.label}
+              {label}
             </MenuItem>
           ))
         }

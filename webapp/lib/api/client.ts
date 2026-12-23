@@ -23,18 +23,18 @@ export function noteServedContract(serving: string | null): void {
   if (serving && serving !== SERVED_CONTRACT) serverMovedOn = true;
 }
 
-// The ONE door to the API: every call is uncached, and every answer is checked against the contract
-// this tab was built against.
-export async function send(url: string, init: RequestInit = {}): Promise<Response> {
+// The HTTP door's one request: every call is uncached, and every answer is checked against the
+// contract this tab was built against.
+async function send(url: string, init: RequestInit = {}): Promise<Response> {
   const r = await fetch(url, { cache: "no-store", ...init });
   noteServedContract(r.headers.get("X-Served-Contract"));
   return r;
 }
 
-// `errorId` greps the server log line (`main.py::_error_response`).
+// `status` is null where the door that refused speaks no HTTP; `errorId` greps the server log line (`main.py::_error_response`).
 export class ApiError extends Error {
   constructor(
-    readonly status: number,
+    readonly status: number | null,
     readonly url: string,
     readonly code: string | null = null,
     readonly errorId: string | null = null,
@@ -43,7 +43,7 @@ export class ApiError extends Error {
     readonly nextActs: readonly NextAct[] = [],
     readonly notes: readonly string[] = [],
   ) {
-    super(serverMessage ?? `${status} ${url}`);
+    super(serverMessage ?? `${status ?? "refused"} ${url}`);
     this.name = "ApiError";
   }
 }
@@ -76,48 +76,18 @@ export function failurePasses(kind: FailureKind): boolean {
   return kind === "transient" || kind === "throttled";
 }
 
-// The ONE envelope parser, reads and writes alike. A proxy 502 or a missing-page 404 answers
-// something else, which carries no `error_id`.
-export async function toApiError(r: Response): Promise<ApiError> {
-  const body: unknown = await r.json().catch(() => null);
-  if (typeof body !== "object" || body === null || !("error_id" in body)) {
-    return new ApiError(r.status, r.url);
-  }
+// The ONE envelope parser, reads and writes alike, over the refusal's body. A proxy 502 or a
+// missing-page 404 answers something else, which carries no `error_id`.
+function toApiError(status: number | null, url: string, body: unknown): ApiError {
+  if (typeof body !== "object" || body === null || !("error_id" in body)) return new ApiError(status, url);
   const { code, error_id, details, message, next_acts, notes } = body as ErrorEnvelope;
   // An empty sentence is no sentence: `operatorMessage` falls back to the kind's.
-  return new ApiError(r.status, r.url, code, error_id, details, message || null, next_acts, notes);
-}
-
-export async function jget<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const r = await send(url, { signal: signal ?? null });
-  if (!r.ok) throw await toApiError(r);
-  return (await r.json()) as T;
-}
-
-// A READ whose subject will not fit in a URL, so it mints no `Idempotency-Key`.
-export async function jpost<T>(
-  url: string,
-  body: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
-  const r = await send(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: signal ?? null,
-  });
-  if (!r.ok) throw await toApiError(r);
-  return (await r.json()) as T;
+  return new ApiError(status, url, code, error_id, details, message || null, next_acts, notes);
 }
 
 // Each feed subject a read's answer stood on, or a command's write produced, at its version
 // (`FEED_VERSIONS_HEADER`).
 export type FeedVersions = Readonly<Record<string, FeedVersion>>;
-
-export function versionsSaid(r: Response): FeedVersions | undefined {
-  const said = r.headers.get(FEED_VERSIONS_HEADER);
-  return said === null ? undefined : (JSON.parse(said) as FeedVersions);
-}
 
 // `stood` is absent where the read named no subject, or its server said none.
 export type Conditional<T> =
@@ -125,20 +95,52 @@ export type Conditional<T> =
   // No validator on purpose: a caller storing a proxy-stripped `null` would go unconditional forever.
   | { kind: "not_modified"; stood?: FeedVersions };
 
-// *subject* is the feed subject the read names, by prefix: its answer says the versions it stood on.
-export async function jgetIfNoneMatch<T>(
-  url: string,
-  validator?: string | null,
-  signal?: AbortSignal,
-  subject?: string,
-): Promise<Conditional<T>> {
-  const headers: Record<string, string> = {};
-  if (validator) headers["If-None-Match"] = validator;
-  if (subject !== undefined) headers[FEED_SUBJECT_HEADER] = subject;
-  const r = await send(url, { headers, signal: signal ?? null });
-  const said = versionsSaid(r);
-  const stood = said === undefined ? {} : { stood: said };
-  if (r.status === 304) return { kind: "not_modified", ...stood };
-  if (!r.ok) throw await toApiError(r);
-  return { kind: "ok", data: (await r.json()) as T, validator: r.headers.get("ETag"), ...stood };
+// How this page reaches the server, by address: a served route with its slots filled (`reads.ts::readUrl`),
+// a command's or the logout's. A refusal is thrown as an `ApiError`.
+export interface Door {
+  // *held* is the validator of the body the caller keeps; *subject* the feed subject the read names, by
+  // prefix: its answer says the versions it stood on.
+  ask<T>(address: string, held: string | null, signal: AbortSignal, subject?: string): Promise<Conditional<T>>;
+  // What is no conditional read: a command, a `POST` read, an export's text.
+  send(address: string, init?: RequestInit): Promise<{ text: string; stood?: FeedVersions }>;
+  // The URL a link may open, null where no link can leave the page.
+  href(address: string): string | null;
+  // Whether a live stream reaches this page.
+  streams(): boolean;
+}
+
+async function refused(r: Response): Promise<ApiError> {
+  return toApiError(r.status, r.url, await r.json().catch(() => null));
+}
+
+function stoodOn(r: Response): { stood?: FeedVersions } {
+  const said = r.headers.get(FEED_VERSIONS_HEADER);
+  return said === null ? {} : { stood: JSON.parse(said) as FeedVersions };
+}
+
+const httpDoor: Door = {
+  async ask<T>(address: string, held: string | null, signal: AbortSignal, subject?: string): Promise<Conditional<T>> {
+    const headers: Record<string, string> = {};
+    if (held) headers["If-None-Match"] = held;
+    if (subject !== undefined) headers[FEED_SUBJECT_HEADER] = subject;
+    const r = await send(API + address, { headers, signal });
+    if (r.status === 304) return { kind: "not_modified", ...stoodOn(r) };
+    if (!r.ok) throw await refused(r);
+    return { kind: "ok", data: (await r.json()) as T, validator: r.headers.get("ETag"), ...stoodOn(r) };
+  },
+  async send(address, init) {
+    const r = await send(API + address, init);
+    if (!r.ok) throw await refused(r);
+    return { text: await r.text(), ...stoodOn(r) };
+  },
+  href: (address) => API + address,
+  streams: () => typeof EventSource !== "undefined",
+};
+
+// The ONE door this page reads and writes through: HTTP, unless a host's page sets its own before
+// anything reads.
+export let door: Door = httpDoor;
+
+export function setDoor(own: Door): void {
+  door = own;
 }
