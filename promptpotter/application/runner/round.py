@@ -47,7 +47,7 @@ from promptpotter.domain.records.decision import PanelCoverage, decision
 from promptpotter.domain.records.lineage import ArmAct, GeneSourcesRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
-from promptpotter.domain.round import Election, Round, RoundRows, round_document_digest
+from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
@@ -100,12 +100,10 @@ def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> 
 
 
 async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Proposal]:
-    """Holds once per round: an answer already banked against this parent IS the round's arms."""
+    """Holds once per round: an answer standing for the round IS the round's arms."""
     session = ctx.cycle.session
-    rounds = ctx.cycle.rounds
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    answered = standing.submitted.get(ctx.round_num)
-    if answered is not None and rounds and answered.consumed == round_document_digest(rounds[-1]):
+    if (answered := standing.submitted.get(ctx.round_num)) is not None:
         return list(answered.proposals)
     append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
 

@@ -85,7 +85,7 @@ from promptpotter.domain.records.rounds import (
     WalkRead,
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.round import Election, Round, round_document_digest
+from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_ending import Reelection, RoundEnding
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
 from promptpotter.domain.run_standing import walked_position
@@ -121,15 +121,14 @@ def line_series(closing: Round, prior: Sequence[Round], difficulty: DifficultyVi
 
 
 def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, command_id: str | None) -> None:
-    """Banked beside what they were composed from, so a resume asks whether that round still says the same;
-    *command_id* is the press whose answer they are, none on a proposer's."""
+    """Banked beside what they were composed from; *command_id* is the press whose answer they are, none on a
+    proposer's."""
     cycle, rnd, session = round_.cycle, round_.round_num, round_.cycle.session
     key_of = {int(s.id): s.key for s in session.drawn.search}
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     append_record(
         RoundProposedRecord(
             round=rnd,
-            consumed=round_document_digest(cycle.rounds[-1]) if cycle.rounds else "",
             proposals=list(proposals),
             walked=cycle.round_state(rnd),
             reads=[

@@ -5349,6 +5349,54 @@ class _B1BNoted:
         return _B1BNoted(self._mend.forked(ledger), ledger, self._ended)
 
 
+# ---- r19e: a paused round is keyed by what was decided; an export names what its round ran ---------------------------
+
+
+class _RanUnder:
+    """One chain read in order, as its fold reads it (`cycle_state.py::StandingRounds.treatments`): each round held
+    under the treatment its launch ran when it first closed, an entry forgetting its round and those past it; a final
+    notes the map by its cycle. A bank drops the digest of the round it was composed from (`consumed`)."""
+
+    def __init__(self, noted: dict[Path, dict[int, Any]], ledger: Path) -> None:
+        self._noted, self._cycle = noted, ledger.parents[1]
+        self._ran: Any = None
+        self._held: dict[int, Any] = {}
+
+    def forked(self, ledger: Path, /) -> _RanUnder:
+        fork = copy.copy(self)
+        fork._cycle, fork._held = ledger.parents[1], dict(self._held)
+        return fork
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        match line["record_type"]:
+            case "run_wiring":
+                self._ran = line["treatment"]
+            case "cycle_minted" | "round_entered" as kind:
+                entered = line.get("cut_round" if kind == "cycle_minted" else "round")
+                if entered is not None:
+                    self._held = {n: t for n, t in self._held.items() if n < entered}
+            case "round_closed" if self._ran is not None:
+                self._held.setdefault(line["round"], self._ran)
+            case "cycle_final":
+                self._noted[self._cycle] = dict(self._held)
+            case "round_proposed" if "consumed" in line:
+                del line["consumed"]
+                return True
+        return False
+
+
+def _rounds_name_what_they_ran(tree: StepTree) -> None:
+    """r19e: a bank files no digest of the round before it, and a cycle's export names the treatment the round it
+    measured closed under, where its ledger noted one at its final (a draft's, or one whose ledger is gone, stands)."""
+    noted: dict[Path, dict[int, Any]] = {}
+    _mend_ledgers(tree, _LEDGER, functools.partial(_RanUnder, noted))
+    for export in tree.files(*(f"{ws}/campaigns/*/cycles/*/export.json" for ws in _WORKSPACES)):
+        ran = noted.get(export.parent, {}).get((doc := tree.json(export))["measurement"]["round"])
+        if ran is not None and doc["treatment"] != ran:
+            tree.write_json(export, doc | {"treatment": ran})
+            tree.did["export(s) given the treatment their round ran"] += 1
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -5673,5 +5721,11 @@ STEPS: tuple[Step, ...] = (
         "d9489f0fdeae49eb",
         "b1b: a campaign's evaluator is one map of named parts",
         _evaluator_is_one_map,
+    ),
+    Step(
+        "d9489f0fdeae49eb",
+        "c057f951200d6232",
+        "r19e: a paused round is keyed by what was decided; an export names the treatment its round ran",
+        _rounds_name_what_they_ran,
     ),
 )

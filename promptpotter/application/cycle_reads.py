@@ -159,7 +159,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
             cycle_id=hop.cycle_id,
             dataset_name=campaign.dataset_name,
             dataset_hash=campaign.declaration.spec.dataset_hash,
-            treatment=campaign.treatment,
+            treatment=cycle.stores.campaigns.standing_rounds(hop, moment=None).treatment,
             models=models,
             ledger_offset=offset,
         ),

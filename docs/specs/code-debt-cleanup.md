@@ -43,7 +43,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
-| C 4 | R19 | an identity names what was measured | PARTLY (r19c, 12-16; a row by r30k, 12-17) | shuffle, mtime, module digest 0 · 1 row (a cycle's export names its campaign's treatment) | T (moved by r19, r19b, r19c), L (r19c) | — |
+| C 4 | R19 | an identity names what was measured | DONE (r19e, 12-23) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
@@ -471,24 +471,18 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
-Lane C · **PARTLY** (r19 12-13; a lever and a prompt hash read resolved values, by r19b, 12-16; r19c, 12-16: a
-treatment hashes each row's resolved values once, a roster is filed whole and compared as its seats resolve, and a
-launch files what it ran, so a drift is said once, where it moved) · probe: `git grep -cE
-"random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
+Lane C · **DONE** (r19e, 12-23: a paused round is keyed by what was decided, never a digest of a round's record
+shape, and an export names the treatment its measured round ran; r19 12-13; a lever and a prompt hash read resolved
+values, by r19b, 12-16; r19c, 12-16: a treatment hashes each row's resolved values once, a roster is filed whole and
+compared as its seats resolve, and a launch files what it ran, so a drift is said once, where it moved) · probe: `git
+grep -cE "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
 promptpotter/domain/dataset_source.py promptpotter/application/datasets/loaders.py promptpotter/shared/hashing.py` 0;
-1 row stands · keys: T (every stratified bank re-cut; every cut identity moved once; every optimizer's treatment
-moved once more by r19c), L (r19c's two steps) · each stratum is drawn under the
+0 rows · keys: T (every stratified bank re-cut; every cut identity moved once; every optimizer's treatment
+moved once more by r19c), L (r19c's two steps, r19e's one) · each stratum is drawn under the
 seed and its key; a cut's identity and a panel's stamp digest the defs the recipe's code reaches, within its own
 package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`mint.py:97`). Refuted: the trec
 origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
 `bddf487e…` differ in that one field on all 13 seats), and the seat pins `arm_gate: off` (`inner/tasks.py:148`).
-
-- **A cycle's export names its campaign's mint treatment, not the one its launches ran** (r30k, 12-17):
-  `application/bench/export.py:62` files `at.campaign.treatment` for every cycle, so a fork or a rebase that ran
-  another selection exports its root's: nine cycles of the stored legs mismatch (capo/diverged 4, potter/rebased
-  `fork_602b5697`, potter/l4-forked-resumed 2, potter/l4-forked-in-walk its root and `fork_06cd1446`). Root: a cycle's
-  export names the treatment its own launch filed (r19c). **Re-test:** each of the nine cycles' `export.json`
-  treatment equals the one its launch filed.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 

@@ -96,6 +96,7 @@ from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_l
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.spend import spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import BenchPass, BenchPasses, VerificationPass, VerifyReading
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -224,13 +225,6 @@ class StandingArm(NamedTuple):
     asked: tuple[int, ...]
 
 
-class StandingProposal(NamedTuple):
-    record: RoundProposedRecord
-    # Where the generation landed, never where its phase opened: everything it read, a critique
-    # restated late included, was on the ledger by then.
-    at_offset: int
-
-
 _Pass = tuple[int, str, MeasurementRole]
 
 
@@ -249,7 +243,7 @@ _ASKED_PARTS = frozenset({"proposals", "submitted", "skipped", "reads"})
 class StandingRounds(NamedTuple):
     # Each round's last close, `landed` at its offset.
     rounds: dict[int, RoundClosedRecord]
-    proposals: dict[int, StandingProposal]
+    proposals: dict[int, RoundProposedRecord]
     # The operator's answer at the arm gate, beside the drafts it answered and never over them.
     submitted: dict[int, RoundProposedRecord]
     # An individual is an arm of every round that walked it: ``(round, key)`` is the join.
@@ -270,6 +264,8 @@ class StandingRounds(NamedTuple):
     reads: dict[int, list[tuple[ArmKey, int]]]
     # Each proposed arm's gene sources as its round's proposal filed them; no entry = none filed (unread).
     gene_sources: dict[tuple[int, ArmKey], list[GeneMatch]]
+    # The treatment each round closed under: its launch's, kept as its first close filed it.
+    treatments: dict[int, Treatment]
     # The first round the chain entered: its root's, or on an own read, the ledger's own first.
     entered: int | None = None
 
@@ -337,6 +333,11 @@ class StandingRounds(NamedTuple):
     def crowns(self) -> dict[int, ArmKey]:
         held = self.elections.items()
         return {n: key for n, election in held if (key := election.selected) is not None}
+
+    @property
+    def treatment(self) -> Treatment | None:
+        """The treatment the round that crowned the line's prompt closed under (`declared_selection`'s round)."""
+        return self.treatments.get(max(self.crowns, default=-1))
 
 
 def _walked_cell(scored: SampleScoredRecord) -> WalkedCell | None:
@@ -500,6 +501,8 @@ class CycleState:
         self._reread = 0
         # The round of the line's first human act: a fork keeps its parent's below its cut.
         self.intervened_at: int | None = None
+        # The treatment the chain's last launch ran: a close files it for its round, a fork's below its cut.
+        self._ran_under: Treatment | None = None
         self._start_own()
 
     def _start_own(self) -> None:
@@ -564,6 +567,7 @@ class CycleState:
         self._ray.feed(self.at_offset, record, said)
         if isinstance(record, RunWiringRecord):
             self._seats.append((self.at_offset, record.seated_by))
+            self._ran_under = record.treatment
         if isinstance(record, PhaseRecord) and (formula := _init_formula(record)) is not None:
             self.formula = formula
         # A cycle's last moment is its newest record's, whichever fold takes it.
@@ -678,10 +682,10 @@ class CycleState:
                 self.narration.close(record, record.arms)
                 held.rounds[rnd] = record.landed(offset)
                 held.reads.pop(rnd, None)
-            case RoundProposedRecord() if record.submitted:
-                held.submitted[rnd] = record
+                if self._ran_under is not None:
+                    held.treatments.setdefault(rnd, self._ran_under)
             case RoundProposedRecord():
-                held.proposals[rnd] = StandingProposal(record, offset)
+                (held.submitted if record.submitted else held.proposals)[rnd] = record
             case ArmRecord():
                 held.file_walk(rnd, record.arm, record.state)
             case GeneSourcesRecord():
