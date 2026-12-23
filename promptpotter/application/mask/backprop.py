@@ -2,6 +2,7 @@ import math
 from dataclasses import dataclass
 
 from promptpotter.application.mask.record import SpineCycle
+from promptpotter.domain.arms import is_leader_eligible
 from promptpotter.domain.fork import ForkDecline
 
 # UCB1's regret-optimal constant for rewards in [0, 1]; NOT a knob: one rewind costs a cycle.
@@ -97,19 +98,22 @@ def _ancestors(stats: dict[NodeKey, NodeStats], spine: list[SpineCycle], node: N
 def select_branch_round(
     spine: list[SpineCycle], *, cycle_id: str, current_round: int, origin_id: str, changing: bool
 ) -> int | ForkDecline:
-    """The node a fork stands on (current or an ancestor, in this cycle's coordinates), else why none may. A
-    change-less fork stands only on a promoted individual the line does not stand on now, else it replays."""
+    """The node a fork stands on (current or an ancestor, in this cycle's coordinates), else why none may:
+    never on an arm that may not lead (`is_leader_eligible`). A change-less fork stands only on a promoted
+    individual the line does not stand on now, else it replays."""
     stats = accumulate_node_stats(spine)
     qs = {key: q for key, s in stats.items() if (q := s.q) is not None}
     node: NodeKey = (cycle_id, current_round)
     picks = {(c.cycle_id, rnd): pick for c in spine for rnd, pick in c.pick_by_round.items()}
     if node not in picks:
         return ForkDecline.NO_PICK
-    stale = {origin_id, picks[node]}
-    valued = [a for a in (node, *_ancestors(stats, spine, node)) if a in qs and a in picks]
+    stale = {origin_id, picks[node].individual.id}
+    valued = [
+        a for a in (node, *_ancestors(stats, spine, node)) if a in qs and a in picks and is_leader_eligible(picks[a])
+    ]
     if not valued:
         return ForkDecline.NO_LEVEL
-    candidates = [a for a in valued if changing or picks[a] not in stale]
+    candidates = [a for a in valued if changing or picks[a].individual.id not in stale]
     if not candidates:
         return ForkDecline.NOTHING_NEW
 

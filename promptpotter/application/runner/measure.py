@@ -25,7 +25,7 @@ from promptpotter.domain.arms import (
     Proposed,
     arm_name,
     is_electable,
-    is_leader_eligible,
+    leaves_reading,
     walked_short,
 )
 from promptpotter.domain.bank import Sample
@@ -202,7 +202,7 @@ async def measure_population(
         return selector.covered(ctx.optimizer, rows[key], answered) >= coverage_floor
 
     # The REPLICATION cohort, deliberately the looser predicate: the election admits on `is_electable`.
-    scored = [key for key, arm in arms.items() if is_leader_eligible(arm)]
+    scored = [key for key, arm in arms.items() if leaves_reading(arm)]
     cells = selector.adopted_cells(seat, panel, rows)
     if cut is not None:
         # The spent budget buys the adopted no cell: it is read where the archive already holds it.

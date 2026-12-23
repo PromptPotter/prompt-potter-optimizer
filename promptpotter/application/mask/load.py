@@ -59,7 +59,7 @@ def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
                 parent_cycle_id=parent,
                 cut_round=index.cut_round,
                 level_by_round={rnd: level for rnd, level in climbed.picks.items() if rnd in own},
-                pick_by_round={n: rr.head.individual.id for n, rr in line.items() if n in own},
+                pick_by_round={n: rr.head for n, rr in line.items() if n in own},
             )
         )
     return cycles

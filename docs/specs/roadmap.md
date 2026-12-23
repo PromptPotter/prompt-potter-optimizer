@@ -265,8 +265,7 @@ Every optimizer, peers included, is a manifest the bench runs, the held-out benc
 - **One PUCT acquisition `Q + c·P·√ΣN/(1+N)`** in place of the greedy pick
   (`application/optimizers/potter/election.py::RoundWinner.decide`) and UCB1 rebase: P a predicted lift banked
   first as an inert field beside realized θ lift, Q measured θ, the rebase forfeit its cost term; no learned value model until a surrogate's held-out error is below
-  the lifts chased. Open: θ for unmeasured children; forest vs round normalization; whether a cut arm is
-  a legal parent.
+  the lifts chased. Open: θ for unmeasured children; forest vs round normalization.
 
 ## SIFT reproduction
 

@@ -338,15 +338,20 @@ def arm_elimination(arm: ArmState) -> Elimination | None:
             return None
 
 
-def is_leader_eligible(arm: ArmState) -> bool:
-    """Measured or eliminated: the bench's own stops and a refusal leave no reading."""
+def leaves_reading(arm: ArmState) -> bool:
+    """Measured or eliminated: the bench's own stops and a refusal leave none."""
     return isinstance(arm, Measured) or (isinstance(arm, Cut) and arm.kind == "eliminated")
+
+
+def is_leader_eligible(arm: ArmState) -> bool:
+    """May lead a round or be stood on: no cut arm, whose few rows never rank beside a whole draw's."""
+    return isinstance(arm, Measured)
 
 
 def is_electable(arm: ArmState, rows: Sequence[GradedCell], parent: CellSheet) -> bool:
     """The one eligibility rule, the live election's and the mask's: a failure costs an arm its election only where it
-    cut it. NOT the whole election rule: the coverage floor is `potter/election.py::covered`."""
-    return is_leader_eligible(arm) and bool(rows) and not is_answer_collapsed(rows, parent)
+    cut it. NOT the whole election rule: an eliminated arm is read, and leads none (`is_leader_eligible`)."""
+    return leaves_reading(arm) and bool(rows) and not is_answer_collapsed(rows, parent)
 
 
 def arm_name(key: ArmKey, arm: ArmState, round_num: int) -> ArmName:

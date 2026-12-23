@@ -1,5 +1,5 @@
 import functools
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from typing import Any, NamedTuple, cast
 
 from promptpotter.application.optimizer_contract import (
@@ -56,14 +56,6 @@ from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.shared.errors import PromptCompositionError
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-def line_reads(rounds: Sequence[Round]) -> dict[str, int]:
-    """Each search row a line member holds a cell on, by the last round that read it: a member is
-    an individual a round ended on, the origin first."""
-    line = {rr.election.ended_on for rr in rounds}
-    return {cell.key: rr.round for rr in rounds for key in line for cell in rr.rows(key)}
-
 
 # Selection still runs under no ceiling, so the preview path is the ONE composition path.
 _NO_CEILING = 1 << 30

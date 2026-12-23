@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from itertools import combinations, pairwise
 
 from promptpotter.application.intelligence.indexes.sample import FailureModeCount, SampleIndex, SampleRecord
-from promptpotter.domain.arms import is_leader_eligible
+from promptpotter.domain.arms import leaves_reading
 from promptpotter.domain.paired_reading import MeasurandUnit, level_text
 from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS
 from promptpotter.domain.pipeline_schema import LocusKind, PipelineSchema
@@ -139,7 +139,7 @@ class AxisIndex:
             for key, arm in rr.arms.items():
                 fold = rr.folds.get(key)
                 fitness = None if fold is None else fold.value("fitness")
-                if not is_leader_eligible(arm) or fitness is None:
+                if not leaves_reading(arm) or fitness is None:
                     continue
                 for locus, value in arm.individual.loci().items():
                     self._axis_kinds[locus.name] = self._schema.locus_kind(*locus)

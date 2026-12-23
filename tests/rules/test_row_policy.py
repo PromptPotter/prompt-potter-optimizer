@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from factories import (
+    arm_state,
     degradation_health,
     election,
     measurement,
@@ -43,6 +44,7 @@ from rules.scoring_values import _PAIRS
 def _round(cells: Mapping[ArmKey, CellSheet]) -> Round:
     return Round(
         sheets=RoundRows(cells=dict(cells)),
+        arms={key: arm_state() for key in cells},
         round=3,
         folds={},
         caught={},
