@@ -1,0 +1,23 @@
+pipeline:
+  description: >-
+    Two benchmark families searched and a third held out, at the family's 600+ row geometry: two
+    seats each on `bigbench-multistep-arithmetic-d22x4/8b` and `trec-fine-8b`, the crown graded on
+    one `hotpotqa-distractor` seat (750 rows, a 650-row search split), a family no round draws.
+
+campaign:
+  optimization:
+    # A contrast reads every arm on every search seat: no seat is left out of a round's draw and no
+    # arm is cut before it has met all four.
+    elimination_n_min: 4
+    nodes:
+      adaptive_queue:
+        config:
+          sp_budget_round: 4
+
+panel:
+  tasks:
+    - {id: bigbench-multistep-arithmetic-d22x4/8b/seed-1, inner_dataset: bigbench-multistep-arithmetic-d22x4/8b, run_seed: 1}
+    - {id: bigbench-multistep-arithmetic-d22x4/8b/seed-2, inner_dataset: bigbench-multistep-arithmetic-d22x4/8b, run_seed: 2}
+    - {id: trec-fine-8b/seed-1, inner_dataset: trec-fine-8b, run_seed: 1}
+    - {id: trec-fine-8b/seed-2, inner_dataset: trec-fine-8b, run_seed: 2}
+    - {id: hotpotqa-distractor/seed-2, held_out: true, inner_dataset: hotpotqa-distractor, run_seed: 2}
