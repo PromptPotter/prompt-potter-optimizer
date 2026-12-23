@@ -266,20 +266,19 @@ def _emit_read_answers() -> str:
     """Each JSON read's answer by its kind, and the reads an ETag revalidates; a stream's frames
     and a file's bytes are no JSON answer. Exports what it names, so it runs before the blocks
     are collected."""
-    rows = sorted(PARAMS_FOR_READ.items(), key=lambda kv: kv[0].value)
-    answers = [
-        f"  {json.dumps(kind.value)}: {_emit_type(returned(model.answer))};"
-        for kind, model in rows
+    rows = sorted(
+        (json.dumps(kind.value), model)
+        for kind, model in PARAMS_FOR_READ.items()
         if model.frame is None and model.framing != "file"
-    ]
-    validated = [json.dumps(kind.value) for kind, model in rows if model.validates()]
+    )
+    answers = [f"  {kind}: {_emit_type(returned(model.answer))};" for kind, model in rows]
     return (
         "// Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.\n"
         "export interface ReadAnswers {\n" + "\n".join(answers) + "\n}\n"
-        "// The reads an ETag revalidates (`ReadParams.validated`, or a `hashed` framing): a client\n"
+        "// The reads an ETag revalidates (`ReadParams.enveloped`): a client\n"
         "// keeps the tag of these alone.\n"
         "export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([\n"
-        + "".join(f"  {kind},\n" for kind in validated)
+        + "".join(f"  {kind},\n" for kind, _ in rows)
         + "]);"
     )
 
