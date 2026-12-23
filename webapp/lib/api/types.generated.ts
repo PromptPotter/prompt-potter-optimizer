@@ -6,7 +6,7 @@
  * `Refusal`, named by its log line. */
 export interface ErrorEnvelope {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'arm_off_bench_set' | 'arm_taken' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'head_to_head_busy' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'arm_bench_unsplit' | 'arm_unpriced' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'coupling_refused' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'search_split_below_round' | 'search_split_holds_no_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'arm_off_bench_set' | 'arm_taken' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'head_to_head_busy' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'arm_bench_unsplit' | 'arm_unpriced' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'coupling_refused' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'search_split_below_round' | 'search_split_holds_no_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -382,7 +382,7 @@ export interface LaunchStanding {
 /** A refusal as served: the rest of the answer it rides in serves on beside it. */
 export interface Refusal {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'arm_off_bench_set' | 'arm_taken' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'head_to_head_busy' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'arm_bench_unsplit' | 'arm_unpriced' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'coupling_refused' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'search_split_below_round' | 'search_split_holds_no_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'arm_off_bench_set' | 'arm_taken' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'head_to_head_busy' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'arm_bench_unsplit' | 'arm_unpriced' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'coupling_refused' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'search_split_below_round' | 'search_split_holds_no_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -1219,6 +1219,9 @@ export interface CycleStart {
   /** Per node, the rows as drawn; overrides the campaign's narrowing for this cycle
    * only, and a node it does not name inherits. */
   node_narrowing: Record<string, ParamIntent[]>;
+  /** The address a root's start was laid from, a root's or a candidate's; null from
+   * a dataset, and on a fork, whose mint names its parent. */
+  came_from: string | null;
 }
 
 export interface SnippetVersion {
@@ -3111,10 +3114,10 @@ export interface PairGuard {
    * nothing. */
   state: 'controlled' | 'uncontrolled' | 'differs';
   /** What graded the headlines apart. */
-  differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired')[];
+  differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'bench_rows_seen' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired')[];
   /** What the searches ran apart on, the first in `sentence`: the verdict stands,
    * labelled. */
-  uncontrolled_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired')[];
+  uncontrolled_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'bench_rows_seen' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired')[];
   /** Its campaigns' origins on one bench set, read against each other: `apart`
    * beyond noise (a difference), `alike`, or `unread` where any such pair
    * filed no reading; null where no two share a bench set. */
@@ -3717,6 +3720,8 @@ export interface StartCheckinPayload {
    * lookahead`. */
   lookahead: LookaheadPress | null;
   budget: Budget;
+  /** The campaign its root joins, by name; null joins none. */
+  into: string | null;
   /** Start the draft as these arms of one head-to-head, its origin every arm's, in
    * place of one campaign. Its own `budget` binds each arm, so `budget` is
    * refused beside it. */
@@ -4616,21 +4621,99 @@ export interface HeldStart {
   command_id: string;
 }
 
-/** A draft's Start as its form holds it: the `start-checkin` press it posts,
- * priced on the arms that press mints. */
+/** A start as its form or its line holds it: the press it posts, and what that
+ * press costs. */
 export interface StartPreview {
-  /** Posted as served: the launch as asked, or its arms as one head-to-head on the
-   * launch's bound; null where run init refuses a config it lays (`refusal`). */
-  press: StartCheckinPayload | null;
+  /** Posted as served: the launch as asked, or a draft's arms as one head-to-head
+   * on the launch's bound; null where the start is refused (`refusal`). */
+  press: StartCheckinPayload | MintCampaignPayload | null;
   /** Each launch field the press leaves out, and why. */
   unsent: Said[];
-  /** The press's arms priced; null with no arm or no priced cell. */
+  /** SERVED: the most the press may cost, or why nothing bounds it; null beside
+   * `refusal`. */
+  costs: string | null;
+  /** A draft's arms priced; null with no arm or no priced cell. */
   price: HeadToHeadPrice | null;
   /** `cell_unpriced`: no archive row prices a cell of the press's arms, so the
    * price is unknown and the press stands. */
   unpriced: Refusal | null;
-  /** Run init's refusal of a config the press lays: no press is served. */
+  /** The start's refusal as asked: no press is served. */
   refusal: Refusal | null;
+}
+
+/** Mint the roots of a campaign on an authored dataset and launch each; none
+ * named is one root from the dataset. */
+export interface MintCampaignPayload {
+  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
+   * lookahead`. */
+  lookahead: LookaheadPress | null;
+  dataset_name: string;
+  /** Two or more are one comparison, all admitted or none, each on the act's budget
+   * and graded on one bench set. One from a root with nothing laid over it is
+   * a copy: that root's own declaration and start, on the next draw. */
+  roots: RootStart[];
+  /** The campaign its roots join, by name. Null: a copy joins its source's, and any
+   * other named root a campaign named for this act. */
+  into: string | null;
+  /** Laid over the dataset's own `dataset_split`; `bench` rows leave every root's
+   * search. */
+  dataset_split: SplitLayer | null;
+  budget: Budget;
+  step_rounds: number | null;
+  /** Laid over the dataset's own `optimization` before the mint freezes it; only
+   * the fields sent move anything */
+  optimization: OptimizationOverrides | null;
+  /** A campaign declaration standing in for the dataset's own
+   * `dataset.yaml::campaign`, laid over the defaults; `optimization` still
+   * lays over it */
+  campaign_config: CampaignLayer | null;
+  /** The task description to frame from, in place of the dataset's own */
+  task_text: string | null;
+}
+
+/** One root a start mints: what its campaign calls it, what it starts from, and
+ * what it lays over that. */
+export interface RootStart {
+  label: string;
+  /** Null starts from the dataset. A campaign's address brings that root's origin
+   * and treatment; a candidate's brings its prompts, pipeline values and
+   * snippet versions, laid as a fork lays them. */
+  from_: string | null;
+  /** Laid over what it starts from, last. */
+  patch: RootPatch;
+}
+
+/** What one root lays over what it starts from, by a cycle start's own keys. The
+ * split, the seed, the budget, the stopping rule and the evaluator are the
+ * act's, so no root holds one. */
+export interface RootPatch {
+  /** Its origin's prompts, each prompt node it names whole. */
+  origin_prompts: Record<string, NodePrompt>;
+  /** Its `optimizer`, `nodes` and `arm_gate`; `halt_at_fitness` is refused, since a
+   * root runs its act's budget to its end. */
+  config_overrides: OptimizationOverrides;
+}
+
+/** A `dataset_split` an operator sends, laid over the dataset's own. */
+export interface SplitLayer {
+  /** Distinct samples the split ranks away from the search as the bench set, with
+   * every row that repeats one: no optimizer node ever reads one, and the
+   * headline is scored on them. A row the bank declares `held_out` is held
+   * out beside them, never counted here. */
+  bench: number | null;
+  /** Distinct samples reserved as the demo pool — the rows an individual's `shots`
+   * name by `Sample.key`, rendered into its prompt as query and ground truth,
+   * never scored. */
+  demo: number | null;
+  /** Distinct samples ranked away from the search after the bench set and the demo
+   * pool, so neither moves: a gate's held-out set no optimizer node ever
+   * reads or draws from. Nothing reads them until a gate names them. */
+  validation: number | null;
+  /** Bench rows a pass may end with no verdict on — a provider fault, or a cell the
+   * formula cannot grade — and still be a reading. Past it the pass reads
+   * nothing: a headline over a population other than the one sent is not the
+   * bench score. */
+  tolerance: number | null;
 }
 
 /** What `POST /commands/fork-cycle` would decide about this ask, asked without
@@ -5267,25 +5350,6 @@ export interface MintApiTokenPayload {
   scopes: string[];
 }
 
-/** Mint a campaign on an authored dataset and launch its root cycle. */
-export interface MintCampaignPayload {
-  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
-   * lookahead`. */
-  lookahead: LookaheadPress | null;
-  dataset_name: string;
-  budget: Budget;
-  step_rounds: number | null;
-  /** Laid over the dataset's own `optimization` before the mint freezes it; only
-   * the fields sent move anything */
-  optimization: OptimizationOverrides | null;
-  /** A campaign declaration standing in for the dataset's own
-   * `dataset.yaml::campaign`, laid over the defaults; `optimization` still
-   * lays over it */
-  campaign_config: CampaignLayer | null;
-  /** The task description to frame from, in place of the dataset's own */
-  task_text: string | null;
-}
-
 /** Open an authored dataset's files as a prefilled check-in draft; nothing runs
  * until ``start-checkin``. */
 export interface OpenDatasetDraftPayload {
@@ -5533,6 +5597,7 @@ export const BROWSER_BODIES = {
   "held-out": "json",
   "ingest-upload": "form",
   "mint-api-token": "json",
+  "mint-campaign": "json",
   "open-dataset-draft": "json",
   "open-origin-draft": "json",
   "pause": "json",
@@ -5701,6 +5766,7 @@ export const READ_ROUTES = {
   "optimizers": "/optimizers",
   "origins": "/origins",
   "quota-status": "/auth/quota-status",
+  "start-preview": "/start-preview",
   "user-settings": "/auth/user-settings",
   "workspace-storage": "/workspace/storage",
 } as const;
@@ -5711,7 +5777,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a097f83e55825581";
+export const SERVED_CONTRACT = "f36fb2377afd1835";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5927,6 +5993,7 @@ export interface ReadAnswers {
   "optimizers": OptimizerRoster;
   "origins": OriginListResponse;
   "quota-status": QuotaStatus;
+  "start-preview": StartPreview;
   "user-settings": UserSettings;
   "workspace-storage": WorkspaceStorageResponse;
 }
@@ -5948,7 +6015,7 @@ export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
 export type SetupStep = 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'head_to_head' | 'run';
 
 // promptpotter.application.evidence.head_to_head::GuardDifference
-export type GuardDifference = 'instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired';
+export type GuardDifference = 'instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'bench_rows_seen' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired';
 
 // promptpotter.application.evidence.head_to_head::GuardState
 export type GuardState = 'controlled' | 'uncontrolled' | 'differs';
@@ -6294,6 +6361,7 @@ export const GUARD_DIFFERENCE_INFO: Record<GuardDifference, string> = {
   "models": "The target pipelines ran different models.",
   "origin_reading": "Campaigns on one bench set read the same origin apart beyond its own noise under one formula, so the backend or a judge moved between them — a change no stamp names.",
   "origin_and_optimizer": "origin and optimizer both differ",
+  "bench_rows_seen": "held-out rows were seen by the search whose candidate a root started from",
   "unfenced": "a search not fenced in the campaign read against could read other searches' measurements",
   "ruler_version": "the searches read different ruler versions, or one no record names",
   "budget": "the campaigns ran under different budgets, stopping rules or determinism clamps",
@@ -6978,7 +7046,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [ACTIVITY_WINDOW_INFO, ["15m", "30m", "1h", "3h", "1d", "2d", "1w", "1mo", "1y"]],
   [COUPLING_SEVERITY_TONE, ["refused", "collision", "inert"]],
   [SETUP_STEP_TITLES, ["optimizer", "data", "scoring", "pipeline", "head_to_head", "run"]],
-  [GUARD_DIFFERENCE_INFO, ["instrument_id", "dataset_hash", "split", "bench_rows", "evaluator_id", "models", "origin_reading", "origin_and_optimizer", "unfenced", "ruler_version", "budget", "bench_trigger", "halt_at_fitness", "defaults", "optimizer_models", "human_intervened", "draws_unpaired"]],
+  [GUARD_DIFFERENCE_INFO, ["instrument_id", "dataset_hash", "split", "bench_rows", "evaluator_id", "models", "origin_reading", "origin_and_optimizer", "bench_rows_seen", "unfenced", "ruler_version", "budget", "bench_trigger", "halt_at_fitness", "defaults", "optimizer_models", "human_intervened", "draws_unpaired"]],
   [GUARD_STATE_INFO, ["controlled", "uncontrolled", "differs"]],
   [VERDICT_ABSENT_INFO, ["under_two_cells", "pending"]],
   [SUBJECT_KIND_LABELS, ["campaign", "cycle", "candidate"]],
@@ -7095,6 +7163,7 @@ export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {
   "campaign_ceiling_unshared": "refused",
   "campaign_config_invalid": "invalid",
   "campaign_exists": "refused",
+  "campaign_name_taken": "refused",
   "campaign_not_active": "refused",
   "campaign_roster_unreadable": "refused",
   "cell_unpriced": "invalid",

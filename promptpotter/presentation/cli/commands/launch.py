@@ -57,6 +57,7 @@ from promptpotter.domain.phases import StopOutcome, stop_reason_outcome, worst_e
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
+from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
 from promptpotter.presentation.cli.main import budget_from_args, lookahead_from_args
@@ -287,9 +288,10 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
             f"--set {', '.join(stray)} edits a draft, and a dataset name opens none. On a name: {_KNOBS}.<knob> or "
             f"{_SPLIT}.<count>."
         )
-    config = path_patch(EditDraftPatch, set_pairs(args.sets)).get("config", {})
-    knobs = config.get("optimization", {})
-    capped = {**knobs.pop("budget", {}), **budget_from_args(args).model_dump(exclude_unset=True)}
+    pairs, axis = set_pairs(args.sets), f"{_KNOBS}.budget."
+    config = path_patch(EditDraftPatch, [pair for pair in pairs if not pair[0].startswith(axis)]).get("config", {})
+    # The launch's own bound, which no draft holds; its flags lay over it.
+    capped = path_patch(Budget, [(path.removeprefix(axis), raw) for path, raw in pairs if path.startswith(axis)])
     return OperatorInputError.validating(
         MintCampaignPayload,
         {
@@ -297,10 +299,10 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
             "roots": [root_request(raw) for raw in args.roots],
             "into": args.into,
             "dataset_split": config.get("dataset_split"),
-            "optimization": knobs or None,
+            "optimization": config.get("optimization"),
             "campaign_config": args.config and campaign_file_block(Path(args.config)),
             "task_text": Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task_text,
-            "budget": capped,
+            "budget": {**capped, **budget_from_args(args).model_dump(exclude_unset=True)},
             "step_rounds": args.step_rounds,
             "lookahead": lookahead_from_args(args),
         },
