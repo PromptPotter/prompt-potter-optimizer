@@ -41,6 +41,7 @@ from offline_run import (
     L4,
     L4_FORKED_IN_WALK,
     L4_FORKED_RESUMED,
+    L4_LEVERS_REVERSED,
     L4_RENAMED_ROWS,
     L4_SEAT_REFUSED,
     PRESS,
@@ -69,6 +70,7 @@ from offline_run import (
     _jsonl,
     inner_ledger_lines,
     leg_ledger,
+    leg_ledger_path,
     leg_read,
     synthetic_rows,
 )
@@ -1011,7 +1013,7 @@ def authored_arm_measured_inner(leg: ServedLeg) -> Iterator[str]:
     if not pressed:
         return
     # The world keeps each request it answers beside the leg's data root (`offline_run.py::Harness.installed`); an inner
-    # cell's structured send is named `<schema>_<cell>.<turn>`, the outer's own `<schema>_<turn>`
+    # cell's structured send is named `<schema>_<cell>.<round>`, the outer's own `<schema>_<round>`
     # (`offline_world.py::ByCallIdentity.__call__`).
     requests = leg.workspace / "requests"
     laid = [
@@ -1050,6 +1052,51 @@ def authored_arm_measured_inner(leg: ServedLeg) -> Iterator[str]:
             yield f"{where} measures none of the operator's arm {sorted(arms)}"
         if not laid:
             yield f"{where}: no inner run's l1_generate sends the operator's answer_format"
+
+
+def a_lever_arm_runs_its_overlay(leg: ServedLeg) -> Iterator[str]:
+    """Each overlay an operator submitted on an L4 outer and no gate refused is what its inner runs ran: its arm scores
+    a cell, and the inner campaign each of its cells names froze a manifest laying every key at the value submitted.
+    An edit dropped at spawn (`spawn.py::arm_edit`) scores the origin's twin under the lever's name."""
+    for cycle in leg.cycles:
+        if not cycle.own_nested:
+            continue
+        where = cycle.entry.address
+        inner = inner_tree(leg.stores, (Subject.parse_address(where).path[-1],)).campaigns
+        laid = {line["arm"]: line["state"]["overlay"] for line in cycle.own if line["record_type"] == "arm"}
+        ran: defaultdict[str, set[str]] = defaultdict(set)
+        for line in cycle.own:
+            if line["record_type"] == "sample_scored" and line["result"]["error"] is None:
+                cell = line["result"]["pipeline_data"]["cell_report"]
+                ran[json.dumps(laid[line["individual_id"]])].add(cell[INNER_CAMPAIGN_KEY])
+        pressed = [r["proposals"] for r in cycle.own if r["record_type"] == "round_proposed" and r["submitted"]]
+        for overlay in (p["overlay"] for ps in pressed for p in ps if p["overlay"] and not p["validation_failures"]):
+            if not (campaigns := ran[json.dumps(overlay)]):
+                yield f"{where} measures no cell of the submitted {overlay}"
+            for campaign in sorted(campaigns):
+                manifest = json.loads((inner.campaign_root_dir(campaign) / "campaign.json").read_text(encoding="utf-8"))
+                nodes = manifest["declaration"]["spec"]["loop"]["optimization"]["nodes"]
+                for node, keys in overlay.items():
+                    froze = nodes.get(node, {}).get("config", {})
+                    if any(froze.get(key) != value for key, value in keys.items()):
+                        yield f"{where} laid {node} {keys}, its inner run {campaign} froze {froze}"
+
+
+def lever_seats(workspace: Path) -> dict[tuple[str, str], tuple[Any, bool]]:
+    """Each lever arm's cell of an L4 outer, by overlay and seat: what it reads of its inner run (its parts, and each
+    step's input, output and cost), and whether that run sent an optimizer call of its own."""
+    ledger = leg_ledger(workspace)
+    laid = {r["arm"]: str(r["state"]["overlay"]) for r in ledger if r["record_type"] == "arm" and r["state"]["overlay"]}
+    inner = {path.parents[3].name: _jsonl(path) for path in inner_cycle_ledgers(leg_ledger_path(workspace))}
+    seats: dict[tuple[str, str], tuple[Any, bool]] = {}
+    for line in ledger:
+        if line["record_type"] == "sample_scored" and (arm := laid.get(line["individual_id"])):
+            result, data = line["result"], line["result"]["pipeline_data"]
+            steps = {n: (s["input"], s["output"], s["cost_usd"]) for n, s in data["step_tokens"].items()}
+            calls = [r for r in inner[data["cell_report"][INNER_CAMPAIGN_KEY]] if r["record_type"] == "llm_call"]
+            sent = any(not call["payload"].get("cached") for call in calls)
+            seats[arm, result["query"]] = (result["parts"], steps), sent
+    return seats
 
 
 def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
@@ -2003,6 +2050,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(authored_arm_applied, ((FULL, AUTHORED_ARM),)),
     Invariant(authored_arm_measured_inner, ((FULL, f"{L4}-authored"),)),
+    Invariant(a_lever_arm_runs_its_overlay, ((FULL, f"{L4}-authored"), (FULL, L4_LEVERS_REVERSED))),
     Invariant(a_replayed_outer_cell_is_metered, ((FULL, f"{L4}-replayed"),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
     Invariant(a_cut_reply_is_asked_again, ((FULL, HEALED_CUT),)),
