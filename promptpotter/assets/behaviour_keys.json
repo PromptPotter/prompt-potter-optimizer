@@ -1,12 +1,12 @@
 {
  "world": "5",
  "fingerprints": {
-  "capo": "e612a9e68981d0d4",
-  "capo-pobb": "6e52e4810a0e7c6c",
-  "gepa": "d9ff3a0798755544",
-  "levi": "8b5d620acecfea1b",
-  "potter": "9c876fb144b076f9"
+  "capo": "f5227580dfbd6196",
+  "capo-pobb": "7988a910678f45fb",
+  "gepa": "c7a70b9f3dafcbc5",
+  "levi": "530be93b2f340f5a",
+  "potter": "85816a1be8861bd0"
  },
- "estimator": "ddfe7e26a7c9e17f",
+ "estimator": "e51e39f5409ce5e6",
  "estimator_corpus": "estimator_corpus.json"
 }
