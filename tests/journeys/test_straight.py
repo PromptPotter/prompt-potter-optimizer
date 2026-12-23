@@ -1,5 +1,5 @@
 """What a run decides with no operator in it: replicating its origin, and what the gate, the rebase
-and the head-to-head legs read of their own live run (`offline_run.py::READ`)."""
+and the comparison legs read of their own live run (`offline_run.py::READ`)."""
 
 from last_green import CONTROLLED_KIND
 from offline_run import CLI_HOST, DIVERGED, GATED, REBASED, REPLICATED, REPLICATES, leg_ledger, leg_read
@@ -61,10 +61,10 @@ def test_a_line_forking_at_every_l2_spends_one_budget_and_steers_l1(legs: Legs) 
     assert read["steered"] and not read["offered_rename"], (read["steered"], read["offered_rename"])
 
 
-def test_an_arm_remembers_only_what_it_walked_reads_its_freeze_and_leaves_once_acted_on(legs: Legs) -> None:
-    """Each arm's memory reads no answer it did not walk, each of its elections reads its
-    head-to-head's ruler freeze plus its own lines, and a fork of an arm takes its campaign out of
-    the comparison (decisions.md § 0009)."""
+def test_a_root_remembers_only_what_it_walked_reads_its_freeze_and_leaves_once_acted_on(legs: Legs) -> None:
+    """Each root's memory reads no answer it did not walk, each of its elections reads its
+    campaign's ruler freeze plus its own lines, and a fork of a root takes it out of the
+    comparison (decisions.md § 0009)."""
     read = leg_read(legs(CONTROLLED_KIND, kind=CONTROLLED_KIND))
     assert not any(read["unwalked"].values()), read["unwalked"]
     assert all(read["elections"].values()) and not any(read["off_freeze"].values()), read
