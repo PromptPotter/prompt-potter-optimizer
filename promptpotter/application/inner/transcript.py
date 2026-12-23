@@ -70,7 +70,7 @@ def _critique_line(critique: CritiqueReadout | None) -> str:
     axis, colon, _ = critique.get("priority_fix", "").partition(":")
     named = colon and all(part.isidentifier() for part in axis.strip().split("."))
     clusters = len(critique.get("failure_highlights") or [])
-    return f"  critique: its fix names {axis.strip() if named else 'no axis'}; {clusters} clusters"
+    return f"  critique: its fix names {axis.strip() if named else 'no axis'}; {clusters} cluster{'' if clusters == 1 else 's'}"
 
 
 class _LocusEdit(NamedTuple):
