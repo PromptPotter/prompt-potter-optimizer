@@ -582,9 +582,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         help="Drop the selected tenant's run data and every file no row of `infrastructure/data_root.py` names; keep "
         "survivors (who an account is, its keys, the install's config) and the caches; what it was granted and charged "
         "is run data (decisions § 0011), so the next `new` hits cache. It loads nothing first: run data that no "
-        "longer loads is what it drops. Refused, exit 3, while a run in reach is live or a draft is held, and where a "
-        "landing step is pending or newer code landed the root: after a reshape, `land-data --reset` is the escape "
-        "hatch.",
+        "longer loads is what it drops. Refused, exit 3, while a run in reach is live or a draft is held, and where "
+        "another release landed the root: `land-data --reset` resets that one.",
         args=(
             Arg(
                 "--all-tenants",
@@ -680,14 +679,14 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         entry=Entry.AS_IS,
         help="A landing's one write to the data root, under THIS code: load every file under the data root as its row "
         "of `infrastructure/data_root.py` shapes it, and drop each cache file that no longer loads only if nothing "
-        "refuses. A file no row names, or a survivor or run file that does not load, refuses: exit 3, nothing written "
-        "(exit 4 past the pending steps it wrote). Zero spend.",
+        "refuses. A file no row names, or a survivor or run file that does not load, refuses, and so does a root "
+        "landed under another landing key, until `--reset`: exit 3, nothing written. Zero spend.",
         args=(
             Arg(
                 "--reset",
                 action="store_true",
-                help="Also drop every account's run data, as `reset --all-tenants` does, before any pending step "
-                "walks, so no step reads what it drops; a file no row names still refuses; refused while a run is live.",
+                help="Also drop every account's run data, as `reset --all-tenants` does, whichever landing key "
+                "wrote it; a file no row names still refuses; refused while a run is live.",
             ),
             Arg(
                 "--dry-run",

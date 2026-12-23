@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "df6608f60ed0cc25",
+  "key": "be3828711efb0025",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -105,7 +105,6 @@
     "group": "35bbc1f96d581c80",
     "install block pack": "fa25515bbfe078ff",
     "landed schema": "69c56054a81e3666",
-    "landing proof": "60d8e4c7dd9fc11c",
     "machine claim": "55a326f3dcf366b2",
     "machine slot": "ed1fdcf2df865b0a",
     "materialized dataset": "cfd6406e42aee2b2",
