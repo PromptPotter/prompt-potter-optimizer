@@ -599,7 +599,8 @@ def filed_entry(search_point: JobSearchPoint, session: Session) -> ArchiveEntry:
 class WalkOpening(NamedTuple):
     """One walk of a pass: *rows* of *search_point*, every one taken. An arm's
     names its *walk*, the ordinal its opener read off the fold (`StandingRounds.walk`), and how it
-    draws; a catch-up files under its prior's walk, never a new one."""
+    draws; a catch-up files under its prior's walk, never a new one. *role* is why its cells ran where one pass
+    walks arms of several; ``None``: its pass's kind."""
 
     search_point: JobSearchPoint
     rows: list[Sample]
@@ -607,12 +608,13 @@ class WalkOpening(NamedTuple):
     skip_at: int | None = None
     walk: int | None = None
     draw: Draw = "own"
+    role: MeasurementRole | None = None
 
 
 def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) -> Walk:
     """Writes nothing: an answer is filed as its cell is taken, so a walk never taken leaves no trace.
     Its rows are taken in the order its race chooses."""
-    search_point, dataset, measured, skip_at, walk, draw = opening
+    search_point, dataset, measured, skip_at, walk, draw, _ = opening
     store = session.store
     entry = filed_entry(search_point, session)
     row = PASSES[kind]
