@@ -5,9 +5,9 @@ its job left before any run). The host's task, the `command` read and the `cance
 from collections.abc import Collection
 from typing import Literal, NamedTuple
 
-from promptpotter.application.initialization.mint import standing_arms
 from promptpotter.application.jobs.launcher.admission import PassStoppedError
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
 from promptpotter.domain.command_events import CommandAckRecord, CommandRecord, CommandStatus
 from promptpotter.domain.command_kinds import CommandKind, NextAct, acts_filed, filable
@@ -180,6 +180,11 @@ def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job] | None:
     return launched
 
 
+def campaign_roots(stores: Stores, campaign: str) -> dict[str, Campaign]:
+    """Each root standing in *campaign* by its name there (`Campaign.root_name`), oldest first."""
+    return {root.root_name: root for root in stores.campaigns.roots(campaign)}
+
+
 class RefusedArm(FrozenModel):
     """A head-to-head's arm that minted no campaign, by its seat's key: the refusal its job's END line filed, whole,
     and the command that asked it. Every reader of the head-to-head names it; none counts an arm fewer."""
@@ -212,7 +217,7 @@ def refused_arms(stores: Stores, head_to_head_ids: Collection[str]) -> list[Refu
                 refusal=refusal,
                 said=Said(key="refused_arm", tone="warn", label=f"Arm {launch.arm} minted no campaign"),
             )
-    minted = {(h2h_id, key) for h2h_id in head_to_head_ids for key in standing_arms(stores, h2h_id)}
+    minted = {(h2h_id, key) for h2h_id in head_to_head_ids for key in campaign_roots(stores, h2h_id)}
     return [arm for seat, arm in asked.items() if isinstance(arm, RefusedArm) and seat not in minted]
 
 

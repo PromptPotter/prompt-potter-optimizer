@@ -127,6 +127,7 @@ from pydantic import BaseModel, ValidationError
 
 from promptpotter.application import optimizers
 from promptpotter.application.caller import Caller
+from promptpotter.application.command_reading import campaign_roots
 from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import fork_cycle, job_act, mint_head_to_head
@@ -2540,14 +2541,15 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     # cells memory stands: how many twins coalesce in flight is a race), and the elections that read
     # another ruler reach than its head-to-head's freeze plus its own lines.
     read: dict[str, Any] = {"unwalked": {}, "elections": {}, "off_freeze": {}}
-    record = stores.campaigns.load_group("h2h")
-    assert record is not None, "the arms joined no head-to-head"
+    fences = [root.declaration.purpose for root in campaign_roots(stores, "h2h").values()]
+    [frozen] = {fence.ruler_version for fence in fences if isinstance(fence, Compare)}
+    assert frozen is not None, "the arms joined no head-to-head"
     for name, (cycle, cid) in arms.items():
         seen = memory(cid)
         read["unwalked"][name] = len(seen & foreign_only | seen - filed(cid))
         hop = CycleHop(campaign_id=cid, cycle_id=cycle.name)
         series = stores.campaigns.standing_rounds(hop, moment=None).series.values()
-        own = RulerOwn(campaign=cid, since=record.ruler_version)
+        own = RulerOwn(campaign=cid, since=frozen)
         read["elections"][name] = len(series)
         read["off_freeze"][name] = sum(s.stamp.own != own for s in series)
     ev = subject_evidence(stores, [Subject(c) for c in subjects])
@@ -2555,7 +2557,7 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     assert table is not None
     (workspace / "head_to_head.json").write_text(table.model_dump_json(indent=1), encoding="utf-8")
     print(
-        f"head-to-head {table.guard.head_to_head_id}: evaluator {ev.evaluator_id}, differs_on "
+        f"head-to-head {table.guard.campaign}: evaluator {ev.evaluator_id}, differs_on "
         f"{[d.value for d in table.guard.differs_on]}, contrasts "
         f"{[(c.a.optimizer, c.b.optimizer, c.guard.state.value) for c in table.contrasts]}, "
         f"guard {[(r.optimizer, r.guard.state.value) for r in table.rows]}"

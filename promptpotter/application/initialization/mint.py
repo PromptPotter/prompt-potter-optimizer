@@ -1,7 +1,6 @@
 import asyncio
 import functools
-from collections import Counter
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
@@ -55,12 +54,10 @@ from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition, partition_bank
 from promptpotter.domain.campaign import (
-    Arm,
     ArmSeat,
     Campaign,
     CampaignCycle,
     Compare,
-    Group,
     Optimize,
     Purpose,
     RunDeclaration,
@@ -68,7 +65,7 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
-from promptpotter.domain.command_events import CommandLanded, draft_subject
+from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import ArmRequest, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
@@ -122,7 +119,7 @@ class CyclePlan:
     """What a mint writes and a resume checks, every refusal already asked of what the cycle runs."""
 
     spec: RunSpec
-    # An arm is planned on its seat; the mint numbers its replicate (`_numbered`).
+    # An arm is planned on its seat; the mint fences and numbers it (`_drawn`).
     purpose: Purpose | ArmSeat
     schema: PipelineSchema
     pipeline_params: PipelineParams
@@ -151,7 +148,7 @@ class CyclePlan:
 
     @property
     def declaration(self) -> RunDeclaration:
-        assert not isinstance(self.purpose, ArmSeat), "an arm is declared as its mint numbers it"
+        assert not isinstance(self.purpose, ArmSeat), "an arm is declared as its mint fences it"
         return RunDeclaration(spec=self.spec, purpose=self.purpose)
 
     @property
@@ -331,69 +328,48 @@ def _arm_of(plan: CyclePlan) -> ArmSeat:
     return plan.purpose
 
 
-def standing_arms(stores: Stores, h2h_id: str) -> dict[str, Campaign]:
-    """Arm key → campaign, for every campaign minted as an arm of *h2h_id*."""
-    return {
-        purpose.arm.arm_key: other
-        for other in stores.campaigns.list_campaigns(lifecycle="all")
-        if isinstance(purpose := other.declaration.purpose, Compare) and purpose.arm.head_to_head_id == h2h_id
-    }
-
-
-def _record_of(plan: CyclePlan) -> Group:
-    return Group(
-        group_id=_arm_of(plan).head_to_head_id,
-        purpose="compare",
-        created_at=utcnow_iso(),
-        origin=plan.origin_hash,
-        cell_identity=plan.drawn.cell_identity,
-        shared=plan.spec.shared_part(),
-        # Every arm reads this one version, so no arm's election moves another's scale.
-        ruler_version=plan.session.store.ruler.version(),
-    )
-
-
-def _refuse_off_record(record: Group, plan: CyclePlan, arms: Mapping[str, str], *, stood_by: str) -> None:
-    arm = _arm_of(plan)
-    shared = plan.spec.shared_part()
-    differs = [name for name in RunSpec.model_fields if getattr(record.shared, name) != getattr(shared, name)]
-    if record.origin != plan.origin_hash:
-        differs.append("origin")
-    identity = moved_leaves(record.cell_identity, plan.drawn.cell_identity)
-    if differs := differs + identity:
-        raise ConflictError(
-            f"arm {arm.arm_key} of {arm.head_to_head_id} differs from {stood_by} on {', '.join(differs)}; "
-            "nothing was minted: declare the arms alike, or name a new head-to-head id",
-            code="arm_off_bench_set",
-            details={"differs_on": differs, "declared_origin": record.origin, "arms": dict(arms)},
-            next_acts=(NextAct(field="head_to_head.head_to_head_id", value="one no head-to-head holds"),),
-        )
-    if (taken := arms.get(arm.arm_key)) is not None:
-        raise ConflictError(
-            f"arm {arm.arm_key} of {arm.head_to_head_id} is campaign {taken} already; nothing was minted",
-            code="arm_taken",
-        )
-
-
-def _held_to_record(plans: Sequence[CyclePlan], stored: Group | None, standing: Mapping[str, Campaign]) -> Group:
-    first = _arm_of(plans[0])
-    arms = {key: campaign.campaign_id for key, campaign in standing.items()}
-    record = _record_of(plans[0]) if stored is None else stored
-    stood_by = f"arm {first.arm_key}" if stored is None else f"its record of {stored.created_at}"
+def _refuse_off_record(plans: Sequence[CyclePlan]) -> None:
+    """Each plan held to its campaign's oldest standing root, or to the first plan where none stands."""
+    first, campaigns = plans[0], plans[0].session.store.campaigns
+    name = _arm_of(first).head_to_head_id
+    standing = campaigns.roots(name)
+    if standing:
+        oldest = standing[0]
+        shared, origin = oldest.declaration.spec.shared_part(), oldest.root_content_hash
+        identity = drawn_partition(campaigns, oldest.root_hop).cell_identity
+        stood_by = f"its root {oldest.root_name} of {oldest.created_at}"
+    else:
+        shared, origin, identity = first.spec.shared_part(), first.origin_hash, first.drawn.cell_identity
+        stood_by = f"arm {_arm_of(first).arm_key}"
+    taken = {root.root_name: root.campaign_id for root in standing}
     for plan in plans:
-        _refuse_off_record(record, plan, arms, stood_by=stood_by)
-    return record
+        arm, own = _arm_of(plan).arm_key, plan.spec.shared_part()
+        differs = [field for field in RunSpec.model_fields if getattr(shared, field) != getattr(own, field)]
+        if origin != plan.origin_hash:
+            differs.append("origin")
+        if differs := differs + moved_leaves(identity, plan.drawn.cell_identity):
+            raise ConflictError(
+                f"arm {arm} of {name} differs from {stood_by} on {', '.join(differs)}; "
+                "nothing was minted: declare the arms alike, or name a new head-to-head id",
+                code="arm_off_bench_set",
+                details={"differs_on": differs, "declared_origin": origin, "arms": taken},
+                next_acts=(NextAct(field="head_to_head.head_to_head_id", value="one no head-to-head holds"),),
+            )
+        if arm in taken:
+            raise ConflictError(
+                f"arm {arm} of {name} is campaign {taken[arm]} already; nothing was minted", code="arm_taken"
+            )
 
 
-def _numbered(plans: Sequence[CyclePlan], standing: Mapping[str, Campaign]) -> list[CyclePlan]:
-    """Each arm's replicate: 1 + the arms on its treatment before it; a replicate's arms share a seed."""
-    taken = Counter(campaign.treatment.digest for campaign in standing.values())
-    numbered: list[CyclePlan] = []
-    for plan in plans:
-        taken[plan.treatment.digest] += 1
-        arm = Arm(**dict(_arm_of(plan)), replicate=taken[plan.treatment.digest])
-        numbered.append(replace(plan, purpose=Compare(arm=arm)))
-    return numbered
+def _drawn(plan: CyclePlan, campaign: str) -> tuple[CyclePlan, int]:
+    """*plan* as a root of *campaign*, read under its hold: fenced at the ruler version its oldest standing fenced
+    root holds, whose rounds have moved the tenant's since, and the draw after the last one filed there."""
+    stores = plan.session.store
+    fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign))
+    held = next((fence for fence in fences if isinstance(fence, Compare)), None)
+    fence = Compare(ruler_version=stores.ruler.version()) if held is None else held
+    last = stores.commands.book().last_draw(campaign, plan.origin_hash, plan.treatment.digest)
+    return replace(plan, purpose=fence), last + 1
 
 
 def arm_config(
@@ -420,11 +396,7 @@ async def arm_plans(
                 "an arm stops on its budget, never on a fitness: drop the halt fitness", code="arm_halt_refused"
             )
         plans.append(resolve_cycle_plan(armed, config, request.seat(arm), dataset, origin_override=origin_override))
-    _held_to_record(
-        plans,
-        session.store.campaigns.load_group(request.head_to_head_id),
-        standing_arms(session.store, request.head_to_head_id),
-    )
+    _refuse_off_record(plans)
     for plan in plans:
         bound = await cell_bound(plan.session, plan.pipeline_params)
         measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
@@ -460,6 +432,9 @@ def fresh_campaign_id(session: Launch) -> str:
 def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening: Opening | None) -> Session:
     """*adopting* is a draft whose ledger paid toward this cycle before it existed; *opening*'s job
     lands on it once its ledger exists."""
+    seat, draw = plan.purpose if isinstance(plan.purpose, ArmSeat) else None, None
+    if seat is not None:
+        plan, draw = _drawn(plan, seat.head_to_head_id)
     # Never sweep the inner tree here: its name carries the campaign id, so only ANOTHER's dies.
     hop = CycleHop(campaign_id=campaign_id, cycle_id=plan.cycle_id)
     validate_path_component(hop.cycle_id)
@@ -487,6 +462,8 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         root_content_hash=plan.origin_hash,
         treatment=plan.treatment,
         declaration=declaration,
+        draw=draw,
+        label="" if seat is None else seat.arm_key,
         lifecycle_status="active",
     )
     at = CampaignCycle(campaign, hop.cycle_id)
@@ -497,6 +474,20 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     session = bind_resolution(session.bound(at), plan.cycle)
     session.record_resolved_run()
     declare_run_wiring(session, plan.cycle.config.optimization.budget)
+    # Before its manifest, so a draw taken is counted whatever cuts the mint short.
+    if seat is not None:
+        assert opening is not None, "a root joins a campaign on its job"
+        command = opening.job_registry.known(opening.job_id).command
+        joined = CampaignRootRecord(
+            subject=campaigns.root_subject(campaign.campaign_id).key,
+            campaign=seat.head_to_head_id,
+            state="joined",
+            origin=campaign.root_content_hash,
+            treatment=campaign.treatment.digest,
+            draw=draw,
+            command_id=None if command is None else command.command_id,
+        )
+        session.store.commands.append(joined)
     # The mint's commit, last: a mint that dies before it leaves no campaign to list.
     campaigns.create_campaign(campaign)
     # The name labels the bank its newest campaign declares; an inner tree's datasets are the account's.
@@ -506,43 +497,32 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
 
 
 @asynccontextmanager
-async def _record_held(plans: Sequence[CyclePlan], openings: Sequence[Opening]) -> AsyncIterator[Group | None]:
-    """A head-to-head's standing group, held for the act by its first arm's job on the account's book
-    (`CampaignStore.hold_group`) and let go at its end, or with that job."""
+async def _campaign_held(plans: Sequence[CyclePlan], openings: Sequence[Opening]) -> AsyncIterator[None]:
+    """The name of the campaign its roots join, held for the act by its first job on the account's book
+    (`CampaignStore.hold_campaign`) and let go at its end, or with that job."""
     first = plans[0]
     if not isinstance(first.purpose, ArmSeat):
-        yield None
+        yield
         return
-    stores, group_id = first.session.store, _arm_of(first).head_to_head_id
+    stores, name = first.session.store, first.purpose.head_to_head_id
 
     def held() -> str:
         with JobRegistry.attach(stores.jobs_dir).admission_gate():
-            return stores.campaigns.hold_group(group_id, openings[0].job_id)
+            return stores.campaigns.hold_campaign(name, openings[0].job_id)
 
     hold_id = await asyncio.to_thread(held)
     try:
-        yield await asyncio.to_thread(stores.campaigns.load_group, group_id)
+        yield
     finally:
         await asyncio.to_thread(stores.charges.release, hold_id)
 
 
 def _mint_all(
-    plans: Sequence[CyclePlan],
-    *,
-    adopting: str | None,
-    campaign_id: str | None,
-    stored: Group | None,
-    openings: Sequence[Opening],
+    plans: Sequence[CyclePlan], *, adopting: str | None, campaign_id: str | None, openings: Sequence[Opening]
 ) -> Iterator[Session]:
     """Each answered as it lands, so a raise at a later arm leaves the earlier ones owned."""
-    first = plans[0]
-    if isinstance(first.purpose, ArmSeat):
-        stores = first.session.store
-        standing = standing_arms(stores, _arm_of(first).head_to_head_id)
-        record = _held_to_record(plans, stored, standing)
-        if stored is None:
-            stores.campaigns.declare_group(record)
-        plans = _numbered(plans, standing)
+    if isinstance(plans[0].purpose, ArmSeat):
+        _refuse_off_record(plans)
     for i, plan in enumerate(plans):
         yield _minted(
             plan,
@@ -567,8 +547,8 @@ async def mint(
         replace(plan, framing=campaign_framing(plan.session.store, plan.cycle.config, plan.session.dataset))
         for plan in plans
     ]
-    async with _record_held(plans, openings) as stored:
-        minting = _mint_all(plans, adopting=adopting, campaign_id=campaign_id, stored=stored, openings=openings)
+    async with _campaign_held(plans, openings):
+        minting = _mint_all(plans, adopting=adopting, campaign_id=campaign_id, openings=openings)
         # Each off the loop: one naming its job waits on the admission gate.
         while (cycle := await asyncio.to_thread(next, minting, None)) is not None:
             yield cycle

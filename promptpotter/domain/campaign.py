@@ -9,7 +9,7 @@ from pydantic import Field
 from promptpotter.domain.bench import DatasetSplit, PassRefusal
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.paired_reading import CellSet
-from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams
+from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.records.lineage import LaunchClockRecord
 from promptpotter.domain.spend import Budget, CeilingMeter
@@ -79,7 +79,7 @@ class DeterminismClamp(StrictModel):
             "every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the "
             "draw, so without a seed the provider is still free to sample differently on identical input. It rides "
             "`hash_call`, so two campaigns differing only here bank separate replies rather than serving one "
-            "campaign's answer under the other's name. `None` (default) draws each call's seed off the campaign id."
+            "campaign's answer under the other's name. `None` (default) draws each call's seed off the run seed."
         ),
     )
     route_order: dict[str, list[str]] | None = Field(
@@ -94,7 +94,7 @@ class DeterminismClamp(StrictModel):
     )
 
 
-# A head-to-head id or an arm key: one path segment of the arms listing's `<h2h>:<key>`.
+# A campaign's name, or the name a head-to-head asks one of its roots under.
 ArmName = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
 
 
@@ -105,13 +105,6 @@ class ArmSeat(FrozenModel):
     arm_key: ArmName
 
 
-class Arm(ArmSeat):
-    """The head-to-head a campaign is an arm of, frozen at mint."""
-
-    # Arms of one replicate share its draws (`run_clamp`); numbered at the mint by treatment.
-    replicate: int = Field(ge=1)
-
-
 class Optimize(FrozenModel):
     """Every measurement and steer on disk is admissible."""
 
@@ -119,23 +112,24 @@ class Optimize(FrozenModel):
 
 
 class Compare(FrozenModel):
-    """A run of *arm*: it reads only what a fresh run would."""
+    """A fenced search: it reads only what a fresh run would, and of the tenant ruler this version plus its own lines."""
 
     kind: Literal["compare"] = "compare"
-    arm: Arm
+    # The version its campaign's standing roots hold at its mint; ``None`` where a landing found none filed.
+    ruler_version: int | None = Field(ge=0)
 
 
 # What a run is FOR (decisions.md § 0009), declared once: every scope, stamp and meter derives from it.
 Purpose = Annotated[Optimize | Compare, Field(discriminator="kind")]
 
 
-def run_clamp(clamp: DeterminismClamp | None, purpose: Purpose) -> DeterminismClamp | None:
-    """The clamp a run draws and sends under. A head-to-head pins one seed on every arm (`PINNED_LOOP_KEYS`), so an
-    arm's replicate enters it: else N replicates of one treatment make one draw and read as a tight interval. Arms of
-    one replicate share it (common random numbers), so a pair's difference carries no draw-to-draw noise."""
-    if clamp is None or clamp.seed is None or isinstance(purpose, Optimize):
+def run_clamp(clamp: DeterminismClamp | None, draw: int | None) -> DeterminismClamp | None:
+    """The clamp a run draws and sends under. A head-to-head pins one seed on every root (`PINNED_LOOP_KEYS`), so a
+    root's *draw* enters it: else N roots of one treatment make one draw and read as a tight interval. Roots of one
+    draw share it (common random numbers), so a pair's difference carries no draw-to-draw noise."""
+    if clamp is None or clamp.seed is None or draw is None:
         return clamp
-    seed = random.Random(f"{clamp.seed}:{purpose.arm.replicate}").getrandbits(31)
+    seed = random.Random(f"{clamp.seed}:{draw}").getrandbits(31)
     return clamp.model_copy(update={"seed": seed})
 
 
@@ -171,7 +165,7 @@ class RunDeclaration(FrozenModel):
     """What a campaign, an L4 seat and a head-to-head arm each ARE: its spec and its purpose."""
 
     spec: RunSpec
-    # Part of what an arm IS, so two arms of one content never share a run id.
+    # What fences its search; the campaign it is filed under is no part of it (`CampaignRootRecord`).
     purpose: Purpose
 
 
@@ -219,22 +213,6 @@ class CampaignRunsWith(StrictModel):
     vendors: list[VendorModels] = Field(description="Every model in `params`, grouped by vendor in first-seen order")
     optimizer: str = Field(description="The optimizer manifest the root cycle runs")
     budget_rounds: int | None = Field(description="The declared `budget.rounds`: 0 origin only, null no rounds axis")
-
-
-class Group(FrozenModel):
-    """``groups/{id}.json``: campaigns declared as one, for its *purpose*. A head-to-head is a
-    group whose purpose is to compare: what its arms declare alike, and the origin each resolved
-    to; an arm declaring another is refused at its mint."""
-
-    group_id: str
-    purpose: Literal["compare"]
-    created_at: str
-    origin: str
-    # What every arm's cells are graded under (`PartitionRecord.cell_identity`), beside its origin.
-    cell_identity: CellIdentity
-    shared: RunSpec
-    # The tenant ruler's version at open: every arm reads it plus its own lines, never another arm's.
-    ruler_version: int = Field(ge=0)
 
 
 def ceiling_meter(purpose: Purpose) -> CeilingMeter:
@@ -297,7 +275,15 @@ class Campaign(FrozenModel):
     root_content_hash: str
     treatment: Treatment
     declaration: RunDeclaration
+    # Filed at the mint, never edited: the number its seeds draw under (`run_clamp`, `Cycle.rng`), counted per origin
+    # and treatment in its campaign (`CampaignRootRecord.draw`); ``None`` draws under its run seed alone.
+    draw: int | None = Field(None, ge=1)
     lifecycle_status: LifecycleStatus = "active"
+
+    @property
+    def root_name(self) -> str:
+        """What its campaign calls this root: its label, or its id where it holds none."""
+        return self.label or self.campaign_id
 
     @property
     def root_hop(self) -> CycleHop:
