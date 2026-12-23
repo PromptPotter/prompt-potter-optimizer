@@ -1866,7 +1866,7 @@
       },
       "BenchSet": {
         "additionalProperties": false,
-        "description": "The bench set and grader behind a headline; two compare only where every field agrees.",
+        "description": "The bench set and grader behind a headline; two compare only where `graded_apart` names nothing.",
         "properties": {
           "bench_rows": {
             "$ref": "#/components/schemas/CellSet"
@@ -4974,10 +4974,14 @@
       },
       "ContrastArm": {
         "additionalProperties": false,
-        "description": "One arm of the matrix: a treatment, and the campaigns that ran it — its replicates.",
+        "description": "One arm of the matrix: a treatment on an origin, and the campaigns that ran it — its replicates.",
         "properties": {
           "optimizer": {
             "title": "Optimizer",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
             "type": "string"
           },
           "replicates": {
@@ -4996,6 +5000,7 @@
         "required": [
           "optimizer",
           "treatment_digest",
+          "origin",
           "replicates"
         ],
         "title": "ContrastArm",
@@ -8695,7 +8700,7 @@
         "type": "object"
       },
       "GuardDifference": {
-        "description": "One thing two bench headlines can differ on. The first seven are ``BenchSet``'s fields.",
+        "description": "One thing two campaigns ran apart on. The first seven made their headlines two quantities (`PairGuard.differs_on`:\n`campaign.py::graded_apart`'s fields, then the origins' reading); the rest only searched apart, in the order\n`PairGuard.uncontrolled_on` serves them.",
         "enum": [
           "instrument_id",
           "dataset_hash",
@@ -8703,12 +8708,17 @@
           "bench_rows",
           "evaluator_id",
           "models",
-          "origin",
+          "origin_reading",
+          "origin_and_optimizer",
+          "unfenced",
+          "ruler_version",
           "budget",
+          "bench_trigger",
+          "halt_at_fitness",
           "defaults",
           "optimizer_models",
           "human_intervened",
-          "origin_reading"
+          "draws_unpaired"
         ],
         "title": "GuardDifference",
         "type": "string"
@@ -8728,7 +8738,7 @@
         "description": "The campaigns' bench headlines side by side, and whether one bench set graded them all.",
         "properties": {
           "contrasts": {
-            "description": "Every two bench-graded treatments, oldest arm as `a`.",
+            "description": "Every two bench-graded pairs of origin and treatment, oldest arm as `a`.",
             "items": {
               "$ref": "#/components/schemas/ArmContrast"
             },
@@ -9004,7 +9014,7 @@
         "description": "Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone.",
         "properties": {
           "arms": {
-            "description": "An id already declared takes these as further arms, each held to its record.",
+            "description": "An id already declared takes these as further arms, each graded on its bench set; one that searches apart from it is read as not controlled.",
             "items": {
               "$ref": "#/components/schemas/ArmRequest-Input"
             },
@@ -9037,7 +9047,7 @@
         "description": "Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone.",
         "properties": {
           "arms": {
-            "description": "An id already declared takes these as further arms, each held to its record.",
+            "description": "An id already declared takes these as further arms, each graded on its bench set; one that searches apart from it is read as not controlled.",
             "items": {
               "$ref": "#/components/schemas/ArmRequest-Output"
             },
@@ -14758,6 +14768,7 @@
             "title": "Campaign"
           },
           "differs_on": {
+            "description": "What graded the headlines apart.",
             "items": {
               "$ref": "#/components/schemas/GuardDifference"
             },
@@ -14782,7 +14793,15 @@
           },
           "state": {
             "$ref": "#/components/schemas/GuardState",
-            "description": "`differs` on any difference; else `controlled` where every search is a fenced root of that campaign."
+            "description": "`differs` where `differs_on` names anything, and no verdict is served; else `controlled` where a campaign is read against and `uncontrolled_on` names nothing."
+          },
+          "uncontrolled_on": {
+            "description": "What the searches ran apart on, the first in `sentence`: the verdict stands, labelled.",
+            "items": {
+              "$ref": "#/components/schemas/GuardDifference"
+            },
+            "title": "Uncontrolled On",
+            "type": "array"
           }
         },
         "required": [
@@ -14790,6 +14809,7 @@
           "campaign",
           "state",
           "differs_on",
+          "uncontrolled_on",
           "origins"
         ],
         "title": "PairGuard",

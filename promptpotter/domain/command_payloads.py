@@ -577,7 +577,8 @@ class HeadToHeadRequest(StrictModel):
     arms: list[ArmRequest] = Field(
         min_length=1,
         max_length=16,
-        description="An id already declared takes these as further arms, each held to its record.",
+        description="An id already declared takes these as further arms, each graded on its bench set; one that searches "
+        "apart from it is read as not controlled.",
     )
     budget: Budget = Field(
         default_factory=Budget,
