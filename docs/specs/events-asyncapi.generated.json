@@ -5700,6 +5700,7 @@
               "run_wiring",
               "sample_scored",
               "sample_started",
+              "send_admitted",
               "send_waiting",
               "spawned",
               "standing_budget",

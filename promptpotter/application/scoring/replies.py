@@ -80,8 +80,9 @@ async def _held(one: GraderAsk) -> str | None:
     label = filed(CallLabel(one.part, "judge"))
     bound = await request_bound(account_stores(label.node).root.home, spec, one.provider, request)
     paid_by = sending_key(one.provider).paid_by
-    await room(label, bound, model=request.model, paid_by=paid_by)
-    return book.hold(bound, label, what=f"{label.node} on {request.model}", paid_by=paid_by, ledger=None)
+    waited = await room(label, bound, model=request.model, paid_by=paid_by)
+    what = f"{label.node} on {request.model}"
+    return book.hold(bound, label, what=what, paid_by=paid_by, ledger=None, waited=waited)
 
 
 async def _asked(one: GraderAsk, hold: str | None) -> str:

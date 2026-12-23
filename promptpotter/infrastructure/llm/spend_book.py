@@ -25,6 +25,7 @@ from promptpotter.domain.records.money import (
     ReplayMetered,
     ReplayPart,
     RootFiling,
+    SendAdmitted,
     SendWaiting,
     SentPart,
     WaitedOn,
@@ -529,15 +530,24 @@ class SpendBook:
                 held_by = tuple(book._holds_out(money, host=False, beside=None))
         return held_by
 
-    def hold(self, bound: SendBound, label: CallLabel, *, what: str, paid_by: KeySource, ledger: str | None) -> str:
+    def hold(
+        self,
+        bound: SendBound,
+        label: CallLabel,
+        *,
+        what: str,
+        paid_by: KeySource,
+        ledger: str | None,
+        waited: str | None = None,
+    ) -> str:
         """THE door a call's or a cell's hold opens through, which never waits: refused as `reading`
         reads it, held out (`HeldOut`) where only other holds fill the room it asks (a cell's first
         send is handed back to its phase; any other send waits in `room`), else one write on the
-        account, under its run's open cell or else its job."""
+        account, under its run's open cell or else its job, at the id its wait named (*waited*, `room`'s)."""
         parent = draws_on(self, money := self.charges.money())
         if self._reading(money, parent, bound, label, what, paid_by):
             raise HeldOut(what)
-        hold_id = uuid.uuid4().hex
+        hold_id = uuid.uuid4().hex if waited is None else waited
         self.charges.file(
             Hold.account(
                 hold_id,
@@ -549,6 +559,8 @@ class SpendBook:
                 ledger=ledger,
             )
         )
+        if waited is not None:
+            append_record(SendAdmitted(hold_id=waited))
         return hold_id
 
     def expected(self, bound: SendBound, node: str) -> SendBound:
@@ -792,12 +804,6 @@ def reservation_left() -> SendBound:
     )
 
 
-def file_wait(label: CallLabel, held_by: tuple[Hold, ...]) -> None:
-    """A send held out only by *held_by*, filed once as it starts to wait (`SendWaiting`)."""
-    waits_on = tuple(WaitedOn(hold_id=h.hold_id, node=h.node, holds=h.bound) for h in held_by)
-    append_record(SendWaiting(send_id=uuid.uuid4().hex, node=label.node, kind=label.kind, waits_on=waits_on))
-
-
 async def until_moved(
     book: SpendBook,
     bound: SendBound,
@@ -806,7 +812,7 @@ async def until_moved(
     what: str,
     paid_by: KeySource,
     waits_on: tuple[Hold, ...],
-    pause: PauseHandle | None = None,
+    pause: PauseHandle | None,
 ) -> None:
     """THE wait for room: until *book*'s reading of *bound* is no longer held out by *waits_on*
     (admitted, refused, or held out by another set) or *pause* is pressed. Raises nothing: its
@@ -825,29 +831,30 @@ async def until_moved(
 
 
 async def room(
-    label: CallLabel, bound: SendBound, *, model: str | None, paid_by: KeySource, told: bool = False
-) -> bool:
+    label: CallLabel, bound: SendBound, *, model: str | None, paid_by: KeySource, waited: str | None = None
+) -> str | None:
     """Until the door (`SpendBook.hold`) would admit *bound*, awaited BEFORE its send takes a
     ticket or a slot: a waiter holds none, so every hold it waits on closes without it. A node's
     send and a cell's resend wait here; a cell's first send held out is handed back to its scoring
-    phase, which waits in its own order (`scoring/turns.py::_ScoringPhase.wait`). Holds what
-    `SpendBook.expected` reads; files one `SendWaiting` per send (*told*: filed already) and answers
-    whether it has filed one."""
+    phase, which sends it again as its own calls land. Holds what `SpendBook.expected` reads. Files
+    one `SendWaiting` per hold waited for and answers that hold's id, which its caller takes at
+    `SpendBook.hold` and hands back here where the door held it out again (*waited*)."""
     label = filed(label)
     if (book := bound_book()) is None:
-        return told
+        return waited
     asked = book.expected(bound, label.node)
     what = f"{label.node} on {model}" if model else label.node
     pause = run_scope().pause
     while held_by := book.reading(asked, label, what=what, paid_by=paid_by):
-        if not told:
-            file_wait(label, held_by)
-            told = True
+        if waited is None:
+            waited = uuid.uuid4().hex
+            waits_on = tuple(WaitedOn(hold_id=h.hold_id, node=h.node, holds=h.bound) for h in held_by)
+            append_record(SendWaiting(hold_id=waited, node=label.node, kind=label.kind, waits_on=waits_on))
         if pause is not None and pause.pause_requested():
             raise asyncio.CancelledError(f"{what} room wait aborted")
-        waited = until_moved(book, asked, label, what=what, paid_by=paid_by, waits_on=held_by, pause=pause)
-        await _held(waited, f"{what} room")
-    return told
+        moved = until_moved(book, asked, label, what=what, paid_by=paid_by, waits_on=held_by, pause=pause)
+        await _held(moved, f"{what} room")
+    return waited
 
 
 @contextmanager
@@ -892,6 +899,7 @@ class Admission:
         model: str | None,
         provider: str | None,
         paid_by: KeySource,
+        waited: str | None = None,
     ) -> None:
         self._book = book
         self._label = label
@@ -914,6 +922,7 @@ class Admission:
             what=what,
             paid_by=paid_by,
             ledger=self._charges.held_on(self._ledger.path),
+            waited=waited,
         )
 
     def _price(self, part: Billed) -> _Part:
@@ -969,10 +978,17 @@ class Admission:
 
 @contextmanager
 def admitted(
-    label: CallLabel, bound: SendBound, *, model: str | None, provider: str | None, paid_by: KeySource
+    label: CallLabel,
+    bound: SendBound,
+    *,
+    model: str | None,
+    provider: str | None,
+    paid_by: KeySource,
+    waited: str | None = None,
 ) -> Iterator[Admission]:
     label = filed(label)
-    admission = Admission(require_spend_book(label.node), label, bound, model=model, provider=provider, paid_by=paid_by)
+    book = require_spend_book(label.node)
+    admission = Admission(book, label, bound, model=model, provider=provider, paid_by=paid_by, waited=waited)
     try:
         yield admission
     finally:

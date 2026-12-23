@@ -28,7 +28,6 @@ from promptpotter.domain.paired_reading import ArmKey, PassArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.records.money import Hold
 from promptpotter.domain.records.provider import FlightWaiting
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedCell
@@ -36,7 +35,7 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, file_wait, filed, until_moved
+from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
@@ -291,8 +290,6 @@ class _ScoringPhase[K: Hashable]:
     catching: dict[tuple[ArmKey, int], _CatchUp] = field(default_factory=dict)
     prior_scored: dict[ArmKey, set[str]] = field(default_factory=dict)
     caught: dict[ArmKey, list[GradedCell]] = field(default_factory=dict)
-    # The holds its stall last filed a `SendWaiting` on.
-    waited: tuple[Hold, ...] = ()
     # The book is asked for each grader's hold under it, one row's asks at a time, in the turns' read order (J16).
     entry: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -669,27 +666,14 @@ class _ScoringPhase[K: Hashable]:
     async def wait(self, walk: Walk, armed: LookaheadWindow) -> None:
         calls = self.outstanding()
         full = self.client.room(self) <= 0
-        polls: list[asyncio.Future[object]] = []
         if not calls and not full:
-            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds (a full
-            # enclosing level included: no wait on a sibling run); where only other holds fill this book's room,
-            # the phase waits for the book's next write to change what it reads: a cell's first send held out
-            # waits here, in its phase's order, never at its door.
-            book, cell, payer = self.book, self.cell, self.payer
-            if (
-                book is None
-                or cell is None
-                or self.affordable() != 0
-                or not (waits_on := book.reading(cell, self.label, what=NEXT_CELL, paid_by=payer))
-            ):
-                at = f"{len(walk.results)}/{walk.budget}"
-                raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
-            if waits_on != self.waited:
-                # One per stall: re-entered by a press or another phase's freed room, it files nothing new.
-                file_wait(self.label, waits_on)
-                self.waited = waits_on
-            stall = until_moved(book, cell, self.label, what=NEXT_CELL, paid_by=payer, waits_on=waits_on)
-            polls.append(asyncio.ensure_future(stall))
+            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds. Every hold
+            # its book counts out is a call of this phase, so with none out nothing else fills the room.
+            if self.book is not None and self.cell is not None:
+                self.book.reading(self.cell, self.label, what=NEXT_CELL, paid_by=self.payer)
+            at = f"{len(walk.results)}/{walk.budget}"
+            raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
+        polls: list[asyncio.Future[object]] = []
         watched = set[asyncio.Future[Any]](calls)
         rung_by = run_control().rung_by
         if rung_by and armed[:2] != effective_lookahead(MAX_SPEED, self.ceiling)[:2]:

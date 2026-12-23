@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
@@ -8,6 +9,7 @@ from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis, level_of
 from promptpotter.domain.l4.proxies import outer_cells
+from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.paired_reading import ArmKey, MeasurandUnit, level_text
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import InitOpened, PassOpened
@@ -21,6 +23,7 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
+from promptpotter.domain.records.money import SendAdmitted, SendWaiting
 from promptpotter.domain.records.passes import CellBeatRecord, FoldBasisRecord, SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
@@ -56,6 +59,8 @@ NarratedRecord = (
     | ErrorRecord
     | ProviderHoldRecord
     | ProviderEasedRecord
+    | SendWaiting
+    | SendAdmitted
 )
 
 # The look-ahead worded, the panel's and the readout's; `{name}` is `SampleLookahead`'s field.
@@ -107,7 +112,7 @@ def lookahead_axes(held: int | str, abreast: LookaheadAbreast) -> str:
 # Each round's last close, as the line's standing holds them (`StandingRounds.rounds`).
 type Closes = Mapping[int, RoundClosedRecord]
 
-# `status` lasts to the next status or run-phase declaration, `hold` while its sender is held,
+# `status` lasts to the next status or run-phase declaration, `hold` while its sender is held or its send waits for room,
 # `round` to the next round, `run` to the next launch.
 Lifetime = Literal["status", "hold", "round", "run"]
 # What waits: an LLM call by its id, a scoring cell by its round, arm and bank row.
@@ -259,6 +264,8 @@ class Narration:
         self._labels: dict[ArmKey, str] = {}
         # Each held sender's hold and the row that said it: the one hold tracker every reader shares.
         self._held: dict[str, tuple[ProviderHoldRecord, str]] = {}
+        # By the hold it waits to take, the row that said each send waiting for room other holds fill.
+        self._unadmitted: dict[str, str] = {}
         # Each open wait's last said reading (its detail, its inner campaign), until its answer lands.
         self._waits: dict[_Wait, tuple[str | None, CycleHop | None]] = {}
         self._bench: _BenchPass | None = None
@@ -312,6 +319,7 @@ class Narration:
             case RunPhaseRecord():
                 return self._run_phase(record, live)
             case RoundClosedRecord():
+                self._unadmitted.clear()
                 if self.restates(record, closes, live):
                     return _restated(record)
                 lead = _lead({**closes, record.round: record})
@@ -335,6 +343,14 @@ class Narration:
                     return None
                 after = f"after {duration_words(record.held_s)}"
                 return _Line("success", f"{record.sender} answers again", after)
+            case SendWaiting():
+                self._unadmitted[record.hold_id] = key
+                out = Counter((held.node or "a run", budget_text(held.holds)) for held in record.waits_on)
+                holds = "; ".join(f"{n} out for {node}, each up to {most}" for (node, most), n in out.items())
+                return _Line("quiet", f"{record.node} waits for spend room", holds, "hold")
+            case SendAdmitted():
+                self._unadmitted.pop(record.hold_id, None)
+                return None
             case _:
                 assert_never(record)
 
@@ -343,7 +359,7 @@ class Narration:
             case "status":
                 return row.declared == self._declared
             case "hold":
-                return any(said == row.said.key for _, said in self._held.values())
+                return row.said.key in (*(said for _, said in self._held.values()), *self._unadmitted.values())
             case "round":
                 return row.entered == self._entered
             case "run":
@@ -468,6 +484,7 @@ class Narration:
         if isinstance(record.state, Running):
             self._launched += 1
         self._held.clear()
+        self._unadmitted.clear()
         if (stop := record.stop_reading(None)) is not None:  # worded alone: a failed stop's line is its error's
             assert stop.stop_reason is not None, "a declared stop names its reason"
             if STOP_REASON_INFO[stop.stop_reason].outcome is StopOutcome.FAILED:  # its error's

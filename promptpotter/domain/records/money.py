@@ -383,14 +383,21 @@ class WaitedOn(FrozenModel):
 
 class SendWaiting(CycleRecord):
     """A send its book's settled spend has room for, held out by other sends' holds: it waits, holding no ticket,
-    slot or hold, for the account's book's next write (`spend_book.py::until_moved`). Filed once per wait: a node's
-    send or a cell's resend at its door (`spend_book.py::room`), a scoring phase's stall on its next cell."""
+    slot or hold, for the account's book's next write (`spend_book.py::room`). Filed once per wait, naming the hold
+    it waits to take, which its `SendAdmitted` closes it by."""
 
     record_type: Literal["send_waiting"] = "send_waiting"
-    send_id: str
+    hold_id: str
     node: str
     kind: TokenUsageKind
     waits_on: tuple[WaitedOn, ...]
+
+
+class SendAdmitted(CycleRecord):
+    """A send that waited took the hold its `SendWaiting` named (`spend_book.py::SpendBook.hold`)."""
+
+    record_type: Literal["send_admitted"] = "send_admitted"
+    hold_id: str
 
 
 class PricedKeyRecord(CycleRecord):

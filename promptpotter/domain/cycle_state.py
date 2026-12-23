@@ -56,13 +56,7 @@ from promptpotter.domain.records.lineage import (
     SpawnedRecord,
 )
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord
-from promptpotter.domain.records.money import (
-    PricedKeyRecord,
-    SendWaiting,
-    SentPart,
-    StandingBudgetRecord,
-    TokenUsageRecord,
-)
+from promptpotter.domain.records.money import PricedKeyRecord, SentPart, StandingBudgetRecord, TokenUsageRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import (
     BenchScoredRecord,
@@ -535,10 +529,6 @@ class CycleState:
         # Each round's cells this ledger's own closes bought (walked, no replay answering): a rewound
         # round buys again; a restatement buys nothing.
         self.bought: dict[int, int] = {}
-        # The waits for room other sends' holds fill, by id (a node's send or a cell's resend at its door, a
-        # scoring phase's stall for its next cell): each closes at the next answered part of its kind (oldest
-        # first), its round's close or its run's pause or stop.
-        self.waiting: dict[str, SendWaiting] = {}
 
     def forked(self) -> CycleState:
         """A fork's start, its parent's state at the cut: the chain's rounds, arms, holds, narration
@@ -581,14 +571,6 @@ class CycleState:
             self._audit(cast("_Audited", record))
         if isinstance(record, _ROUND_STEPS):
             self._step(cast("_RoundStep", record))
-        match record:
-            case SendWaiting():
-                self.waiting[record.send_id] = record
-            case TokenUsageRecord(money=SentPart(kind=kind)):
-                if (sent := next((at for at, w in self.waiting.items() if w.kind == kind), None)) is not None:
-                    del self.waiting[sent]
-            case RoundClosedRecord() | RunPhaseRecord(state=Paused() | Ended()):
-                self.waiting.clear()
         # A declared bench carries the line's readings, graded off passes a fork's own ledger never holds.
         benched = (
             (record.bench.origin, record.bench.selected)

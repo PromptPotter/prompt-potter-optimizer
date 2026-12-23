@@ -54,7 +54,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 17,745 · `test_facts` 244 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, 12-23) | `p_served` 3 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24i |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, 12-23) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24i |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -254,7 +254,7 @@ inert: the step door (history behind `ceb9298d6c14fd05`), a reset (reads no ledg
 r16j, desk 4, box not counted; r16f, 12-23: a figure states what was counted; r16m, 12-23: a seat states no money, and its every send asks each
 enclosing book; r16h, 12-23: a cell's parts are read once; r16k, 12-23: a figure beside a cap is the cap's count, and an L4 seat's
 step is what its run read and wrote, replays included; r16n, 12-23: a step's cost is read once, or reads unread; r16p, 12-23:
-what a bound has left is unknown where its count is) · probe: none yet; 7 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+what a bound has left is unknown where its count is) · probe: none yet; 3 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -262,8 +262,8 @@ payer reads the account only past `holds_own_sends`; an unknown part makes a USD
 
 **R16β · a hold is what the node's declared caps can spend**: D1 and D2 landed by r16b with r16b2 (12-16: a send
 held out only by others' holds waits for its book's next write, a node's send and a cell's resend at its door
-(`room`), a cell's first send with its scoring phase, which is handed it back unsent and sends its rows in its own
-order, one poll `spend_book.py::until_moved`; the planner reads every level the door refuses on; a Harbor node's
+(`room`), a cell's first send with its scoring phase, which is handed it back unsent and sends its rows again in
+its own order as its calls land, one poll `spend_book.py::until_moved`; the planner reads every level the door refuses on; a Harbor node's
 `context_limit` holds its episode), judged by h16c's `potter/capped-room` legs; the replayed outer cell (D3)
 landed by r16e2 (12-16) on r16e link A's key half, judged by `scn/r16e`; D5 and D6 landed by r16c (12-17: an
 unread replay meters at its bound or is refused `no_rate`; a banked reply and a cell row count their sends that
@@ -277,21 +277,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   $0.2367 → $0.0526 a cell at 16000). What stands is the paid re-test, which needs #100's definition, not built
   (the operator, 12-16: land without it). Size `context_limit` so `#cells × 16 × (0.0016896 + L×1e-7) ≤ 0.50`.
   **Re-test:** #100's definition at `--max-usd 0.50` sends its origin cells.
-- **A wait closes on a sibling's answer, never knowingly its own** (h16e, 12-16; h16e's `potter/capped-graded` is
-  the first leg filing a `SendWaiting`, 3 waits of `simpleqa:grade` judges on `backend_cell` holds):
-  `domain/cycle_state.py::CycleState.feed` closes the oldest `SendWaiting` of a kind at the next answered part of
-  that kind, and `spend_book.py::file_wait` mints a `send_id` no hold carries; on that leg all three close on
-  another waiter's answer. Root: the wait names the hold its send then takes and closes on it (`room` → its two
-  callers → `admitted` → `SpendBook.hold`), the field renamed for what it holds (L, one step). Chain r16f, which
-  owns the `SendWaiting` record whole with its reader (r16f's reader: `p_unread_fields` 1, `waits_on`).
-  **Re-test:** `a_waiting_send_names_holds_that_were_open` gains "each wait a hold closes is closed by the hold it
-  names", green on `potter/capped-graded`, and a surface reads `waits_on`.
-- **`_ScoringPhase.wait`'s stall branch is entered by no leg** (h16e, 12-16; six legs instrumented, L4, forks,
-  crossover and resumed not): `application/scoring/turns.py:599-618` needs a hold under the run's job that is no
-  call of the phase while the phase has none out, which by reading nothing opens. Root: delete the branch and
-  `_ScoringPhase.waited`, unless r16f's first step, counting its entries over the whole offline run, finds one: then
-  that sender is the leg to add. Chain r16f. **Re-test:** `git grep -c "self.waited" --
-  promptpotter/application/scoring/turns.py` prints nothing, every leg UNMOVED.
 - **A campaign's share leaves out holds the cap counts** (r16f, 12-23; its prompt half closed by r16k, 12-23; r16p,
   12-23: `domain/money_admit.py::CampaignShare` says "at least" where it does): the share still leaves out what
   unpriced bills hold, so it states a smaller spend than the run stops on. Root: a spend read beside a cap is the count
@@ -300,14 +285,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   files `BenchPasses.reserve_usd` as a figure where a bench part went unpriced. Filed unknown, the cap reads no count
   and `potter/capped-unmeasured` stops `no_rate` in round 1, a moved decision. Root: the reserve is filed beside its
   count of unpriced parts, a filed shape. **Re-test:** a set-aside over an unpriced bench part names that part.
-- **One word, `waiting`, names two concepts** (r16f, 12-23): `domain/records/provider.py::FlightRecord` files the
-  throttled flight under it, `domain/cycle_state.py::CycleState` the sends held out by others' holds. Root: one name
-  each. **Re-test:** `git grep -nE "\bwaiting:" -- promptpotter/domain/records/provider.py
-  promptpotter/domain/cycle_state.py` names one of the two.
-- **A refused ask's exception is never retrieved** (r16f, 12-23): in `scoring/turns.py` an `asking:<sid>` task ending in
-  `SendRefusedError` as the phase stops on another row's refused ask logs "Task exception was never retrieved". Root:
-  the phase reads the end of every task it started. **Re-test:** a phase stopping on one of two refused asks logs no
-  such line.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -702,7 +679,7 @@ served field has a reader; r24f-2, 12-17: a run's spend is one served sentence e
 narrowing states only what differs from the layer it is laid over, and the word heading a spend figure or a facet
 is served; r24g, 12-23: a cycle is named by its served address on every read and command) · next: r24i · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
-`p_unread_fields` 1 (`SendWaiting.waits_on`, r16f's reader); `git ls-files webapp/lib/derivations` 25 files ·
+`p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 - **An inner row names its outer arm by its id** (r02b, 12-16): `domain/narration.py::on_enclosing_ray` words
