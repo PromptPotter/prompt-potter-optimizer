@@ -355,8 +355,9 @@ class CampaignStore:
 
     def roots(self, campaign: str) -> dict[str, Campaign]:
         """The roots standing in *campaign* by their names there, oldest first: one its log names and no manifest does
-        (its mint cut short, or its delete done) stands in none."""
-        listed = sorted(self.list_campaigns(lifecycle="all"), key=lambda root: root.created_at)
+        (its mint cut short, or its delete done) stands in none, nor does a deleted one whose kept manifest names it."""
+        kept = (root for root in self.list_campaigns(lifecycle="all") if root.lifecycle_status != "deleted")
+        listed = sorted(kept, key=lambda root: root.created_at)
         lines = [(line, root) for root in listed if (line := self.standing(root)) is not None]
         return {line.name: root for line, root in lines if line.campaign == campaign}
 
@@ -369,8 +370,8 @@ class CampaignStore:
         theirs = None if holder in (None, job_id) else money.of_subject("campaign_name", campaign, holder)
         if theirs is not None and theirs.hold_id in money.open:
             raise ConflictError(
-                f"another act is minting arms of head-to-head {campaign}; nothing was minted, so retry once it ends",
-                code="head_to_head_busy",
+                f"another act is minting roots of {campaign}; nothing was minted, so retry once it ends",
+                code="campaign_busy",
                 details={"job_id": holder},
             )
         held = money.refiling(Hold.campaign(job_id, campaign))

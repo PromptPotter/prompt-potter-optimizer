@@ -38,9 +38,8 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     assert not [s.id for s in bench_rows if f'"{s.query}"' in content], "a bench row reached the resolver"
 
     async def opened_schema() -> object:
-        with built_stores.drafts.hold(draft.draft_id) as claim:
-            async with init_mint.open_source(built_stores, None, None, claim=claim, served=served) as opened:
-                return opened.session.pipeline_read.declared_schema()
+        async with init_mint.open_source(built_stores, None, None, draft_id=draft.draft_id, served=served) as opened:
+            return opened.session.pipeline_read.declared_schema()
 
     checked = draft_pipeline(built_stores, draft, served).read.declared_schema()
     assert asyncio.run(opened_schema()) == checked, (

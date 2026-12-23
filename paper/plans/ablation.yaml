@@ -1,11 +1,15 @@
 # The preprint ablation rows (paper/README.md § The sequence, item 7) on the first run to publish: only
-# `escalation_ladder` differs. `own` lays no axis, so every arm runs the dataset's head-to-head budget.
-head_to_head_id: m14-ladder
-dataset_name: justlogic/d234-held
-arms:
-  l1: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: l1}}}}
-  l1_l2: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: l1_l2}}}}
-  full: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: full}}}}
-replicates: 3
-budgets:
-  own: {}
+# `escalation_ladder` differs. The start names no budget, so every root runs the dataset's own.
+starts:
+  - dataset_name: justlogic/d234-held
+    into: m14-ladder-own
+    roots:
+      - {label: l1-s1, patch: &l1 {config_overrides: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: l1}}}}}}
+      - {label: l1-s2, patch: *l1}
+      - {label: l1-s3, patch: *l1}
+      - {label: l1_l2-s1, patch: &l1_l2 {config_overrides: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: l1_l2}}}}}}
+      - {label: l1_l2-s2, patch: *l1_l2}
+      - {label: l1_l2-s3, patch: *l1_l2}
+      - {label: full-s1, patch: &full {config_overrides: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: full}}}}}}
+      - {label: full-s2, patch: *full}
+      - {label: full-s3, patch: *full}

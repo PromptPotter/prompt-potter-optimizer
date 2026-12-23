@@ -1,14 +1,21 @@
 # The comparability run (docs/specs/roadmap.md § The bench, Order item 5): one target model,
-# grader and bench set; only the optimizer differs. Calls are held equal as USD under the arm's
-# `search_incurred` meter at one cell price; `price-head-to-head` reports each arm's calls.
-head_to_head_id: bbeh-cmp
-dataset_name: bbeh
-arms:
-  potter: {optimizer: potter}
-  capo: {optimizer: capo}
-  levi: {optimizer: levi}
-  gepa: {optimizer: gepa}
-replicates: 3
-budgets:
-  # `rounds: unbounded` lifts the dataset's round cap, so the money alone binds.
-  usd4: {usd: 4.0, rounds: unbounded}
+# grader and bench set; only the optimizer differs. Calls are held equal as USD under each root's
+# `search_incurred` meter at one cell price; the start's preview reports each root's calls.
+starts:
+  - dataset_name: bbeh
+    into: bbeh-cmp-usd4
+    # `rounds: unbounded` lifts the dataset's round cap, so the money alone binds.
+    budget: {usd: 4.0, rounds: unbounded}
+    roots:
+      - {label: potter-s1, patch: &potter {config_overrides: {optimizer: potter}}}
+      - {label: potter-s2, patch: *potter}
+      - {label: potter-s3, patch: *potter}
+      - {label: capo-s1, patch: &capo {config_overrides: {optimizer: capo}}}
+      - {label: capo-s2, patch: *capo}
+      - {label: capo-s3, patch: *capo}
+      - {label: levi-s1, patch: &levi {config_overrides: {optimizer: levi}}}
+      - {label: levi-s2, patch: *levi}
+      - {label: levi-s3, patch: *levi}
+      - {label: gepa-s1, patch: &gepa {config_overrides: {optimizer: gepa}}}
+      - {label: gepa-s2, patch: *gepa}
+      - {label: gepa-s3, patch: *gepa}

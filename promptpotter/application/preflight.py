@@ -11,7 +11,6 @@ from promptpotter.application.session import Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
-from promptpotter.domain.campaign import ArmSeat
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.connector import BackendUnreachableError
@@ -154,8 +153,8 @@ def run_preflight_checks(
     return tuple(note for note in found if note is not None)
 
 
-def refuse_arm_below_round(
-    arm: ArmSeat,
+def refuse_root_below_round(
+    root: str,
     res: Resolution,
     *,
     search: int,
@@ -163,31 +162,30 @@ def refuse_arm_below_round(
     unpriced: Sequence[str],
     measured_cell_usd: float | None,
 ) -> None:
-    """Asked as the arm is planned, before its key is taken: stopped inside round 1 it is still graded beside the arms
-    that searched. A first run has no billed price, so the bound prices it, and an arm neither prices is refused rather
+    """Asked as *root* is planned, before its label is taken: stopped inside round 1 it is still graded beside the roots
+    that searched. A first run has no billed price, so the bound prices it, and a root neither prices is refused rather
     than let through. *unpriced* names the routes no rate prices, where the backend bounds the cell."""
     budget = res.cycle.config.optimization.budget
     # Capped at no round, it opens none: its origin alone is graded.
     if (cap := budget.usd) is None or budget.rounds == 0:
         return
-    where = f"arm {arm.arm_key} of head-to-head {arm.head_to_head_id}"
     if cell_usd is None and measured_cell_usd is None:
         bound = f"no rate on file prices {', '.join(unpriced)}" if unpriced else "the backend bounds no cell"
         raise OperatorInputError(
-            f"{where} cannot be shown to close one round under its {usd_text(cap)}: no archived run prices a cell on "
+            f"{root} cannot be shown to close one round under its {usd_text(cap)}: no archived run prices a cell on "
             f"these models and {bound}. Nothing was minted. Measure the origin once with a plain campaign on this "
-            "dataset, or bound the arms by tokens or rounds with no dollar cap.",
-            code="arm_unpriced",
+            "dataset, or bound the roots by tokens or rounds with no dollar cap.",
+            code="root_unpriced",
             next_acts=(MINT_FRESH,),
         )
     short = check_cap_funds_round(res, cap, search, cell_usd, measured_cell_usd)
     if short is None:
         return
     raise OperatorInputError(
-        f"{where} cannot close one round: its {usd_text(cap)} is under the {usd_text(short.need)} "
+        f"{root} cannot close one round: its {usd_text(cap)} is under the {usd_text(short.need)} "
         f"{'one round is expected to cost' if short.billed else 'certain to close one'}. "
-        f"{short.costing}. Nothing was minted: raise the head-to-head's budget, "
-        "which every arm runs, or size this arm's round down with its own knobs.",
+        f"{short.costing}. Nothing was minted: raise the start's budget, "
+        "which every root runs, or size this root's round down with its own knobs.",
         code="spend_cap_below_round",
     )
 

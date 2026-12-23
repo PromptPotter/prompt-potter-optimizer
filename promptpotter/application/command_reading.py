@@ -2,17 +2,20 @@
 status, and for a launch each job it launched (its cycle's stop since the launch, worded by `STOP_REASON_INFO`, or how
 its job left before any run). The host's task, the `command` read and the `cancel` of a launch read it here."""
 
+import contextlib
 from collections.abc import Collection
 from typing import Literal, NamedTuple
 
+from promptpotter.application.cycle_addressing import resolve_subject
+from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.jobs.launcher.admission import PassStoppedError
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
 from promptpotter.domain.command_events import CommandAckRecord, CommandRecord, CommandStatus
 from promptpotter.domain.command_kinds import CommandKind, NextAct, acts_filed, filable
-from promptpotter.domain.command_payloads import HeadToHeadRequest
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.command_payloads import RootsPayload
+from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import Job
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
@@ -29,7 +32,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.command_log import VoidCause
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import NotFoundError
+from promptpotter.shared.errors import NotFoundError, OperatorInputError
 
 type TaskStatus = Literal["working", "input_required", "completed", "failed", "cancelled"]
 
@@ -187,40 +190,60 @@ def campaign_roots(stores: Stores, campaign: str) -> dict[str, Campaign]:
     return stores.campaigns.roots(campaign)
 
 
-class RefusedArm(FrozenModel):
-    """A head-to-head's arm that minted no campaign, by its seat's key: the refusal its job's END line filed, whole,
-    and the command that asked it. Every reader of the head-to-head names it; none counts an arm fewer."""
+class RefusedRoot(FrozenModel):
+    """A root asked of *campaign* that was never minted, by the label its job filed: the refusal its job's END line
+    filed, whole, and the command that asked it. Every reader of the campaign names it; none counts a root fewer."""
 
-    head_to_head_id: str
-    arm_key: str
+    campaign: str
+    label: str
     command_id: str
     refusal: Refusal
     # Its head line; each surface words `refusal` beneath it with its own verbs.
     said: Said
 
 
-def refused_arms(stores: Stores, head_to_head_ids: Collection[str]) -> list[RefusedArm]:
-    """Each arm of *head_to_head_ids* whose newest ask ended refused before it minted, in the order asked, off the
-    account's filings and their jobs' lines. An arm asked again reads as that ask: in flight or minted, it is none."""
+def _campaign_of(stores: Stores, asked: RootsPayload, command_id: str) -> str:
+    """The campaign its roots were asked of, as its act named it; a copy whose source is gone names its act's."""
+    source = None
+    if asked.copies and (address := asked.roots[0].from_) is not None:
+        with contextlib.suppress(NotFoundError, OperatorInputError):
+            source = stores.campaigns.campaign(resolve_subject(stores, Subject.parse_address(address)).campaign_id)
+    return campaign_asked(stores, asked.into, command_id, source)
+
+
+def refused_roots(stores: Stores, campaigns: Collection[str]) -> list[RefusedRoot]:
+    """Each root of *campaigns* whose newest ask ended refused before it minted, in the order asked, off the account's
+    filings and their jobs' lines. One asked again reads as that ask: in flight or minted, it is none; nor is one whose
+    label a job minted a root under that stands there still, whatever its campaign calls that root now."""
     jobs, book = JobRegistry.attach(stores.jobs_dir), stores.commands.book()
-    asked: dict[tuple[str, str], RefusedArm | Refusal | None] = {}
+    asked: dict[tuple[str, str], RefusedRoot | Refusal | None] = {}
+    minted: dict[tuple[str, str], set[str]] = {}
     for _, filed in book.lines():
-        arms, end = getattr(filed.payload, "head_to_head", None), book.end(filed.command_id)
-        if not isinstance(arms, HeadToHeadRequest) or (h2h_id := arms.head_to_head_id) not in head_to_head_ids:
+        if not isinstance(payload := filed.payload, RootsPayload) or not payload.roots:
             continue
+        if (campaign := _campaign_of(stores, payload, filed.command_id)) not in campaigns:
+            continue
+        end = book.end(filed.command_id)
         for launch in end.effect.launches if end is not None and isinstance(end.effect, LaunchedEffect) else ():
-            if launch.arm is None or (job := jobs.get(launch.job_id)) is None:
+            if launch.label is None or (job := jobs.get(launch.job_id)) is None:
                 continue
+            seat = campaign, launch.label
+            if job.hop is not None:
+                minted.setdefault(seat, set()).add(job.hop.campaign_id)
             refusal = jobs.refusal(job) if job.hop is None else None
-            asked[h2h_id, launch.arm] = refusal and RefusedArm(
-                head_to_head_id=h2h_id,
-                arm_key=launch.arm,
+            asked[seat] = refusal and RefusedRoot(
+                campaign=campaign,
+                label=launch.label,
                 command_id=filed.command_id,
                 refusal=refusal,
-                said=Said(key="refused_arm", tone="warn", label=f"Arm {launch.arm} minted no campaign"),
+                said=Said(key="refused_root", tone="warn", label=f"Root {launch.label} was never minted"),
             )
-    minted = {(h2h_id, key) for h2h_id in head_to_head_ids for key in campaign_roots(stores, h2h_id)}
-    return [arm for seat, arm in asked.items() if isinstance(arm, RefusedArm) and seat not in minted]
+    standing = {name: {root.campaign_id for root in campaign_roots(stores, name).values()} for name in campaigns}
+    return [
+        root
+        for (campaign, label), root in asked.items()
+        if isinstance(root, RefusedRoot) and not minted.get((campaign, label), set()) & standing[campaign]
+    ]
 
 
 def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandReading:

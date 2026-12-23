@@ -10,7 +10,6 @@ from promptpotter.domain.command_payloads import CYCLE_ADDRESS_CHARS, CliSpelled
 from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.export import EXPORT_TIER_INFO, ExportTier
-from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.hierarchy import ListingLifecycle
 from promptpotter.domain.scoring import SampleStatus
 
@@ -55,7 +54,7 @@ class ArchiveInventoryInput(ReadInput):
 
 
 class EvidenceInput(ReadInput):
-    """The cross-subject read: the bench head-to-head, roster, comparability, replicates and
+    """The cross-subject read: the bench side by side, roster, comparability, replicates and
     decomposition, then a merged interval per subject with every pairwise test under the selected
     metric."""
 
@@ -197,16 +196,6 @@ class CycleExportInput(CycleAddressed, ReadInput):
     cli_spellings: ClassVar[dict[str, str]] = {"tier": "--tier"}
 
     tier: ExportTier = Field(description="; ".join(f"{tier}: {info.label}" for tier, info in EXPORT_TIER_INFO.items()))
-
-
-class HeadToHeadPriceInput(ReadInput):
-    """What a head-to-head plan costs before any of it is minted, in dollars, calls and wall
-    clock; each budget point carries the ``head-to-head`` payload that mints its arms.
-
-    A read despite the POST: no LLM call is made and nothing is minted.
-    """
-
-    plan: HeadToHeadPlan = Field(description="The head-to-head plan (`HeadToHeadPlan`).")
 
 
 class DatasetCellsInput(ReadInput):

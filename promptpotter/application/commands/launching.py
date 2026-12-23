@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import functools
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, replace
@@ -27,14 +28,14 @@ from promptpotter.application.datasets.authored import (
 )
 from promptpotter.application.datasets.draft_build import checkin_provider, draft_launch_refusal
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
-from promptpotter.application.datasets.startability import campaign_dataset, draft_bank, offered_dataset
+from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.head_to_head_price import (
+    UNPRICED,
     StartPreview,
-    arm_resolutions,
     capped_cost,
     costs_text,
-    price_head_to_head,
+    price_roots,
     start_cost,
 )
 from promptpotter.application.initialization.mint import (
@@ -54,6 +55,7 @@ from promptpotter.application.initialization.mint import (
     root_source,
 )
 from promptpotter.application.initialization.open_cycle import completing
+from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
 from promptpotter.application.jobs.launcher.admission import (
     Asked,
@@ -94,22 +96,19 @@ from promptpotter.application.runner.entry import JobAct
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign import Campaign, CampaignCycle, Compare, Optimize
+from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, LaunchedJob
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
-    ArmRequest,
     CancelQueuedRunPayload,
     CommandPayload,
     ForkCyclePayload,
-    HeadToHeadRequest,
     LaunchPayload,
     MintCampaignPayload,
-    MintHeadToHeadPayload,
     PauseCyclePayload,
-    RootPatch,
+    RootsPayload,
     RootStart,
     SetSampleLookaheadPayload,
     StartCheckinPayload,
@@ -132,7 +131,6 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import await_lock, make_dirs
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, SendRefusedError
-from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import Asker, acting_principal
 
 
@@ -264,68 +262,55 @@ def fork_preview(stores: Stores, hop: CycleHop, payload: ForkCyclePayload) -> Fo
     )
 
 
-async def start_preview(
-    stores: Stores,
-    asked: StartCheckinPayload | MintCampaignPayload,
-    arms: Sequence[ArmRequest] = (),
-    head_to_head_id: str | None = None,
-) -> StartPreview:
-    """The press a start posts as *asked*, and the most it may cost, whether it starts a draft or a named dataset. A
-    draft's is refused where its Start's read refuses (`_checkin_served`): no arm, the launch as asked; arms, one
-    head-to-head on the launch's bound, priced on the source its Start opens. Run init's refusal of a config it lays
-    withholds the press; an unpriced cell only the price."""
-    if isinstance(asked, MintCampaignPayload):
-        return await _named_preview(stores, asked)
-    draft, served, pipeline = await _checkin_served(stores, asked.draft_id)
-    source = draft_source(stores, draft)
-    if head_to_head_id is None:
-        refused = unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
-        if refused is not None:
-            return StartPreview(press=None, refusal=Refusal.of(refused))
-        purpose = root_purpose(stores, asked.into, Optimize(), compared=False)
-        budget, _ = declare_run_budget(
-            pipeline.cycle.config.optimization.budget, armed=Budget(), requested=asked.budget
-        )
-        return StartPreview(press=asked, costs=costs_text([capped_cost(purpose, budget)]))
-    request = HeadToHeadRequest(head_to_head_id=head_to_head_id, arms=list(arms), budget=asked.budget)
-    launch = {name: value for name, value in dict(asked).items() if name not in ("budget", "lookahead")}
-    press = StartCheckinPayload(**{**launch, "head_to_head": request})
-    unsent = [] if asked.lookahead is None else [UNSENT_LOOKAHEAD]
-    bank = draft_bank(stores, draft, source.dataset)
-    assert bank is not None, "a draft its Start's read passed holds its bank: its open cut it, its columns confirmed"
-    try:
-        merges = arm_resolutions(stores, [press], source, served, bank, name=draft.dataset_name)
-    except OperatorInputError as refused:
-        return StartPreview(press=None, unsent=unsent, refusal=Refusal.of(refused))
-    costs = costs_text([capped_cost(Compare(ruler_version=None), m.cycle.config.optimization.budget) for m in merges])
-    try:
-        price = price_head_to_head(stores, [press], merges, source, bank, name=draft.dataset_name)
-    except OperatorInputError as unpriced:
-        if unpriced.code != "cell_unpriced":
-            raise
-        return StartPreview(press=press, unsent=unsent, unpriced=Refusal.of(unpriced), costs=costs)
-    return StartPreview(press=press, unsent=unsent, price=price, costs=costs)
-
-
-async def _named_preview(stores: Stores, asked: MintCampaignPayload) -> StartPreview:
-    """A named start planned as its act plans it, and nothing minted: every refusal of its ask and of its plans, and
-    each root's bound."""
-    dataset, layers = _mint_layers(stores, asked)
+async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaignPayload) -> StartPreview:
+    """The press a start posts as *asked*, and the most it may cost, whether it starts a draft or a named dataset:
+    planned as its act plans it, and nothing minted, so every refusal of its ask and of its plans withholds the press,
+    and its named roots are priced alike at either door. A draft's is refused where its Start's read refuses
+    (`_checkin_served`); one naming no root is bounded on that read alone."""
+    if isinstance(asked, StartCheckinPayload):
+        draft, read, pipeline = await _checkin_served(stores, asked.draft_id)
+        committed = draft_source(stores, draft).dataset
+        if not asked.roots:
+            refused = unrunnable_refusal(pipeline, draft.dataset_name, committed)
+            if refused is not None:
+                return StartPreview(press=None, refusal=Refusal.of(refused))
+            purpose = root_purpose(stores, asked.into, Optimize(), compared=False)
+            budget, _ = declare_run_budget(
+                pipeline.cycle.config.optimization.budget, armed=Budget(), requested=asked.budget
+            )
+            return StartPreview(press=asked, costs=costs_text([capped_cost(purpose, budget)]))
+        name, on = draft.dataset_name, None if committed is None else draft.dataset_name
+        source, served = functools.partial(open_source, stores, None, None, draft_id=asked.draft_id), read
+    else:
+        dataset, layers = _mint_layers(stores, asked)
+        name = on = dataset.name
+        source, served = functools.partial(open_source, stores, dataset, layers), None
     try:
         # Named for no act, so the campaign its act would name holds nothing here either.
-        roots = _roots_asked(stores, dataset, asked, uuid4().hex)
-        served = None
-        if roots is None or not roots.compared:
+        roots = _roots_asked(stores, name, asked, uuid4().hex)
+        if isinstance(asked, MintCampaignPayload) and (roots is None or not roots.compared):
             served, _ = await _mint_ask(stores, asked, dataset, layers, roots)
-        async with open_source(stores, dataset, layers, served=served) as opened:
+        async with source(served=served) as opened:
             plans = await _planned(stores, opened, roots)
-            costs = [
-                await start_cost(plan, asked.budget, framed=description_owed(plan.session, asked.task_text) is None)
-                for plan in plans
-            ]
+            costs = []
+            for plan in plans:
+                # A draft's turns decomposed its task before its Start.
+                framed = opened.draft is not None or description_owed(plan.session, _task_text(asked)) is None
+                costs.append(await start_cost(plan, asked.budget, framed=framed))
+            price = unpriced = None
+            try:
+                price = None if roots is None else price_roots(plans, asked.budget, on=on)
+            except OperatorInputError as unread:
+                if unread.code not in UNPRICED:
+                    raise
+                unpriced = Refusal.of(unread)
+            return StartPreview(press=asked, costs=costs_text(costs), price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
-    return StartPreview(press=asked, costs=costs_text(costs))
+
+
+def _task_text(asked: StartCheckinPayload | MintCampaignPayload) -> str | None:
+    return asked.task_text if isinstance(asked, MintCampaignPayload) else None
 
 
 async def _planned(
@@ -358,7 +343,7 @@ UNSENT_LOOKAHEAD = Said(
     key="lookahead",
     tone="attention",
     label="Look-ahead not sent",
-    sub="A head-to-head's arms start one at a time: press each arm's own look-ahead once it runs.",
+    sub="The roots of one act start one at a time: press each root's own look-ahead once it runs.",
 )
 
 
@@ -408,8 +393,8 @@ def _answered[P: CommandPayload](dispatched: Dispatched[P], asked: Asked) -> Lau
 
 async def relaunched(replaying: Replaying[Any]) -> LaunchAnswer:
     """Every launch kind's retry: each job its first act's ack recorded, read live as `read_command` reads them (the
-    cycle a mint took since that ack included), as the ack recorded them once a record is reaped; arm by arm where it
-    asked a head-to-head."""
+    cycle a mint took since that ack included), as the ack recorded them once a record is reaped; root by root where it
+    named them."""
     if not isinstance(effect := replaying.end.effect, LaunchedEffect):
         raise replaying.misread(f"a launch's ack names no job, its effect is {effect.kind!r}")
     recorded = effect.launches
@@ -420,9 +405,7 @@ async def relaunched(replaying: Replaying[Any]) -> LaunchAnswer:
     )
     launches = recorded if live is None else [LaunchedJob.of(job) for job in live]
     payload = replaying.payload
-    arms = payload.head_to_head if isinstance(payload, MintHeadToHeadPayload | StartCheckinPayload) else None
-    roots = payload.roots if isinstance(payload, MintCampaignPayload) else [] if arms is None else arms.arms
-    asked = len(roots) or 1
+    asked = len(payload.roots) or 1 if isinstance(payload, RootsPayload) else 1
     if len(launches) != asked:
         raise replaying.misread(f"a launch's ack names {len(launches)} jobs for {asked} asked")
     return LaunchAnswer(command_id=replaying.end.command_id, launches=launches)
@@ -474,9 +457,9 @@ class _Acting[P: CommandPayload]:
         return self.job.command.door
 
     @property
-    def seat(self) -> str | None:
-        """The arm its job is, where it acts for one of a head-to-head's."""
-        return self.job.holder.arm if isinstance(self.job.holder, CampaignLaunch) else None
+    def label(self) -> str | None:
+        """The root its job is, where its act named them."""
+        return self.job.holder.label if isinstance(self.job.holder, CampaignLaunch) else None
 
     @property
     def command_id(self) -> str:
@@ -496,7 +479,7 @@ class _Acting[P: CommandPayload]:
         else the one root *source* declares, joining *into*) and minted on its job, every refusal its plan owes asked
         before its draft lands; what the plan opened is closed with the mint."""
         async with source as opened:
-            plans = await _planned(self.stores, opened, asked, only=self.seat, into=into)
+            plans = await _planned(self.stores, opened, asked, only=self.label, into=into)
             await asyncio.to_thread(opened.land)
             async with framing_paid(plans[0].session, task_text, adopting=adopting) as draft_id:
                 (hop,) = [minted.hop async for minted in mint(plans, openings=[self.opening], adopting=draft_id)]
@@ -688,17 +671,8 @@ class _RootsAsked:
         return layers.over({"budget": budget}) if self.fenced and budget else layers
 
 
-def _head_to_head_roots(request: HeadToHeadRequest) -> _RootsAsked:
-    """THE one place a head-to-head's arms become roots: a comparison whatever their count."""
-    roots = [RootStart(label=arm.arm_key, patch=RootPatch(config_overrides=arm.optimization)) for arm in request.arms]
-    return _RootsAsked(roots, request.head_to_head_id, compared=True, budget=request.budget)
-
-
-def _roots_asked(
-    stores: Stores, dataset: RunnableDefinition, payload: MintCampaignPayload, command_id: str
-) -> _RootsAsked | None:
-    """*payload*'s roots, each source by its whole address and their campaign named: as asked, else a copy's its
-    source's, else one named for the act, so every job of the act names one."""
+def _roots_asked(stores: Stores, dataset_name: str, payload: RootsPayload, command_id: str) -> _RootsAsked | None:
+    """*payload*'s roots, each source by its whole address, and the campaign they join (`campaign_asked`)."""
     if not payload.roots:
         return None
     roots, held = [], None
@@ -707,15 +681,14 @@ def _roots_asked(
             subject = Subject.parse_address(root.from_)
             address = (resolve_cycle if subject.cycle_id else resolve_subject)(stores, subject).address
             source = root_source(stores, address)[1]
-            if source.dataset_name != dataset.name:
+            if source.dataset_name != dataset_name:
                 raise OperatorInputError(
-                    f"{address} measured {source.dataset_name}, this start {dataset.name}: start it on its own dataset"
+                    f"{address} measured {source.dataset_name}, this start {dataset_name}: start it on its own dataset"
                 )
             root, held = RootStart(label=root.label, from_=address, patch=root.patch), source
         roots.append(root)
     compared, copies = len(roots) > 1, payload.copies
-    standing = stores.campaigns.standing(held) if copies and held is not None else None
-    named = payload.into or (standing and standing.campaign) or f"campaign-{stable_hash([command_id], length=8)}"
+    named = campaign_asked(stores, payload.into, command_id, held if copies else None)
     own = Optimize() if held is None else held.declaration.purpose
     purpose = root_purpose(stores, named, own, compared=compared)
     # Started into a comparison it was never fenced in, it is that comparison's root, not its source again.
@@ -767,12 +740,14 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> LaunchAn
     # Its ask refuses here, before a slot is asked for: its job would refuse it only later.
     stores, payload = dispatched.dispatcher.stores, dispatched.payload
     dataset, layers = _mint_layers(stores, payload)
-    asked = _roots_asked(stores, dataset, payload, dispatched.command_id)
+    asked = _roots_asked(stores, dataset.name, payload, dispatched.command_id)
     holder = CampaignLaunch(dataset.name, slot=dispatched.call.slot)
     if asked is not None and asked.compared:
         await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
         return _answered(dispatched, await _together(dispatched, holder, asked, open_source(stores, dataset, layers)))
     await _mint_ask(stores, payload, dataset, layers, asked)
+    if asked is not None:
+        holder = replace(holder, label=asked.roots[0].label)
     return _answered(dispatched, await _asked(dispatched, holder))
 
 
@@ -780,7 +755,7 @@ async def _mint_act(acting: _Acting[MintCampaignPayload]) -> CycleHop:
     """Admits, plans, mints; one of a comparison's in its turn, its money its ask's."""
     stores, payload = acting.stores, acting.payload
     dataset, layers = _mint_layers(stores, payload)
-    if (asked := _roots_asked(stores, dataset, payload, acting.command_id)) is not None and asked.compared:
+    if (asked := _roots_asked(stores, dataset.name, payload, acting.command_id)) is not None and asked.compared:
         await _root_turn(acting, asked)
     await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
     served = None
@@ -797,20 +772,24 @@ async def _together[P: CommandPayload](
     asked: _RootsAsked,
     source: AbstractAsyncContextManager[OpenedSource],
 ) -> Asked:
-    """One comparison's roots planned as a read on one opened *source*, every plan's refusal and their all-or-none
-    money answered here: asked together, each job naming its root and holding what its budget and sends were granted,
-    or none. What the plans opened is closed before any is answered: each root's job plans it again."""
+    """One act's roots planned as a read on one opened *source*, every plan's refusal and their all-or-none money
+    answered here: asked together, each job naming its root and holding what its budget and sends were granted, or
+    none. What the plans opened is closed before any is answered: each root's job plans it again."""
     stores = dispatched.dispatcher.stores
     steps = dispatched.payload.step_rounds if isinstance(dispatched.payload, MintCampaignPayload) else None
     async with source as opened:
         plans = await _planned(stores, opened, asked)
         await asyncio.to_thread(opened.land)
         configs = [(effective_config(p.spec, stores.root), p.session.backend_client.connector) for p in plans]
+        # A fenced root's plan declares the act's budget; any other's keeps its own, and this launch asks the act's.
+        requested = Budget() if asked.fenced else asked.budget
         asks = [
-            LaunchAsk(None, None, c.optimization.budget, sends_on(stores, c, on), step_rounds=steps)
+            LaunchAsk(
+                None, None, c.optimization.budget, sends_on(stores, c, on), requested=requested, step_rounds=steps
+            )
             for c, on in configs
         ]
-        return await _asked(dispatched, [replace(holder, arm=root.label) for root in asked.roots], asks=asks)
+        return await _asked(dispatched, [replace(holder, label=root.label) for root in asked.roots], asks=asks)
 
 
 async def _root_turn(acting: _Acting[Any], asked: _RootsAsked) -> None:
@@ -818,14 +797,14 @@ async def _root_turn(acting: _Acting[Any], asked: _RootsAsked) -> None:
     their lines. So its draw follows the ones filed before it, and a framing its dataset owes and a check-in's draft
     are each one root's at a time, as when one act minted them in a row."""
     order = [root.label for root in asked.roots]
-    before = set(order[: order.index(acting.seat)] if acting.seat in order else ())
+    before = set(order[: order.index(acting.label)] if acting.label in order else ())
 
     def turn(box: Box) -> bool | None:
         ahead = (
             job for job in box.jobs.values() if job.command is not None and job.command.command_id == acting.command_id
         )
         waits = any(
-            isinstance(job.holder, CampaignLaunch) and job.holder.arm in before and job.started_at is None
+            isinstance(job.holder, CampaignLaunch) and job.holder.label in before and job.started_at is None
             for job in ahead
             if not job.released
         )
@@ -833,27 +812,6 @@ async def _root_turn(acting: _Acting[Any], asked: _RootsAsked) -> None:
 
     async with deaths_swept(acting.stores.root):
         await acting.dispatcher.job_registry.until(turn)
-
-
-async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> LaunchAnswer:
-    """A host's arms are left for its own loop to run, one after another (`embedded_run.py::run_head_to_head`)."""
-    stores, payload = dispatched.dispatcher.stores, dispatched.payload
-    dataset = offered_dataset(stores, payload.dataset_name)
-    await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
-    source = open_source(stores, dataset, ConfigLayers.of(stores.root, dataset, payload.campaign_config))
-    holder = CampaignLaunch(dataset.name, slot=dispatched.call.slot)
-    asked = _head_to_head_roots(payload.head_to_head)
-    return _answered(dispatched, await _together(dispatched, holder, asked, source))
-
-
-async def _arm_act(acting: _Acting[MintHeadToHeadPayload]) -> CycleHop:
-    """Plans its own root of the head-to-head its act asked, in its turn, and mints it: its money was its ask's."""
-    stores, payload = acting.stores, acting.payload
-    asked = _head_to_head_roots(payload.head_to_head)
-    await _root_turn(acting, asked)
-    dataset = offered_dataset(stores, payload.dataset_name)
-    source = open_source(stores, dataset, ConfigLayers.of(stores.root, dataset, payload.campaign_config))
-    return await acting.minted(source, asked=asked)
 
 
 async def _checkin_served(stores: Stores, draft_id: str) -> tuple[DraftFile, ServedPipeline, Resolution]:
@@ -872,10 +830,10 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> H
     draft, served, pipeline = await _checkin_served(stores, claim.draft_id)
     # Named for its queue by the draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
     holder = CampaignLaunch(draft.dataset_name, slot=dispatched.call.slot, draft_id=claim.draft_id)
-    if start.head_to_head is not None:
+    if (roots := _roots_asked(stores, draft.dataset_name, start, dispatched.command_id)) is not None:
         await refuse_unreachable(stores, None, served.connector, served.endpoint)
-        source = open_source(stores, None, None, claim=claim, served=served)
-        asked = await _together(dispatched, holder, _head_to_head_roots(start.head_to_head), source)
+        source = open_source(stores, None, None, draft_id=claim.draft_id, served=served)
+        asked = await _together(dispatched, holder, roots, source)
     else:
         if refused := await asyncio.to_thread(draft_launch_refusal, stores, draft, pipeline, start.budget):
             raise refused
@@ -886,25 +844,25 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> H
 
 async def _checkin_act(acting: _Acting[StartCheckinPayload]) -> CycleHop:
     """Admits, plans, mints, adopting its draft under the claim it takes here, which ends with its act however it
-    ends: the draft is untouched until its job holds a slot. Arms each take it in their turn, their money their
-    ask's, and the draft is paid toward the cycle that adopts it: its one cycle, or its last arm's, every arm before
-    it having planned on the draft."""
+    ends: the draft is untouched until its job holds a slot. Named roots each take it in their turn, their money
+    their ask's, and the draft is paid toward the cycle that adopts it: its one cycle, or its last root's, every root
+    before it having planned on the draft."""
     stores, start = acting.stores, acting.payload
-    arms = None if start.head_to_head is None else _head_to_head_roots(start.head_to_head)
-    if arms is not None:
-        await _root_turn(acting, arms)
-    owned_draft(stores, start.draft_id)
+    named = _roots_asked(stores, owned_draft(stores, start.draft_id).dataset_name, start, acting.command_id)
+    if named is not None:
+        await _root_turn(acting, named)
+        owned_draft(stores, start.draft_id)
     claim = stores.drafts.claim(start.draft_id)
     try:
         draft, served, pipeline = await _checkin_served(stores, start.draft_id)
-        if arms is None:
+        if named is None:
             await refuse_unreachable(stores, None, served.connector, served.endpoint)
             declared = pipeline.cycle.config.optimization.budget
             ask = LaunchAsk(None, None, declared, draft_sends(stores, draft), Budget(), start.budget)
             await admit_alone(ask, acting.opening)
-        adopting = start.draft_id if arms is None or acting.seat == arms.roots[-1].label else None
-        source = open_source(stores, None, None, claim=claim, served=served)
-        return await acting.minted(source, asked=arms, into=start.into, adopting=adopting)
+        adopting = start.draft_id if named is None or acting.label == named.roots[-1].label else None
+        source = open_source(stores, None, None, draft_id=start.draft_id, served=served)
+        return await acting.minted(source, asked=named, into=start.into, adopting=adopting)
     finally:
         claim.release()
 
@@ -925,7 +883,6 @@ _ACTS: Mapping[CommandKind, Callable[[_Acting[Any]], Awaitable[CycleHop]]] = {
     CommandKind.START_RUN: _start_run_act,
     CommandKind.FORK_CYCLE: _fork_act,
     CommandKind.MINT_CAMPAIGN: _mint_act,
-    CommandKind.HEAD_TO_HEAD: _arm_act,
     CommandKind.START_CHECKIN: _checkin_act,
 }
 
