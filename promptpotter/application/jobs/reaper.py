@@ -1,25 +1,29 @@
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Callable
+import logging
+from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
+from promptpotter.application.jobs.interlock import deploy_lock, deploying
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.config.paths import PRODUCERS_DIR
+from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.records.box import Box
 from promptpotter.infrastructure.docker_host import reap_dead_producers
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.producer_lock import producer_path, this_producer
-from promptpotter.infrastructure.store.io import await_free, refuse_on_event_loop
+from promptpotter.infrastructure.store.io import Listening, await_free, refuse_on_event_loop, stamp, stamp_files
 from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inner_trees
 from promptpotter.infrastructure.store.read_model import file_checkpoints
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said
 from promptpotter.shared.identity import default_identity
+
+logger = logging.getLogger(__name__)
 
 # The sweep's steps, each returning its faults to `recorded`, any process's.
 SWEEP_STEP, ORPHANS_STEP, CHECKPOINTS_STEP, DEATHS_STEP = "sweep", "orphans", "checkpoints", "deaths"
@@ -71,12 +75,16 @@ def _reap(stores: Stores) -> list[str]:
 
 def recorded(root: Root, step: str, run: Callable[[], list[str]]) -> None:
     """The one recorder of a step's pass, whoever runs it: the faults *run* returns, or the one it
-    raises, which ends neither the loop nor a launch. A clean pass clears what an earlier left."""
+    raises, which ends neither the loop nor a launch. A clean pass clears what an earlier left; one the box log cannot
+    take is said in the process's log alone."""
     try:
         faults = run()
     except Exception as fault:  # noqa: BLE001
         faults = [fault_said(fault)[0]]
-    JobRegistry.attach(root.jobs_dir).record_pass(step, faults)
+    try:
+        JobRegistry.attach(root.jobs_dir).record_pass(step, faults)
+    except Exception:
+        logger.exception("the %s pass could not be filed, its faults: %s", step, faults)
 
 
 def tenants(root: Root) -> list[Path]:
@@ -127,31 +135,60 @@ def sweep(root: Root) -> None:
 
 
 async def sweep_deaths(root: Root) -> None:
-    """The whole `sweep` at each death of a producer holding a job, told by the kernel as its lock goes: it ends the
-    cycle before the job, and a head-to-head's exit code reads that stop. Each producer is waited out once, an adopter
-    too (its box line names it), so a job its sweep leaves standing (a line nobody can read) is the next sweep's, never
-    a spin. Its fault stands in `machine-status` as the step's."""
+    """Each hold whose end the kernel alone tells, turned into a write. At the death of a producer holding a job, the
+    whole `sweep`: it ends the cycle before the job, and a head-to-head's exit code reads that stop. Each producer is
+    waited out once, an adopter too (its box line names it), so a job its sweep leaves standing (a line nobody can read)
+    is the next sweep's. At a deploy's end, the jobs subject's stamp and the queue's head. A fault stands in
+    `machine-status` as the step's and ends only the wait it befell, asked again at the next write; a refused listen
+    ends its watch."""
+    jobs, faults, waited = root.jobs_dir, set[str](), {""}
 
-    def holding(box: Box) -> set[str]:
+    async def filed(wait: Coroutine[Any, Any, None]) -> None:
+        try:
+            await wait
+        except Exception as fault:  # noqa: BLE001
+            # Every fault of the span, each once: one filed again appends nothing, so a standing one wakes no watch.
+            faults.add(fault_said(fault)[0])
+            said = sorted(faults)
+            await asyncio.to_thread(recorded, root, DEATHS_STEP, lambda: said)
+
+    async def watch(act: Callable[[], Coroutine[Any, Any, None]], *subjects: Path) -> None:
+        with Listening() as wait:
+            while True:
+                wait.listen(*subjects)
+                await filed(act())
+                await wait.rung()
+
+    async def holding() -> set[str]:
+        box = await asyncio.to_thread(read_box, jobs)
         # One queued with its ask filed waits on disk for any process (`holders.py::in_flight`).
         return {job.producer_id for job in box.jobs.values() if not job.released and job.job_id not in box.asks}
 
     async def outlive(producer_id: str) -> None:
-        await await_free(producer_path(root.jobs_dir, producer_id))
-        if producer_id in holding(read_box(root.jobs_dir)):
-            await asyncio.to_thread(sweep, root)
+        try:
+            await await_free(producer_path(jobs, producer_id))
+            if producer_id in await holding():
+                await asyncio.to_thread(sweep, root)
+        except Exception:
+            waited.discard(producer_id)
+            raise
+
+    async def producers() -> None:
+        waited.add(await asyncio.to_thread(this_producer, jobs))
+        for producer_id in await holding() - waited:
+            waited.add(producer_id)
+            waits.create_task(filed(outlive(producer_id)))
+
+    async def deploy() -> None:
+        if await asyncio.to_thread(deploying, jobs):
+            await await_free(deploy_lock(jobs))
+            await asyncio.to_thread(stamp, jobs)
+            await asyncio.to_thread(JobRegistry.attach(jobs).promote)
 
     await asyncio.to_thread(recorded, root, DEATHS_STEP, list)
-    waited, jobs = {await asyncio.to_thread(this_producer, root.jobs_dir), ""}, JobRegistry.attach(root.jobs_dir)
-    try:
-        async with asyncio.TaskGroup() as deaths:
-            while True:
-                for producer_id in await jobs.until(lambda box: holding(box) - waited or None):
-                    waited.add(producer_id)
-                    deaths.create_task(outlive(producer_id))
-    except* Exception as faults:  # noqa: BLE001
-        said = [fault_said(fault)[0] for fault in faults.exceptions]
-        await asyncio.to_thread(recorded, root, DEATHS_STEP, lambda: said)
+    async with asyncio.TaskGroup() as waits:
+        waits.create_task(filed(watch(producers, jobs / BOX_LOG_FILE)))
+        waits.create_task(filed(watch(deploy, *stamp_files(jobs))))
 
 
 @asynccontextmanager
