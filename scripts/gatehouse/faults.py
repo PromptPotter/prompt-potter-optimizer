@@ -38,7 +38,7 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/scoring/formula/matchers.py::_meetings_met::(KeyError, IndexError, ValueError)": (
         "a schedule's first unreadable step ends the walk it grades"
     ),
-    "application/scoring/paired.py::_Reader.__call__::BindingAbsentError": (
+    "application/scoring/formula/compiler.py::CompiledExpression.cells::ScoringFormulaError": (
         "a cell its measurand cannot read pairs with nothing"
     ),
     "domain/cycle_paths.py::Subject.parse_address::ValueError": (

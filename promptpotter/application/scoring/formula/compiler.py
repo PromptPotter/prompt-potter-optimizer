@@ -16,14 +16,24 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding, bound, one_table
-from promptpotter.domain.evaluator import ROW_SELECTIONS, Evaluator, closure_id, closure_said, evaluator_id
-from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of, cell_record
+from promptpotter.domain.evaluator import (
+    ROW_SELECTIONS,
+    BoundValue,
+    Evaluator,
+    PartReading,
+    PartText,
+    closure_id,
+    closure_said,
+    evaluator_id,
+)
+from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of, cell_record, filed_record, rows_folded
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode
 from promptpotter.domain.scoring import (
     PIPELINE_KEYS,
     ROWS_FOLD_ROWS,
     TURN_SCALAR_KEYS,
     BindingAbsentError,
+    CellSheet,
     EvaluatorFacts,
     Grade,
     GradedParts,
@@ -42,8 +52,13 @@ from promptpotter.shared.statistics import TWO_VALUES
 
 # The eval's own helpers beside the rows; no formula writes one (the compiler's rewrite does).
 _NUMERIC, _BOUNDED, _KEYED = "__numeric__", "__bounded__", "__keyed__"
-# The keyword naming the selection an aggregate reads (B8).
-_ROWS = "rows"
+# The keyword naming the selection an aggregate reads (B8), and the one naming the reference a pair row reads (E3).
+_ROWS, _OVER = "rows", "over"
+_SELECTING = (_ROWS, _OVER)
+# A selection's rows as its reader hands them: one arm's sheet, or one sheet per arm where it spans several
+# (`initial`), each read as its own (a cell key names a sample, never an arm).
+type Selected = CellSheet | tuple[CellSheet, ...]
+_PAIR_ROWS = frozenset(name for name, row in FUNCTIONS.table.items() if row.pair)
 # Every name the eval binds beneath the namespace: a binding named like one is never read.
 EVAL_BUILTIN_NAMES: frozenset[str] = frozenset(FUNCTIONS.table) | {_NUMERIC, _BOUNDED, _KEYED}
 assert not (EVAL_BUILTIN_NAMES & CELL_BINDINGS.keys()), "a cell binding is named like a function every formula calls"
@@ -163,13 +178,32 @@ def validate_ast(tree: ast.AST, *, source: str) -> None:
             _refuse_generator(node, runs, source=source)
         if isinstance(node, ast.keyword) and node.arg is None:
             _refused(f"`**{ast.unparse(node.value)}` in {source}; a keyword is named")
-        if isinstance(node, ast.keyword) and node.arg == _ROWS and not isinstance(node.value, ast.Name):
-            _refused(f"`rows={ast.unparse(node.value)}` in {source}; `rows=` names a selection")
+        if isinstance(node, ast.keyword) and node.arg in _SELECTING:
+            _refuse_selection(node, source)
         if isinstance(node, ast.Name) and node.id in (_NUMERIC, _BOUNDED, _KEYED):
             _refused(f"{node.id!r} in {source} is the evaluator's own")
         # Refused here: at eval a mistyped function reads as a term the record lacks.
         if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS.table):
             _refused(f"{ast.unparse(node.func)!r} in {source} is none of {sorted(FUNCTIONS.table)}")
+        if isinstance(node, ast.Call):
+            _refuse_pairing(node, source)
+
+
+def _refuse_selection(node: ast.keyword, source: str) -> None:
+    """`rows=` names a selection whose cells an aggregate folds, `over=` the reference a pair row reads."""
+    named = sorted(name for name, row in ROW_SELECTIONS.items() if row.written == node.arg)
+    if not isinstance(node.value, ast.Name) or node.value.id not in named:
+        _refused(f"`{node.arg}={ast.unparse(node.value)}` in {source}; `{node.arg}=` names one of {named}")
+
+
+def _refuse_pairing(node: ast.Call, source: str) -> None:
+    """A pair row reads one argument against one `over=` reference, and no other row takes `over=`."""
+    over = [k for k in node.keywords if k.arg == _OVER]
+    pair = ast.unparse(node.func) in _PAIR_ROWS
+    if pair and (len(over) != 1 or len(node.args) != 1 or len(node.keywords) != 1):
+        _refused(f"{ast.unparse(node)!r} in {source}: it reads one argument against one reference, `over=<selection>`")
+    if over and not pair:
+        _refused(f"{ast.unparse(node)!r} in {source}: only {sorted(_PAIR_ROWS)} read a reference (`over=`)")
 
 
 def _through(operand: ast.expr, helper: str = _NUMERIC) -> ast.expr:
@@ -198,10 +232,10 @@ class _NumericOperands(ast.NodeTransformer):
 
 def _terms(tree: ast.AST) -> tuple[frozenset[str], frozenset[str]]:
     """The names a formula reads off the record, and the rows it calls: a generator's loop name, read inside its
-    body, is neither, and neither is the selection `rows=` names."""
+    body, is neither, and neither is the selection `rows=` or `over=` names."""
     loops = [(ast.unparse(g.generators[0].target), g.elt) for g in ast.walk(tree) if isinstance(g, ast.GeneratorExp)]
     looped = {id(n) for target, body in loops for n in ast.walk(body) if isinstance(n, ast.Name) and n.id == target}
-    selections = {id(k.value) for k in ast.walk(tree) if isinstance(k, ast.keyword) and k.arg == _ROWS}
+    selections = {id(k.value) for k in ast.walk(tree) if isinstance(k, ast.keyword) and k.arg in _SELECTING}
     callees = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
     read = [
         n
@@ -211,20 +245,51 @@ def _terms(tree: ast.AST) -> tuple[frozenset[str], frozenset[str]]:
     return frozenset(n.id for n in read if id(n) not in callees), frozenset(n.id for n in read if id(n) in callees)
 
 
-def _aggregates(tree: ast.AST) -> dict[str, ast.Call]:
-    """Each call over a named selection (`rows=<name>`) by its text, whose value the selection's close files."""
-    calls = (n for n in ast.walk(tree) if isinstance(n, ast.Call) and any(k.arg == _ROWS for k in n.keywords))
-    return {ast.unparse(call): call for call in calls}
+def _aggregates(tree: ast.AST) -> dict[str, dict[str, ast.Call]]:
+    """By the selection it names (`rows=<name>` or `over=<name>`), each call over it by its text: a closed one's value
+    its close files, an open one's its reader hands."""
+    out: dict[str, dict[str, ast.Call]] = {}
+    for call in (n for n in ast.walk(tree) if isinstance(n, ast.Call)):
+        for k in call.keywords:
+            if k.arg in _SELECTING and isinstance(k.value, ast.Name):
+                out.setdefault(k.value.id, {})[ast.unparse(call)] = call
+    return out
+
+
+def _terms_read(tree: ast.AST) -> dict[str, ast.Call]:
+    """Each term a read over rows folds (`CompiledExpression.read`), outermost first, by its text: a pair row, and a
+    series row handed one argument that is no run of the cell's own (a generator or a list), over its reader's rows
+    or the selection `rows=` names; and, inside a pair row's argument, each aggregate over a named selection, one
+    value under every cell the pair reads (a divisor), so a reading files it."""
+    out: dict[str, ast.Call] = {}
+
+    def visit(node: ast.AST) -> None:
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1:
+            row = FUNCTIONS.table.get(node.func.id)
+            if row is not None and (
+                row.pair or (row.series and not isinstance(node.args[0], ast.GeneratorExp | ast.List))
+            ):
+                out[ast.unparse(node)] = node
+                if row.pair:
+                    inner = (n for n in ast.walk(node.args[0]) if isinstance(n, ast.Call))
+                    out.update({ast.unparse(n): n for n in inner if any(k.arg == _ROWS for k in n.keywords)})
+                return
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    visit(tree)
+    return out
 
 
 class _Bound(ast.NodeTransformer):
-    """Each aggregate over a selection replaced by its filed (or live) value."""
+    """Each term *values* holds replaced by its value: an aggregate over a closed selection by its filed (or live)
+    value, a term of a read by the value its rows gave."""
 
     def __init__(self, values: Mapping[str, float]) -> None:
         self.values = values
 
     def visit_Call(self, node: ast.Call) -> ast.expr:
-        if any(k.arg == _ROWS for k in node.keywords) and (value := self.values.get(ast.unparse(node))) is not None:
+        if (value := self.values.get(ast.unparse(node))) is not None:
             return ast.copy_location(ast.Constant(value), node)
         self.generic_visit(node)
         return node
@@ -248,16 +313,58 @@ class CompiledExpression(NamedTuple):
     # The names it reads off the record, and the rows it calls.
     names: frozenset[str]
     calls: frozenset[str]
-    aggregates: Mapping[str, ast.Call]
+    # By the selection each names, its calls over it by text (`_aggregates`).
+    aggregates: Mapping[str, Mapping[str, ast.Call]]
 
     @property
     def mapped(self) -> bool:
         """Its text is one parenthesized generator, so its value is a number per key (B14)."""
         return isinstance(self.tree.body, ast.GeneratorExp)
 
+    @property
+    def closed(self) -> dict[str, ast.Call]:
+        """Each aggregate over a closed selection by its text: the ones its close files (`Evaluator.pending`)."""
+        return {
+            text: call
+            for name, calls in self.aggregates.items()
+            if ROW_SELECTIONS[name].closed
+            for text, call in calls.items()
+        }
+
     def bound(self, values: Mapping[str, float]) -> CompiledExpression:
         """Itself with each aggregate *values* holds read as its value."""
-        return self._replace(code=_code(self.text, self.source, values)) if self.aggregates else self
+        return self._replace(code=_code(self.text, self.source, values)) if self.closed else self
+
+    def reads_rows(self, rows: CellSheet) -> bool:
+        """Whether it gives one number over *rows* (`read`) rather than one per cell (`cells`): a term a read folds
+        (`_terms_read`), or a part of *rows*' evaluator it names that folds over rows."""
+        folds = {name for name, facts in rows.evaluator.parts.items() if facts.rows_fold is not None}
+        return bool(_terms_read(self.tree)) or bool(self.names & folds)
+
+    def read(self, rows: CellSheet, **selections: Selected) -> PartReading:
+        """Its one number over its reader's *rows* (a rows or pair scope text), each selection it names handed by name:
+        every term (`_terms_read`) folded over the cells holding its argument, each rows-scope part it names folded as
+        `arm_fold` folds it, the rest read as written. Absent (``value=None``) where any term it needs is; a selection
+        not handed is absent."""
+        if self.mapped:
+            self._refuse("reads a number per key, where one number is asked for")
+        calls = _terms_read(self.tree)
+        terms = {text: held for text, call in calls.items() if (held := _folded(call, rows, selections)) is not None}
+        if len(terms) < len(calls):
+            return PartReading(value=None, terms=terms)
+        records = [filed_record(cell, ()) for cell in rows.cells]
+        folds = {name: facts.rows_fold for name, facts in rows.evaluator.parts.items() if facts.rows_fold is not None}
+        record = {
+            name: fold[0]
+            for name in self.names & folds.keys()
+            if (fold := rows_folded(folds[name], records)) is not None
+        }
+        read = self._replace(code=_code(self.text, self.source, {text: held.value for text, held in terms.items()}))
+        try:
+            value: float | None = read.number(record, "its rows")
+        except ScoringFormulaError:
+            value = None
+        return PartReading(value=value, terms=terms)
 
     def evaluate(self, record: Mapping[str, Any], subject: str) -> PartValue:
         """Its value on one *record*: a name the record lacks raises `BindingAbsentError`, any other raise is loud."""
@@ -283,6 +390,36 @@ class CompiledExpression(NamedTuple):
             self._refuse("reads a number per key, where one number is asked for")
         return value
 
+    def cells(self, rows: CellSheet, **selections: Selected) -> dict[str, float]:
+        """Its number on each standing cell of *rows*, read off the cell's names as filed (`filed_record`): a part's
+        filed value, never its text re-read. No chain is bound. Each aggregate over a selection (`rows=`) is folded
+        over the sheet handed by its name. A cell lacking a name it reads, or on which it raises, is absent, never 0,
+        and every cell is where an aggregate it needs is: a text answering a map is refused before any cell, so a
+        raise on one is its data's."""
+        if self.mapped:
+            self._refuse("reads a number per key, where one number per cell is asked for")
+        calls = {
+            text: call
+            for name, calls in self.aggregates.items()
+            if ROW_SELECTIONS[name].written == _ROWS
+            for text, call in calls.items()
+        }
+        terms = {text: held for text, call in calls.items() if (held := _folded(call, rows, selections)) is not None}
+        if len(terms) < len(calls):
+            return {}
+        read = (
+            self._replace(code=_code(self.text, self.source, {t: v.value for t, v in terms.items()})) if terms else self
+        )
+        out: dict[str, float] = {}
+        for key, cell in rows.by_key().items():
+            # A text of parts alone reads the grade; the record is built only for a binding.
+            record = cell.grade.parts if self.names <= cell.grade.parts.keys() else filed_record(cell, ())
+            try:
+                out[key] = read.number(record, f"sample {key}")
+            except ScoringFormulaError:
+                continue
+        return out
+
     def _number(self, raw: object, subject: str) -> float:
         try:
             value = float(cast("float", raw))
@@ -301,6 +438,28 @@ class CompiledExpression(NamedTuple):
 
     def _refuse(self, said: str, exc: Exception | None = None) -> NoReturn:
         raise ScoringFormulaError(f"The {self.source} {said}.", details=self._said) from exc
+
+
+def _folded(call: ast.Call, rows: CellSheet, selections: Mapping[str, Selected]) -> BoundValue | None:
+    """One term over the rows it reads: a pair row over the arm's *rows* and its reference's, on the cells both hold,
+    in the arm's order; a series row over its argument on the cells of the selection it names (each of its sheets),
+    else of *rows*. ``None`` is absent, never 0: its selection not handed, or fewer cells holding its argument than
+    the row reads (`Function.least`)."""
+    row, text = FUNCTIONS.get(ast.unparse(call.func)), ast.unparse(call)
+    named = {k.arg: cast("ast.Name", k.value).id for k in call.keywords if k.arg in _SELECTING}
+    argument = compile_expression(ast.unparse(call.args[0]), source=f"argument of {text!r}")
+    if row.pair:
+        if not isinstance(reference := selections.get(named[_OVER]), CellSheet):
+            return None
+        arm, ref = argument.cells(rows, **selections), argument.cells(reference, **selections)
+        if len(shared := [key for key in arm if key in ref]) < row.least:
+            return None
+        return BoundValue(value=float(row.call([arm[k] for k in shared], [ref[k] for k in shared])), n=len(shared))
+    over = rows if _ROWS not in named else selections.get(named[_ROWS])
+    held = over if isinstance(over, tuple) else () if over is None else (over,)
+    if not (read := [value for sheet in held for value in argument.cells(sheet, **selections).values()]):
+        return None
+    return BoundValue(value=float(row.call(read)), n=len(read))
 
 
 def _code(text: str, source: str, values: Mapping[str, float]) -> types.CodeType:
@@ -671,9 +830,9 @@ def compile_evaluator(
     }
     graded = frozenset().union(*(closures[n] for n in knob))
     pending = {
-        text: frozenset(n for n in order if any(text in parts[p].aggregates for p in closures[n]))
+        text: frozenset(n for n in order if any(text in parts[p].closed for p in closures[n]))
         for part in parts.values()
-        for text in part.aggregates
+        for text in part.closed
         if text not in bound_values
     }
     read_cell = _cell_reader(
@@ -744,14 +903,75 @@ def _refuse_shape(
         for loop in (n for n in ast.walk(part.tree) if isinstance(n, ast.comprehension)):
             if (looped := ast.unparse(loop.target)) in parts or bound(bindings.values(), looped) is not None:
                 _refused(f"the generator in part {name!r} loops over {looped!r}, a name already bound")
-        for text, call in part.aggregates.items():
-            row, selection = FUNCTIONS.get(ast.unparse(call.func)), call.keywords[0].value
-            if not (isinstance(selection, ast.Name) and selection.id in ROW_SELECTIONS):
-                _refused(f"{text!r} in part {name!r} reads no selection of {sorted(ROW_SELECTIONS)}")
+        _refuse_selections(part, parts, bindings, closed=True, subject=f"part {name!r}")
+
+
+def _refuse_selections(
+    text: CompiledExpression,
+    parts: Mapping[str, CompiledExpression],
+    bindings: Mapping[str, CellBinding],
+    *,
+    closed: bool,
+    subject: str,
+) -> None:
+    """A campaign part reads closed selections and a knob's text open ones (`RowSelection.closed`); a selection's rows
+    are read by a series row of one number per cell."""
+    for selection, calls in text.aggregates.items():
+        held = ROW_SELECTIONS[selection]
+        if held.closed != closed:
+            reader = "a campaign part" if held.closed else "a knob's text"
+            _refused(f"{sorted(calls)} in {subject} reads {selection!r}, which only {reader} reads")
+        for said, call in calls.items():
+            if held.written != _ROWS:
+                continue
             one = len(call.keywords) == len(call.args) == 1 and _holds(call.args[0], parts, bindings) == "number"
-            if not (row.series and one):
-                folds = sorted(name for name, held in FUNCTIONS.table.items() if held.series)
-                _refused(f"{text!r} in part {name!r}: only {folds} of one number per cell reads a selection's rows")
+            if not (FUNCTIONS.get(ast.unparse(call.func)).series and one):
+                folds = sorted(name for name, row in FUNCTIONS.table.items() if row.series)
+                _refused(f"{said!r} in {subject}: only {folds} of one number per cell reads a selection's rows")
+
+
+# Bound only by a chain's running nodes (`cell_record`), which a knob's text is read without.
+_NODE_BOUND = frozenset({"cache_hit", "node_rankings"})
+
+
+def proven_text(
+    text: str, marker: PartText, evaluator: Evaluator, bindings: Mapping[str, CellBinding], *, subject: str
+) -> CompiledExpression:
+    """E8: a knob's *text* over the campaign's *evaluator* and table, refused (`ScoringFormulaError`, naming *subject*)
+    where it does not compile, names what no cell of the campaign files, or does not fit its knob's *marker*."""
+    compiled = compile_expression(text, source=subject)
+    parts = {name: compile_expression(t, source=f"evaluator part {name!r}") for name, t in evaluator.texts.items()}
+    if marker.bare:
+        if text not in parts:
+            _refused(f"the {subject} names {text!r}, which is no part of the campaign's evaluator {sorted(parts)}")
+        return compiled
+    unheld = sorted(
+        name
+        for name in compiled.names
+        if name not in parts and (name in _NODE_BOUND or bound(bindings.values(), name) is None)
+    )
+    if unheld:
+        _refused(f"the {subject} names {unheld}, which no cell of this campaign files: name a part that reads it")
+    _refuse_selections(compiled, parts, bindings, closed=False, subject=f"the {subject}")
+    if unread := sorted(compiled.aggregates.keys() - marker.references):
+        _refused(f"the {subject} reads {unread}; this knob reads only {sorted(marker.references) or 'its own rows'}")
+    order = _order(parts)
+    scoped: dict[str, bool] = {}
+    for name in order:
+        scoped[name] = _rows_scoped(parts[name], parts, bindings, scoped)
+    pair = any(isinstance(n, ast.Call) and ast.unparse(n.func) in _PAIR_ROWS for n in ast.walk(compiled.tree))
+    scope = "pair" if pair else "rows" if _rows_scoped(compiled, parts, bindings, scoped) else "cell"
+    if scope not in marker.scopes:
+        _refused(f"the {subject} reads at {scope} scope; this knob reads {sorted(marker.scopes)}")
+    answered = _range(compiled.tree.body, _ranges(order, parts, bindings))
+    fits = {
+        "flag": answered.binary,
+        "probability": answered.lo >= 0.0 and answered.hi <= 1.0,
+        "number": not compiled.mapped,
+    }
+    if not fits[marker.answers]:
+        _refused(f"the {subject} does not answer a {marker.answers}, which this knob reads")
+    return compiled
 
 
 def _refuse_roles(
@@ -792,7 +1012,7 @@ def _part_id(
         {c: FUNCTIONS.get(c).revision for part in closure.values() for c in part.calls},
         {b: ranked if b in _RANK_NAMES else source for b, source in held.items()},
         {b: judges[b] for b in read if b in judges},
-        {a: bound_values.get(a) for part in closure.values() for a in part.aggregates},
+        {a: bound_values.get(a) for part in closure.values() for a in part.closed},
         named=named,
     )
 
@@ -859,7 +1079,7 @@ def _row_binder(
     pending: Iterable[str],
     read_cell: Callable[[MeasuredCell], tuple[Grade, dict[str, Any]]],
 ) -> Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]:
-    calls = {text: call for part in parts.values() for text, call in part.aggregates.items() if text in pending}
+    calls = {text: call for part in parts.values() for text, call in part.closed.items() if text in pending}
 
     def bind_rows(cells: Sequence[MeasuredCell]) -> dict[str, tuple[float, int]]:
         """Each pending aggregate over *cells*, the selection's rows: its row's fold of its argument on every unerrored
@@ -919,11 +1139,35 @@ def _unbound(grading: Grading) -> Evaluator:
     return evaluator_of(grading, table, verifier_graded=False, nodes=())
 
 
+def knob_text_reads(texts: Iterable[str], grading: Grading) -> dict[str, dict[str, Any]]:
+    """E9: what each knob text reads past its own words, by text: the revision past 1 of each row it calls, and the
+    closure id, read unbound, of each campaign part it names that no role names (a role's is the campaign's own). A
+    text with neither is left out."""
+    evaluator = _unbound(grading)
+    roled = frozenset(grading.graded_parts.model_dump().values())
+    out: dict[str, dict[str, Any]] = {}
+    for text in texts:
+        compiled = compile_expression(text, source="knob text")
+        revisions = {c: row.revision for c in sorted(compiled.calls) if (row := FUNCTIONS.get(c)).revision > 1}
+        parts = {
+            name: evaluator.facts.parts[name].id
+            for name in sorted(compiled.names - roled)
+            if name in evaluator.facts.parts
+        }
+        if revisions or parts:
+            out[text] = {"revisions": revisions, "parts": parts}
+    return out
+
+
+def unbound_grading(cfg: CampaignConfig) -> Grading:
+    """*cfg*'s grading before any line binds a value: what a read with no run's line reads."""
+    return Grading(evaluator=cfg.evaluator, graded_parts=cfg.graded_parts, judges=cfg.judges, bound={})
+
+
 def knob_part_ids(cfg: CampaignConfig) -> dict[str, str]:
     """Each part the knob names, by its closure id read unbound: what an L4 cell's key reads (`cells.py::cell_key`),
     minted before any origin of the cell binds."""
-    grading = Grading(evaluator=cfg.evaluator, graded_parts=cfg.graded_parts, judges=cfg.judges, bound={})
-    evaluator = _unbound(grading)
+    evaluator = _unbound(unbound_grading(cfg))
     return {evaluator.part(role): evaluator.role(role).id for role in get_args(RoleWord)}
 
 

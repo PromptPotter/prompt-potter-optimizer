@@ -4,7 +4,6 @@ import type {
   CycleSpawn,
   HierarchyCandidate,
   LineageDivergence,
-  RoundFacts,
   HierarchyCampaign,
   HierarchyCycle,
 } from "@/lib/api/types";
@@ -250,7 +249,6 @@ export interface LaneLayout {
   // The cycle's address, which is its `CyclePath` on the wire.
   cyclePathKey: string;
   candidates: HierarchyCandidate[];
-  electsOn: ReadonlyMap<number, RoundFacts["elects_on"]>;
   expanded: boolean;
   // In LANE_H units.
   laneOffset: number;
@@ -300,16 +298,11 @@ function lanes(
     nextRow += laneSpan;
     const rightmost = cands.length > 0 ? Math.max(...cands.map(candidateRound)) : 0;
     if (rightmost > maxCol) maxCol = rightmost;
-    const electsOn = new Map<number, RoundFacts["elects_on"]>();
-    for (const rnd of cycle.children) {
-      if (rnd.entry_kind === "round") electsOn.set(rnd.facts.round, rnd.facts.elects_on);
-    }
     const spawn = cycle.facts.spawn;
     laneByKey.set(key, {
       cycle,
       cyclePathKey: key,
       candidates: cands,
-      electsOn,
       expanded: isExpanded,
       laneOffset,
       laneSpan,
@@ -340,8 +333,6 @@ export interface RoundNodePos {
   divergence: LineageDivergence | null;
   divergent: boolean;
   retiredBy: string | null;
-  // The column the candidate's round elected on.
-  electsOn: RoundFacts["elects_on"];
 }
 
 interface BranchSeg {
@@ -387,7 +378,6 @@ function placedNode(
     divergence: cand.facts.divergence,
     divergent: cand.facts.divergent,
     retiredBy: retiredBy(cand),
-    electsOn: l.electsOn.get(round) ?? null,
   };
 }
 

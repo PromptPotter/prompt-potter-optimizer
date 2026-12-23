@@ -75,15 +75,32 @@ def set_pairs(sets: Sequence[str]) -> list[tuple[str, str]]:
     return pairs
 
 
-# A comma opens a knob only where `name=` follows it: a value may hold one.
-_KNOB_COMMA = re.compile(r",(?=[\w.]+=)")
+# A comma opens a knob only where `name=` follows it, outside any quote or bracket: a value may hold one.
+_KNOB_NAME = re.compile(r"[\w.]+=")
+
+
+def _knob_split(spec: str) -> list[str]:
+    parts, start, depth, quote = [], 0, 0, ""
+    for i, ch in enumerate(spec):
+        if quote:
+            quote = "" if ch == quote and spec[i - 1] != "\\" else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch in "[{(":
+            depth += 1
+        elif ch in "]})":
+            depth -= 1
+        elif ch == "," and depth == 0 and _KNOB_NAME.match(spec, i + 1):
+            parts.append(spec[start:i])
+            start = i + 1
+    return [*parts, spec[start:]]
 
 
 def arm_request(raw: str) -> dict[str, Any]:
     arm_key, sep, spec = raw.partition("=")
     if not sep or not spec:
         raise OperatorInputError(f"an arm is spelled {ARM_GRAMMAR}, got {raw!r}")
-    optimizer, *knobs = _KNOB_COMMA.split(spec)
+    optimizer, *knobs = _knob_split(spec)
     return {
         "arm_key": arm_key,
         "optimization": path_patch(OptimizationOverrides, set_pairs([f"optimizer={optimizer}", *knobs])),
@@ -99,5 +116,6 @@ def arm_spec(arm: ArmRequest) -> str:
     head = f"{arm.arm_key}={knobs.pop('optimizer')}"
     nodes = (knobs.pop("nodes", None) or {}).items()
     sets = [f"{field}={spelled(value)}" for field, value in sorted(knobs.items())]
-    sets += [f"nodes.{n}.config.{k}={spelled(v)}" for n, o in nodes for k, v in o["config"].items()]
+    # A node knob is laid as JSON (`_laid`), a string's quotes included.
+    sets += [f"nodes.{n}.config.{k}={json.dumps(v)}" for n, o in nodes for k, v in o["config"].items()]
     return ",".join([head, *sets])

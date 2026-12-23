@@ -13,6 +13,7 @@ from promptpotter.domain.paired_reading import (
     CellSetBasis,
     CellSetName,
     Estimate,
+    MeasurandUnit,
     MeasuredLift,
     PairedReading,
     ReadingState,
@@ -151,7 +152,35 @@ class PassStop(FrozenModel):
         return ReadingState.PENDING if paused else ReadingState.PASS_STOPPED
 
 
-BenchColumn = Literal["fitness", "composite"]
+type BenchColumn = Literal["fitness", "composite"]
+
+
+class BenchColumnInfo(NamedTuple):
+    label: str
+    glyph: str
+    title: str
+    unit: MeasurandUnit
+
+
+#: IN PICK ORDER — the tiebreak where the elected column is not among those shown.
+BENCH_COLUMN_INFO: Worded[BenchColumn, BenchColumnInfo] = Worded(
+    {
+        "fitness": BenchColumnInfo(
+            "fitness",
+            "ƒ",
+            "Mean per-cell fitness under the scoring formula, over the candidate's measured subset (subset-relative).",
+            "score",
+        ),
+        "composite": BenchColumnInfo(
+            "composite",
+            "∑",
+            "The composite part of the campaign's evaluator (equals fitness under the defaults map).",
+            "score",
+        ),
+    }
+)
+if set(BENCH_COLUMN_INFO) != set(get_args(BenchColumn.__value__)):
+    raise RuntimeError("BENCH_COLUMN_INFO is out of step with BenchColumn (domain/bench.py)")
 
 BENCH_HEADLINE: BenchColumn = "fitness"
 
@@ -442,7 +471,7 @@ class ReadBench(_BenchScore):
         selection is the origin: one pass read twice compares nothing), whom and on how many rows."""
         lifts = [
             f"{column} {lift.estimate.text}"
-            for column in get_args(BenchColumn)
+            for column in get_args(BenchColumn.__value__)
             if (lift := self.lift(column)) is not None
         ]
         return Said(

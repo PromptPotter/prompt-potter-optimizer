@@ -6,11 +6,11 @@ from typing import Annotated, Any, ClassVar, Literal, cast, get_args
 
 from pydantic import BaseModel, Field, model_validator
 
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed
-from promptpotter.domain.bench import BenchTrigger, DatasetSplit
+from promptpotter.domain.bench import BenchColumn, BenchTrigger, DatasetSplit
 from promptpotter.domain.campaign import DeterminismClamp, StoppingRule
 from promptpotter.domain.cell_rows import HardSampleOrder
+from promptpotter.domain.evaluator import BoundValue
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.layer_fold import Folded, Lay, Layer, ScopedBy, fold_layers, laid_by, rules_of, wire_value
@@ -34,7 +34,7 @@ from promptpotter.domain.pipeline_schema import (
     running_only,
 )
 from promptpotter.domain.records.lineage import CutRead, CycleStart
-from promptpotter.domain.records.run_wiring import BoundValue, EvaluatorBoundRecord, ResolvedRunRecord
+from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, ResolvedRunRecord
 from promptpotter.domain.round_ending import NotSeparatedStall
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedParts
 from promptpotter.domain.spend import Budget
@@ -332,13 +332,12 @@ class CampaignConfig(StrictModel):
         "the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved "
         "with whatever the search was last steered to would not be one.",
     )
-    display_metric: Annotated[DisplayMetric, Knob(Estimand.DISPLAY)] = Field(
+    display_metric: Annotated[BenchColumn, Knob(Estimand.DISPLAY)] = Field(
         description="Which fitness number the operator's round and candidate views display first (lineage node value, "
-        "Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on its own "
-        "objective, and the campaign's headline is the bench score; this only picks the number the human READS, "
-        "client-overridable per session. `ability` shows θ where the selector stamps one, and fitness where it stamps "
-        "none; under a per-round resubset fitness is subset-relative, so `ability` leads. Rides the "
-        "`composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
+        "Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on the part its "
+        "`elects_on` names, and the campaign's headline is the bench score; this only picks the column the human "
+        "READS, client-overridable per session. Rides the `composite_formula` serve path to "
+        "`dashboard.json::display_metric`; never on `OptSearchPoint`."
     )
     hard_sample_order: Annotated[HardSampleOrder, Knob(Estimand.DISPLAY)] = Field(
         description="Which key ranks the hard-sample leaderboard — the heatmap, the table and the `readout.log` "

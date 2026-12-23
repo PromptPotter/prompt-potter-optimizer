@@ -27,6 +27,7 @@ from promptpotter.application.optimizer_contract import (
     Eliminator,
     Lineage,
     NodeContext,
+    Parts,
     Progress,
     RaceSnapshot,
     Replay,
@@ -36,32 +37,28 @@ from promptpotter.application.optimizer_contract import (
     Target,
     eliminated_arms,
 )
-from promptpotter.application.optimizers.descriptors import (
-    cell_objectives,
-    mean_on,
-    prompt_chars,
-    shared_cells,
-    stat_fact,
-)
+from promptpotter.application.optimizers.descriptors import stat_fact
 from promptpotter.application.optimizers.row_policy import FieldRead, RowGround, RowKnobs, send_rows
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.race_protocol import Decision, Trigger, View
 from promptpotter.domain.arms import Elimination
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.crowning_bar import BarSubject, CrowningBar
 from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.dashboard_rows import OptimizerLimit
-from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
+from promptpotter.domain.evaluator import ROW_SELECTIONS, PartReading, PartText
+from promptpotter.domain.optimizer_state import StatePart
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import Coupling, RowsRan
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
-from promptpotter.domain.round import OptimizerFact, Round
+from promptpotter.domain.round import OptimizerFact, initial_rows
 from promptpotter.domain.ruler import DeltaRuler
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, ScoringFormulaError
+from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.validators import StopSignal, WalkStop
-from promptpotter.shared.statistics import discordant_counts, paired_mean_t
+from promptpotter.shared.statistics import discordant_counts
 from promptpotter.shared.worded import Worded
 
 # The row policy of a race on its sampler's order: each survivor its next block, every rows' order kept.
@@ -110,8 +107,8 @@ class Race(Eliminator):
     def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
         return self.test.limits(self.name, selected)
 
-    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
-        return self.test.round_facts(closing.round)
+    def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        return self.test.round_facts(selected, closing)
 
     def race(self, ctx: NodeContext, panel: RoundSamples) -> Test:
         return self.test(ctx, panel)
@@ -144,7 +141,7 @@ class Test:
         return ()
 
     @classmethod
-    def round_facts(cls, _round_result: Round) -> list[OptimizerFact]:
+    def round_facts(cls, _selected: SelectedOptimizer, _closing: ClosingRound) -> list[OptimizerFact]:
         return []
 
     @property
@@ -205,23 +202,13 @@ class Test:
 # --- paired_t: CAPO's survival race (arXiv 2504.16005 §4) ---
 
 
-# The population CAPO's selector keeps is the bench's (`OptimizerState.population`), banked beside this.
-class CapoObjective(StateSlice, kind="capo_objective"):
-    """What the race and the population rank on (§4), set by the initial population, which writes it first."""
-
-    length_penalty: float
-    # The longest initial prompt's scored length, the length term's divisor.
-    length_norm: int
-
-    def of(self, fitness: float, chars: int) -> float:
-        """Unclamped, so a long prompt can take a cell below zero."""
-        return fitness - self.length_penalty * chars / self.length_norm
-
-
 class PairedTCut(Replayed, kind="paired_t_cut"):
-    """The rivals are named, not their rows: a replay reads every arm off the rescored round."""
+    """The rivals are named, not their rows: a replay reads every arm off the rescored round, and `initial` off the
+    line. Its `reading` holds no one value (one cut against many rivals has none, each rival's p stays in the cut's
+    `paired_breakdown`), only the terms every rival's read shares: the divisor it read."""
 
-    objective: CapoObjective
+    text: str
+    reading: PartReading
     arm: ArmKey
     queries_scored: int
     alpha: float
@@ -232,107 +219,119 @@ class PairedTCut(Replayed, kind="paired_t_cut"):
     def replay(self, ctx: ReplayContext) -> bool:
         rows = ctx.round_data.rows
         sheet = rows(self.arm)
-        fitness = sheet.part("fitness")
-        arm = _cell_objectives(sheet.cells[: self.queries_scored], fitness, self.objective)
-        rivals = {pid: _cell_objectives(rows(pid).cells, fitness, self.objective) for pid in self.raced_against}
-        beaten = sum(1 for p, _ in _readings(arm, rivals).values() if p < self.alpha)
-        return beaten >= self.survivors
+        try:
+            text = compile_expression(self.text, source="paired_t.beaten_on")
+            arm = CellSheet(sheet.evaluator, sheet.cells[: self.queries_scored])
+            initial = initial_rows(ctx.line, ctx.round_data, ctx.made_initial)
+            read = (text.read(arm, rival=rows(pid), initial=initial) for pid in self.raced_against)
+            return sum(outscored(reading, self.alpha) for reading in read) >= self.survivors
+        except ScoringFormulaError:
+            return False
+
+
+def outscored(reading: PartReading, alpha: float) -> bool:
+    """A rival outscores the arm where `beaten_on` reads under *alpha*: absent (too few shared cells) never does."""
+    return reading.value is not None and reading.value < alpha
 
 
 class PairedTKnobs(StrictModel):
     alpha: Annotated[float, Knob(Estimand.STOPPING)] = Field(
         gt=0.0,
         lt=1.0,
-        description="Significance level of the one-sided paired t-test asking whether another arm "
-        "scores above this one on the cells both measured. Larger → more arms read as beaten → "
-        "earlier cuts.",
+        description="Significance level `beaten_on` is read against: a rival whose p reads under it has beaten "
+        "the arm. Larger → more arms read as beaten → earlier cuts.",
+    )
+    beaten_on: Annotated[
+        str,
+        Knob(Estimand.STOPPING),
+        PartText(scopes=frozenset({"pair"}), answers="probability", references=frozenset({"rival", "initial"})),
+    ] = Field(
+        description="The probability, per rival, that the rival scores above the arm on the cells both walked "
+        "(`outscored_p(x, over=rival)`, a one-sided paired t-test of a cell score x). CAPO's x charges each "
+        "cell for its prompt's length over the longest initial prompt's: "
+        "`fitness - 0.05 * target_prompt_chars / max(target_prompt_chars, rows=initial)`."
     )
 
 
-def _cell_objectives(cells: Sequence[GradedCell], fitness: str, objective: CapoObjective) -> dict[str, float]:
-    """On each cell holding the *fitness* part."""
-    graded = [cell for cell in cells if cell.scored(fitness)]
-    if not graded:
-        return {}
-    chars = prompt_chars(cells)
-    if chars is None:
-        raise ValueError("every graded cell of this arm is a charged error, so none says how long its prompt is")
-    return {cell.key: objective.of(cell.value(fitness), chars) for cell in graded}
-
-
-def _readings(
-    arm: Mapping[str, float], rivals: Mapping[ArmKey, Mapping[str, float]]
-) -> dict[ArmKey, tuple[float, int]]:
-    """A rival sharing under two cells with *arm* was not tested, and is absent from the result."""
-    out: dict[ArmKey, tuple[float, int]] = {}
-    for pid, rival in rivals.items():
-        shared = shared_cells(arm, rival)
-        p = paired_mean_t([rival[s] for s in shared], [arm[s] for s in shared], tail="greater")[3]
-        if p is not None:
-            out[pid] = (p, len(shared))
-    return out
+def _unread_initial(selected: SelectedOptimizer, closing: ClosingRound) -> list[str]:
+    """What each `rows=initial` term of `beaten_on` reads, where it reads absent off the closing line: no initial arm
+    stands, or none of its cells states it; so the race cut nothing on it."""
+    text = compile_expression(selected.knobs_of(OutscoredRace.name, PairedTKnobs).beaten_on, source="beaten_on")
+    initial = initial_rows(closing.line, closing.round, selected.initial_sources)
+    terms = (compile_expression(t, source="beaten_on") for t in text.aggregates.get("initial", {}))
+    return sorted({name for term in terms if term.read(NO_CELLS, initial=initial).value is None for name in term.names})
 
 
 def _labels(labels: list[str], cap: int = 2) -> str:
     return ", ".join(labels[:cap]) + (f" (+{len(labels) - cap})" if len(labels) > cap else "")
 
 
-class PairedTTest(Test):
+class OutscoredRace(Test):
     name: ClassVar[str] = "paired_t"
     knobs: ClassVar[type[StrictModel]] = PairedTKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({CapoObjective})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Progress, Replay, Target})
-    # Cut once μ others are significantly better: it can no longer be among the μ kept.
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Parts, Progress, Replay})
+    # Cut once μ others have outscored it: it can no longer be among the μ kept.
     consults: ClassVar[frozenset[type]] = frozenset({Survival})
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
-        self._progress, self._replay = ctx.read(Progress), ctx.read(Replay)
-        self._alpha = ctx.knobs(PairedTKnobs).alpha
+        self._progress, self._replay, self._parts = ctx.read(Progress), ctx.read(Replay), ctx.read(Parts)
+        knobs = ctx.knobs(PairedTKnobs)
+        self._alpha, self._beaten_on = knobs.alpha, knobs.beaten_on
         self._survivors = ctx.knobs(SurvivalKnobs).size
-        self._objective = ctx.slice(CapoObjective)
-        # The part the session's knob names for fitness, off an empty sheet of its evaluator.
-        self._fitness = ctx.read(Target).graded(()).part("fitness")
+        # Every arm's cells as this round walked them, a decided one's to its stop: what `rows=initial` reads live.
+        self._walked: dict[ArmKey, Sequence[GradedCell]] = {}
 
     @classmethod
-    def round_facts(cls, round_result: Round) -> list[OptimizerFact]:
-        arms = round_result.proposed
+    def round_facts(cls, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        arms = closing.round.proposed
         if not arms:
             return []
-        cut = eliminated_arms(round_result)
-        return [stat_fact("cut", "Cut", f"{cut} of {len(arms)} arms", cut)]
+        cut = eliminated_arms(closing.round)
+        said = f"{cut} of {len(arms)} arms"
+        if len(arms) > 1 and (unread := _unread_initial(selected, closing)):
+            said = f"{said} · beaten_on unread: {', '.join(unread)} absent"
+        return [stat_fact("cut", "Cut", said, cut)]
 
     @property
     def n_priors(self) -> int:
         return self.racing - 1
 
+    def admit(self, key: ArmKey, results: Sequence[GradedCell]) -> None:
+        self._walked[key] = results
+
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         rows = {key: walk.taken for key, walk in view.walks.items()}
-        readings: dict[ArmKey, dict[str, float]] = {
-            cid: _cell_objectives(r, self._fitness, self._objective) for cid, r in rows.items()
-        }
+        self._walked.update(rows)
         stops: dict[ArmKey, StopSignal] = {}
         for cid, arm_rows in rows.items():
-            rivals = {pid: reading for pid, reading in readings.items() if pid != cid}
-            tested = _readings(readings[cid], rivals)
+            rivals = sorted(pid for pid in rows if pid != cid)
+            read = {
+                pid: self._parts.read(self._beaten_on, cid, arm_rows, rival=rows[pid], walked=self._walked)
+                for pid in rivals
+            }
+            # A rival sharing too few cells with it is no test of it (`outscored_p`: absent, never 0).
+            tested = {pid: reading.value for pid, reading in read.items() if reading.value is not None}
             if not tested:
                 continue
             # A rival's one-sided p is also P(arm beats it) as a t fiducial, which `p_better` reads.
-            breakdown = {pid: p for pid, (p, _) in tested.items()}
-            p_best = min(p for p, _ in tested.values())
-            snapshot = RaceSnapshot(p_best, cid, len(arm_rows), breakdown)
-            self._progress.race_standing(snapshot)
+            p_best = min(tested.values())
+            self._progress.race_standing(RaceSnapshot(p_best, cid, len(arm_rows), tested))
             # Uncorrected for the multiple tests, as CAPO races: a correction makes cuts rarer.
-            beaten_by = sorted(pid for pid, (p, _) in tested.items() if p < self._alpha)
+            beaten_by = sorted(pid for pid in rivals if outscored(read[pid], self._alpha))
             if len(beaten_by) >= self._survivors:
+                # The terms every rival's read shares (its divisor), never a rival's own p.
+                own = compile_expression(self._beaten_on, source="paired_t.beaten_on").aggregates.get("rival", {})
+                shared = {k: v for k, v in read[beaten_by[0]].terms.items() if k not in own}
                 stops[cid] = self.stop(
                     "eliminated",
                     "outscored",
                     len(arm_rows),
-                    raced_against=sorted(rivals),
+                    raced_against=rivals,
                     outscored_by=beaten_by,
                     p_best=p_best,
-                    paired_breakdown=breakdown,
+                    paired_breakdown=tested,
+                    reading=PartReading(value=None, terms=shared),
                 )
         left = [cid for cid in rows if cid not in stops]
         if len(left) <= self._survivors:
@@ -360,7 +359,8 @@ class PairedTTest(Test):
             return Elimination(reason=reason, context=context)
         self._replay.decide(
             PairedTCut(
-                objective=self._objective,
+                text=self._beaten_on,
+                reading=cr["reading"],
                 arm=key,
                 queries_scored=cr["queries_scored"],
                 alpha=self._alpha,
@@ -377,189 +377,114 @@ class PairedTTest(Test):
         return Elimination(reason=reason, context=context)
 
 
-# --- beats_bar: GEPA's minibatch gate (arXiv 2507.19457, Alg. 1 lines 13-14) ---
+# --- stage_gate: GEPA's minibatch gate (arXiv 2507.19457, Alg. 1 lines 13-14), a cascade of stage texts ---
 
 
-class MinibatchBar(FrozenModel):
-    parent_id: str
-    # By sample key, the parent's objective on each minibatch cell.
-    objectives: dict[str, float]
+class StageRead(Replayed, kind="stage_gate"):
+    """One stage of the gate read on an arm's first *queries_scored* cells, against the arm it names *over* where its
+    text reads a reference."""
 
-
-class MinibatchBars(RoundOutput, kind="minibatch_bars"):
-    """By arm id, the bar that arm alone is tested against, as the reference's proposals each carry their parent's minibatch scores; required, so written first."""
-
-    bars: dict[str, MinibatchBar]
-
-
-def minibatch_improves(bar: Mapping[str, float], child: Mapping[str, float]) -> tuple[bool, float | None, float | None]:
-    """Over the cells BOTH graded: accepted only on a strict gain, and no shared cell shows none."""
-    if not (shared := shared_cells(bar, child)):
-        return False, None, None
-    sigma, sigma_prime = mean_on(bar, shared), mean_on(child, shared)
-    return sigma_prime > sigma, sigma, sigma_prime
-
-
-class MinibatchTested(Replayed, kind="minibatch_gate"):
     arm: ArmKey
-    parent_id: str
-    parent_scores: dict[str, float]
-    sigma: float | None
-    sigma_prime: float | None
-
-    def replay(self, ctx: ReplayContext) -> bool:
-        rows = ctx.round_data.rows(self.arm)
-        return minibatch_improves(self.parent_scores, cell_objectives(rows))[0]
-
-
-def clears_threshold(child: Mapping[str, float], cells: Collection[str], threshold: float) -> tuple[bool, float | None]:
-    """Over the *cells* it graded: passed at or above the threshold, and no graded cell passes none."""
-    if not (graded := [key for key in cells if key in child]):
-        return False, None
-    mean = mean_on(child, graded)
-    return mean >= threshold, mean
-
-
-class ThresholdTested(Replayed, kind="threshold_gate"):
-    arm: ArmKey
-    # 1-based: the blocks the arm had walked, and the threshold of that stage.
+    # 1-based: the blocks the arm had walked.
     stage: int
-    threshold: float
-    cells: list[str]
-    mean: float | None
+    text: str
+    over: ArmKey | None
+    queries_scored: int
+    reading: PartReading
 
     def replay(self, ctx: ReplayContext) -> bool:
-        rows = ctx.round_data.rows(self.arm)
-        return clears_threshold(cell_objectives(rows), self.cells, self.threshold)[0]
+        """The same prefix of the arm's rows, and the reference's rows, off the round, both regraded; an arm or a
+        reference the round does not hold, and a text that no longer reads, read absent."""
+        rows = ctx.round_data.rows
+        arm = rows(self.arm)
+        try:
+            text = compile_expression(self.text, source=f"stage {self.stage}")
+            held = {} if self.over is None else {name: rows(self.over) for name in text.aggregates}
+            if not arm or any(not sheet for sheet in held.values()):
+                return False
+            return stage_passed(text.read(CellSheet(arm.evaluator, arm.cells[: self.queries_scored]), **held))
+        except ScoringFormulaError:
+            return False
 
 
-class BeatsBarKnobs(StrictModel):
-    couplings: ClassVar[tuple[Coupling, ...]] = (
-        Coupling(
-            name="thresholds_under_the_parents_bar",
-            knobs=("thresholds", "bar"),
-            relation="thresholds are the bars bar=fixed tests each stage against.",
-            consequence=(
-                "thresholds is set off the manifest's value, but bar=parent tests an arm against its "
-                "parent's scores, so the setting is inert."
-            ),
-            severity="inert",
-            predicate=lambda k, f: k.bar == "parent" and k.thresholds != f.declared.thresholds,
-        ),
-        Coupling(
-            name="fixed_bar_without_a_threshold",
-            knobs=("bar", "thresholds"),
-            relation="bar=fixed tests an arm's stage i against thresholds[i-1].",
-            consequence="thresholds is empty, so the gate would test nothing and pass every arm.",
-            severity="refused",
-            predicate=lambda k, _: k.bar == "fixed" and not k.thresholds,
-        ),
+def stage_of(stages: Sequence[str], walked: int, block_size: int) -> tuple[int, str] | None:
+    """The stage an arm that has walked *walked* cells is read at, and its text; none past the last stage."""
+    stage = max(1, -(-walked // block_size))
+    return None if stage > len(stages) else (stage, stages[stage - 1])
+
+
+def stage_passed(reading: PartReading) -> bool:
+    """A stage is a flag: absent reads failed, never passed."""
+    return reading.value is not None and bool(reading.value)
+
+
+class StageGateKnobs(StrictModel):
+    stages: Annotated[
+        list[str],
+        Knob(Estimand.STOPPING),
+        PartText(scopes=frozenset({"rows", "pair"}), answers="flag", references=frozenset({"parent"})),
+    ] = Field(
+        min_length=1,
+        description="One flag of the campaign's evaluator per stage: after its i-th block an arm walks on where "
+        "stages[i-1] reads true over the cells it has walked, and is cut where it reads false or absent; a walk "
+        "past the last stage passed. `lift(objective, over=parent) > 0` tests it against its own parent's mean "
+        "on the cells both hold; `average(objective) >= 0.6` a fixed bar. A looser stage sends more arms onto the "
+        "rest of the panel, each paying its remaining cells.",
     )
 
-    bar: Annotated[Literal["parent", "fixed"], Knob(Estimand.STOPPING)] = Field(
-        description="What an arm must beat to walk on. parent: strictly above its own parent's mean "
-        "objective on the cells both graded, tested once, on its first block. fixed: `thresholds`, "
-        "whatever its parent scored. A looser bar sends more arms onto the rest of the panel, each "
-        "paying its remaining cells."
-    )
-    thresholds: Annotated[list[float], Knob(Estimand.STOPPING)] = Field(
-        description="Under bar=fixed, one bar per stage: after its i-th block an arm's mean objective "
-        "over every cell it has graded must be at or above thresholds[i-1] (OpenEvolve's cascade "
-        "passes a stage at >= its threshold), and a walk past the last stage passed. One value is a "
-        "fixed gate, several a cascade. Stated on this campaign's evaluator (its `composite` "
-        "role's part): a threshold never carries across two evaluators."
-    )
 
-
-def bar_test(
-    knobs: BeatsBarKnobs, bars: Mapping[str, MinibatchBar], arm: ArmKey, rows: CellSheet, block_size: int
-) -> tuple[MinibatchTested | ThresholdTested, bool] | None:
-    """The test *knobs* declare of an arm on the *rows* it has taken, and whether it passed;
-    ``None`` past the bar's last stage: a walk past it passed."""
-    stage = max(1, -(-len(rows) // block_size))
-    child = cell_objectives(rows)
-    if knobs.bar == "fixed":
-        if stage > len(knobs.thresholds):
-            return None
-        threshold = knobs.thresholds[stage - 1]
-        passed, mean = clears_threshold(child, child, threshold)
-        return ThresholdTested(arm=arm, stage=stage, threshold=threshold, cells=list(child), mean=mean), passed
-    # Tested once, on its minibatch.
-    if stage > 1:
-        return None
-    if (held := bars.get(arm)) is None:
-        raise KeyError(
-            f"the gate tests arm {arm[:8]}, for which no proposer this round banked a "
-            "bar: the gate reads each arm against its own parent"
-        )
-    accepted, sigma, sigma_prime = minibatch_improves(held.objectives, child)
-    tested = MinibatchTested(
-        arm=arm, parent_id=held.parent_id, parent_scores=held.objectives, sigma=sigma, sigma_prime=sigma_prime
-    )
-    return tested, accepted
-
-
-def gate_tests(
-    knobs: BeatsBarKnobs, bars: Mapping[str, MinibatchBar], walks: Mapping[ArmKey, CellSheet], block_size: int
-) -> dict[ArmKey, tuple[MinibatchTested | ThresholdTested, bool]]:
-    """`bar_test` of every arm of *walks* against its own bar, an arm a walk past its last stage passed left out."""
-    tests = ((arm, bar_test(knobs, bars, arm, taken, block_size)) for arm, taken in walks.items())
-    return {arm: test for arm, test in tests if test is not None}
-
-
-class BeatsBarTest(Test):
+class StageGate(Test):
     name: ClassVar[str] = "minibatch_gate"
-    knobs: ClassVar[type[StrictModel]] = BeatsBarKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({MinibatchBars})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Replay, Target})
+    knobs: ClassVar[type[StrictModel]] = StageGateKnobs
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Parts, Replay})
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
-        self._replay = ctx.read(Replay)
-        self._graded = ctx.read(Target).graded
-        self._knobs = ctx.knobs(BeatsBarKnobs)
-        self._bars = ctx.recall(MinibatchBars, ctx.round_num).bars if self._knobs.bar == "parent" else {}
+        self._replay, self._parts = ctx.read(Replay), ctx.read(Parts)
+        self._stages = ctx.knobs(StageGateKnobs).stages
 
     @property
     def n_priors(self) -> int:
-        return 1 if self._knobs.bar == "parent" else 0
+        """One where a stage reads its arm against a reference."""
+        texts = (compile_expression(text, source="a stage") for text in self._stages)
+        return int(any(ROW_SELECTIONS[name].written == "over" for text in texts for name in text.aggregates))
 
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         stops: dict[ArmKey, StopSignal] = {}
-        walks = {cid: self._graded(walk.taken) for cid, walk in view.walks.items()}
-        for cid, (tested, accepted) in gate_tests(self._knobs, self._bars, walks, self.block_size).items():
-            self._replay.decide(tested, accepted)
-            if accepted:
+        for cid, walk in view.walks.items():
+            if (at := stage_of(self._stages, len(walk.taken), self.block_size)) is None:
                 continue
-            if isinstance(tested, ThresholdTested):
-                gate, read = "below_threshold", tested.model_dump(include={"stage", "threshold", "mean"})
-            else:
-                gate, read = "not_improved", tested.model_dump(include={"parent_id", "sigma", "sigma_prime"})
-            stops[cid] = self.stop("eliminated", gate, len(walks[cid]), **read)
+            stage, text = at
+            over = self._parts.references(text, cid)
+            reading = self._parts.read(text, cid, walk.taken)
+            read = StageRead(
+                arm=cid,
+                stage=stage,
+                text=text,
+                over=next(iter(over.values()), None),
+                queries_scored=len(walk.taken),
+                reading=reading,
+            )
+            if self._replay.decide(read, stage_passed(reading)):
+                continue
+            context = read.model_dump(mode="json", include={"stage", "text", "over", "reading"})
+            stops[cid] = self.stop("eliminated", "stage_failed", len(walk.taken), **context)
         return stops
 
     def judge(self, signal: StopSignal | None, _key: ArmKey, _labels: Mapping[ArmKey, str]) -> Elimination | None:
         if signal is None or (context := self.block_context(signal)) is None:
             return None
         cr = signal.check_result
-        where = f"q{cr['queries_scored']}/{cr['total_samples']}"
-        if cr["gate"] == "below_threshold":
-            mean, threshold = cr["mean"], cr["threshold"]
-            reading = f"{mean:.3f} < {threshold:.3f}" if mean is not None else "no graded cell"
-            return Elimination(
-                reason=f"below the stage {cr['stage']} threshold {where}  {reading}",
-                context={**context, "n_priors": 0, "stage": cr["stage"], "threshold": threshold, "mean": mean},
-            )
-        mean, bar = cr["sigma_prime"], cr["sigma"]
-        reading = f"{mean:.3f} ≤ parent's {bar:.3f}" if mean is not None else "no shared cell"
+        terms = cr["reading"]["terms"]
+        said = "; ".join(f"{t} = {held['value']:.3f} over {held['n']} cells" for t, held in terms.items())
+        if not terms:
+            said = "no shared cell" if cr["over"] is not None else "no graded cell"
         return Elimination(
-            reason=(f"no gain on the minibatch {where}  {reading}"),
+            reason=f"failed stage {cr['stage']} q{cr['queries_scored']}/{cr['total_samples']}: {said}",
             context={
                 **context,
-                "n_priors": 1,
-                "parent": cr["parent_id"],
-                "sigma": cr["sigma"],
-                "sigma_prime": cr["sigma_prime"],
+                "n_priors": int(cr["over"] is not None),
+                **{k: cr[k] for k in ("stage", "text", "over", "reading")},
             },
         )
 

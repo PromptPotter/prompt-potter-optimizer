@@ -13,7 +13,6 @@ from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.bench import BENCH_COLUMNS, BENCH_HEADLINE, BenchColumn, BenchScore, ReadBench
 from promptpotter.domain.campaign import (
     BenchSet,
@@ -258,7 +257,9 @@ class HeadToHeadRow(StrictModel):
     treatment_digest: str
     spend_metered: MeteredSpend | None
     status: RunStatus
-    elects_on: DisplayMetric | None = Field(description="The column its electing round chose on; null before one.")
+    elects_on: str | None = Field(
+        description="The campaign part its electing round chose on, by name; null before one."
+    )
     bench: BenchScore
     spend: SpendRollup | None
     calls: int | None
@@ -329,6 +330,8 @@ class _Entry(NamedTuple):
     # What its lines filed of its origin's bench pass over another campaign's, by that campaign and the evaluator.
     origin_pairings: dict[tuple[str, str], PairedReading]
     windows: list[tuple[float, float]]
+    # The part its campaign's `graded_parts` gives the `fitness` role: the headline's.
+    fitness_part: str
 
 
 def _declared(campaigns: list[tuple[Stores, Campaign]]) -> Group | None:
@@ -410,7 +413,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
             [g.row.campaign_id for g in read if any(_overlapped(g, o) for o in read if o is not g)],
             uncontrolled=[g.row.campaign_id for g in read if g.row.guard.state is GuardState.UNCONTROLLED],
             elected_apart=[
-                g.row.campaign_id for g in graded if g.row.elects_on is not None and g.row.elects_on != BENCH_HEADLINE
+                g.row.campaign_id for g in graded if g.row.elects_on is not None and g.row.elects_on != g.fitness_part
             ],
         ),
     )
@@ -537,6 +540,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: Group | None) ->
         sample_keys=[] if passes is None else passes.origin.sample_keys,
         origin_pairings=stores.campaigns.read(hop, ORIGIN_PAIRINGS),
         windows=windows,
+        fitness_part=config.graded_parts.fitness,
     )
 
 

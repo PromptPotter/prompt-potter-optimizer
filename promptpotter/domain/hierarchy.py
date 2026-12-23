@@ -4,7 +4,7 @@ from typing import Annotated, Literal, NamedTuple
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.arm_reading import ArmReading, Crown, DisplayMetric
+from promptpotter.domain.arm_reading import ArmReading, Crown
 from promptpotter.domain.bench import BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.command_kinds import CommandKind, NextAct, RefusedKinds, RunAction, acts_filed
@@ -19,6 +19,7 @@ from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.said import Said, Tone
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import ActValue
 from promptpotter.shared.worded import Worded
@@ -248,7 +249,13 @@ class CycleEntryFacts(FrozenModel):
     line_live: str = Field(description="The cycle holding its supersede line now: itself until a fork takes its line.")
     standing: RunStanding | None = Field(description="Null before round 0 closes.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
-    elects_on: DisplayMetric | None = Field(description="The column its newest election elected on; null before one.")
+    elects_on: str | None = Field(
+        description="The campaign part its newest election elected on, by name; null before one."
+    )
+    graded_parts: GradedParts | None = Field(
+        description="Each role's part, as the campaign's knob names it: a column is the elected one where its role's "
+        "part is `elects_on`, and none is where no role's is. Null where the campaign's config is unread."
+    )
     bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
     verify: PassAdmission | None = Field(description="Whether `verify-candidate` is admitted now; null under a moment.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
@@ -379,7 +386,9 @@ class MainLineStep(FrozenModel):
 
 class RoundFacts(FrozenModel):
     round: int
-    elects_on: DisplayMetric | None = Field(description="The column its election elected on; null if never elected.")
+    elects_on: str | None = Field(
+        description="The campaign part its election elected on, by name; null if never elected."
+    )
 
 
 class GeneSource(FrozenModel):

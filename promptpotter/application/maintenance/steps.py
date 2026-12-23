@@ -1412,6 +1412,17 @@ class _ManifestLines:
         else:  # the file's last line, ended by nothing: neither is the last line made
             self._lines[at] = line + "".join(f"{self._eol}{indent}{said}" for said in made)
 
+    def opened(self, path: tuple[Any, ...], *made: str) -> None:
+        """The key line at *path*, an empty flow mapping (`config: {}`), opened into *made* on lines of its own under
+        it, one indent deeper."""
+        if (at := self._at.get(path)) is None:
+            return
+        line = self._lines[at]
+        indent = line[: len(line) - len(line.lstrip(" "))]
+        eol = line[len(line.rstrip("\r\n")) :]
+        head = re.sub(r":\s*\{\s*\}\s*$", ":", line.rstrip("\r\n"))
+        self._lines[at] = head + "".join(f"{eol or self._eol}{indent}  {said}" for said in made) + eol
+
     def dropped(self, path: tuple[Any, ...]) -> None:
         """The key line at *path* gone; a key spanning lines below it leaves them, which the proof then refuses."""
         if (at := self._at.get(path)) is not None:
@@ -5413,6 +5424,409 @@ def _judge_is_a_part(tree: StepTree) -> None:
         tree.did["sample fold(s) dropped, a cache"] += 1
 
 
+# ---- e1: what an optimizer elects on is a named value of the evaluator -------------------------------------------------
+
+# The acceptance gate's row, and its two words for a cut, as the key this step leaves files them.
+_E1_GATE = "minibatch_gate"
+_E1_CUT_WORDS = frozenset({"not_improved", "below_threshold"})
+# The stage text of each bar, over the `composite` role's part (`objective` where no campaign names another).
+_E1_PARENT, _E1_FIXED = "lift({part}, over=parent)", "average({part})"
+# CAPO's race as the text it ships, its penalty laid: the term its cut files is the divisor.
+_E1_DIVISOR = "max(target_prompt_chars, rows=initial)"
+_E1_BEATEN_ON = "outscored_p(fitness - {g!r} * target_prompt_chars / " + _E1_DIVISOR + ", over=rival)"
+_E1_INIT, _E1_RACE, _E1_PENALTY = "capo_init", "paired_t", "length_penalty"
+# Each selector member's knob and the role whose part it ships (`population`: raw fitness), and a descriptor's text.
+_E1_ELECTED = {"population": "fitness", "pareto": "composite", "map_elites": "composite"}
+_E1_DESCRIPTOR = "average(target_prompt_chars)"
+_E1_PROXY, _E1_KEPT = "proxy_selected", "population_kept"
+# What a JSON file the step moves holds: one of these bytes.
+_E1_WORDS = (
+    b"minibatch",
+    b"not_improved",
+    b"capo_objective",
+    b"length_penalty",
+    b"elects_on",
+    b"descriptors",
+    _E1_PROXY.encode(),
+    _E1_KEPT.encode(),
+)
+
+
+def _e1_stage_texts(gate: dict[str, Any], part: str, where: str) -> list[str]:
+    """A gate's `bar` and `thresholds` as the stages it ran; a fixed bar with no threshold ran no stage, which no list
+    of stages states, so it refuses, named."""
+    if gate.get("bar", "parent") == "parent":
+        return [f"{_E1_PARENT.format(part=part)} > 0"]
+    if not (held := gate.get("thresholds") or []):
+        raise StepRefusedError(None, f"{where}: a `bar: fixed` gate with no threshold states no stage")
+    return [f"{_E1_FIXED.format(part=part)} >= {float(at)!r}" for at in held]
+
+
+def _e1_reading(value: float | None, passed: bool | None, term: str, n: int | None) -> dict[str, Any]:
+    """A filed reading: absent where base filed no value (no shared cell), else the outcome as filed."""
+    if value is None:
+        return {"value": None, "terms": {}}
+    return {"value": None if passed is None else float(passed), "terms": {term: {"value": value, "n": n}}}
+
+
+def _e1_decision(line: dict[str, Any], part: str) -> None:
+    """A `minibatch_gate` or `threshold_gate` decision as the one `stage_gate`: its first block's count is its parent's
+    cells (`minibatch_gate`) or its read cells (`threshold_gate`), the shared count never filed (`n: null`)."""
+    held, passed = line["inputs"], line.get("outcome")
+    if line["kind"] == _E1_GATE:
+        term = _E1_PARENT.format(part=part)
+        sigma, sigma_prime = held.get("sigma"), held.get("sigma_prime")
+        lift = None if sigma is None or sigma_prime is None else sigma_prime - sigma
+        line["inputs"] = {
+            "arm": held["arm"],
+            "stage": 1,
+            "text": f"{term} > 0",
+            "over": held["parent_id"],
+            "queries_scored": len(held.get("parent_scores") or {}),
+            "reading": _e1_reading(lift, passed, term, None),
+        }
+    else:
+        term = _E1_FIXED.format(part=part)
+        line["inputs"] = {
+            "arm": held["arm"],
+            "stage": held["stage"],
+            "text": f"{term} >= {float(held['threshold'])!r}",
+            "over": None,
+            "queries_scored": len(held.get("cells") or []),
+            "reading": _e1_reading(held.get("mean"), passed, term, len(held.get("cells") or [])),
+        }
+    line["kind"] = "stage_gate"
+
+
+def _e1_cut(line: dict[str, Any]) -> None:
+    """A `paired_t_cut`'s `objective` as the text it raced on and the divisor it read, its shared count never filed."""
+    held = line["inputs"]
+    objective = held.pop("objective")
+    term = {"value": float(objective["length_norm"]), "n": None}
+    line["inputs"] = {
+        "text": _E1_BEATEN_ON.format(g=float(objective[_E1_PENALTY])),
+        "reading": {"value": None, "terms": {_E1_DIVISOR: term}},
+        **held,
+    }
+
+
+def _e1_penalty(doc: dict[str, Any], did: Counter[str], optimizer: str | None) -> bool:
+    """`capo_init.length_penalty` as `paired_t.beaten_on`, laid (`knobs.<node>.<knob>`, the race found by its member)
+    or an overlay row (keyed by its node); dropped where the roster holds no race (`capo-pobb`)."""
+    moved = False
+    laid = f"knobs.{_E1_INIT}.{_E1_PENALTY}"
+    if laid in doc:
+        g = doc.pop(laid)
+        race = next((k.split(".")[1] for k, v in doc.items() if k.endswith(".member") and v == _E1_RACE), None)
+        if race is None:
+            did["e1: laid length_penalty dropped, no race reads it"] += 1
+        else:
+            doc[f"knobs.{race}.beaten_on"] = _E1_BEATEN_ON.format(g=float(g))
+            did["e1: laid length_penalty stated as beaten_on"] += 1
+        moved = True
+    if isinstance(row := doc.get(_E1_INIT), dict):
+        knobs = row["config"] if isinstance(row.get("config"), dict) else row
+        if _E1_PENALTY in knobs:
+            g = knobs.pop(_E1_PENALTY)
+            if optimizer == "capo-pobb":
+                did["e1: length_penalty overlay dropped, no race reads it"] += 1
+            else:
+                race = doc.setdefault(_E1_RACE, {})
+                (race.setdefault("config", {}) if "config" in row else race)["beaten_on"] = _E1_BEATEN_ON.format(
+                    g=float(g)
+                )
+                did["e1: length_penalty overlay stated as beaten_on"] += 1
+            moved = True
+    return moved
+
+
+def _e1_context(context: dict[str, Any], part: str) -> None:
+    """A gate's cut context as E11's: `stage_failed`, its stage, text, reference (`over`) and reading."""
+    kept = {k: context[k] for k in ("queries_scored", "total_queries", "n_priors") if k in context}
+    if context["gate"] == "not_improved":
+        term = _E1_PARENT.format(part=part)
+        sigma, sigma_prime = context.get("sigma"), context.get("sigma_prime")
+        lift = None if sigma is None or sigma_prime is None else sigma_prime - sigma
+        said = {"stage": 1, "text": f"{term} > 0", "over": context.get("parent")}
+        said["reading"] = _e1_reading(lift, False, term, None)
+    else:
+        term = _E1_FIXED.format(part=part)
+        said = {"stage": context["stage"], "text": f"{term} >= {float(context['threshold'])!r}", "over": None}
+        said["reading"] = _e1_reading(context.get("mean"), False, term, None)
+    context.clear()
+    context.update({"gate": "stage_failed", **kept, **said})
+
+
+def _e1_parts(doc: object) -> dict[str, str] | None:
+    """The first `graded_parts` *doc* files, each role's part by name: what a cycle's texts read."""
+    if isinstance(doc, list):
+        return next((held for item in doc if (held := _e1_parts(item)) is not None), None)
+    if not isinstance(doc, dict):
+        return None
+    if isinstance(graded := doc.get("graded_parts"), dict) and all(isinstance(graded.get(r), str) for r in _B1B_KNOB):
+        return {role: graded[role] for role in _B1B_KNOB}
+    return next((held for item in doc.values() if (held := _e1_parts(item)) is not None), None)
+
+
+def _e1_elected(doc: dict[str, Any], graded: dict[str, str], did: Counter[str]) -> bool:
+    """Item 1, 2 and 4 of link 3: a filed `elects_on` (a column word) the role's part; a laid manifest's selector its
+    `elects_on`, the part it shipped, and its `descriptors` texts; an overlay's `map_elites` descriptors texts; a proxy
+    or population decision the part it read."""
+    moved = False
+    if doc.get("elects_on") in ("fitness", "composite") and (now := graded[doc["elects_on"]]) != doc["elects_on"]:
+        doc["elects_on"] = now
+        did["e1: elects_on stated as the role's part"] += 1
+        moved = True
+    for key in [k for k in doc if k.startswith("nodes.") and k.endswith(".member") and doc[k] in _E1_ELECTED]:
+        node = key.split(".")[1]
+        if f"knobs.{node}.elects_on" not in doc:
+            doc[f"knobs.{node}.elects_on"] = graded[_E1_ELECTED[doc[key]]]
+            did["e1: laid selector(s) given their elects_on"] += 1
+            moved = True
+        if isinstance(laid := doc.get(f"knobs.{node}.descriptors"), list):
+            moved = _e1_descriptors(laid, graded, did) or moved
+    if isinstance(row := doc.get("map_elites"), dict):
+        knobs = row["config"] if isinstance(row.get("config"), dict) else row
+        if isinstance(listed := knobs.get("descriptors"), list):
+            moved = _e1_descriptors(listed, graded, did) or moved
+    decided = doc.get("record_type") == "decision" and doc.get("kind") in (_E1_PROXY, _E1_KEPT)
+    if decided and "elects_on" not in (inputs := doc["inputs"]):
+        inputs["elects_on"] = graded["composite" if doc["kind"] == _E1_PROXY else "fitness"]
+        did[f"e1: {doc['kind']} decision(s) given the part they read"] += 1
+        moved = True
+    return moved
+
+
+def _e1_descriptors(listed: list[Any], graded: dict[str, str], did: Counter[str]) -> bool:
+    """A `map_elites.descriptors` list's features as texts, in place: the length its average, the score profile the
+    `composite` role's part."""
+    said = {"target_prompt_chars": _E1_DESCRIPTOR, "cell_objectives": graded["composite"]}
+    if not any(held in said for held in listed):
+        return False
+    listed[:] = [said.get(held, held) for held in listed]
+    did["e1: descriptors stated as texts"] += 1
+    return True
+
+
+def _e1_mended(
+    doc: object, graded: dict[str, str], did: Counter[str], where: str, optimizer: str | None = None
+) -> bool:
+    """Every value of *doc* the gate's, the race's and the selectors' moves reach, in place: an overlay or a manifest's
+    knobs (`bar`, `thresholds` → `stages`; `length_penalty` → `beaten_on`; `descriptors` texts; a selector's
+    `elects_on`), a gate's, a race's or a selector's decision, a cut's context, a filed `elects_on`, and the
+    `minibatch_bars` output and `capo_objective` slice, dropped. A campaign's `graded_parts` (*graded*, each role's
+    part) names the parts its texts read, and the nearest `optimizer` the roster an overlay is laid on."""
+    moved = False
+    if isinstance(doc, list):
+        for held in doc:
+            moved = _e1_mended(held, graded, did, where, optimizer) or moved
+        return moved
+    if not isinstance(doc, dict):
+        return False
+    graded = _e1_parts({"graded_parts": doc.get("graded_parts")}) or graded
+    part = graded["composite"]
+    if isinstance(named := doc.get("optimizer"), str):
+        optimizer = named
+    moved = _e1_penalty(doc, did, optimizer)
+    moved = _e1_elected(doc, graded, did) or moved
+    if doc.get("record_type") == "decision" and doc.get("kind") == "paired_t_cut" and "objective" in doc["inputs"]:
+        _e1_cut(doc)
+        did["e1: paired_t_cut(s) read on their text"] += 1
+        moved = True
+    if isinstance(slices := doc.get("slices"), dict) and "capo_objective" in slices:
+        del slices["capo_objective"]
+        did["e1: capo_objective slice(s) dropped"] += 1
+        moved = True
+    if isinstance(gate := doc.get(_E1_GATE), dict):
+        knobs = gate["config"] if isinstance(gate.get("config"), dict) else gate
+        if "bar" in knobs or "thresholds" in knobs:
+            stages = _e1_stage_texts(knobs, part, where)
+            knobs.pop("bar", None)
+            knobs.pop("thresholds", None)
+            knobs["stages"] = stages
+            did["e1: gate overlay(s) stated as stages"] += 1
+            moved = True
+    leaves = {key: f"knobs.{_E1_GATE}.{key}" for key in ("bar", "thresholds")}
+    if any(leaf in doc for leaf in leaves.values()):
+        laid = {key: doc.pop(leaf) for key, leaf in leaves.items() if leaf in doc}
+        doc[f"knobs.{_E1_GATE}.stages"] = _e1_stage_texts(laid, part, where)
+        did["e1: laid gate knob(s) stated as stages"] += 1
+        moved = True
+    if doc.get("record_type") == "decision" and doc.get("kind") in (_E1_GATE, "threshold_gate"):
+        _e1_decision(doc, part)
+        did["e1: gate decision(s) read as stage_gate"] += 1
+        moved = True
+    if (
+        isinstance(cut := doc.get("elimination"), dict)
+        and isinstance(context := cut.get("context"), dict)
+        and context.get("gate") in _E1_CUT_WORDS
+    ):
+        _e1_context(context, part)
+        did["e1: gate cut context(s) reshaped"] += 1
+        moved = True
+    if isinstance(outputs := doc.get("outputs"), dict) and "minibatch_bars" in outputs:
+        del outputs["minibatch_bars"]
+        did["e1: minibatch_bars output(s) dropped"] += 1
+        moved = True
+    for held in doc.values():
+        moved = _e1_mended(held, graded, did, where, optimizer) or moved
+    return moved
+
+
+def _e1_capo_manifest(path: Path, text: str, did: Counter[str]) -> str | None:
+    """An account's CAPO manifest: `capo_init.length_penalty`'s line out, `paired_t.beaten_on` laid where a race row
+    holds a config (as shipped, the penalty its), and `main`'s line of the penalty the race's text, or out."""
+    held = parse_yaml(text)
+    rows = held.get("nodes") if isinstance(held, dict) else None
+    if not isinstance(rows, dict):
+        return None
+    init = _row_config(rows, _E1_INIT)
+    race = next((n for n, row in rows.items() if isinstance(row, dict) and row.get("member") == _E1_RACE), None)
+    laid = race is not None and isinstance(rows[race].get("config"), dict) and "beaten_on" not in rows[race]["config"]
+    main = held.get("main") if isinstance(held.get("main"), list) else []
+    said = f"{_E1_INIT}.{_E1_PENALTY}"
+    if _E1_PENALTY not in init and not laid and said not in main:
+        return None
+    lines = _ManifestLines(path, text)
+    g = float(init.pop(_E1_PENALTY, 0.05))
+    lines.dropped((_E1_INIT, "config", _E1_PENALTY))
+    if laid:
+        text_of = _E1_BEATEN_ON.format(g=g)
+        rows[race]["config"]["beaten_on"] = text_of
+        lines.under((race, "config"), f"  beaten_on: {json.dumps(text_of)}")
+    out = lines.text
+    if said in main:
+        now = None if race is None else f"{race}.beaten_on"
+        held["main"] = (
+            [k for k in main if k != said] if now is None or now in main else [now if k == said else k for k in main]
+        )
+        line = re.compile(r"^(\s*-\s*)" + re.escape(said) + r"\s*(\r?\n|$)", re.MULTILINE)
+        out = line.sub("" if now is None or now in main else (lambda m: f"{m[1]}{now}{m[2]}"), out, count=1)
+    try:
+        proven = parse_yaml(out) == held
+    except ValueError:
+        proven = False
+    if not proven:
+        raise StepRefusedError(
+            path, "its `capo_init.length_penalty` is no one-line key, so no `beaten_on` can be placed"
+        )
+    did["e1: optimizer manifest race(s) stated as beaten_on"] += 1
+    return out
+
+
+def _e1_errored_lengths(tree: StepTree) -> None:
+    """An errored archive line takes the one prompt length the other lines of its configuration file state; where none
+    or two state one, it stays absent."""
+    for path in _archived(tree, _CELL_FILES):
+        rows = tree.lines(path)
+        stated = {
+            chars for row in rows if (chars := (row.get("pipeline_data") or {}).get("target_prompt_chars")) is not None
+        }
+        if len(stated) != 1:
+            continue
+        (chars,) = stated
+        moved = False
+        for row in rows:
+            if row.get("error_category") and "target_prompt_chars" not in (row.get("pipeline_data") or {}):
+                row["pipeline_data"] = {**(row.get("pipeline_data") or {}), "target_prompt_chars": chars}
+                tree.did["e1: errored archive line(s) given their configuration's length"] += 1
+                moved = True
+        if moved:
+            tree.write_lines(path, rows)
+
+
+def _e1_gate_manifest(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
+    """An account's GEPA manifest: its gate row's `bar` line reads its stages, its one-line `thresholds` dropped."""
+    config = _row_config(rows, _E1_GATE)
+    if "bar" not in config and "thresholds" not in config:
+        return Counter()
+    stages = _e1_stage_texts(config, "objective", lines.file.as_posix())
+    said = json.dumps(stages)
+    if "bar" in config:
+        lines.reworded((_E1_GATE, "config", "bar"), re.compile(r"bar:.*?(?=\s*(#|$))"), f"stages: {said}")
+        lines.dropped((_E1_GATE, "config", "thresholds"))
+    else:
+        lines.reworded((_E1_GATE, "config", "thresholds"), re.compile(r"thresholds:.*?(?=\s*(#|$))"), f"stages: {said}")
+    config.pop("bar", None)
+    config.pop("thresholds", None)
+    config["stages"] = stages
+    return Counter({"e1: optimizer manifest gate(s) stated as stages": 1})
+
+
+def _e1_selector_manifest(rows: dict[Any, Any], lines: _ManifestLines) -> Counter[str]:
+    """An account's manifest: each selector row its `elects_on` as shipped (no knob has a default in code), and a
+    `map_elites` row's one-line `descriptors` its texts."""
+    did: Counter[str] = Counter()
+    for node, row in rows.items():
+        if not isinstance(row, dict) or (role := _E1_ELECTED.get(str(row.get("member")))) is None:
+            continue
+        if not isinstance(row.get("config"), dict):
+            raise StepRefusedError(lines.file, f"its `{node}` row holds no `config`, so no `elects_on` can be placed")
+        config = row["config"]
+        if "elects_on" not in config:
+            config["elects_on"] = _B1B_KNOB[role]
+            if "config" in row and row["config"] == {"elects_on": _B1B_KNOB[role]}:
+                lines.opened((node, "config"), f"elects_on: {_B1B_KNOB[role]}")
+            else:
+                lines.under((node, "config"), f"  elects_on: {_B1B_KNOB[role]}")
+            did["e1: optimizer manifest selector(s) given their elects_on"] += 1
+        if isinstance(listed := config.get("descriptors"), list) and _e1_descriptors(listed, dict(_B1B_KNOB), did):
+            lines.reworded(
+                (node, "config", "descriptors"),
+                re.compile(r"descriptors:.*?(?=\s*(#|$))"),
+                f"descriptors: {json.dumps(listed)}",
+            )
+    return did
+
+
+def _e1_cycle_parts(tree: StepTree, path: Path, held: dict[Path, dict[str, str]]) -> dict[str, str]:
+    """The parts the campaign's `graded_parts` names at the cycle *path* is filed under (its ledger's first), else the
+    defaults'."""
+    cycle = next((above for above in path.parents if above.parent.name == "cycles"), None)
+    if cycle is None:
+        return dict(_B1B_KNOB)
+    if cycle not in held:
+        ledger = cycle / _RUNTIME / _LEDGER
+        found = _e1_parts(tree.lines(ledger)) if ledger in set(tree.files(f"**/{_LEDGER}")) else None
+        held[cycle] = found or dict(_B1B_KNOB)
+    return held[cycle]
+
+
+def _elects_on_named_values(tree: StepTree) -> None:
+    """e1: the acceptance gate's bar is its stage texts, CAPO's penalty its race's text and LEVI's descriptors texts,
+    everywhere each is filed (an overlay, a launch's laid knobs, a manifest), and what a selector elects on the name of
+    the role's part, at the cycle that filed it; the gate's decisions one `stage_gate`, its cuts E11's context, a
+    race's cut its text and divisor, a proxy's or a population's choice the part it read; the `minibatch_bars` output
+    and the `capo_objective` slice go, and an errored archive line states its configuration's prompt length."""
+    _carry_manifests(
+        tree,
+        _e1_gate_manifest,
+        cannot="its `minibatch_gate` row's `bar` or `thresholds` is no one-line key, so no `stages` line can be placed",
+    )
+    _carry_manifests(
+        tree,
+        _e1_selector_manifest,
+        cannot="its selector row's `config` or `descriptors` is no one-line key, so no `elects_on` line can be placed",
+    )
+    parts: dict[Path, dict[str, str]] = {}
+
+    def carried(ledger: Path, line: dict[str, Any]) -> bool:
+        return _e1_mended(line, _e1_cycle_parts(tree, ledger, parts), tree.did, ledger.as_posix())
+
+    for path in tree.files("optimizers/*/pipeline.yaml"):
+        if (out := _e1_capo_manifest(path, tree.read(path).decode("utf-8"), tree.did)) is not None:
+            tree.write(path, out.encode("utf-8"))
+    _mend_lines(tree, _LEDGER, carried)
+    for path in tree.files("**/*.json"):
+        if not any(word in (raw := tree.read(path)) for word in _E1_WORDS):
+            continue
+        doc = json.loads(raw)
+        graded = _e1_parts(doc) or _e1_cycle_parts(tree, path, parts)
+        if _e1_mended(doc, graded, tree.did, path.as_posix()):
+            tree.write_json(path, doc)
+    _e1_errored_lengths(tree)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -5749,5 +6163,11 @@ STEPS: tuple[Step, ...] = (
         "179664342033453f",
         "b2: a judge is a part that sends; an answer is filed once",
         _judge_is_a_part,
+    ),
+    Step(
+        "179664342033453f",
+        "c23a15ce771c9bbd",
+        "e1: what an optimizer elects on is a named value of the evaluator",
+        _elects_on_named_values,
     ),
 )

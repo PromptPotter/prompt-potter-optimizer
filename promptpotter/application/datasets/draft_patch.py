@@ -96,8 +96,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         config = _drafted_evaluator(stores, draft.patch(provenance, **changes), config, was)
     if config != draft.config:
         laid = draft_pipeline(stores, draft.patch(**changes, config=config), served)
-        if "evaluator" in sent:
-            # Proven here, so a map no cell could be graded by is refused, never stored.
+        if sent.keys() & {"evaluator", "optimization"}:
+            # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
         changes["config"] = _narrowing_follows_schema(config, was, laid)
     if patch.raw_task_description is not None:

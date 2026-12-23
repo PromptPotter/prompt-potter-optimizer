@@ -6,10 +6,9 @@ from typing import get_args
 
 from pydantic import ConfigDict, Field
 
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Concluded, arm_name
 from promptpotter.domain.backend import BackpressureReading
-from promptpotter.domain.bench import BenchReading
+from promptpotter.domain.bench import BenchColumn, BenchReading
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import (
@@ -250,7 +249,7 @@ class DashboardFacts(StrictModel):
     composite_formula: str | None = None
     # The readers' choice of parts (`CampaignConfig.graded_parts`), off the basis the ledger last filed.
     graded_parts: GradedParts | None = None
-    display_metric: DisplayMetric
+    display_metric: BenchColumn
 
     recent_backend_warnings: list[BackendWarningRecord] = Field(default_factory=list)
 
@@ -283,7 +282,7 @@ class LiveDashboard(DashboardFacts):
     error: ErrorRecord | None = None
     # The cycle entry serves both (`CycleEntryFacts.standing` / `elects_on`); the file keeps them.
     run_standing: RunStanding | None = None
-    elects_on: DisplayMetric
+    elects_on: str
     # Served only as `ServedDashboard.active`, where the cycle is appending.
     active: ActiveNode | None = None
     # The cell the open call holds; served only as `ServedDashboard.held_call`.

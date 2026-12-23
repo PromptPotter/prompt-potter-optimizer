@@ -1,4 +1,6 @@
 import functools
+import json
+import re
 from collections.abc import Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
@@ -26,7 +28,7 @@ from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.datasets.tabular_ingest import closed_label_set
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
-from promptpotter.application.scoring.formula.compiler import campaign_bindings, evaluator_of, fitness_rows
+from promptpotter.application.scoring.formula.compiler import campaign_bindings, evaluator_of, fitness_rows, proven_text
 from promptpotter.application.scoring.formula.matchers import (
     admits,
     contracts,
@@ -44,7 +46,7 @@ from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFil
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
-from promptpotter.domain.evaluator import Evaluator
+from promptpotter.domain.evaluator import BoundValue, Evaluator
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, render_prompt
 from promptpotter.domain.pipeline_overlay import (
@@ -86,7 +88,6 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import (
-    BoundValue,
     DefaultsDrift,
     EvaluatorBoundRecord,
     MintLaid,
@@ -513,7 +514,41 @@ class Resolution:
             said = f"the evaluator names {unowned}, which no cell of this campaign carries"
             raise OperatorInputError(said, code="pipeline_config_invalid", details={"unowned_terms": unowned})
         refuse_gold_outside_contract(self.evaluator.contract_rows, self.bank)
+        self._refuse_knob_texts()
         return self.evaluator
+
+    def _refuse_knob_texts(self) -> None:
+        """E8: each text the selected optimizer's knobs hold (`ManifestSelection.knob_texts`), proven over this
+        campaign's map and table, each refusal naming the knob, its text and the line to state."""
+        selected, graded = self.optimizer, self.evaluator.graded_parts
+        # A shipped text names a role's default part: where `graded_parts` gives the role another, the line names it.
+        moved = {
+            word: held for word, held in (("fitness", graded.fitness), ("objective", graded.composite)) if word != held
+        }
+        for held in selected.knob_texts:
+            if held.shipped and (said := {word for word in moved if re.search(rf"\b{word}\b", held.text)}):
+                knobs = selected.knobs(held.node).model_dump(mode="json")[held.knob]
+                stated = re.sub(r"\b(fitness|objective)\b", lambda m: moved.get(m[1], m[1]), json.dumps(knobs))
+                raise OperatorInputError(
+                    f"the shipped {held.subject} names {sorted(said)}, which `graded_parts` gives to "
+                    f"{sorted(moved[w] for w in said)}: state optimization.nodes.{held.node}.config.{held.knob}: {stated}",
+                    code="pipeline_config_invalid",
+                )
+            try:
+                compiled = proven_text(held.text, held.marker, self.evaluator, self.bindings, subject=held.subject)
+            except ScoringFormulaError as exc:
+                raise OperatorInputError(str(exc), code="pipeline_config_invalid", details=exc.details) from exc
+            if "parent" in compiled.aggregates and not selected.reads_parent:
+                raise OperatorInputError(
+                    f"the {held.subject} reads `parent`, whose cells no proposer of optimizer {selected.name!r} buys",
+                    code="pipeline_config_invalid",
+                )
+            if "initial" in compiled.aggregates and not selected.initial_sources:
+                raise OperatorInputError(
+                    f"the {held.subject} reads `initial`, which no `initial_population` of optimizer "
+                    f"{selected.name!r} makes",
+                    code="pipeline_config_invalid",
+                )
 
     def over_origin(self, cells: Sequence[MeasuredCell]) -> Resolution:
         """THE bind of ``rows=origin``: itself with each pending aggregate at its value over *cells*, the root's filed

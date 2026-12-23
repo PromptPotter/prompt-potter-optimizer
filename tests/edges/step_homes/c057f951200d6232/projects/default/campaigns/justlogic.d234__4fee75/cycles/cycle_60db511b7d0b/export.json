@@ -1,0 +1,857 @@
+{
+  "@context": {
+    "prov": "http://www.w3.org/ns/prov#",
+    "id": "@id",
+    "wasDerivedFrom": {
+      "@id": "prov:wasDerivedFrom",
+      "@type": "@id"
+    },
+    "wasGeneratedBy": {
+      "@id": "prov:wasGeneratedBy"
+    }
+  },
+  "artifact_version": 10,
+  "tool_version": "0.9.2",
+  "campaign_id": "justlogic.d234__4fee75",
+  "cycle_id": "cycle_60db511b7d0b",
+  "dataset_name": "justlogic/d234",
+  "dataset_hash": "15199a5358ea3c8913ad0593fbddbe29",
+  "treatment": {
+    "optimizer": "gepa",
+    "version": "v1.0",
+    "prompt_hashes": {
+      "gepa_reflect": "8b73e831eb93f87b"
+    },
+    "manifest": "0824f4f2d122e96d",
+    "behaviour": "dcf07a3fa5c9599f"
+  },
+  "stop_reason": "rounds_budget",
+  "finished_at": "2026-12-23T10:09:45.592562Z",
+  "prompts": {
+    "llm_only": {
+      "problem_description": "The premises and the claim are handed to the model directly as input text. There is no retrieval, enrichment, or upstream node to tune.\n\nA grader extracts the final label from the model's response and scores it by exact match against the gold label.",
+      "instruction": "Variant gepa_reflect.1858539190.0: step confirm rewrite facts symbol derive open ponens audit each consistent goal quantifier chain strict contradict parity negation.",
+      "answer_format": "Put the final answer alone in the 'answer' field.\nChoose exactly one of these labels: FALSE | TRUE | Uncertain"
+    }
+  },
+  "tuned_params": {
+    "llm_only": {
+      "provider": "openrouter",
+      "model": "openai/gpt-oss-20b:nitro",
+      "temperature": 0.0,
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "reasoning": {
+            "type": "string",
+            "description": "At most five short steps, one line each."
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "TRUE",
+              "FALSE",
+              "Uncertain"
+            ],
+            "description": "The label."
+          }
+        },
+        "required": [
+          "reasoning",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "answer_fields": [
+        "answer"
+      ],
+      "reasoning_effort": "low",
+      "route_order": [
+        "Groq"
+      ]
+    }
+  },
+  "measurement": {
+    "round": 2,
+    "formula": "clamp(length * (0.2 + 0.8 * fitness))",
+    "own": {
+      "fitness": {
+        "value": 0.4782608695652174,
+        "ci_lo": 0.268196186175553,
+        "ci_hi": 0.6941219985086267,
+        "n": 23,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      },
+      "composite": {
+        "value": 0.5682209963949095,
+        "ci_lo": 0.3605803930199332,
+        "ci_hi": 0.7543667385427071,
+        "n": 23,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "n": 23
+    },
+    "vs_reference": {
+      "scope": "decision",
+      "spec": {
+        "alpha": 0.05
+      },
+      "state": "read",
+      "a": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__4fee75",
+              "cycle_id": "cycle_60db511b7d0b"
+            }
+          ],
+          "individual_id": "8d64e9434366d178",
+          "arm": {
+            "key": "8d64e9434366d178",
+            "round": 0,
+            "label": "C0"
+          },
+          "pass_role": "adopted"
+        },
+        "n": 20,
+        "bought": 0
+      },
+      "b": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__4fee75",
+              "cycle_id": "cycle_60db511b7d0b"
+            }
+          ],
+          "individual_id": "8715cda44cd0b6f7",
+          "arm": {
+            "key": "8715cda44cd0b6f7",
+            "round": 2,
+            "label": "C2.1"
+          },
+          "pass_role": "panel"
+        },
+        "n": 20,
+        "bought": 23
+      },
+      "cell_set": {
+        "name": "reference_cells",
+        "basis": "declared",
+        "id": "d7ac29103f27c947",
+        "dataset_hash": "15199a5358ea3c8913ad0593fbddbe29",
+        "size": 20
+      },
+      "instrument_id": "15199a5358ea3c8913ad0593fbddbe29",
+      "coverage": {
+        "state": "complete",
+        "shared": 20,
+        "scored": 20,
+        "excluded_unscored": 0,
+        "excluded_faulted": 0
+      },
+      "headline": {
+        "measurand": {
+          "kind": "grade",
+          "key": "fitness",
+          "parts": {
+            "fitness": "part_a53c89f0"
+          },
+          "binary": true,
+          "unit": "rate"
+        },
+        "rate_a": 0.35,
+        "rate_b": 0.45,
+        "estimate": {
+          "value": 0.1,
+          "ci_lo": -0.2688276104571974,
+          "ci_hi": 0.46882761045719745,
+          "n": 20,
+          "se": 0.1762175688714022,
+          "unit": "rate",
+          "form": "lift"
+        },
+        "side": "spans",
+        "p_value": 0.774414062499998,
+        "p_floor": 0.00048828125,
+        "flips": {
+          "gained": 7,
+          "lost": 5,
+          "unchanged": 8
+        },
+        "family": null
+      },
+      "beside": [
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "composite",
+            "parts": {
+              "objective": "part_67ffdcc2"
+            },
+            "binary": false,
+            "unit": "score"
+          },
+          "rate_a": 0.4697193650793651,
+          "rate_b": 0.5461706293706293,
+          "estimate": {
+            "value": 0.07645126429126423,
+            "ci_lo": -0.21179153858949015,
+            "ci_hi": 0.3646940671720186,
+            "n": 20,
+            "se": 0.1377159532751953,
+            "unit": "score",
+            "form": "lift"
+          },
+          "side": "spans",
+          "p_value": 0.5852779709559777,
+          "p_floor": 1.9073486328125e-6,
+          "flips": {
+            "gained": 7,
+            "lost": 13,
+            "unchanged": 0
+          },
+          "family": null
+        },
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "hit",
+            "parts": {
+              "hit": "part_615b2f83"
+            },
+            "binary": true,
+            "unit": "rate"
+          },
+          "rate_a": 0.35,
+          "rate_b": 0.45,
+          "estimate": {
+            "value": 0.1,
+            "ci_lo": -0.2688276104571974,
+            "ci_hi": 0.46882761045719745,
+            "n": 20,
+            "se": 0.1762175688714022,
+            "unit": "rate",
+            "form": "lift"
+          },
+          "side": "spans",
+          "p_value": 0.774414062499998,
+          "p_floor": 0.00048828125,
+          "flips": {
+            "gained": 7,
+            "lost": 5,
+            "unchanged": 8
+          },
+          "family": null
+        }
+      ]
+    },
+    "vs_origin": {
+      "scope": "report",
+      "spec": {
+        "alpha": 0.05
+      },
+      "state": "read",
+      "a": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__4fee75",
+              "cycle_id": "cycle_60db511b7d0b"
+            }
+          ],
+          "individual_id": "8d64e9434366d178",
+          "arm": {
+            "key": "8d64e9434366d178",
+            "round": 0,
+            "label": "C0"
+          },
+          "pass_role": null
+        },
+        "n": 14,
+        "bought": 0
+      },
+      "b": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__4fee75",
+              "cycle_id": "cycle_60db511b7d0b"
+            }
+          ],
+          "individual_id": "8715cda44cd0b6f7",
+          "arm": {
+            "key": "8715cda44cd0b6f7",
+            "round": 2,
+            "label": "C2.1"
+          },
+          "pass_role": null
+        },
+        "n": 14,
+        "bought": 0
+      },
+      "cell_set": {
+        "name": "origin_panel",
+        "basis": "declared",
+        "id": "1f879f6e31a49107",
+        "dataset_hash": "15199a5358ea3c8913ad0593fbddbe29",
+        "size": 14
+      },
+      "instrument_id": "15199a5358ea3c8913ad0593fbddbe29",
+      "coverage": {
+        "state": "complete",
+        "shared": 14,
+        "scored": 14,
+        "excluded_unscored": 0,
+        "excluded_faulted": 0
+      },
+      "headline": {
+        "measurand": {
+          "kind": "grade",
+          "key": "fitness",
+          "parts": {
+            "fitness": "part_a53c89f0"
+          },
+          "binary": true,
+          "unit": "rate"
+        },
+        "rate_a": 0.2857142857142857,
+        "rate_b": 0.35714285714285715,
+        "estimate": {
+          "value": 0.07142857142857142,
+          "ci_lo": -0.35008738849356,
+          "ci_hi": 0.4929445313507028,
+          "n": 14,
+          "se": 0.1951129769732385,
+          "unit": "rate",
+          "form": "lift"
+        },
+        "side": "spans",
+        "p_value": 1.0,
+        "p_floor": 0.015625,
+        "flips": {
+          "gained": 4,
+          "lost": 3,
+          "unchanged": 7
+        },
+        "family": null
+      },
+      "beside": [
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "composite",
+            "parts": {
+              "objective": "part_67ffdcc2"
+            },
+            "binary": false,
+            "unit": "score"
+          },
+          "rate_a": 0.41939229024943314,
+          "rate_b": 0.47371942343370915,
+          "estimate": {
+            "value": 0.05432713318427599,
+            "ci_lo": -0.2750825032297728,
+            "ci_hi": 0.3837367695983248,
+            "n": 14,
+            "se": 0.15247843715405332,
+            "unit": "score",
+            "form": "lift"
+          },
+          "side": "spans",
+          "p_value": 0.7273363399253115,
+          "p_floor": 0.0001220703125,
+          "flips": {
+            "gained": 4,
+            "lost": 10,
+            "unchanged": 0
+          },
+          "family": null
+        },
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "hit",
+            "parts": {
+              "hit": "part_615b2f83"
+            },
+            "binary": true,
+            "unit": "rate"
+          },
+          "rate_a": 0.2857142857142857,
+          "rate_b": 0.35714285714285715,
+          "estimate": {
+            "value": 0.07142857142857142,
+            "ci_lo": -0.35008738849356,
+            "ci_hi": 0.4929445313507028,
+            "n": 14,
+            "se": 0.1951129769732385,
+            "unit": "rate",
+            "form": "lift"
+          },
+          "side": "spans",
+          "p_value": 1.0,
+          "p_floor": 0.015625,
+          "flips": {
+            "gained": 4,
+            "lost": 3,
+            "unchanged": 7
+          },
+          "family": null
+        }
+      ]
+    },
+    "ability": {
+      "theta": 0.2545728538772492,
+      "se": 0.32914619316268245,
+      "ruler": {
+        "id": "flat:part_67ffdcc2",
+        "version": 3,
+        "own": null,
+        "scope": {
+          "part": "part_67ffdcc2",
+          "dataset": "justlogic/d234"
+        },
+        "excluded": [
+          "8b44c24606a22a629848ae4bf66ae15a",
+          "f4c2e5757a8a1637225ec82244e64cfa"
+        ]
+      },
+      "cells": 23,
+      "ruler_span": null,
+      "round_span": null,
+      "calibration_model": null,
+      "caveat": "cold_ruler",
+      "unlinked": 0,
+      "pinned_share": null
+    }
+  },
+  "bench": {
+    "can_run": false,
+    "refusal": "graded",
+    "bench_size": 10,
+    "evaluator_id": "evaluator_ec2fc361",
+    "headline": "fitness",
+    "offered": false,
+    "subject": null,
+    "held_by": null,
+    "stop": null,
+    "scored": 10,
+    "expected": 10,
+    "reads_before": 1,
+    "vs_origin": {
+      "scope": "bench",
+      "spec": {
+        "alpha": 0.05
+      },
+      "state": "read",
+      "a": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__4fee75",
+              "cycle_id": "cycle_60db511b7d0b"
+            }
+          ],
+          "individual_id": "8d64e9434366d178",
+          "arm": null,
+          "pass_role": "bench"
+        },
+        "n": 10,
+        "bought": 10
+      },
+      "b": {
+        "address": {
+          "path": [
+            {
+              "campaign_id": "justlogic.d234__4fee75",
+              "cycle_id": "cycle_60db511b7d0b"
+            }
+          ],
+          "individual_id": "8715cda44cd0b6f7",
+          "arm": null,
+          "pass_role": "bench"
+        },
+        "n": 10,
+        "bought": 10
+      },
+      "cell_set": {
+        "name": "bench_split",
+        "basis": "declared",
+        "id": "f941f454b774f889",
+        "dataset_hash": "15199a5358ea3c8913ad0593fbddbe29",
+        "size": 10
+      },
+      "instrument_id": "15199a5358ea3c8913ad0593fbddbe29",
+      "coverage": {
+        "state": "complete",
+        "shared": 10,
+        "scored": 10,
+        "excluded_unscored": 0,
+        "excluded_faulted": 0
+      },
+      "headline": {
+        "measurand": {
+          "kind": "grade",
+          "key": "fitness",
+          "parts": {
+            "fitness": "part_a53c89f0"
+          },
+          "binary": true,
+          "unit": "rate"
+        },
+        "rate_a": 0.4,
+        "rate_b": 0.6,
+        "estimate": {
+          "value": 0.2,
+          "ci_lo": -0.4573676311362704,
+          "ci_hi": 0.8573676311362703,
+          "n": 10,
+          "se": 0.29059326290271154,
+          "unit": "rate",
+          "form": "lift"
+        },
+        "side": "spans",
+        "p_value": 0.7265624999999993,
+        "p_floor": 0.0078125,
+        "flips": {
+          "gained": 5,
+          "lost": 3,
+          "unchanged": 2
+        },
+        "family": null
+      },
+      "beside": [
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "composite",
+            "parts": {
+              "objective": "part_67ffdcc2"
+            },
+            "binary": false,
+            "unit": "score"
+          },
+          "rate_a": 0.5088626455026455,
+          "rate_b": 0.6632071928071929,
+          "estimate": {
+            "value": 0.15434454730454722,
+            "ci_lo": -0.3594243930301722,
+            "ci_hi": 0.6681134876392667,
+            "n": 10,
+            "se": 0.22711460935773647,
+            "unit": "score",
+            "form": "lift"
+          },
+          "side": "spans",
+          "p_value": 0.5138622497186089,
+          "p_floor": 0.001953125,
+          "flips": {
+            "gained": 5,
+            "lost": 5,
+            "unchanged": 0
+          },
+          "family": null
+        },
+        {
+          "measurand": {
+            "kind": "grade",
+            "key": "hit",
+            "parts": {
+              "hit": "part_615b2f83"
+            },
+            "binary": true,
+            "unit": "rate"
+          },
+          "rate_a": 0.4,
+          "rate_b": 0.6,
+          "estimate": {
+            "value": 0.2,
+            "ci_lo": -0.4573676311362704,
+            "ci_hi": 0.8573676311362703,
+            "n": 10,
+            "se": 0.29059326290271154,
+            "unit": "rate",
+            "form": "lift"
+          },
+          "side": "spans",
+          "p_value": 0.7265624999999993,
+          "p_floor": 0.0078125,
+          "flips": {
+            "gained": 5,
+            "lost": 3,
+            "unchanged": 2
+          },
+          "family": null
+        }
+      ]
+    },
+    "cost": {
+      "lift_per_usd": 555.5555555555557,
+      "absent": null
+    },
+    "state": "read",
+    "origin": {
+      "fitness": {
+        "value": 0.4,
+        "ci_lo": 0.12155225811982728,
+        "ci_hi": 0.7376219233930549,
+        "n": 10,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      },
+      "composite": {
+        "value": 0.5088626455026455,
+        "ci_lo": 0.21498532573938414,
+        "ci_hi": 0.7967398014214547,
+        "n": 10,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "n": 10,
+      "arm": {
+        "key": "8d64e9434366d178",
+        "round": 0,
+        "label": "C0"
+      },
+      "reelection": null,
+      "sp_hash": "8b44c24606a22a62",
+      "headline": "fitness",
+      "level": {
+        "value": 0.4,
+        "ci_lo": 0.12155225811982728,
+        "ci_hi": 0.7376219233930549,
+        "n": 10,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      }
+    },
+    "selected": {
+      "fitness": {
+        "value": 0.6,
+        "ci_lo": 0.26237807660694507,
+        "ci_hi": 0.8784477418801726,
+        "n": 10,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      },
+      "composite": {
+        "value": 0.6632071928071929,
+        "ci_lo": 0.3274914775081117,
+        "ci_hi": 0.8884288240154784,
+        "n": 10,
+        "se": null,
+        "unit": "score",
+        "form": "level"
+      },
+      "n": 10,
+      "arm": {
+        "key": "8715cda44cd0b6f7",
+        "round": 2,
+        "label": "C2.1"
+      },
+      "reelection": null,
+      "sp_hash": "f4c2e5757a8a1637",
+      "headline": "fitness",
+      "level": {
+        "value": 0.6,
+        "ci_lo": 0.26237807660694507,
+        "ci_hi": 0.8784477418801726,
+        "n": 10,
+        "se": null,
+        "unit": "rate",
+        "form": "level"
+      }
+    }
+  },
+  "spend": {
+    "by_kind": {
+      "optimizer": {
+        "used_usd": 0.00035999999999999997,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 2000,
+        "output_tokens": 400,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.00035999999999999997,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "backend": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 32405,
+        "output_tokens": 18332,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "judge": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "diagnostic": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      },
+      "bench": {
+        "used_usd": 0.0,
+        "rate_priced_usd": 0.0,
+        "input_tokens": 12460,
+        "output_tokens": 7000,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "unpriced_tokens": 0,
+        "unpriced_parts": 0,
+        "incurred_usd": 0.0,
+        "incurred_unpriced_tokens": 0,
+        "incurred_unpriced_parts": 0
+      }
+    },
+    "total_used_usd": 0.00035999999999999997,
+    "total_rate_priced_usd": 0.0,
+    "total_incurred_usd": 0.00035999999999999997,
+    "total_tokens_used": 72597,
+    "unpriced_tokens": 0,
+    "unpriced_parts": 0
+  },
+  "lineage": [
+    {
+      "id": "028cbf2ab008879a",
+      "label": "C1.1",
+      "wasDerivedFrom": [
+        "8d64e9434366d178"
+      ],
+      "wasGeneratedBy": {
+        "round": 1,
+        "members": [
+          "gepa:gepa_reflect"
+        ]
+      },
+      "changes": {
+        "llm_only.instruction": "Variant gepa_reflect.1270264589.0: rewrite check negation resolve label contradict isolate atoms modus verify entail case refute universal conjunction split each contrapositive.",
+        "llm_only.provider": "openrouter",
+        "llm_only.model": "openai/gpt-oss-20b:nitro",
+        "llm_only.temperature": 0.0,
+        "llm_only.output_schema": {
+          "type": "object",
+          "properties": {
+            "reasoning": {
+              "type": "string",
+              "description": "At most five short steps, one line each."
+            },
+            "answer": {
+              "type": "string",
+              "enum": [
+                "TRUE",
+                "FALSE",
+                "Uncertain"
+              ],
+              "description": "The label."
+            }
+          },
+          "required": [
+            "reasoning",
+            "answer"
+          ],
+          "additionalProperties": false
+        },
+        "llm_only.answer_fields": [
+          "answer"
+        ],
+        "llm_only.reasoning_effort": "low",
+        "llm_only.route_order": [
+          "Groq"
+        ]
+      },
+      "changes_description": "reflect on 8d64e9's llm_only"
+    },
+    {
+      "id": "8715cda44cd0b6f7",
+      "label": "C2.1",
+      "wasDerivedFrom": [
+        "8d64e9434366d178"
+      ],
+      "wasGeneratedBy": {
+        "round": 2,
+        "members": [
+          "gepa:gepa_reflect"
+        ]
+      },
+      "changes": {
+        "llm_only.instruction": "Variant gepa_reflect.1858539190.0: step confirm rewrite facts symbol derive open ponens audit each consistent goal quantifier chain strict contradict parity negation.",
+        "llm_only.provider": "openrouter",
+        "llm_only.model": "openai/gpt-oss-20b:nitro",
+        "llm_only.temperature": 0.0,
+        "llm_only.output_schema": {
+          "type": "object",
+          "properties": {
+            "reasoning": {
+              "type": "string",
+              "description": "At most five short steps, one line each."
+            },
+            "answer": {
+              "type": "string",
+              "enum": [
+                "TRUE",
+                "FALSE",
+                "Uncertain"
+              ],
+              "description": "The label."
+            }
+          },
+          "required": [
+            "reasoning",
+            "answer"
+          ],
+          "additionalProperties": false
+        },
+        "llm_only.answer_fields": [
+          "answer"
+        ],
+        "llm_only.reasoning_effort": "low",
+        "llm_only.route_order": [
+          "Groq"
+        ]
+      },
+      "changes_description": "reflect on 8d64e9's llm_only"
+    }
+  ]
+}

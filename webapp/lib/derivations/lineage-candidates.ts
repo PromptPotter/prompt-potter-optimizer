@@ -5,7 +5,7 @@ import type {
   HierarchyCycle,
   HierarchyEntry,
   InnerCycleOutline,
-  DisplayMetric,
+  BenchColumn,
 } from "@/lib/api/types";
 import { selectedCandidateOf, type SelectedCandidate } from "@/lib/types";
 import { type CandidatePick } from "@/lib/address";
@@ -151,7 +151,7 @@ interface NodeOverlays {
   valueByKey: ReadonlyMap<string, number | null>;
 }
 
-export function nodeOverlays(campaign: HierarchyCampaign | null, metric: DisplayMetric): NodeOverlays {
+export function nodeOverlays(campaign: HierarchyCampaign | null, metric: BenchColumn): NodeOverlays {
   const valueByKey = new Map<string, number | null>();
   for (const arm of campaign ? campaignCandidates(campaign) : []) {
     valueByKey.set(arm.address, metricLevel(metric, arm.facts.reading));

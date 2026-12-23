@@ -720,8 +720,12 @@ export interface CycleEntryFacts {
   standing: RunStanding | null;
   /** Rounds closed AFTER the origin. */
   rounds_closed: number;
-  /** The column its newest election elected on; null before one. */
-  elects_on: 'fitness' | 'composite' | null;
+  /** The campaign part its newest election elected on, by name; null before one. */
+  elects_on: string | null;
+  /** Each role's part, as the campaign's knob names it: a column is the elected one
+   * where its role's part is `elects_on`, and none is where no role's is.
+   * Null where the campaign's config is unread. */
+  graded_parts: GradedParts | null;
   /** The bench, on the cycle holding the line; null elsewhere. */
   bench: ReadBench | UnreadBench | null;
   /** Whether `verify-candidate` is admitted now; null under a moment. */
@@ -964,6 +968,14 @@ export interface StandingLift {
   level: number;
   /** The measurand the rung it sits on read. */
   measurand: Measurand;
+}
+
+/** The readers' one choice of parts, role word to part name
+ * (`CampaignConfig.graded_parts`). */
+export interface GradedParts {
+  fitness: string;
+  composite: string;
+  hit: string;
 }
 
 export interface ReadBench {
@@ -1273,8 +1285,8 @@ export interface HierarchyRound {
 
 export interface RoundFacts {
   round: number;
-  /** The column its election elected on; null if never elected. */
-  elects_on: 'fitness' | 'composite' | null;
+  /** The campaign part its election elected on, by name; null if never elected. */
+  elects_on: string | null;
 }
 
 /** One candidate a round proposed; its children are the inner campaigns it
@@ -1851,14 +1863,6 @@ export interface RoundRemainder {
   /** Why neither this nor any arm's own bill reads: which arm paid a call is
    * unknown. Null where the split is known. */
   unknown: string | null;
-}
-
-/** The readers' one choice of parts, role word to part name
- * (`CampaignConfig.graded_parts`). */
-export interface GradedParts {
-  fitness: string;
-  composite: string;
-  hit: string;
 }
 
 /** An attempt that failed and will be retried: a transport fault or a 5xx, never
@@ -2658,7 +2662,7 @@ export interface Election {
   adopted: RoundArm | null;
   electable: string[];
   vs_reference: Record<string, ReadPair | UnreadPair>;
-  elects_on: 'fitness' | 'composite';
+  elects_on: string;
   /** The reading the round was decided on; null where none. */
   deciding_pair: ReadPair | UnreadPair | null;
   reelection: Reelection | null;
@@ -3007,8 +3011,8 @@ export interface HeadToHeadRow {
   treatment_digest: string;
   spend_metered: MeteredSpend | null;
   status: RunStatus;
-  /** The column its electing round chose on; null before one. */
-  elects_on: 'fitness' | 'composite' | null;
+  /** The campaign part its electing round chose on, by name; null before one. */
+  elects_on: string | null;
   bench: ReadBench | UnreadBench;
   spend: SpendRollup | null;
   calls: number | null;
@@ -3471,11 +3475,9 @@ export interface CampaignLayer {
   judges: Record<string, _JudgeSpecFields> | null;
   /** Which fitness number the operator's round and candidate views display first
    * (lineage node value, Best tile, sidebar). DISPLAY config, not search
-   * state — the optimizer's selector decides on its own objective, and the
-   * campaign's headline is the bench score; this only picks the number the
-   * human READS, client-overridable per session. `ability` shows θ where the
-   * selector stamps one, and fitness where it stamps none; under a per-round
-   * resubset fitness is subset-relative, so `ability` leads. Rides the
+   * state — the optimizer's selector decides on the part its `elects_on`
+   * names, and the campaign's headline is the bench score; this only picks
+   * the column the human READS, client-overridable per session. Rides the
    * `composite_formula` serve path to `dashboard.json::display_metric`; never
    * on `OptSearchPoint`. */
   display_metric: 'fitness' | 'composite' | null;
@@ -3909,11 +3911,9 @@ export interface CampaignConfig {
   judges: Record<string, JudgeSpec>;
   /** Which fitness number the operator's round and candidate views display first
    * (lineage node value, Best tile, sidebar). DISPLAY config, not search
-   * state — the optimizer's selector decides on its own objective, and the
-   * campaign's headline is the bench score; this only picks the number the
-   * human READS, client-overridable per session. `ability` shows θ where the
-   * selector stamps one, and fitness where it stamps none; under a per-round
-   * resubset fitness is subset-relative, so `ability` leads. Rides the
+   * state — the optimizer's selector decides on the part its `elects_on`
+   * names, and the campaign's headline is the bench score; this only picks
+   * the column the human READS, client-overridable per session. Rides the
    * `composite_formula` serve path to `dashboard.json::display_metric`; never
    * on `OptSearchPoint`. */
   display_metric: 'fitness' | 'composite';
@@ -4584,11 +4584,9 @@ export interface ConfigEdit {
   judges: Record<string, _JudgeSpecFields> | null;
   /** Which fitness number the operator's round and candidate views display first
    * (lineage node value, Best tile, sidebar). DISPLAY config, not search
-   * state — the optimizer's selector decides on its own objective, and the
-   * campaign's headline is the bench score; this only picks the number the
-   * human READS, client-overridable per session. `ability` shows θ where the
-   * selector stamps one, and fitness where it stamps none; under a per-round
-   * resubset fitness is subset-relative, so `ability` leads. Rides the
+   * state — the optimizer's selector decides on the part its `elects_on`
+   * names, and the campaign's headline is the bench score; this only picks
+   * the column the human READS, client-overridable per session. Rides the
    * `composite_formula` serve path to `dashboard.json::display_metric`; never
    * on `OptSearchPoint`. */
   display_metric: 'fitness' | 'composite' | null;
@@ -5751,7 +5749,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d606b6a7e4f46c4f";
+export const SERVED_CONTRACT = "321b623195de4705";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6016,8 +6014,8 @@ export type WalkPlace = 'measured' | 'just_measured' | 'now' | 'next' | 'queued'
 // promptpotter.shared.errors::AccountTab
 export type AccountTab = 'profile' | 'usage' | 'keys' | 'activity' | 'preferences' | 'storage' | 'about';
 
-// promptpotter.domain.arm_reading::DisplayMetric
-export type DisplayMetric = 'fitness' | 'composite';
+// promptpotter.domain.bench::BenchColumn
+export type BenchColumn = 'fitness' | 'composite';
 
 // promptpotter.domain.paired_reading::MeasurandUnit
 export type MeasurandUnit = 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
@@ -6133,17 +6131,17 @@ export interface AccountTabInfo {
   place: string;
 }
 
-export interface DisplayMetricInfo {
-  label: string;
-  glyph: string;
-  title: string;
-  unit: MeasurandUnit;
-}
-
 export interface ArmEndInfo {
   label: string;
   tone: Tone;
   sentence: string;
+}
+
+export interface BenchColumnInfo {
+  label: string;
+  glyph: string;
+  title: string;
+  unit: MeasurandUnit;
 }
 
 export interface ArchiveModeInfo {
@@ -6446,12 +6444,6 @@ export const ARM_VERDICT_LABELS: Record<'retired' | 'invalid' | 'origin' | 'elec
   "awaiting": "awaiting election",
 };
 
-// Mirror of domain/arm_reading.py::DISPLAY_METRIC_INFO, in display order.
-export const DISPLAY_METRIC_INFO: Record<DisplayMetric, DisplayMetricInfo> = {
-  "fitness": { label: "fitness", glyph: "ƒ", title: "Mean per-cell fitness under the scoring formula, over the candidate's measured subset (subset-relative).", unit: "score" },
-  "composite": { label: "composite", glyph: "∑", title: "The composite part of the campaign's evaluator (equals fitness under the defaults map).", unit: "score" },
-};
-
 // Mirror of domain/arms.py::ARM_END_INFO, in display order.
 export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in', ArmEndInfo> = {
   "invalid": { label: "invalid", tone: "danger", sentence: "Refused before its first cell: its own validation failed fatally, so nothing was measured." },
@@ -6460,6 +6452,12 @@ export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' |
   "refused": { label: "refused", tone: "warn", sentence: "The endpoint refused a request parameter it sent: a value this model does not serve, so its cells measure nothing about the prompt." },
   "eliminated": { label: "eliminated", tone: "quiet", sentence: "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea." },
   "locked_in": { label: "locked in", tone: "quiet", sentence: "The optimizer's eliminator stopped it far enough ahead to call." },
+};
+
+// Mirror of domain/bench.py::BENCH_COLUMN_INFO, in display order.
+export const BENCH_COLUMN_INFO: Record<BenchColumn, BenchColumnInfo> = {
+  "fitness": { label: "fitness", glyph: "ƒ", title: "Mean per-cell fitness under the scoring formula, over the candidate's measured subset (subset-relative).", unit: "score" },
+  "composite": { label: "composite", glyph: "∑", title: "The composite part of the campaign's evaluator (equals fitness under the defaults map).", unit: "score" },
 };
 
 // Mirror of domain/bench.py::COST_ABSENCE_WORDS, in display order.
@@ -7030,8 +7028,8 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [WALK_PLACE_LABELS, ["measured", "just_measured", "now", "next", "queued"]],
   [ACCOUNT_TAB_INFO, ["profile", "usage", "keys", "activity", "preferences", "storage", "about"]],
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
-  [DISPLAY_METRIC_INFO, ["fitness", "composite"]],
   [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in"]],
+  [BENCH_COLUMN_INFO, ["fitness", "composite"]],
   [COST_ABSENCE_WORDS, ["no_lift", "search_parts_unpriced", "zero_spend"]],
   [PASS_REFUSAL_INFO, ["inner", "no_manifest", "held_elsewhere", "campaign_not_active", "definition_unread", "connector_moved", "no_holdout", "in_flight", "selecting", "origin_unscored", "graded", "no_selection", "read_only"]],
   [LIFECYCLE_STATUS_LABELS, ["active", "archived", "deleted"]],

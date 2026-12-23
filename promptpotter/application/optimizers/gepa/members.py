@@ -12,6 +12,7 @@ from promptpotter.application.optimizer_contract import (
     Children,
     ClosingRound,
     CycleRead,
+    ElectsOnKnobs,
     Lineage,
     MeasuredRound,
     NodeContext,
@@ -25,12 +26,12 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import cell_objectives, mean_on, round_samples, stat_fact
+from promptpotter.application.optimizers.descriptors import mean_on, round_samples, stat_fact
 from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
-from promptpotter.application.optimizers.race import BeatsBarTest, MinibatchBar, MinibatchBars, Race
+from promptpotter.application.optimizers.race import Race, StageGate
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite, shown
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.row_diagnostics import cell_feedback
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Measured
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
@@ -140,7 +141,7 @@ class GepaReflect(Rewrite):
     form: ClassVar[ReplyForm] = "fence"
     fills: ClassVar[frozenset[str]] = frozenset({"current_instruction", "examples"})
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoScores, ReflectionModules})
-    writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ReflectionModules, MinibatchBars})
+    writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ReflectionModules})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Parent, Lineage, RoundPanel, Target})
 
     def arms(self, _selected: SelectedOptimizer) -> int:
@@ -171,8 +172,6 @@ class GepaReflect(Rewrite):
         )
         advanced = (at + 1) % len(modules)
         ctx.put(ReflectionModules(modules={**held, parent.id: advanced, proposal.individual.id: advanced}))
-        bar = MinibatchBar(parent_id=parent.id, objectives=cell_objectives(rows))
-        ctx.emit(MinibatchBars(bars={proposal.individual.id: bar}))
         return optimizer_contract.Proposals(proposals=[proposal])
 
 
@@ -213,8 +212,11 @@ class Pareto(optimizer_contract.RankingSelector):
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoSet, ParetoScores})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoScores})
+    knobs: ClassVar[type[StrictModel]] = ElectsOnKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    elects_on: ClassVar[DisplayMetric] = "composite"
+
+    def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
+        return selected.knobs_of(self.name, ElectsOnKnobs).elects_on
 
     def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         banked = closing.round.closed_state
@@ -244,8 +246,9 @@ class Pareto(optimizer_contract.RankingSelector):
         if not candidates:
             offered.insert(0, (measured.adopted.individual, measured.adopted.rows))
         admitted: list[str] = []
+        part = compile_expression(ctx.knobs(ElectsOnKnobs).elects_on, source="pareto.elects_on")
         for ind, sheet in offered:
-            graded = cell_objectives(sheet)
+            graded = part.cells(sheet)
             # An aggregate over fewer cells is no aggregate, for the seat as for every child.
             if ungraded := [key for key in pareto_set if key not in graded]:
                 replay.decide(CandidateRefused(arm=ind.id, ungraded=ungraded), False)
@@ -268,4 +271,4 @@ class Pareto(optimizer_contract.RankingSelector):
         )
 
 
-MEMBERS = (Minibatch(), GepaReflect(), Race(BeatsBarTest), Pareto())
+MEMBERS = (Minibatch(), GepaReflect(), Race(StageGate), Pareto())

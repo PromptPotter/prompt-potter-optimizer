@@ -122,7 +122,7 @@ class Cycle:
                 ending=RoundEnding.ADOPTED,
                 adopted=None,
                 electable=[],
-                elects_on=selected.elects_on,
+                elects_on=selected.elects_on(session.evaluator_setup.evaluator.graded_parts),
                 crowned_on=None,
                 not_separated=None,
             ),

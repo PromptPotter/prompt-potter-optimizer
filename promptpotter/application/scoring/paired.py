@@ -5,10 +5,9 @@ from dataclasses import dataclass
 from statistics import fmean
 from typing import NamedTuple, cast, get_args
 
-from promptpotter.application.scoring.formula.compiler import CompiledExpression, compile_expression
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.paired_reading import (
     ROUND_LIFT_SPEC,
     ArmKey,
@@ -37,7 +36,6 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.results_health import truth_graded
 from promptpotter.domain.round_health import ConstantFloor
 from promptpotter.domain.scoring import (
-    BindingAbsentError,
     CellSheet,
     EvaluatorFacts,
     GradedCell,
@@ -134,15 +132,15 @@ class RoundPairs(FrozenModel):
         scope = a.scope
         if not measurands:
             raise ValueError("a pair is read on one measurand or more")
-        readers_a = [_Reader(m, a.sheet) for m in measurands]
-        readers_b = [_Reader(m, b.sheet) for m in measurands]
+        values_a = [_values(m, a.sheet) for m in measurands]
+        values_b = [_values(m, b.sheet) for m in measurands]
         held_a, held_b = a.by_key(), b.by_key()
         basis = CellSetBasis.MASKED if masked else CellSetBasis.INCIDENTAL if cells is None else CellSetBasis.DECLARED
         keys = held_a.keys() & held_b.keys() if cells is None else set(cells)
         named = CellSet.of(cell_set, basis, keys, dataset_hash=self.dataset_hash)
 
-        read_a = {k: readers_a[0](held_a[k]) for k in keys & held_a.keys()}
-        read_b = {k: readers_b[0](held_b[k]) for k in keys & held_b.keys()}
+        read_a = {k: values_a[0].get(k) for k in keys & held_a.keys()}
+        read_b = {k: values_b[0].get(k) for k in keys & held_b.keys()}
         shared = sorted(read_a.keys() & read_b.keys())
         scored = [k for k in shared if read_a[k] is not None and read_b[k] is not None]
         member_a = _member(a, read_a)
@@ -192,11 +190,11 @@ class RoundPairs(FrozenModel):
         lifts = [
             _lift(
                 measurand,
-                [_owed(read_on_a(held_a[k]), measurand) for k in scored],
-                [_owed(read_on_b(held_b[k]), measurand) for k in scored],
+                [_owed(on_a.get(k), measurand) for k in scored],
+                [_owed(on_b.get(k), measurand) for k in scored],
                 ROUND_LIFT_SPEC,
             )
-            for measurand, read_on_a, read_on_b in zip(measurands, readers_a, readers_b, strict=True)
+            for measurand, on_a, on_b in zip(measurands, values_a, values_b, strict=True)
         ]
         return ReadPair(
             a=member_a,
@@ -293,8 +291,8 @@ def read_arms(
     """On the *cells* every replicate of both arms scored; under two of them, no lift."""
 
     def scored(member: MemberRows) -> dict[str, float]:
-        read, held = _Reader(measurand, member.sheet), member.by_key()
-        return {k: v for k in cells if k in held and (v := read(held[k])) is not None}
+        read = _values(measurand, member.sheet)
+        return {k: read[k] for k in cells if k in read}
 
     sides = [[scored(m) for m in side] for side in (a, b)]
     keys = sorted(set(cells).intersection(*(rows.keys() for side in sides for rows in side)))
@@ -346,30 +344,15 @@ def _member(member: MemberRows, read: Mapping[str, float | None]) -> PairMember:
     )
 
 
-class _Reader:
-    """*measurand* read on the cells of *sheet*: a GRADE measurand reads the part *sheet*'s knob names for its role."""
-
-    def __init__(self, measurand: Measurand, sheet: CellSheet) -> None:
-        self._expression: CompiledExpression | None = None
-        self._part: str | None = None
-        self._fitness = sheet.part("fitness")
-        if measurand.kind is MeasurandKind.GRADE:
-            if measurand.key not in get_args(RoleWord):
-                raise ValueError(f"{measurand.key!r} is not a role a part is read under")
-            self._part = sheet.part(cast("RoleWord", measurand.key))
-        else:
-            self._expression = compile_expression(measurand.key, source="paired measurand")
-
-    def __call__(self, cell: GradedCell) -> float | None:
-        if self._part is not None:
-            return _graded(self._part, cell)
-        assert self._expression is not None
-        try:
-            channels = cell_channels_of(cell.facts, cell.grade, fitness=self._fitness)
-            return self._expression.number(channels, "this cell")
-        except BindingAbsentError:
-            # A cell lacking a name the measurand reads holds no value; a wrong text raises.
-            return None
+def _values(measurand: Measurand, sheet: CellSheet) -> dict[str, float]:
+    """*measurand* on each standing cell of *sheet*: a GRADE measurand is the filed part *sheet*'s knob names for its
+    role, a lookup; any other is a text (`CompiledExpression.cells`)."""
+    if measurand.kind is not MeasurandKind.GRADE:
+        return compile_expression(measurand.key, source="paired measurand").cells(sheet)
+    if measurand.key not in get_args(RoleWord):
+        raise ValueError(f"{measurand.key!r} is not a role a part is read under")
+    part = sheet.part(cast("RoleWord", measurand.key))
+    return {key: value for key, cell in sheet.by_key().items() if (value := _graded(part, cell)) is not None}
 
 
 def _owed(value: float | None, measurand: Measurand) -> float:

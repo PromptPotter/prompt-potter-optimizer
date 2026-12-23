@@ -518,19 +518,25 @@ drops nothing) · probes, each with `':!promptpotter/application/maintenance/ste
 P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|origin_anchors|scoring_lock|DraftCriterion|scorer_id"` 0 ·
 P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 36, all `two_valued` (B2, C2) ·
 P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 43 (B2) ·
-P-readers `"cell_objectives|class (BeatsBarTest|PairedTTest)|graded_response|CapoObjective|minibatch_improves|clears_threshold|class CrowningBar|BENCH_COLUMNS|DisplayMetric|scoreboard_rank_key"` 90 (E1, E2, C1) ·
+P-readers `"graded_response|class CrowningBar|BENCH_COLUMNS|scoreboard_rank_key"` 18 (E2, C1) ·
 keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `scoring/judges/`, `optimizers/race.py`,
-`domain/crowning_bar.py` · plan: `.scratch/sequence-2026-12-09/sequence-v5.md` · next: r19e, then B2 and E1.
+`domain/crowning_bar.py` · plan: `.scratch/sequence-2026-12-09/sequence-v5.md` · next: B2's judged step (b2c), then E2.
+
+- **A connector's terms have no `on_error` statement of their own** (E1 landing, 12-23): an errored cell's measured
+  report is read where the optimizer grades it. Root: it is read where the connector measures it. **Re-test:** a
+  connector term on an errored cell states its own error value.
+- **A halted L4 seed cell's `rounds` and `final_lift` are unverified** (E1 landing, 12-23): no leg holds the case.
+  **Re-test:** a leg halting an L4 seed cell reads both.
+- **`optimizers/descriptors.py` holds no descriptor** (E1 landing, 12-23): rename it for what it holds, with its doc
+  and `CLAUDE.md` row. **Re-test:** the file's name describes its contents.
+- **A filed cell drops `target_prompt_chars`** (E1 landing, 12-23): `scoring.py::MeasuredCell` on a ledger row holds
+  no length, so CAPO's race reads the walked cells. Root: one cell shape, live and filed.
+  **Re-test:** a ledger row's cell carries the length its live cell does.
 
 - **A judge is a kind, and its grader keys the answer** (B2): `JUDGES`, `Judge`, `JudgeSpec`,
   `wiring.py::JUDGE_INSTRUMENT_KEY`; a replayed row never reaches a judge (`walk.py::_acquire`). Root: a judge
   is `model(...)` inside a part, called after acquisition, keyed by its own inputs. **Re-test:** adding a part
   to banked answers sends only that part's calls.
-- **An optimizer elects on one of two fixed columns** (E1): `DisplayMetric`, five `elects_on` declarers, the
-  filed `"composite"`. Root: a declarer names a part. **Re-test:** `DisplayMetric|elects_on: ClassVar` 0.
-- **A peer's gate holds its own statistic** (E1): `race.py::minibatch_improves`, `clears_threshold`,
-  `CapoObjective.of`, `descriptors.py::cell_objectives`. Root: function rows over a declared selection.
-  **Re-test:** those names 0.
 - **The crown and the ruler read a hardcoded column** (E2): `crowning_bar.py::CrowningBar.clears`,
   `rasch.py::responses_of` (`sheet.column("composite")`). Root: a knob naming a part. **Re-test:** P-readers 0.
 - **A display column is a fixed name** (C1): `BENCH_COLUMNS`, `scoreboard_rank_key`, the word `composite`. Root:

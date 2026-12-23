@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from functools import reduce
 from typing import Any, Literal, Self
 
@@ -7,7 +7,6 @@ from pydantic import ConfigDict, Field, model_validator
 from promptpotter.domain.arm_reading import (
     ArmElection,
     ArmReading,
-    DisplayMetric,
     ScoreboardRankKey,
     ScoreboardRow,
     scoreboard_rank_key,
@@ -60,8 +59,8 @@ class Election(FrozenModel):
     electable: list[ArmKey]
     # Each arm (`b`) over the individual it was judged against (`a`): the round carries its pairings.
     vs_reference: dict[ArmKey, PairedReading] = Field(default_factory=dict)
-    # `Selector.elects_on`: the column of `RoundView.candidates` the round was WON on.
-    elects_on: DisplayMetric
+    # `Selector.elects_on`: the campaign part, by name, the round was WON on.
+    elects_on: str
     deciding_pair: PairedReading | None = Field(
         default=None, description="The reading the round was decided on; null where none."
     )
@@ -300,6 +299,30 @@ class Round(FrozenModel):
 
     def sheet_of(self, individual_id: str) -> CellSheet:
         return InRunCells([self]).sheet(individual_id)
+
+
+def initial_round(line: Sequence[Round], at: int) -> int:
+    """The last round up to *at* that began with no population (`runner/round.py::_proposed`'s own test): the round
+    before it in *line* closed none, or there is none."""
+    began = at
+    for held in sorted((rd for rd in line if rd.round < at), key=lambda rd: rd.round, reverse=True):
+        if held.optimizer_state is None or not held.optimizer_state.population:
+            return began
+        began = held.round
+    return began
+
+
+def initial_arms(arms: Mapping[ArmKey, ArmState], made_by: Collection[str]) -> list[ArmKey]:
+    """The arms a node of *made_by* (`node_source`s of `initial_population`) made: their first variation's."""
+    return [key for key, arm in arms.items() if arm.individual.lineage.source in made_by]
+
+
+def initial_rows(line: Sequence[Round], at: Round, made_by: Collection[str]) -> tuple[CellSheet, ...]:
+    """`rows=initial` off a line of closed rounds (a replay's): each arm *made_by* made in `initial_round`, as the
+    line holds it; none where that round holds no such arm."""
+    began = initial_round(line, at.round)
+    held = at if began == at.round else next((rd for rd in line if rd.round == began), None)
+    return () if held is None else tuple(held.rows(key) for key in initial_arms(held.arms, made_by))
 
 
 class InRunCells:

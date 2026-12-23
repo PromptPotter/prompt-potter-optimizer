@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Badge, DataTable, EstimateText, FailureLine, type Column } from "@/components/ui";
 import { measured } from "@/components/measurements/columns";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { DISPLAY_METRIC_INFO, type ServedArm } from "@/lib/api/types";
+import { BENCH_COLUMN_INFO, type ServedArm } from "@/lib/api/types";
 import { fmtSigned, PLACEHOLDER } from "@/lib/format";
 import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
@@ -18,7 +18,7 @@ const SCOREBOARD: readonly Column<ServedArm>[] = [
   measured("fitness", ({ reading: s }: ServedArm) => ({ estimate: s.own?.fitness })),
   {
     id: "composite",
-    label: DISPLAY_METRIC_INFO.composite.label,
+    label: BENCH_COLUMN_INFO.composite.label,
     width: "6rem",
     cell: ({ reading: s }) => <EstimateText estimate={s.own?.composite} />,
   },

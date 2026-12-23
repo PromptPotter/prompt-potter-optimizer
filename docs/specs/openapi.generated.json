@@ -1694,6 +1694,13 @@
         "title": "BaseModel",
         "type": "object"
       },
+      "BenchColumn": {
+        "enum": [
+          "fitness",
+          "composite"
+        ],
+        "type": "string"
+      },
       "BenchPass": {
         "additionalProperties": false,
         "properties": {
@@ -1806,13 +1813,8 @@
             "description": "Mean per-row fitness in the reading evaluator's fitness part's unit."
           },
           "headline": {
-            "description": "Which column the headline reads.",
-            "enum": [
-              "fitness",
-              "composite"
-            ],
-            "title": "Headline",
-            "type": "string"
+            "$ref": "#/components/schemas/BenchColumn",
+            "description": "Which column the headline reads."
           },
           "level": {
             "anyOf": [
@@ -2126,8 +2128,8 @@
             "description": "How run init partitions the bank into the search split every optimizer draw reads, the held-out bench set the headline is scored on, a demo pool, and a validation set no optimizer draws from. The zero split holds out only the rows the bank declares `held_out`."
           },
           "display_metric": {
-            "$ref": "#/components/schemas/DisplayMetric",
-            "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on its own objective, and the campaign's headline is the bench score; this only picks the number the human READS, client-overridable per session. `ability` shows θ where the selector stamps one, and fitness where it stamps none; under a per-round resubset fitness is subset-relative, so `ability` leads. Rides the `composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
+            "$ref": "#/components/schemas/BenchColumn",
+            "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on the part its `elects_on` names, and the campaign's headline is the bench score; this only picks the column the human READS, client-overridable per session. Rides the `composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
           },
           "evaluator": {
             "additionalProperties": {
@@ -2455,13 +2457,13 @@
           "display_metric": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DisplayMetric"
+                "$ref": "#/components/schemas/BenchColumn"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on its own objective, and the campaign's headline is the bench score; this only picks the number the human READS, client-overridable per session. `ability` shows θ where the selector stamps one, and fitness where it stamps none; under a per-round resubset fitness is subset-relative, so `ability` leads. Rides the `composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
+            "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on the part its `elects_on` names, and the campaign's headline is the bench score; this only picks the column the human READS, client-overridable per session. Rides the `composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
           },
           "evaluator": {
             "anyOf": [
@@ -4610,13 +4612,13 @@
           "display_metric": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DisplayMetric"
+                "$ref": "#/components/schemas/BenchColumn"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on its own objective, and the campaign's headline is the bench score; this only picks the number the human READS, client-overridable per session. `ability` shows θ where the selector stamps one, and fitness where it stamps none; under a per-round resubset fitness is subset-relative, so `ability` leads. Rides the `composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
+            "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on the part its `elects_on` names, and the campaign's headline is the bench score; this only picks the column the human READS, client-overridable per session. Rides the `composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
           },
           "evaluator": {
             "anyOf": [
@@ -5372,13 +5374,25 @@
           "elects_on": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DisplayMetric"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The column its newest election elected on; null before one."
+            "description": "The campaign part its newest election elected on, by name; null before one.",
+            "title": "Elects On"
+          },
+          "graded_parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GradedParts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Each role's part, as the campaign's knob names it: a column is the elected one where its role's part is `elects_on`, and none is where no role's is. Null where the campaign's config is unread."
           },
           "line_live": {
             "description": "The cycle holding its supersede line now: itself until a fork takes its line.",
@@ -5448,6 +5462,7 @@
           "standing",
           "rounds_closed",
           "elects_on",
+          "graded_parts",
           "bench",
           "verify",
           "deep"
@@ -6299,13 +6314,6 @@
         "title": "DismissBulletinPayload",
         "type": "object"
       },
-      "DisplayMetric": {
-        "enum": [
-          "fitness",
-          "composite"
-        ],
-        "type": "string"
-      },
       "DraftCampaignWire": {
         "additionalProperties": false,
         "description": "A check-in's draft as every check-in route answers it; Start mints its campaign.",
@@ -6886,7 +6894,8 @@
             "type": "array"
           },
           "elects_on": {
-            "$ref": "#/components/schemas/DisplayMetric"
+            "title": "Elects On",
+            "type": "string"
           },
           "ending": {
             "$ref": "#/components/schemas/RoundEnding",
@@ -8775,12 +8784,7 @@
             "$ref": "#/components/schemas/PairGuard"
           },
           "headline": {
-            "enum": [
-              "fitness",
-              "composite"
-            ],
-            "title": "Headline",
-            "type": "string"
+            "$ref": "#/components/schemas/BenchColumn"
           },
           "notes": {
             "items": {
@@ -9141,13 +9145,14 @@
           "elects_on": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DisplayMetric"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The column its electing round chose on; null before one."
+            "description": "The campaign part its electing round chose on, by name; null before one.",
+            "title": "Elects On"
           },
           "guard": {
             "$ref": "#/components/schemas/PairGuard"
@@ -16076,13 +16081,8 @@
             "title": "Expected"
           },
           "headline": {
-            "description": "Which column the headline reads; `vs_origin.headline` is its lift.",
-            "enum": [
-              "fitness",
-              "composite"
-            ],
-            "title": "Headline",
-            "type": "string"
+            "$ref": "#/components/schemas/BenchColumn",
+            "description": "Which column the headline reads; `vs_origin.headline` is its lift."
           },
           "held_by": {
             "anyOf": [
@@ -16848,13 +16848,14 @@
           "elects_on": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DisplayMetric"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The column its election elected on; null if never elected."
+            "description": "The campaign part its election elected on, by name; null if never elected.",
+            "title": "Elects On"
           },
           "round": {
             "title": "Round",
@@ -18454,7 +18455,7 @@
             "description": "Set where a leaf the bench defaults or the optimizer's manifest laid, or another part of the treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: the launch before filed no values, so what moved is unknown."
           },
           "display_metric": {
-            "$ref": "#/components/schemas/DisplayMetric"
+            "$ref": "#/components/schemas/BenchColumn"
           },
           "fork_remainder": {
             "anyOf": [
@@ -20887,13 +20888,8 @@
             "title": "Expected"
           },
           "headline": {
-            "description": "Which column the headline reads; `vs_origin.headline` is its lift.",
-            "enum": [
-              "fitness",
-              "composite"
-            ],
-            "title": "Headline",
-            "type": "string"
+            "$ref": "#/components/schemas/BenchColumn",
+            "description": "Which column the headline reads; `vs_origin.headline` is its lift."
           },
           "held_by": {
             "anyOf": [

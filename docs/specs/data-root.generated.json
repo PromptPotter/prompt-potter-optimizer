@@ -3120,6 +3120,13 @@
       ],
       "shape": {
         "$defs": {
+          "BenchColumn": {
+            "enum": [
+              "fitness",
+              "composite"
+            ],
+            "type": "string"
+          },
           "Budget": {
             "additionalProperties": false,
             "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
@@ -3225,14 +3232,14 @@
               "display_metric": {
                 "anyOf": [
                   {
-                    "$ref": "#/$defs/DisplayMetric"
+                    "$ref": "#/$defs/BenchColumn"
                   },
                   {
                     "type": "null"
                   }
                 ],
                 "default": null,
-                "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on its own objective, and the campaign's headline is the bench score; this only picks the number the human READS, client-overridable per session. `ability` shows θ where the selector stamps one, and fitness where it stamps none; under a per-round resubset fitness is subset-relative, so `ability` leads. Rides the `composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
+                "description": "Which fitness number the operator's round and candidate views display first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on the part its `elects_on` names, and the campaign's headline is the bench score; this only picks the column the human READS, client-overridable per session. Rides the `composite_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
               },
               "evaluator": {
                 "anyOf": [
@@ -3575,13 +3582,6 @@
             },
             "title": "DeterminismClamp",
             "type": "object"
-          },
-          "DisplayMetric": {
-            "enum": [
-              "fitness",
-              "composite"
-            ],
-            "type": "string"
           },
           "JudgeStage": {
             "additionalProperties": false,
@@ -6770,12 +6770,6 @@
             "title": "K Max",
             "type": "integer"
           },
-          "length_penalty": {
-            "description": "The paper's gamma: what CAPO's objective charges per cell for the prompt's length over the longest initial prompt's. The race and the population both rank on that objective; the campaign's formula still scores every arm.",
-            "minimum": 0.0,
-            "title": "Length Penalty",
-            "type": "number"
-          },
           "rewrites": {
             "description": "Which loci of a prompt node the reply replaces. `prompt`: the whole prompt as one text — the model is shown every field rendered together, its reply lands in the field the node declares as its `prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A field's name: that field alone — the model is shown it alone, and the child inherits every other locus from its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused before it mints.",
             "minLength": 1,
@@ -6792,8 +6786,7 @@
         "required": [
           "rewrites",
           "size",
-          "k_max",
-          "length_penalty"
+          "k_max"
         ],
         "title": "CapoInitKnobs",
         "type": "object"
@@ -7287,17 +7280,18 @@
             "type": "integer"
           },
           "descriptors": {
-            "description": "What places an arm in the archive: its scored prompt's length (`target_prompt_chars`) and its objective on each proxy cell (`cell_objectives`).",
+            "description": "Texts of the campaign's evaluator that place an arm in the archive: a text over the arm's rows gives one coordinate (`average(target_prompt_chars)`, its scored prompt's length), a text of one number per cell one per proxy cell (`objective`, its score profile). An arm any coordinate is absent for is not placed.",
             "items": {
-              "enum": [
-                "target_prompt_chars",
-                "cell_objectives"
-              ],
               "type": "string"
             },
             "minItems": 1,
             "title": "Descriptors",
             "type": "array"
+          },
+          "elects_on": {
+            "description": "The campaign part, by name, the selector ranks on: its value on each cell an arm walked. A cell holding no value of it (a charged error on a part no role names) is absent, never 0.",
+            "title": "Elects On",
+            "type": "string"
           },
           "lloyd_iterations": {
             "description": "The most Lloyd steps a k-means runs, the centroids' and the paradigm shift's clusters alike, short of converging.",
@@ -7307,6 +7301,7 @@
           }
         },
         "required": [
+          "elects_on",
           "centroids",
           "cvt_samples",
           "descriptors",
@@ -7380,29 +7375,20 @@
       "config": {
         "additionalProperties": false,
         "properties": {
-          "bar": {
-            "description": "What an arm must beat to walk on. parent: strictly above its own parent's mean objective on the cells both graded, tested once, on its first block. fixed: `thresholds`, whatever its parent scored. A looser bar sends more arms onto the rest of the panel, each paying its remaining cells.",
-            "enum": [
-              "parent",
-              "fixed"
-            ],
-            "title": "Bar",
-            "type": "string"
-          },
-          "thresholds": {
-            "description": "Under bar=fixed, one bar per stage: after its i-th block an arm's mean objective over every cell it has graded must be at or above thresholds[i-1] (OpenEvolve's cascade passes a stage at >= its threshold), and a walk past the last stage passed. One value is a fixed gate, several a cascade. Stated on this campaign's evaluator (its `composite` role's part): a threshold never carries across two evaluators.",
+          "stages": {
+            "description": "One flag of the campaign's evaluator per stage: after its i-th block an arm walks on where stages[i-1] reads true over the cells it has walked, and is cut where it reads false or absent; a walk past the last stage passed. `lift(objective, over=parent) > 0` tests it against its own parent's mean on the cells both hold; `average(objective) >= 0.6` a fixed bar. A looser stage sends more arms onto the rest of the panel, each paying its remaining cells.",
             "items": {
-              "type": "number"
+              "type": "string"
             },
-            "title": "Thresholds",
+            "minItems": 1,
+            "title": "Stages",
             "type": "array"
           }
         },
         "required": [
-          "bar",
-          "thresholds"
+          "stages"
         ],
-        "title": "BeatsBarKnobs",
+        "title": "StageGateKnobs",
         "type": "object"
       }
     },
@@ -7458,15 +7444,21 @@
         "additionalProperties": false,
         "properties": {
           "alpha": {
-            "description": "Significance level of the one-sided paired t-test asking whether another arm scores above this one on the cells both measured. Larger → more arms read as beaten → earlier cuts.",
+            "description": "Significance level `beaten_on` is read against: a rival whose p reads under it has beaten the arm. Larger → more arms read as beaten → earlier cuts.",
             "exclusiveMaximum": 1.0,
             "exclusiveMinimum": 0.0,
             "title": "Alpha",
             "type": "number"
+          },
+          "beaten_on": {
+            "description": "The probability, per rival, that the rival scores above the arm on the cells both walked (`outscored_p(x, over=rival)`, a one-sided paired t-test of a cell score x). CAPO's x charges each cell for its prompt's length over the longest initial prompt's: `fitness - 0.05 * target_prompt_chars / max(target_prompt_chars, rows=initial)`.",
+            "title": "Beaten On",
+            "type": "string"
           }
         },
         "required": [
-          "alpha"
+          "alpha",
+          "beaten_on"
         ],
         "title": "PairedTKnobs",
         "type": "object"
@@ -7475,8 +7467,17 @@
     "pareto": {
       "config": {
         "additionalProperties": false,
-        "properties": {},
-        "title": "StrictModel",
+        "properties": {
+          "elects_on": {
+            "description": "The campaign part, by name, the selector ranks on: its value on each cell an arm walked. A cell holding no value of it (a charged error on a part no role names) is absent, never 0.",
+            "title": "Elects On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "elects_on"
+        ],
+        "title": "ElectsOnKnobs",
         "type": "object"
       }
     },
@@ -7572,8 +7573,17 @@
     "population": {
       "config": {
         "additionalProperties": false,
-        "properties": {},
-        "title": "StrictModel",
+        "properties": {
+          "elects_on": {
+            "description": "The campaign part, by name, the selector ranks on: its value on each cell an arm walked. A cell holding no value of it (a charged error on a part no role names) is absent, never 0.",
+            "title": "Elects On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "elects_on"
+        ],
+        "title": "ElectsOnKnobs",
         "type": "object"
       }
     },
@@ -9355,26 +9365,6 @@
         "title": "CandidateRefused",
         "type": "object"
       },
-      "capo_objective": {
-        "additionalProperties": false,
-        "description": "What the race and the population rank on (§4), set by the initial population, which writes it first.",
-        "properties": {
-          "length_norm": {
-            "title": "Length Norm",
-            "type": "integer"
-          },
-          "length_penalty": {
-            "title": "Length Penalty",
-            "type": "number"
-          }
-        },
-        "required": [
-          "length_penalty",
-          "length_norm"
-        ],
-        "title": "CapoObjective",
-        "type": "object"
-      },
       "critique": {
         "$defs": {
           "CritiqueReadout": {
@@ -10134,99 +10124,6 @@
         "title": "Ladder",
         "type": "object"
       },
-      "minibatch_bars": {
-        "$defs": {
-          "MinibatchBar": {
-            "additionalProperties": false,
-            "properties": {
-              "objectives": {
-                "additionalProperties": {
-                  "type": "number"
-                },
-                "title": "Objectives",
-                "type": "object"
-              },
-              "parent_id": {
-                "title": "Parent Id",
-                "type": "string"
-              }
-            },
-            "required": [
-              "parent_id",
-              "objectives"
-            ],
-            "title": "MinibatchBar",
-            "type": "object"
-          }
-        },
-        "additionalProperties": false,
-        "description": "By arm id, the bar that arm alone is tested against, as the reference's proposals each carry their parent's minibatch scores; required, so written first.",
-        "properties": {
-          "bars": {
-            "additionalProperties": {
-              "$ref": "#/$defs/MinibatchBar"
-            },
-            "title": "Bars",
-            "type": "object"
-          }
-        },
-        "required": [
-          "bars"
-        ],
-        "title": "MinibatchBars",
-        "type": "object"
-      },
-      "minibatch_gate": {
-        "additionalProperties": false,
-        "properties": {
-          "arm": {
-            "title": "Arm",
-            "type": "string"
-          },
-          "parent_id": {
-            "title": "Parent Id",
-            "type": "string"
-          },
-          "parent_scores": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Parent Scores",
-            "type": "object"
-          },
-          "sigma": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sigma"
-          },
-          "sigma_prime": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sigma Prime"
-          }
-        },
-        "required": [
-          "arm",
-          "parent_id",
-          "parent_scores",
-          "sigma",
-          "sigma_prime"
-        ],
-        "title": "MinibatchTested",
-        "type": "object"
-      },
       "origin_gate_pass": {
         "additionalProperties": false,
         "description": "The operator's pass past the origin the gate stopped: round 0's, standing while it does.",
@@ -10244,29 +10141,66 @@
       },
       "paired_t_cut": {
         "$defs": {
-          "CapoObjective": {
+          "BoundValue": {
             "additionalProperties": false,
-            "description": "What the race and the population rank on (§4), set by the initial population, which writes it first.",
+            "description": "One aggregate of a text as the rows it reads gave it: its value and the rows it read (``None``: a reading that\nnames no count). A ``rows=origin`` aggregate's, filed once its selection closes (`EvaluatorBoundRecord`), and each\nterm a knob's text read (`PartReading`).",
             "properties": {
-              "length_norm": {
-                "title": "Length Norm",
-                "type": "integer"
+              "n": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "N"
               },
-              "length_penalty": {
-                "title": "Length Penalty",
+              "value": {
+                "title": "Value",
                 "type": "number"
               }
             },
             "required": [
-              "length_penalty",
-              "length_norm"
+              "value",
+              "n"
             ],
-            "title": "CapoObjective",
+            "title": "BoundValue",
+            "type": "object"
+          },
+          "PartReading": {
+            "additionalProperties": false,
+            "description": "A text read over its reader's rows (`CompiledExpression.read`): its value, ``None`` where any term it needs is\nabsent, and each term by its canonical text; an absent term is left out.",
+            "properties": {
+              "terms": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/BoundValue"
+                },
+                "title": "Terms",
+                "type": "object"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Value"
+              }
+            },
+            "required": [
+              "value",
+              "terms"
+            ],
+            "title": "PartReading",
             "type": "object"
           }
         },
         "additionalProperties": false,
-        "description": "The rivals are named, not their rows: a replay reads every arm off the rescored round.",
+        "description": "The rivals are named, not their rows: a replay reads every arm off the rescored round, and `initial` off the\nline. Its `reading` holds no one value (one cut against many rivals has none, each rival's p stays in the cut's\n`paired_breakdown`), only the terms every rival's read shares: the divisor it read.",
         "properties": {
           "alpha": {
             "title": "Alpha",
@@ -10275,9 +10209,6 @@
           "arm": {
             "title": "Arm",
             "type": "string"
-          },
-          "objective": {
-            "$ref": "#/$defs/CapoObjective"
           },
           "outscored_by": {
             "items": {
@@ -10297,13 +10228,21 @@
             "title": "Raced Against",
             "type": "array"
           },
+          "reading": {
+            "$ref": "#/$defs/PartReading"
+          },
           "survivors": {
             "title": "Survivors",
             "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
           }
         },
         "required": [
-          "objective",
+          "text",
+          "reading",
           "arm",
           "queries_scored",
           "alpha",
@@ -10389,6 +10328,10 @@
             "title": "Earlier",
             "type": "object"
           },
+          "elects_on": {
+            "title": "Elects On",
+            "type": "string"
+          },
           "survivors": {
             "items": {
               "type": "string"
@@ -10399,6 +10342,7 @@
         },
         "required": [
           "survivors",
+          "elects_on",
           "earlier"
         ],
         "title": "PopulationKept",
@@ -10420,6 +10364,10 @@
             "minimum": 1,
             "title": "Discovery",
             "type": "integer"
+          },
+          "elects_on": {
+            "title": "Elects On",
+            "type": "string"
           },
           "order": {
             "items": {
@@ -10460,7 +10408,8 @@
           "separation_weight",
           "redundancy_weight",
           "calibration_ids",
-          "order"
+          "order",
+          "elects_on"
         ],
         "title": "ProxySelected",
         "type": "object"
@@ -10796,6 +10745,111 @@
         "title": "RoundWinner",
         "type": "object"
       },
+      "stage_gate": {
+        "$defs": {
+          "BoundValue": {
+            "additionalProperties": false,
+            "description": "One aggregate of a text as the rows it reads gave it: its value and the rows it read (``None``: a reading that\nnames no count). A ``rows=origin`` aggregate's, filed once its selection closes (`EvaluatorBoundRecord`), and each\nterm a knob's text read (`PartReading`).",
+            "properties": {
+              "n": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "N"
+              },
+              "value": {
+                "title": "Value",
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "n"
+            ],
+            "title": "BoundValue",
+            "type": "object"
+          },
+          "PartReading": {
+            "additionalProperties": false,
+            "description": "A text read over its reader's rows (`CompiledExpression.read`): its value, ``None`` where any term it needs is\nabsent, and each term by its canonical text; an absent term is left out.",
+            "properties": {
+              "terms": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/BoundValue"
+                },
+                "title": "Terms",
+                "type": "object"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Value"
+              }
+            },
+            "required": [
+              "value",
+              "terms"
+            ],
+            "title": "PartReading",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "One stage of the gate read on an arm's first *queries_scored* cells, against the arm it names *over* where its\ntext reads a reference.",
+        "properties": {
+          "arm": {
+            "title": "Arm",
+            "type": "string"
+          },
+          "over": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over"
+          },
+          "queries_scored": {
+            "title": "Queries Scored",
+            "type": "integer"
+          },
+          "reading": {
+            "$ref": "#/$defs/PartReading"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arm",
+          "stage",
+          "text",
+          "over",
+          "queries_scored",
+          "reading"
+        ],
+        "title": "StageRead",
+        "type": "object"
+      },
       "steer": {
         "$defs": {
           "ManifestNodeOverlay": {
@@ -10826,50 +10880,6 @@
           }
         },
         "title": "Steer",
-        "type": "object"
-      },
-      "threshold_gate": {
-        "additionalProperties": false,
-        "properties": {
-          "arm": {
-            "title": "Arm",
-            "type": "string"
-          },
-          "cells": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Cells",
-            "type": "array"
-          },
-          "mean": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mean"
-          },
-          "stage": {
-            "title": "Stage",
-            "type": "integer"
-          },
-          "threshold": {
-            "title": "Threshold",
-            "type": "number"
-          }
-        },
-        "required": [
-          "arm",
-          "stage",
-          "threshold",
-          "cells",
-          "mean"
-        ],
-        "title": "ThresholdTested",
         "type": "object"
       }
     }

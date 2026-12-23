@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { commands, cycleAddress } from "@/lib/api";
-import type { HierarchyCycle, HierarchyCampaign, DisplayMetric } from "@/lib/api/types";
+import type { HierarchyCycle, HierarchyCampaign, BenchColumn } from "@/lib/api/types";
 import {
   candidatesAtPath,
   cycleAt,
@@ -30,7 +30,7 @@ interface LineageCleanup {
 interface CampaignForest {
   tree: HierarchyCampaign | null;
   valueByKey: ReadonlyMap<string, number | null>;
-  metric: DisplayMetric;
+  metric: BenchColumn;
   // The forks cut from each of the viewed cycle's candidates, by candidate address.
   forkedFrom: ReadonlyMap<string, HierarchyCycle>;
   expanded: ReadonlySet<string>;
@@ -56,8 +56,10 @@ interface CampaignForest {
 export function useCampaignForest({
   path,
   displayMetric,
+  elected,
 }: {
-  displayMetric: DisplayMetric;
+  displayMetric: BenchColumn;
+  elected: ReadonlySet<BenchColumn>;
   path: CyclePath | null;
 }): CampaignForest {
   const { tree, index } = useViewedLineage();
@@ -66,7 +68,7 @@ export function useCampaignForest({
   const expandedForLane = useViewState(drawnOn, "expandedForLane");
   const keys = useKeys();
   const treeFreed = keys.treeFreed;
-  const metric = primaryMetric(shownMetrics(keys.metrics, displayMetric), displayMetric);
+  const metric = primaryMetric(shownMetrics(keys.metrics, displayMetric), elected);
 
   const viewedLaneKey = useMemo(() => cycleAt(index, path)?.address ?? null, [index, path]);
   // The viewed lane opens once per visit; the latch keeps a manual collapse from being undone.

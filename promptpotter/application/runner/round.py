@@ -33,7 +33,6 @@ from promptpotter.application.run_stop import panel_gate_tripped, standing_tripp
 from promptpotter.application.runner.measure import measure_overlap, measure_population
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, is_leader_eligible, joined_items
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
@@ -184,9 +183,7 @@ async def open_round(ctx: RoundContext) -> None:
         await controller.act(BenchContext(ctx, controller), prior.controller_rule)
 
 
-def _round_result(
-    ctx: RoundContext, measured: MeasuredRound, selection: Selection, *, elects_on: DisplayMetric
-) -> Round:
+def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selection, *, elects_on: str) -> Round:
     cycle = ctx.cycle
     declared = cycle.selection
     assert declared.election.selected is not None
@@ -423,7 +420,12 @@ def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
 async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
     """The bench's close of the election: the round's result, gated by its plan, then absorbed."""
     cycle = ctx.cycle
-    result = _round_result(ctx, measured, selection, elects_on=cycle.session.optimizer.elects_on)
+    result = _round_result(
+        ctx,
+        measured,
+        selection,
+        elects_on=cycle.session.optimizer.elects_on(cycle.session.evaluator_setup.evaluator.graded_parts),
+    )
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="exit", round=ctx.round_num))
     # A round its gate halts is unwound and re-run, never crowned.
     await _CROWN_GATES[ctx.plan.crown](ctx, result, measured.cut)

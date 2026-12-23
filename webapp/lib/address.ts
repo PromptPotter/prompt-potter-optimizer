@@ -1,7 +1,7 @@
 // The hash: the viewed subject in `domain/cycle_paths.py::Subject`'s hierarchy grammar
 // (`ids.ts::encodeCyclePath`, then `/r{round}/{arm}`), the open views, then the view keys as `;name=value`.
 
-import { CYCLE_PATH_HOP_SEP, CYCLE_PATH_UNIT_SEP, DISPLAY_METRIC_INFO, type DisplayMetric } from "@/lib/api/types";
+import { CYCLE_PATH_HOP_SEP, CYCLE_PATH_UNIT_SEP, BENCH_COLUMN_INFO, type BenchColumn } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
 import { decodeCyclePath, encodeCyclePath, ownerOfAddress, pathRoot, validIdComponent, type CyclePath } from "./ids";
 
@@ -95,7 +95,7 @@ export interface ViewKeys {
   // The lineage tree freed from the bars into its own card (`;tree=freed`).
   treeFreed: boolean;
   // The bars shown, in served order; `null` is fitness and the elected metric.
-  metrics: DisplayMetric[] | null;
+  metrics: BenchColumn[] | null;
   // The overlap reading hidden where a round serves one (`;overlap=off`).
   overlapHidden: boolean;
   // The cost lane's grain: a round's bill across its band, or each candidate's own (`;cost=candidate`).
@@ -258,9 +258,9 @@ const SAMPLES_RE = /^(\d+(,\d+)*)?$/;
 const samplesOf = (value: string): number[] => (value ? value.split(",").map(Number) : []);
 
 // The served metrics named, in served order; null where one is no metric.
-function metricsOf(value: string): DisplayMetric[] | null {
+function metricsOf(value: string): BenchColumn[] | null {
   const named = value.split(",");
-  const served = wordKeys(DISPLAY_METRIC_INFO);
+  const served = wordKeys(BENCH_COLUMN_INFO);
   if (!named.every((m) => (served as string[]).includes(m))) return null;
   return served.filter((m) => named.includes(m));
 }

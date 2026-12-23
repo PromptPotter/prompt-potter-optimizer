@@ -14,6 +14,7 @@ from promptpotter.application.optimizer_contract import (
     Children,
     ClosingRound,
     CycleRead,
+    ElectsOnKnobs,
     Lineage,
     MeasuredRound,
     NodeContext,
@@ -25,27 +26,21 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import (
-    DescriptorFeature,
-    behaviour_descriptor,
-    cell_objectives,
-    mean_on,
-    round_samples,
-    stat_fact,
-)
+from promptpotter.application.optimizers.descriptors import mean_on, round_samples, stat_fact
 from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.rewrite import Rewrite, shown, task_description
-from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
+from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.scoring import CellSheet, GradedCell, GradedParts
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import greedy_column_subset, logistic
 
@@ -115,16 +110,24 @@ def paradigm_shift_prompt(ctx: NodeContext, shown: Sequence[tuple[OptSearchPoint
     )
 
 
+def _failure(i: int, cell: GradedCell, fitness: str, reads_right: bool) -> str:
+    """E19a: a miss told as a wrong answer only where the fitness reads a cell right at 1 and wrong at 0; elsewhere
+    its input, the label it was graded against (none where a verifier graded), its reply and its score."""
+    facts = cell.facts
+    if reads_right:
+        return f"### Failure {i}\nInput: {facts.query}\nExpected: {facts.ground_truth}\nGot: {facts.predicted}"
+    truth = [] if facts.verifier_graded or not facts.ground_truth else [f"Ground truth: {facts.ground_truth}"]
+    lines = [f"### Failure {i}", f"Input: {facts.query}", *truth, f"Got: {facts.predicted}"]
+    return "\n".join([*lines, f"Score: {_score(cell.value(fitness))}"])
+
+
 def _failures(rows: CellSheet, knobs: LeviRefineKnobs, rng: random.Random) -> str:
     fitness = rows.part("fitness")
-    failed = [r.facts for r in rows if r.scored(fitness) and r.value(fitness) < knobs.failure_below]
+    failed = [r for r in rows if r.scored(fitness) and r.value(fitness) < knobs.failure_below]
     picked = rng.sample(failed, min(knobs.feedback_failures, len(failed)))
     if not picked:
         return ""
-    traces = "\n\n".join(
-        f"### Failure {i}\nInput: {facts.query}\nExpected: {facts.ground_truth}\nGot: {facts.predicted}"
-        for i, facts in enumerate(picked, start=1)
-    )
+    traces = "\n\n".join(_failure(i, cell, fitness, rows.reads_right) for i, cell in enumerate(picked, start=1))
     return f"## Failures\n{fence_untrusted(UntrustedText(traces))}\n\n"
 
 
@@ -166,8 +169,11 @@ class ProxyCssKnobs(StrictModel):
         return self
 
 
-def choose_proxy(knobs: ProxyCssKnobs, rows_by_arm: Mapping[ArmKey, CellSheet], order: list[str]) -> list[str]:
-    graded = [cell_objectives(rows) for rows in rows_by_arm.values()]
+def choose_proxy(
+    knobs: ProxyCssKnobs, rows_by_arm: Mapping[ArmKey, CellSheet], order: list[str], elects_on: str
+) -> list[str]:
+    part = compile_expression(elects_on, source="map_elites.elects_on")
+    graded = [part.cells(rows) for rows in rows_by_arm.values()]
     cells = [key for key in order if all(key in g for g in graded)]
     if not cells:
         raise ValueError("LEVI's calibration round graded no cell for every calibration prompt")
@@ -186,9 +192,11 @@ class ProxySelected(Replayed, ProxyCssKnobs, kind="proxy_selected"):
 
     calibration_ids: list[ArmKey]
     order: list[str]
+    # The campaign part each calibration prompt's cells are read on (`map_elites.elects_on`).
+    elects_on: str
 
     def choose(self, rows_by_arm: Mapping[ArmKey, CellSheet]) -> list[str]:
-        return choose_proxy(self, rows_by_arm, self.order)
+        return choose_proxy(self, rows_by_arm, self.order, self.elects_on)
 
     def replay(self, ctx: ReplayContext) -> list[str]:
         return self.choose({cid: ctx.round_data.sheet_of(cid) for cid in self.calibration_ids})
@@ -269,7 +277,7 @@ def _nearest(centroids: Sequence[Sequence[float]], x: Sequence[float]) -> int:
     return int(((np.asarray(centroids) - np.asarray(x)) ** 2).sum(axis=1).argmin())
 
 
-class MapElitesKnobs(StrictModel):
+class MapElitesKnobs(ElectsOnKnobs):
     centroids: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
         description="The Voronoi cells the archive partitions descriptor space into; each keeps "
@@ -280,10 +288,13 @@ class MapElitesKnobs(StrictModel):
         description="The uniform draws inside the calibration prompts' descriptor bounds that "
         "k-means places the centroids among; at least `centroids`.",
     )
-    descriptors: Annotated[list[DescriptorFeature], Knob(Estimand.SEARCH)] = Field(
+    descriptors: Annotated[
+        list[str], Knob(Estimand.SEARCH), PartText(scopes=frozenset({"cell", "rows"}), answers="number")
+    ] = Field(
         min_length=1,
-        description="What places an arm in the archive: its scored prompt's length "
-        "(`target_prompt_chars`) and its objective on each proxy cell (`cell_objectives`).",
+        description="Texts of the campaign's evaluator that place an arm in the archive: a text over the arm's rows "
+        "gives one coordinate (`average(target_prompt_chars)`, its scored prompt's length), a text of one number per "
+        "cell one per proxy cell (`objective`, its score profile). An arm any coordinate is absent for is not placed.",
     )
     lloyd_iterations: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
@@ -299,15 +310,38 @@ class MapElitesKnobs(StrictModel):
         return self
 
 
+def _coordinates(rows: CellSheet, proxy: Sequence[str], descriptors: Sequence[str]) -> list[float] | None:
+    """E19: each descriptor text's coordinates on an arm's *rows*, a text over rows one, a text per cell one per
+    *proxy* cell; ``None`` where any is absent, so the arm is not placed."""
+    out: list[float] = []
+    for text in descriptors:
+        compiled = compile_expression(text, source="map_elites.descriptors")
+        if compiled.reads_rows(rows):
+            if (value := compiled.read(rows).value) is None:
+                return None
+            out.append(value)
+            continue
+        held = compiled.cells(rows)
+        if any(cell not in held for cell in proxy):
+            return None
+        out.extend(held[cell] for cell in proxy)
+    return out
+
+
 def _calibrate(
     ctx: NodeContext, offered: list[tuple[ArmKey, OptSearchPoint, CellSheet]], order: list[str]
 ) -> LeviCalibration:
     """Alg. 1 lines 8-14."""
     knobs = ctx.knobs(MapElitesKnobs)
     rows_by_arm = {key: rows for key, _, rows in offered}
-    inputs = ProxySelected(calibration_ids=list(rows_by_arm), order=order, **ctx.knobs(ProxyCssKnobs).model_dump())
+    inputs = ProxySelected(
+        calibration_ids=list(rows_by_arm),
+        order=order,
+        elects_on=knobs.elects_on,
+        **ctx.knobs(ProxyCssKnobs).model_dump(),
+    )
     proxy = ctx.read(Replay).decide(inputs, inputs.choose(rows_by_arm))
-    placed = [d for _, _, rows in offered if (d := behaviour_descriptor(rows, proxy, knobs.descriptors)) is not None]
+    placed = [d for _, _, rows in offered if (d := _coordinates(rows, proxy, knobs.descriptors)) is not None]
     if not placed:
         raise ValueError("LEVI's calibration round placed no calibration prompt on the proxy")
     stats = DescriptorStats(count=0, mean=[0.0] * len(placed[0]), m2=[0.0] * len(placed[0]))
@@ -333,7 +367,9 @@ class MapElites(optimizer_contract.RankingSelector):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
     consults: ClassVar[frozenset[type]] = frozenset({ProxyCss})
-    elects_on: ClassVar[DisplayMetric] = "composite"
+
+    def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
+        return selected.knobs_of(self.name, MapElitesKnobs).elects_on
 
     def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         state = closing.round.closed_state
@@ -360,10 +396,11 @@ class MapElites(optimizer_contract.RankingSelector):
         placed = kept = 0
         arms = set(measured.arms)
         placed_scores: dict[ArmKey, float] = {}
+        part = compile_expression(knobs.elects_on, source="map_elites.elects_on")
         # Alg. 2's TRYINSERT, in walk order.
         for key, ind, rows in offered:
-            graded = cell_objectives(rows)
-            x = behaviour_descriptor(rows, calibration.proxy, knobs.descriptors)
+            graded = part.cells(rows)
+            x = _coordinates(rows, calibration.proxy, knobs.descriptors)
             if x is None or any(c not in graded for c in calibration.proxy):
                 continue
             placed += 1

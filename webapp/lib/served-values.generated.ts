@@ -1352,6 +1352,11 @@ export const SERVED: ServedValues = {
       },
       "rounds_closed": 4,
       "elects_on": "fitness",
+      "graded_parts": {
+       "fitness": "fitness",
+       "composite": "objective",
+       "hit": "hit"
+      },
       "bench": {
        "can_run": false,
        "refusal": "graded",
@@ -2056,6 +2061,11 @@ export const SERVED: ServedValues = {
     },
     "rounds_closed": 4,
     "elects_on": "fitness",
+    "graded_parts": {
+     "fitness": "fitness",
+     "composite": "objective",
+     "hit": "hit"
+    },
     "bench": {
      "can_run": false,
      "refusal": "graded",

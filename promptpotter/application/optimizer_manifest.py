@@ -31,13 +31,16 @@ from promptpotter.application.optimizer_contract import (
     Steer,
     Survivor,
 )
+from promptpotter.application.scoring.formula.compiler import knob_text_reads
 from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimizers_root
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.arms import ArmRole
 from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, OptimizationConfig
 from promptpotter.domain.dashboard_rows import OptimizerLimit
+from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
+from promptpotter.domain.opt_search_point import node_source
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.phase_acts import Coupling
@@ -72,6 +75,7 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.pool import Access, DemoPool, Pool
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
@@ -313,6 +317,21 @@ def _openers_read(plan: RoundPlan) -> RoundPlan:
     return replace(plan, adapters=tuple(a for a in plan.adapters if a in walking), controller=controller)
 
 
+class KnobText(NamedTuple):
+    """One text a knob of the selected optimizer holds, the knob marked by `PartText` (E7)."""
+
+    node: str
+    knob: str
+    text: str
+    marker: PartText
+    # The manifest's own value, no overlay laid over it.
+    shipped: bool
+
+    @property
+    def subject(self) -> str:
+        return f"text {self.text!r} of optimization.nodes.{self.node}.config.{self.knob}"
+
+
 @dataclass(frozen=True)
 class ManifestSelection:
     """``manifest`` is as resolved, a switch laid onto what it extends; ``schema`` is it parsed with the overlay applied."""
@@ -362,9 +381,9 @@ class ManifestSelection:
     def selector(self) -> Selector:
         return self.plan.selector
 
-    @property
-    def elects_on(self) -> DisplayMetric:
-        return self.selector.elects_on
+    def elects_on(self, graded: GradedParts) -> str:
+        """The campaign part, by name, its selector elects on under the campaign's *graded* parts."""
+        return self.selector.elects_on(self, graded)
 
     @property
     def admission(self) -> float | None:
@@ -597,6 +616,35 @@ class ManifestSelection:
     def model(self, node: str | None = None) -> str:
         return self.node_config(node or self.proposer).answered_by()[1]
 
+    @property
+    def knob_texts(self) -> tuple[KnobText, ...]:
+        """THE walk over the selected optimizer's knobs that hold a text, each text of a list its own: what E8's
+        refusals (`pipeline_resolve.py::Resolution.proven_evaluator`) and the treatment read; no member checks its own."""
+        out: list[KnobText] = []
+        for node in self.member_nodes:
+            knobs, laid = self.knobs(node), self.overlay.get(node, {})
+            for name, info in type(knobs).model_fields.items():
+                if (marker := next((m for m in info.metadata if isinstance(m, PartText)), None)) is None:
+                    continue
+                value = getattr(knobs, name)
+                held = value if isinstance(value, list) else [value]
+                out += [KnobText(node, name, text, marker, name not in laid) for text in held]
+        return tuple(out)
+
+    @property
+    def reads_parent(self) -> bool:
+        """Whether a proposer buys its parent's cells in the round, which a text over `parent` reads."""
+        return any(
+            p.parent_read(self._asked_panel(1, pipeline)) > 0
+            for pipeline, walk in self.plan.round_walks.items()
+            for p in walk
+        )
+
+    @property
+    def initial_sources(self) -> frozenset[str]:
+        """The `node_source` of each `initial_population` node: what made an arm a text over `initial` reads."""
+        return frozenset(node_source(self.name, p.name) for p in self.plan.initial_population)
+
     def manifest_values(self) -> list[dict[str, Any]]:
         """What `Treatment.manifest` hashes, each value once: the roster, each row's kind, member, member data
         and walks, less prose, `main` and `version` (`Treatment`'s own); by node, each walked member's resolved
@@ -616,13 +664,18 @@ class ManifestSelection:
         rows, knobs = self.manifest_values()
         return _leaves("", rows) | _leaves("knobs", knobs)
 
-    def treatment(self, admits: frozenset[Presumption], shelf: PackShelf) -> Treatment:
-        """Under the bound L4 edit too: two inner cells under two arms are two treatments; *admits* is the run's admission (`matchers.py::admits`), *shelf* its account's packs."""
+    def treatment(self, admits: frozenset[Presumption], shelf: PackShelf, grading: Grading) -> Treatment:
+        """Under the bound L4 edit too: two inner cells under two arms are two treatments; *admits* is the run's
+        admission (`matchers.py::admits`), *shelf* its account's packs, *grading* the campaign's, whose parts a knob's
+        text reads (`compiler.py::knob_text_reads`)."""
+        values: list[Any] = self.manifest_values()
+        if reads := knob_text_reads((held.text for held in self.knob_texts), grading):
+            values = [*values, reads]
         return Treatment(
             optimizer=self.name,
             version=self.manifest.version,
             prompt_hashes=self.prompt_hashes(),
-            manifest=stable_hash(self.manifest_values()),
+            manifest=stable_hash(values),
             # What an initializer seeds its pool from is prompt MATERIAL stored as data, which no file hash reads.
             behaviour=stable_hash(
                 [

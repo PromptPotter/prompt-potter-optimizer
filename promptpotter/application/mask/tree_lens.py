@@ -5,7 +5,7 @@ from promptpotter.application.mask.divergence import Verdict, find_divergences, 
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading, MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
-from promptpotter.domain.arm_reading import DISPLAY_METRIC_INFO
+from promptpotter.domain.bench import BENCH_COLUMN_INFO
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject, lens_part
 from promptpotter.domain.hierarchy import (
     CandidateFacts,
@@ -30,7 +30,7 @@ from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError
 
-FITNESS = DISPLAY_METRIC_INFO["fitness"].unit
+FITNESS = BENCH_COLUMN_INFO["fitness"].unit
 
 
 def _abort_suppress(variant: str) -> frozenset[str]:
