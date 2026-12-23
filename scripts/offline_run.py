@@ -4688,7 +4688,7 @@ def campaign_derived(leg: Path, campaign: str, served: dict[str, Any] | None) ->
     )
     inner = {cycle.parent: cell for outer, cell, cycle in runs if outer.campaign_id == campaign}
     for cycles, cell in sorted(inner.items(), key=lambda kv: kv[1]):
-        _filed(out, f"cell {cell} ", derived_files(cycles, {cell: cell}, {}, {}, None))
+        _filed(out, f"cell {cell} ", derived_files(cycles, {c: c for _, c, _ in runs}, {}, {}, None))
     return out
 
 

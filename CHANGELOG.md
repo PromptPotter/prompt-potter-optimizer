@@ -48,6 +48,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **In a self-optimization run, an inner campaign no longer sees or inherits** what was left of the outer run's budget when it started. The outer cap still bounds every call.
 - **A spend total no longer changes in its last digits** depending on whether the run was read fresh or from a saved checkpoint.
 - **A campaign paused inside a round resumes after an upgrade instead of forking**, and an export names the optimizer that ran the round its prompt was measured in.
 - **A self-optimization seat runs the same whether its outer run optimizes or compares.**

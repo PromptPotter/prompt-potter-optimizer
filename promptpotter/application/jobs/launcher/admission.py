@@ -583,9 +583,8 @@ def _account_read(stores: Stores, job_registry: JobRegistry) -> tuple[Money, lis
 def spawned_of(stores: Stores, spawner: Spawner, money: Money) -> Spawned:
     """*spawner* as a run it spawns is admitted under it, as *money* stands: its hold draws on the
     hold the spawner's book draws on (`draws_on`)."""
-    book = held(spawner.book, SpendBook)
     ledger = stores.charges.held_on(spawner.ledger)
-    return Spawned(draws_on(book, money), book.left(money), spawner.kind, ledger)
+    return Spawned(draws_on(held(spawner.book, SpendBook), money), spawner.kind, ledger)
 
 
 def account_wallet(stores: Stores) -> AccountWallet:

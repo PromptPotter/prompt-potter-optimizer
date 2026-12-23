@@ -550,7 +550,6 @@ class Spawned(NamedTuple):
     """A spawned run's spawner, as its admission reads it (`draws_on`)."""
 
     parent: str
-    room: Amount
     kind: TokenUsageKind
     ledger: str
 
@@ -566,7 +565,7 @@ class LaunchAsk(NamedTuple):
     armed: Budget = Budget()
     requested: Budget = Budget()
     step_rounds: int | None = None
-    # An inner run's spawner, whose book's room its ceiling is of and whose hold it draws on.
+    # An inner run's spawner, whose hold it draws on.
     spawner: Spawner | None = None
 
 
@@ -589,8 +588,8 @@ def admit(
 ) -> tuple[list[Hold], HeldBudget]:
     """THE admission of every run and pass, as *money* stands: its hold on the account, its claim
     of *on*'s cycle (``None`` until its cut or mint names one) at its share of *campaign*'s ceiling
-    and the reshare that claim stands in, in one write. A launch draws on its wallet; a spawn on
-    what its spawner's book has left, refused where that book let it go."""
+    and the reshare that claim stands in, in one write. A launch draws on its wallet; a spawn is
+    admitted at its declared budget, refused where its spawner's hold ended: each send asks every enclosing book."""
     declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
     if isinstance(drawn, Launching):
         wallet = wallet_on(
@@ -611,11 +610,7 @@ def admit(
                 code="spawner_ended",
                 message=f"The run spawning job {job.job_id} has ended: its hold draws nothing more.",
             )
-        # The spawner's room is spendable from NOW, on top of what the campaign spent.
-        spent = NOTHING_METERED if campaign is None else campaign.spent(money)
-        room = drawn.room.bound_over(spent)
-        within = Budget(usd=_lowest(declared.usd, room.usd), tokens=_lowest(declared.tokens, room.tokens))
-        admitted = ceiling = declared.over(within)
+        admitted = ceiling = declared
         reserve, spawned = Budget(), drawn
     share = Budget(usd=ceiling.usd, tokens=ceiling.tokens)
     if campaign is not None:

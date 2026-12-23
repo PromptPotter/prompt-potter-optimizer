@@ -680,7 +680,9 @@ class SpendBook:
         )
 
     def prices_sends(self) -> bool:
-        return self.allotment.usd is not None or self.reserve.usd is not None
+        if self.allotment.usd is not None or self.reserve.usd is not None:
+            return True
+        return self.enclosing is not None and self.enclosing.prices_sends()
 
     def reserve_is_own(self) -> bool:
         """The reserve holds `RESERVE_PER_CEILING` times the cycle's share on an axis the share

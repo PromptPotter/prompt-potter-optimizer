@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, 12-23) | none yet · 18 rows | B unv. | R15; next r16h |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, 12-23) | none yet · 19 rows | B unv. | R15; next r16h |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17; r18f, 12-18) | fates decided 5 · 1 row (a step reads the disk past its tree's listing) | L (moved r18c, r18d, r16c, r18e, r18f) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
@@ -250,7 +250,8 @@ never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an 
 (`Money.of_subject`, filed through `Money.refiling`), and a delete releases its campaign's ceiling in the same act, a
 second append on the account's book after the tombstone, an inner tree's cycleless campaign's too; open by design and
 inert: the step door (history behind `ceb9298d6c14fd05`), a reset (reads no ledger) and every ceiling filed before
-r16j, desk 4, box not counted; r16f, 12-23: a figure states what was counted) · next: r16h · probe: none yet; 18 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+r16j, desk 4, box not counted; r16f, 12-23: a figure states what was counted; r16m, 12-23: a seat states no money, and its every send asks each
+enclosing book) · next: r16h · probe: none yet; 19 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
@@ -334,6 +335,11 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   throttled flight under it, `domain/cycle_state.py::CycleState` the sends held out by others' holds. Root: one name
   each. **Re-test:** `git grep -nE "\bwaiting:" -- promptpotter/domain/records/provider.py
   promptpotter/domain/cycle_state.py` names one of the two.
+- **A replayed inner call lowers its seat's token count, and the outer's prompt shows it** (r16m, 12-23): sibling seats
+  that reach one byte-identical request share its banked reply, so which of two sibling seats reads fewer tokens
+  follows the scheduling (`potter/l4-authored`: `7k tokens` → `6k tokens`). Root: the outer reads what a seat was billed
+  where it means what the seat's run read and wrote. **Re-test:** two sibling seats sharing a request show the outer one
+  token count.
 - **A refused ask's exception is never retrieved** (r16f, 12-23): in `scoring/turns.py` an `asking:<sid>` task ending in
   `SendRefusedError` as the phase stops on another row's refused ask logs "Task exception was never retrieved". Root:
   the phase reads the end of every task it started. **Re-test:** a phase stopping on one of two refused asks logs no
