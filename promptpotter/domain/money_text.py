@@ -3,7 +3,15 @@ from typing import Literal
 from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import level_text
-from promptpotter.domain.spend import Budget, CeilingMeter, MeterAmount, SpendCount, UserSpend, calls_rate_priced
+from promptpotter.domain.spend import (
+    Amount,
+    Budget,
+    CeilingMeter,
+    MeterAmount,
+    SpendCount,
+    UserSpend,
+    calls_rate_priced,
+)
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
@@ -63,7 +71,7 @@ def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: 
     return f"{said} ({count_text(count, label) or label})"
 
 
-def budget_text(budget: Budget | MeterAmount, *, on: Budget | None = None) -> str:
+def budget_text(budget: Budget | Amount, *, on: Budget | None = None) -> str:
     """A budget's money axes in words, only those the face *on* bounds (its own by default)."""
     face = budget if on is None else on
     said = [

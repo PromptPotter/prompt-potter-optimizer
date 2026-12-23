@@ -446,11 +446,6 @@ class PipelineView(FrozenModel):
     cycle: list[str] = Field(default_factory=list)
 
 
-def token_bound_of_bytes(utf8_bytes: int) -> int:
-    """An upper bound: no token is shorter than one byte."""
-    return utf8_bytes
-
-
 class LLMSpendBound(FrozenModel):
     """In the counts its BACKEND enforces, never a price (``infrastructure/llm/pricing.py::rate_ceiling``)."""
 
@@ -471,7 +466,8 @@ class LLMSpendBound(FrozenModel):
         if "input_tokens" in served:
             raise ValueError("a spend bound names its input once: `input_bytes` or `input_tokens`")
         held = {key: value for key, value in served.items() if key != "input_bytes"}
-        return held | {"input_tokens": token_bound_of_bytes(int(served["input_bytes"]))}
+        # No token is shorter than one byte.
+        return held | {"input_tokens": int(served["input_bytes"])}
 
 
 class WebSpendBound(FrozenModel):

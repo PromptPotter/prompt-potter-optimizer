@@ -3,6 +3,7 @@ a cycle at its share of it, which names the cycle's holder) and the book's other
 ledger, one answered send and a cycle's standing budget."""
 
 import uuid
+from fractions import Fraction
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
@@ -236,7 +237,8 @@ class BankedSpend(FrozenModel):
 
     @property
     def spend(self) -> UserSpend:
-        return UserSpend(**self.model_dump())
+        used, rate_priced = Fraction(self.used_usd), Fraction(self.rate_priced_usd)
+        return UserSpend(used, self.used_tokens, self.unpriced_tokens, self.unpriced_parts, rate_priced=rate_priced)
 
 
 class Refund(FrozenModel):

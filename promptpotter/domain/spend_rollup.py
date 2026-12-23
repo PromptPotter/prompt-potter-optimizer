@@ -24,9 +24,11 @@ from promptpotter.domain.records.money import CallPrice, TokenUsageRecord
 from promptpotter.domain.spend import (
     METER_KINDS,
     NESTED_NODE_PREFIX,
+    NOTHING,
     NOTHING_METERED,
     SEARCH_KINDS,
     SPEND_KIND_LABELS,
+    Amount,
     Budget,
     CeilingMeter,
     MeterAmount,
@@ -522,7 +524,7 @@ class StopSpend(FrozenModel):
 class FiledMeter(NamedTuple):
     """What a ceiling's meter counts of the bills and replays filed on a ledger."""
 
-    billed: MeterAmount = NOTHING_METERED
+    billed: Amount = NOTHING
     # The replays whose price is unread, each at its bound; and whether one holds no USD bound.
     bounded_usd: float = 0.0
     unbounded: bool = False
@@ -532,9 +534,9 @@ class FiledMeter(NamedTuple):
         return None if self.unbounded else self.bounded_usd
 
     @property
-    def admitted(self) -> MeterAmount:
+    def admitted(self) -> Amount:
         """What an admission reads: a replay nothing bounds adds nothing, and the run it admits refuses its send."""
-        return self.billed.plus(MeterAmount(usd=self.bounded_usd, tokens=0))
+        return self.billed.plus(Amount(self.bounded_usd, 0))
 
     def plus(self, other: FiledMeter) -> FiledMeter:
         return FiledMeter(
@@ -556,4 +558,4 @@ def metered(
         usd = None if bound is None else bound.usd
         return FiledMeter(bounded_usd=usd or 0.0, unbounded=usd is None)
     usd = meter_usd(meter, sent=price.usd if billed else 0.0, incurred=price.usd)
-    return FiledMeter(MeterAmount(usd=usd or 0.0, tokens=tokens if billed else 0))
+    return FiledMeter(Amount(usd or 0.0, tokens if billed else 0))

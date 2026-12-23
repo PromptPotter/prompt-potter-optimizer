@@ -49,7 +49,7 @@ class _SpentCampaign(NamedTuple):
     retried_ledger: Path
     account_usd: Callable[[], float]
     cleanup: Callable[[CycleHop], bool]
-    ceiling_counts_now: Callable[[str], tuple[float, int, float]]
+    ceiling_counts_now: Callable[[str], tuple[float, float, float]]
 
 
 @pytest.fixture
@@ -67,10 +67,10 @@ def spent_campaign(built_stores: Stores, world: World, ran_24: Shared) -> _Spent
     def cleanup(hop: CycleHop) -> bool:
         return stores.campaigns.cleanup_stub_fork_if_empty(hop)[0]
 
-    def ceiling_counts_now(campaign_id: str) -> tuple[float, int, float]:
+    def ceiling_counts_now(campaign_id: str) -> tuple[float, float, float]:
         counted = stores.campaigns.metered_spend(campaign_id, "bill")
         searched = stores.campaigns.metered_spend(campaign_id, "search_incurred")
-        return counted.usd_amount, counted.token_amount, searched.usd_amount
+        return counted.usd, counted.tokens, searched.usd
 
     return _SpentCampaign(root, stub, retried, stub_ledger, retried_ledger, account_usd, cleanup, ceiling_counts_now)
 
