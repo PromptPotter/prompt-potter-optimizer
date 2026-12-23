@@ -21,6 +21,7 @@ from pydantic.fields import ComputedFieldInfo, FieldInfo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER, FEED_VERSIONS_HEADER
+from promptpotter.application.host_surface import HOST_VIEWS
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.paths import PACKAGE_ROOT
@@ -496,6 +497,13 @@ def _emit_command_kinds() -> str:
     )
 
 
+def _emit_host_views() -> str:
+    return (
+        "// The views a host's page may draw (application/host_surface.py::HostView).\n"
+        f"export const HOST_VIEWS = {json.dumps(HOST_VIEWS)} as const;"
+    )
+
+
 def _emit_failure_kinds() -> str:
     kinds = " | ".join(json.dumps(kind) for kind in typing.get_args(FailureKind.__value__))
     rows = "".join(f"  {json.dumps(code)}: {json.dumps(kind)},\n" for code, kind in sorted(FAILURE_KINDS.items()))
@@ -809,6 +817,7 @@ def main() -> int:
     blocks.append(_emit_lifecycle_filter())
     blocks.append(_emit_tones())
     blocks.append(_emit_command_kinds())
+    blocks.append(_emit_host_views())
     blocks.append(command_contract)
     blocks.append(_emit_read_routes())
     blocks.append(_emit_read_queries())
