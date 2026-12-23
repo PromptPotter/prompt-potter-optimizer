@@ -7244,7 +7244,7 @@
       },
       "EvidenceGrounding": {
         "additionalProperties": false,
-        "description": "The citation L1 declares to justify a mutation, and the panel found holding it.",
+        "description": "The citation L1 declares to justify a mutation, and the panel found holding it, citable or not.",
         "properties": {
           "citation": {
             "description": "The verbatim span L1 quoted.",
@@ -7252,7 +7252,7 @@
             "type": "string"
           },
           "field": {
-            "description": "The first citable panel holding the citation; stall_exploration for an empty one.",
+            "description": "The first panel holding the citation, the citable ones read first; stall_exploration for an empty one.",
             "title": "Field",
             "type": "string"
           },
