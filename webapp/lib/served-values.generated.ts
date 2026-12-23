@@ -3175,6 +3175,8 @@ export const SERVED: ServedValues = {
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
      "tokens": 372232,
+     "reasoning_tokens": 0,
+     "cache_write_tokens": 0,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -5272,6 +5274,8 @@ export const SERVED: ServedValues = {
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
       "tokens": 372232,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
       "prefix": {
        "state": "unreported",
        "share": null,
