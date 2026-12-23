@@ -31,7 +31,13 @@ from promptpotter.application.evidence.grid import (
     grid_reading,
     levels_by_subject,
 )
-from promptpotter.application.evidence.head_to_head import HeadToHead, HeadToHeadEntry, comparison_grader, head_to_head
+from promptpotter.application.evidence.head_to_head import (
+    CampaignAnswer,
+    HeadToHead,
+    HeadToHeadEntry,
+    comparison_grader,
+    head_to_head,
+)
 from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
@@ -122,6 +128,10 @@ class Evidence(StrictModel):
     branch_subjects: int = Field(description="How many of `subjects` a winner chain stands behind: every non-campaign.")
     comparability: Comparability
     head_to_head: HeadToHead | None = None
+    campaign: CampaignAnswer | None = Field(
+        default=None,
+        description="What the whole campaign these are read against says, every root standing in it; null for none.",
+    )
     metric: MetricReading
     unread_subjects: list[str] = Field(
         description="Asked and absent from every number under the metric: nothing scored, another evaluator grades "
@@ -449,7 +459,10 @@ def subject_evidence(
     reading = metric_reading(
         spec_metric, rows, available, members=members, measurand=measurand, evaluator=grader.evaluator
     )
-    arms = [HeadToHeadEntry(r, leaves[r.key], campaign_of[r.key]) for r in _campaign_channels(rows, campaign_at)]
+    arms = [
+        HeadToHeadEntry(r.key, r.human_intervened, leaves[r.key], campaign_of[r.key])
+        for r in _campaign_channels(rows, campaign_at)
+    ]
     answer = Evidence(
         evaluator_id=grader.evaluator.id,
         subjects=rows,
@@ -514,11 +527,18 @@ def _files_read(at: _Located) -> Hashable:
 
 
 def evidence_version(stores: Stores, subjects: Sequence[Subject], dataset: str) -> Hashable:
-    """What a read of *subjects* stands on: each one's campaign, a subject naming none yet its
-    store, whose mint may make it, and a pool's store, every manifest of which picks its members."""
+    """What a read of *subjects* stands on: each one's campaign and every root it stands beside (`campaign_answer`), a
+    subject naming none yet its store, whose mint may make it, and a pool's store, every manifest of which picks its
+    members."""
     pool = parse_pool(dataset)[1] if dataset else None
+
+    def beside(at: _Located) -> Hashable:
+        line = at.stores.campaigns.standing(at.campaign)
+        roots = [at.campaign] if line is None else at.stores.campaigns.roots(line.campaign).values()
+        return line and line.campaign, at.stores.stamps([at.campaign.campaign_id, *(r.campaign_id for r in roots)])
+
     return (
-        *(stores.stamps() if (at := _at(stores, s)) is None else _files_read(at) for s in subjects),
+        *(stores.stamps() if (at := _at(stores, s)) is None else beside(at) for s in subjects),
         () if pool is None else inner_tree(stores, pool).stamps(),
     )
 

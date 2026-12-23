@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from promptpotter.config.settings import settings
+from promptpotter.domain.campaign import ArmName
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import (
     ARM_GRAMMAR,
@@ -339,6 +340,10 @@ def _switch_arg(raw: str) -> bool:
     return raw == "on"
 
 
+def _name_arg(raw: str) -> str | None:
+    return None if raw == "null" else raw
+
+
 def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[Arg, ...]:
     annotation: Any = field.annotation
     # A `type` alias is spelled by what it stands for.
@@ -355,6 +360,8 @@ def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[A
         spec |= {"type": _cells_arg, "metavar": "N|max"}
     elif annotation == LookaheadAbreast.__value__:
         spec |= {"type": _cells_arg, "metavar": "N|all"}
+    elif annotation == ArmName | None:
+        spec |= {"type": _name_arg, "metavar": "NAME|null"}
     elif annotation == bool | None:
         spec |= {"type": _switch_arg, "metavar": "on|off"}
     else:
