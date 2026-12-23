@@ -46,6 +46,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The race's two stops are texts of your evaluator**: `cuts_on`, shipped as `p_best(objective, over=entrants)`, and `bound_on`, shipped as `e_process(fitness, over=racing)`. `stops_on` still picks between them.
 - **An all-right prompt whose composite charges for length is no longer marked as having no θ**; its note follows what the composite can tell apart.
 - **A round files the admission it crowned at** (`crowned_at`) where it filed the statistic's name (`crowned_on`).
+- **A proposed prompt edit is no longer dropped because the reason it quoted could not be found**: the run measures it, and the round reports where the quote was found.
 - **LEVI's descriptors are texts of your evaluator**, shipped as `average(target_prompt_chars)` and `objective`.
 - **The webapp marks the column whose part the round elected on**, and none where no column holds it.
 - **A grade's unit and band follow the values its formula can take**: a 0/1 grade reads as a rate with a hit rate's band even when the formula turns it around (`1 - label_match(...)`), and a rank grade (`rr`, `list_rr`) reads as a score.

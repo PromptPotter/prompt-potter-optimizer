@@ -1968,10 +1968,10 @@ export interface ValidationFailure {
 }
 
 /** The citation L1 declares to justify a mutation, and the panel found holding
- * it. */
+ * it, citable or not. */
 export interface EvidenceGrounding {
-  /** The first citable panel holding the citation; stall_exploration for an empty
-   * one. */
+  /** The first panel holding the citation, the citable ones read first;
+   * stall_exploration for an empty one. */
   field: string;
   /** The verbatim span L1 quoted. */
   citation: string;
@@ -5682,7 +5682,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7963d1716b437411";
+export const SERVED_CONTRACT = "701cbf2d4eaf6110";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
