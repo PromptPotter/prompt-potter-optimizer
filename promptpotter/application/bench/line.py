@@ -727,13 +727,12 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         )
         if stop is not None:
             raise stop
+        # At least this: a part nothing priced stays held on the book beside the reserve.
         after = _bench_counted(stores, hop)
-        # A part nothing priced leaves the pass's cost unknown.
-        priced = before.incurred_unpriced_parts == after.incurred_unpriced_parts is not None
         passes = BenchPasses(
             tolerance=session.drawn.split.tolerance,
             origin=origin_pass,
-            reserve_usd=usd_sum(after.incurred_usd, -before.incurred_usd) if priced else None,
+            reserve_usd=usd_sum(after.incurred_usd, -before.incurred_usd),
             reserve_tokens=after.input_tokens + after.output_tokens - before.input_tokens - before.output_tokens,
             # A pass sent beside another reference pairs with nothing on this one.
             selections={},

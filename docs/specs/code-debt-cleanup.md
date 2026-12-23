@@ -294,6 +294,10 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   spend than the run stops on (`potter/capped-unmeasured`: $0.113 where the cap has counted $0.904), and
   `domain/money_admit.py::CampaignShare` leaves the same holds out. Root: a spend read beside a cap is the count that
   cap stops on. Moves prompt text. **Re-test:** on `potter/capped-unmeasured` the prompt's figure is its book's count.
+- **A bench set-aside does not say what it left out** (r16f, 12-23; narrowed by r16p): `bench/line.py::bench_origin`
+  files `BenchPasses.reserve_usd` as a figure where a bench part went unpriced. Filed unknown, the cap reads no count
+  and `potter/capped-unmeasured` stops `no_rate` in round 1, a moved decision. Root: the reserve is filed beside its
+  count of unpriced parts, a filed shape. **Re-test:** a set-aside over an unpriced bench part names that part.
 - **One word, `waiting`, names two concepts** (r16f, 12-23): `domain/records/provider.py::FlightRecord` files the
   throttled flight under it, `domain/cycle_state.py::CycleState` the sends held out by others' holds. Root: one name
   each. **Re-test:** `git grep -nE "\bwaiting:" -- promptpotter/domain/records/provider.py
