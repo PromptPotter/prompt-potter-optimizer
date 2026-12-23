@@ -42,9 +42,8 @@ from promptpotter.application.commands.dispatcher import (
 )
 from promptpotter.application.jobs.quota import refuse_request_rate
 from promptpotter.application.optimizer_manifest import checkin_template
-from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
+from promptpotter.application.read_params import PARAMS_FOR_READ, CommandParams, ReadParams
 from promptpotter.application.read_workers import off_loop
-from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_events import CommandAckRecord
 from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind, filable
@@ -428,22 +427,21 @@ class HostSession:
         return await off_loop(read_command, stores, jobs, command_id)
 
     async def _task_result(self, task_id: str, asked: frozenset[str]) -> tuple[str, HostAnswer] | HostHold:
-        """Woken by each write its reading folds (its command's end, its jobs' moves, their cycles'
-        ledgers), wherever its act or its jobs run; a run held at one round's gate holds afresh at the next."""
+        """Woken by each write its reading folds (`CommandParams.folds`), wherever its act or its jobs run; a run held
+        at one round's gate holds afresh at the next."""
         stores, jobs = self.caller.stores, self.caller.jobs
         read = await self._read(task_id)
         while read.status not in TERMINAL:
             for held in HostTask.of(read).holds:
                 if held.key not in asked:
                     return held
-            hops = [launch.hop for launch in read.launches or () if launch.hop is not None]
-            folded = (stores.commands.path, jobs.jobs_dir / BOX_LOG_FILE, *map(stores.campaigns.ledger, hops))
+            folded, _ = await off_loop(CommandParams(command_id=task_id).folds, self.caller)
 
             def moved(standing: CommandReading = read) -> CommandReading | None:
                 fresh = read_command(stores, jobs, task_id)
                 return None if fresh == standing else fresh
 
-            read = await Listening().until(moved, *folded)
+            read = await Listening().until(moved, *folded.logs)
         tool = host_tool(read.kind)
         owned = await off_loop(owned_command, self.caller.stores, task_id)
         match owned.end:

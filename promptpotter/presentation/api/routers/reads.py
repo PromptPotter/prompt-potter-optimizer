@@ -2,8 +2,7 @@
 its params' docstring, its input its params (`deps.py::read_input`) and its answer their `answer`.
 
 How HTTP frames the answer is the row's too (`read_params.py::ReadParams`): its envelope (`ReadParams.enveloped`),
-whose validator is the `ETag` and whose "unchanged" a 304, or a file or a stream in place of JSON. Every other row
-answers its model.
+whose validator is the `ETag` and whose "unchanged" a 304, or a file or a stream in place of JSON.
 """
 
 import inspect
@@ -47,27 +46,24 @@ def _file(files: ExportFiles) -> Response:
     )
 
 
-def _framed(request: Request, caller: Caller, read: ReadParams) -> Response:
-    """The row's own HTTP framing, run on the reads' workers as `answered` runs a sync answer: a
-    stream, a file, or its envelope, the validator as `ETag`, the one held as `If-None-Match` and
-    "unchanged" as 304."""
+async def _framed(request: Request, caller: Caller, read: ReadParams) -> Response:
+    """The row's own HTTP framing: a stream, a file, or its envelope, the validator as `ETag`, the one
+    held as `If-None-Match` and "unchanged" as 304."""
     if read.frame is not None:
         # LF is the contract (the default is CRLF); X-Accel-Buffering is the header sse-starlette omits.
-        frames = stamped_frames(cast(AsyncIterator[StrictModel], read.answer(caller)), SERVED_CONTRACT)
+        frames = stamped_frames(cast(AsyncIterator[StrictModel], await read.answered(caller)), SERVED_CONTRACT)
         return EventSourceResponse(frames, sep="\n", headers={"X-Accel-Buffering": "no"})
     if read.framing == "file":
-        return _file(cast(ExportFiles, read.answer(caller)))
-    answered = read.enveloped(caller, request.headers.get("if-none-match"))
-    tagged = {} if answered.validator is None else {"ETag": answered.validator}
+        return await off_loop(_file, cast(ExportFiles, await read.answered(caller)))
+    answered = await read.enveloped(caller, request.headers.get("if-none-match"))
+    tagged = {"ETag": answered.validator}
     if answered.body is None:
         return Response(status_code=304, headers=tagged)
-    # Serialized ONCE: returned as a model, FastAPI dumps, validates and encodes it again.
-    return Response(content=answered.body.model_dump_json(by_alias=True), media_type="application/json", headers=tagged)
+    return Response(content=answered.body, media_type="application/json", headers=tagged)
 
 
-def _framed_route(params: type[ReadParams]) -> dict[str, Any] | None:
-    """What the mount documents of a framed row in place of its answer model: a stream's one
-    frame, a file's media; ``None`` for a row answering its model."""
+def _framed_route(params: type[ReadParams]) -> dict[str, Any]:
+    """What the mount documents of a row: its answer model, a stream's one frame, or a file's media."""
     if params.frame is not None:
         return {"response_class": EventSourceResponse, "response_model": params.frame}
     if params.framing == "file":
@@ -76,30 +72,23 @@ def _framed_route(params: type[ReadParams]) -> dict[str, Any] | None:
             "response_model": None,
             "responses": {200: {"content": {media: {} for media in _EXPORT_MEDIA.values()}}},
         }
-    if params.validates():
-        return {}
-    return None
+    return {"response_model": returned(params.answer)}
 
 
-def _endpoint(params: type[ReadParams], framed: bool) -> Callable[..., Any]:
-    async def answer(request: Request, response: Response, caller: Caller, read: ReadParams) -> object:
+def _endpoint(params: type[ReadParams]) -> Callable[..., Any]:
+    async def answer(request: Request, caller: Caller, read: ReadParams) -> Response:
         # Taken before the body, so the body stands on at least these.
         named = request.headers.get(FEED_SUBJECT_HEADER)
         stood = None if named is None else await off_loop(feed_versions_said, caller.stores, caller.jobs, named)
-        if framed:
-            answered: object = await off_loop(_framed, request, caller, read)
-        else:
-            answered = await read.answered(caller)
+        answered = await _framed(request, caller, read)
         if stood is not None:
-            framed_response = answered if isinstance(answered, Response) else response
-            framed_response.headers[FEED_VERSIONS_HEADER] = stood
+            answered.headers[FEED_VERSIONS_HEADER] = stood
         return answered
 
     keyword = inspect.Parameter.KEYWORD_ONLY
     answer.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
         [
             inspect.Parameter("request", keyword, annotation=Request),
-            inspect.Parameter("response", keyword, annotation=Response),
             inspect.Parameter("caller", keyword, annotation=CallerDep),
             inspect.Parameter("read", keyword, annotation=Annotated[params, read_input(params)]),
         ]
@@ -109,14 +98,13 @@ def _endpoint(params: type[ReadParams], framed: bool) -> Callable[..., Any]:
 
 def mount_read(router: APIRouter, params: type[ReadParams]) -> APIRoute:
     """*params*' row as its one route, named by its kind and described by its docstring."""
-    framed = _framed_route(params)
     router.add_api_route(
         params.route,
-        _endpoint(params, framed is not None),
+        _endpoint(params),
         methods=[params.method],
         name=params.read,
         description=inspect.cleandoc(params.__doc__ or ""),
-        **{"response_model": returned(params.answer), **(framed or {})},
+        **_framed_route(params),
     )
     return cast(APIRoute, router.routes[-1])
 

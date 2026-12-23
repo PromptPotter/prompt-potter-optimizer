@@ -114,7 +114,7 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
   `/sessions/active` answer has one shape.
 - **A follower reads with the host's whole `Stores`** (tv-2's access review): `exhibit.py::exhibit_stores`
   serves every host store, so the exhibit's ETag folds the host's command log, drafts and every
-  campaign (`application/hierarchy_listing.py::entries_version`), an activity side channel; the raw cycle and campaign
+  campaign (`application/hierarchy_listing.py::entry_logs`), an activity side channel; the raw cycle and campaign
   files a follower reads carry the host's `issued_by` principal (`ForkSpec`, `RebaseRequest`). The
   descent, the moment and the root are refused off the exhibit (landing 89's fix pass), each a
   check. Action: a `Stores` narrowed to the exhibit's campaign, so no read can name another, and the
@@ -719,10 +719,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `arm {by.individual_id}`, a 16-hex id a reader cannot place. Root: a surface words nothing; the row serves the arm
   and the browser labels it. **Re-test:** `git grep -n "arm {by.individual_id}" -- promptpotter/domain/narration.py`
   prints nothing.
-- **A `Validated` hands its body what it located** (x15-feed, 12-03; refiled from R02 by r02, 12-16):
-  `evidence/read.py::evidence_version` runs `_at` per subject and `subject_evidence` runs it again (`_Located` is not
-  carried from the validator to the body, `read_params.py::EvidenceParams.validated`). Root: the validator hands its
-  location to the body. Chain r24k. **Re-test:** a spy on `_at` counts one call per subject per read.
 - **A launch's filed `hop` is joined by the browser** (r24g, 12-23): `domain/command_effects.py::LaunchedJob.hop` is
   served as two ids, which `useLaunch.ts` and `useIngestFlow.ts` hand on and `state/ingest-flow.tsx` joins through
   `address.ts::hopAddress`. Root: the launch serves its cycle's address (moves the landing key, one step). Chain r24l.
