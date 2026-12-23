@@ -399,6 +399,7 @@ export interface ArmsHold {
 export interface LaunchStanding {
   job_id: string;
   started: boolean;
+  address: string | null;
   refusal: Refusal | null;
 }
 
@@ -5033,7 +5034,7 @@ export interface OriginEntry {
 export interface StampedFeedFrame {
   /** The served contract (`X-Served-Contract`), compared as a fetch's answer is. */
   contract: string;
-  /** `account`, `machine`, or `store:` and a store's hops. */
+  /** An opaque name, which an answer's versions are keyed by (`X-Feed-Versions`). */
   subject: string;
   version: FeedVersion;
 }
@@ -5729,13 +5730,11 @@ export const READ_ROUTES = {
   "workspace-storage": "/workspace/storage",
 } as const;
 export type ReadKind = keyof typeof READ_ROUTES;
-// The feed subject a read names, and the versions its answer stood on
-// (application/cycle_reads.py::FEED_SUBJECT_HEADER, ::FEED_VERSIONS_HEADER).
-export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
+// The versions a read's answer stood on (application/cycle_reads.py::FEED_VERSIONS_HEADER).
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "146a7e2f485d7ef8";
+export const SERVED_CONTRACT = "eb8628cd0a8e65ad";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5964,49 +5963,6 @@ export interface ReadAnswers {
   "user-settings": UserSettings;
   "workspace-storage": WorkspaceStorageResponse;
 }
-// The reads an ETag revalidates (`ReadParams.enveloped`): a client
-// keeps the tag of these alone.
-export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
-  "active-session",
-  "activity",
-  "answer",
-  "api-tokens",
-  "archive-datasets",
-  "archive-inventory",
-  "backend-health",
-  "backends",
-  "bulletins",
-  "campaign-pipeline",
-  "campaign-storage",
-  "command",
-  "config-map",
-  "coupon",
-  "cycle-dashboard",
-  "cycle-file",
-  "cycle-files",
-  "cycle-fork-preview",
-  "cycle-round",
-  "cycle-round-audit",
-  "dataset-cells",
-  "dataset-pipeline",
-  "datasets",
-  "draft",
-  "draft-start-preview",
-  "evidence",
-  "head-to-head-price",
-  "hierarchy",
-  "hierarchy-steps",
-  "hierarchy-subtree",
-  "library",
-  "machine-status",
-  "me",
-  "optimizers",
-  "origins",
-  "quota-status",
-  "trail",
-  "user-settings",
-  "workspace-storage",
-]);
 
 // promptpotter.domain.checkin_draft::SetupStep
 export type SetupStep = 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'head_to_head' | 'run';
