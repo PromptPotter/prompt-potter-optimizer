@@ -1281,6 +1281,147 @@
         "texts": "4b8dece5"
       }
     },
+    "research/datasets/bigbench-multistep-arithmetic-d22x4/8b/dataset.yaml::campaign.evaluator": {
+      "cache_hit_rate": {
+        "id": "part_d5846bb4",
+        "named": false,
+        "revisions": {
+          "field": 1
+        },
+        "sources": {
+          "cache_hit": "cell"
+        },
+        "texts": "3cbc5fba"
+      },
+      "degraded_rate": {
+        "id": "part_8574b2d8",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "degraded": "row health"
+        },
+        "texts": "f8296bb4"
+      },
+      "error_rate": {
+        "id": "part_8c7816af",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "errored": "row health"
+        },
+        "texts": "62babe43"
+      },
+      "fitness": {
+        "id": "part_e9b4f493",
+        "named": true,
+        "revisions": {
+          "clamp": 1,
+          "gsm8k_match": 2
+        },
+        "sources": {
+          "ground_truth": "cell",
+          "predicted": "cell"
+        },
+        "texts": "05274813"
+      },
+      "hit": {
+        "id": "part_6474ce42",
+        "named": true,
+        "revisions": {
+          "clamp": 1,
+          "gsm8k_match": 2
+        },
+        "sources": {
+          "ground_truth": "cell",
+          "predicted": "cell"
+        },
+        "texts": "d8048d7a"
+      },
+      "mean_cost": {
+        "id": "part_0322564d",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "cost": "channel"
+        },
+        "texts": "bd3c6b33"
+      },
+      "mean_latency": {
+        "id": "part_7b6c4272",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "latency": "channel"
+        },
+        "texts": "e603a2de"
+      },
+      "mean_retrieval_shortfall": {
+        "id": "part_986623fe",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "retrieval_shortfall": "observation"
+        },
+        "texts": "35368217"
+      },
+      "mean_tokens": {
+        "id": "part_1ea551c6",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "tokens": "channel"
+        },
+        "texts": "2c41f326"
+      },
+      "node_recall": {
+        "id": "part_0fb04a46",
+        "named": false,
+        "revisions": {
+          "in_ranking": 1
+        },
+        "sources": {
+          "ground_truth": "cell",
+          "node_rankings": "cell"
+        },
+        "texts": "6c4d0b45"
+      },
+      "objective": {
+        "id": "part_02c361b0",
+        "named": true,
+        "revisions": {
+          "clamp": 1,
+          "gsm8k_match": 2
+        },
+        "sources": {
+          "ground_truth": "cell",
+          "predicted": "cell"
+        },
+        "texts": "eb943845"
+      },
+      "recall_at": {
+        "id": "part_5401b89b",
+        "named": false,
+        "revisions": {
+          "rank_within": 1
+        },
+        "sources": {
+          "ground_truth_rank": "backend_rank"
+        },
+        "texts": "4b8dece5"
+      }
+    },
     "research/datasets/bigbench-multistep-arithmetic-two/8b/dataset.yaml::campaign.evaluator": {
       "cache_hit_rate": {
         "id": "part_d5846bb4",
@@ -1990,6 +2131,147 @@
       }
     },
     "research/datasets/trec-coarse-8b/dataset.yaml::campaign.evaluator": {
+      "cache_hit_rate": {
+        "id": "part_d5846bb4",
+        "named": false,
+        "revisions": {
+          "field": 1
+        },
+        "sources": {
+          "cache_hit": "cell"
+        },
+        "texts": "3cbc5fba"
+      },
+      "degraded_rate": {
+        "id": "part_8574b2d8",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "degraded": "row health"
+        },
+        "texts": "f8296bb4"
+      },
+      "error_rate": {
+        "id": "part_8c7816af",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "errored": "row health"
+        },
+        "texts": "62babe43"
+      },
+      "fitness": {
+        "id": "part_5a8c93e1",
+        "named": true,
+        "revisions": {
+          "clamp": 1,
+          "em_match": 2
+        },
+        "sources": {
+          "ground_truth": "cell",
+          "predicted": "cell"
+        },
+        "texts": "12d6b2d3"
+      },
+      "hit": {
+        "id": "part_01061de4",
+        "named": true,
+        "revisions": {
+          "clamp": 1,
+          "em_match": 2
+        },
+        "sources": {
+          "ground_truth": "cell",
+          "predicted": "cell"
+        },
+        "texts": "c1d65bcf"
+      },
+      "mean_cost": {
+        "id": "part_0322564d",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "cost": "channel"
+        },
+        "texts": "bd3c6b33"
+      },
+      "mean_latency": {
+        "id": "part_7b6c4272",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "latency": "channel"
+        },
+        "texts": "e603a2de"
+      },
+      "mean_retrieval_shortfall": {
+        "id": "part_986623fe",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "retrieval_shortfall": "observation"
+        },
+        "texts": "35368217"
+      },
+      "mean_tokens": {
+        "id": "part_1ea551c6",
+        "named": false,
+        "revisions": {
+          "average": 1
+        },
+        "sources": {
+          "tokens": "channel"
+        },
+        "texts": "2c41f326"
+      },
+      "node_recall": {
+        "id": "part_0fb04a46",
+        "named": false,
+        "revisions": {
+          "in_ranking": 1
+        },
+        "sources": {
+          "ground_truth": "cell",
+          "node_rankings": "cell"
+        },
+        "texts": "6c4d0b45"
+      },
+      "objective": {
+        "id": "part_738b8aa5",
+        "named": true,
+        "revisions": {
+          "clamp": 1,
+          "em_match": 2
+        },
+        "sources": {
+          "ground_truth": "cell",
+          "predicted": "cell"
+        },
+        "texts": "b4dd155b"
+      },
+      "recall_at": {
+        "id": "part_5401b89b",
+        "named": false,
+        "revisions": {
+          "rank_within": 1
+        },
+        "sources": {
+          "ground_truth_rank": "backend_rank"
+        },
+        "texts": "4b8dece5"
+      }
+    },
+    "research/datasets/trec-fine-8b/dataset.yaml::campaign.evaluator": {
       "cache_hit_rate": {
         "id": "part_d5846bb4",
         "named": false,
