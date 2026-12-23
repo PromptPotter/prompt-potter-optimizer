@@ -522,7 +522,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     Verb(
         "ab",
         "cli.commands.measure:cmd_ab",
-        terminal_only="it replays recorded decisions under the engine this checkout runs, which no server door holds",
+        terminal_only="no read: the session it replays in files the dataset's bank and may claim the machine",
         welcome=True,
         help="Re-derive a campaign's decisions under the current engine. A deterministic A/B "
         "replay of the active campaign, or --campaign: re-derive every recorded decision (winner / eliminations / L2-L3 triggers) under "

@@ -13,8 +13,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Validation rows come from the search side only**, so the bench set and demo pool of the same dataset and seed stay as they were. Nothing reads them yet: a campaign that sets the key gives up those search rows, and its partition record names them.
 - **A model's entry in your model catalogue can state the range a sampling setting takes** (`temperature`, `top_p`). Where it does, a value outside it is refused before any call, naming the model and the range: your own settings when you launch, an optimizer's mid-run change by stopping the run (fork before that round to go on), a candidate's at the arms gate. If a range you state is broken by a shipped optimizer's defaults, the server refuses to start and says which; a campaign launched before you stated it refuses its reads until the entry or the campaign's settings change. No shipped model states a range, so nothing changes until you add one.
 
+- **`promptpotter read ADDRESS` answers any read by the address the browser asks it at**, such as `read /machine-status` or `read '/hierarchy?depth=0'`: as its verb prints it where it has one, else as JSON.
+- **`trail` and `archive-inventory` are reads at every door** (the API, a host's tools, an embedded run and the terminal), each answering the caller's own account. A trail by email, the box's notices on a trail, and the inventory of an archive the install owns are for whoever runs the box.
+
 ### Changed
 
+- **`compact-archive inventory` is `archive-inventory`**, and `trail --json` names each line's `campaign`, `dataset` and `by`, with `by` blank where the account acted itself.
+- **A read verb's `--help` says what the API and a host's tool say of that read.**
 - **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. The upgrade translates every campaign's, draft's and dataset's `scoring:` into the map and drops nothing; a part's id is what its formula says.
 - **The webapp's matcher picker and weight dials are gone**: you edit the evaluator's text, and a weight is a factor in the composite's formula. A lens names a part as `evaluator:<name>=<expression>`.
 - **A part's unit follows the values it can take**: a 0/1 fitness, or a composite equal to one, reads as a rate.
