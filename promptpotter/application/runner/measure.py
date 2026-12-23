@@ -290,10 +290,14 @@ async def _walk_population(
     order = [int(s.id) for s in panel.order]
     sps = {key: cycle.points.job(arm.individual) for key, arm in proposed.items()}
     walking = dict(proposed)
-    if races_adopted and (adopted := ArmKey(cycle.adopted.individual.id)) not in proposed:
+    if race is not None and (adopted := ArmKey(cycle.adopted.individual.id)) not in proposed:
         at, individual = walked_position(cycle.rounds, adopted), cycle.adopted.individual
-        walking[adopted] = Proposed(role=MeasurementRole.ADOPTED, position=at, individual=individual, built_from=[])
-        sps[adopted] = cycle.adopted_point
+        # Announced as the proposed arms are, whether it walks here or is read after them.
+        bar = Proposed(role=MeasurementRole.ADOPTED, position=at, individual=individual, built_from=[])
+        append_record(ArmRecord(round=round_num, arm=adopted, state=bar, fold=None))
+        if races_adopted:
+            walking[adopted] = bar
+            sps[adopted] = cycle.adopted_point
     session = cycle.session
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     walks = {key: standing.walk(round_num, key) for key in walking}
