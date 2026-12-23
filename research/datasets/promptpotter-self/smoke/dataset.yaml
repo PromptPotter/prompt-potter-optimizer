@@ -78,10 +78,8 @@ panel:
       l1_generate: {config: {n_variants: 1}}
   tasks:
     # One search seat and one held-out seat: the fewest that turn the outer search and its bench over.
-    - kind: seat
-      id: justlogic-d234/seed-0
+    - id: justlogic-d234/seed-0
       run_seed: 0
-    - kind: seat
-      id: justlogic-d234/seed-1
+    - id: justlogic-d234/seed-1
       held_out: true
       run_seed: 1
