@@ -1,6 +1,7 @@
 """A landing's one write to the data root, under the code it lands: every file proven to load, and all of it written
-only where nothing refuses. No data is translated: a root another key wrote is refused until `land-data --reset` drops
-its run data. Nothing may roll the code back once it has written: the old code would run on what it wrote."""
+only where nothing refuses. No data is translated: a root another key wrote lands where every file of it loads, and
+run data that does not refuses it until `land-data --reset` drops it. Nothing may roll the code back once it has
+written: the old code would run on what it wrote."""
 
 import contextlib
 import dataclasses
@@ -242,8 +243,8 @@ class Landing(NamedTuple):
     swaps: tuple[Path, ...] = ()
     # One per deleted torn mint and account its host key billed for it.
     refunds: tuple[Refunded, ...] = ()
-    # Another release's root (`landed_elsewhere`): no file of it was read.
-    elsewhere: LandingRefusal | None = None
+    # A newer release's root (`landed_newer`): no file of it was read.
+    newer: LandingRefusal | None = None
     # A dry run's: what is live in the reset's reach and refuses the landing itself while it runs (`land`).
     held_by: str | None = None
     # An account dataset's origin that loads, which no campaign resolved and no proof reads as Start does (`_start_why`).
@@ -251,8 +252,8 @@ class Landing(NamedTuple):
 
     @property
     def refused(self) -> LandingRefusal | None:
-        if self.elsewhere is not None:
-            return self.elsewhere
+        if self.newer is not None:
+            return self.newer
         survivors = [one for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR]
         if unread := tuple(one.path for one in survivors if one.found.kind.shape is not BOX_LINE):
             return LandingRefusal(
@@ -267,17 +268,18 @@ class Landing(NamedTuple):
             )
         if self.reset is not None and self.reset.refusal is not None:
             return LandingRefusal(self.reset.refusal, ())
-        if self.unknown:
-            return LandingRefusal(
-                "a file no row names is in the way",
-                self.unknown,
-                "move it out of the data root; one this code writes owes a row in `data_root.py::KINDS`",
-            )
+        # Before a file no row names: an older release's, inside a run, goes with the run.
         if self.unloadable:
             return LandingRefusal(
                 "a run's file does not load",
                 tuple(one.path for one in self.unloadable),
                 "pause or stop a live run first; else `land-data --reset` wipes run data on your word",
+            )
+        if self.unknown:
+            return LandingRefusal(
+                "a file no row names is in the way",
+                self.unknown,
+                "move it out of the data root; one this code writes owes a row in `data_root.py::KINDS`",
             )
         return None
 
@@ -364,8 +366,8 @@ def _kept_answer_why(path: Path) -> str | None:
 def plan_landing(root: Root, *, reset: bool) -> Landing:
     """Writes nothing under the data root; an origin's Start proof reads it whatever its fate (`_start_why`)."""
     data_root, projects_root = root.home, root.projects_root
-    if (elsewhere := landed_elsewhere(projects_root, reset=reset)) is not None:
-        return Landing(elsewhere=elsewhere)
+    if (newer := landed_newer(projects_root)) is not None:
+        return Landing(newer=newer)
     found_at: dict[Path, Found | None] = {}
     why_at: dict[Path, str | None] = {}
     rows: list[RowDrops] = []
@@ -453,21 +455,13 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     )
 
 
-def landed_elsewhere(projects_root: Path, *, reset: bool) -> LandingRefusal | None:
-    """Why this code neither reads nor lands the root another release landed: a newer version's, whose files its landing
-    would drop, or one stamped with another landing key, unless the landing resets it."""
-    if (landed := landed_as_stamped(jobs_dir(projects_root))) is None:
-        return None
-    if release_order(landed.version) > release_order(APP_VERSION):
-        return LandingRefusal(
-            f"v{landed.version} landed it, and this code is v{APP_VERSION}", (), "run the release that landed it"
-        )
-    if reset or landed.key in (None, landing_key()):
+def landed_newer(projects_root: Path) -> LandingRefusal | None:
+    """Why this code neither reads nor lands a root a newer version landed: its landing would drop that one's files."""
+    landed = landed_as_stamped(jobs_dir(projects_root))
+    if landed is None or release_order(landed.version) <= release_order(APP_VERSION):
         return None
     return LandingRefusal(
-        f"v{landed.version} landed it under key {landed.key}, and this code reads {landing_key()}",
-        (),
-        "`land-data --reset` drops its run data, keeps its accounts and lands it",
+        f"v{landed.version} landed it, and this code is v{APP_VERSION}", (), "run the release that landed it"
     )
 
 
@@ -678,8 +672,8 @@ def read_entry(root: Root) -> None:
     refused, never landed by a read. It lands nothing, sweeps nothing and writes nothing."""
     if _landed(root):
         return
-    unlanded = landed_elsewhere(root.projects_root, reset=False) or LandingRefusal(
-        "no landing of it stands", (), "run `promptpotter land-data` (its `--dry-run` first) or start the server"
+    unlanded = landed_newer(root.projects_root) or LandingRefusal(
+        "this code has not landed it", (), "run `promptpotter land-data` (its `--dry-run` first) or start the server"
     )
     raise UnavailableError(
         f"refusing to read the data root {root.home}: {unlanded.said}.",

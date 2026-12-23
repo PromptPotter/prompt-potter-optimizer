@@ -679,8 +679,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         entry=Entry.AS_IS,
         help="A landing's one write to the data root, under THIS code: load every file under the data root as its row "
         "of `infrastructure/data_root.py` shapes it, and drop each cache file that no longer loads only if nothing "
-        "refuses. A file no row names, or a survivor or run file that does not load, refuses, and so does a root "
-        "landed under another landing key, until `--reset`: exit 3, nothing written. Zero spend.",
+        "refuses. A file no row names, or a survivor or run file that does not load, refuses: exit 3, nothing "
+        "written. `--reset` clears the last of the three. Zero spend.",
         args=(
             Arg(
                 "--reset",
