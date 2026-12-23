@@ -29,33 +29,33 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
-| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 539/78 (cmp2b's `roots.py` and its readers, 12-23) · `type_cycles` 6 | none | R01; alone, last |
+| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 542/79 (cmp2b's `roots.py` and its readers; ln11, 12-23) · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | — |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
+| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (b2 link 1, 12-23) | `not phase.cancels` 0 · 1 row | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, 12-23) | none yet · 10 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, ln10, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
+| B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, ln10, ln11, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, 12-23) | `outer_levers` 0 · 11 rows | L (moved), T, P, B (moved) | next the menu row |
 | C 4 | R34 | a variant is measured whatever it quoted | PARTLY (l1c, 12-23) | `CITATION_NOT_IN_PANEL` 0 in `application/` · 2 rows | P, B unv. | - |
-| C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 71 files · 3 rows | L (moved twice) | next cmp2c |
+| C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 4 rows | L (moved) | next the `campaign_id` rename |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 36 (`two_valued`) · P-kinds 43 · P-readers 17 · 14 rows | L, T, P, B | next C1 and C2 |
+| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 15 rows | L, T, P, B | next C1 and C2 |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 10 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,641 · `test_facts` 225 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,691 · `test_facts` 227 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, 12-23) | `p_served` 3 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23) | `p_served` 3 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 366, a count that only falls) · R12 the browser's command door is generated · R26
@@ -89,8 +89,8 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
-Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 539 / 78 files;
-`complexity_ledger.py`'s `type_cycles` 6 · keys: none (the embedding API changes) · files: the 78 · needs: R01.
+Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 542 / 79 files;
+`complexity_ledger.py`'s `type_cycles` 6 · keys: none (the embedding API changes) · files: the 79 · needs: R01.
 
 - **The layering is fictional at runtime**: the package holds no function-local import and its
   runtime file graph is acyclic, but 6 `TYPE_CHECKING` imports lie on a file-level cycle, so a
@@ -183,16 +183,22 @@ two rows.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
-Lane B, first · **DONE** (b2 link 1, 12-23; done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
+Lane B, first · **PARTLY** (b2 link 1, 12-23; done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
 pair and gene sources at proposal; r13c: an arm whose whole walk replayed serves the empty bill, and `run_walks`
 has one exit, so no call outlives its phase; r13e: a walk ended ahead of its turn files its launch lines; r13f,
 12-16: a launch displaces no round; r13g, 12-17: the live table reads the run's one record of its walk, a seat's
 launch line names its asker, the latest launch is the box log's fold (no session pointer), a relaunch files its own
 roster, a fork's wiring is checked against its own launch, a round never read serves an unknown bill, a campaign's
 name is not a dataset's, a verify files the cells it measured) · probe: `git grep -c "not phase.cancels" --
-promptpotter/application/scoring/turns.py` 0; 0 rows stand · keys: L moved by r13g (two steps) and b2 (one) · files:
+promptpotter/application/scoring/turns.py` 0; 1 row stands · keys: L moved by r13g (two steps) and b2 (one) · files:
 `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`, `bench/node_context.py`,
 `inner/spawn.py`.
+
+- **A model call is filed as two records that share no id** (lf1, 12-23): `domain/records/llm_calls.py::LLMCallRecord`
+  holds a `call_id`, and `domain/records/money.py::TokenUsageRecord`, the same send's tokens and bill, holds none, so
+  a reader pairs them by tokens and seconds, and a call that could belong to several cells is sent to Langfuse and
+  MLflow marked unknown. Root: one call is one record, or both name it by one id, written where the send is.
+  **Re-test:** `TokenUsageRecord` names the call it bills.
 
 
 
@@ -330,7 +336,8 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 Lane B, last · **DONE** (nm1, 12-23: the steps, their homes and their proof are gone; ln10, 12-23: a landing
 reads the files, not the key, and refuses run data that does not load until `land-data --reset`, the one verb that
-drops run data) · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
+drops run data; ln11, 12-23: a root on another landing key is refused, by the run's name, while a job holds spend on it)
+· probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
 framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; no row stands · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
 
@@ -479,7 +486,7 @@ and an edit are a campaign's two writers, so a root started apart joins in place
 starts roots of several origins, a comparison with no held-out rows names its way on, every door starts a named
 campaign, a named start is refused as unrunnable before its job, and joined roots are one sidebar row; cmp2c, 12-23:
 the head-to-head command, its payloads, plan, price read and check-in step are a start's roots, at every door) ·
-next: the rename below · probe: `git grep -lw campaign_id -- "promptpotter/*.py"` 71 files ·
+next: the rename below · probe: `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files ·
 keys: L. Roots never share a directory, so joining, leaving and copying move no file and no measured row.
 
 - **`campaign_id` names a root's tree, and "campaign" names the set of roots** (cmp2a2, 12-23). Root: one rename over
@@ -492,6 +499,13 @@ keys: L. Roots never share a directory, so joining, leaving and copying move no 
   ranks bench rows before demo rows, so an elected candidate quoting them cannot be regraded on the larger split.
   Root: demo ranks ahead of bench, which moves every bank's rows (T). **Re-test:** on a bank with demo rows, bench
   0 → 30, the first `needs_rows` command is carried.
+- **A `needs_rows` answer can carry no command where an elected prompt quotes examples** (hcmp, 12-23): potter and
+  capo, no rows held out, joined: the answer prints its start, then "Unpriced: the prompt this starts from quotes 1
+  example row(s) this split keeps outside its demo pool, where they may be graded", and carries no act. The refusal is
+  right; the answer leaves no way on, so the leg runs potter and gepa. Its second command, "start both again", names
+  no budget, so it runs on the dataset's, and the leg's is refused as under one round's cost. Root:
+  `evidence/head_to_head.py::_rows_asks` offers only a start its preview takes. **Re-test:** `run_joined_needs_rows`
+  with capo for gepa.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
@@ -535,7 +549,7 @@ Lane C, after R21 · **PARTLY** (B1: b1b2 + b1b3, 12-22: the scorer, the grade, 
 row, a cell's eight name owners and the graded field's channel are gone; a part's id is what it says; the landing
 drops nothing; e2b, 12-23: potter's crown, the race's stops and what an election elects on are texts of the map) · probes, in `promptpotter/**/*.py`:
 P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|origin_anchors|scoring_lock|DraftCriterion|scorer_id"` 0 ·
-P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 36, all `two_valued` (B2, C2) ·
+P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 38, all `two_valued` (B2, C2) ·
 P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 3, each the word `Judge` (a grader's line, a usage kind's label) ·
 P-readers `"graded_response|class CrowningBar|BENCH_COLUMNS|scoreboard_rank_key"` 17 (C1) ·
 keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizers/race.py`
@@ -682,7 +696,7 @@ captured `ByCallIdentity` row, each `run_one` knob lays itself, by r30j links 1-
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
 manual launch's bench and a live set-aside are rules, by r30k, 12-17; a served stamp ranks by its root, by r29c2,
 12-18) · next: r29c carries its clamped-cap row ·
-probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 5 rows stand · keys: none ·
+probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 4 rows stand · keys: none ·
 files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
@@ -813,6 +827,12 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `host_surface.py::_task_result` wait on an account's command log, and `spend_book.py` on its charges book, so an
   account erased while one waits has its directory re-made (the mechanism run on Windows; the callers read). Root: a
   wait makes no directory. **Re-test:** a waiter on a deleted workspace's log leaves no directory.
+- **A command's read folds two deaths nothing names** (h1d-2, 12-23; r24k's remainder):
+  `read_params.py::CommandParams.folds` puts a filer's death (the command's status) and each job's
+  `JobRegistry.in_flight` in `unmarked` with no `marks` or `until` for the filer's. Neither stream folds them, so no
+  page waits on them; a wait on this read's `logs` alone would miss a filer that dies unsaid (read, not run). Root: a
+  filer's death gets a write, as a job's END has. **Re-test:** a wait on `CommandParams.folds(...)`'s logs returns
+  when the filer is killed.
 - **`Stores.stamps` has no caller** (r24k, 12-23): `infrastructure/store/stores.py::Stores.stamps` spells the roots
   `hierarchy_listing.py::store_logs` now names, a second copy of one list. Root: a read's logs are named once.
   **Re-test:** `git grep -c "def stamps" -- promptpotter/infrastructure/store/stores.py` prints nothing.
