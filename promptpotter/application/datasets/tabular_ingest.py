@@ -497,12 +497,9 @@ def answer_terms_from_rows(rows: Iterable[dict[str, Any]], column: str) -> tuple
     return _dedup_terms(str(row.get(column, "")) for row in rows)
 
 
-# Above it a target column reads as open-ended (free text, an id), not a taxonomy worth enumerating into the prompt.
-MAX_ENUMERATED_LABELS = 40
-
-
 def closed_label_set(values: Iterable[str], *, n_rows: int) -> tuple[str, ...] | None:
     distinct = sorted({v.strip() for v in values if v and v.strip()})
-    if not 2 <= len(distinct) <= MAX_ENUMERATED_LABELS or len(distinct) > n_rows // 2:
+    # A taxonomy repeats its labels at any size; sums and spans repeat too, only less (0.44 distinct a row, measured).
+    if len(distinct) < 2 or len(distinct) > n_rows // 3:
         return None
     return tuple(distinct)
