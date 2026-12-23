@@ -1183,6 +1183,7 @@ export const SERVED: ServedValues = {
      "entry_kind": "cycle",
      "owner": "justlogic.d234__000005::cycle_000000000006",
      "facts": {
+      "subject": "cycle:justlogic.d234__000005/cycle_000000000006",
       "mint": "root",
       "spawn": null,
       "task": null,
@@ -1659,6 +1660,7 @@ export const SERVED: ServedValues = {
    ],
    "entry_kind": "candidate",
    "facts": {
+    "subject": "candidate:justlogic.d234__000005/cycle_000000000006/r0/0000000000000001",
     "individual": "0000000000000001",
     "variations": [],
     "standing": "origin",
@@ -1893,6 +1895,7 @@ export const SERVED: ServedValues = {
    "entry_kind": "cycle",
    "owner": "justlogic.d234__000005::cycle_000000000006",
    "facts": {
+    "subject": "cycle:justlogic.d234__000005/cycle_000000000006",
     "mint": "root",
     "spawn": null,
     "task": null,
@@ -2376,6 +2379,7 @@ export const SERVED: ServedValues = {
      ],
      "entry_kind": "candidate",
      "facts": {
+      "subject": "candidate:justlogic.d234__000005/cycle_000000000006/r0/0000000000000001",
       "individual": "0000000000000001",
       "variations": [],
       "standing": "origin",

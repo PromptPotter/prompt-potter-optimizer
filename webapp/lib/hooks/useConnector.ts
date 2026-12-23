@@ -1,7 +1,7 @@
 // The viewed pipeline: each caller its own `useRead` subscription, the cache's one flight per id.
 
 import { useMemo } from "react";
-import { backendHealthRead, backendsRead, campaignPipelineRead, subjectKey } from "@/lib/api";
+import { backendHealthRead, backendsRead, campaignPipelineRead } from "@/lib/api";
 import type {
   BackendHealthResponse,
   BackendResponse,
@@ -34,17 +34,11 @@ export function useCampaignPipeline(
   return useRead(campaign ? campaignPipelineRead(campaign, at) : null);
 }
 
-// The viewed leaf as a cycle subject: the hops ABOVE it are its chain, so an L4 inner run
-// resolves its OWN pipeline.
-export function useLeafSubject(): string | null {
-  const viewed = useViewed();
-  return viewed && subjectKey(viewed.address);
-}
-
+// Read at the viewed leaf's served subject, so an L4 inner run resolves its OWN pipeline.
 export function useConnector(): ReadResult<CampaignPipelineResponse> {
   const viewed = useViewed();
   const draft = useCheckinDraft();
-  const served = useCampaignPipeline(draft ? null : (viewed?.campaign ?? null), useLeafSubject());
+  const served = useCampaignPipeline(draft ? null : (viewed?.campaign ?? null), viewed?.subject ?? null);
   // A viewed check-in's draft (`resolve_pipeline_for_draft`) is a second transport of the same answer, never a second source.
   return useMemo(
     () => (draft ? heldRead(draft.pipeline) : served),

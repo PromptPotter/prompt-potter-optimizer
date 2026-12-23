@@ -36,12 +36,14 @@ import { spellsServed } from "./scoring-mask";
 
 // The viewed cycle, once: its `address` (every read's and the hierarchy's cycle key) and what its served
 // entry places it by, each null until an entry says it: the `campaign` it sits in, the top-level cycle it
-// ran under (`root`, itself at depth 1) and that cycle's campaign (ingest, Files, view memory).
+// ran under (`root`, itself at depth 1), that cycle's campaign (ingest, Files, view memory) and its evidence
+// `subject`.
 export interface ViewedCycle {
   address: string;
   campaign: string | null;
   root: string | null;
   rootCampaign: string | null;
+  subject: string | null;
 }
 
 // An address the workspace just left or would not open, said for `GONE_NOTICE_MS`: a chosen
@@ -122,7 +124,13 @@ function viewedAddressOf(held: string | null, subject: ViewedSubject, active: st
 function placeOf(address: string, join: Join): ViewedCycle {
   const cycle = join.cycle(address);
   const root = cycle?.owner ?? null;
-  return { address, campaign: cycle?.parent ?? null, root, rootCampaign: join.cycle(root)?.parent ?? null };
+  return {
+    address,
+    campaign: cycle?.parent ?? null,
+    root,
+    rootCampaign: join.cycle(root)?.parent ?? null,
+    subject: cycle?.facts.subject ?? null,
+  };
 }
 
 // Consumers key reads and chart `options` on the viewed cycle: an unmoved one keeps *prev*, whose
@@ -131,7 +139,7 @@ function viewedOf(address: string | null, join: Join, prev: ViewedCycle | null):
   if (address === null) return null;
   const next = placeOf(address, join);
   if (prev?.address !== address) return next;
-  const known = (["campaign", "root", "rootCampaign"] as const).filter((k) => prev[k] === null && next[k] !== null);
+  const known = (["campaign", "root", "rootCampaign", "subject"] as const).filter((k) => prev[k] === null && next[k] !== null);
   return known.length === 0 ? prev : { ...next, ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v !== null)) };
 }
 
