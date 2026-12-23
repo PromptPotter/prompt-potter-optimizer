@@ -798,8 +798,8 @@ class BenchParts(_BenchRead, Parts):
     def _initial(
         self, standing: StandingRounds, walked: Mapping[ArmKey, Sequence[GradedCell]]
     ) -> tuple[CellSheet, ...]:
-        """`initial`'s rows: a closed round's off the line, else the live round's as its race walked them (the
-        ledger's lines state no length), each arm a node of `initial_population` made."""
+        """`initial`'s rows: a closed round's off the line, else the live round's as its race took them (the
+        ledger's lines run ahead of the look being read), each arm a node of `initial_population` made."""
         cycle, rnd = self._cycle, self._round.round_num
         evaluator = cycle.session.evaluator_setup.evaluator
         made_by = cycle.session.optimizer.initial_sources

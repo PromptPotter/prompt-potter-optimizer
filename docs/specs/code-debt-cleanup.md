@@ -564,9 +564,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   **Re-test:** a leg halting an L4 seed cell reads both.
 - **`optimizers/descriptors.py` holds no descriptor** (E1 landing, 12-23): rename it for what it holds, with its doc
   and `CLAUDE.md` row. **Re-test:** the file's name describes its contents.
-- **A filed cell drops `target_prompt_chars`** (E1 landing, 12-23): `scoring.py::MeasuredCell` on a ledger row holds
-  no length, so CAPO's race reads the walked cells. Root: one cell shape, live and filed.
-  **Re-test:** a ledger row's cell carries the length its live cell does.
 
 - **One fit per look** (e2b): the race runs `rasch.py::p_best_shares` twice a look, once for `cuts_on` and once for
   the ruler's served standing. Under a custom `cuts_on`, `FieldRead.p_best` sits beside a theta from the other fit, and
