@@ -367,8 +367,8 @@ class CampaignStore:
         theirs = None if holder in (None, job_id) else money.of_subject("campaign_name", campaign, holder)
         if theirs is not None and theirs.hold_id in money.open:
             raise ConflictError(
-                f"another act is minting arms of head-to-head {campaign}; nothing was minted, so retry once it ends",
-                code="head_to_head_busy",
+                f"another act is minting roots of {campaign}; nothing was minted, so retry once it ends",
+                code="campaign_busy",
                 details={"job_id": holder},
             )
         held = money.refiling(Hold.campaign(job_id, campaign))

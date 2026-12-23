@@ -131,7 +131,7 @@ def sweep(root: Root) -> None:
 
 async def sweep_deaths(root: Root) -> None:
     """Each hold whose end the kernel alone tells, turned into a write. At the death of a producer holding a job, the
-    whole `sweep`: it ends the cycle before the job, and a head-to-head's exit code reads that stop. Each producer is
+    whole `sweep`: it ends the cycle before the job, and a comparison's exit code reads that stop. Each producer is
     waited out once, an adopter too (its box line names it), so a job its sweep leaves standing (a line nobody can read)
     is the next sweep's. At a deploy's end, the jobs subject's stamp and the queue's head. A fault stands in
     `machine-status` as the step's and ends only the wait it befell, asked again at the next write; a refused listen

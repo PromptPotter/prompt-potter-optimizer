@@ -281,7 +281,7 @@ class JobRegistry:
 
     async def until[T](self, take: Callable[[Box], T | None]) -> T:
         """What *take* first answers of the box, read now and again at each line appended: how a job waits on
-        another's line (a head-to-head's arm on the arm before it, a terminal on its arms' ends), never on a clock. Its
+        another's line (a start's root on the root before it, a terminal on its roots' ends), never on a clock. Its
         waiter stands inside `reaper.py::deaths_swept`, so a dead producer's END is filed at its death."""
         return await Listening().until(lambda: take(self._box()), self._log.path)
 

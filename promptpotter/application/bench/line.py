@@ -752,7 +752,7 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
 def _pair_origins(session: Session, passes: BenchPasses) -> None:
     """As the line's origin bench pass banks, after its own line: its rows over each other campaign's origin pass
     on the same drawn bench rows and instrument, under this line's evaluator, filed once (`OriginBenchPairedRecord`).
-    Of two lines, the one banking second reads the first's pass, so a head-to-head pairs no bench itself."""
+    Of two lines, the one banking second reads the first's pass, so a comparison pairs no bench itself."""
     stores, evaluator = session.store, session.evaluator_setup.evaluator
     drawn = drawn_partition(stores.campaigns, session.hop)
     measurands = tuple(grade_measurands(evaluator))

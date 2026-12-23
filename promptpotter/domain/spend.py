@@ -221,8 +221,8 @@ LIFTED = LiftWord()
 class Budget(FrozenModel):
     """What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,
     no bound), and an omitted or null one inherits, as a null clears on every layer.
-    ``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and
-    seconds are what each arm's money bought, and differ by arm."""
+    ``usd`` is the ONE axis a comparison holds equal across its roots: cells, tokens, rounds and
+    seconds are what each root's money bought, and differ by root."""
 
     usd: Annotated[NonNegativeWireFloat | None, LIFTED] = Field(
         default=None, description="The campaign's USD, in its ceiling meter: one book its live cycles share."

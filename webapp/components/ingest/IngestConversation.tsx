@@ -33,7 +33,7 @@ import { OptimizerSetupSection } from "./OptimizerSetupSection";
 import { PipelineDependencies } from "./PipelineDependencies";
 import { OriginCheckinPanel } from "./OriginCheckinPanel";
 import { DatasetPickList } from "./DatasetPickList";
-import { HeadToHeadSection, startAsk, type HeadToHeadDraft } from "./HeadToHeadArms";
+import { RootsEditor, startAsk, type RootsDraft } from "./RootsEditor";
 
 function CheckinLoadingWindow({ model }: { model: string }) {
   const [secs, setSecs] = useState(0);
@@ -234,15 +234,15 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const health = readyData(
     useRead(served ? backendHealthRead(served.pipeline.connector) : null),
   );
-  const [h2h, setH2h] = useState<HeadToHeadDraft>({ id: "", arms: [] });
+  const [compared, setCompared] = useState<RootsDraft>({ into: "", roots: [] });
   // What Start posts: the press served for the form as it stands, none until that answer lands.
-  const previewed = useRead(served ? startPreviewRead(served.draft_id, startAsk(launch, h2h)) : null);
+  const previewed = useRead(served ? startPreviewRead(served.draft_id, startAsk(launch, compared)) : null);
   const start = readyData(previewed);
   const press = start?.press ?? null;
   useSeededOnce(served?.draft_id ?? null, () => {
     if (!served) return;
-    // A slug may hold "/" or ".": the id is an ArmName, `[A-Za-z0-9_-]+`.
-    setH2h({ id: `${served.slug.replace(/[^A-Za-z0-9_-]/g, "-")}-h2h`, arms: [] });
+    // A slug may hold "/" or ".": the name is a RootName, `[A-Za-z0-9_-]+`.
+    setCompared({ into: served.slug.replace(/[^A-Za-z0-9_-]/g, "-"), roots: [] });
     // Per step: a step's key is no patch path, so its fields commit from their own root.
     const stepSchemas = Object.values((served.setup_schema as FieldSchema).properties ?? {});
     setLaunch(
@@ -266,6 +266,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const blocked = !ready || refusal !== null;
   const gapped = new Set<Step | null>(gaps.map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
+  const { roots } = compared;
   const runValues = { ...draft, ...launch };
   const commit: Commit = (path, value, writeOnly) => {
     if (writeOnly) setLaunch((l) => setIn(l, path, value));
@@ -290,8 +291,22 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
       ) : null}
 
       {/* The backbone leads: its knobs and prompts frame every step after it. */}
-      <SetupStep step="optimizer" answer={pipeline?.optimizer ?? null} gapped={gapped}>
+      <SetupStep
+        step="optimizer"
+        answer={roots.length > 0 ? roots.map((r) => r.label).join(" vs ") : (pipeline?.optimizer ?? null)}
+        gapped={gapped}
+      >
         <OptimizerSetupSection onApply={flow.applyPatch} />
+        {pipeline && (
+          <RootsEditor
+            value={compared}
+            onChange={setCompared}
+            base={pipeline.optimizer}
+            setup={pipeline.optimizer_setup}
+            draftId={draft.draft_id}
+            launch={launch}
+          />
+        )}
       </SetupStep>
 
       <SetupStep
@@ -300,6 +315,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         gapped={gapped}
       >
         {steps.data ? <SchemaFields schema={steps.data} values={draft} onCommit={commit} /> : null}
+        {start?.refusal?.code === "roots_hold_out_none" ? <Said tone="warn" label={start.refusal.message} /> : null}
         <DatasetPreview draft={draft} />
       </SetupStep>
 
@@ -324,23 +340,6 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
             busy={flow.busy}
           />
         </PipelineSetupSection>
-      </SetupStep>
-
-      <SetupStep
-        step="head_to_head"
-        answer={h2h.arms.length === 0 ? "one campaign" : h2h.arms.map((a) => a.key).join(" vs ")}
-        gapped={gapped}
-      >
-        {pipeline && (
-          <HeadToHeadSection
-            value={h2h}
-            onChange={setH2h}
-            base={pipeline.optimizer}
-            setup={pipeline.optimizer_setup}
-            draftId={draft.draft_id}
-            launch={launch}
-          />
-        )}
       </SetupStep>
 
       <SetupStep step="run" answer={steps.run ? stepAnswer(steps.run, runValues) : null} gapped={gapped}>
@@ -388,8 +387,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           ? "Starting…"
           : flow.saving
             ? "Saving…"
-            : h2h.arms.length > 0
-              ? `Start ${h2h.arms.length} arms`
+            : roots.length > 1
+              ? `Start ${roots.length} roots`
               : "Start campaign"}
       </button>
     </div>

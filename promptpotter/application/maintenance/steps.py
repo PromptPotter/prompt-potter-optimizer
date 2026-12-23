@@ -6930,6 +6930,86 @@ def _renames_are_edits(tree: StepTree) -> None:
             tree.write(log, "\n".join(lines).encode("utf-8"))
 
 
+# ---- 176b3baa → cmp2c: a comparison is a start's roots, and a job names its root by its label ----------------------
+
+_CMP2C_CODES = {
+    "arm_off_bench_set": "root_off_bench_set",
+    "arm_taken": "root_label_taken",
+    "arm_bench_unsplit": "roots_hold_out_none",
+    "arm_unpriced": "root_unpriced",
+    "head_to_head_busy": "campaign_busy",
+}
+
+
+def _roots_are_the_starts(tree: StepTree) -> None:
+    """Each launch line's `arm` reads `label`; a filed `head-to-head` reads the `mint-campaign` of its roots, a
+    check-in's `head_to_head` its own `roots`, each command's digest kept, so a retry of its press is refused; a kept
+    refusal reads its code and its acts as renamed."""
+    logs = tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES), f"{_JOBS}/box.jsonl")
+    for log in logs:
+        rows, lines = list(_raw_rows(tree, log)), []
+        for at, line, row in rows:
+            moved = Counter[str]()
+            _cmp2c_moved(row, log, at, moved)
+            tree.did.update(moved)
+            lines.append(json.dumps(row, separators=(",", ":"), ensure_ascii=False) if moved else line)
+        if lines != [line for _, line, _ in rows]:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+
+
+def _cmp2c_moved(value: object, log: Path, at: int, moved: Counter[str]) -> None:
+    if isinstance(value, list):
+        for held in value:
+            _cmp2c_moved(held, log, at, moved)
+    if not isinstance(value, dict):
+        return
+    if value.get("kind") in ("head-to-head", "start-checkin"):
+        _cmp2c_command(value, log, at, moved)
+    if "arm" in value and (value.get("kind") == "campaign_launch" or {"job_id", "what"} <= value.keys()):
+        renamed = {"label" if key == "arm" else key: held for key, held in value.items()}
+        value.clear()
+        value.update(renamed)
+        moved["launch(es) naming a root by its label"] += 1
+    if value.get("code") in _CMP2C_CODES and "message" in value:
+        if value["code"] == "arm_off_bench_set" and "arms" in value["details"]:
+            value["details"]["roots"] = value["details"].pop("arms")
+        value["code"] = _CMP2C_CODES[value["code"]]
+        moved["kept refusal(s) under a renamed code"] += 1
+    for key, held in value.items():
+        # A command's payload is the caller's words, read whole by its kind above.
+        if key not in ("payload", "press"):
+            _cmp2c_moved(held, log, at, moved)
+
+
+def _cmp2c_command(value: dict[str, Any], log: Path, at: int, moved: Counter[str]) -> None:
+    """A filed command, or an act naming one: its payload whole (`payload`, an act's `press`), or its one `field`."""
+    what = "command(s) read as the start of its roots" if "payload" in value else "act(s) naming the start"
+    before = json.dumps(value)
+    for key in ("payload", "press"):
+        match value.get(key):
+            case None:
+                pass
+            case {"head_to_head": None, **rest}:
+                value[key] = rest
+            case {"head_to_head": {"head_to_head_id": str(campaign), "arms": [*arms], **bound}, **rest} if (
+                bound.keys() <= {"budget"} and all(arm.keys() == {"arm_key", "optimization"} for arm in arms)
+            ):
+                roots = [{"label": a["arm_key"], "patch": {"config_overrides": a["optimization"]}} for a in arms]
+                value[key] = rest | {"into": campaign, "roots": roots} | bound
+            case {**held} if value["kind"] == "start-checkin" and "head_to_head" not in held:
+                pass
+            case unread:
+                raise StepRefusedError(log, f"line {at} files a {value['kind']} this step reads no roots of: {unread}")
+    if value.get("field"):
+        value["field"] = value["field"].replace("head_to_head.budget.", "budget.")
+        if value["field"].startswith("head_to_head"):
+            raise StepRefusedError(log, f"line {at} names {value['field']}, which no start holds")
+    if value["kind"] == "head-to-head":
+        value["kind"] = "mint-campaign"
+    if json.dumps(value) != before:
+        moved[what] += 1
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -7322,5 +7402,11 @@ STEPS: tuple[Step, ...] = (
         "cmp2b: a start names its roots, and a root what it came from; a rename is an edit that sends a label alone; an "
         "act may carry a whole payload",
         _renames_are_edits,
+    ),
+    Step(
+        "176b3baad1b0bd0a",
+        "b1e9ec52d7b6830e",
+        "cmp2c: a comparison is a start's roots; a job names its root by its label",
+        _roots_are_the_starts,
     ),
 )

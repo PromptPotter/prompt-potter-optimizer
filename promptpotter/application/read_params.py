@@ -35,7 +35,7 @@ from promptpotter.application.backend_listing import (
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading, launched_jobs, owned_command, read_command
-from promptpotter.application.commands.launching import fork_preview, start_preview
+from promptpotter.application.commands.launching import UNSENT_LOOKAHEAD, fork_preview, start_preview
 from promptpotter.application.cycle_addressing import ActiveSessionResponse, followed_cycle, resolve_subject
 from promptpotter.application.cycle_files import FileContentResponse, FileScope, FilesResponse
 from promptpotter.application.cycle_reads import (
@@ -58,11 +58,10 @@ from promptpotter.application.cycle_reads import (
     view_cycle,
 )
 from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
-from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.evidence.head_to_head import campaign_answer
 from promptpotter.application.evidence.read import Evidence, evidence_logs, located, select_evidence
 from promptpotter.application.exhibit import exhibit_stores, read_stores
-from promptpotter.application.head_to_head_price import HeadToHeadPrice, StartPreview, dataset_price
+from promptpotter.application.head_to_head_price import StartPreview
 from promptpotter.application.hierarchy_listing import (
     ACCOUNT_SUBJECT,
     MACHINE_SUBJECT,
@@ -117,11 +116,9 @@ from promptpotter.application.served_dashboard import ServedDashboard, WarmingDa
 from promptpotter.application.views.measurement_log import CellsScope, cells_scope, measurement_log, open_cell
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.config.paths import BOX_LOG_FILE
-from promptpotter.domain.campaign import ArmName
 from promptpotter.domain.cell_rows import Cell, CellsResponse
 from promptpotter.domain.command_kinds import ReadKind, filable
 from promptpotter.domain.command_payloads import (
-    ArmRequest,
     CampaignAddressed,
     CycleAddressed,
     DraftAddressed,
@@ -148,7 +145,6 @@ from promptpotter.domain.read_inputs import (
     CycleExportInput,
     DatasetCellsInput,
     EvidenceInput,
-    HeadToHeadPriceInput,
     HierarchyInput,
     MachineStatusInput,
     ReadInput,
@@ -915,21 +911,6 @@ class EvidenceParams(
         return self.folds(caller)[1]()
 
 
-class HeadToHeadPriceParams(
-    HeadToHeadPriceInput,
-    ReadParams,
-    read=ReadKind.HEAD_TO_HEAD_PRICE,
-    route="/head-to-head/price",
-    framing="hashed",
-    logs=_entries,
-    method="POST",
-    render="application.views.render.answers:head_to_head_price",
-):
-    async def answer(self, caller: Caller) -> HeadToHeadPrice:
-        dataset = offered_dataset(caller.stores, self.plan.dataset_name)
-        return await dataset_price(caller.stores, self.plan, dataset)
-
-
 class DraftParams(
     DraftAddressed, ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}", framing="hashed", logs=_account
 ):
@@ -949,29 +930,24 @@ class StartPreviewParams(
     logs=_account,
     method="POST",
 ):
-    """The `start-checkin` press of this ask and what it costs: the launch's own fields, and the arms it starts as
-    one head-to-head in place of one campaign, priced on the source its Start opens. Refused where the Start's read
-    refuses.
+    """The `start-checkin` press of this ask and what it costs, priced on the source its Start opens. Refused where the
+    Start's read refuses. A look-ahead its form holds beside several roots is left out of the press and said `unsent`.
 
     A read despite the POST: no LLM call is made and nothing is started.
     """
 
-    arms: list[ArmRequest] = Field(
-        default_factory=list, max_length=16, description="Empty: one campaign. Each arm runs the launch's bound."
-    )
-    head_to_head_id: ArmName | None = Field(default=None, description="The head-to-head the arms join; with an arm.")
-
     @model_validator(mode="after")
-    def _arms_join_one_head_to_head(self) -> StartPreviewParams:
-        if self.head_to_head is not None:
-            raise ValueError("ask the arms as `arms` and `head_to_head_id`: the press is served")
-        if bool(self.arms) != (self.head_to_head_id is not None):
-            raise ValueError("arms join a head-to-head: name `head_to_head_id` with an arm, and only then")
+    def _roots_are_one_act(self) -> Self:
+        # The press's own rule, asked of the press `answer` builds: the form's look-ahead is no refusal here.
         return self
 
     async def answer(self, caller: Caller) -> StartPreview:
-        asked = StartCheckinPayload(**{name: getattr(self, name) for name in StartCheckinPayload.model_fields})
-        return await start_preview(caller.stores, asked, self.arms, self.head_to_head_id)
+        held = {name: getattr(self, name) for name in StartCheckinPayload.model_fields}
+        if unsent := self.lookahead is not None and len(self.roots) > 1:
+            held["lookahead"] = None
+        preview = await start_preview(caller.stores, OperatorInputError.validating(StartCheckinPayload, held))
+        preview.unsent = [UNSENT_LOOKAHEAD] if unsent else []
+        return preview
 
 
 class MintPreviewParams(

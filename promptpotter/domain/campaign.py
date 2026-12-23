@@ -107,15 +107,8 @@ class DeterminismClamp(StrictModel):
     )
 
 
-# A campaign's name, or the name a head-to-head asks one of its roots under.
-ArmName = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
-
-
-class ArmSeat(FrozenModel):
-    """An arm as its head-to-head names it: what a plan holds before the mint numbers it."""
-
-    head_to_head_id: ArmName
-    arm_key: ArmName
+# A root's label as its start asks it, or the name of the campaign it is filed under.
+RootName = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
 
 
 class Optimize(FrozenModel):
@@ -137,7 +130,7 @@ Purpose = Annotated[Optimize | Compare, Field(discriminator="kind")]
 
 
 def run_clamp(clamp: DeterminismClamp | None, draw: int | None) -> DeterminismClamp | None:
-    """The clamp a run draws and sends under. A head-to-head's roots declare one seed, so a
+    """The clamp a run draws and sends under. A comparison's roots declare one seed, so a
     root's *draw* enters it: else N roots of one treatment make one draw and read as a tight interval. Roots of one
     draw share it (common random numbers), so a pair's difference carries no draw-to-draw noise."""
     if clamp is None or clamp.seed is None or draw is None:
@@ -171,7 +164,7 @@ class RunSpec(FrozenModel):
 
 
 class RunDeclaration(FrozenModel):
-    """What a campaign, an L4 seat and a head-to-head arm each ARE: its spec and its purpose."""
+    """What a campaign, an L4 seat and a compared root each ARE: its spec and its purpose."""
 
     spec: RunSpec
     # What fences its search; the campaign it is filed under is no part of it (`CampaignRootRecord`).
