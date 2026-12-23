@@ -172,6 +172,10 @@ class CampaignStore:
     def subject(self, hop: CycleHop) -> Subject:
         return Subject.of((*self.inside, hop))
 
+    def campaign_address(self, campaign_id: str) -> str:
+        """Its path: the cycle whose inner tree holds it, then its id, which sibling inner trees repeat."""
+        return Subject(campaign_id, inside=self.inside).address
+
     def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
         cycle_dir, inbox = self.cycle_dir(hop), self._commands.book().controls(self.subject(hop))
         state = derive_run_state(cycle_dir, hop, inbox, self._jobs_dir, self.claimer(hop), own_job=own_job)

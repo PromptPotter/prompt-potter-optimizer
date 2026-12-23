@@ -179,7 +179,7 @@ class DifficultyView:
         session.store.ruler.fold(
             session_ruler_scope(session),
             ruler_rows(session.store, sheets, session.drawn.admitted_keys),
-            campaign=session.campaign_id,
+            campaign=session.store.campaigns.campaign_address(session.campaign_id),
             own=ruler_clock(session).own,
         )
 
@@ -215,7 +215,7 @@ def ruler_clock(session: Session) -> RulerReach:
         case OpenAt():
             return RulerReach(version=session.store.ruler.version(), own=None)
         case ArmOf(walks=walks, ruler_version=frozen):
-            own = RulerOwn(campaign=walks.campaign_id, since=frozen)
+            own = RulerOwn(campaign=walks.campaigns.campaign_address(walks.campaign_id), since=frozen)
             return RulerReach(version=session.store.ruler.version(), own=own)
         case _:
             assert_never(scope)

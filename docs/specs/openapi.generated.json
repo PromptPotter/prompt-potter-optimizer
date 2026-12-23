@@ -16767,7 +16767,7 @@
       },
       "RulerOwn": {
         "additionalProperties": false,
-        "description": "A compare arm's or an L4 cell's reach past its pin: its own campaign's lines alone.",
+        "description": "A compare arm's or an L4 cell's reach past its pin: its own campaign's lines alone, by its path.",
         "properties": {
           "campaign": {
             "title": "Campaign",

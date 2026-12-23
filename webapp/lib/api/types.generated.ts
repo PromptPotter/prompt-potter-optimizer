@@ -2968,7 +2968,7 @@ export interface RulerStamp {
 }
 
 /** A compare arm's or an L4 cell's reach past its pin: its own campaign's lines
- * alone. */
+ * alone, by its path. */
 export interface RulerOwn {
   campaign: string;
   since: number;
@@ -5675,7 +5675,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d45cd0bd379f9ec6";
+export const SERVED_CONTRACT = "7eb68ec72255078f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
