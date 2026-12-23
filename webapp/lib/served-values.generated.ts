@@ -1088,6 +1088,7 @@ export const SERVED: ServedValues = {
    "facts": {
     "label": "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic",
     "root": "justlogic.d234__000005::cycle_000000000006",
+    "root_cycle_id": "cycle_000000000006",
     "root_label": "justlogic/d234",
     "live_cycle": "justlogic.d234__000005::cycle_000000000006",
     "lifecycle": "active",
@@ -1180,6 +1181,7 @@ export const SERVED: ServedValues = {
       "last_at": "2026-01-01T00:00:06Z"
      },
      "entry_kind": "cycle",
+     "owner": "justlogic.d234__000005::cycle_000000000006",
      "facts": {
       "mint": "root",
       "spawn": null,
@@ -1889,6 +1891,7 @@ export const SERVED: ServedValues = {
     "last_at": "2026-01-01T00:00:06Z"
    },
    "entry_kind": "cycle",
+   "owner": "justlogic.d234__000005::cycle_000000000006",
    "facts": {
     "mint": "root",
     "spawn": null,

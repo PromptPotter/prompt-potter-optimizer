@@ -83,7 +83,7 @@ const bare = (address: string): Pin => ({ address, lens: null, samples: null });
 // The roster Leader reads, [origin, point, …pins], for `point` (null: the origin alone).
 export function useLeaderRoster(point: ObservePoint | null) {
   const viewed = useViewed();
-  const path = viewed?.path ?? null;
+  const viewedCycle = viewed?.address ?? null;
   const { index } = useViewedLineage();
   const { dash } = useViewedDashboard();
   const { byAddress: lines } = useRegistry();
@@ -96,12 +96,12 @@ export function useLeaderRoster(point: ObservePoint | null) {
     const placed = address ? candidateAt(index, address) : null;
     // A refused proposal measured no individual: there is no point to read beside the origin.
     const shown = placed?.facts.reading.end === "invalid" ? null : placed;
-    const origin = path === null || address === null ? null : shown ? originOf(index, shown) : address === undefined ? originAt(index, path) : null;
+    const origin = viewedCycle === null || address === null ? null : shown ? originOf(index, shown) : address === undefined ? originAt(index, viewedCycle) : null;
     const lead = origin ? (shown && shown.address !== origin.address ? [bare(origin.address), bare(shown.address)] : [bare(origin.address)]) : [];
     const held = [...lead, ...pins.filter((p) => !lead.some((l) => samePin(l, p)))];
     const roster = held.map((pin, i): RosterEntry => ({ pin, subject: pinSubject(pin, lines), ink: seriesVar(i), pinned: pins.some((p) => samePin(p, pin)) }));
     return { roster, placed, lead: lead.length, originLabel: origin?.label ?? null, attached: dash?.producer.attached === true };
-  }, [index, path, address, pins, lines, dash?.producer.attached]);
+  }, [index, viewedCycle, address, pins, lines, dash?.producer.attached]);
 }
 
 // The pins Leader reads, each in its roster ink: the marks the bars and the Forest paint.

@@ -28,29 +28,23 @@ const NO_BACKENDS: BackendResponse[] = [];
 const NO_BINDINGS: readonly CellBinding[] = [];
 
 export function useCampaignPipeline(
-  campaignId: string | null,
+  campaign: string | null,
   at: string | null,
 ): ReadResult<CampaignPipelineResponse> {
-  return useRead(campaignId ? campaignPipelineRead(campaignId, at) : null);
+  return useRead(campaign ? campaignPipelineRead(campaign, at) : null);
 }
 
 // The viewed leaf as a cycle subject: the hops ABOVE it are its chain, so an L4 inner run
 // resolves its OWN pipeline.
 export function useLeafSubject(): string | null {
   const viewed = useViewed();
-  return useMemo(
-    () =>
-      viewed
-        ? subjectKey("cycle", [viewed.leaf.campaignId, viewed.leaf.cycleId], viewed.path.slice(0, -1))
-        : null,
-    [viewed],
-  );
+  return viewed && subjectKey(viewed.address);
 }
 
 export function useConnector(): ReadResult<CampaignPipelineResponse> {
   const viewed = useViewed();
   const draft = useCheckinDraft();
-  const served = useCampaignPipeline(draft ? null : (viewed?.leaf.campaignId ?? null), useLeafSubject());
+  const served = useCampaignPipeline(draft ? null : (viewed?.campaign ?? null), useLeafSubject());
   // A viewed check-in's draft (`resolve_pipeline_for_draft`) is a second transport of the same answer, never a second source.
   return useMemo(
     () => (draft ? heldRead(draft.pipeline) : served),
@@ -58,19 +52,10 @@ export function useConnector(): ReadResult<CampaignPipelineResponse> {
   );
 }
 
-// Which pipeline a node surface reads: a picked point's campaign at its subject; null, the viewed one.
-export interface PipelineAt {
-  campaignId: string;
-  subject: string;
-}
-
-// The node rows of the pipeline a surface names, for one scope: the one door every node surface
-// reads, so a host hands identity, never the rows. The read rides beside its rows: a pending read
-// is never an empty node.
-export function useNodeSchema(at: PipelineAt | null, scope: NodeScope): NodeSchemaReading {
-  const viewed = useConnector();
-  const picked = useCampaignPipeline(at?.campaignId ?? null, at?.subject ?? null);
-  const read = at ? picked : viewed;
+// The viewed pipeline's node rows for one scope: the one door every node surface reads, so a host hands
+// identity, never the rows. The read rides beside its rows: a pending read is never an empty node.
+export function useNodeSchema(scope: NodeScope): NodeSchemaReading {
+  const read = useConnector();
   return useMemo(() => ({ read, ...nodeSchemaReading(shownData(read), scope) }), [read, scope]);
 }
 

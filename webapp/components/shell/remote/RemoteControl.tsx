@@ -45,7 +45,7 @@ export function RemoteControl() {
           <button
             type="button"
             className="remote-btn remote-drill"
-            onClick={() => m.toInner(innerHop.campaign_id, innerHop.cycle_id)}
+            onClick={() => m.toInner(innerHop)}
             aria-label="Open the running inner cycle's dashboard"
           >
             <span aria-hidden="true">⤷</span>

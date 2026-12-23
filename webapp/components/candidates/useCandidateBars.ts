@@ -4,7 +4,7 @@ import type { LineArm, ServedRound } from "@/lib/api/types";
 import {
   barsAreCycles,
   candidateBars,
-  candidatesAtPath,
+  candidatesAt,
   cycleAt,
   type LineageIndex,
 } from "@/lib/derivations";
@@ -17,7 +17,7 @@ const NO_LINE: LineArm[] = [];
 
 export function useCandidateBars(index: LineageIndex) {
   const { dash } = useViewedDashboard();
-  const viewedPath = useViewed()?.path ?? null;
+  const viewed = useViewed()?.address ?? null;
   const pickedAddress = usePick()?.address ?? null;
   const withdrawn = useWithdrawn();
 
@@ -31,10 +31,10 @@ export function useCandidateBars(index: LineageIndex) {
 
   // A pick holding inner cycles is drilled into: its bars are those cycles.
   const viewedNode = useMemo(() => {
-    if (!viewedPath) return undefined;
-    const picked = candidatesAtPath(index, viewedPath).find((c) => c.address === pickedAddress);
-    return picked && barsAreCycles(picked) ? picked : (cycleAt(index, viewedPath) ?? undefined);
-  }, [index, viewedPath, pickedAddress]);
+    if (!viewed) return undefined;
+    const picked = candidatesAt(index, viewed).find((c) => c.address === pickedAddress);
+    return picked && barsAreCycles(picked) ? picked : (cycleAt(index, viewed) ?? undefined);
+  }, [index, viewed, pickedAddress]);
 
   const line = dash?.line ?? NO_LINE;
   const areCycles = useMemo(() => barsAreCycles(viewedNode), [viewedNode]);

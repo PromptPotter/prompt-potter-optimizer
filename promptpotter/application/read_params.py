@@ -842,6 +842,7 @@ class CampaignPipelineParams(
     """What this campaign runs, the one server-owned answer; ownership-gated, not found on a
     cross-tenant read but the exhibit's (`exhibit.py::read_stores`)."""
 
+    campaign_id: str = Field(min_length=1, description="The campaign's address, at any depth")
     at: str = Field(
         default="", description="Searchpoint subject (`Subject.parse` grammar); defaults to the campaign root"
     )

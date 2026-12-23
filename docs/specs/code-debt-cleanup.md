@@ -108,7 +108,7 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
 - **The account feed never re-asks an exhibit's reads when the host's store moves**: a follower's
   view stands still. Action: the feed's subject includes the exhibit's. **Re-test:** the host's
   round closes; the follower's dashboard moves without a reload.
-- **`ActiveSessionResponse` carries `hop` and `said` together only for an exhibit**: two shapes in one
+- **`ActiveSessionResponse` carries `address` and `said` together only for an exhibit**: two shapes in one
   response. Action: one shape, the follow read as its own row. **Re-test:** every
   `/sessions/active` answer has one shape.
 - **A follower reads with the host's whole `Stores`** (tv-2's access review): `exhibit.py::exhibit_stores`
@@ -748,8 +748,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   - Root: the server serves the number, word or body, and the client reads it through the generated contract
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
-  - **Numbers and words:**
-    - The `lib/ids.ts` parsers: split to r24g (the route takes the served address).
   - The command bodies went with r24e (12-16: the fork and start previews serve the press). Unjudged: the
     terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
     webapp fact r24e deleted.

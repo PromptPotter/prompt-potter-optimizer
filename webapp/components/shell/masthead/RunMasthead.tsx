@@ -20,7 +20,6 @@ import { cx } from "@/lib/cx";
 import { tagValue, type FigureKey } from "@/lib/derivations";
 import { fmtAgo } from "@/lib/format";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
-import { pathLeaf, type CyclePath } from "@/lib/ids";
 import { useViewedCycle, useViewedDatasetName, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useRegistry } from "@/lib/hooks/useRegistry";
@@ -33,6 +32,7 @@ import {
   useChosen,
   useViewed,
   useViewedListing,
+  type ViewedCycle,
 } from "@/lib/state/workspace";
 
 // "Where is this run", over every subject: its title row, and under a run its setup and the viewed
@@ -42,7 +42,6 @@ export function RunMasthead() {
   const viewed = useViewed();
   const chosen = useChosen();
   const checkin = useCheckin();
-  const viewedPath = viewed?.path ?? null;
   const { running } = useRegistry();
   const listing = useViewedListing();
   // A run's is its viewed leaf's; a check-in's, its unstarted campaign's.
@@ -50,7 +49,7 @@ export function RunMasthead() {
   const dataset = viewed ? leafDataset : tagValue(listing, "dataset");
   const runsWith = useViewedCampaign()?.facts.runs_with ?? null;
   return (
-    <header className={cx("run-header", listing === null && viewedPath === null && "is-bare")}>
+    <header className={cx("run-header", listing === null && viewed === null && "is-bare")}>
       <div className="run-header-inner">
         <div className="run-title">
           <Button
@@ -79,11 +78,11 @@ export function RunMasthead() {
           {viewed && (
             <span className="run-actions">
               <ToolbarFold
-                label="This cycle's id"
+                label="This cycle's address"
                 actions={
                   <span className="run-id">
-                    ID: {viewed.leaf.cycleId}
-                    <CopyButton data={viewed.leaf.cycleId} title="Copy this cycle's id" />
+                    {viewed.address}
+                    <CopyButton data={viewed.address} title="Copy this cycle's address" />
                   </span>
                 }
               />
@@ -99,10 +98,10 @@ export function RunMasthead() {
             </Button>
           )}
         </div>
-        {viewedPath === null ? (
+        {viewed === null ? (
           <SubjectDoors />
         ) : (
-          <RunFacts path={viewedPath} campaign={listing?.entry_kind === "campaign" ? listing : null} />
+          <RunFacts viewed={viewed} campaign={listing?.entry_kind === "campaign" ? listing : null} />
         )}
       </div>
     </header>
@@ -133,11 +132,12 @@ function SubjectDoors() {
   );
 }
 
-function RunFacts({ path, campaign }: { path: CyclePath; campaign: HierarchyCampaign | null }) {
+function RunFacts({ viewed, campaign }: { viewed: ViewedCycle; campaign: HierarchyCampaign | null }) {
   const { dash } = useViewedDashboard();
   const cycle = useViewedCycle();
   const served = useServedCriterion();
-  const innerLeaf = path.length > 1 ? pathLeaf(path) : null;
+  const own = useViewedCampaign();
+  const inner = viewed.root !== null && viewed.root !== viewed.address ? own : null;
   // The line's count stands after the rounds: the dashboard serves it, over the line the bars draw.
   const rows = (cycle?.figures ?? []).flatMap((row) =>
     row.key === "rounds" && dash ? [row, dash.line_count] : [row],
@@ -161,13 +161,13 @@ function RunFacts({ path, campaign }: { path: CyclePath; campaign: HierarchyCamp
     <>
       <Toolbar className={cx("run-setup", whole && "is-whole")}>
         <div className="run-setup-lines">
-          {innerLeaf && (
+          {inner && (
             <span className="inner-breadcrumb">
               <span className="inner-breadcrumb-sep" aria-hidden="true">
                 ⤷
               </span>
-              <span className="inner-breadcrumb-label" title={innerLeaf.campaignId}>
-                inner: {innerLeaf.campaignId}
+              <span className="inner-breadcrumb-label" title={inner.address}>
+                inner: {inner.label}
               </span>
             </span>
           )}

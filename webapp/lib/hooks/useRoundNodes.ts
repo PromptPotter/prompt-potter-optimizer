@@ -21,12 +21,11 @@ interface RoundNodes {
 
 export function useRoundNodes(): RoundNodes {
   const { dash } = useViewedDashboard();
-  const viewed = useViewed();
-  const viewedPath = viewed?.path ?? null;
+  const viewed = useViewed()?.address ?? null;
   const { round } = useObserveSubject();
   const showsCurrent = round != null && round === (dash?.current_round.round ?? null);
   const audit = useRead(
-    viewedPath && round != null && !showsCurrent ? roundAuditRead(viewedPath, round) : null,
+    viewed && round != null && !showsCurrent ? roundAuditRead(viewed, round) : null,
   );
   const doc = readyData(audit);
   const nodes = useMemo(() => {

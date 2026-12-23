@@ -42,6 +42,8 @@ export function heldRead<T>(data: T): ReadResult<T> {
 // A read names everything that varies per read; the cache runs each once per id.
 export interface ReadDescriptor<T, B = T> {
   id: string;
+  // Which read it is, as an incident names it.
+  kind: string;
   load: ReadLoad<B>;
   // Idle until the session is confirmed; a 401 re-probes it.
   auth?: boolean;
@@ -63,10 +65,6 @@ export interface ReadDescriptor<T, B = T> {
 
 // The cache stores bodies untyped; each descriptor types its own id's.
 type AnyRead = ReadDescriptor<unknown>;
-
-export function readName(id: string): string {
-  return id.split("\x1f", 1)[0] ?? id;
-}
 
 interface Flight {
   promise: Promise<unknown>;
@@ -211,7 +209,8 @@ function land(slot: Slot, data: unknown, validator: string | null): void {
 function fail(slot: Slot, e: unknown): void {
   const read = descriptorOf(slot);
   const kind = failureKind(e);
-  reportIncident(e, { surface: readName(slot.id), address: slot.id });
+  // A POST read's id goes on with its body, which may hold prompt text.
+  reportIncident(e, { surface: read.kind, address: slot.id.split("\x1f", 1)[0] ?? null });
   if (kind === "gone") {
     // A body for an address that no longer exists must not paint the next mount.
     slot.entry = null;

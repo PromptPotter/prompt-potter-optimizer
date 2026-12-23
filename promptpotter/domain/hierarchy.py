@@ -204,6 +204,7 @@ class HierarchyState(FrozenModel):
 class CampaignFacts(FrozenModel):
     label: str | None = Field(description="The operator's own name for it; null where none.")
     root: str = Field(description="The root cycle's address.")
+    root_cycle_id: str = Field(description="The root cycle's id: campaigns of one specification share it.")
     root_label: str = Field(description="The root cycle's served `label`.")
     live_cycle: str = Field(description="The cycle holding the line: the root or a supersede.")
     lifecycle: LifecycleStatus
@@ -495,6 +496,7 @@ class _RunEntry(_HierarchyEntry):
 
 class HierarchyCycle(_RunEntry):
     entry_kind: Literal["cycle"] = "cycle"
+    owner: str = Field(description="The address of the top-level cycle it ran under: its own where it is one.")
     facts: CycleEntryFacts
     climb: Said | None = Field(description="`RunStanding.climb`; null until lift vs origin reads.")
     said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")

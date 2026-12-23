@@ -248,16 +248,17 @@
         "additionalProperties": false,
         "description": "The run to follow (`followed_cycle`), and the line saying whose it is where it is not the\ncaller's own (`key` ``exhibit``), or why there is none.",
         "properties": {
-          "hop": {
+          "address": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CycleHop"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The cycle of the run to follow; null where none is."
+            "description": "The address of the cycle to follow; null where none is.",
+            "title": "Address"
           },
           "said": {
             "anyOf": [
@@ -272,7 +273,7 @@
           }
         },
         "required": [
-          "hop",
+          "address",
           "said"
         ],
         "title": "ActiveSessionResponse",
@@ -2321,6 +2322,11 @@
             "title": "Root",
             "type": "string"
           },
+          "root_cycle_id": {
+            "description": "The root cycle's id: campaigns of one specification share it.",
+            "title": "Root Cycle Id",
+            "type": "string"
+          },
           "root_label": {
             "description": "The root cycle's served `label`.",
             "title": "Root Label",
@@ -2341,6 +2347,7 @@
         "required": [
           "label",
           "root",
+          "root_cycle_id",
           "root_label",
           "live_cycle",
           "lifecycle",
@@ -9435,6 +9442,11 @@
             "title": "Lines",
             "type": "array"
           },
+          "owner": {
+            "description": "The address of the top-level cycle it ran under: its own where it is one.",
+            "title": "Owner",
+            "type": "string"
+          },
           "parent": {
             "anyOf": [
               {
@@ -9481,6 +9493,7 @@
           "lines",
           "state",
           "span",
+          "owner",
           "facts",
           "climb",
           "said",
@@ -19098,6 +19111,11 @@
             "$ref": "#/components/schemas/ActivityState",
             "description": "The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing."
           },
+          "address": {
+            "description": "The address of the cycle whose stream it is.",
+            "title": "Address",
+            "type": "string"
+          },
           "contract": {
             "description": "The served contract (`X-Served-Contract`), compared as a fetch's answer is.",
             "title": "Contract",
@@ -19200,6 +19218,7 @@
           "sequence",
           "landing",
           "activity",
+          "address",
           "payload"
         ],
         "title": "StampedEnvelope",
@@ -19731,6 +19750,11 @@
         "additionalProperties": false,
         "description": "The cycle a subject's point was read in, shared by every subject of that cycle.",
         "properties": {
+          "address": {
+            "description": "The cycle's hierarchy address.",
+            "title": "Address",
+            "type": "string"
+          },
           "arm_id": {
             "title": "Arm Id",
             "type": "string"
@@ -19753,6 +19777,7 @@
           }
         },
         "required": [
+          "address",
           "arm_id",
           "dataset_hash",
           "dataset_name",
@@ -22383,8 +22408,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
-              "description": "The campaign, by its id or a prefix naming one.",
-              "maxLength": 128,
+              "description": "The campaign's address, at any depth",
               "minLength": 1,
               "title": "Campaign Id",
               "type": "string"

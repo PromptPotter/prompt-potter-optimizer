@@ -6,7 +6,6 @@ import { REFUSED_WITH_WORDS, type RunAdmission } from "@/lib/api/types";
 import { phaseWalks, refusalText, stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useViewed } from "@/lib/state/workspace";
-import { encodeCyclePath } from "@/lib/ids";
 
 interface RunControl {
   action: RunAdmission["offers"];
@@ -28,9 +27,7 @@ interface RunControl {
 
 export function useRunControl(): RunControl | null {
   const { dash } = useViewedDashboard();
-  const viewed = useViewed();
-  const viewedPath = viewed?.path ?? null;
-  const address = viewed?.address ?? null;
+  const address = useViewed()?.address ?? null;
   const cmd = useCommand<"pause">("run-control", address);
   const launch = useLaunch<"start-run">("run-control", address);
   // The address a pause was pressed on: its note is that cycle's alone.
@@ -47,26 +44,26 @@ export function useRunControl(): RunControl | null {
     if (!phaseWalks(runPhase)) setPausedAt(null);
   }
 
-  if (!viewedPath) return null;
+  if (!address) return null;
 
   const toggle = () => {
     if (action === null) return;
     if (action === "pause") {
       setPausedAt(address);
-      void cmd.run("pause", () => commands["pause"]({ address: encodeCyclePath(viewedPath) }));
+      void cmd.run("pause", () => commands["pause"]({ address }));
       return;
     }
     // A paused cycle's worker has exited, so resume is a relaunch: the same branch as start.
     // Sent as served: a diverged cycle's relaunch forks (`RunAdmission.payload`).
     void launch.send("start-run", () =>
-      commands["start-run"]({ address: encodeCyclePath(viewedPath), ...admission?.payload }),
+      commands["start-run"]({ address, ...admission?.payload }),
     );
   };
 
   const step = (rounds: number) =>
     void launch.send("start-run", () =>
       commands["start-run"]({
-        address: encodeCyclePath(viewedPath),
+        address,
         ...admission?.payload,
         step_rounds: rounds,
       }),
