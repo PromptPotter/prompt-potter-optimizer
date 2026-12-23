@@ -44,6 +44,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, 12-23) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e), P and B (every built-in re-keyed once by r19d) | — |
+| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1 link 1, 12-23) | `outer_levers` 0 · 7 rows | L (moved), T, P | e2b; next lv1 links 2 and 3 |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
@@ -468,6 +469,34 @@ seed and its key; a cut's identity and a panel's stamp digest the defs the recip
 package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`mint.py:97`). Refuted: the trec
 origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
 `bddf487e…` differ in that one field on all 13 seats), and the seat pins `arm_gate: off` (`inner/tasks.py:148`).
+
+## R33 · What an outer run varies is a lever its manifest row declares
+
+Lane C, after R10 · **PARTLY** (lv1 link 1, 12-23: a row's `optimizer.param_keys` lists its levers) · next: lv1 links 2
+and 3 (`paired_election.next_parent`, `pobb.{epsilon, stops_on}`), after e2b · probe: `git grep -c "outer_levers" --
+promptpotter` 0 · 7 rows · keys: L (moved), T, P · A root of its own: R10 owns which members run and R19 what an
+identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
+
+- **No spend knob is a lever** (`adaptive_queue.sp_budget_round`, `l1_generate.{n_variants, recombine}`,
+  `mating.offspring`). Not until L4 is read per dollar; `sp_budget_round` first needs
+  `application/inner/tasks.py::overrun_split` asked of the ARMED plan at the arm's door: asked of the unarmed one, an
+  arm above the split would crown on rows its line read. **Re-test:** `git grep -n "overrun_split(" -- promptpotter`
+  names no call at the arm's door.
+- **The behaviour key has two halves**: a knob's field, and the branch that reads it at a new value. Root: new
+  behaviour ships as a new member, picked by the row, in a file the roster does not reach (R19's successor, its own
+  chain). **Re-test:** a new value on a potter knob, with its branch, moves potter's fingerprint in
+  `behaviour_keys.json`.
+- **Nothing refuses a shipped manifest that states an `Omittable` knob**
+  (`application/optimizer_contract.py::Omittable`). **Re-test:** state `n_variants_steer_cap` in potter's
+  `pipeline.yaml`; it loads.
+- **Structure with no lever:** `crown`, if lv1 link 3's condition fails; #97's window × fidelity value and NPO's point
+  have no knob. **Re-test:** no shipped row's `param_keys` names `crown`.
+- **Holdout: no L4 leg's authored arm writes a declared knob** (`potter/l4-authored`, `next_parent`; waits on link 3).
+  **Re-test:** the leg's arms lay no knob.
+- **Holdout: no L4 leg's inner run fires L2**, so an escalation's `layout` lever is on no wire a leg sends.
+  **Re-test:** no leg's stored request offers `l2_context.layout`.
+- **`research/datasets/promptpotter-self/family.yaml`'s `checkin` narrowing names no node**, so it is inert.
+  **Re-test:** `git grep -c "checkin:" -- research/datasets/promptpotter-self/family.yaml` 1 → 0.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 

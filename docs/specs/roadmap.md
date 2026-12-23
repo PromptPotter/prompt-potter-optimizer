@@ -423,8 +423,9 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
      (`application/optimizer_manifest.py::_steer_levers`), so the outer arms lay the same values, with NPO's start
      as the outer origin.
    - **Then L4 unfreezes structure, one switch at a time:** the keep rule, the selector, the race, the minibatch
-     size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. Today only llm
-     nodes declare levers (`application/optimizer_contract.py::LlmNode.outer_levers`).
+     size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. A manifest row
+     declares its levers (`optimizer.param_keys`), a knob or a key its member renders
+     (`application/optimizer_contract.py::NodeMember.lever_schemas`); no shipped row declares a knob yet.
 
    Structure moves across runs only, never within one, so every inner run measures one configuration. The scorer
    and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
@@ -444,8 +445,8 @@ set of one entry kind (`individual` · `block` · `shot`) that nodes draw from u
 (`off` · `open` · `closed`); a **variation node** turns parents and pool entries into arms. Owed, in
 order: (1) `mix` on the opening node, a knob, then the mode head-to-head (PAID), matched on USD and
 cells, with a fresh individual as donor separating recombination from macro-mutation; (2) L4 reach,
-`mix` and access as levers (`application/optimizer_contract.py::LlmNode.outer_levers`), the instrument
-never; (3) a pool fed while a campaign runs, its writers declared, a write a record at a round boundary,
+`mix` and access as levers (`application/optimizer_contract.py::NodeMember.lever_schemas`, declared by a
+manifest row's `optimizer.param_keys`), the instrument never; (3) a pool fed while a campaign runs, its writers declared, a write a record at a round boundary,
 a controlled arm taking none; (4) parent and survivor rules past `tournament`, ranked on θ alone, and the
 paper compositions (EvoPrompt, PhaseEvo, GEPA's merge). Never a shipped block library.
 
@@ -737,7 +738,8 @@ routing before the library grows.
     the rows they disagree on, and P past `admission`).
 
   Today's values (the press's in flight, `batch`, `per_candidate`, `random`, `per_round`, `draw`)
-  reproduce today's race, so no setting is dropped. The default it is built toward: the round
+  reproduce today's race, so no setting is dropped. Each switch is a knob, and none is an L4 lever until a
+  manifest row declares it. The default it is built toward: the round
   opens at full parallelism, then `rolling` dispatch with `per_decision` refits, every call spent on
   the most informative pair, a candidate cut as soon as it is out, and one that reaches 30 rows uncut
   read on a 60-row panel and elected if it clears the bar there. **Open:** `per_round` gives each

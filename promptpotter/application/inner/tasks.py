@@ -18,7 +18,7 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.session import InnerSpawnContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
+from promptpotter.domain.l4.cells import DECLARED, CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, PipelineNode
@@ -277,7 +277,8 @@ def cell_optimizer(inner: ManifestSelection, evaluator: dict[str, str], graded_p
         declared=tuple(inner.schema.declared_nodes),
         pipelines={name: list(steps) for name, steps in inner.schema.pipelines.items()},
         levers={node.name: _lever(inner, node, measurand) for node in inner.schema.declared_nodes},
-        outer_levers={name: inner.outer_levers(name) for name in llm},
+        lever_schemas={node.name: inner.lever_schemas(node.name) for node in inner.schema.declared_nodes},
+        knobs=inner.node_knobs,
         fired_on=fired_on(inner),
         measurement=inner.plan.measurement,
         templates={name: base_optimizer_template(inner, name) for name in llm},
@@ -285,10 +286,10 @@ def cell_optimizer(inner: ManifestSelection, evaluator: dict[str, str], graded_p
 
 
 def _lever(inner: ManifestSelection, node: PipelineNode, measurand: Mapping[str, object]) -> dict[str, Any]:
-    """*node*'s row as resolved, less its prose, beside what makes two cells' measurands one (`InnerCells.owners`):
-    the evaluator map and the knob."""
-    declared = inner.manifest.nodes[node.name].model_dump(mode="json", exclude={"config", *inner.ROW_PROSE})
-    lever = {**declared, "config": inner.call_settings(node.name)}
+    """*node*'s row as resolved, less what no run reads of it, with each lever it declares at its value, beside what
+    makes two cells' measurands one (`InnerCells.owners`): the evaluator map and the ladder."""
+    row = inner.manifest.nodes[node.name].model_dump(mode="json", exclude={"config", *inner.ROW_UNRUN})
+    lever = {**row, "config": inner.call_settings(node.name), DECLARED: inner.declared_levers(node.name)}
     if node.name == inner.plan.measurement:
         lever |= measurand
     if node.kind is NodeKind.CONTROLLER:

@@ -6,13 +6,18 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, Literal
 
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, ValidationError
 
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.proxies import INNER_RESULT_KEY
-from promptpotter.domain.optimizer_template import INJECTED_FIELD, TEMPLATE_TOKEN_RE, OptimizerPromptTemplate
+from promptpotter.domain.optimizer_template import (
+    INJECTED_FIELD,
+    PROMPT_FIELDS,
+    TEMPLATE_TOKEN_RE,
+    OptimizerPromptTemplate,
+)
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, NodeKind, NodeRole, PipelineNode
-from promptpotter.domain.strict_model import FrozenModel, filed_dump
+from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_dump
 from promptpotter.shared.hashing import stable_hash
 
 
@@ -73,6 +78,8 @@ def cell_key(root_cycle_id: str, rounds: int, treatment: str, parts: Mapping[str
 
 
 _OUTER_KINDS = frozenset({NodeKind.LLM, NodeKind.GATEWAY})
+# In a node's `CellOptimizer.levers`: each lever its row declares, at the value the cell runs.
+DECLARED = "declared"
 
 
 @dataclass(frozen=True)
@@ -83,10 +90,12 @@ class CellOptimizer:
     name: str
     declared: tuple[PipelineNode, ...]
     pipelines: Mapping[str, Sequence[str]]
-    # What an arm's edit to each node lands on; the knobs are left out, being how much a cell buys.
+    # What an arm's edit to each node lands on, two cells' to agree on (`InnerCells.owners`): of its knobs, the declared.
     levers: Mapping[str, Mapping[str, Any]]
-    # Each llm node's levers the outer may write, by wire schema (`LlmNode.outer_levers`).
-    outer_levers: Mapping[str, Mapping[str, dict[str, Any]]]
+    # What each row declares the outer may write beyond its prompt, by wire schema (`ManifestSelection.lever_schemas`).
+    lever_schemas: Mapping[str, Mapping[str, dict[str, Any]]]
+    # Each member's knobs as the cell runs them.
+    knobs: Mapping[str, StrictModel]
     # Each escalation the controller fires, by the walks it fires on.
     fired_on: Mapping[str, Sequence[str]]
     # The gateway its measurement plan nests the cell's dataset under.
@@ -97,6 +106,18 @@ class CellOptimizer:
     def chain(self) -> list[str]:
         kinds = {node.name: node.kind for node in self.declared}
         return [n for n in self.pipelines[DEFAULT_PIPELINE] if kinds.get(n) in _OUTER_KINDS]
+
+    def starts_at(self, node: str, key: str, value: object) -> bool:
+        """Whether the cell runs *value* at *node*'s *key* unedited: a knob compared as its model validates it."""
+        if node in self.templates and key in PROMPT_FIELDS:
+            return bool(value == getattr(self.templates[node], key))
+        if (knobs := self.knobs.get(node)) is not None and key in type(knobs).model_fields:
+            try:
+                return bool(type(knobs).model_validate(knobs.model_dump() | {key: value}) == knobs)
+            except ValidationError:
+                return False
+        declared = self.levers[node][DECLARED]
+        return bool(key in declared and value == declared[key])
 
     @property
     def terminal(self) -> str:
@@ -171,15 +192,11 @@ class InnerCells:
 
     def own(self, cell: Seat, arm: Mapping[str, Any]) -> dict[str, Any]:
         """The arm's edit on the nodes this cell's optimizer runs (another manifest's node is not its
-        lever), less each field its template already holds: the origin's start is no edit."""
+        lever), less each value the cell already runs: the origin's start is no edit."""
         inner = self.held(cell).optimizer
         nodes = {node.name for node in inner.declared}
         edits = {
-            node: {
-                key: value
-                for key, value in config.items()
-                if node not in inner.templates or value != getattr(inner.templates[node], key, None)
-            }
+            node: {key: value for key, value in config.items() if not inner.starts_at(node, key, value)}
             for node, config in arm.items()
             if node in nodes
         }
@@ -194,6 +211,8 @@ class InnerCells:
         for name, cell in sorted(self.by_dataset.items()):
             nests.setdefault(cell.optimizer.measurement, []).append(name)
         nodes: dict[str, dict[str, Any]] = {}
+        # Off every walk, where they move no outer row's address, and declared first, so the scored node stays an llm's.
+        members: dict[str, dict[str, Any]] = {}
         walks: dict[str, list[str]] = {}
         fired: dict[str, list[str]] = {}
         for inner in self.optimizers:
@@ -201,6 +220,7 @@ class InnerCells:
             for node in inner.declared:
                 if owners[node.name] is not inner:
                     continue
+                levers = dict(inner.lever_schemas[node.name])
                 if node.kind is NodeKind.GATEWAY:
                     declared: dict[str, Any] = {
                         "type": node.kind.value,
@@ -208,7 +228,6 @@ class InnerCells:
                         "nested_datasets": nests.get(node.name, []),
                     }
                 elif node.kind is NodeKind.LLM:
-                    levers = dict(inner.outer_levers.get(node.name, {}))
                     terminal = node.name in terminals
                     # The inner node's own prompt fields, less the one carrying its injection slots.
                     fields = [f for f in node.prompt_fields if f != INJECTED_FIELD]
@@ -233,14 +252,19 @@ class InnerCells:
                         },
                     }
                 else:
+                    if levers:
+                        optimizer = {"param_keys": list(levers), "param_schemas": levers}
+                        members[node.name] = {"type": str(node.kind), "config": {}, "optimizer": optimizer}
+                        fired.setdefault(node.name, [w for w, steps in inner.pipelines.items() if node.name in steps])
                     continue
                 nodes[node.name] = declared
             for name, steps in inner.pipelines.items():
                 walk = walks.setdefault(name, [])
                 walk += [n for n in steps if n in nodes and n not in walk]
         kept = {k: v for k, v in walks.items() if v}
+        served = members | nodes
         # An escalation no walk lists runs only as its controller fires it: the outer runs it so.
         for name, on in fired.items():
-            if name in nodes and (on := [w for w in on if w in kept]):
-                nodes[name]["fired_on"] = on
-        return {"nodes": nodes, "pipelines": kept}
+            if name in served and (on := [w for w in on if w in kept]):
+                served[name]["fired_on"] = on
+        return {"nodes": served, "pipelines": kept}
