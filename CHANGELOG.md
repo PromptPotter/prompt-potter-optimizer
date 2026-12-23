@@ -37,6 +37,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **An optimizer's selector elects on a part of your evaluator, by name**: `elects_on` is a knob of CAPO's `population`, GEPA's `pareto` and LEVI's `map_elites`, shipped as `fitness`, `objective` and `objective`. The upgrade sets it on every campaign to the part its round elected on before.
 - **For an outside optimizer's author: `Selector.elects_on(selected, graded)` returns the name of a part**, a method given the campaign's `graded_parts`, where it was a `"fitness"` or `"composite"` constant.
 - **CAPO's race and GEPA's gate read texts of your evaluator** (`beaten_on`, `stages`), so CAPO's `bar`, `thresholds` and `length_penalty` are gone; the upgrade writes each campaign's as text.
+- **Potter's crown is a text of your evaluator.** `crown: paired_point` is now `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, `sign_test` is `sign_test(fitness, over=rivals)` and `e_process` is `e_process(fitness, over=rivals)`; you can write your own. The upgrade writes each campaign's as text.
+- **Potter names the part it elects on**: `elects_on`, shipped as `fitness`. A potter campaign that grades fitness or its composite under another part's name states its texts over that part, and one that does not is refused with the lines to change.
+- **`pool_parent` needs a crown that reads `e_process`** and is refused beside any other. The upgrade drops it where it did nothing.
+- **The race's two stops are texts of your evaluator**: `cuts_on`, shipped as `p_best(objective, over=entrants)`, and `bound_on`, shipped as `e_process(fitness, over=racing)`. `stops_on` still picks between them.
+- **An all-right prompt whose composite charges for length is no longer marked as having no θ**; its note follows what the composite can tell apart.
+- **A round files the admission it crowned at** (`crowned_at`) where it filed the statistic's name (`crowned_on`).
 - **LEVI's descriptors are texts of your evaluator**, shipped as `average(target_prompt_chars)` and `objective`.
 - **The webapp marks the column whose part the round elected on**, and none where no column holds it.
 - **A grade's unit and band follow the values its formula can take**: a 0/1 grade reads as a rate with a hit rate's band even when the formula turns it around (`1 - label_match(...)`), and a rank grade (`rr`, `list_rr`) reads as a score.

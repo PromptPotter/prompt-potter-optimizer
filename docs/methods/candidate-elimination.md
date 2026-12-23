@@ -50,33 +50,35 @@ proposer mutates: a step onto an uncrowned leader never lowers the bar a crown m
 round's leader unless the adopted beat it; each round reads a fresh draw from one row population,
 so expected paired lifts telescope (the paired-lift ladder, `run_standing.py::lift_levels`, which
 every decider past the election ranks on) while single readings need not order: the line may stand on
-a child its own parent beats, while the pick stays the last crown (under `crown: e_process`,
+a child its own parent beats, while the pick stays the last crown (under a crown that calls `e_process`,
 `pool_parent` re-reads that uncrowned parent on the adopted's cells each round it stands and crowns it
-once the cells it won and lost across those rounds cross the bar: `election.py::PooledParent`);
+once the cells it won and lost across those rounds cross the bar: `election.py::earlier_blocks`; beside
+any other crown it is refused, `e_process` being the one row valid over pooled draws);
 `leading` always steps onto the leader (comma selection); `crowned` keeps the parent (plus
 selection). `RoundWinner` replays `[ending, leading]` (`potter/election.py::RoundWinner.decide`).
 
 **Each selector owns its crown; the bench re-judges none.** capo, gepa and levi crown by their own
-official rules. Potter's crown statistic is `paired_election` `crown`
-(`domain/crowning_bar.py::CrowningBar`, potter's alone), read over every readable arm of the round at
-once, the round's crown and lead the arm it ranks first (`CrowningBar.rank`, signed: zero is level
-with the adopted; `CrowningBar.lost` is `rank < 0`). Each arm's evidence is the bench's one pairing
-(`scoring/paired.py::RoundPairs.over_reference`) of the arm over the adopted on the fitness verdict
-alone, on the round's draw: the round files it as `Election.vs_reference` and the replay re-pairs the
+official rules. Potter's crown is `paired_election` `crown`, a yes-or-no text of the evaluator's language
+(`potter/knobs.py::ElectionKnobs`), read over every readable arm of the round at once: `adopted` is the
+last crown, `rivals` the round's subjects. Of those it crowns, the round's crown is the arm ranked first
+by the paired lift of the part the election `elects_on` (signed: zero is level with the adopted, below it
+the arm lost), whatever the crown reads. Each arm's evidence is the bench's one pairing
+(`scoring/paired.py::RoundPairs.over_reference`) of the arm over the adopted on that part's column, on the round's draw: the round files it as `Election.vs_reference` and the replay re-pairs the
 banked rows the same way (`potter/election.py::RoundWinner.pairings`): its lift is the green bar's point and its
 `FlipCounts` the cells won and lost; an arm read on fewer than two shared cells is no subject.
-`paired_point` (the default) crowns that lift above zero, ranked on it: its interval is
+The shipped text, `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness,
+over=adopted)`, crowns that lift above zero where the cells won outnumber the lost: its interval is
 information, which the advance reads, so a point crown whose interval spans
-zero closes `NOT_SEPARATED` and the line moves all the same. Every crown elects on the fitness
-column and floors coverage on the pairing's scored cells (`PairedElection.elects_on`): no θ rides
-the round's statement. Ablation switches of potter's crown only:
-`sign_test`, the exact
-paired sign test on the discordant verdicts, Holm-corrected across the round's arms; `e_process`, a
-uniform-mixture e-value on the same discordance at `arms / α`, valid wherever the race stops. No
-reading crowns an arm its paired verdicts contradict.
+zero closes `NOT_SEPARATED` and the line moves all the same. The election ships `elects_on: fitness`
+and floors coverage on the pairing's scored cells (`PairedElection.elects_on`): no θ rides
+the round's statement. Two ablations of the crown: `sign_test(fitness, over=rivals)`, the exact
+paired sign test on the discordant verdicts, Holm-corrected across the round's arms, and
+`e_process(fitness, over=rivals)`, a uniform-mixture e-value on the same discordance at `arms / α`, valid
+wherever the race stops. None of the three crowns an arm its paired verdicts contradict.
 
-**The crown's bar is the advance**: a crown on `sign_test` or `e_process` advances the line as crowned
-(`Election.crowned_on`); under `paired_point` `round_ending.py::round_advance` reads `Election.crown`, the
+**The crown's bar is the advance**: a crown whose text calls a row read at the admission (`sign_test`,
+`e_process`) advances the line as crowned, and the round files that admission
+(`Election.crowned_at`); under any other, the shipped one included, `round_ending.py::round_advance` reads `Election.crown`, the
 crowned arm's `vs_reference`, separated where its interval clears, on rows no line member read (§ The θ
 rule's unseen draw), so L1's patience paces on the election's own evidence, never a second read; L1's
 EVOLUTION, the advance's words and the served `ServedRound.crown` say the same, never the origin panel.

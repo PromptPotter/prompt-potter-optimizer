@@ -313,9 +313,10 @@ type FieldPair = tuple[Mapping[str, float], Mapping[str, float]]
 
 class FieldArgs(NamedTuple):
     """What a field row reads (`compiler.py::CompiledExpression.read_field`): by member, its argument's values and
-    its reference's by cell key, and the pairs it carries from earlier rounds, a key free to repeat; how many cells the members were handed, valued or not; the admission its reader
-    hands; the family it counts (``None``: the members); and the argument's derived bounds. A row answers, by member,
-    its value and the cells it read, ``None`` where absent."""
+    its reference's by cell key, and the pairs it carries from earlier rounds, a key free to repeat; how many cells
+    the members were handed, valued or not; the admission its reader hands; the family it counts (``None``: the
+    members); and the argument's derived bounds. A row answers, by member, its value and the cells it read, ``None``
+    where absent."""
 
     members: Mapping[str, FieldPair]
     earlier: Mapping[str, Sequence[FieldPair]]

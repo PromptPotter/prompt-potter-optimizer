@@ -10,7 +10,7 @@ from promptpotter.application.optimizer_contract import MeasuredRound, NodeConte
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.optimizers.potter.election import RoundDecision, RoundWinner
 from promptpotter.application.optimizers.potter.escalation import stand_decline
-from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, NextParent
+from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.domain.arms import ArmPosition, is_leader_eligible
@@ -31,16 +31,9 @@ def election_knobs() -> ElectionKnobs:
     )
 
 
-def _winner(
-    arms: list[ArmKey],
-    adopted: ArmKey,
-    *,
-    crown: str,
-    next_parent: NextParent = "crowned",
-    parent: ArmKey | None = None,
-) -> RoundWinner:
+def _winner(arms: list[ArmKey], adopted: ArmKey, *, crown: str, parent: ArmKey | None = None) -> RoundWinner:
     return RoundWinner(
-        arms=arms, parent=parent, coverage_floor=6, crown=crown, admission=0.85, elects_on="fitness", next_parent=next_parent, adopted=adopted, pairs=_PAIRS
+        arms=arms, parent=parent, coverage_floor=6, crown=crown, admission=0.85, elects_on="fitness", next_parent="crowned", adopted=adopted, pairs=_PAIRS
     )  # fmt: skip
 
 
@@ -55,9 +48,9 @@ def _decide(
     subjects = vote.subjects({key: vote.pairs.over_reference(against, member(key, rows[key])) for key in keys})
 
     def read(text: str) -> dict[ArmKey, float | None]:
-        field, held = {key: rows[key] for key in subjects}, {"adopted": adopted}
-        compiled = compile_expression(text, source="crown")
-        readings = compiled.read_field(field, held, admission=vote.admission, earlier=vote.carried(before))
+        field, carried = {key: rows[key] for key in subjects}, vote.carried(before)
+        read_field = compile_expression(text, source="crown").read_field
+        readings = read_field(field, {"adopted": adopted}, admission=vote.admission, earlier=carried)
         return {key: reading.value for key, reading in readings.items()}
 
     return vote.decide(subjects, read)
