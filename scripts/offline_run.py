@@ -228,7 +228,7 @@ from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.phases import RunPhase, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
-from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.pipeline_params import NodeCall, laid_chain
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
@@ -2925,10 +2925,10 @@ class Canon:
 
 class DerivedCanon(Canon):
     """`Canon` over the files a cycle derives, compared only on the machine that built both sides
-    (`--against`): a 16-hex value reads by the name its table gives it (`digest_names`), else as
-    itself, never by its order, so a value newly present moves only its own entry; an optimizer call
-    id by the call it is (*calls*, `_call_labels`), matched whole only, never cut to the prefixes an
-    `ids` key is, so no random prefix reads as a label."""
+    (`--against`): a hash of either width reads by the name its table gives it (`digest_names`,
+    `seat_names`), else as itself, never by its order, so a value newly present moves only its own
+    entry; an optimizer call id by the call it is (*calls*, `_call_labels`), matched whole only, never
+    cut to the prefixes an `ids` key is, so no random prefix reads as a label."""
 
     def __init__(
         self, ids: dict[str, str], cycles: dict[str, str], names: dict[str, str], calls: dict[str, str]
@@ -2938,7 +2938,7 @@ class DerivedCanon(Canon):
         self.calls = calls
 
     def whole(self, v: str) -> str:
-        return self.calls.get(v) or super().whole(v)
+        return self.calls.get(v) or self.hash(v)
 
     def hash(self, v: str) -> str:
         return self.names.get(v, v)
@@ -3475,14 +3475,26 @@ def digest_names(
     return {h: name for names in reversed(named) for h, name in names.items()}
 
 
+def _by_name(o: Any, names: Mapping[str, str]) -> Any:
+    """*o* with each string *names* holds read as its name."""
+    if isinstance(o, dict):
+        return {k: _by_name(v, names) for k, v in o.items()}
+    if isinstance(o, list | tuple):
+        return [_by_name(v, names) for v in o]
+    return names.get(o, o) if isinstance(o, str) else o
+
+
 def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
     """An L4 outer's hashes computed over a code digest, each named by its def from filed parts
     (`spawn.py::panel_rows`): a seat's instrument (`l4/cells.py::cell_key`) recomputed off its inner
     campaign's root cycle, rounds, mint treatment and revisions, by its cell (`inner_cell`); the bank
     row pinning it (`Sample.key`) by that cell; a `CellSet.id` (`CellSet.of`) by the hash of its members'
     names, recomputed over each key set the outer files: its bank, its held-out and searched rows, each
-    round's sheets and each pair of them, and each arm's over the cycle. A seat is the root's, whichever
-    campaign ran it: one replaying another's cells runs none of its own. Empty in a root running no seat."""
+    round's sheets and each pair of them, and each arm's over the cycle; each bank it drew by the hash of
+    its rows so named; each arm's `config_key` by the hash of its archived chain, the cell estimator named.
+    An arm the archive holds no configuration for, never measured, reads as itself, so an estimator move
+    prints its key as moved. A seat is the root's, whichever campaign ran it: one replaying another's cells
+    runs none of its own. Empty in a root running no seat."""
     seats: dict[str, str] = {}
     for outer, cell, cycle in _inner_runs(stores):
         tree = inner_tree(stores, (outer,))
@@ -3494,6 +3506,7 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
         seats.setdefault(key, f"<instrument {cell}>")
     if not seats:
         return {}
+    estimator = {BehaviourKeys.held().estimator: "<estimator>"}
     sets: list[set[str]] = []
     for cycle in stores.campaigns.campaign_cycle_dirs(campaign):
         ledger = _jsonl(cycle / ".runtime" / "cycle_events.jsonl")
@@ -3503,11 +3516,16 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
             for row in bank.samples:
                 if row.source_pin and (named := seats.get(str(row.source_pin.get("instrument")))):
                     seats[row.key] = named.replace("instrument", "seat")
+            seats[bank.dataset_hash] = f"<bank {stable_hash(_by_name({'rows': bank.banked()}, seats))}>"
             sets += [{r.key for r in bank.samples if r.held_out == held} for held in (True, False)]
             sets.append({r.key for r in bank.samples})
         arms: dict[str, set[str]] = {}
         for path in sorted((cycle / "rounds").glob("*.json")):
-            sheets = json.loads(path.read_text(encoding="utf-8")).get("sheets") or {}
+            closed = json.loads(path.read_text(encoding="utf-8"))
+            for key in {a["config_key"] for a in closed["arms"].values() if "config_key" in a} - seats.keys():
+                if (filed := stores.archive.config(key)) is not None:
+                    seats[key] = f"<config {stable_hash(_by_name(laid_chain(filed.node_configs), estimator))}>"
+            sheets = closed.get("sheets") or {}
             each = [{c["sample_key"] for c in cells} for cells in (sheets.get("cells") or {}).values()]
             sets += [*each, *(a & b for a, b in itertools.combinations(each, 2)), set().union(*each)]
             for arm, cells in (sheets.get("cells") or {}).items():
