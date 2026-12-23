@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable, Coroutine, Hashable, Iterable, Iterator
 from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import IO, Any, ClassVar, NamedTuple, cast
+from typing import IO, Any, ClassVar, NamedTuple, Self, cast
 
 import yaml
 
@@ -327,10 +327,16 @@ def _compact_stamp(root: str) -> None:
             _unlock(epoch.fileno())
 
 
+def stamp_files(root: Path) -> tuple[Path, Path]:
+    """*root*'s epoch and stamp, which a wait on its version listens to: a compaction's last write is the epoch's."""
+    return root / STAMP_EPOCH_FILE, root / STAMP_FILE
+
+
 def stamp_of(root: Path) -> tuple[int, ...] | None:
     """A subject's version, which only its writers move (never a clock): read between two equal
     even epochs, else a compaction is under way and the version is one no read held before."""
-    before, st, after = (stat_optional(root / n) for n in (STAMP_EPOCH_FILE, STAMP_FILE, STAMP_EPOCH_FILE))
+    epoch_file, stamp_file = stamp_files(root)
+    before, st, after = (stat_optional(p) for p in (epoch_file, stamp_file, epoch_file))
     if st is None:
         return None
     if (epoch := before.st_size if before else 0) % 2 or (after.st_size if after else 0) != epoch:
@@ -1032,9 +1038,10 @@ async def handed_unless[T: HeldLock | KeyHold](
     return None
 
 
-# What a wait listens to (a platform's place: a watch, a directory, an open file), mapped onto its waits: the name each
-# waits on and what wakes it. The kernel tells the place of a write, never its writer: a writer in any unit, user or
-# release wakes it, and a wait writes nothing, a directory least, so a killed waiter leaves nothing behind.
+# What a wait (`Listening`) listens to (a platform's place: a watch, a directory, an open file), mapped onto its waits:
+# the name each waits on and what wakes it. The kernel tells the place of a write or a delete, never its writer: one in
+# any unit, user or release wakes it, and a wait writes nothing, a directory least, so a killed waiter leaves nothing
+# behind.
 _WAITS: dict[Hashable, set[tuple[str, Callable[[], object]]]] = {}
 _WAITS_LOCK = threading.Lock()
 
@@ -1108,15 +1115,16 @@ elif sys.platform == "linux":
         return OSError(told, f"inotify: {what}: {os.strerror(told)}", path)
 
     def _listen(subject: Path) -> tuple[int, int]:
-        """Its directory's watch, told by name of a file closed after a write there, moved in or made, and of a
-        directory made: one mask for every watch, as a second ask replaces it, and asked again the kernel answers the
-        same watch. The place names its handle too: a watch outlives no handle."""
+        """Its directory's watch, told by name of a file closed after a write there, and of a file or directory made,
+        deleted, moved in or moved out: one mask for every watch, as a second ask replaces it, and asked again the
+        kernel answers the same watch. The place names its handle too: a watch outlives no handle."""
         if not _INOTIFY:
             if (fd := _libc.inotify_init1(0o2000000)) < 0:
                 raise _refused("init", "")
             _INOTIFY.append(fd)
             threading.Thread(target=_hear, args=(fd,), name="listening", daemon=True).start()
-        if (wd := _libc.inotify_add_watch(_INOTIFY[0], os.fsencode(at := str(subject.parent)), 0x8 | 0x80 | 0x100)) < 0:
+        told = 0x8 | 0x40 | 0x80 | 0x100 | 0x200  # Closed after a write, moved out, moved in, made, deleted.
+        if (wd := _libc.inotify_add_watch(_INOTIFY[0], os.fsencode(at := str(subject.parent)), told)) < 0:
             raise _refused("watch", at)
         return _INOTIFY[0], wd
 
@@ -1198,48 +1206,67 @@ def _listened(subject: Path) -> tuple[Hashable, str]:
         level = subject
 
 
-async def rung_until[T](take: Callable[[], T | None], *subjects: Path) -> T:
-    """What *take* first answers, read once the waiter listens to each of *subjects* and again at each write to one: no
-    clock, so a loaded desk reads as an idle one. It listens anew before every read, so no write falls between and a
-    directory made anew is heard; it makes none, and a subject not there yet is heard where it would appear
-    (`_listened`). What a gone subject means is *take*'s. *take* writes nothing in a subject's directory, or it wakes
-    itself (Windows hears every write there)."""
-    assert subjects, "a wait no write wakes never ends"
-    loop, rung = asyncio.get_running_loop(), asyncio.Event()
+class Listening:
+    """A wait on writes for its block's span, its loop's alone: what it listens to moves with each `listen`, and a wake
+    since `rung` last returned is kept for the next, so no write falls between a read and the wait after it."""
 
-    def woken() -> None:
+    def __init__(self) -> None:
+        self._loop, self._rung = asyncio.get_running_loop(), asyncio.Event()
+        self._filed: set[tuple[Hashable, str]] = set()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        with _WAITS_LOCK:
+            self._unfile(self._filed)
+
+    def _woken(self) -> None:
         # Suppressed: one closed loop would kill the one thread that wakes every wait of the process.
         with contextlib.suppress(RuntimeError):
-            loop.call_soon_threadsafe(rung.set)
+            self._loop.call_soon_threadsafe(self._rung.set)
 
-    def unfiled(gone: set[tuple[Hashable, str]]) -> None:
+    def _unfile(self, gone: set[tuple[Hashable, str]]) -> None:
         for at, name in gone:
             if (waits := _WAITS.get(at)) is not None:
-                waits.discard((name, woken))
+                waits.discard((name, self._woken))
                 if not waits:
                     del _WAITS[at]
                     _unlisten(at)
 
-    filed: set[tuple[Hashable, str]] = set()
-    try:
+    def listen(self, *subjects: Path) -> None:
+        """Listens to each of *subjects* and to nothing else, asked anew before each read, so a directory made anew is
+        heard; it makes none, and a subject not there yet is heard where it would appear (`_listened`)."""
+        with _WAITS_LOCK:
+            # Filed as each is listened, so a raise past one leaves none listened unfiled.
+            now: set[tuple[Hashable, str]] = set()
+            for subject in subjects:
+                place, name = heard = _listened(subject)
+                _WAITS.setdefault(place, set()).add((name, self._woken))
+                now.add(heard)
+                self._filed.add(heard)
+            self._unfile(self._filed - now)
+            self._filed = now
+
+    async def rung(self, until: float | None = None) -> None:
+        """Returns at the next wake, or at the wall-clock instant *until*, when what no write marks is known to move."""
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(None if until is None else max(0.0, until - time.time())):
+                await self._rung.wait()
+        self._rung.clear()
+
+
+async def rung_until[T](take: Callable[[], T | None], *subjects: Path) -> T:
+    """What *take* first answers, read once the waiter listens to each of *subjects* and again at each write to one
+    (`Listening`): no clock, so a loaded desk reads as an idle one. What a gone subject means is *take*'s. *take*
+    writes nothing in a subject's directory, or it wakes itself (Windows hears every write there)."""
+    assert subjects, "a wait no write wakes never ends"
+    with Listening() as wait:
         while True:
-            with _WAITS_LOCK:
-                # Filed as each is listened, so a raise past one leaves none listened unfiled.
-                now: set[tuple[Hashable, str]] = set()
-                for subject in subjects:
-                    place, name = heard = _listened(subject)
-                    _WAITS.setdefault(place, set()).add((name, woken))
-                    now.add(heard)
-                    filed.add(heard)
-                unfiled(filed - now)
-                filed = now
+            wait.listen(*subjects)
             if (got := take()) is not None:
                 return got
-            await rung.wait()
-            rung.clear()
-    finally:
-        with _WAITS_LOCK:
-            unfiled(filed)
+            await wait.rung()
 
 
 # Line i of a keyed lock file names key i, and key i's lock is the byte at `_KEYED_AT + i`, past
