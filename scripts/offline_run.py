@@ -429,7 +429,7 @@ HEALS: dict[str, tuple[Heal, ...]] = {
     "L1GenerateOutput_0": (Heal.NONCOMPLIANT,),
     "L1GenerateOutput_1": (Heal.REFUSED,),
     "L1CritiqueOutput_1": (Heal.NONCOMPLIANT, Heal.REFUSED),
-    "L2ContextOutput_0": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
+    "L2ContextOutput_3": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
 }
 # Potter's straight campaign with replies cut at their ceiling or stopped on a provider error: the client
 # asks again and never repairs the prefix (`CUT_STOPS`); the third is a whole answer on an `error` stop.
@@ -571,20 +571,20 @@ UNHEALED: dict[str, dict[str, tuple[tuple[Heal, ...], str]]] = {
         # An empty answer is the provider's unless the clean re-ask reproduces it.
         "L1GenerateOutput_1": ((Heal.EMPTY, Heal.NONCOMPLIANT), PARSE_FAILURE_TOOLING),
         "L1GenerateOutput_2": ((Heal.EMPTY,) * 2, PARSE_FAILURE_MALFORMED),
-        "L2ContextOutput_0": ((Heal.NONCOMPLIANT,) * 3, "layer_parse_failure"),
+        "L2ContextOutput_1": ((Heal.NONCOMPLIANT,) * 3, "layer_parse_failure"),
     },
     "capo": {
-        "capo_init_164716606.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
-        "capo_crossover_547430771.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
-        "capo_crossover_1395829419.0": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
+        "capo_init_164716606": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "capo_crossover_547430771": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "capo_crossover_1395829419": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
     },
     "gepa": {
-        "gepa_reflect_1270264589.0": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
-        "gepa_reflect_1276920231.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "gepa_reflect_1270264589": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
+        "gepa_reflect_1276920231": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
     },
     "levi": {
-        "levi_paradigm_shift_1980294598.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
-        "levi_refine_1987354733.0": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
+        "levi_paradigm_shift_1980294598": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "levi_refine_1987354733": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
     },
 }
 
@@ -3273,11 +3273,13 @@ def _ranked(d: dict[str, Any]) -> list[ScoreboardRow]:
 
 def _inner_runs(stores: Stores) -> list[tuple[CycleHop, str, Path]]:
     """Each inner run a cycle of *stores* owns, down the one walk (`stores.py::inner_tree`), by the
-    outer cycle owning it and its cell (`offline_world.py::inner_cell`)."""
-    trees = [(outer, inner_tree(stores, (outer,))) for outer in stores.campaigns.cycle_hops()]
+    outer cycle owning it and its cell (`offline_world.py::inner_cell`), a fork's marked by its cut: a
+    fork asks its round what its parent asked, so both may run one cell, each in its own tree."""
     return [
-        (outer, inner_cell(tree, hop), tree.campaigns.cycle_dir(hop))
-        for outer, tree in trees
+        (outer, f"{inner_cell(tree, hop)}{cut}", tree.campaigns.cycle_dir(hop))
+        for outer in stores.campaigns.cycle_hops()
+        for cut in [_cycle_labels(Path(stores.campaigns.cycle_dir(outer)))[outer.cycle_id].removeprefix("<cycle>")]
+        for tree in [inner_tree(stores, (outer,))]
         for hop in tree.campaigns.cycle_hops()
     ]
 

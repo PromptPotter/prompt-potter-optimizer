@@ -70,7 +70,7 @@ if TYPE_CHECKING:
 # What the world answers, by version: an edit to an edge's answer that moves a straight run's or the nested
 # L4 leg's decisions or requests bumps it, so a trace names its world. No key reads it: a bump only drops
 # the held fingerprints for recomputing (`offline_run.py::behaviour_keys`).
-WORLD = "5"
+WORLD = "6"
 NOT_A_KEY = "offline-run-not-a-key"
 PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
 LABELS = ("TRUE", "FALSE", "Uncertain")
@@ -80,6 +80,11 @@ INTERRUPT_AT_CELL = 25
 # One row in this many, by its query's draw, answers each form a judge reads apart (`FakeBackend.read_apart`).
 READ_APART_EVERY = 12
 MARKER = re.compile(r"Variant ([\w.]+):")
+# The round a structured call's prompt names (potter's `budget_state` panel), at a line's head: a row's text is
+# fenced or indented, so an L4 outer quoting an inner run's prompt names no second one.
+ROUND_NAMED = re.compile(r"^ROUND (\d+)\b", re.MULTILINE)
+# The layers whose reply the world scripts by round (`ByCallIdentity._shape`), each prompt naming its own.
+SCRIPTED = ("l1_generate", "l1_critique", "l2_context", "l3_plan")
 
 
 def draw(*parts: object) -> int:
@@ -521,8 +526,9 @@ def _asker() -> str:
 
 
 class ByCallIdentity:
-    """The offline run's `FakeLLM` policy: an answer follows the CALL's identity, never the
-    prompt's wording nor the arrival order. Each request is kept in *capture* (none: kept
+    """The offline run's `FakeLLM` policy: an answer follows what the REQUEST asks (its node, and the round
+    its prompt names or the seed it sends), never who asked, how often, in what order or in what words, so
+    two askers of one request read one reply, as off a bank. Each request is kept in *capture* (none: kept
     nowhere). *rebasing*, every L2 fire steers L1 and proposes a fork. *crossing*, every variant
     rewrites a second field, so any two arms differ on two loci a crossover swaps."""
 
@@ -543,14 +549,12 @@ class ByCallIdentity:
         # and an L4 cell's inner campaign sends under a manifest this run's templates do not hold.
         self.layers = {m.response_model.__name__: n for n, m in llm_nodes().items() if m.response_model}
         self.calls: dict[str, int] = {}
-        self.turns: dict[tuple[str, str, int | None], int] = {}
         # Scripted invalid answers by call (`node_call`), one per send before the call heals.
         self.heals: dict[str, tuple[Heal, ...]] = {}
         # Scripted invalid answers by call on its every send: a structured call fails each rung.
         self.unhealed: dict[str, tuple[Heal, ...]] = {}
+        # Each call's sends by asker: which scripted invalid answer a send takes, and its capture's name.
         self.sends: Counter[str] = Counter()
-        # A structured node's call a heal left open, by asker: its next send retries it.
-        self.healing: dict[tuple[str, str], tuple[str, int]] = {}
         # The captured requests an L4 cell's inner campaign sent, by file name.
         self.inner: set[str] = set()
 
@@ -562,8 +566,8 @@ class ByCallIdentity:
 
     def grading(self, grader: str, rubric: str) -> None:
         """*grader* laid as a row: its call told by its *rubric*'s head, as a node's by its template's, and named by
-        what it grades (question, gold and answer: a row an arm and its sibling both answer is graded twice), since a
-        grader sends no seed and its turn counts arrivals. Answered a reply of `grader_replies`, drawn by its call."""
+        what it grades (question, gold and answer), since a grader sends no seed. Answered a reply of
+        `grader_replies`, drawn by its call."""
         self.prefixes[grader] = rubric.split("{question}")[0]
         self.graders.add(grader)
 
@@ -574,31 +578,21 @@ class ByCallIdentity:
         schema = body.get("response_format", {}).get("json_schema")
         node = schema["name"] if schema else self._text_node(prompt)
         self.calls[node] = self.calls.get(node, 0) + 1
-        asker = _asker()
-        if (asker, node) in self.healing:
-            call, turn = self.healing.pop((asker, node))
-        elif node in self.graders:
-            graded = hashlib.sha256(prompt[len(self.prefixes[node]) :].encode()).hexdigest()[:12]
-            call, turn = ".".join(p for p in (asker, graded) if p), 0
-        else:
-            # Concurrent text sends of one node land in any order; their seeds tell them apart. A
-            # structured node sends one at a time per asker, so its turn is the asker's count of it.
-            seed: int | None = None if schema else body.get("seed")
-            turn = self.turns.get((asker, node, seed), 0)
-            self.turns[asker, node, seed] = turn + 1
-            call = ".".join(str(p) for p in (asker, seed, turn) if p not in ("", None))
+        layer = self.layers.get(node)
+        call = self._asked(node, layer, body, prompt)
         if schema:
             filler = SchemaFiller(schema["schema"], node=node, call=call)
             obj = filler.fill(schema["schema"], ())
-            layer = self.layers.get(node)
-            content = json.dumps(self._shape(layer, call, turn, obj, filler, schema["schema"], prompt))
+            content = json.dumps(self._shape(layer, call, obj, filler, schema["schema"], prompt))
         else:
             content = (
                 self.grader_replies[draw("grade", node, call) % len(self.grader_replies)]
                 if node in self.graders
                 else self._text(node, call, prompt)
             )
-        key = f"{node}_{call}"
+        # Who asked names the capture and the scripted fault, never the answer.
+        asker = _asker()
+        key = f"{node}_{asker and f'{asker}.'}{call}"
         attempt = self.sends[key]
         self.sends[key] += 1
         script = self.heals.get(key) or self.unhealed.get(key, ())
@@ -608,10 +602,6 @@ class ByCallIdentity:
             said = invalid(script[attempt], content, model=body["model"])
             # Its bytes hash into the key, so a price (the rate table's, not the run's) stays off it.
             shown = said.json() if isinstance(said, httpx.Response) else {k: v for k, v in said.items() if k != "usage"}
-            # An unhealed call's last send leaves the client no rung to retry it on.
-            retried = key in self.heals or attempt + 1 < len(script)
-            if schema and script[attempt] is not Heal.REFUSED and retried:
-                self.healing[asker, node] = (call, turn)
         sent = f"{key}{f'~{attempt}' if attempt else ''}.json"
         if asker:
             self.inner.add(sent)
@@ -624,6 +614,18 @@ class ByCallIdentity:
             newline="\n",
         )
         return said
+
+    def _asked(self, node: str, layer: str | None, body: dict[str, Any], prompt: str) -> str:
+        """The call as its request names it: a grader's by what it grades, a scripted layer's by its round, from
+        0, any other's by its seed, which its round and slot draw (a call outside a round sends none)."""
+        if node in self.graders:
+            return hashlib.sha256(prompt[len(self.prefixes[node]) :].encode()).hexdigest()[:12]
+        if layer not in SCRIPTED:
+            return str(body.get("seed", 0))
+        named = ROUND_NAMED.findall(prompt)
+        if len(named) != 1:
+            raise KeyError(f"offline run: {node}'s prompt names the rounds {named}")
+        return str(int(named[0]) - 1)
 
     def off_script(self) -> list[str]:
         """Each scripted call not sent once per invalid answer, plus the send that healed it where
@@ -654,7 +656,6 @@ class ByCallIdentity:
         self,
         layer: str | None,
         call: str,
-        turn: int,
         obj: dict[str, Any],
         filler: SchemaFiller,
         schema: dict[str, Any],
@@ -665,7 +666,7 @@ class ByCallIdentity:
             props = filler.resolve(schema)["properties"]
             item = filler.resolve(props["variants"])
             obj["variants"] = [
-                self._variant_edit(turn, i, filler, filler.resolve(item["items"]), prompt)
+                self._variant_edit(int(call), i, filler, filler.resolve(item["items"]), prompt)
                 for i in range(item.get("minItems") or item["maxItems"])
             ]
             _recombine(obj, props, filler, call)
@@ -712,7 +713,7 @@ class ByCallIdentity:
     def _variant_edit(
         self, generation: int, i: int, filler: SchemaFiller, item: dict[str, Any], prompt: str
     ) -> dict[str, Any]:
-        """*generation* is the call's turn whatever its seed: the `SKILL` trajectory is keyed on it."""
+        """*generation* is the round the call names, from 0: the `SKILL` trajectory is keyed on it."""
         v: dict[str, Any] = filler.fill(item, ("variants", str(i)))
         # A citation quotes one panel's whole words, at an offset that is the call's, not the text's.
         cites = FRAMING if FRAMING in prompt else TALLY
