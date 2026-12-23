@@ -8,7 +8,6 @@ import {
   type StartCheckinOptions,
 } from "@/lib/api";
 import type {
-  CycleHop,
   DatasetIndexEntry,
   DraftCampaignWire,
   DraftPatch,
@@ -31,7 +30,6 @@ import {
   reaskRead,
   retireRead,
 } from "@/lib/read-cache";
-type OnMinted = (hop: CycleHop) => void;
 
 type IngestPhase =
   | { stage: "idle" }
@@ -122,7 +120,7 @@ export function useIngestFlow({
   onCompose,
 }: {
   subject: CheckinSubject;
-  onMint: OnMinted;
+  onMint: (address: string) => void;
   // A fresh check-in minted its draft: the address moves onto it.
   onDraft: (draftId: string) => void;
   onDiscarded: (draftId: string) => void;
@@ -234,7 +232,7 @@ export function useIngestFlow({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase({ stage: "idle" });
       setDraftId(null);
-      onMint(launch.hop);
+      onMint(launch.address);
       return;
     }
     // Refused in its job's own process, or withdrawn: the draft is back in review, the refusal beside Start.

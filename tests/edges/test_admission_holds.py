@@ -58,7 +58,7 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(
     minted = _minted(metered, offline)
     hop, campaign = minted.hop, minted.campaign
     assert campaign is not None, "a minted session names its campaign"
-    registry = JobRegistry(metered.jobs_dir, capacity=lambda _live: 1)
+    registry = JobRegistry(metered.jobs_dir, capacity=1)
     job = registry.request_slot(
         user_id="sub-9",
         principal_id="sub-9",
@@ -113,7 +113,7 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(
     for at, usd in ((root, 0.2), (fork, 0.3)):
         with scoped(account=forker):
             _pay(CycleEventLog.open(CycleDir(forker.campaigns.cycle_dir(at))), usd, input_tokens=1_000, output_tokens=0)
-    forked = JobRegistry(forker.jobs_dir, capacity=lambda _live: 1)
+    forked = JobRegistry(forker.jobs_dir, capacity=1)
     forker.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     change_budget(Budget(usd=5.0), stores=forker, job_registry=forked, at=_at(forker, fork), sends=_CELLS)
     assert forker.campaigns.read_campaign_ceiling(_at(forker, fork).campaign).usd == pytest.approx(1.0), (
@@ -148,7 +148,7 @@ def test_a_clamped_cap_reads_the_campaigns_spend_never_one_cycles(tmp_path: Path
             on = CycleEventLog.open(CycleDir(clamped.campaigns.cycle_dir(at)))
             _pay(on, usd, input_tokens=1_000, output_tokens=0)
     clamped.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
-    _change_run_limits(CommandDispatcher(clamped, JobRegistry(clamped.jobs_dir, capacity=lambda _live: 1)), sibling, Budget(usd=5.0))  # fmt: skip
+    _change_run_limits(CommandDispatcher(clamped, JobRegistry(clamped.jobs_dir, capacity=1)), sibling, Budget(usd=5.0))  # fmt: skip
     spend = next(cap for cap in current_caps(clamped, sibling).caps if cap.axis == "usd")
     assert spend.used == pytest.approx(0.5) and spend.fill == pytest.approx(0.5), (
         "the campaign's cap was read against one cycle's spend, not the campaign's $0.50"
@@ -159,7 +159,7 @@ def _two_admitted_runs(offline: Router) -> tuple[Stores, JobRegistry, list[Cycle
     """Two runs admitted at $0 reserve on one $0.30 coupon: the account, its registry, their hops."""
     racer = _web_account("sub-8")
     racer.charges.grant(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
-    racing = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
+    racing = JobRegistry(fact_root().jobs_dir, capacity=2)
     raced = [_minted(racer, offline).hop for _ in range(2)]
     for racing_hop in raced:
         held_job = racing.request_slot(

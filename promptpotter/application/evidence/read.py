@@ -1,6 +1,7 @@
-from collections.abc import Hashable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
+from types import MappingProxyType
 from typing import NamedTuple
 
 from pydantic import Field
@@ -47,7 +48,7 @@ from promptpotter.application.evidence.subjects import (
     WinnerChainPoint,
     scenario_said,
 )
-from promptpotter.application.hierarchy_listing import campaign_short_label
+from promptpotter.application.hierarchy_listing import FoldedLogs, campaign_short_label, spend_logs, store_logs
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
@@ -237,6 +238,7 @@ def select_evidence(
     include_config: bool = False,
     metric: str = MEASURAND,
     graded_by: Subject | None = None,
+    held: Locations = MappingProxyType({}),
 ) -> Evidence:
     specs = list(subjects)
     if dataset:
@@ -261,6 +263,7 @@ def select_evidence(
         metric=metric,
         grid=(axes[0], axes[1]) if axes else None,
         graded_by=graded_by,
+        held=held,
     )
 
 
@@ -354,20 +357,24 @@ def subject_evidence(
     metric: str = MEASURAND,
     grid: tuple[str, str] | None = None,
     graded_by: Subject | None = None,
+    held: Locations = MappingProxyType({}),
 ) -> Evidence:
+    """*held* are the subjects its caller already located (`located`): the rest are located here."""
     wanted: dict[str, Subject] = {s.key: s for s in specs}
+    asked = wanted if graded_by is None else wanted | {graded_by.key: graded_by}
+    held = {**held, **located(stores, (s for key, s in asked.items() if key not in held))}
     answering = {
         key: at
         for key, spec in wanted.items()
-        if (at := _at(stores, spec)) is not None
+        if (at := held[key]) is not None
         and derived(
-            ("evidence_answers", at.campaign_dir, key), sig=_files_read(at), compute=partial(_answers, at, spec)
+            ("evidence_answers", at.campaign_dir, key), sig=_folded(at).version, compute=partial(_answers, at, spec)
         )
     }
     campaign_of = {key: spec.campaign_id for key, spec in wanted.items()}
     campaign_at = {key: Subject(spec.campaign_id, inside=spec.inside).address for key, spec in wanted.items()}
     owners = {campaign_at[key]: (at.stores, at.campaign) for key, at in answering.items()}
-    named = None if graded_by is None else _at(stores, graded_by)
+    named = None if graded_by is None else held[graded_by.key]
     if graded_by is not None and named is None:
         raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read an evaluator off.")
     grader = comparison_grader(owners, named and (named.stores, named.campaign)) if owners else None
@@ -386,7 +393,7 @@ def subject_evidence(
             if spec.lens
             else derived_awaiting(
                 ("evidence_subject", at.campaign_dir, spec.key),
-                sig=_files_read(at),
+                sig=_folded(at).version,
                 compute=read,
                 awaits=lambda found: found is not None and found.awaits(),
                 replies=at.stores.evaluator_reuse.signature,
@@ -494,6 +501,10 @@ class _Located(NamedTuple):
     cycle_dir: Path
 
 
+# Each subject by its key, `None` for an address naming nothing.
+type Locations = Mapping[str, _Located | None]
+
+
 def _at(stores: Stores, spec: Subject) -> _Located | None:
     """An address that names nothing answers `None`; a manifest that will not read refuses."""
     try:
@@ -508,19 +519,21 @@ def _at(stores: Stores, spec: Subject) -> _Located | None:
     return _Located(leaf, campaign, campaign_dir, campaign_cycles_dir(campaign_dir) / cycle_id)
 
 
-def _files_read(at: _Located) -> Hashable:
+def _folded(at: _Located) -> FoldedLogs:
     """Its campaign's stamps: the archive, the manifest and the ledger it reads are its writers'."""
-    return at.stores.stamps([at.campaign.campaign_id])
+    return spend_logs(at.stores, [at.campaign.campaign_id])
 
 
-def evidence_version(stores: Stores, subjects: Sequence[Subject], dataset: str) -> Hashable:
-    """What a read of *subjects* stands on: each one's campaign, a subject naming none yet its
+def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
+    """Each subject at its address, by its key."""
+    return {spec.key: _at(stores, spec) for spec in subjects}
+
+
+def evidence_logs(stores: Stores, held: Locations, dataset: str) -> FoldedLogs:
+    """What a read of the subjects *held* folds: each one's campaign, a subject naming none yet its
     store, whose mint may make it, and a pool's store, every manifest of which picks its members."""
-    pool = parse_pool(dataset)[1] if dataset else None
-    return (
-        *(stores.stamps() if (at := _at(stores, s)) is None else _files_read(at) for s in subjects),
-        () if pool is None else inner_tree(stores, pool).stamps(),
-    )
+    pool = () if not dataset else (spend_logs(inner_tree(stores, parse_pool(dataset)[1])),)
+    return FoldedLogs.of((*(store_logs(stores) if at is None else _folded(at) for at in held.values()), *pool))
 
 
 def _answers(at: _Located, spec: Subject) -> bool:

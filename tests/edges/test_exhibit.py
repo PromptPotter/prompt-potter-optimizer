@@ -107,18 +107,18 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
     with pytest.raises(NotFoundError):
         shown.campaigns.campaign(other.campaign_id)
     cycle = CycleDashboardParams(address=hop.address)
-    validator = cycle.validated(Caller(follower)).version
+    validator = cycle.folds(Caller(follower))[0].version
     drafted = new_draft(slug="x", basis=DatasetBasis(dataset="x"), n_samples=1, sample_preview=[], headers=[])
     host.drafts.write_draft(drafted)
-    assert cycle.validated(Caller(follower)).version == validator, "the host's draft moved it"
+    assert cycle.folds(Caller(follower))[0].version == validator, "the host's draft moved it"
     jobs = JobRegistry.attach(follower.jobs_dir)
-    fed = cycle_reads.feed_versions(follower, jobs, "store:")["store:exhibit"]
+    fed = cycle_reads.feed_versions(follower, jobs)["store:exhibit"]
     host.campaigns.append(other, PricedKeyRecord(priced_key="elsewhere"))
-    assert cycle_reads.feed_versions(follower, jobs, "store:")["store:exhibit"] == fed, (
+    assert cycle_reads.feed_versions(follower, jobs)["store:exhibit"] == fed, (
         "another host campaign's append moved the exhibit's subject"
     )
     host.campaigns.append(hop, PricedKeyRecord(priced_key="here"))
-    moved = cycle_reads.feed_versions(follower, jobs, "store:")["store:exhibit"]
+    moved = cycle_reads.feed_versions(follower, jobs)["store:exhibit"]
     assert moved.n > fed.n, "the exhibit's own append left its subject standing"
     # The inner tree key is flat: an address naming a private host cycle under the exhibit splices none of it in.
     inner = CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0")

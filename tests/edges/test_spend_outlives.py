@@ -206,7 +206,7 @@ def test_a_reset_over_a_reshaped_ledger_drops_it_and_keeps_the_accounts_charges(
     for job in calls.list_all():
         calls.release(job.job_id)
     # The account's one launch today, withdrawn: its line in the box log is the daily quota's.
-    quota = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
+    quota = JobRegistry(stores.jobs_dir, capacity=0)
     (launch,) = request_jobs(
         stores=stores, job_registry=quota, holder=CampaignLaunch("ds1", slot="machine"), hop=root
     ).jobs

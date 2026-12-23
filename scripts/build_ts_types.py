@@ -20,7 +20,7 @@ from pydantic.fields import ComputedFieldInfo, FieldInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER, FEED_VERSIONS_HEADER
+from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.paths import PACKAGE_ROOT
@@ -227,7 +227,7 @@ def _emit_read_queries() -> str:
     for kind, model in sorted(PARAMS_FOR_READ.items(), key=lambda kv: kv[0].value):
         if model.method != "GET":
             continue
-        slots = set(re.findall(r"\{(\w+)", model.route))
+        slots = model.route_slots()
         hints = typing.get_type_hints(model, include_extras=True)
         fields = [
             _emit_field(name, info, hints.get(name, info.annotation), omittable=not info.is_required())
@@ -252,9 +252,7 @@ def _emit_read_routes() -> str:
         "spells it.\n"
         f"export const READ_ROUTES = {{\n{body}\n}} as const;\n"
         "export type ReadKind = keyof typeof READ_ROUTES;\n"
-        "// The feed subject a read names, and the versions its answer stood on\n"
-        "// (application/cycle_reads.py::FEED_SUBJECT_HEADER, ::FEED_VERSIONS_HEADER).\n"
-        f"export const FEED_SUBJECT_HEADER = {json.dumps(FEED_SUBJECT_HEADER)};\n"
+        "// The versions a read's answer stood on (application/cycle_reads.py::FEED_VERSIONS_HEADER).\n"
         f"export const FEED_VERSIONS_HEADER = {json.dumps(FEED_VERSIONS_HEADER)};\n"
         "// The API shape this bundle is built against, which every answer names\n"
         "// (presentation/api/served_contract.py::SERVED_CONTRACT).\n"
@@ -263,24 +261,17 @@ def _emit_read_routes() -> str:
 
 
 def _emit_read_answers() -> str:
-    """Each JSON read's answer by its kind, and the reads an ETag revalidates; a stream's frames
-    and a file's bytes are no JSON answer. Exports what it names, so it runs before the blocks
+    """Each JSON read's answer by its kind; a stream's frames and a file's bytes are no JSON answer. Exports what it names, so it runs before the blocks
     are collected."""
-    rows = sorted(PARAMS_FOR_READ.items(), key=lambda kv: kv[0].value)
-    answers = [
-        f"  {json.dumps(kind.value)}: {_emit_type(returned(model.answer))};"
-        for kind, model in rows
+    rows = sorted(
+        (json.dumps(kind.value), model)
+        for kind, model in PARAMS_FOR_READ.items()
         if model.frame is None and model.framing != "file"
-    ]
-    validated = [json.dumps(kind.value) for kind, model in rows if model.validates()]
+    )
+    answers = [f"  {kind}: {_emit_type(returned(model.answer))};" for kind, model in rows]
     return (
         "// Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.\n"
-        "export interface ReadAnswers {\n" + "\n".join(answers) + "\n}\n"
-        "// The reads an ETag revalidates (`ReadParams.validated`, or a `hashed` framing): a client\n"
-        "// keeps the tag of these alone.\n"
-        "export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([\n"
-        + "".join(f"  {kind},\n" for kind in validated)
-        + "]);"
+        "export interface ReadAnswers {\n" + "\n".join(answers) + "\n}"
     )
 
 

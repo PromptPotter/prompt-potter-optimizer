@@ -228,6 +228,7 @@ def _label(named: Mapping[str, list[str]], dataset_hash: str) -> str:
 
 def inventory_measurement_archive(stores: Stores, *, dataset: str | None = None) -> ArchiveInventory:
     """Off the cell files: an evidence read hides what lies outside its task's memory fence."""
+    _refuse_unowned_home(stores)
     archive = stores.archive
     digest = _scope(stores, dataset)
     named: dict[str, list[str]] = {}
@@ -404,7 +405,7 @@ def _refuse_unowned_home(stores: Stores) -> None:
     if stores.archive_home.owner == "install" and not stores.identity.host:
         raise OperatorInputError(
             "This archive is the install's, shared by every account: only whoever runs this box "
-            "compacts, restores or purges it.",
+            "counts, compacts, restores or purges it.",
             code="archive_home_owned_by_install",
         )
 

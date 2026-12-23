@@ -18,6 +18,7 @@ from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, account_identity, identity_of_carrier
 from promptpotter.infrastructure.identity.grants import grant_principal, revoke_principal
 from promptpotter.infrastructure.identity.tokens import mint_token
+from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.user_store import User, UserStore
@@ -101,6 +102,7 @@ async def test_a_revoked_token_or_one_of_a_revoked_sub_principal_acts_on_nothing
         revoke_principal(paths.grants, sub_principal_user_id=writer.user_id, actor="h", audit_path=paths.grants_audit)
 
     def delegated(_: str) -> dict[str, Any]:
+        make_workspace(tenant_workspace(paths.projects_root, "owner-9"))
         UserStore(tenant_workspace(paths.projects_root, "owner-9")).save(
             User(user_id="owner-9", tenant_id="owner-9", email="owner-9@x.com", created_at="2026")
         )

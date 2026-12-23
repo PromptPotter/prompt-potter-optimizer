@@ -14,8 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Validation rows come from the search side only**, so the bench set and demo pool of the same dataset and seed stay as they were. Nothing reads them yet: a campaign that sets the key gives up those search rows, and its partition record names them.
 - **A model's entry in your model catalogue can state the range a sampling setting takes** (`temperature`, `top_p`). Where it does, a value outside it is refused before any call, naming the model and the range: your own settings when you launch, an optimizer's mid-run change by stopping the run (fork before that round to go on), a candidate's at the arms gate. If a range you state is broken by a shipped optimizer's defaults, the server refuses to start and says which; a campaign launched before you stated it refuses its reads until the entry or the campaign's settings change. No shipped model states a range, so nothing changes until you add one.
 
+- **`promptpotter read ADDRESS` answers any read by the address the browser asks it at**, such as `read /machine-status` or `read '/hierarchy?depth=0'`: as its verb prints it where it has one, else as JSON.
+- **`trail` and `archive-inventory` are reads at every door** (the API, a host's tools, an embedded run and the terminal), each answering the caller's own account. A trail by email, the box's notices on a trail, and the inventory of an archive the install owns are for whoever runs the box.
+
 ### Changed
 
+- **A read asked again answers "unchanged" at every door's row**, so a page left open re-downloads only what moved.
+- **A page re-asks only what a write moved**, and a launch's reading names the address of the cycle it started.
+- **`compact-archive inventory` is `archive-inventory`**, and `trail --json` names each line's `campaign`, `dataset` and `by`, with `by` blank where the account acted itself.
+- **A read verb's `--help` says what the API and a host's tool say of that read.**
 - **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. A part's id is what its formula says. A dataset of yours that still says `scoring:` refuses the upgrade, named: write its `per_sample` as `fitness` and its `per_cell` as `objective` under `evaluator:`.
 - **The webapp's matcher picker and weight dials are gone**: you edit the evaluator's text, and a weight is a factor in the composite's formula. A lens names a part as `evaluator:<name>=<expression>`.
 - **A part's unit follows the values it can take**: a 0/1 fitness, or a composite equal to one, reads as a rate.
@@ -89,6 +96,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Crossover trades only settings a search may move**: a model's route no longer passes to a candidate on another model.
 - **Two runs on the same dataset no longer stall each other** on Linux, where each could wait for an example the other was measuring and never be handed it.
 - **A run waiting on another wakes at once**, whichever service or user the other runs as, and every run waiting on one that died gets its turn.
+- **A request still running when its account is deleted is refused** and leaves nothing behind.
+- **A queued launch starts as soon as a refused deploy ends.**
 - **A killed run is recorded as ended when it dies**, so the next run in line or in a head-to-head starts then, not at the next 15-minute check.
 
 ## [0.9.2] — 2026-12-18
