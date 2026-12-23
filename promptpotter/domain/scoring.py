@@ -10,7 +10,7 @@ from pydantic_core import core_schema
 
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO
-from promptpotter.domain.spend import StepUsage, TokenAccount
+from promptpotter.domain.spend import Budget, StepUsage, TokenAccount, replay_bound
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.wire_record import ALWAYS, BY_HAND, REST, WireRecord, always_as, real, text
 from promptpotter.shared.answer_text import AnswerForm, AnswerSpan
@@ -172,6 +172,10 @@ class PipelineData:
         """THE reading of whether *step*, one of this row's, may have billed with its bill unread: a send of the
         cell closed unread (which step it reached is unknown), an unknown count included, or the step's own."""
         return self.unread_sends != 0 or step.left_unreported
+
+    def replay_bound(self, send: Budget | None) -> Budget | None:
+        """What an unread step's replay meters at, *send* one send's bound on its node."""
+        return replay_bound(send, self.unread_sends)
 
 
 _PIPELINE = WireRecord.of(
