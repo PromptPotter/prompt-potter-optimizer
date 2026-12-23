@@ -17,7 +17,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
-from promptpotter.application.scoring.formula.matchers import contracts
+from promptpotter.application.scoring.formula.matchers import reads_said
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
@@ -51,7 +51,7 @@ def _schema_description_block(node: PipelineNode, keys: list[str], current: dict
 def _schema_toggle_block(rows: tuple[str, ...], form: ReplyForm | None) -> list[Item]:
     """The only channel a precondition on an axis WITH a menu reaches L1: what scoring reads, and the *form* the
     scored node's text reply is asked, its labels the bank's own words."""
-    note = " ".join(said for said in (*(c.reads for c in contracts(rows)), form.text if form else "") if said)
+    note = " ".join(said for said in (reads_said(rows, form), form.text if form else "") if said)
     lines = [
         f"    {SCHEMA_TOGGLE_PARAM}={ANSWER_AS_TEXT} REMOVES the output schema from the call: "
         f"{SCHEMA_DESCRIPTION_PREFIX}* then reach nothing, and answer_format alone places the answer."
