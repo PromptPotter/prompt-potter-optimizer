@@ -2992,7 +2992,7 @@ export interface HeadToHead {
   /** Declared arms that minted no campaign, by key, each with the refusal its job
    * ended on. */
   refused_arms: RefusedArm[];
-  /** Every two bench-graded treatments, oldest arm as `a`. */
+  /** Every two bench-graded pairs of origin and treatment, oldest arm as `a`. */
   contrasts: ArmContrast[];
   verdict_line: Said;
   notes: string[];
@@ -3034,8 +3034,8 @@ export interface Compare {
   ruler_version: number | null;
 }
 
-/** The bench set and grader behind a headline; two compare only where every field
- * agrees. */
+/** The bench set and grader behind a headline; two compare only where
+ * `graded_apart` names nothing. */
 export interface BenchSet {
   instrument_id: string;
   dataset_hash: string;
@@ -3074,10 +3074,15 @@ export interface PairGuard {
   sentence: string;
   /** The campaign read against; `None` where no root here stands in one. */
   campaign: string | null;
-  /** `differs` on any difference; else `controlled` where every search is a fenced
-   * root of that campaign. */
+  /** `differs` where `differs_on` names anything, and no verdict is served; else
+   * `controlled` where a campaign is read against and `uncontrolled_on` names
+   * nothing. */
   state: 'controlled' | 'uncontrolled' | 'differs';
-  differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin' | 'budget' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'origin_reading')[];
+  /** What graded the headlines apart. */
+  differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired')[];
+  /** What the searches ran apart on, the first in `sentence`: the verdict stands,
+   * labelled. */
+  uncontrolled_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired')[];
   /** Its campaigns' origins on one bench set, read against each other: `apart`
    * beyond noise (a difference), `alike`, or `unread` where any such pair
    * filed no reading; null where no two share a bench set. */
@@ -3143,11 +3148,12 @@ export interface ArmContrast {
   design_effect: number | null;
 }
 
-/** One arm of the matrix: a treatment, and the campaigns that ran it — its
- * replicates. */
+/** One arm of the matrix: a treatment on an origin, and the campaigns that ran it
+ * — its replicates. */
 export interface ContrastArm {
   optimizer: string;
   treatment_digest: string;
+  origin: string;
   /** Bench-graded campaigns of this treatment, oldest first: the arm mean's. */
   replicates: string[];
 }
@@ -3343,7 +3349,8 @@ export interface MintHeadToHeadPayload {
  * mints or refuses alone. */
 export interface HeadToHeadRequest {
   head_to_head_id: string;
-  /** An id already declared takes these as further arms, each held to its record. */
+  /** An id already declared takes these as further arms, each graded on its bench
+   * set; one that searches apart from it is read as not controlled. */
   arms: ArmRequest[];
   /** Every arm's own: each campaign spends up to it on its own book. An axis left
    * out is the dataset's. */
@@ -5677,7 +5684,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "db4c23da2fe966a2";
+export const SERVED_CONTRACT = "179ee164413c77dc";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5919,7 +5926,7 @@ export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
 export type SetupStep = 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'head_to_head' | 'run';
 
 // promptpotter.application.evidence.head_to_head::GuardDifference
-export type GuardDifference = 'instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin' | 'budget' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'origin_reading';
+export type GuardDifference = 'instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired';
 
 // promptpotter.application.evidence.head_to_head::GuardState
 export type GuardState = 'controlled' | 'uncontrolled' | 'differs';
@@ -6263,19 +6270,24 @@ export const GUARD_DIFFERENCE_INFO: Record<GuardDifference, string> = {
   "bench_rows": "Different rows were held out, so the headlines are graded on different cells.",
   "evaluator_id": "Different evaluators graded the headlines.",
   "models": "The target pipelines ran different models.",
-  "origin": "The campaigns started from different origins.",
-  "budget": "The campaigns declared different budgets, stopping rules or determinism clamps.",
-  "defaults": "The campaigns were declared over different code defaults, so a key neither set ran at different values.",
-  "optimizer_models": "The optimizers called different models, so a gap between two headlines is the model's as much as the method's.",
-  "human_intervened": "An operator steered, skipped or model-overrode a cycle on a campaign's line.",
   "origin_reading": "Campaigns on one bench set read the same origin apart beyond its own noise under one formula, so the backend or a judge moved between them — a change no stamp names.",
+  "origin_and_optimizer": "origin and optimizer both differ",
+  "unfenced": "a search not fenced in the campaign read against could read other searches' measurements",
+  "ruler_version": "the searches read different ruler versions, or one no record names",
+  "budget": "the campaigns ran under different budgets, stopping rules or determinism clamps",
+  "bench_trigger": "the campaigns graded their held-out rows at different moments",
+  "halt_at_fitness": "the campaigns halt at different fitnesses",
+  "defaults": "the campaigns were declared over different code defaults, so a key neither set ran at different values",
+  "optimizer_models": "the optimizers called different models, so a gap is the model's as much as the method's",
+  "human_intervened": "an operator steered, skipped, rewound, forked or model-overrode a cycle on a campaign's line",
+  "draws_unpaired": "the sides ran different draws, so a gap carries the noise between draws",
 };
 
 // Mirror of application/evidence/head_to_head.py::GUARD_STATE_INFO, in display order.
 export const GUARD_STATE_INFO: Record<GuardState, GuardStateInfo> = {
-  "controlled": { label: "controlled", sentence: "One quantity, as declared: every search was fenced and stands in one campaign, on its bank, split, held-out rows, evaluator, target model, origin and budget, with one optimizer model set and no operator's steer." },
-  "uncontrolled": { label: "not controlled", sentence: "One quantity, undeclared: nothing read here differs, and a search not fenced in one campaign, or one a launch act ran on, could read other searches' measurements, take an operator's steer or re-run its own rounds." },
-  "differs": { label: "differs", sentence: "Not one quantity: what graded or bounded these headlines differs, so a gap between two is not the optimizer's alone." },
+  "controlled": { label: "controlled", sentence: "One quantity, and origin or optimizer alone apart: every search was fenced in one campaign, on its ruler version, budget, defaults and optimizer models, its draws paired, with no operator's steer or act." },
+  "uncontrolled": { label: "not controlled", sentence: "One quantity, so its verdict is served, but the searches ran apart on more than one origin or optimizer: a gap between two headlines is not that one's alone." },
+  "differs": { label: "differs", sentence: "Not one quantity: what graded these headlines differs, so no verdict is served." },
 };
 
 // Mirror of application/evidence/head_to_head.py::VERDICT_ABSENT_INFO, in display order.
@@ -6335,7 +6347,7 @@ export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'outer_ar
 
 // Mirror of application/pipeline_responses.py::STEER_OUTSIDE_INFO, in display order.
 export const STEER_OUTSIDE_INFO: Record<'babysat' | 'refused', SteerOutsideInfo> = {
-  "babysat": { title: "This steer leaves what the campaign permits, so the branch is marked babysat.", detail: "Steering to it marks this branch — and every round after it — operator-babysat: it pairs in no head-to-head, and no difficulty ruler is fitted on its cells. Its cells still replay wherever the same configuration is measured. Pick a permitted model to keep a clean branch.", tone: "warn" },
+  "babysat": { title: "This steer leaves what the campaign permits, so the branch is marked babysat.", detail: "Steering to it marks this branch — and every round after it — operator-babysat: a head-to-head reads it as not controlled, and no difficulty ruler is fitted on its cells. Its cells replay wherever the same configuration is measured. Pick a permitted model to keep it clean.", tone: "warn" },
   "refused": { title: "This steer leaves what the campaign permits.", detail: "Steering outside it is a babysit act this account may not take. Pick a permitted model.", tone: "danger" },
 };
 
@@ -6944,7 +6956,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [ACTIVITY_WINDOW_INFO, ["15m", "30m", "1h", "3h", "1d", "2d", "1w", "1mo", "1y"]],
   [COUPLING_SEVERITY_TONE, ["refused", "collision", "inert"]],
   [SETUP_STEP_TITLES, ["optimizer", "data", "scoring", "pipeline", "head_to_head", "run"]],
-  [GUARD_DIFFERENCE_INFO, ["instrument_id", "dataset_hash", "split", "bench_rows", "evaluator_id", "models", "origin", "budget", "defaults", "optimizer_models", "human_intervened", "origin_reading"]],
+  [GUARD_DIFFERENCE_INFO, ["instrument_id", "dataset_hash", "split", "bench_rows", "evaluator_id", "models", "origin_reading", "origin_and_optimizer", "unfenced", "ruler_version", "budget", "bench_trigger", "halt_at_fitness", "defaults", "optimizer_models", "human_intervened", "draws_unpaired"]],
   [GUARD_STATE_INFO, ["controlled", "uncontrolled", "differs"]],
   [VERDICT_ABSENT_INFO, ["under_two_cells", "pending"]],
   [SUBJECT_KIND_LABELS, ["campaign", "cycle", "candidate"]],

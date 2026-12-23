@@ -1,7 +1,7 @@
 """Two ``new`` calls on an unchanged declaration share the root cycle id and origin score, then diverge."""
 
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import Annotated, Any, Literal, NamedTuple, TypedDict, assert_never
 
 from pydantic import Field
@@ -9,7 +9,7 @@ from pydantic import Field
 from promptpotter.domain.bench import DatasetSplit, PassRefusal
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.paired_reading import CellSet
-from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.records.lineage import LaunchClockRecord
 from promptpotter.domain.spend import Budget, CeilingMeter
@@ -20,7 +20,7 @@ from promptpotter.shared.worded import Worded
 
 
 class BenchSet(FrozenModel):
-    """The bench set and grader behind a headline; two compare only where every field agrees."""
+    """The bench set and grader behind a headline; two compare only where `graded_apart` names nothing."""
 
     # `instrument_of`: the id a pair refuses two members across.
     instrument_id: str
@@ -51,6 +51,19 @@ def bench_set_of(
         models={} if origin_params is None else origin_params.models,
         origin=origin,
     )
+
+
+def graded_apart(graded: Sequence[tuple[BenchSet, CellIdentity]]) -> list[str]:
+    """THE rule of what makes two bench headlines two quantities, asked by the mint before money and by every read:
+    each `BenchSet` field *graded* disagrees on, less the origin, a factor a comparison may vary. Cells of another
+    identity are another instrument's."""
+    if not graded:
+        return []
+    first, identity = graded[0]
+    moved = {f for ran, _ in graded for f in BenchSet.model_fields if getattr(ran, f) != getattr(first, f)}
+    if any(held != identity for _, held in graded):
+        moved.add("instrument_id")
+    return [f for f in BenchSet.model_fields if f in moved and f != "origin"]
 
 
 class StoppingRule(FrozenModel):
@@ -124,7 +137,7 @@ Purpose = Annotated[Optimize | Compare, Field(discriminator="kind")]
 
 
 def run_clamp(clamp: DeterminismClamp | None, draw: int | None) -> DeterminismClamp | None:
-    """The clamp a run draws and sends under. A head-to-head pins one seed on every root (`PINNED_LOOP_KEYS`), so a
+    """The clamp a run draws and sends under. A head-to-head's roots declare one seed, so a
     root's *draw* enters it: else N roots of one treatment make one draw and read as a tight interval. Roots of one
     draw share it (common random numbers), so a pair's difference carries no draw-to-draw noise."""
     if clamp is None or clamp.seed is None or draw is None:
@@ -156,10 +169,6 @@ class RunSpec(FrozenModel):
     environment: Environment
     bench_defaults_pin: str = Field(min_length=1)
 
-    def shared_part(self) -> RunSpec:
-        """What every arm of a head-to-head declares alike: its loop is `PINNED_LOOP_KEYS`' only."""
-        return RunSpec(**{**dict(self), "loop": _pinned(self.loop, PINNED_LOOP_KEYS)})
-
 
 class RunDeclaration(FrozenModel):
     """What a campaign, an L4 seat and a head-to-head arm each ARE: its spec and its purpose."""
@@ -167,27 +176,6 @@ class RunDeclaration(FrozenModel):
     spec: RunSpec
     # What fences its search; the campaign it is filed under is no part of it (`CampaignRootRecord`).
     purpose: Purpose
-
-
-# The loop keys every arm of a head-to-head runs alike.
-PINNED_LOOP_KEYS: dict[str, Any] = {
-    "dataset_split": True,
-    "bench_trigger": True,
-    "optimization": {"lives": True, "determinism": True},
-}
-
-
-def _pinned(loop: Mapping[str, Any], keys: Mapping[str, Any]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key, sub in keys.items():
-        if key not in loop:
-            continue
-        value = loop[key]
-        if not isinstance(sub, dict):
-            out[key] = value
-        elif pinned := _pinned(value, sub):
-            out[key] = pinned
-    return out
 
 
 class RunsWithParam(StrictModel):
