@@ -871,8 +871,8 @@ class FakeBackend:
         self.between: Between | None = None
         self.acting: asyncio.Future[None] | None = None
         # Every cell out, in the order sent: a walk takes its rows in that order, so the first one out is
-        # the one cell whose answer lands on its own.
-        self.out: list[object] = []
+        # the one cell whose answer lands on its own. Each holds the loop turns left of its lag.
+        self.out: list[list[int]] = []
         # Whether the cell *before_answer* is awaited before is that first one: the next row its walk reads.
         self.at_head = False
         # How far apart, in loop turns, cells out at once land: each its own draw of 0 to 3 times this.
@@ -958,10 +958,11 @@ class FakeBackend:
                     return _json(200, answer, request)
 
                 async def answered() -> httpx.Response:
-                    self.out.append(cell := object())
+                    self.out.append(cell := [lag])
                     try:
-                        for _ in range(lag):
+                        while cell[0]:
                             await asyncio.sleep(0)
+                            cell[0] -= 1
                         if self.acting is not None:
                             await asyncio.shield(self.acting)
                         self.at_head = self.out[0] is cell
@@ -970,7 +971,7 @@ class FakeBackend:
                             self.acting = asyncio.ensure_future(rest)
                         return _json(200, answer, request)
                     finally:
-                        self.out.remove(cell)
+                        self.out = [other for other in self.out if other is not cell]
 
                 return answered()
             case _:

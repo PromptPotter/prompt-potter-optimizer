@@ -1066,7 +1066,7 @@ def a_lever_arm_runs_its_overlay(leg: ServedLeg) -> Iterator[str]:
         laid = {line["arm"]: line["state"]["overlay"] for line in cycle.own if line["record_type"] == "arm"}
         ran: defaultdict[str, set[str]] = defaultdict(set)
         for line in cycle.own:
-            if line["record_type"] == "sample_scored":
+            if line["record_type"] == "sample_scored" and line["result"]["error"] is None:
                 cell = line["result"]["pipeline_data"]["cell_report"]
                 ran[json.dumps(laid[line["individual_id"]])].add(cell[INNER_CAMPAIGN_KEY])
         pressed = [r["proposals"] for r in cycle.own if r["record_type"] == "round_proposed" and r["submitted"]]
