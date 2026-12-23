@@ -6548,7 +6548,7 @@ def _b2_readdressed(tree: StepTree, moved: Mapping[str, str]) -> None:
 
 # ---- lv1: what L4 varies is a lever a manifest row declares -----------------------------------------------------------
 
-# The keys the key this step leaves opened to an outer run in member code (`outer_levers`), by member.
+# The keys the key this step leaves opened to an outer run in member code, by member.
 _LV1_LEVERS = {
     "l1_generate": ["output_schema_field_names"],
     "l1_critique": ["layout"],
