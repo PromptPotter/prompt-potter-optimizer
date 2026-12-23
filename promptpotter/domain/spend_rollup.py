@@ -102,7 +102,7 @@ class SpendBucket(StrictModel):
 
     @property
     def incurred_tokens(self) -> TokenAccount:
-        """What the calls read and wrote, a replay's input and output included, as `incurred_usd` holds its price."""
+        """What the calls read and wrote, a replay's included less its cache counts, as `incurred_usd` holds its price."""
         billed = TokenAccount(
             input=self.input_tokens,
             output=self.output_tokens,
@@ -169,7 +169,7 @@ class SpendBucket(StrictModel):
                 self.unpriced_parts += 1
                 self.unpriced_tokens += in_tok + out_tok
         else:
-            self._replayed += TokenAccount(input=in_tok, output=out_tok)
+            self._replayed += TokenAccount(input=in_tok, output=out_tok, reasoning=part.reasoning_tokens)
 
     def absorb(self, other: SpendBucket) -> None:
         for figure in (*_SENT, *_INCURRED):
