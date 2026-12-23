@@ -7,6 +7,7 @@ from typing import Any, NamedTuple, Unpack
 
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
+from promptpotter.domain.command_events import CampaignRootRecord
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
@@ -340,21 +341,22 @@ class CampaignStore:
     def root_subject(self, campaign_id: str) -> Subject:
         return Subject(campaign_id, inside=self.inside)
 
-    def campaign_of(self, root: Campaign) -> str | None:
-        """The name of the campaign *root* stands in, off the account's log; ``None`` where it joined none."""
-        return self._commands.book().campaign_of(self.root_subject(root.campaign_id))
+    def standing(self, root: Campaign) -> CampaignRootRecord | None:
+        """The line *root* stands in a campaign by, off the account's log; ``None`` where it stands in none."""
+        return self._commands.book().standing_root(self.root_subject(root.campaign_id))
 
-    def roots(self, campaign: str) -> list[Campaign]:
-        """The roots standing in *campaign*, oldest first: one its log names and no manifest does (its mint cut short,
-        or its delete done) stands in none."""
-        held = [root for root in self.list_campaigns(lifecycle="all") if self.campaign_of(root) == campaign]
-        return sorted(held, key=lambda root: root.created_at)
+    def roots(self, campaign: str) -> dict[str, Campaign]:
+        """The roots standing in *campaign* by their names there, oldest first: one its log names and no manifest does
+        (its mint cut short, or its delete done) stands in none."""
+        listed = sorted(self.list_campaigns(lifecycle="all"), key=lambda root: root.created_at)
+        lines = [(line, root) for root in listed if (line := self.standing(root)) is not None]
+        return {line.name: root for line, root in lines if line.campaign == campaign}
 
     def hold_campaign(self, campaign: str, job_id: str) -> str:
-        """*job_id*'s hold of the name *campaign* on the account's book, under the admission gate its caller holds: what one act
-        pays toward, declares and mints under it, no other plans past. Never waited on, since the act pays: a second
-        act is refused while another job's claim of it holds on the account's money (`ChargeBook.money`), before its
-        first paid call. The hold's id."""
+        """*job_id*'s hold of the name *campaign* on the account's book, under the admission gate its caller holds:
+        what one act pays toward, declares and mints under it, no other plans past. Never waited on, since the act
+        pays: a second act is refused while another job's claim of it holds on the account's money
+        (`ChargeBook.money`), before its first paid call. The hold's id."""
         holder, money = self._charges.claimer_of(campaign), self._charges.money()
         theirs = None if holder in (None, job_id) else money.of_subject("campaign_name", campaign, holder)
         if theirs is not None and theirs.hold_id in money.open:

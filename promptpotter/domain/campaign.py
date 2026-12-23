@@ -268,6 +268,7 @@ class Campaign(FrozenModel):
 
     campaign_id: str
     dataset_name: str
+    # What an operator calls it, free text: it keys nothing (a root's name in its campaign: `CampaignRootRecord.name`).
     label: str = ""
     created_at: str
     root_cycle_id: str
@@ -279,11 +280,6 @@ class Campaign(FrozenModel):
     # and treatment in its campaign (`CampaignRootRecord.draw`); ``None`` draws under its run seed alone.
     draw: int | None = Field(None, ge=1)
     lifecycle_status: LifecycleStatus = "active"
-
-    @property
-    def root_name(self) -> str:
-        """What its campaign calls this root: its label, or its id where it holds none."""
-        return self.label or self.campaign_id
 
     @property
     def root_hop(self) -> CycleHop:

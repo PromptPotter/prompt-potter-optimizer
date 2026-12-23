@@ -251,7 +251,7 @@ class HeadToHeadRow(StrictModel):
 
     subject: str
     campaign_id: str
-    label: str = Field(description="What its campaign calls it; its optimizer where it stands in none.")
+    root_name: str | None = Field(description="What its campaign calls it; null where it stands in none.")
     optimizer: str
     swapped_in: list[str] = Field(description="Members this arm's optimizer walks and some other arm's does not.")
     purpose: Purpose
@@ -340,13 +340,16 @@ class _Entry(NamedTuple):
 
 def _campaign_read(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
     """The campaign most of *roots* stand in; a tie goes to the oldest's, so they are oldest first."""
-    standing = [(stores, name) for stores, root in roots if (name := stores.campaigns.campaign_of(root)) is not None]
+    standing = [
+        (stores, line.campaign) for stores, root in roots if (line := stores.campaigns.standing(root)) is not None
+    ]
     if not standing:
         return None
     names = [name for _, name in standing]
     most = max(dict.fromkeys(names), key=names.count)
     stores = next(stores for stores, name in standing if name == most)
-    return ReadCampaign(most, stores.campaigns.roots(most)[0].declaration.spec.shared_part())
+    oldest = next(iter(stores.campaigns.roots(most).values()))
+    return ReadCampaign(most, oldest.declaration.spec.shared_part())
 
 
 def comparison_grader(
@@ -496,6 +499,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         if (start := epoch_seconds(run.started_at)) is not None and (end := epoch_seconds(run.finished_at)) is not None
     ]
     left: list[ArmAct] = stores.campaigns.read(hop, ARM_ACTS)
+    joined = stores.campaigns.standing(campaign)
     member = GuardMember(
         purpose=campaign.declaration.purpose,
         bench_set=bench_set_of(
@@ -514,13 +518,13 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         optimizer_models=tuple(sorted({selected.model(node) for node in selected.llm_nodes})),
         human_intervened=reading.human_intervened,
         left_comparison=tuple(left),
-        campaign=stores.campaigns.campaign_of(campaign),
+        campaign=None if joined is None else joined.campaign,
     )
     return _Entry(
         row=HeadToHeadRow(
             subject=reading.key,
             campaign_id=campaign_id,
-            label=config.optimization.optimizer if member.campaign is None else campaign.root_name,
+            root_name=None if joined is None else joined.name,
             optimizer=config.optimization.optimizer,
             # Set once every arm is read: what an arm was swapped in for is a fact of the set.
             swapped_in=[],

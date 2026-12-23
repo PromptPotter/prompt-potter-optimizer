@@ -334,14 +334,14 @@ def _refuse_off_record(plans: Sequence[CyclePlan]) -> None:
     name = _arm_of(first).head_to_head_id
     standing = campaigns.roots(name)
     if standing:
-        oldest = standing[0]
+        called, oldest = next(iter(standing.items()))
         shared, origin = oldest.declaration.spec.shared_part(), oldest.root_content_hash
         identity = drawn_partition(campaigns, oldest.root_hop).cell_identity
-        stood_by = f"its root {oldest.root_name} of {oldest.created_at}"
+        stood_by = f"its root {called} of {oldest.created_at}"
     else:
         shared, origin, identity = first.spec.shared_part(), first.origin_hash, first.drawn.cell_identity
         stood_by = f"arm {_arm_of(first).arm_key}"
-    taken = {root.root_name: root.campaign_id for root in standing}
+    taken = {key: root.campaign_id for key, root in standing.items()}
     for plan in plans:
         arm, own = _arm_of(plan).arm_key, plan.spec.shared_part()
         differs = [field for field in RunSpec.model_fields if getattr(shared, field) != getattr(own, field)]
@@ -365,7 +365,7 @@ def _drawn(plan: CyclePlan, campaign: str) -> tuple[CyclePlan, int]:
     """*plan* as a root of *campaign*, read under its hold: fenced at the ruler version its oldest standing fenced
     root holds, whose rounds have moved the tenant's since, and the draw after the last one filed there."""
     stores = plan.session.store
-    fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign))
+    fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign).values())
     held = next((fence for fence in fences if isinstance(fence, Compare)), None)
     fence = Compare(ruler_version=stores.ruler.version()) if held is None else held
     last = stores.commands.book().last_draw(campaign, plan.origin_hash, plan.treatment.digest)
@@ -463,7 +463,6 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         treatment=plan.treatment,
         declaration=declaration,
         draw=draw,
-        label="" if seat is None else seat.arm_key,
         lifecycle_status="active",
     )
     at = CampaignCycle(campaign, hop.cycle_id)
@@ -481,6 +480,7 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         joined = CampaignRootRecord(
             subject=campaigns.root_subject(campaign.campaign_id).key,
             campaign=seat.head_to_head_id,
+            name=seat.arm_key,
             state="joined",
             origin=campaign.root_content_hash,
             treatment=campaign.treatment.digest,

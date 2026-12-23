@@ -1,0 +1,106 @@
+{
+  "campaign_id": "justlogic.d234__7ac967",
+  "dataset_name": "justlogic/d234",
+  "label": "",
+  "created_at": "2026-12-23T15:13:14.949113Z",
+  "root_cycle_id": "cycle_23e9eefedefd",
+  "root_content_hash": "b4046e382c2d",
+  "treatment": {
+    "optimizer": "capo",
+    "version": "v1.0",
+    "prompt_hashes": {
+      "capo_crossover": "52873f4df561eaa3",
+      "capo_mutate": "f2ad737d640ea7b5",
+      "capo_init": "75bc11046cd6a1a9"
+    },
+    "manifest": "7dd1d849dd6f6855",
+    "behaviour": "7d6e72eb6baea658"
+  },
+  "declaration": {
+    "spec": {
+      "dataset_hash": "bfbb24c2a8cbc9cc2ec08972eec0a03c",
+      "run_seed": null,
+      "loop": {
+        "sp_budget_origin": 14,
+        "optimizer_narrowing": {
+          "llm_only": {
+            "param_keys": [],
+            "prompt_fields_held": [],
+            "param_allowed_values": {}
+          }
+        },
+        "dataset_split": {
+          "bench": 10,
+          "demo": 10
+        },
+        "bench_trigger": "at_end",
+        "optimization": {
+          "optimizer": "capo",
+          "nodes": {
+            "blocks": {
+              "config": {
+                "block_size": 5,
+                "max_blocks": 4
+              }
+            },
+            "paired_t": {
+              "config": {
+                "alpha": 0.2
+              }
+            },
+            "survival": {
+              "config": {
+                "size": 4
+              }
+            },
+            "capo_init": {
+              "config": {
+                "size": 4,
+                "k_max": 2
+              }
+            },
+            "mating": {
+              "config": {
+                "offspring": 2
+              }
+            },
+            "few_shot": {
+              "config": {
+                "k_max": 2
+              }
+            }
+          },
+          "origin_gate": "off",
+          "determinism": {
+            "temperature": null,
+            "seed": 0,
+            "route_order": null
+          }
+        }
+      },
+      "budget": {
+        "usd": 1000.0,
+        "rounds": 0
+      },
+      "environment": {
+        "connector": "termnorm",
+        "target": {
+          "evaluator": {
+            "length": "clamp(keep(tokens, 0.08, 692))",
+            "objective": "clamp(length * (0.2 + 0.8 * fitness))"
+          }
+        }
+      },
+      "bench_defaults_pin": "97c5ac8565550b1e"
+    },
+    "purpose": {
+      "kind": "compare",
+      "arm": {
+        "head_to_head_id": "h2h",
+        "arm_key": "capo",
+        "replicate": 1
+      }
+    }
+  },
+  "lifecycle_status": "active"
+}

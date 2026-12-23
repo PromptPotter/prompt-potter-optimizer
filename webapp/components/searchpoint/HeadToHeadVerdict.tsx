@@ -123,7 +123,7 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
     wrap: true,
     cell: (r) => (
       <span className="ev-badges">
-        {r.label}
+        {r.root_name ?? r.optimizer}
         <GuardBadge guard={r.guard} />
         {r.bench_set === null && <Badge>no headline</Badge>}
         {r.status.stop_reason !== null && STOP_REASON_INFO[r.status.stop_reason].outcome === "failed" && (

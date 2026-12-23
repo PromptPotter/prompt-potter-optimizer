@@ -355,8 +355,8 @@ def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWi
         tags.append(HierarchyTag(kind="lifecycle", value=status, label=LIFECYCLE_STATUS_LABELS[status].lower()))
     if CONNECTORS.get(campaign.connector).self_optimization:
         tags.append(HierarchyTag(kind="self_optimization", value="l4", label="L4"))
-    if (name := stores.campaigns.campaign_of(campaign)) is not None:
-        tags.append(HierarchyTag(kind="campaign", value=name, label=f"{campaign.root_name} of {name}"))
+    if (line := stores.campaigns.standing(campaign)) is not None:
+        tags.append(HierarchyTag(kind="campaign", value=line.campaign, label=f"{line.name} of {line.campaign}"))
     return tags
 
 

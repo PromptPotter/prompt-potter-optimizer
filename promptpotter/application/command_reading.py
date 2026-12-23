@@ -181,8 +181,8 @@ def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job] | None:
 
 
 def campaign_roots(stores: Stores, campaign: str) -> dict[str, Campaign]:
-    """Each root standing in *campaign* by its name there (`Campaign.root_name`), oldest first."""
-    return {root.root_name: root for root in stores.campaigns.roots(campaign)}
+    """Each root standing in *campaign* by its name there (`CampaignRootRecord.name`), oldest first."""
+    return stores.campaigns.roots(campaign)
 
 
 class RefusedArm(FrozenModel):

@@ -6542,6 +6542,117 @@ def _b2_readdressed(tree: StepTree, moved: Mapping[str, str]) -> None:
             raise StepRefusedError(path, f"still holds {stray} after the walk")
 
 
+# ---- b4a64a69 → cmp2a: a campaign is its roots' lines, and a root holds its draw ----------------------------------
+
+
+def _roots_stand_on_their_lines(tree: StepTree) -> None:
+    """cmp2a: an arm's manifest files its draw and its fence's ruler version, and names no head-to-head; the account's
+    command log files the root's line under its own arm key; a `groups/` file goes. An arm no group file stood for
+    keeps no version, and a deleted arm's draw is on no file: counted, dropped. The log is written first, so a walk
+    cut short files each line once."""
+    standing: dict[Path, list[tuple[Path, dict[str, Any]]]] = {}
+    for path in tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)):
+        doc = tree.json(path)
+        if "arm" in doc["declaration"]["purpose"]:
+            log = tree.home / _PROJECTS / path.parents[2].name / ".workspace/commands.jsonl"
+            standing.setdefault(log, []).append((path, doc))
+    for log in tree.files(f"{_PROJECTS}/*/.workspace/commands.jsonl"):
+        _cmp2a_draws_dropped(tree, log)
+    for log, arms in standing.items():
+        _cmp2a_joined(tree, log, sorted(arms, key=lambda arm: arm[1]["created_at"]))
+    for path, doc in itertools.chain.from_iterable(standing.values()):
+        arm = doc["declaration"]["purpose"]["arm"]
+        group = path.parents[2] / "groups" / f"{arm['head_to_head_id']}.json"
+        held = group in tree.files(f"{group.relative_to(tree.home).as_posix()}")
+        version = tree.json(group)["ruler_version"] if held else None
+        doc["declaration"]["purpose"] = {"kind": "compare", "ruler_version": version}
+        tree.write_json(path, doc | {"draw": arm["replicate"]})
+        tree.did[f"arm(s) given their draw{'' if held else ', no ruler version filed'}"] += 1
+    for group in tree.files(*(f"{ws}/groups/*.json" for ws in _WORKSPACES)):
+        tree.remove(group)
+        tree.did["group file(s) gone"] += 1
+        remove_bare_dir(group.parent)
+    for book in tree.files(f"{_PROJECTS}/*/money_book.jsonl"):
+        lines = tree.lines(book)
+        if held_groups := [line for line in lines if line.get("on") == "group"]:
+            for line in held_groups:
+                line |= {"on": "campaign_name", "ledger": PurePosixPath(line["ledger"]).stem}
+            tree.write_lines(book, lines)
+            tree.did["group hold(s) on their campaign's name"] += len(held_groups)
+
+
+def _cmp2a_arm(path: Path, doc: dict[str, Any]) -> tuple[str, str, int]:
+    match doc["declaration"]["purpose"]["arm"]:
+        case {"head_to_head_id": str(campaign), "arm_key": str(name), "replicate": int(draw)} if campaign and name:
+            return campaign, name, draw
+        case unread:
+            raise StepRefusedError(path, f"campaign {doc['campaign_id']} files no arm key it can be named by: {unread}")
+
+
+def _cmp2a_joined(tree: StepTree, log: Path, arms: list[tuple[Path, dict[str, Any]]]) -> None:
+    """One line per arm, in mint order, on its own subject: its asker the last command before its mint naming its key."""
+    text = tree.read(log).decode("utf-8") if log in tree.files(log.relative_to(tree.home).as_posix()) else ""
+    rows = [json.loads(line) for line in text.split("\n") if line.strip()]
+    joined = {row["subject"] for row in rows if row["record_type"] == "campaign_root"}
+    lines = []
+    for path, doc in arms:
+        campaign, name, draw = _cmp2a_arm(path, doc)
+        inside = () if (above := path.parents[3].name) == _PROJECTS else _tree_owner(above)
+        if inside is None:
+            raise StepRefusedError(path, f"its inner tree {above!r} names no owner")
+        subject = f"campaign:{doc['campaign_id']}{f';in={_spelled(inside)}' if inside else ''}"
+        if subject in joined:
+            continue
+        askers = [
+            row["command_id"]
+            for row in rows
+            if (asked := _cmp2a_asked(row)) and asked[0] == campaign and name in asked[1]
+            if row["timestamp"] <= doc["created_at"]
+        ]
+        line = {
+            "record_type": "campaign_root",
+            "subject": subject,
+            "campaign": campaign,
+            "name": name,
+            "state": "joined",
+            "origin": doc["root_content_hash"],
+            "treatment": stable_hash(doc["treatment"]),
+            "draw": draw,
+            "command_id": askers[-1] if askers else None,
+            "timestamp": doc["created_at"],
+        }
+        lines.append(f"{json.dumps(line, separators=(',', ':'), ensure_ascii=False)}\n")
+        tree.did[f"root line(s) filed{'' if askers else ', no command found'}"] += 1
+    tree.write(log, f"{text}{'' if not text or text.endswith(chr(10)) else chr(10)}{''.join(lines)}".encode())
+
+
+def _cmp2a_asked(row: dict[str, Any]) -> tuple[str, list[str]] | None:
+    """The head-to-head a command asked arms of, and their keys."""
+    if row["record_type"] != "command" or not (asked := row["payload"].get("head_to_head")):
+        return None
+    return asked["head_to_head_id"], [arm["arm_key"] for arm in asked["arms"]]
+
+
+def _cmp2a_draws_dropped(tree: StepTree, log: Path) -> None:
+    """Each arm of a group file its command's job minted whose manifest is gone, named: its draw is on no file."""
+    rows = [row for _, _, row in _raw_rows(tree, log) if row]
+    groups = {path.stem for path in tree.files(f"{log.parents[1].relative_to(tree.home).as_posix()}/groups/*.json")}
+    asked = {row["command_id"]: held[0] for row in rows if (held := _cmp2a_asked(row)) and held[0] in groups}
+    boxes = [line for box in tree.files(f"{_JOBS}/box.jsonl") for line in tree.lines(box)] if asked else []
+    minted = {line["job_id"]: line["hop"] for line in boxes if line.get("hop")}
+    for row in rows:
+        effect = row.get("effect") or {}
+        if row["record_type"] != "command_ack" or row["command_id"] not in asked or effect.get("kind") != "launched":
+            continue
+        for launch in effect["launches"]:
+            hop = minted.get(launch["job_id"]) or launch["hop"]
+            if hop is None or not launch.get("arm"):
+                continue
+            manifest = log.parents[1] / "campaigns" / hop["campaign_id"] / "campaign.json"
+            if not tree.files(manifest.relative_to(tree.home).as_posix()):
+                tree.did[f"deleted arm's draw dropped: {asked[row['command_id']]}:{launch['arm']}"] += 1
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -6890,5 +7001,11 @@ STEPS: tuple[Step, ...] = (
         "b4a64a69a794c846",
         "b2: a grader is a part that sends; an answer names no grader",
         _graders_are_parts,
+    ),
+    Step(
+        "b4a64a69a794c846",
+        "00e9bbaf587bb68e",
+        "cmp2a: a campaign is its roots' lines; a root holds its draw",
+        _roots_stand_on_their_lines,
     ),
 )

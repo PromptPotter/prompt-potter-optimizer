@@ -1,6 +1,6 @@
 """What was ASKED: the events of the account's command log (`store/command_log.py`), never a cycle
-ledger's, which keeps what happened; and which roots each campaign holds. A command is its filing and the status events after it; its
-status is their fold by `COMMAND_TRANSITIONS`."""
+ledger's, which keeps what happened, and which roots each campaign holds. A command is its filing and the
+status events after it; its status is their fold by `COMMAND_TRANSITIONS`."""
 
 from functools import cache
 from typing import Annotated, Any, Literal, Self, get_args
@@ -150,6 +150,8 @@ class CampaignRootRecord(FrozenModel):
     # The root's own (`Subject.key`).
     subject: SpelledSubject
     campaign: ArmName
+    # What *campaign* calls it, always filed: no other root standing there is called so.
+    name: str = Field(min_length=1)
     state: Literal["joined", "left"]
     origin: str
     treatment: str
