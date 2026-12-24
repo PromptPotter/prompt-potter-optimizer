@@ -124,8 +124,8 @@ def walked_answers(stores: Stores, cells: Iterable[WalkedCell], *, cold: bool) -
     """Rejoined with what a compaction moved where *cold* (`Evaluator.reads_cold`), so no other read pays for it."""
     return [
         (stores.archive.whole(stored) if cold else stored).cell
-        for _, answer, _ in cells
-        if (stored := stores.archive.answer(answer)) is not None
+        for cell in cells
+        if (stored := stores.archive.answer(cell.answer)) is not None
     ]
 
 

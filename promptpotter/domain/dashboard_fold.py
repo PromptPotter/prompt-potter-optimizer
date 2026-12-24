@@ -127,7 +127,7 @@ def build_candidate_rows(
 def _selection(close: RoundClosedRecord) -> list[int]:
     arms = close.cells
     longest = arms[max(arms, key=lambda k: (len(arms[k]), k))] if arms else []
-    return list(dict.fromkeys(close.positions[key] for key, _, _ in longest))
+    return list(dict.fromkeys(close.positions[cell.key] for cell in longest))
 
 
 def served_rounds(
