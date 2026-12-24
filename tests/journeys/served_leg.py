@@ -1581,15 +1581,23 @@ def a_waiting_send_names_holds_that_were_open(leg: ServedLeg) -> Iterator[str]:
     """Each `send_waiting` line names what it waits on: holds of the book, each at the node and bound the wait
     says, and each open when it was filed. Open = not yet billed on this ledger: no `token_usage` line of a sent
     part of that hold stands before the wait; a hold released unbilled before the wait is not told (the book and
-    the ledger share no order). On `CAPPED_GRADED` some node's send waits on a cell's hold."""
-    told = False
+    the ledger share no order). Each `send_admitted` closes one wait filed before it: the hold taken carries that
+    wait's id, at its node. On `CAPPED_GRADED` some node's send waits on a cell's hold, and some wait closes."""
+    told = closed = False
     for cycle in leg.cycles:
         billed: set[str] = set()
+        waiting: dict[str, str] = {}
         for at, line in enumerate(cycle.own):
             if line["record_type"] == "token_usage" and line["money"]["record_type"] == "sent":
                 billed.add(line["money"]["hold_id"])
+            if line["record_type"] == "send_admitted":
+                closed, node = True, waiting.pop(line["hold_id"], None)
+                taken = cycle.book.holds.get(line["hold_id"])
+                if node is None or taken is None or taken["node"] != node:
+                    yield f"{cycle.entry.address} line {at} admits {line['hold_id']}: {node} waited, the book {taken}"
             if line["record_type"] != "send_waiting":
                 continue
+            waiting[line["hold_id"]] = line["node"]
             where = f"{cycle.entry.address} line {at} ({line['node']})"
             if not line["waits_on"]:
                 yield f"{where} waits on nothing"
@@ -1600,8 +1608,8 @@ def a_waiting_send_names_holds_that_were_open(leg: ServedLeg) -> Iterator[str]:
                 if held["hold_id"] in billed:
                     yield f"{where} waits on hold {held['hold_id']}, billed before it"
                 told |= line["node"] != "backend_cell" and held["node"] == "backend_cell"
-    if leg.workspace.name == CAPPED_GRADED and not told:
-        yield "held vacuously: no node's send waited on a cell's hold"
+    if leg.workspace.name == CAPPED_GRADED and not (told and closed):
+        yield f"held vacuously: a node's send waited on a cell's hold: {told}, a wait closed: {closed}"
 
 
 def a_fork_leaves_its_parent_and_replays_its_cells(leg: ServedLeg) -> Iterator[str]:
