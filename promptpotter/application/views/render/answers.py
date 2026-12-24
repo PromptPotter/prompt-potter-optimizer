@@ -16,10 +16,9 @@ from promptpotter.application.jobs.machine_status import MachineStatusResponse
 from promptpotter.application.jobs.quota import quota_status
 from promptpotter.application.read_params import CycleDashboardParams, CycleExportParams, HierarchyParams, ReadParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
-from promptpotter.application.views.render.evidence import evidence_lines
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.application.views.render.phase import acts_line
-from promptpotter.application.views.render.primitives import _table
+from promptpotter.application.views.render.primitives import _table, served_lines
 from promptpotter.domain.cell_rows import CellsResponse
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
@@ -105,7 +104,7 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
 
 
 def evidence(_params: ReadParams, ev: Evidence, _caller: Caller) -> CommandResult:
-    return CommandResult(data=ev.model_dump(), human="\n".join(evidence_lines(ev)))
+    return CommandResult(data=ev.model_dump(), human="\n".join(served_lines(ev)))
 
 
 def export_written(
