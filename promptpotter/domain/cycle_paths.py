@@ -5,7 +5,8 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal, NamedTuple, NewType, get_args
 
-from pydantic import AfterValidator
+from pydantic import AfterValidator, Field
+from pydantic.fields import FieldInfo
 
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import BadRequestError
@@ -19,9 +20,11 @@ HOP_SEP = "~"
 PROJECTS_DIR = "projects"
 INNER_TREES_DIR = ".inner"
 UNIT_SEP = "::"
+# An id's charset, as a schema states it: a schema's pattern takes no lookahead.
+_ID = r"[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]"
 # Fullmatched, case-folded; no escapes, so the browser's is byte-identical. A trailing dot (so every
 # all-dots traversal segment) and a Windows device name each open another file than the one spelled.
-ID_COMPONENT_PATTERN = r"(?!(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?![a-zA-Z0-9_-]))[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]"
+ID_COMPONENT_PATTERN = rf"(?!(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?![a-zA-Z0-9_-])){_ID}"
 
 ID_COMPONENT_RE = re.compile(ID_COMPONENT_PATTERN, re.IGNORECASE)
 
@@ -34,9 +37,6 @@ def validate_path_component(name: str) -> str:
         )
     return name
 
-
-# An id one path segment holds, read on the ids' own grammar: a family campaign id holds a dot.
-PathComponent = Annotated[str, AfterValidator(validate_path_component)]
 
 # Admit `~` or `:` into the charset and a deep path splits into a DIFFERENT well-formed address.
 if any(ID_COMPONENT_RE.fullmatch(ch) for ch in HOP_SEP + UNIT_SEP):
@@ -251,18 +251,29 @@ class Subject(NamedTuple):
         return f"{stepped}/{self.candidate_id}" if self.candidate_id else stepped
 
 
-def _names_a_cycle(address: str) -> str:
-    try:
-        path = Subject.parse_address(address).path
-    except BadRequestError as exc:
-        raise ValueError(exc.message) from exc
-    if encode_cycle_path(path) != address:
-        raise ValueError(f"{address!r} names a step in a cycle; address the cycle.")
-    return address
+_HOP = f"{_ID}{UNIT_SEP}{_ID}"
 
 
-# A cycle on every wire: its hierarchy address, whole, which `Subject.parse_address` reads back.
-CycleAddress = Annotated[str, AfterValidator(_names_a_cycle)]
+def _address(pattern: str, said: str) -> tuple[FieldInfo, AfterValidator]:
+    """An address a command files: the one *pattern* its schema states and its check holds it to, so a grammar that
+    moves moves the landing key, and a refusal in words."""
+
+    def check(address: str) -> str:
+        if not re.fullmatch(pattern, address):
+            raise ValueError(f"{address!r} is no address of {said}.")
+        try:
+            Subject.parse_address(address)
+        except BadRequestError as exc:
+            raise ValueError(exc.message) from exc
+        return address
+
+    return Field(json_schema_extra={"pattern": f"^{pattern}$"}), AfterValidator(check)
+
+
+# A cycle on every wire, and what a root starts from: a hierarchy address `Subject.parse_address` reads back.
+CycleAddress = Annotated[str, *_address(f"({_HOP}{HOP_SEP})*{_HOP}", "a cycle: `campaign::cycle` and no step")]
+_ROOT = f"({_HOP}{HOP_SEP})*{_ID}({UNIT_SEP}{_ID}(/r[0-9]+/.+)?)?"
+RootAddress = Annotated[str, *_address(_ROOT, "a campaign, its root cycle or a candidate: `…/r<round>/<candidate>`")]
 
 
 def parent_address(cycle_dir: Path, parent_dir: Path) -> str:

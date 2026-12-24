@@ -4047,6 +4047,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           },
@@ -4179,6 +4180,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           }
@@ -4369,6 +4371,7 @@
               {
                 "maxLength": 64,
                 "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$",
                 "type": "string"
               },
               {
@@ -6068,6 +6071,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           }
@@ -8194,6 +8198,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           },
@@ -11913,6 +11918,7 @@
           "dataset_name": {
             "maxLength": 64,
             "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$",
             "title": "Dataset Name",
             "type": "string"
           },
@@ -12033,6 +12039,7 @@
           "dataset_name": {
             "maxLength": 64,
             "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$",
             "title": "Dataset Name",
             "type": "string"
           },
@@ -12155,6 +12162,7 @@
           "dataset_name": {
             "maxLength": 64,
             "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$",
             "title": "Dataset Name",
             "type": "string"
           },
@@ -13055,6 +13063,23 @@
           },
           "output_schema": {
             "additionalProperties": true,
+            "properties": {
+              "additionalProperties": {
+                "const": false
+              },
+              "type": {
+                "enum": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
             "title": "Output Schema",
             "type": "object"
           }
@@ -13360,6 +13385,7 @@
           "dataset_name": {
             "maxLength": 64,
             "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$",
             "title": "Dataset Name",
             "type": "string"
           }
@@ -15073,6 +15099,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           },
@@ -16629,7 +16656,7 @@
             "anyOf": [
               {
                 "maxLength": 1024,
-                "minLength": 1,
+                "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-](::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-](/r[0-9]+/.+)?)?$",
                 "type": "string"
               },
               {
@@ -16665,7 +16692,7 @@
             "anyOf": [
               {
                 "maxLength": 1024,
-                "minLength": 1,
+                "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-](::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-](/r[0-9]+/.+)?)?$",
                 "type": "string"
               },
               {
@@ -19095,6 +19122,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           },
@@ -19151,6 +19179,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           }
@@ -19792,6 +19821,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           },
@@ -20454,6 +20484,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           },
@@ -21597,6 +21628,7 @@
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
             "maxLength": 1024,
             "minLength": 1,
+            "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
           },
@@ -27122,6 +27154,7 @@
               "anyOf": [
                 {
                   "maxLength": 1024,
+                  "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
                   "type": "string"
                 },
                 {
@@ -27695,6 +27728,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "pattern": "^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$",
                   "type": "string"
                 },
                 {

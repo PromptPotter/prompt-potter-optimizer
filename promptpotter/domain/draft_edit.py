@@ -9,7 +9,7 @@ from pydantic.fields import FieldInfo
 
 from promptpotter.domain.campaign_config import CampaignConfig, Knob, OptimizationConfig
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions
-from promptpotter.domain.optimizer_template import PROMPT_FIELDS, authored_output_schema
+from promptpotter.domain.optimizer_template import AUTHORED_ROOT, PROMPT_FIELDS, authored_output_schema
 from promptpotter.domain.pipeline_schema import ParamIntent
 from promptpotter.domain.strict_model import StrictModel, UploadBytes
 
@@ -79,7 +79,9 @@ class NodeOutputEdit(StrictModel):
     where the operator named them."""
 
     node: str = Field(min_length=1)
-    output_schema: Annotated[dict[str, Any], AfterValidator(_bounded_schema), AfterValidator(authored_output_schema)]
+    output_schema: Annotated[
+        dict[str, Any], AfterValidator(_bounded_schema), AfterValidator(authored_output_schema)
+    ] = Field(json_schema_extra=AUTHORED_ROOT)
     answer_fields: list[str] | None = None
 
 

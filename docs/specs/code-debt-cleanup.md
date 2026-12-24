@@ -255,11 +255,14 @@ bl1, 12-24: the box log is run data, so a reset lands every root v0.9.2 wrote)
 framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
 
-- **A stored field whose grammar only a validator holds moves no landing key when it changes** (wm1, 12-24): the key
-  hashes a record's schema, which an `AfterValidator` does not reach, so a root skips the landing and fails at its first
-  read. The command log's subject had it, and is a schema pattern now; the other filed records' fields are not audited.
-  Root: a filed field's grammar is in its schema. **Re-test:** each `AfterValidator` on a filed record's field only
-  shortens what it is given, or its schema states the pattern it holds.
+- **A laid document and a filed reply state less than their load refuses** (wm1, nt1, 12-24): the landing key hashes a
+  record's schema, so a root skips the landing and fails at its first read where only a validator moved. Audited: the
+  addresses, a dataset's name and an authored contract's root state theirs. Open: `pipeline_params.py::_LaidDocument`
+  serves `NodeCall` as a bare map, so neither its keys' types nor `OperatorCall`'s closed contract is stated; and
+  potter's `dispatch/schemas.py::_one_script` and `_free_of_markup` run again on each filed reply, whose schema is the
+  wire's own, so a pattern there moves what a model is sent. Root: a laid document's schema states its call keys, and a
+  filed reply loads by its shape alone. **Re-test:** a retyped `NodeCall` key moves `landing_key.json`, and a filed
+  reply holding a tag loads.
 
 ## R37 · What a scored cell costs the one event loop is its own work, never a recomputation of what already stood
 
