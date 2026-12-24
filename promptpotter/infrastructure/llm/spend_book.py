@@ -19,7 +19,6 @@ from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, co
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.records.money import (
-    Bill,
     CallPrice,
     Hold,
     ReplayMetered,
@@ -61,7 +60,6 @@ from promptpotter.infrastructure.llm.telemetry import (
     call_price,
     campaign_priced,
     claim_campaign_price,
-    emit_replay_usage,
     filed_kind,
     token_usage_record,
 )
@@ -722,12 +720,12 @@ class SpendBook:
         assert host is not None, "a nested book names its host's pass"
         return RootFiling(round=self.root_round, role=host.role, arm=host.arm.key)
 
-    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice, bound: Budget | None) -> None:
-        """The price of a replay its run filed on *ledger*, and the bound it meters at where that is unread: the
-        account's book's alone."""
-        at = self.charges.held_on(ledger)
+    def file_replay(self, ledger: Path, *metered: tuple[ReplayPart, CallPrice, Budget | None]) -> None:
+        """The price of each part of a replay its run filed on *ledger*, and the bound it meters at where that is
+        unread: the account's book's alone."""
+        at, on = self.charges.held_on(ledger), self.hold_id
         self.charges.file(
-            ReplayMetered(replay_id=replayed.replay_id, hold_id=self.hold_id, ledger=at, price=price, bound=bound)
+            *(ReplayMetered(replay_id=r.replay_id, hold_id=on, ledger=at, price=p, bound=b) for r, p, b in metered)
         )
 
     def prices_sends(self) -> bool:
@@ -769,9 +767,16 @@ def meter_replay(key: str, spent: Sequence[RecordedSpend], what: str, seconds: M
         for one in spent:
             if one.price.read == "unread":
                 book.refuse_unbounded_replay(one.price.kind, one.bound, f"the replay of {what}")
-    if claim_campaign_price(key):
-        for one in spent:
-            emit_replay_usage(one, duration_s=seconds.get(one.node, 0.0))
+    parts = [ReplayPart(replay_id=uuid.uuid4().hex, kind=one.price.kind) for one in spent]
+    usage = (
+        token_usage_record(
+            node=one.node, usage=one.usage, duration_s=seconds.get(one.node, 0.0), money=part, served_by=one.served_by
+        )
+        for part, one in zip(parts, spent, strict=True)
+    )
+    if claim_campaign_price(key, *usage) and spent and book is not None:
+        metered = ((part, one.price, one.bound) for part, one in zip(parts, spent, strict=True))
+        book.file_replay(bound_ledger("a replay").path, *metered)
 
 
 def draws_on(book: SpendBook, money: Money) -> str:
@@ -964,18 +969,6 @@ class Admission:
         )
         return _Part(part, price, part.usage.input + part.usage.output)
 
-    def _write(self, one: _Part, bill: Bill) -> None:
-        part = one.part
-        record = token_usage_record(
-            node=part.node or self._label.node,
-            usage=part.usage,
-            duration_s=(time.monotonic() - self._started if part.duration_s is None else part.duration_s),
-            money=SentPart(hold_id=bill.hold_id, part=bill.part, kind=bill.price.kind),
-            served_by=part.served_by,
-            sent_at=self._sent_at,
-        )
-        self._ledger.append(record)
-
     def close(self, outcome: SendOutcome) -> None:
         """Each part its reply billed; a bill it says no one read (`ReportedSpend.unread`) closes
         at unknown, its hold kept at its bound. A send whose reply reports nothing closes at no
@@ -999,8 +992,20 @@ class Admission:
         self.closed = True
         self.booked = booked
         bills = self._charges.settle(self._hold_id, self._paid_by, [(one.price, one.tokens) for one in priced])
-        for one, bill in zip(priced, bills, strict=True):
-            self._write(one, bill)
+        took = time.monotonic() - self._started
+        usage = [
+            token_usage_record(
+                node=part.node or self._label.node,
+                usage=part.usage,
+                duration_s=took if part.duration_s is None else part.duration_s,
+                money=SentPart(hold_id=bill.hold_id, part=bill.part, kind=bill.price.kind),
+                served_by=part.served_by,
+                sent_at=self._sent_at,
+            )
+            for (part, *_), bill in zip(priced, bills, strict=True)
+        ]
+        if usage:
+            self._ledger.append(*usage)
 
 
 @contextmanager

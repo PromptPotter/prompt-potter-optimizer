@@ -1,5 +1,4 @@
 import math
-import uuid
 from typing import NamedTuple
 
 from promptpotter.domain.cycle_state import PRICED_KEYS
@@ -12,7 +11,7 @@ from promptpotter.domain.records.money import (
     TokenUsageRecord,
 )
 from promptpotter.domain.spend import Budget, MeterAmount, TokenAccount, TokenUsageKind
-from promptpotter.infrastructure.ledger import append_record, bound_ledger
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.pricing import compute_usd, listed_price
 from promptpotter.infrastructure.run_scope import bound_account, run_scope
 from promptpotter.infrastructure.store.io import write_lock
@@ -138,18 +137,6 @@ class RecordedSpend(NamedTuple):
         return MeterAmount(usd=usd, tokens=self.usage.total)
 
 
-def emit_replay_usage(one: RecordedSpend, *, duration_s: float) -> None:
-    """On the ledger its run bound, naming its price and, where that is unread, the bound it meters at, which its
-    run's book files (`ReplayMetered`); a replay no book admits meters no ceiling and reads unpriced."""
-    ledger = bound_ledger("a replay")
-    part = ReplayPart(replay_id=uuid.uuid4().hex, kind=one.price.kind)
-    append_record(
-        token_usage_record(node=one.node, usage=one.usage, duration_s=duration_s, money=part, served_by=one.served_by)
-    )
-    if (book := run_scope().book) is not None:
-        book.file_replay(ledger.path, part, one.price, one.bound)
-
-
 def token_usage_record(
     *,
     node: str,
@@ -186,15 +173,17 @@ def campaign_priced(key: str) -> bool:
     return campaign is not None and key in read_line(campaign, PRICED_KEYS)
 
 
-def claim_campaign_price(key: str) -> bool:
+def claim_campaign_price(key: str, *metered: TokenUsageRecord) -> bool:
     """Whether this reading of *key* is its campaign's first, which this call claims under the
     campaign's write lock, so two processes holding its cycles price it once; outside a campaign's
-    run every reading is."""
+    run every reading is. The usage it *metered* lands in the claim's own append."""
     campaign = run_scope().priced
     if campaign is None:
+        if metered:
+            append_record(*metered)
         return True
     with write_lock(CampaignLayout(campaign).manifest):
         if key in read_line(campaign, PRICED_KEYS):
             return False
-        append_record(PricedKeyRecord(priced_key=key))
+        append_record(PricedKeyRecord(priced_key=key), *metered)
     return True

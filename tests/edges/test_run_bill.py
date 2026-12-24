@@ -33,11 +33,11 @@ from promptpotter.shared.identity import IdentityContext, TenantId, UserId, defa
 
 
 def _replayed(book: SpendBook, ledger: CycleEventLog, usd: float) -> None:
-    """A replay as `telemetry.py::emit_replay_usage` files it: on its run's ledger, its meter on its run's book."""
+    """A replay as `spend_book.py::meter_replay` files it: on its run's ledger, its meter on its run's book."""
     replay = replayed_call(kind="backend", node="n", input_tokens=10, output_tokens=5)
     assert isinstance(replay.money, ReplayPart)
     ledger.append(replay)
-    book.file_replay(ledger.path, replay.money, priced(usd, kind="backend"), None)
+    book.file_replay(ledger.path, (replay.money, priced(usd, kind="backend"), None))
 
 
 @pytest.mark.usefixtures("run_bound")
