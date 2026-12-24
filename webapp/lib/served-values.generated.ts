@@ -1032,7 +1032,7 @@ export const SERVED: ServedValues = {
      "key": "state",
      "tone": "success",
      "label": "State",
-     "value": "Rounds budget reached",
+     "value": "All its rounds are done",
      "sub": null,
      "detail": null
     }
@@ -1044,16 +1044,16 @@ export const SERVED: ServedValues = {
      "stop_reason": "rounds_budget",
      "glyph": "✓",
      "tone": "success",
-     "label": "Rounds budget reached"
+     "label": "All its rounds are done"
     },
     "attached": false,
     "stop": {
      "stop_reason": "rounds_budget",
      "cause": null,
-     "detail": "4 of 4 rounds, its admitted cap",
+     "detail": "4 of 4 rounds",
      "site": null,
      "at": "2026-01-01T00:00:06Z",
-     "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
+     "said": "All its rounds are done: 4 of 4 rounds"
     },
     "admission": {
      "offers": "start",
@@ -1124,7 +1124,7 @@ export const SERVED: ServedValues = {
        "key": "state",
        "tone": "success",
        "label": "State",
-       "value": "Rounds budget reached",
+       "value": "All its rounds are done",
        "sub": null,
        "detail": null
       }
@@ -1136,16 +1136,16 @@ export const SERVED: ServedValues = {
        "stop_reason": "rounds_budget",
        "glyph": "✓",
        "tone": "success",
-       "label": "Rounds budget reached"
+       "label": "All its rounds are done"
       },
       "attached": false,
       "stop": {
        "stop_reason": "rounds_budget",
        "cause": null,
-       "detail": "4 of 4 rounds, its admitted cap",
+       "detail": "4 of 4 rounds",
        "site": null,
        "at": "2026-01-01T00:00:06Z",
-       "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
+       "said": "All its rounds are done: 4 of 4 rounds"
       },
       "admission": {
        "offers": "start",
@@ -1826,7 +1826,7 @@ export const SERVED: ServedValues = {
      "key": "state",
      "tone": "success",
      "label": "State",
-     "value": "Rounds budget reached",
+     "value": "All its rounds are done",
      "sub": null,
      "detail": null
     }
@@ -1838,16 +1838,16 @@ export const SERVED: ServedValues = {
      "stop_reason": "rounds_budget",
      "glyph": "✓",
      "tone": "success",
-     "label": "Rounds budget reached"
+     "label": "All its rounds are done"
     },
     "attached": false,
     "stop": {
      "stop_reason": "rounds_budget",
      "cause": null,
-     "detail": "4 of 4 rounds, its admitted cap",
+     "detail": "4 of 4 rounds",
      "site": null,
      "at": "2026-01-01T00:00:06Z",
-     "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
+     "said": "All its rounds are done: 4 of 4 rounds"
     },
     "admission": {
      "offers": "start",
@@ -2522,16 +2522,16 @@ export const SERVED: ServedValues = {
     "stop_reason": "rounds_budget",
     "glyph": "✓",
     "tone": "success",
-    "label": "Rounds budget reached"
+    "label": "All its rounds are done"
    },
    "attached": false,
    "stop": {
     "stop_reason": "rounds_budget",
     "cause": null,
-    "detail": "4 of 4 rounds, its admitted cap",
+    "detail": "4 of 4 rounds",
     "site": null,
     "at": "2026-01-01T00:00:06Z",
-    "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
+    "said": "All its rounds are done: 4 of 4 rounds"
    },
    "admission": {
     "offers": "start",
@@ -4916,15 +4916,15 @@ export const SERVED: ServedValues = {
     ],
     "refused_with": null
    },
-   "pausing_note": "Finishing the optimizer's step — will pause after the current sample.",
+   "pausing_note": "Finishing choosing the best of them — will pause after the current sample.",
    "skip_refusal": "No searchpoint is being scored to skip.",
    "stop": {
     "stop_reason": "rounds_budget",
     "cause": null,
-    "detail": "4 of 4 rounds, its admitted cap",
+    "detail": "4 of 4 rounds",
     "site": null,
     "at": "2026-01-01T00:00:06Z",
-    "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
+    "said": "All its rounds are done: 4 of 4 rounds"
    },
    "newest_origin_panel": {
     "positions": [

@@ -5257,7 +5257,7 @@ export interface ShownRun {
   address: string | null;
   /** Why there is none, or whose a followed run is; null where the call named it. */
   said: Said | null;
-  views: ('leader' | 'candidates' | 'spend' | 'heatmap' | 'samples' | 'optimizer')[];
+  views: ('answer' | 'run' | 'money' | 'rows' | 'nodes')[];
 }
 
 /** Record the caller's acceptance of the Terms, server-stamped; a version other
@@ -5627,7 +5627,7 @@ export type Tone = (typeof TONES)[number];
 export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "edit-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "revoke-api-token"] as const;
 
 // The views a host's page may draw (application/host_surface.py::HostView).
-export const HOST_VIEWS = ["leader", "candidates", "spend", "heatmap", "samples", "optimizer"] as const;
+export const HOST_VIEWS = ["answer", "run", "money", "rows", "nodes"] as const;
 
 // How each kind whose `Press` claims the browser door (domain/command_kinds.py::CommandKind.browser) posts its body:
 // read off its mounted route, so the browser folds its senders from this and types no kind.
@@ -6260,6 +6260,7 @@ export interface PanelTriggerInfo {
 export interface LiftSideInfo {
   tone: Tone;
   verdict: string;
+  sentence: string;
 }
 
 export interface ReadingStateInfo {
@@ -6400,7 +6401,7 @@ export const SETUP_STEP_TITLES: Record<SetupStep, string> = {
   "data": "Data",
   "scoring": "Scoring",
   "pipeline": "Pipeline",
-  "run": "Run bounds",
+  "run": "Limits",
 };
 
 // Mirror of application/evidence/head_to_head.py::GUARD_DIFFERENCE_INFO, in display order.
@@ -6513,11 +6514,11 @@ export const ARM_VERDICT_LABELS: Record<'retired' | 'invalid' | 'origin' | 'elec
   "invalid": "invalid — never measured",
   "origin": "origin",
   "elected": "won its round",
-  "uncontested": "advanced uncontested",
-  "selected": "selected",
-  "not_elected": "not elected",
-  "unmeasured": "no cell measured yet",
-  "awaiting": "awaiting election",
+  "uncontested": "went on unopposed",
+  "selected": "picked",
+  "not_elected": "did not win its round",
+  "unmeasured": "not tried yet",
+  "awaiting": "waiting for the rest of its round",
 };
 
 // Mirror of domain/arms.py::ARM_END_INFO, in display order.
@@ -6612,23 +6613,23 @@ export const CELL_BINDINGS: Record<string, CellBinding> = {
 
 // Mirror of domain/cell_rows.py::HARD_SAMPLE_ORDER_LABELS, in display order.
 export const HARD_SAMPLE_ORDER_LABELS: Record<'info_gain' | 'difficulty', string> = {
-  "info_gain": "Info gain",
-  "difficulty": "Hardness",
+  "info_gain": "Most telling",
+  "difficulty": "Hardest",
 };
 
 // Mirror of domain/cell_rows.py::HEATMAP_SCOPE_LABELS, in display order.
 export const HEATMAP_SCOPE_LABELS: Record<'cycle' | 'campaign' | 'dataset', string> = {
-  "cycle": "This cycle",
-  "campaign": "This campaign",
-  "dataset": "All campaigns",
+  "cycle": "This run",
+  "campaign": "This run and its other lines",
+  "dataset": "Every run on these examples",
 };
 
 // Mirror of domain/cell_rows.py::HIT_SPREAD_LABELS, in display order.
 export const HIT_SPREAD_LABELS: Record<HitSpread, string> = {
   "unmeasured": "not measured yet",
-  "never": "never hit",
-  "partly": "partly hit",
-  "always": "always hit",
+  "never": "never right",
+  "partly": "sometimes right",
+  "always": "always right",
 };
 
 // Mirror of domain/cell_rows.py::SPAN_FACT_WORDS, in display order.
@@ -6837,9 +6838,9 @@ export const CELL_SET_NAME_WORDS: Record<CellSetName, string> = {
 
 // Mirror of domain/paired_reading.py::LIFT_SIDE_INFO, in display order.
 export const LIFT_SIDE_INFO: Record<'above' | 'below' | 'spans', LiftSideInfo> = {
-  "above": { tone: "success", verdict: "clears 0" },
-  "below": { tone: "danger", verdict: "clears 0" },
-  "spans": { tone: "quiet", verdict: "could not separate from its reference" },
+  "above": { tone: "success", verdict: "clears 0", sentence: "Better, and by more than luck explains." },
+  "below": { tone: "danger", verdict: "clears 0", sentence: "Worse, and by more than luck explains." },
+  "spans": { tone: "quiet", verdict: "could not separate from its reference", sentence: "Not sure yet: it could be luck." },
 };
 
 // Mirror of domain/paired_reading.py::READING_STATE_INFO, in display order.
@@ -6887,13 +6888,13 @@ export const ROWS_RAN_LABELS: Record<'random' | 'informative' | 'cold', string> 
 // Mirror of domain/phases.py::PHASE_PAUSE_WORDS, in display order.
 export const PHASE_PAUSE_WORDS: Record<CampaignPhase, string> = {
   "init": "starting up",
-  "origin": "scoring origin",
-  "propose": "generating candidates",
-  "measure": "scoring samples",
-  "select": "the optimizer's step",
-  "adapt": "the optimizer's step",
-  "bench": "grading on the bench set",
-  "verify": "grading the verification pass",
+  "origin": "trying your own prompt",
+  "propose": "writing new prompts",
+  "measure": "trying them out",
+  "select": "choosing the best of them",
+  "adapt": "learning from the round",
+  "bench": "checking on examples it never saw",
+  "verify": "checking one of them again",
 };
 
 // Mirror of domain/phases.py::PRODUCER_STATE_INFO, in display order.
@@ -6921,7 +6922,7 @@ export const RUN_PHASE_INFO: Record<RunPhase, RunPhaseInfo> = {
 
 // Mirror of domain/phases.py::STOP_REASON_INFO, in display order.
 export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
-  "rounds_budget": { label: "Rounds budget reached", outcome: "success", category: "limit", has_traceback: false, next_step: "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; else read the review.", grades_selection: true, next_acts: [{ field: "budget.rounds", value: "more", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "readout.log", kind: null, press: null }] },
+  "rounds_budget": { label: "All its rounds are done", outcome: "success", category: "limit", has_traceback: false, next_step: "If it was still getting better, allow it more rounds and let it go on.", grades_selection: true, next_acts: [{ field: "budget.rounds", value: "more", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "readout.log", kind: null, press: null }] },
   "target_hit": { label: "Target reached", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "lives_exhausted": { label: "Out of lives", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "hard_cap_reached": { label: "Arm cap", outcome: "success", category: "limit", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
@@ -6938,7 +6939,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "budget.wall_clock_s", value: "", reads: "", kind: "set-limits", press: null }] },
   "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "fork-cycle", press: null }] },
   "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
-  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "backend_hole": { label: "The backend left an example unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "It failed with a server error, in the words it gave. What was measured is kept: once the backend answers again, resuming asks only for what is missing.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "provider_throttled": { label: "Provider rate-limited", outcome: "halted", category: "external", has_traceback: false, next_step: "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait out its quota, then resume; the refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "key_rejected": { label: "Key rejected", outcome: "halted", category: "external", has_traceback: false, next_step: "Replace the key or token the detail names, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
@@ -7003,14 +7004,14 @@ export const PROMPT_FIELD_INFO: Record<string, PromptFieldInfo> = {
 
 // Mirror of domain/round_ending.py::ROUND_ADVANCE_INFO, in display order.
 export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
-  "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against." },
-  "advanced": { label: "advanced", sentence: "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read." },
-  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and its round's draw held nothing to pair it with the adopted on." },
-  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on its round's draw it has not separated from the adopted." },
-  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No arm was promoted; the line moved on to the round's leader, which the next round mutates from, while the pick stays the last one promoted." },
-  "reelected": { label: "re-elected", sentence: "A layer moved the line after the round, on rows it had already read: nothing advanced." },
-  "held": { label: "held", sentence: "No arm was promoted, and the line stands on its parent." },
-  "unread": { label: "unread", sentence: "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the round neither advances the line nor counts as a stall." },
+  "origin": { label: "origin", sentence: "Your own prompt was tried first: every later pick is compared with it." },
+  "advanced": { label: "advanced", sentence: "The winner beats the best one before it by more than luck explains, on examples new to both." },
+  "advanced_unpaired": { label: "advanced, unpaired", sentence: "A new best one was picked, but this round asked nothing that both it and the one before had answered." },
+  "not_separated": { label: "not separated", sentence: "A new best one was picked, but its lead over the one before is small enough to be luck." },
+  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No new best one. The next round builds on this round's leader; the pick stays the last winner." },
+  "reelected": { label: "re-elected", sentence: "The optimizer moved its pick after the round, on examples already read: nothing new won." },
+  "held": { label: "held", sentence: "Nothing beat the best one so far, so it stands." },
+  "unread": { label: "unread", sentence: "A new best one was picked, but it was not compared with the one before: the round counts neither as a step forward nor as a stall." },
 };
 
 // Mirror of domain/round_health.py::HEALTH_CAUSE_INFO, in display order.
@@ -7065,10 +7066,10 @@ export const LIVES_WORDS: Record<LivesWord, string> = {
 
 // Mirror of domain/scoring.py::SAMPLE_STATUS_LABELS, in display order.
 export const SAMPLE_STATUS_LABELS: Record<'HIT' | 'MISS' | 'ERR' | 'UNSC', string> = {
-  "HIT": "Hit",
-  "MISS": "Miss",
+  "HIT": "Right",
+  "MISS": "Wrong",
   "ERR": "Error",
-  "UNSC": "Unscored",
+  "UNSC": "Not graded",
 };
 
 // Mirror of domain/spend.py::CAP_AXIS_INFO, in display order.

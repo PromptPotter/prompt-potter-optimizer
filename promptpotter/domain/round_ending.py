@@ -87,32 +87,30 @@ class RoundAdvanceInfo(NamedTuple):
 ROUND_ADVANCE_INFO: Worded[RoundAdvance, RoundAdvanceInfo] = Worded(
     {
         RoundAdvance.ORIGIN: RoundAdvanceInfo(
-            "origin", "Round 0 measured the origin every later pick is read against."
+            "origin", "Your own prompt was tried first: every later pick is compared with it."
         ),
         RoundAdvance.ADVANCED: RoundAdvanceInfo(
-            "advanced",
-            "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read.",
+            "advanced", "The winner beats the best one before it by more than luck explains, on examples new to both."
         ),
         RoundAdvance.ADVANCED_UNPAIRED: RoundAdvanceInfo(
             "advanced, unpaired",
-            "An arm was promoted, and its round's draw held nothing to pair it with the adopted on.",
+            "A new best one was picked, but this round asked nothing that both it and the one before had answered.",
         ),
         RoundAdvance.NOT_SEPARATED: RoundAdvanceInfo(
-            "not separated", "An arm was promoted, and on its round's draw it has not separated from the adopted."
+            "not separated", "A new best one was picked, but its lead over the one before is small enough to be luck."
         ),
         RoundAdvance.MOVED_UNCROWNED: RoundAdvanceInfo(
             "moved, uncrowned",
-            "No arm was promoted; the line moved on to the round's leader, which the next round "
-            "mutates from, while the pick stays the last one promoted.",
+            "No new best one. The next round builds on this round's leader; the pick stays the last winner.",
         ),
         RoundAdvance.REELECTED: RoundAdvanceInfo(
-            "re-elected", "A layer moved the line after the round, on rows it had already read: nothing advanced."
+            "re-elected", "The optimizer moved its pick after the round, on examples already read: nothing new won."
         ),
-        RoundAdvance.HELD: RoundAdvanceInfo("held", "No arm was promoted, and the line stands on its parent."),
+        RoundAdvance.HELD: RoundAdvanceInfo("held", "Nothing beat the best one so far, so it stands."),
         RoundAdvance.UNREAD: RoundAdvanceInfo(
             "unread",
-            "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the "
-            "round neither advances the line nor counts as a stall.",
+            "A new best one was picked, but it was not compared with the one before: the round counts neither "
+            "as a step forward nor as a stall.",
         ),
     }
 )

@@ -38,13 +38,13 @@ class CampaignPhase(enum.StrEnum):
 PHASE_PAUSE_WORDS: Worded[CampaignPhase, str] = Worded(
     {
         CampaignPhase.INIT: "starting up",
-        CampaignPhase.ORIGIN: "scoring origin",
-        CampaignPhase.PROPOSE: "generating candidates",
-        CampaignPhase.MEASURE: "scoring samples",
-        CampaignPhase.SELECT: "the optimizer's step",
-        CampaignPhase.ADAPT: "the optimizer's step",
-        CampaignPhase.BENCH: "grading on the bench set",
-        CampaignPhase.VERIFY: "grading the verification pass",
+        CampaignPhase.ORIGIN: "trying your own prompt",
+        CampaignPhase.PROPOSE: "writing new prompts",
+        CampaignPhase.MEASURE: "trying them out",
+        CampaignPhase.SELECT: "choosing the best of them",
+        CampaignPhase.ADAPT: "learning from the round",
+        CampaignPhase.BENCH: "checking on examples it never saw",
+        CampaignPhase.VERIFY: "checking one of them again",
     }
 )
 assert set(PHASE_PAUSE_WORDS) == set(CampaignPhase)
@@ -531,12 +531,11 @@ class StopReasonInfo(NamedTuple):
 STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
     {
         StopReason.ROUNDS_BUDGET: StopReasonInfo(
-            "Rounds budget reached",
+            "All its rounds are done",
             StopOutcome.SUCCESS,
             StopCategory.LIMIT,
             False,
-            "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; "
-            "else read the review.",
+            "If it was still getting better, allow it more rounds and let it go on.",
             True,
             (
                 NextAct(kind=CommandKind.SET_LIMITS, field="budget.rounds", value="more"),
@@ -688,12 +687,12 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             (NextAct(kind=CommandKind.START_RUN),),
         ),
         StopReason.BACKEND_HOLE: StopReasonInfo(
-            "Backend left a cell unanswered",
+            "The backend left an example unanswered",
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
             False,
-            "The backend answered a cell with a server error it did not recover from, in the words "
-            "it gave: resuming re-measures the round's holes.",
+            "It failed with a server error, in the words it gave. What was measured is kept: once the backend "
+            "answers again, resuming asks only for what is missing.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),

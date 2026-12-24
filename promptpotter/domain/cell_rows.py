@@ -11,14 +11,14 @@ from promptpotter.shared.worded import Worded
 
 # Ranks what the operator READS only: the engine scores the round's draw (`AdaptiveQueue.draw`).
 HardSampleOrder = Literal["info_gain", "difficulty"]
-HARD_SAMPLE_ORDER_LABELS: Worded[HardSampleOrder, str] = Worded({"info_gain": "Info gain", "difficulty": "Hardness"})
+HARD_SAMPLE_ORDER_LABELS: Worded[HardSampleOrder, str] = Worded({"info_gain": "Most telling", "difficulty": "Hardest"})
 assert HARD_SAMPLE_ORDER_LABELS.keys() == set(get_args(HardSampleOrder))
 
 
 # The tier stops at dataset: samples differ per dataset, so a workspace scope would mean nothing.
 HeatmapScope = Literal["cycle", "campaign", "dataset"]
 HEATMAP_SCOPE_LABELS: Worded[HeatmapScope, str] = Worded(
-    {"cycle": "This cycle", "campaign": "This campaign", "dataset": "All campaigns"}
+    {"cycle": "This run", "campaign": "This run and its other lines", "dataset": "Every run on these examples"}
 )
 assert HEATMAP_SCOPE_LABELS.keys() == set(get_args(HeatmapScope))
 
@@ -78,7 +78,7 @@ class HardSamples(StrictModel):
 type HitSpread = Literal["unmeasured", "never", "partly", "always"]
 
 HIT_SPREAD_LABELS: Worded[HitSpread, str] = Worded(
-    {"unmeasured": "not measured yet", "never": "never hit", "partly": "partly hit", "always": "always hit"}
+    {"unmeasured": "not measured yet", "never": "never right", "partly": "sometimes right", "always": "always right"}
 )
 
 

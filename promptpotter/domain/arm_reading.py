@@ -137,11 +137,11 @@ ARM_VERDICT_LABELS: Worded[ArmVerdict, str] = Worded(
         "invalid": f"{ARM_END_INFO['invalid'].label} — never measured",
         "origin": "origin",
         "elected": "won its round",
-        "uncontested": "advanced uncontested",
-        "selected": "selected",
-        "not_elected": "not elected",
-        "unmeasured": "no cell measured yet",
-        "awaiting": "awaiting election",
+        "uncontested": "went on unopposed",
+        "selected": "picked",
+        "not_elected": "did not win its round",
+        "unmeasured": "not tried yet",
+        "awaiting": "waiting for the rest of its round",
     }
 )
 assert ARM_VERDICT_LABELS.keys() == set(get_args(ArmVerdict))

@@ -14,7 +14,7 @@ SETUP_STEP_TITLES: Worded[SetupStep, str] = Worded(
         SetupStep.DATA: "Data",
         SetupStep.SCORING: "Scoring",
         SetupStep.PIPELINE: "Pipeline",
-        SetupStep.RUN: "Run bounds",
+        SetupStep.RUN: "Limits",
     }
 )
 assert SETUP_STEP_TITLES.keys() == set(SetupStep)
