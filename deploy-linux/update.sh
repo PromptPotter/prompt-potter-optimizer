@@ -102,9 +102,9 @@ healthy() {
     if systemctl is-active --quiet "$BOT_SERVICE_NAME"; then ok "admin bot up"; else bad "admin bot down — journalctl -u $BOT_SERVICE_NAME -e"; down=1; fi
   fi
   # The backend, before the verb below reads it: one still binding would be told broken, then fine. It
-  # answers the app's own token, so up means the app gets in, not only that something listens.
+  # answers the header the app itself sends, so up means the app gets in, not only that something listens.
   if [[ -n "$BACKEND_DIR" ]]; then
-    if wait_healthy "http://127.0.0.1:$BACKEND_PORT/status" 30 "Authorization: Bearer $(read_env_kv "$ENV_FILE" TERMNORM_TOKEN)"; then
+    if wait_healthy "http://127.0.0.1:$BACKEND_PORT/status" 30 "$(PROMPTPOTTER_HOME="$DATA_DIR" PROMPTPOTTER_ENV_FILE="$ENV_FILE" "$CURRENT/venv/bin/python" -c 'from promptpotter.connectors.termnorm import CONNECTOR; print(*map(": ".join, CONNECTOR.credential_header().items()))')"; then
       ok "backend up ($BACKEND_PORT), the app's token admitted"
     else
       bad "backend down or refusing the app's token — journalctl -u ${BACKEND_SERVICE:-?} -e"; down=1
