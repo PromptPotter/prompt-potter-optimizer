@@ -701,13 +701,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - **The draft wire restates the draft** (x21-draft, 12-03): `DraftCampaignWire` repeats ten `DraftFile` fields.
   Root: serve the held part as one nested object; `useIngestFlow` and the `ingest/` readers move with it.
   **Re-test:** `git grep -c "draft\.\(slug\|headers\)" webapp/` 4 → 0.
-- **GEPA's minibatch gate is read on a composite no readout explains** (ep08 R20, 12-02): on
-  `justlogic-d456-oss20b__7cfb2d` all three children tied their parent on hits over the 3-row minibatch and were cut
-  on a sub-point composite gap (`0.699 ≤ parent's 0.717`, both 2/3), so the run kept no offspring. A tie fails
-  Alg. 1's strict test as well. The defect: the readout's formula line
-  (`fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))`, at most `fitness`) cannot yield the 0.699 printed beside
-  2/3 hits, so the composite folds more than it shows. Root: the readout prints the composite the gate read, term
-  by term. **Re-test:** a GEPA round's printed terms recompute the composite its gate cut on.
 
 ## Nits
 
