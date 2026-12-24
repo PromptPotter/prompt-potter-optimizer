@@ -4895,7 +4895,7 @@ export interface CellsResponse {
   samples: DatasetItem[];
   candidates: CellCandidate[];
   cells: CellRow[];
-  /** Graded cells across `samples`: the headline's denominator. */
+  /** Graded cells across `samples`: the denominator of `mean_fitness`. */
   total_measurements: number;
   /** Filed cells across `samples` no criterion grades, so no row or level holds
    * them: their campaign locked none yet, no campaign this account holds made
@@ -4922,7 +4922,7 @@ export interface CellsResponse {
   partly_hit: number;
   /** `samples` whose `hit_spread` is `always`. */
   always_hit: number;
-  /** `samples` the headline holds a graded cell of. */
+  /** `samples` holding a graded cell in scope. */
   measured_samples: number;
   /** `samples` whose `hit_spread` is `unmeasured`. */
   unmeasured_samples: number;
@@ -4960,7 +4960,7 @@ export interface DatasetItem {
   mean_fitness: number | null;
   /** `mean_fitness` in its fitness part's unit. */
   mean_fitness_text: string | null;
-  /** How often the headline's graded cells got it right, or `unmeasured`. */
+  /** How often those graded cells got it right, or `unmeasured`. */
   hit_spread: 'unmeasured' | 'never' | 'partly' | 'always';
 }
 
@@ -5802,7 +5802,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d996287eafa549be";
+export const SERVED_CONTRACT = "e32fc3b950feaf54";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

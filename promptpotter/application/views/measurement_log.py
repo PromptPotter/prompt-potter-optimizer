@@ -386,7 +386,6 @@ class _LeaderboardPage:
     view: HardSamples
     candidates: list[CellCandidate]
     cells: list[ScopeCell]
-    headline: str | None
     order: HardSampleOrder
     ranked: list[int]
     """Page positions in served order; index + 1 IS each row's ``hard_sample_rank``."""
@@ -422,7 +421,6 @@ def _leaderboard_page(
         shown = {sid: bank.samples[sid] for sid in selected}
         wanted = {shown[sid].key: sid for sid in selected}
         candidates, rows, ungraded = _dataset_cells(art_store, populations, makers, wanted)
-        headline = None
         # A scope with no stamped ability is ranked by difficulty, whatever any campaign's display config says.
         order = order or "difficulty"
     else:
@@ -435,7 +433,7 @@ def _leaderboard_page(
         selected = _selected(view, drawn.bank_ids, max_unmeasured, limit)
         shown = _drawn_rows(cells, drawn, selected)
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, headline = _cycle_cells(art_store, hop, evaluator, wanted, cells.at)
+        candidates, rows = _cycle_cells(art_store, hop, evaluator, wanted, cells.at)
         ungraded, thresholds, unreadable = 0, (config.optimization.elimination_n_min,), {}
         order = order or config.hard_sample_order
 
@@ -447,7 +445,6 @@ def _leaderboard_page(
         view=view,
         candidates=candidates,
         cells=rows,
-        headline=headline,
         order=sorted_by,
         ranked=[wanted[key] for key in ranked],
         evaluator=evaluator,
@@ -459,26 +456,21 @@ def _leaderboard_page(
 
 def _cycle_cells(
     stores: Stores, hop: CycleHop, evaluator: Evaluator, wanted: Mapping[str, int], at: int | None
-) -> tuple[list[CellCandidate], list[ScopeCell], str | None]:
+) -> tuple[list[CellCandidate], list[ScopeCell]]:
     """A column is an INDIVIDUAL, named by the arm it first was, so one a later round carried is
-    served once. The headline is the latest election's `ended_on`, a dataset scope's every column."""
+    served once."""
     cycle_dir = cycle_dir_for(stores.base_dir, hop)
     moment = None if at is None else Moment(CycleLayout(cycle_dir).ledger, at)
     line = LineCells(stores, line_walks(cycle_dir, moment=moment), evaluator)
     standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
-    elected = max(standing.elections, default=None)
-    ended_on = None if elected is None else standing.elections[elected].ended_on
     candidates: dict[str, CellCandidate] = {}
     cells: list[ScopeCell] = []
-    headline = None
     for (round_no, arm_key), arm in standing.arms.items():
         state = arm.state
         if state.invalid:
             continue
         label, individual_id = arm_name(arm_key, state, round_no).label, state.individual.id
         key = f"{hop.cycle_id}/{individual_id}"
-        if arm_key == ended_on:
-            headline = key
         live = isinstance(state, Proposed | Measuring)
         if (column := candidates.get(individual_id)) is not None:
             candidates[individual_id] = column.model_copy(update={"live": column.live or live})
@@ -492,7 +484,7 @@ def _cycle_cells(
             for cell in sheet
             if cell.key in wanted
         )
-    return list(candidates.values()), cells, headline
+    return list(candidates.values()), cells
 
 
 def _dataset_cells(
@@ -582,8 +574,6 @@ def measurement_log(
     ranked = [sid for sid in page.ranked if sid in by_sample] if filtered else page.ranked
     held = {c.candidate for c, _ in kept}
     candidates = [c for c in page.candidates if c.key in held] if filtered else page.candidates
-    # A filter names the cells its headline reads; unfiltered, the cycle's is its selection's.
-    spread_of = None if filtered else page.headline
     evaluator = page.evaluator
     unit = None if evaluator is None else evaluator.role("fitness").unit
 
@@ -591,10 +581,10 @@ def measurement_log(
         rows = by_sample.get(sid, [])
         level, n = _level(rows, evaluator)
         hit = None if evaluator is None else evaluator.part("hit")
-        headline = [
+        graded = [
             (c.fitness, cell.value(hit))
             for c, cell in rows
-            if c.fitness is not None and hit is not None and cell.scored(hit) and spread_of in (None, c.candidate)
+            if c.fitness is not None and hit is not None and cell.scored(hit)
         ]
         sample = shown[sid]
         on_ruler = page.view.difficulty(sample.key)
@@ -612,7 +602,7 @@ def measurement_log(
             n_measured=n,
             mean_fitness=level,
             mean_fitness_text=None if level is None or unit is None else level_text(level, unit),
-            hit_spread=hit_spread(headline),
+            hit_spread=hit_spread(graded),
         )
 
     level, n = _level(kept, evaluator)

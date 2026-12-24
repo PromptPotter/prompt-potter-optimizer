@@ -233,7 +233,7 @@ class DatasetItem(StrictModel):
         default=None, description="Mean graded fitness over those cells; null when none."
     )
     mean_fitness_text: str | None = Field(default=None, description="`mean_fitness` in its fitness part's unit.")
-    hit_spread: HitSpread = Field(description="How often the headline's graded cells got it right, or `unmeasured`.")
+    hit_spread: HitSpread = Field(description="How often those graded cells got it right, or `unmeasured`.")
 
 
 class CellsResponse(StrictModel):
@@ -246,7 +246,7 @@ class CellsResponse(StrictModel):
     samples: list[DatasetItem]
     candidates: list[CellCandidate]
     cells: list[CellRow]
-    total_measurements: int = Field(description="Graded cells across `samples`: the headline's denominator.")
+    total_measurements: int = Field(description="Graded cells across `samples`: the denominator of `mean_fitness`.")
     ungraded_measurements: int = Field(
         description="Filed cells across `samples` no criterion grades, so no row or level holds them: their campaign "
         "locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable "
@@ -269,7 +269,7 @@ class CellsResponse(StrictModel):
     never_hit: int = Field(description="`samples` whose `hit_spread` is `never`.")
     partly_hit: int = Field(description="`samples` whose `hit_spread` is `partly`.")
     always_hit: int = Field(description="`samples` whose `hit_spread` is `always`.")
-    measured_samples: int = Field(description="`samples` the headline holds a graded cell of.")
+    measured_samples: int = Field(description="`samples` holding a graded cell in scope.")
     unmeasured_samples: int = Field(description="`samples` whose `hit_spread` is `unmeasured`.")
 
     @computed_field(description="SERVED: `mean_fitness` in `unit`; null beside either.")  # type: ignore[prop-decorator]
