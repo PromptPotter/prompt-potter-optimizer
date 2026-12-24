@@ -47,8 +47,8 @@ export function RunDoc({ scene }: { scene: Scene }) {
   const kin = useMemo(() => (tree?.children ?? []).filter((c) => c.address !== address), [tree, address]);
 
   return (
-    <Doc title={lead === start && start ? (dash?.live ? "Nothing beats the start yet" : "Nothing beat the start") : bench?.state === "read" ? "Did it get better?" : "Is it getting better?"}>
-      {bench && lead !== start && (
+    <Doc title={!lead ? (dash?.live ? "First, how good the start is" : "Nothing has been decided") : lead === start ? (dash?.live ? "Nothing beats the start yet" : "Nothing beat the start") : bench?.state === "read" ? "Did it get better?" : "Is it getting better?"}>
+      {bench && lead && lead !== start && (
         <section>
           {bench.state === "read" ? (
             <Pair pair={bench.vs_origin} from="at the start" to="now" />
@@ -63,7 +63,7 @@ export function RunDoc({ scene }: { scene: Scene }) {
           <GradeBench />
         </section>
       )}
-      {!lead && <p>{refusalText(dash?.admission.refusal ?? null) ?? "Nothing beats the start yet. Candidates appear in the picture as they are written, and each answer as it lands."}</p>}
+      {!lead && <p>{refusalText(dash?.admission.refusal ?? null) ?? "Every candidate is held against it. They appear in the picture as they are written, and each answer as it lands."}</p>}
       {lead && lead !== start && prompts && (
         <Part title={`The best prompt so far, ${lead.label}, and what changed since the start`}>
           <Prompt prompts={prompts} before={was} />

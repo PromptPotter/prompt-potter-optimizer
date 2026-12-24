@@ -62,7 +62,7 @@ export function Transport({ scene }: { scene: Scene }) {
   const running = run.running;
   const may = files(running ? "pause" : "start-run");
   const more = !running && run.step && may;
-  const say = run.failure?.message ?? (run.pausing ? run.pausingNote : null) ?? run.refusedNote ?? (running && told.status ? told.status.label : running ? (dash?.walk ? `Round ${dash.round}: ${dash.walk.cursor} of ${dash.walk.ids.length} examples in` : dash ? `Round ${dash.round}` : "") : (scene.cycle?.state.status.label ?? run.noneReason));
+  const say = run.failure?.message ?? (run.pausing ? run.pausingNote : null) ?? run.refusedNote ?? (running && told.status ? told.status.label.replaceAll("_", " ") : running ? (dash?.walk ? `Round ${dash.round}: ${dash.walk.cursor} of ${dash.walk.ids.length} examples in` : dash ? `Round ${dash.round}` : "") : (scene.cycle?.state.status.label ?? run.noneReason));
   const label = phase ? RUN_PHASE_INFO[phase].label : "Starting";
   return (
     <footer className="transport">
