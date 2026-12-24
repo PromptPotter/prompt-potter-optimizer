@@ -190,7 +190,7 @@ moves under it; keeping daily deploys on the preview still limits live's restart
 
 It resolves origin's tip, or the tag, branch or commit you name, builds that commit's release tree
 (its venv from `uv.lock`'s pins, its webapp branded as this box, its wheel, by `scripts/build_release.py`),
-lands the data root with the services stopped, switches `current` in one rename and restarts the app,
+lands the data root with the services stopped where the landing changes it, switches `current` in one rename and restarts the app,
 plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
 
 - **The entry hands off.** It takes the target's own `deploy-linux/` out of the object store into the new
@@ -240,16 +240,21 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   - From v0.9.1, update to v0.9.2 first: its bills lie in a file only v0.9.2 carries over, so a later release
     refuses it, `--reset` or not. Never move `charges.jsonl` out to pass.
 
-  Last, with the API and the admin bot stopped, the script copies the data root to
-  `$DATA_DIR.before-update` (as large as the root, unless the filesystem shares the blocks; without room it
-  starts the old services again and exits 1), then `land-data` plans again and writes (exit 3: nothing
-  written, the old services start again, exit 1). Nothing rolls a landing back but that copy.
-- **The way back is that copy, then the release before, both or neither.** After a red health line, or a
-  `land-data` that crashed (services stopped, exit 3), the script prints the one command: it stops the services,
-  moves what landed aside and what the copy holds into the root (a mount point too), switches `current` back and starts. What was
-  written since the landing is lost to it, so no run may be in flight. The copy holds every account's data and stands until
-  the next update's replaces it: remove it by hand sooner once you will not go back. The venv a pre-release box ran
-  from is never deleted by a script: remove it by hand after a healthy deploy.
+  Last, with the API and the admin bot stopped, the script copies the data root aside where the landing changes
+  it, then `land-data` plans again and writes (exit 3: nothing written, the old services start again, exit 1).
+  Nothing rolls a landing back but that copy.
+- **A copy is taken when a landing changes the root, belongs to one release, and stands until the next healthy
+  one.** It is `$DATA_DIR.before-update.landing-<release>` until the release that landed is healthy, then
+  `$DATA_DIR.before-update-<release>`, and only then does the copy before it go; `<release>` is the one that
+  wrote it, kept under `releases/` beside it. It is as large as the root unless the filesystem shares the blocks:
+  without that room the deploy refuses before it stops anything, naming the older copy you may remove. Both hold
+  every account's data: remove one by hand sooner once you will not go back.
+- **The way back is that copy and its release, both or neither.** After a red health line, or a `land-data` that
+  crashed (services stopped, exit 3), the script prints the one
+  command: it stops the services, moves what landed aside and what the copy holds into the root (a mount point
+  too), switches `current` back and starts. What was written since the landing is lost to it, so no run may be in
+  flight. Where no landing changed the root it is the switch of `current` alone, and loses nothing. The venv a
+  pre-release box ran from is never deleted by a script: remove it by hand after a healthy deploy.
 - **It restarts the admin bot but never rewrites its unit.** A change to that unit — its data root,
   its env file — needs `./install-admin-bot.sh`.
 - **The closing health line polls for up to 30s** (`health.sh::wait_healthy`) rather than probing

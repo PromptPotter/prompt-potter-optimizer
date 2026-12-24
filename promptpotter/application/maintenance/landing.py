@@ -299,6 +299,14 @@ class Landing(NamedTuple):
     held_by: str | None = None
     # An account dataset's origin that loads, which no campaign resolved and no proof reads as Start does (`_start_why`).
     unproven: tuple[Unloadable, ...] = ()
+    # This code's key is the root's already (`_landed`).
+    landed: bool = False
+
+    @property
+    def changes(self) -> bool:
+        """Whether it moves the root's key or a file of it: a deploy copies and lands the root only where it does."""
+        wipes = self.reset is not None and bool(self.reset.drops)
+        return not self.landed or wipes or any((self.swaps, self.caches, self.rows, self.torn, self.moved))
 
     @property
     def refused(self) -> LandingRefusal | None:
@@ -547,6 +555,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         else _refunds([p for p in books if p not in dropped and dropped.isdisjoint(p.parents)], [*dropped]),
         swaps=tuple(sorted({p.parent for p in found_at if p.parent.name == DEFINITION_SWAP_DIR})),
         unproven=tuple(unproven),
+        landed=_landed(root),
     )
 
 
