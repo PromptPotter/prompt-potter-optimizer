@@ -22,7 +22,7 @@ from promptpotter.application.jobs.launcher.admission import (
     next_launch_budget,
 )
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.path_patch import spelled, start_command
+from promptpotter.application.path_patch import evidence_command, spelled, start_command
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.bench import (
@@ -1072,6 +1072,11 @@ def _free(name: str, suffix: str, taken: Iterable[str]) -> str:
     return label
 
 
+def unseen_campaign(campaign_name: str) -> str:
+    """The campaign the searches of *campaign_name* start again in, on held-out rows none of them saw."""
+    return _free(campaign_name, "-unseen", (campaign_name,))
+
+
 def _rows_asks(
     stores: Stores,
     campaign_name: str,
@@ -1082,7 +1087,7 @@ def _rows_asks(
 ) -> list[str | _Ask]:
     """Every root's elected candidate graded on one set of held-out rows, or every search again on rows held out of it,
     each on the largest demo pool any drew, which holds every example a prompt quotes, and a search on the widest
-    budget any ran on."""
+    budget any ran on. That second start is offered whole while no root of its campaign stands or is opening."""
     names = {root.campaign_id: name for name, root in standing.items()}
     dataset = standing[_called(measured[0])].dataset_name
     declared = ConfigLayers.of(stores.root, offered_dataset(stores, dataset), None).folded().document
@@ -1112,6 +1117,27 @@ def _rows_asks(
         else ""
     )
     two = len(measured) == 2
+    unseen = f"For rows {'neither' if two else 'no'} search saw, {'both' if two else 'all'}"
+    begun = campaign_read(stores, into := unseen_campaign(campaign_name))
+    second: str | _Ask
+    if begun.standing:
+        second = f"{unseen} started again. Read them: {evidence_command(r.root.campaign_id for r in begun.standing.values())}"
+    elif begun.opening:
+        second = f"{unseen} are starting again."
+    else:
+        second = _Ask(
+            f"{unseen} start again.",
+            MintCampaignPayload(
+                dataset_name=dataset,
+                into=into,
+                roots=list(again.values()),
+                budget=_widest(budgets),
+                dataset_split=split,
+                **seed,
+            ),
+            "; only origin cells replay",
+            unfilled,
+        )
     return [
         _Ask(
             f"Not comparable yet: {fact}.",
@@ -1127,14 +1153,7 @@ def _rows_asks(
             f"seen{origins}",
             unfilled,
         ),
-        _Ask(
-            f"For rows {'neither' if two else 'no'} search saw, {'both' if two else 'all'} start again.",
-            MintCampaignPayload(
-                dataset_name=dataset, roots=list(again.values()), budget=_widest(budgets), dataset_split=split, **seed
-            ),
-            "; only origin cells replay",
-            unfilled,
-        ),
+        second,
     ]
 
 

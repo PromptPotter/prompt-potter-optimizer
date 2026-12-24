@@ -8,7 +8,7 @@ from typing import NamedTuple
 from pydantic import Field
 
 from promptpotter.application.bench.difficulty import JudgingRuler, restamped
-from promptpotter.application.command_reading import campaign_read
+from promptpotter.application.command_reading import RefusedRoot, campaign_read, unminted_roots
 from promptpotter.application.evidence.comparison import (
     ArmReplicate,
     Comparability,
@@ -34,7 +34,13 @@ from promptpotter.application.evidence.grid import (
     grid_reading,
     levels_by_subject,
 )
-from promptpotter.application.evidence.head_to_head import HeadToHead, HeadToHeadEntry, comparison_grader, head_to_head
+from promptpotter.application.evidence.head_to_head import (
+    HeadToHead,
+    HeadToHeadEntry,
+    comparison_grader,
+    head_to_head,
+    unseen_campaign,
+)
 from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
@@ -563,18 +569,20 @@ def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
 
 def _beside(at: _Located) -> FoldedLogs:
     """Its campaign's, and those of every root it stands beside, as the campaign's one reading holds them
-    (`command_reading.py::campaign_read`): what holds each standing one, and each unminted one's place, off the box log."""
+    (`command_reading.py::campaign_read`): what holds each standing one, and each unminted one's place, off the box log; and
+    the unminted ones of the campaign its answer starts them again in."""
     own = {at.campaign.campaign_id}
     if (line := at.stores.campaigns.standing(at.campaign)) is None:
         return spend_logs(at.stores, own)
-    roots = campaign_read(at.stores, line.campaign_name)
-    unminted = (*roots.opening.items(), *((root.label, root.command_id) for root in roots.refused))
+    standing = campaign_read(at.stores, line.campaign_name).standing.values()
+    unminted = unminted_roots(at.stores, [line.campaign_name, unseen_campaign(line.campaign_name)])
+    places = ((seat, root.command_id if isinstance(root, RefusedRoot) else root) for seat, root in unminted.items())
     return FoldedLogs.of(
         (
-            spend_logs(at.stores, own | {one.root.campaign_id for one in roots.standing.values()}),
-            FoldedLogs((), unmarked=unminted),
+            spend_logs(at.stores, own | {one.root.campaign_id for one in standing}),
+            FoldedLogs((), unmarked=tuple(places)),
             # The box log marks both: *at* stands here, so one of these names it.
-            *(producer_of(at.stores, one.live) for one in roots.standing.values()),
+            *(producer_of(at.stores, one.live) for one in standing),
         )
     )
 

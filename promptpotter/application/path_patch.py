@@ -157,6 +157,11 @@ def spelled(value: object) -> str:
     return json.dumps(value) if _NEXT_KNOB.search(value) else value
 
 
+def evidence_command(campaign_ids: Iterable[str]) -> str:
+    """The read of these roots side by side, as a terminal takes it."""
+    return shlex.join(["evidence", *(word for one in campaign_ids for word in ("--subject", one))])
+
+
 def start_command(press: MintCampaignPayload | StartCheckinPayload) -> str:
     """*press* as a terminal takes it, whole: the line parses back to the same press, but for a definition file's
     block, which no flag spells and its FILE is named for."""

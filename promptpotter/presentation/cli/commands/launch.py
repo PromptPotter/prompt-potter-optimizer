@@ -30,7 +30,7 @@ from promptpotter.application.initialization.mint import ConfigDriftError, Origi
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.origin_listing import no_dataset_hint
-from promptpotter.application.path_patch import path_patch, root_request, set_pairs, start_command
+from promptpotter.application.path_patch import evidence_command, path_patch, root_request, set_pairs, start_command
 from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.views.readout import checkin_readout
@@ -438,7 +438,7 @@ async def _watch_all(args: argparse.Namespace, dispatcher: CommandDispatcher, an
     # The one campaign they stand in, whole: the roots it held before this start too.
     if hops and (stands := stores.campaigns.standing(stores.campaigns.campaign(hops[0].campaign_id))) is not None:
         roots = stores.campaigns.roots(stands.campaign_name).values()
-        left = [" ".join(["Read it: python -m promptpotter evidence", *(f"--subject {r.campaign_id}" for r in roots)])]
+        left = [f"Read it: python -m promptpotter {evidence_command(r.campaign_id for r in roots)}"]
     return CommandResult(
         data=to_jsonable_python(LaunchAnswer(command_id=answer.command_id, launches=list(map(LaunchedJob.of, ended)))),
         human="\n\n".join([said.human or "", *left]),
