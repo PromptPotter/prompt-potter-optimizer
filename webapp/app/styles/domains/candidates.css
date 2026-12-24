@@ -10,7 +10,6 @@
 .cand-dendro-hitarea{fill:transparent}
 .cand-dendro-dot{stroke-width:1.25;transition:r .12s,fill .12s}
 .cand-dendro-dot.winner{fill:var(--color-accent);stroke:var(--color-accent)}
-.cand-dendro-dot.eliminated{fill:var(--color-background-primary);stroke:var(--color-text-secondary)}
 .cand-dendro-dot.fork{fill:var(--color-background-primary);stroke:var(--color-text-secondary);stroke-dasharray:2 1.5}
 .cand-dendro-hit:hover .cand-dendro-dot{r:4.5}
 .cand-dendro-hit.selected .cand-dendro-dot{fill:var(--color-selection);stroke:var(--color-selection)}
@@ -30,9 +29,6 @@
 .ss-count{margin-left:auto;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-secondary)}
 .ss-detail-toggle{align-self:flex-start;padding:0;border:0;background:transparent;cursor:pointer;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-secondary);text-decoration:underline}
 .ss-detail{display:flex;flex-direction:column;gap:var(--space-6)}
-/* Footnotes: under the chart and smaller than its labels, never louder than the bars. */
-.fitness-notes{margin-top:var(--space-6)}
-.fitness-notes .said{font-size:var(--text-xs);margin-bottom:var(--space-4)}
 .fitness-chart-wrap{display:flex;flex-direction:column;width:100%;min-width:0}
 .fitness-mask{margin-top:var(--space-18)}
 @media not all and (max-width:880px){
