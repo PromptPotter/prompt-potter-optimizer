@@ -385,9 +385,10 @@ def _workspace_lines(stores: Stores) -> Iterator[TrailLine]:
 
 
 def tenant_trail(stores: Stores) -> AccountTrail:
-    """The caller's own trail; the operator's notices, about it or about no account, are the host's alone to read."""
+    """The caller's own trail, a delegate's in its delegator's workspace the lines it acted; the operator's notices,
+    about it or about no account, are the host's alone to read."""
     own = {acting_principal(stores.identity).id}
-    lines = list(_workspace_lines(stores))
+    lines = [line for line in _workspace_lines(stores) if stores.identity.user_id in own or line.actor in own]
     if stores.identity.host:
         lines += _notice_lines(filed_notices(stores.root), {*own, ""})
     return _trail(own, lines, _datasets(stores.campaigns, lines), [])
