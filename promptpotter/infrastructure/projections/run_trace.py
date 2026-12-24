@@ -1,10 +1,12 @@
 """A cycle's ledger as one viewer-neutral tree: each stretch between two round entries is a trace, holding its
 candidates, their cells and every model call, an L4 inner run under the cell that asked for it. It states what the ledger
-filed and nothing else: a price no bill read, or a call whose cell its lines cannot tell from another's, is said unknown."""
+filed and nothing else: a price no bill read is said unknown."""
 
 import math
-from collections.abc import Callable, Iterable, Iterator
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from itertools import chain
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -21,7 +23,7 @@ from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, Rou
 from promptpotter.domain.records.run_phase import Ended, ErrorRecord, Paused, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.scoring import PartValue
-from promptpotter.domain.spend import StepUsage, TokenAccount
+from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.file_kinds import RECORD_TYPE
 from promptpotter.infrastructure.store.io import complete_lines, open_bytes_robust
@@ -195,15 +197,15 @@ def _stamped(ledger: Path, line: Line) -> float | None:
 
 
 class _Tree:
-    """One stretch's tree. A call's line names its round, node and candidate but not its cell or its prompt's line:
-    those claim it by its tokens and seconds, only where one call alone matches."""
+    """One stretch's tree: each send stands under the cell or the optimizer call its line names."""
 
     def __init__(self, root: Span, book: Money) -> None:
         self.root = root
         self._book = book
         self._entered = 0
-        self._unclaimed: list[tuple[TokenUsageRecord, Span]] = []
-        self._opened: dict[tuple[object, ...], float] = {}
+        # By the call each bills (`TokenUsageRecord.call_id`), until that call's own line takes them.
+        self._sends: defaultdict[str | None, list[tuple[TokenUsageRecord, Span]]] = defaultdict(list)
+        self._opened: dict[str, float] = {}
         self._candidates: dict[tuple[int, str, str], Span] = {}
         self._individuals: dict[str, OptSearchPoint] = {}
 
@@ -212,11 +214,11 @@ class _Tree:
             case RoundEnteredRecord(rewound=False):
                 self._entered, self.root.name = record.round, f"round {record.round}"
             case TokenUsageRecord():
-                self._unclaimed.append((record, self._call(key, record)))
+                self._sends[record.call_id].append((record, self._call(key, record)))
             case LLMCallRecord():
                 self.root.children.append(self._asked(key, record))
             case SampleStartedRecord():
-                self._opened[_cell_of(record)] = _at(record)
+                self._opened[record.call_id] = _at(record)
             case SampleScoredRecord():
                 self._cell(key, record)
             case ArmRecord():
@@ -269,41 +271,19 @@ class _Tree:
             span.said["served_by"] = record.served_by
         return span
 
-    def _claim(self, *asks: Callable[[TokenUsageRecord], bool]) -> Span | None:
-        """The one unclaimed call every ask holds for, each narrowing the last while more than one is left."""
-        left = self._unclaimed
-        for ask in asks:
-            if len(left := [one for one in left if ask(one[0])]) < 2:
-                break
-        if len(left) != 1:
-            return None
-        self._unclaimed.remove(left[0])
-        return left[0][1]
-
     def _asked(self, key: str, record: LLMCallRecord) -> Span:
-        payload, usage = dict(record.payload), record.usage
+        payload, sends = dict(record.payload), [span for _, span in self._sends.pop(record.call_id, [])]
         took, replayed = payload.pop("duration_s", None) or 0.0, bool(payload.pop("cached", False))
-
-        def own(one: TokenUsageRecord) -> bool:
-            return (one.round, one.node, one.sent is None) == (record.round, record.node, replayed)
-
-        def counted(one: TokenUsageRecord) -> bool:
-            return usage is not None and _counted(one, usage)
-
-        span = self._claim(
-            lambda one: own(one) and counted(one), lambda one: math.isclose(one.duration_s, took, abs_tol=0.011)
-        )
-        if span is None:
-            # A repaired reply is several sends: their counts sum to the call's.
-            span = Span(f"{key}/step", record.node, "step", said={"replayed": True} if replayed else {})
+        if len(sends) == 1:
+            span = sends[0]
+        else:
+            # A repaired reply is several sends; a call whose sends reported nothing, or a replay priced before, none.
+            span = Span(f"{key}/step", record.node, "step", children=sends)
             span.covers(_at(record) - (0.0 if replayed else took), _at(record))
-            sends = [one for one in self._unclaimed if own(one[0])]
-            total = (sum(one.input_tokens for one, _ in sends), sum(one.output_tokens for one, _ in sends))
-            if sends and usage is not None and total == (usage.input, usage.output):
-                self._unclaimed = [one for one in self._unclaimed if one not in sends]
-                span.children = [call for _, call in sends]
-            elif not replayed:
-                span.said["usage"] = "unknown" if usage is None else "on a call beside this one"
+            if replayed:
+                span.said["replayed"] = True
+            elif not sends:
+                span.said["usage"] = "unknown"
         prompt = ("messages", "template_name", "template_fields")
         span.asked = {name: payload.pop(name) for name in prompt if name in payload}
         span.answered, span.error = payload.pop("content", None), payload.pop("error", None)
@@ -314,31 +294,25 @@ class _Tree:
         facts, grade = record.result.facts, record.result.grade
         host = self.candidate(record.round, record.individual_id, record.role)
         cell = Span(f"{key}/cell", f"cell {record.position}", "cell", asked=facts.query, answered=facts.predicted)
-        cell.covers(self._opened.pop(_cell_of(record), _at(record)), _at(record))
+        cell.covers(self._opened.pop(record.call_id, _at(record)), _at(record))
         cell.said |= {"sample": facts.sample_key, "expected": facts.ground_truth, "replayed": facts.cached}
         cell.said |= {"unscored": dict(grade.unscored)} if grade.unscored else {}
         cell.error = facts.error
         cell.grade(grade.parts.items())
-        for node, took in facts.pipeline.step_timings.items():
-            step = facts.pipeline.step_tokens.get(node)
-
-            def ran(one: TokenUsageRecord, node: str = node, took: float = took) -> bool:
-                where = (one.round, one.role, one.arm, one.node)
-                return where == (record.round, record.role, record.individual_id, node) and one.duration_s == took
-
-            def counted(one: TokenUsageRecord, step: StepUsage | None = step) -> bool:
-                return step is not None and _counted(one, step.tokens)
-
-            if (span := self._claim(ran, counted)) is None or span.call is None:
-                continue
-            if step is not None and span.call.model is None:
-                span.call = span.call._replace(model=step.model, provider=step.provider)
-            individual = self._individuals.get(record.individual_id)
-            prompt = None if individual is None else individual.prompts.get(node)
-            span.asked = {"prompt": None if prompt is None else filed_dump(prompt), "query": facts.query}
-            # The ledger files a cell's one answer, its last node's.
-            span.answered = facts.predicted if node == facts.pipeline.terminal_node else None
+        individual, pipeline = self._individuals.get(record.individual_id), facts.pipeline
+        last = None
+        for send, span in self._sends.pop(record.call_id, []):
             cell.children.append(span)
+            step = pipeline.step_tokens.get(send.node)
+            if step is not None and span.call is not None and span.call.model is None:
+                span.call = span.call._replace(model=step.model, provider=step.provider)
+            if send.node in pipeline.step_timings:
+                prompt = None if individual is None else individual.prompts.get(send.node)
+                span.asked = {"prompt": None if prompt is None else filed_dump(prompt), "query": facts.query}
+                last = span if send.node == pipeline.terminal_node else last
+        if last is not None:
+            # The ledger files a cell's one answer, its last node's last send's.
+            last.answered = facts.predicted
         host.children.append(cell)
 
     def _arm(self, record: ArmRecord) -> None:
@@ -371,22 +345,15 @@ class _Tree:
         host.children.append(seat.run)
 
     def finish(self) -> Span:
-        for record, span in self._unclaimed:
+        for record, span in chain.from_iterable(self._sends.values()):
             host = self.root
             if record.arm is not None and record.role is not None:
                 host = self.candidate(record.round or 0, record.arm, record.role)
-                span.said["cell"] = "unknown: its line names none, and no one cell alone matches it"
+            if record.call_id is not None:
+                span.said["call"] = f"{record.call_id}, which this stretch files no answer of"
             host.children.append(span)
         _spread(self.root)
         return self.root
-
-
-def _counted(one: TokenUsageRecord, tokens: TokenAccount) -> bool:
-    return (one.input_tokens, one.output_tokens) == (tokens.input, tokens.output)
-
-
-def _cell_of(record: SampleStartedRecord | SampleScoredRecord) -> tuple[object, ...]:
-    return record.round, record.individual_id, record.role, record.walk, record.position
 
 
 def _spread(span: Span) -> None:
