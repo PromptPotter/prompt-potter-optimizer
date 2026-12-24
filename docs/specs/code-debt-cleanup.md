@@ -343,7 +343,7 @@ r10c, 12-16: a reply's kind is filed with its line and its member registers the 
 offered; r10e, 12-17: a lever states its wire schema where its member declares it, the outer is offered it off the
 target node, and every proposal is judged by the seat's own selection before a cell, judged by h10d's
 `potter/l4-renamed-rows`; r10f, 12-17: a reply is banked once its kind accepts it, a round's audit holds every call
-by its id, every arm names the reply items it was built from, and a rename's refusal is worded once per lever; lg2, 12-24: a race reading an initial arm is refused under `author`) · 2 rows stand · probe:
+by its id, every arm names the reply items it was built from, and a rename's refusal is worded once per lever; lg2, 12-24: a race reading an initial arm is refused under `author`) · 1 row stands · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
@@ -351,11 +351,6 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
 - **The bundled price list states no model's output ceiling** (ld1, 12-24): it was cut before
   `pricing.py::Rate.max_output_tokens`. A refresh through `pricing.py::_strip_upstream` fills it and moves about 180
   prices with it, so it is a landing of its own. **Re-test:** the bundled list names `max_output_tokens` more than once.
-- **A CAPO block under the election's floor elects nothing, unsaid** (lg1, 12-24): a field no larger than its population
-  settles after one block, so a block smaller than `elimination_n_min` leaves every arm short of the `coverage_floor` of
-  `runner/measure.py::measure_population` and no round can crown. Shipped values (30, floor 6) do not reach it. Root: a race's
-  first settling is never below the floor its election reads. **Re-test:** CAPO with a five-cell block and the floor at 6
-  is refused at Start or can crown.
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
