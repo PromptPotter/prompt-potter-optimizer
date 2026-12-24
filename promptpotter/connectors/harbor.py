@@ -119,7 +119,7 @@ _SEND_KEYS = ("temperature", "top_p", "reasoning_effort", "max_tokens")
 # What terminus-2 itself reads.
 _TERMINUS_KEYS = ("max_turns", "parser_name", "enable_summarize", "store_all_messages")
 # The most input one send may carry: the hold is sized on it, terminus-2 reads it off
-# `get_model_context_limit`, never its kwargs, and `_AgentModel` halts a send past it.
+# `get_model_context_limit`, never its kwargs, and `_AgentModel` sends nothing past it.
 _CONTEXT_LIMIT_KEY = "context_limit"
 # Owned by `nodes.agent.config`, so a panel's `agent.kwargs` may set none of them.
 AGENT_KWARG_KEYS = frozenset((*_SEND_KEYS, *_TERMINUS_KEYS, _CONTEXT_LIMIT_KEY))
@@ -1104,12 +1104,15 @@ class _AgentModel:
         )
         sized = self._sized(request.messages)
         if sized > self._context_limit:
-            self._ended = CellHaltedError(
+            said = (
                 f"harbor task {self._episode.query!r} was stopped: its agent asked to send about {sized} "
                 f"input tokens, past the `{_CONTEXT_LIMIT_KEY}: {self._context_limit}` its spend bound was "
-                f"sized on (nodes.{AGENT_NODE}.config); nothing was sent.",
-                spent={},
+                f"sized on (nodes.{AGENT_NODE}.config); nothing was sent."
             )
+            # As the provider's own refusal below; with no history to cut, the agent would ask for ever.
+            if message_history and (call.model_extra or {}).get("enable_summarize", True):
+                raise ContextLengthExceededError(said)
+            self._ended = CellHaltedError(said, spent={})
             raise self._ended
         try:
             reply = await self._client.chat(request, label=_AGENT_SEND)
