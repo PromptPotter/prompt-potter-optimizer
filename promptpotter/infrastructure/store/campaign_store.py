@@ -162,7 +162,7 @@ class RoundEarned(NamedTuple):
             and reading.state is ReadingState.READ
             and (lift := _credible_lift(reading)) is not None
         )
-        walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells} if lifts else {}
+        walked = {cell.key: cell for cells in closed.cells.values() for cell in cells} if lifts else {}
         texts = {
             arm.individual.id: {
                 Locus(node, field): text
