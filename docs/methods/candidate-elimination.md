@@ -128,8 +128,17 @@ under `arrival`, move the read order, so the press bounds the calls out and neve
 ## What a race in step is worth
 
 Potter ships `per_candidate`, `batch`, a block of the larger of `elimination_n_min` and a tenth of the
-draw, and ε 0.02, chosen by replaying 222 banked race rounds (2026-12-23, 219 ending at the depths they
-filed) under row orders drawn afresh:
+draw, and ε 0.05. Replayed at the shipped size (20 rows, 5 arms, 57 recorded draws; 2026-12-24), ε 0.02 buys no
+lift for about 8 points more cells:
+
+| race | true lift a round | round's leader cut | cells sent, of an unraced round |
+|---|---|---|---|
+| `per_round`, `rolling`, ε 0.05, no adopted in the field | 3.00 | 4.6% | 86% |
+| in step, ε 0.02 | 3.01 | 0.4% | 95% |
+| in step, ε 0.05 (shipped) | 3.04 | 2.3% | 87% |
+
+The race in step was chosen by replaying 222 banked race rounds of 120 rows and at most 3 arms (2026-12-23, 219
+ending at the depths they filed) under row orders drawn afresh:
 
 | race | rows bought, of the whole draw | round's leader wrongly cut, share of row orders |
 |---|---|---|
@@ -138,8 +147,8 @@ filed) under row orders drawn afresh:
 
 Out of step the arms' depths drift apart, since a walk whose calls cannot settle its cut is sent its
 whole budget: in 17 of 50 cuts one side held at least twice the other's rows, and in 13 an arm with 8
-rows or more was cut against a leader read on 4 or fewer. **ε and the block were chosen on the rounds
-they are scored on**, so the 0.5% is a fit, not a held-out reading. Either race saves little: about 12%
+rows or more was cut against a leader read on 4 or fewer. **That ε 0.02 and the block were chosen on the 222
+rounds they are scored on**, so the 0.5% is a fit, not a held-out reading. Either race saves little: about 12%
 of an inner run's dollars, under a cent.
 
 ## How many calls a rolling decision sends
@@ -164,7 +173,7 @@ is out at once, never what is committed, so a cut wastes at most the press.
 ## Tunable knobs
 
 - potter's `pobb` `stops_on` — the statistic the stop reads: `p_best` (shipped), `e_process` or `off` (capo-pobb reads the same `pobb` config; its selector declares no admission, so `e_process` is refused there: `e_process_without_admission`).
-- potter's `pobb` `epsilon` (`0.02` in its manifest, § What a race in step is worth; the planted-arm bar held at 0.05 and missed at 0.10), under 0.5. A stopped arm stays in the crown's Holm family, whose size its cut never shrinks, and leads no round, by crown or by move (`domain/arms.py::is_leader_eligible`): a lift on its few rows never ranks beside a sibling's on the whole draw. **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
+- potter's `pobb` `epsilon` (`0.05` in its manifest, § What a race in step is worth; the planted-arm bar held at 0.05 and missed at 0.10), under 0.5. A stopped arm stays in the crown's Holm family, whose size its cut never shrinks, and leads no round, by crown or by move (`domain/arms.py::is_leader_eligible`): a lift on its few rows never ranks beside a sibling's on the whole draw. **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
 - potter's `paired_election` `admission` (`0.85` in its manifest) — the election's own bar (§ The θ rule).
 - potter's `pobb` `epsilon_floor` — ε at `elimination_n_min`, ramping linearly to `epsilon` over the next `elimination_n_min` cells read (`PoBBCheck.epsilon_at`). Equal to `epsilon` (as shipped) = a flat bar. **The bar ramps IN only, and nothing guards the tail** — else every late loser spends its budget; the price is that `PairedReading.reference_level` refuses an arm stopped short of a parent cell (`selected_by_stop`), so it ranks on θ alone. Aggression belongs here, never in `elimination_n_min`; a floor above `epsilon` goes flat and `epsilon_floor_inverted` reports it.
 - `OptimizationConfig.elimination_n_min` (default `6`) — the one min-samples floor, gating PoBB **and** ruler warmth (δ≡0 ⇒ θ = logit-fitness until this many grade-A samples bank): difficulty and ability become trustworthy at one threshold. A dataset-scope measurement log fits its ruler only where every cycle that bought its graded answers runs on one value, a fork's own beside its root's (`views/measurement_log.py::_campaign_made`).

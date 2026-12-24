@@ -755,7 +755,9 @@ routing before the library grows.
   [`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § What a race in step is worth):
   222 banked race rounds replayed, `per_round` with `rolling` against `per_candidate` with `batch` in blocks of 12
   and ε 0.02, the adopted in the field. The rows bought are the same and the leader is wrongly cut about a tenth as
-  often, so the race in step ships; `per_round`, `rolling` and `arrival` stay as knobs. **Still open:** (1) that
+  often, so the race in step ships; `per_round`, `rolling` and `arrival` stay as knobs. ε ships at 0.05: replayed at
+  the shipped size (20 rows, 5 arms, 57 recorded draws), 0.02 bought no lift (3.01 a round against 3.04) for about 8
+  points more cells (95% of an unraced round against 87%). **Still open:** (1) that
   reading on rounds it was not chosen on; (2) paid cost and wall clock per decided round on held-out rows; (3) whether
   `rolling` holds up once its cuts compare arms at one depth, the default built toward above; (4) the block and the
   floor apart, `elimination_n_min` still gating ruler warmth too.
