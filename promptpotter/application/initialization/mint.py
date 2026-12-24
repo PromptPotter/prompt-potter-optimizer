@@ -15,9 +15,9 @@ from promptpotter.application.datasets.authored import (
     draft_definition,
     effective_config,
 )
-from promptpotter.application.datasets.draft_build import draft_task_context
+from promptpotter.application.datasets.draft_build import draft_task_context, origin_readiness
 from promptpotter.application.datasets.draft_campaign import owned_draft
-from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
+from promptpotter.application.datasets.origin_readiness import FieldGap
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.roots import elected, stands_in, start_of
 from promptpotter.application.initialization.wiring import (
