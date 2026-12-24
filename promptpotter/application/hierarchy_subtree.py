@@ -7,7 +7,7 @@ import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
-from functools import cached_property
+from functools import cached_property, partial
 from typing import Literal, NamedTuple
 
 from promptpotter.application.hierarchy_listing import (
@@ -61,11 +61,10 @@ from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
 from promptpotter.domain.said import Said
-from promptpotter.infrastructure.store.campaign_store import UnreadableCampaign
 from promptpotter.infrastructure.store.lineage_queries import MAX_CYCLE_DEPTH, CycleArm, CycleRoundsRead, read_cycle
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
-from promptpotter.shared.errors import FileUnreadableError, NotFoundError
+from promptpotter.shared.errors import NotFoundError
 
 
 @dataclass(frozen=True)
@@ -564,12 +563,12 @@ class _Build:
             tree = inner_tree(stores, (cycle.hop,))
             walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
             for listed in walk.readable:
-                try:
-                    if (hang := _Hang.of(tree, listed, cycle, self.moment)) is not None:
-                        hang.lists(self._outline(tree, (*inside, cycle.hop), listed, hang, depth=depth - 1))
-                except FileUnreadableError as exc:
-                    walk.unreadable.append(UnreadableCampaign(listed.campaign_id, exc))
-            cycle.unreadable = [u.entry() for u in walk.unreadable]
+                walk.read(listed.campaign_id, partial(self._hang, tree, (*inside, cycle.hop), listed, cycle, depth - 1))
+            cycle.unreadable = walk.entries()
+
+    def _hang(self, tree: Stores, inside: CyclePath, listed: Campaign, cycle: _ListedCycle, depth: int) -> None:
+        if (hang := _Hang.of(tree, listed, cycle, self.moment)) is not None:
+            hang.lists(self._outline(tree, inside, listed, hang, depth=depth))
 
     def _outline(
         self, stores: Stores, inside: CyclePath, campaign: Campaign, hang: _Hang, *, depth: int

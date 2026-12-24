@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from functools import partial
 from typing import Any, assert_never
 
@@ -12,7 +12,6 @@ from promptpotter.domain.scoring import ANSWER_SPACE_CAP
 from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, memory_scope, walked_answers
 from promptpotter.infrastructure.store.campaign_store import EARNED, CampaignStore, CampaignWalk, RoundsEarned
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import FileUnreadableError
 
 
 class CampaignSurvey:
@@ -21,28 +20,17 @@ class CampaignSurvey:
 
     def __init__(self, campaigns: CampaignStore) -> None:
         self._store = campaigns
-        walk = CampaignWalk([], []) if campaigns.inner else campaigns.walk_campaigns(lifecycle="all")
-        self.campaigns = walk.foldable
-        # A campaign whose manifest is unreadable faulted before any ledger of it was asked.
-        self.faulted: dict[str, FileUnreadableError] = {u.campaign_id: u.fault for u in walk.unreadable}
+        # A run says each it could not read at its start (`preflight.py::SurveyUnread`).
+        self.walk = CampaignWalk([], {}) if campaigns.inner else campaigns.walk_campaigns(lifecycle="all")
+        self.campaigns = self.walk.foldable
 
     def drawn(self, hop: CycleHop) -> PartitionRecord | None:
         """What *hop*'s chain measured on and was graded under; ``None`` where its ledger faulted."""
-        return self._read(hop, lambda: drawn_partition(self._store, hop))
-
-    def _read[V](self, hop: CycleHop, read: Callable[[], V | None]) -> V | None:
-        if hop.campaign_id in self.faulted:
-            return None
-        try:
-            return read()
-        except FileUnreadableError as exc:
-            # A run says it at its start (`preflight.py::SurveyUnread`).
-            self.faulted[hop.campaign_id] = exc
-            return None
+        return self.walk.read(hop.campaign_id, partial(drawn_partition, self._store, hop))
 
     def cycles(self, campaign: Campaign) -> Iterable[RoundsEarned]:
         for hop in self._store.campaign_cycle_hops(campaign.campaign_id):
-            if (rounds := self._read(hop, partial(self._store.read, hop, EARNED))) is not None:
+            if (rounds := self.walk.read(hop.campaign_id, partial(self._store.read, hop, EARNED))) is not None:
                 yield rounds
 
 
