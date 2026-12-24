@@ -73,7 +73,7 @@ Mid-round abortion is **best-arm identification**; three choices place PoBB:
 Holm is a reporting correction, not the stop rule (`shared/statistics.py::holm_adjusted`). OCBA (Chen
 2000) allocates where this stops; PoBB keeps Top-Two Thompson Sampling's stop rule (Russo 2016, COLT)
 and drops its allocation half. Prior art: Stockfish's fishtest (patch vs master, SPRT) — its
-unbalanced opening book is our seed-misses-first order, and Elo is Bradley–Terry, Rasch's family; not
+unbalanced opening book is our informative row order, and Elo is Bradley–Terry, Rasch's family; not
 theirs: an automated proposer, N-arm identification, measurement reuse across a changed instrument.
 
 ## Comparison to MCTS

@@ -195,7 +195,7 @@ alike in origin, treatment, declared run seed and draw are one measurement: the 
 ## One ruler, one clock
 
 The tenant holds ONE δ ruler, keyed by sample content, versioned by tick: a round's grade-A rows fold
-in after its walks and BEFORE its election. An election reads that version less every row of the
+in AFTER its election, so none moves the scale it is judged on. An election reads that version less every row of the
 parent line — fit on the parent's rows, δ would be its hit pattern and θ would favour it every round.
 
 **The clock is the task's memory scope**: an optimizing run reads the head at each round's open, and

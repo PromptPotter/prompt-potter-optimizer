@@ -18,7 +18,7 @@ Each generation an LLM mutates the parent into a small population; every individ
 
 ## Why the comparison has to be paired
 
-PoBB (Russo 2016) assumes i.i.d. observation; the shared order front-loads the seed's misses on purpose, so unpaired, a leader that ran the easy prefix reads as unbeatable. **PoBB priors are sample-keyed, and the leader is backfilled onto the candidate's upcoming samples before each comparison.**
+PoBB (Russo 2016) assumes i.i.d. observation; here arms stop at different depths of one shared order, so unpaired, a leader that ran an easy prefix reads as unbeatable. **PoBB priors are sample-keyed, and the leader is backfilled onto the candidate's upcoming samples before each comparison.**
 
 - **Sample-keyed priors**: a prior holds a cell it SCORED, so an errored one is caught up again. A prior's caught-up cells are rows of its round reading too, so the race and the election read one sheet.
 - **The adopted pick races**: it opens beside the arms as one more walk of the round's draw (`runner/measure.py::measure_population`) where its selector reads it on that whole draw anyway, so racing it buys no cell more. It is never cut and stands no bar. Under capo-pobb it races as a member of the population; round 1's origin, read on one block alone, races only where the panel is that block.
@@ -193,7 +193,7 @@ The first signal ends the candidate: fatal beats rate beats PoBB.
 
 **Each rule answers how EARLY it could fire** — early, never late — so a look-ahead walk launches a cell only if no rule can fire before it, and a rule's cut discards at most one call. A `batch` decision bounds no launch: a walk has at most the press's cells out past the rows it sent, on the order the last decision ranked, each re-seated by its sample where the next decision moves its row, so a cut there discards at most the press; under `rolling` a walk sends no row past those its decisions sent, and a cut discards at most its calls out, the press. A pause, skip or budget stop keeps what is paid for and starts nothing; an in-flight call is cancelled only where that stops its bill; no cell starts that the spend book cannot hold at its bound.
 
-**One comparator, one stop rule — do not add a fifth.** No unpaired answer-collapse cut: one label on a hardest-first `n_min` prefix is no reading against the parent, which the posterior already takes; one answer where the parent answered apart on the same cells is refused at the election instead (`domain/arms.py::is_electable`). No paired-margin futility gate: discordant binary wins are a second comparator beside the θ ruler, re-encode the election's bar, and go inert on a graded backend. Futility, if bought, is one gate **on the θ ruler**.
+**One comparator, one stop rule — do not add a fifth.** No unpaired answer-collapse cut: one label on an `n_min` prefix is no reading against the parent, which the posterior already takes; one answer where the parent answered apart on the same cells is refused at the election instead (`domain/arms.py::is_electable`). No paired-margin futility gate: discordant binary wins are a second comparator beside the θ ruler, re-encode the election's bar, and go inert on a graded backend. Futility, if bought, is one gate **on the θ ruler**.
 
 ## CAPO's race — the `blocks` sampler and the `paired_t` eliminator
 
