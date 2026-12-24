@@ -275,7 +275,6 @@ export function extentKeys(
 function lanes(
   root: HierarchyCampaign,
   expanded: ReadonlySet<string>,
-  keep: ReadonlySet<string> | null,
 ): {
   laneByKey: Map<string, LaneLayout>;
   totalLaneRows: number;
@@ -286,9 +285,7 @@ function lanes(
   let maxCol = 0;
   for (const cycle of root.children) {
     const key = cycle.address;
-    const cands = candidatesOf(cycle).filter((c) => keep === null || keep.has(c.address));
-    // A lane stands while it holds a kept candidate.
-    if (keep !== null && cands.length === 0) continue;
+    const cands = candidatesOf(cycle);
     const isExpanded = expanded.has(key);
     const laneSpan = isExpanded ? expandedLaneSpan(cands) : 1;
     const laneOffset = nextRow;
@@ -413,10 +410,9 @@ interface FreedLayout {
 function freed(
   root: HierarchyCampaign,
   expanded: ReadonlySet<string>,
-  keep: ReadonlySet<string> | null,
   boxW: number | null,
 ): FreedLayout {
-  const { laneByKey, totalLaneRows, maxCol } = lanes(root, expanded, keep);
+  const { laneByKey, totalLaneRows, maxCol } = lanes(root, expanded);
   // The labelled drawing where it fits the box, its lane names included, else the label-free one;
   // DENSE until the box is measured.
   const roomyEnds = laneEnds(laneByKey, ROOMY);
@@ -524,7 +520,6 @@ export type TreePlacement =
   | {
       freed: HierarchyCampaign;
       expanded: ReadonlySet<string>;
-      keep: ReadonlySet<string> | null;
       boxW: number | null;
     };
 
@@ -533,6 +528,6 @@ type LayoutOf<P extends TreePlacement> = P extends { paired: readonly PairedRow[
   : FreedLayout;
 
 export function layout<P extends TreePlacement>(p: P): LayoutOf<P> {
-  const out = "paired" in p ? paired(p.paired, p.centers) : freed(p.freed, p.expanded, p.keep, p.boxW);
+  const out = "paired" in p ? paired(p.paired, p.centers) : freed(p.freed, p.expanded, p.boxW);
   return out as LayoutOf<P>;
 }

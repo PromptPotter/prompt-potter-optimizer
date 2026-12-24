@@ -31,7 +31,7 @@ from promptpotter.infrastructure.store.io import read_lines
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import ConflictError, ErrorCategory, HostAllowanceExhaustedError
-from promptpotter.shared.identity import SYSTEM_PRINCIPAL
+from promptpotter.shared.identity import Principal
 
 _CELL = CallLabel("cell", "backend")
 
@@ -116,7 +116,7 @@ def test_a_duplicate_key_refuses_inside_the_write_under_two_writers(tmp_path: Pa
             payload=CancelQueuedRunPayload(job_id="j1"),
             idempotency_key="k1",
             act_digest="d1",
-            issued_by=SYSTEM_PRINCIPAL,
+            issued_by=Principal("system", "system"),
             subject="c1",
             filer=filer,
         )

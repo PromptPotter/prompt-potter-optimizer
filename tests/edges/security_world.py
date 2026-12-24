@@ -38,7 +38,7 @@ from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.main import app
-from promptpotter.shared.identity import OWNER_COMMAND_CAPABILITIES, SYSTEM_PRINCIPAL, IdentityContext, TenantId, UserId
+from promptpotter.shared.identity import OWNER_COMMAND_CAPABILITIES, IdentityContext, Principal, TenantId, UserId
 
 
 def _uploader(user_id: str) -> Stores:
@@ -134,7 +134,7 @@ def _command(payload: CommandPayload, at: str, subject: str) -> CommandRecord:
         payload=payload,
         idempotency_key=f"{subject}@{at}",
         act_digest=f"{subject}@{at}",
-        issued_by=SYSTEM_PRINCIPAL,
+        issued_by=Principal("system", "system"),
         subject=subject,
         filer=_GONE_FILER,
         timestamp=at,

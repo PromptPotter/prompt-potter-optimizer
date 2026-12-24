@@ -125,8 +125,6 @@ class Comparability(StrictModel):
 class EvidenceVariance(StrictModel):
     """Cell + subject decomposition on shared cells; a subject SD at or below ``null_subject_scatter`` is noise."""
 
-    cell_effect_sd: float
-    subject_effect_sd: float
     residual_sd: float
     # Built: each SD in the evidence's measurand unit, which lives on the read, not here.
     cell_effect_sd_text: str
@@ -325,8 +323,6 @@ def variance(by_subject: dict[str, dict[str, float]], unit: MeasurandUnit) -> Ev
     n_cells = len(set.intersection(*(set(v) for v in by_subject.values())))
     null_scatter = residual / (n_cells**0.5)
     return EvidenceVariance(
-        cell_effect_sd=cell_sd,
-        subject_effect_sd=subject_sd,
         residual_sd=residual,
         cell_effect_sd_text=level_text(cell_sd, unit),
         subject_effect_sd_text=level_text(subject_sd, unit),

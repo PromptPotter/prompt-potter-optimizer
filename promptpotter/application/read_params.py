@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Literal, Self, get_args, get_origin
-from urllib.parse import parse_qsl, quote, unquote, urlencode
+from urllib.parse import parse_qsl, unquote
 
 from pydantic import BaseModel, Field, model_validator
 from pydantic_core import to_json
@@ -292,19 +292,6 @@ class ReadParams(StrictModel):
     def route_slots(cls) -> frozenset[str]:
         """The fields the route's path fills, by wire name; every other rides the query, or a POST's body."""
         return frozenset(slot[1] for slot in _SLOT.finditer(cls.route))
-
-    @property
-    def read_address(self) -> str:
-        """The read as one string, `read_at`'s inverse and spelled as the browser's `reads.ts::readUrl` prints it: the
-        route, each slot percent-encoded whole, then what is not its default as a query sorted by name, a list repeated."""
-        if self.method != "GET":
-            raise TypeError(f"{self.read} is asked by its body, so it has no address")
-        said = self.model_dump(mode="json", by_alias=True, exclude_defaults=True)
-        route = _SLOT.sub(lambda slot: quote(str(said.pop(slot[1])), safe="!*'()"), self.route)
-        texts = {name: str(value).lower() if isinstance(value, bool) else value for name, value in said.items()}
-        # A URL's query leaves `*` and encodes `~`; Python's the reverse.
-        query = urlencode(sorted(texts.items()), doseq=True, safe="*").replace("~", "%7E")
-        return f"{route}?{query}" if query else route
 
     def answer(self, caller: Caller) -> object:
         """Overridden by each row's model; the override's return is the read's answer model."""
@@ -1161,7 +1148,7 @@ def _at_route(model: type[ReadParams], path: str) -> dict[str, str] | None:
 
 
 def read_at(address: str) -> ReadParams:
-    """The read an address asks (`ReadParams.read_address`): the first row, in `ReadKind` order as the routes mount,
+    """The read an address asks, spelled as `reads.ts::readUrl` prints it: the first row, in `ReadKind` order as the routes mount,
     whose route takes its path, its fields read as text and refused as every door refuses them."""
     path, _, query = address.partition("?")
     for model in (PARAMS_FOR_READ[read] for read in ReadKind):

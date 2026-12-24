@@ -56,7 +56,6 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
       pins,
       invalidated,
       answered,
-      clip: null,
       isPicked: (n) => n.node.address === pick?.address,
       onPickCandidate: (n) =>
         n.node.address === pick?.address
