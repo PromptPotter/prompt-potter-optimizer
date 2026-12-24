@@ -432,8 +432,7 @@ class ShowRun(FrozenModel, HostRequest[ShownRun]):
 
 
 class ReadAddress(FrozenModel, HostRequest[ReadEnvelope]):
-    """The drawn page's own read, for a reader who files nothing: the answer at an address, or a null body where the
-    validator held still stands."""
+    """The drawn page's own read, filing nothing: an address's answer, or a null body where the validator held stands."""
 
     address: str = Field(min_length=1, description="A read's route under the API, its query included.")
     held: str | None = Field(default=None, description="The validator of the answer the page holds.")
