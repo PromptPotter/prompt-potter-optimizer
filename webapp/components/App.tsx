@@ -44,7 +44,7 @@ export function RunSheet({ at: { id, key } }: { at: SheetAt }): ReactNode {
     case "acts":
       return <ActsSheet />;
     case "write":
-      return <WriteSheet at={key ?? ""} />;
+      return <WriteSheet at={key} />;
     case "new":
       return <NewSheet />;
     case "account":

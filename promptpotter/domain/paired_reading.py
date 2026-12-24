@@ -170,18 +170,26 @@ LiftSide = Literal["above", "below", "spans"]
 class LiftSideInfo(NamedTuple):
     tone: Tone
     verdict: str
-    # The same reading for somebody who reads no interval.
-    plain: str
 
 
 #: A side's ink and verdict on every surface drawing a lift: one its test sets apart from zero is loud, else quiet.
 LIFT_SIDE_INFO: Worded[LiftSide, LiftSideInfo] = Worded(
     {
-        "above": LiftSideInfo("success", "clears 0", "Better, by more than luck explains."),
-        "below": LiftSideInfo("danger", "clears 0", "Worse, by more than luck explains."),
-        "spans": LiftSideInfo("quiet", "could not separate from its reference", "The difference could still be luck."),
+        "above": LiftSideInfo("success", "clears 0"),
+        "below": LiftSideInfo("danger", "clears 0"),
+        "spans": LiftSideInfo("quiet", "could not separate from its reference"),
     }
 )
+
+#: The same readings for somebody who reads no interval.
+LIFT_SIDE_PLAIN_WORDS: Worded[LiftSide, str] = Worded(
+    {
+        "above": "Better, by more than luck explains.",
+        "below": "Worse, by more than luck explains.",
+        "spans": "The difference could still be luck.",
+    }
+)
+assert LIFT_SIDE_PLAIN_WORDS.keys() == LIFT_SIDE_INFO.keys()
 
 
 def instrument_of(dataset_hash: str, pipeline_params: PipelineParams | None) -> str:

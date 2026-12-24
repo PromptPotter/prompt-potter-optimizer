@@ -574,8 +574,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.SUCCESS,
             StopCategory.SEARCH,
             False,
-            "No round the run closed past the origin elected an arm, so the origin stands. Read the review for "
-            "why its arms fell short, then start a campaign that searches otherwise or resume this one.",
+            "No version did better than the prompt it started from, so that one stands. Read why they fell short, "
+            "then start a run that searches otherwise, or go on with this one.",
             True,
             (
                 NextAct(reads="readout.log"),
@@ -706,8 +706,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
             False,
-            "The backend answered a cell with a server error it did not recover from, in the words "
-            "it gave: resuming re-measures the round's holes.",
+            "The service that answers the examples failed on one and did not recover; these are its words. "
+            "Going on asks again only what went unanswered.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),

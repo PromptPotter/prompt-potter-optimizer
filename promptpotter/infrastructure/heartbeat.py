@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 HEARTBEAT_INTERVAL_S = 10.0
 """How often an open call beats. `run_state.py::RECENT_STEP_S` and `WEDGED_AFTER_S` are
-counted in beats; `webapp/lib/format.ts::fmtGap` reads the served `RECENT_STEP_S`, never this."""
+counted in beats."""
 assert SUSPEND_GRACE_S > HEARTBEAT_INTERVAL_S, "a late tick would read as a suspend"
 
 

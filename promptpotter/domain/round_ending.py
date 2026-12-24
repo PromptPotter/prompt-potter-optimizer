@@ -82,53 +82,56 @@ class RoundAdvance(StrEnum):
 class RoundAdvanceInfo(NamedTuple):
     label: str
     sentence: str
-    # The same outcome for somebody who reads no paired test.
-    plain: str
 
 
 ROUND_ADVANCE_INFO: Worded[RoundAdvance, RoundAdvanceInfo] = Worded(
     {
         RoundAdvance.ORIGIN: RoundAdvanceInfo(
-            "origin", "Round 0 measured the origin every later pick is read against.", "where it started"
+            "origin", "Round 0 measured the origin every later pick is read against."
         ),
         RoundAdvance.ADVANCED: RoundAdvanceInfo(
             "advanced",
             "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read.",
-            "found a better one",
         ),
         RoundAdvance.ADVANCED_UNPAIRED: RoundAdvanceInfo(
             "advanced, unpaired",
             "An arm was promoted, and its round's draw held nothing to pair it with the adopted on.",
-            "took a new one, unproven",
         ),
         RoundAdvance.NOT_SEPARATED: RoundAdvanceInfo(
-            "not separated",
-            "An arm was promoted, and on its round's draw it has not separated from the adopted.",
-            "took one that looks better, maybe luck",
+            "not separated", "An arm was promoted, and on its round's draw it has not separated from the adopted."
         ),
         RoundAdvance.MOVED_UNCROWNED: RoundAdvanceInfo(
             "moved, uncrowned",
             "No arm was promoted; the line moved on to the round's leader, which the next round "
             "mutates from, while the pick stays the last one promoted.",
-            "nothing better, went on from the closest",
         ),
         RoundAdvance.REELECTED: RoundAdvanceInfo(
-            "re-elected",
-            "A layer moved the line after the round, on rows it had already read: nothing advanced.",
-            "went back to an earlier one",
+            "re-elected", "A layer moved the line after the round, on rows it had already read: nothing advanced."
         ),
-        RoundAdvance.HELD: RoundAdvanceInfo(
-            "held", "No arm was promoted, and the line stands on its parent.", "nothing better"
-        ),
+        RoundAdvance.HELD: RoundAdvanceInfo("held", "No arm was promoted, and the line stands on its parent."),
         RoundAdvance.UNREAD: RoundAdvanceInfo(
             "unread",
             "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the "
             "round neither advances the line nor counts as a stall.",
-            "took one, not checked",
         ),
     }
 )
 assert ROUND_ADVANCE_INFO.keys() == set(RoundAdvance)
+
+#: The same outcomes for somebody who reads no paired test.
+ROUND_ADVANCE_PLAIN_WORDS: Worded[RoundAdvance, str] = Worded(
+    {
+        RoundAdvance.ORIGIN: "where it started",
+        RoundAdvance.ADVANCED: "found a better one",
+        RoundAdvance.ADVANCED_UNPAIRED: "took a new one, unproven",
+        RoundAdvance.NOT_SEPARATED: "took one that looks better, maybe luck",
+        RoundAdvance.MOVED_UNCROWNED: "nothing better, went on from the closest",
+        RoundAdvance.REELECTED: "went back to an earlier one",
+        RoundAdvance.HELD: "nothing better",
+        RoundAdvance.UNREAD: "took one, not checked",
+    }
+)
+assert ROUND_ADVANCE_PLAIN_WORDS.keys() == set(RoundAdvance)
 
 
 def round_advance(ending: RoundEnding, crown: PairedReading, crowned_at: float | None) -> RoundAdvance:

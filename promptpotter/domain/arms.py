@@ -38,8 +38,6 @@ ArmEnd = Literal[CutKind, "locked_in", "halted"]
 class ArmEndInfo(NamedTuple):
     label: str
     tone: Tone
-    #: The same in a reader's words, who knows no eliminator, bench or cell.
-    plain: str
     sentence: str
 
 
@@ -48,45 +46,51 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         "invalid": ArmEndInfo(
             "invalid",
             "danger",
-            "Never asked: it was not valid.",
             "Refused before its first cell: its own validation failed fatally, so nothing was measured.",
         ),
-        "skipped": ArmEndInfo("skipped", "quiet", "Stopped by hand.", "An operator cut it short."),
+        "skipped": ArmEndInfo("skipped", "quiet", "An operator cut it short."),
         "broken": ArmEndInfo(
             "broken",
             "danger",
-            "Stopped: its answers kept failing.",
             "Its measurements kept failing, so the bench stopped it. That is the candidate's own"
             " fault, and it is charged to it.",
         ),
         "refused": ArmEndInfo(
             "refused",
             "warn",
-            "Stopped: the model does not take a value it sets.",
             "What it calls refused a value it sent: one this model does not serve, or an edit the inner"
             " optimizer does not take, so its cells measure nothing about the prompt.",
         ),
         "eliminated": ArmEndInfo(
             "eliminated",
             "quiet",
-            "Stopped early to save money.",
             "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea.",
         ),
         "locked_in": ArmEndInfo(
-            "locked in",
-            "quiet",
-            "Stopped early: it was far enough ahead.",
-            "The optimizer's eliminator stopped it far enough ahead to call.",
+            "locked in", "quiet", "The optimizer's eliminator stopped it far enough ahead to call."
         ),
         "halted": ArmEndInfo(
             "halted",
             "attention",
-            "Cut off when the run stopped.",
             "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop"
             " says which, and it is no verdict on the idea.",
         ),
     }
 )
+
+#: The same ends for a reader who knows no eliminator, bench or cell.
+ARM_END_PLAIN_WORDS: Worded[ArmEnd, str] = Worded(
+    {
+        "invalid": "Never asked: it was not valid.",
+        "skipped": "Stopped by hand.",
+        "broken": "Stopped: its answers kept failing.",
+        "refused": "Stopped: the model does not take a value it sets.",
+        "eliminated": "Stopped early to save money.",
+        "locked_in": "Stopped early: it was far enough ahead.",
+        "halted": "Cut off when the run stopped.",
+    }
+)
+assert ARM_END_PLAIN_WORDS.keys() == ARM_END_INFO.keys()
 #: Where an arm's walk stands: each ``ArmState`` member's discriminator.
 ArmStateKind = Literal["proposed", "measuring", "cut", "measured"]
 #: What an arm IS in its round: the origin, a proposal, or a reference re-read on the round's cells.

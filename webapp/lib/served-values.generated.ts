@@ -5298,6 +5298,12 @@ export const SERVED: ServedValues = {
       ]
      }
     ],
+    "billed_usd": [
+     0.0
+    ],
+    "billed_text": [
+     "$0.00"
+    ],
     "readings": [
      "round 0 · connector $0.00 · optimizer $0.00 · judge $0.00 · diagnostic $0.00 · bench $0.00"
     ],

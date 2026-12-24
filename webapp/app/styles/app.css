@@ -130,7 +130,6 @@ section>h3+*,.fold+.fold{margin-top:0}
 /* —— text with marks —— */
 .prose{font-size:var(--text-lg);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--color-text-secondary);text-wrap:pretty}
 .prose.whole{color:var(--color-text-primary)}
-.prose.small{font-size:var(--text-md)}
 .prose :is(.added,ins){color:var(--color-text-primary);font-weight:500;text-decoration:none;box-shadow:inset 0 -2px 0 var(--color-accent);-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .prose a.added{padding-block:3px}
 .prose a.added:hover,.prose a.added.on{background:var(--color-background-tint-active)}
@@ -176,8 +175,7 @@ del{color:var(--color-text-secondary);text-decoration:line-through;text-decorati
 .runfacts{display:flex;flex-wrap:wrap;gap:0 var(--space-24);border-block:1px solid var(--color-rule)}
 .runfacts a{display:inline-flex;align-items:center;min-height:44px;color:var(--color-text-primary);text-decoration:underline;text-decoration-color:var(--color-border);text-underline-offset:.3em}
 .runfacts a:hover{text-decoration-color:currentColor}
-.swatch{color:var(--color-accent)}
-.bar{display:block;height:6px;margin-block:var(--space-8);background:var(--color-background-tint-strong);border-radius:3px;overflow:hidden}
+.bar{display:block;height:6px;margin-block:var(--space-8);background:var(--color-background-tint-strong);border-radius:var(--border-radius-sm);overflow:hidden}
 .bar i{display:block;height:100%;width:100%;background:currentColor;transform-origin:left;transition:transform .5s}
 .bar i.hot{background:var(--color-danger)}
 .map{overflow-x:auto}
@@ -226,8 +224,6 @@ del{color:var(--color-text-secondary);text-decoration:line-through;text-decorati
 .knobs>.fold,.shape>.fold{border-bottom:1px solid var(--color-rule);padding-block:var(--space-4)}
 .knobs>.fold:last-child{border-bottom:0}
 .shape .shape{padding-left:var(--space-16)}
-.pair{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:0 var(--space-24)}
-.pair>.fold[open]{flex:1 0 100%}
 
 /* —— a search being set up —— */
 .hello>*+*{margin-top:var(--space-12)}

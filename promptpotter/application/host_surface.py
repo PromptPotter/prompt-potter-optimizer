@@ -384,7 +384,7 @@ class RenderPrompt(HostRequest[str]):
         return await session._render_prompt(self.name, self.arguments)
 
 
-# The webapp's views a host's page may draw, by `webapp/lib/address.ts::FAMILY_IDS`' names.
+# The views a host's page may draw; the page's own sheet of each is `webapp/app/boxes/page.tsx`'s.
 type HostView = Literal["leader", "candidates", "spend", "heatmap", "samples", "optimizer"]
 HOST_VIEWS: tuple[HostView, ...] = get_args(HostView.__value__)
 
