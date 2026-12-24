@@ -4,7 +4,6 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from functools import reduce
 from pathlib import Path
 from statistics import fmean
 from types import TracebackType
@@ -231,10 +230,10 @@ def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | Non
 
 def recorded_amount(facts: MeasuredCell, figures: NodeFigures | None) -> MeterAmount:
     """What sending *facts*' row again is expected to cost, alike whether it was bought or replayed: what it recorded,
-    or its point's figure where it errored recording nothing."""
-    if facts.errored and not facts.pipeline.step_tokens and figures is not None:
-        return MeterAmount(usd=figures.cell.usd, tokens=figures.cell.tokens)
-    return reduce(MeterAmount.plus, (one.amount for one in recorded_steps(facts.pipeline, figures)), NOTHING_METERED)
+    or where it errored recording nothing its point's figure, unknown where the point has none."""
+    if facts.errored and not facts.pipeline.step_tokens:
+        return MeterAmount() if figures is None else MeterAmount(usd=figures.cell.usd, tokens=figures.cell.tokens)
+    return NOTHING_METERED.plus(*(one.amount for one in recorded_steps(facts.pipeline, figures)))
 
 
 def _ran_last(pipeline_schema: PipelineSchema, ran: Mapping[str, Any]) -> str | None:

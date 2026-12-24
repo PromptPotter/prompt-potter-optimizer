@@ -3,7 +3,7 @@
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from functools import partial, reduce
+from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -724,8 +724,9 @@ async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoi
     figures = await node_figures(session, point.pipeline_params)
     rows = {cell.facts.sample_key: cell.facts for cell in sheet.cells}.values()
     asks = {one.key: one for row in rows for one in session.evaluator_setup.evaluator.asks(row)}.values()
-    parts = [*(recorded_amount(row, figures) for row in rows), *[await ask_amount(one) for one in asks]]
-    return reduce(MeterAmount.plus, parts, NOTHING_METERED)
+    return NOTHING_METERED.plus(
+        *(recorded_amount(row, figures) for row in rows), *[await ask_amount(one) for one in asks]
+    )
 
 
 async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:

@@ -7,7 +7,6 @@ import asyncio
 import time
 import uuid
 from collections.abc import Mapping, Sequence
-from functools import reduce
 
 from promptpotter.domain.evaluator import GraderAsk
 from promptpotter.domain.spend import NOTHING_METERED, MeterAmount
@@ -96,7 +95,7 @@ async def ask_amount(one: GraderAsk) -> MeterAmount:
         one.key, node=one.part, kind="judge", provider=one.provider, model=request.model
     )
     if kept is not None:
-        return reduce(MeterAmount.plus, (replay.amount for replay in kept), NOTHING_METERED)
+        return NOTHING_METERED.plus(*(replay.amount for replay in kept))
     if (spec := openai_compat_spec(one.provider)) is None:
         return MeterAmount()
     bound = await request_bound(store.root.home, spec, one.provider, request)

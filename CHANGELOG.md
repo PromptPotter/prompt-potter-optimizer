@@ -118,6 +118,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **In a self-optimization run, a seat's token count no longer depends on which seat asked first**, its reasoning tokens included.
 - **A self-optimization seat decides on its own answers alone**, so the same run on a used machine and a fresh one starts each round from the same lines.
 - **A campaign's share of a spend cap counts a call that came back without a price at that call's limit**, as the cap does, and so does the amount set aside for held-out passes.
+- **The amount set aside for the held-out pass is the same whether the origin's own pass was bought or reused**: before, a second campaign on the same data set aside no tokens, so its last pass could be cut short by a token cap.
 - **A run whose scoring stopped on two failed samples no longer crashes** with "scoring phase stalled" when later answers were already back.
 - **A Harbor task that fails on a retry now reports what every attempt cost**, not only the last.
 - **A provider reply that states a negative or impossible cost now counts as unreported everywhere**, like any send whose bill never came back, and never as a negative cost.
