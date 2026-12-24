@@ -1172,7 +1172,14 @@ def proven_text(
     )
     if scope not in marker.scopes:
         _refused(f"the {subject} reads at {scope} scope; this knob reads {sorted(marker.scopes)}")
-    answered = _range(compiled.tree.body, _ranges(_order(parts), parts, bindings))
+    ranges = _ranges(_order(parts), parts, bindings)
+    for call in (n for n in ast.walk(compiled.tree) if isinstance(n, ast.Call)):
+        if FUNCTIONS.get(ast.unparse(call.func)).on_span and _range(call.args[0], ranges).span is None:
+            _refused(
+                f"the {subject} reads {ast.unparse(call.args[0])!r} on its range, whose bounds are not finite and "
+                "apart, so every arm would read absent: write `clamp(...)` around a value that varies"
+            )
+    answered = _range(compiled.tree.body, ranges)
     fits = {
         "flag": answered.binary,
         "probability": answered.lo >= 0.0 and answered.hi <= 1.0,
