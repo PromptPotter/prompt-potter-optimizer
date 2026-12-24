@@ -355,6 +355,22 @@ def route_priced(home: Path, model: str, provider: str, *, hosts: tuple[str, ...
         return None
 
 
+def misnamed_hosts(home: Path, model: str, provider: str, hosts: tuple[str, ...]) -> dict[str, str]:
+    """Each pinned host the route's listing spells another way, by the spelling it lists, and every one where it lists
+    none of them, by what it lists instead. Empty where nothing is listed or the list is unreachable."""
+    key = _route_model(model) if provider.lower() == "openrouter" else None
+    try:
+        listed = () if key is None else _openrouter_answer(home, key).listed or ()
+    except PriceListUnreachableError:
+        return {}
+    absent = [host for host in hosts if not any(row.serves((host,)) for row in listed)]
+    slugs = {(row.name or "").lower(): row.tag.partition("/")[0] for row in listed}
+    slugs |= {slug: slug for slug in slugs.values()}
+    # A pin beside a served one may be a host gone from the list, which the route does without.
+    instead = " or ".join(sorted(set(slugs.values()))) if len(absent) == len(hosts) else ""
+    return {host: said for host in absent if (said := slugs.get(host.lower().partition("/")[0], instead))}
+
+
 def remembered_priced(home: Path, model: str, provider: str) -> bool | None:
     """`route_priced` off the last answer any process's fetch gave, never a fetch; ``None`` for a
     route no answer stands for, or whose last try met an outage."""

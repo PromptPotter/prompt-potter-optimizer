@@ -157,7 +157,7 @@ type Served415 = Literal["unsupported_media_type"]
 type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_home_owned_by_install",
     "budget_unbounded", "budget_unenforceable", "budget_unpriced",
     "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced","dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
-    "extra_missing", "fold_unexpressible", "framing_over_budget", "gold_outside_contract", "host_allowance_exhausted", "host_unsigned", "ingest_failed",
+    "extra_missing", "fold_unexpressible", "framing_over_budget", "gold_outside_contract", "host_allowance_exhausted", "host_unlisted", "host_unsigned", "ingest_failed",
     "inner_cycle_unaddressed", "model_below_reasoning_floor", "model_unlisted", "model_unpriced", "no_api_key",
     "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",
     "pass_too_large", "payload_invalid", "pipeline_config_invalid", "reasoning_effort_refused",
