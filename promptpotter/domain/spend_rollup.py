@@ -26,6 +26,7 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records.money import CallPrice, TokenUsageRecord
 from promptpotter.domain.spend import (
     METER_KINDS,
+    METER_PRICES_REPLAYS,
     NESTED_NODE_PREFIX,
     NOTHING,
     NOTHING_METERED,
@@ -85,10 +86,10 @@ class SpendBucket(StrictModel):
     incurred_unpriced_parts: int = 0
 
     # No filed document keeps these: each USD figure's exact sum, whose rounding the field is; the replays' tokens;
-    # and what the book counts the parts at no price at, ``None`` once nothing bounds one.
+    # and what the book counts the parts at no price at, per meter, ``None`` once nothing bounds one it counts.
     _exact: dict[UsdFigure, UsdTally] = PrivateAttr(default={})
     _replayed: TokenAccount = PrivateAttr(default=TokenAccount())
-    _unpriced: UsdTally | None = PrivateAttr(default=UsdTally())
+    _unpriced: dict[CeilingMeter, UsdTally | None] = PrivateAttr(default=dict.fromkeys(METER_KINDS, UsdTally()))
 
     def tally(self, figure: UsdFigure) -> UsdTally:
         return self._exact.get(figure) or UsdTally().plus(getattr(self, figure))
@@ -120,7 +121,11 @@ class SpendBucket(StrictModel):
     @property
     def incurred_at_most_usd(self) -> float | None:
         """`incurred_usd` and what the book counts the parts nothing priced at; ``None`` where nothing bounds one."""
-        return None if self._unpriced is None else self.tally("incurred_usd").absorb(self._unpriced).usd
+        return usd_sum(self.incurred_usd, self.unreported_usd("search_incurred"))
+
+    def unreported_usd(self, meter: CeilingMeter) -> float | None:
+        """What the book counts the parts at no price that *meter* counts at; ``None`` where nothing bounds one."""
+        return None if (unpriced := self._unpriced[meter]) is None else unpriced.usd
 
     @property
     def cache_share(self) -> float | None:
@@ -164,7 +169,9 @@ class SpendBucket(StrictModel):
             self._tallied("incurred_usd", self.tally("incurred_usd").plus(usd))
         else:
             self.incurred_unpriced_parts += 1
-            self._unpriced = None if self._unpriced is None or bound_usd is None else self._unpriced.plus(bound_usd)
+            for meter, held in self._unpriced.items():
+                if billed or METER_PRICES_REPLAYS[meter]:
+                    self._unpriced[meter] = None if held is None or bound_usd is None else held.plus(bound_usd)
 
         if billed:
             self.input_tokens += in_tok
@@ -189,8 +196,9 @@ class SpendBucket(StrictModel):
             total = reported_sum if name in _REPORTED else add
             setattr(self, name, total(getattr(self, name), getattr(other, name)))
         self._replayed += other._replayed
-        mine, theirs = self._unpriced, other._unpriced
-        self._unpriced = None if mine is None or theirs is None else mine.absorb(theirs)
+        for meter, theirs in other._unpriced.items():
+            mine = self._unpriced[meter]
+            self._unpriced[meter] = None if mine is None or theirs is None else mine.absorb(theirs)
 
 
 def _usd_over(buckets: Iterable[SpendBucket], figures: Iterable[UsdFigure]) -> float:
@@ -310,13 +318,13 @@ class SpendRollup(StrictModel):
         return _usd_over(counted, meter_usd(meter, sent=_SENT, incurred=_INCURRED))
 
     def count(self, meter: CeilingMeter) -> SpendCount:
-        """What *meter* counts, off the lines alone: no bound is on one, so a part nothing priced is unknown."""
+        """What *meter* counts of the lines folded, a part nothing priced at what the book counts it at."""
         counted = [self.by_kind[k] for k in METER_KINDS[meter]]
-        floor = any(meter_usd(meter, sent=b.bill_floor, incurred=b.incurred_floor) for b in counted)
+        unreported = usd_sum(*(b.unreported_usd(meter) for b in counted))
         tokens = sum(b.input_tokens + b.output_tokens for b in counted)
         return SpendCount(
             billed=MeterAmount(usd=self.metered_usd(meter), tokens=tokens),
-            unreported=MeterAmount(usd=None if floor else 0.0, tokens=0),
+            unreported=MeterAmount(usd=unreported, tokens=0),
             set_aside=NOTHING_METERED,
             out=NOTHING_METERED,
         )
