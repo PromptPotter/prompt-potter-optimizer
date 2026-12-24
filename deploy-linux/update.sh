@@ -134,7 +134,15 @@ settle_copy() {
   read_copies
   ok "the data root from before its last landing: $standing"
 }
-# Taken with the services stopped.
+# Whether a copy fits beside the root: a clone takes no room (tried on one file), else the root's size must be free.
+copy_fits() {
+  local size room
+  sudo rm -rf "$COPY.new"
+  if sudo cp --reflink=always "$(sudo find "$DATA_ROOT" -type f -size +0 -print -quit)" "$COPY.new" 2>/dev/null; then sudo rm -f "$COPY.new"; return; fi
+  size="$(sudo du -s -B1 "$DATA_ROOT" 2>/dev/null | cut -f1)"
+  room="$(df --output=avail -B1 "$(dirname "$COPY")" | tail -n 1)"
+  (( size < room ))
+}
 copy_root() {
   local said faults rc=0
   sudo rm -rf "$COPY.new"
@@ -256,6 +264,9 @@ if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run ${RESET:+--reset}
   refuse "the data root does not land under this code"
 fi
 printf '%s\n' "$dry_out"
+if [[ -z "$pending" ]] && ! copy_fits; then
+  refuse "no room beside $DATA_ROOT for its copy${standing:+ (the copy before it may go: sudo rm -rf $standing)}"
+fi
 # 5. The data root is copied aside, then lands, with no service writing it (a run is its own process and
 # stays up). It plans again; exit 3 is a refusal with nothing written (`presentation/cli/commands/writes.py::REFUSED`).
 sudo systemctl stop "$SERVICE_NAME"
