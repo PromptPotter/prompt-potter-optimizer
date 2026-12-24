@@ -6,7 +6,6 @@ import type {
   BackendHealthResponse,
   BackendResponse,
   CampaignPipelineResponse,
-  CellBinding,
 } from "@/lib/api/types";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useCheckinDraft } from "@/lib/state/ingest-flow";
@@ -26,7 +25,6 @@ interface BackendReading {
 }
 
 const NO_BACKENDS: BackendResponse[] = [];
-const NO_BINDINGS: readonly CellBinding[] = [];
 
 export function useCampaignPipeline(
   campaign: string | null,
@@ -72,10 +70,4 @@ export function useBackend(): BackendReading {
     () => ({ active, others: active ? backends.filter((b) => b !== active) : backends, health }),
     [active, backends, health],
   );
-}
-
-// served: `CampaignPipelineResponse.cell_bindings`, the bindings the connector adds (its reported keys included) to the core's;
-// empty until the pipeline lands.
-export function useCellBindings(): readonly CellBinding[] {
-  return shownData(useConnector())?.cell_bindings ?? NO_BINDINGS;
 }
