@@ -36,7 +36,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **A dataset states that its answers are a fixed set of labels**: `fixed_answers: true` in its `dataset.yaml`, beside `source:`. When you upload rows whose answers repeat, the check-in proposes it and you confirm or clear it. Before, it was guessed from how often answers repeat, so a large set of numbers could read as labels and a small labelled one not; a dataset of yours with fixed labels needs the line now.
 - **The check-in proposes how to grade your answers**: it offers the `fitness` formula that fits the rows, and each formula it offers is one that runs.
 - **`promptpotter read ADDRESS` answers any read by the address the browser asks it at**, such as `read /machine-status` or `read '/hierarchy?depth=0'`: as its verb prints it where it has one, else as JSON.
-- **`trail` and `archive-inventory` are reads at every door** (the API, a host's tools, an embedded run and the terminal), each answering the caller's own account. The box's notices on a trail and the inventory of an archive the install owns are for whoever runs the box; a trail by email is asked at its terminal or its admin bot alone.
+- **`trail` and `archive-inventory` are reads at every door** (the API, a host's tools, an embedded run and the terminal), each answering the caller's own account; a trail shows someone you delegated to only what they did themselves. The box's notices on a trail and the inventory of an archive the install owns are for whoever runs the box; a trail by email is asked at its terminal or its admin bot alone.
 
 ### Changed
 
