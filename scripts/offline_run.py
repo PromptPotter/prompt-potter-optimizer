@@ -21,16 +21,13 @@ import inspect
 import itertools
 import json
 import os
-import queue
 import random
 import re
 import shutil
 import signal
 import subprocess
 import sys
-import threading
 import time
-import traceback
 import types
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -189,7 +186,7 @@ from promptpotter.application.scoring.formula.compiler import knob_part_ids
 from promptpotter.application.served_dashboard import ServedDashboard, current_caps
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.config.settings import Settings, settings
+from promptpotter.config.settings import Settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.arm_reading import ScoreboardRow
 from promptpotter.domain.arms import candidate_label
@@ -505,8 +502,7 @@ TAIL_WAIT_S = 5.0
 # How long a terminal leg's verb may run: a rail far past its wall (a verb ran 3 to 7 s cold), so one
 # whose pause never stands fails by name instead of parking its build until the runner's kill.
 TERMINAL_WAIT_S = 300.0
-# How long a pool worker may take to answer one leg, or to exit after its last: the same rail, past a
-# loaded pool's longest leg (`potter/l4-pin`, 291 s).
+# How long any other leg's process may run: the same rail, past a loaded pool's longest leg (`potter/l4-pin`, 291 s).
 LEG_WAIT_S = 1800.0
 # Potter's campaign whose token and round caps are moved inside its rounds, and the round its last cap ends it at.
 LIMITS_MOVED = "limits-moved"
@@ -4602,9 +4598,8 @@ def _unvouched(
 @contextlib.contextmanager
 def traced(out: Path) -> Iterator[None]:
     """Files into *out* as the leg ends each package line a function of it ran, as PEP 669 reports
-    it (once a line, then disabled, so the leg pays for each line once; re-enabled as the next leg
-    starts), by package-relative POSIX path, so a trace reads the same from every tree, the lines
-    its producer's retire included. A code object that starts files its first line too: PEP 669
+    it (once a line, then disabled, so the leg pays for each line once), by package-relative
+    POSIX path, so a trace reads the same from every tree, the lines its producer's retire included. A code object that starts files its first line too: PEP 669
     fires no LINE for a body on its RESUME line, so a one-line lambda would file none."""
     package = f"{PACKAGE_ROOT}{os.sep}"
     ran: dict[str, set[int]] = defaultdict(set)
@@ -4623,12 +4618,10 @@ def traced(out: Path) -> Iterator[None]:
     for event, callback in callbacks.items():
         monitoring.register_callback(monitoring.COVERAGE_ID, event, callback)
     monitoring.set_events(monitoring.COVERAGE_ID, sum(callbacks))
-    monitoring.restart_events()
     try:
         yield
     finally:
-        # The leg's producer retires inside its trace, straight or pooled (`serve_legs`), so both
-        # file the same lines and a pooled worker holds no token of a home it served.
+        # The leg's producer retires inside its trace, so its lines are filed too.
         producer_lock.retire_producer(Root.from_env().jobs_dir)
         monitoring.set_events(monitoring.COVERAGE_ID, 0)
         for event in callbacks:
@@ -4939,122 +4932,20 @@ def _wall_name(leg: Leg) -> str:
     return f"{leg.optimizer}/{leg.dir}"
 
 
-def ended_past(what: str, wait_s: float, log: Path) -> None:
-    """Name *what*, ended at its bound, by its log and that log's last lines; one ended before it opened
-    its log left none."""
-    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-20:] if log.is_file() else []
-    said = "".join(f"\n  | {line}" for line in lines)
-    print(f"{what} FAILED (past {wait_s:.0f}s, ended) -- {log}{said}")
-
-
-class Workers:
-    """The legs' processes but a terminal's: one per pool thread at most, each importing once
-    (`serve_legs`), started as a leg finds none idle; one that died on its leg is not reused. A
-    *cold* leg, one whose ran-lines key a behaviour (`unrun`), runs in a worker that ran nothing:
-    `traced` files a line once per process, so a worker that served an earlier leg would vouch
-    for that leg's memos. An idle worker is closed before its cold successor starts. Each wait on a
-    worker is bounded (`_bounded`); one ended after its last leg fails the build as the pool closes."""
-
-    argv = (sys.executable, __file__, "--worker")
-
-    def __init__(self) -> None:
-        self.idle: queue.SimpleQueue[subprocess.Popen[str]] = queue.SimpleQueue()
-        # Each worker by the log of the last leg it took.
-        self.started: dict[subprocess.Popen[str], Path] = {}
-        self.unexited: list[Path] = []
-
-    @contextlib.contextmanager
-    def _bounded(self, worker: subprocess.Popen[str], what: str, log: Path) -> Iterator[list[Path]]:
-        """A wait on *worker*, ended with it at `LEG_WAIT_S`: its pipes' end returns the blocked read, as a
-        pipe read takes no timeout on Windows. Yields what the timer fills with *log* where the bound fell,
-        whatever the worker answered as it did."""
-        past: list[Path] = []
-
-        def end() -> None:
-            past.append(log)
-            worker.kill()
-
-        timer = threading.Timer(LEG_WAIT_S, end)
-        timer.start()
+def run_bounded(what: str, argv: Sequence[str], at: Path, *, root: Path, log: Path, wait_s: float) -> int:
+    """A leg's process, run in *at* on the data root *root*, its output its *log*: its exit code. One still up at
+    *wait_s* is ended, named by that log's last lines, and raises."""
+    child = [sys.executable, __file__, *argv]
+    with log.open("w", encoding="utf-8") as out:
         try:
-            yield past
-        finally:
-            timer.cancel()
-            timer.join()
-        if past:
-            ended_past(what, LEG_WAIT_S, log)
-
-    def run(self, argv: list[str], workspace: Path, root: Path, *, cold: bool) -> int:
-        try:
-            worker: subprocess.Popen[str] | None = self.idle.get_nowait()
-        except queue.Empty:
-            worker = None
-        if worker is not None and cold:
-            with self._bounded(worker, "a worker past its last leg:", self.started.pop(worker)) as past:
-                worker.communicate()
-            self.unexited.extend(past)
-            worker = None
-        if worker is None:
-            worker = subprocess.Popen(
-                self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=child_env(), encoding="utf-8"
-            )
-        assert worker.stdin is not None and worker.stdout is not None
-        self.started[worker] = log = workspace / "run.log"
-        leg = {"argv": argv, "cwd": str(workspace), "log": str(log), "env": leg_env(root)}
-        with self._bounded(worker, "a leg:", log) as past:
-            worker.stdin.write(json.dumps(leg) + "\n")
-            worker.stdin.flush()
-            said = worker.stdout.readline()
-            died = 0 if said else worker.wait()
-        if past or not said:
-            return died or 1
-        self.idle.put(worker)
-        return int(said)
-
-    def close(self) -> None:
-        for worker, log in self.started.items():
-            with self._bounded(worker, "a worker past its last leg:", log) as past:
-                worker.communicate()
-            self.unexited.extend(past)
-        if self.unexited:
-            raise SystemExit(
-                f"offline run: a worker never exited after its last leg: {', '.join(map(str, self.unexited))}"
-            )
-
-
-def serve_legs(ap: argparse.ArgumentParser) -> None:
-    """A pool worker: it imports once, then runs each leg its parent writes to its stdin, one line
-    of JSON (`Workers.run`), and answers the leg's exit code on the stdout it started with. A leg's
-    output goes to its log, and between legs to nowhere."""
-    answer = os.fdopen(os.dup(1), "w", encoding="utf-8")
-    stderr = os.dup(2)
-    for asked in sys.stdin:
-        leg = json.loads(asked)
-        os.chdir(leg["cwd"])
-        # Re-pointed as `tests/world.py` re-points a world's home; what a fresh process reads off
-        # its env read again (its `Root`, its pacing with it, is each leg's own).
-        os.environ.update(leg["env"])
-        Settings.__init__(settings)
-        with open(leg["log"], "w", encoding="utf-8") as log:
-            os.dup2(log.fileno(), 1)
-            os.dup2(log.fileno(), 2)
-            try:
-                run_child_leg(ap.parse_args(leg["argv"]))
-                rc = 0
-            except SystemExit as stop:
-                rc = stop.code if isinstance(stop.code, int) else int(stop.code is not None)
-                if not isinstance(stop.code, int | None):
-                    print(stop.code, file=sys.stderr)
-            except Exception:  # noqa: BLE001 -- a leg's crash is its exit code, as its process's was
-                traceback.print_exc()
-                rc = 1
-            sys.stdout.flush()
-            sys.stderr.flush()
-        with open(os.devnull, "w", encoding="utf-8") as nowhere:
-            os.dup2(nowhere.fileno(), 1)
-        os.dup2(stderr, 2)
-        answer.write(f"{rc}\n")
-        answer.flush()
+            return subprocess.run(
+                child, cwd=at, env=child_env() | leg_env(root), stdout=out, stderr=subprocess.STDOUT, timeout=wait_s
+            ).returncode
+        except subprocess.TimeoutExpired:
+            lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]
+            said = "".join(f"\n  | {line}" for line in lines)
+            print(f"{what} FAILED (past {wait_s:.0f}s, ended) -- {log}{said}")
+            raise
 
 
 # A leg's knobs, spelled once, in `Knobs`: but `framing`, which no leg drops, each is a flag a leg's call reads.
@@ -5092,7 +4983,6 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in STEERED_LEGS),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
-        ("--worker", {"action": "store_true"}),
         ("--l4-renamed-rows", {"action": "store_true"}),
         *((f"--{flag.replace('_', '-')}", {"choices": (L4_PIN,)}) for flag in SEAT_LEGS),
         ("--arms-unread", {"action": "store_true"}),
@@ -5303,9 +5193,6 @@ def main() -> int:
     if args.digests:
         print(json.dumps(digests(), indent=1))
         return 0
-    if args.worker:
-        serve_legs(ap)
-        return 0
     if args.child:
         run_child_leg(args)
         return 0
@@ -5457,13 +5344,11 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
     rest.sort(key=lambda leg: -walls.of(_wall_name(leg)))
     cli = CLI_HOST in asked and asked[CLI_HOST].kind == FULL and asked[CLI_HOST] in due
     pool = ThreadPoolExecutor(RamBudget.read().offline_run_children(at_once(plan, due, OFFLINE_RUN_WIDEST)))
-    workers = Workers()
 
     def timed(leg: Leg, argv: list[str], at: Path, root: Path) -> int:
-        """Its wall filed only where it exited 0: a failed leg's measures no build. A straight run's
-        lines key its optimizer (`unrun`), so it runs cold."""
+        """Its wall filed only where it exited 0: a failed leg's measures no build."""
         started = time.monotonic()
-        if not (rc := workers.run(argv, at, root, cold=not leg.dir)):
+        if not (rc := run_bounded(_wall_name(leg), argv, at, root=root, log=at / "run.log", wait_s=LEG_WAIT_S)):
             walls.ran(_wall_name(leg), time.monotonic() - started)
         return rc
 
@@ -5483,32 +5368,19 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
 
     def ran(legs: Sequence[tuple[Leg, Path, Future[int]]], owner: str | None = None) -> None:
         for leg, at, child in legs:
-            if rc := child.result():
-                print(f"{leg.optimizer}: {leg.names}: FAILED (exit {rc}) -- {at / 'run.log'}")
+            past = isinstance(child.exception(), subprocess.TimeoutExpired)
+            if past or child.result():
+                said = "past its bound" if past else f"exit {child.result()}"
+                print(f"{leg.optimizer}: {leg.names}: FAILED ({said}) -- {at / 'run.log'}")
                 failed[owner or leg.optimizer] += 1
 
     def terminal(at: Path, verb: str, interrupts: int) -> int:
-        """A real CLI under Ctrl+C, in a process of its own, ended past `TERMINAL_WAIT_S` and named: a
-        verb that never exited files no exit code, and its leg stops there."""
+        """A real CLI under Ctrl+C; a verb past `TERMINAL_WAIT_S` files no exit code, and its leg stops there."""
         flags = (f"--terminal={verb}", f"--interrupts={interrupts}")
-        child = [sys.executable, __file__, "--child", CLI_HOST, f"--rounds={TERMINAL_ROUNDS}"]
-        with (log := at / f"{verb}.log").open("w", encoding="utf-8") as out:
-            try:
-                return subprocess.run(
-                    [*child, *child_args, *flags],
-                    cwd=at,
-                    env=child_env() | leg_env(data_root(at)),
-                    stdout=out,
-                    stderr=subprocess.STDOUT,
-                    timeout=TERMINAL_WAIT_S,
-                ).returncode
-            except subprocess.TimeoutExpired:
-                ended_past(f"{CLI_HOST}: {at.name}: {verb}", TERMINAL_WAIT_S, log)
-                raise
+        argv = ["--child", CLI_HOST, f"--rounds={TERMINAL_ROUNDS}", *child_args, *flags]
+        what, log = f"{CLI_HOST}: {at.name}: {verb}", at / f"{verb}.log"
+        return run_bounded(what, argv, at, root=data_root(at), log=log, wait_s=TERMINAL_WAIT_S)
 
-    # The real CLIs right behind the straight runs, before any other worker: a terminal is a process
-    # of its own, so one queued behind the table runs beside the pool's idle workers, past the width
-    # the check's cap sizes.
     first = [spawn(leg, workspace(leg)) for leg in straights]
     stopped = []
     if cli:
@@ -5534,14 +5406,12 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
     ran(second)
     ran(outers, NESTED)
     for pair in stopped:
-        # A verb past its bound is named by `terminal`, and failed here as `ran` fails a pool leg.
+        # A verb past its bound is named by `run_bounded`, and failed here as `ran` fails a pool leg.
         if isinstance(pair.exception(), subprocess.TimeoutExpired):
             failed[CLI_HOST] += 1
         else:
             pair.result()
-    # Each worker exits, retiring what its legs held, before the homes are landed.
     pool.shutdown()
-    workers.close()
     # The gate's `offline-run` wall is the default run's cold build, green: a hit or a part measures less.
     cold = {*plan.entries().values(), *stands.values()} <= set(due)
     if cold and not args.optimizer and not args.straight and not any(failed.values()):
