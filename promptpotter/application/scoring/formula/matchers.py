@@ -590,10 +590,20 @@ _BUILTIN: tuple[Function, ...] = (
         ),
     ),
 )
-# The cell-time rows over a JSON reply and gold: they read a value off a record, so none states a contract.
+# The cell-time rows over a JSON reply and gold: each reads a value off a record, and `keys` alone needs a gold's shape.
 _FIELD_ROWS: tuple[Function, ...] = (
     Function(name="field", call=_field, answers=lambda held, *_: held, many=True, revision=1),  # type: ignore[arg-type]
-    Function(name="keys", call=_keys, many=True, revision=1),  # type: ignore[arg-type]
+    Function(
+        name="keys",
+        call=_keys,  # type: ignore[arg-type]
+        many=True,
+        revision=1,
+        contract=AnswerContract(
+            gold='an object listing each graded field\'s accepted values ({"field": ["value"]}; null grades none)',
+            grades=is_object_gold,
+            ports="no published grader: the graded field names of an object gold",
+        ),
+    ),
     Function(name="same", call=_same, answers=two_valued, revision=1),
     Function(name="rank_within", call=_rank_within, answers=two_valued, revision=1),
     Function(name="in_ranking", call=_in_ranking, answers=two_valued, revision=1),
@@ -606,7 +616,7 @@ def _validate(f: object, origin: str) -> Function:
     where = f"function {f.name!r} [{origin}]"
     if not f.name.isidentifier():
         raise ValueError(f"{where}: its name is no Python identifier, so no formula can call it.")
-    grades_text = f.contract is not None and f.contract.grades is not None
+    grades_text = f.contract is not None and f.contract.grades is not None and not f.many
     return replace(f, call=_reading_text(f.call)) if grades_text else f
 
 
@@ -622,8 +632,8 @@ FUNCTIONS = Registry(
 
 def fitting_rows(truths: Sequence[str]) -> list[str]:
     """The rows stating a contract a bank of *truths* may be scored by, in declaration order: each whose gold every
-    truth is, and each reading no gold text (`AnswerContract.grades`)."""
-    stated = ((name, f.contract) for name, f in FUNCTIONS.table.items() if f.contract is not None)
+    truth is, and each reading no gold text (`AnswerContract.grades`); one answering many values scores none."""
+    stated = ((name, f.contract) for name, f in FUNCTIONS.table.items() if f.contract is not None and not f.many)
     return [name for name, c in stated if c.grades is None or all(c.grades(truth) for truth in truths)]
 
 
