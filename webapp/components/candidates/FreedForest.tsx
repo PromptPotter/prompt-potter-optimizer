@@ -12,6 +12,7 @@ import {
 } from "@/components/ui";
 import { navigate, pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { electedColumns, pickOf } from "@/lib/derivations";
+import { PLACEHOLDER } from "@/lib/format";
 import { CleanupConfirmModal } from "./CleanupConfirmModal";
 import { TreePairing } from "./TreePairing";
 import { Forest, type CladogramCtx } from "./Forest";
@@ -93,6 +94,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
               tree={tree}
               valueByKey={valueByKey}
               metric={metric}
+              part={facts?.graded_parts?.[metric] ?? PLACEHOLDER}
               expanded={expanded}
               onLaneActivate={onLaneActivate}
               ctx={ctx}

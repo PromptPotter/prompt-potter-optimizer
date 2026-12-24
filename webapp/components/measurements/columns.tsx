@@ -41,6 +41,7 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
     cell: ({ label, title = label }) => <span title={title}>{label}</span>,
   },
   fitness: {
+    // The role's word: a sample's cells may be several campaigns', each graded by its own part.
     label: BENCH_COLUMN_INFO.fitness.label,
     width: "6.5rem",
     cell: (v) => {
@@ -71,8 +72,8 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
   cells: { label: "Cells", width: "7ch", cell: (n) => n ?? PLACEHOLDER },
 };
 
-// A surface picks a column by its id and hands it the value its record holds; `label` names what a
-// lift is over, where it is not the parent.
+// A surface picks a column by its id and hands it the value its record holds; `label` names the part
+// or metric a level is read under, or what a lift is over, where it is not the parent.
 export function measured<K extends keyof Values, T>(id: K, valueOf: (row: T) => Values[K], label?: ReactNode): Column<T> {
   const spec: Spec<Values[K]> = SPECS[id];
   return { id, label: label ?? spec.label, width: spec.width, cell: (row) => spec.cell(valueOf(row)) };

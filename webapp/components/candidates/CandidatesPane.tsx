@@ -9,7 +9,7 @@ import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said } from "@/components/ui";
 import { barValueLabel, cycleAt, electedColumns, overlapRung, plotAxis, shownMetrics, type AxisSlot } from "@/lib/derivations";
-import { fmtPlotted } from "@/lib/format";
+import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
@@ -129,6 +129,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const displayMetric = dash.display_metric;
   const metrics = useMemo(() => shownMetrics(keys.metrics, displayMetric), [keys.metrics, displayMetric]);
   const facts = useViewedCycle()?.facts;
+  const parts = facts?.graded_parts ?? null;
   const elected = useMemo(() => electedColumns(facts), [facts]);
   const { metric, forkedFrom, revealLane, treeFreed, setTreeFreed, candidates } = useCampaignForest({
     address,
@@ -179,8 +180,9 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       overlapBasis,
       benchBasis: dash.bench_line_n,
       elected,
+      parts,
     }),
-    [metrics, maskOpen, keys.lens, answered, showCache, rung, views, overlapBasis, dash.bench_line_n, elected],
+    [metrics, maskOpen, keys.lens, answered, showCache, rung, views, overlapBasis, dash.bench_line_n, elected, parts],
   );
   // The one x-axis, the whole run's: the cycle's line, then a slot per candidate the viewed moment is
   // behind (`dash.ahead`, which holds no value), then the inner runs it holds, which hold no round, so
@@ -300,7 +302,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
             lanes={[
               {
                 key: "fitness",
-                label: "Fitness",
+                label: parts?.[metric] ?? PLACEHOLDER,
                 sub: "per candidate",
                 series,
                 axisLabels: true,
@@ -427,7 +429,7 @@ function LensCriterion({
         note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
         summary={
           answers ? (
-            <FitnessRankSummary views={views} shift={lensShift} criterion={lens !== null} />
+            <FitnessRankSummary part={served.composite} views={views}shift={lensShift} criterion={lens !== null} />
           ) : failure === null ? (
             <Loading>Reading this criterion…</Loading>
           ) : null

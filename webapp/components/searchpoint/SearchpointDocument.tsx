@@ -16,6 +16,7 @@ import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
 import { useRound } from "@/lib/hooks/useRound";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
 import type { ReadResult } from "@/lib/read-cache";
+import { useCycleAt } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useViewed } from "@/lib/state/workspace";
 import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
@@ -126,7 +127,7 @@ export function SearchpointDocument({
           ))
         }
       </ReadState>
-      <ArmFacts reading={reading} benchPass={benchPass} />
+      <ArmFacts address={at.address} reading={reading}benchPass={benchPass} />
       {beside && (
         <SubjectFlips
           vsOrigin={beside.vsOrigin}
@@ -158,7 +159,16 @@ export function SearchpointDocument({
   );
 }
 
-function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPass: VerificationMark | null }) {
+function ArmFacts({
+  address,
+  reading,
+  benchPass,
+}: {
+  address: string;
+  reading: ArmReading | null;
+  benchPass: VerificationMark | null;
+}) {
+  const parts = useCycleAt(address)?.facts.graded_parts;
   if (reading === null) return null;
   const own = reading.own;
   const fitness = own?.fitness ?? null;
@@ -171,7 +181,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
       <Fact k="label" v={reading.arm.label} />
       {fitness != null && (
         <Fact
-          k="fitness"
+          k={parts?.fitness ?? PLACEHOLDER}
           v={
             <>
               <EstimateText estimate={fitness} />
@@ -183,7 +193,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
       {(benchPass != null || bench != null) && (
         <Fact
           k="bench · held out"
-          hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the fitness above, so the two are not differenced. Any bench lift is against the ORIGIN, not the parent."
+          hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the level above, so the two are not differenced. Any bench lift is against the ORIGIN, not the parent."
           v={
             benchPass?.failed_as != null ? (
               <FailedPass state={benchPass.failed_as} />
@@ -218,7 +228,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
           }
         />
       )}
-      {composite != null && <Fact k="composite" v={composite} />}
+      {composite != null && <Fact k={parts?.composite ?? PLACEHOLDER} v={composite} />}
       <Fact
         k="winner"
         v={
