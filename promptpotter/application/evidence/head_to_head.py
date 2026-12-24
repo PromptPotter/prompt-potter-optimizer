@@ -49,14 +49,7 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.layer_fold import UNBOUNDED
-from promptpotter.domain.paired_reading import (
-    LIFT_SIDE_INFO,
-    Measurand,
-    MeasuredLift,
-    PairedReading,
-    ReadingState,
-    ReadPair,
-)
+from promptpotter.domain.paired_reading import LIFT_SIDE_INFO, Measurand, MeasuredLift, PairedReading, ReadPair
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
@@ -342,18 +335,6 @@ def pair_guard(
     )
 
 
-VERDICT_ABSENT_INFO: Worded[ReadingState, str] = Worded(
-    {
-        ReadingState.UNDER_TWO_CELLS: ("No verdict: a head-to-head needs two campaigns with a graded bench set."),
-        ReadingState.PENDING: (
-            "No verdict yet: a declared root of this campaign has no bench headline or was never minted, so "
-            "the graded rows are not the comparison that was declared."
-        ),
-    }
-)
-assert VERDICT_ABSENT_INFO.keys() <= set(ReadingState)
-
-
 class HeadToHeadRow(StrictModel):
     """One campaign's bench headline beside what it cost to reach."""
 
@@ -463,7 +444,6 @@ class _Entry(NamedTuple):
     row: HeadToHeadRow
     member: GuardMember
     walks: frozenset[str]
-    origin: MemberRows | None
     selected: MemberRows | None
     sample_keys: list[str]
     # What its lines filed of its origin's bench pass over another campaign's, by that campaign and the evaluator.
@@ -520,28 +500,28 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     graded = [g for g in read if isinstance(g.row.bench, ReadBench) and g.row.campaign_id not in replaced]
     measured, doubled = _measured(graded)
     origins = _origins_read(graded, evaluator)
-    reference = (
-        max(graded, key=lambda g: sum(_agree(g, o, origins) for o in graded), default=None) if record is None else None
-    )
+
+    def agreeing(g: _Entry) -> int:
+        return sum(_guard([g, o], None, origins).state is not GuardState.DIFFERS for o in graded)
+
+    reference = max(graded, key=agreeing, default=None) if record is None else None
     guard = _guard(graded, record, origins)
-    ungraded_arms = [
+    ungraded = [g for g in read if not isinstance(g.row.bench, ReadBench)]
+    pending = [
         g.row.campaign_id
-        for g in read
-        if not isinstance(g.row.bench, ReadBench)
-        and g.row.campaign_id not in replaced
+        for g in ungraded
+        if g.row.campaign_id not in replaced
         and record is not None
         and record.fences(g.member)
         and not g.member.left_comparison
     ]
     refused = [] if record is None else refused_roots(entries[0].stores, [record.name])
-    verdict_absent = (
-        ReadingState.UNDER_TWO_CELLS
-        if len(graded) < 2
-        else ReadingState.PENDING
-        if (ungraded_arms or refused) and guard.state is not GuardState.DIFFERS
-        else None
-    )
-    verdict = None if verdict_absent is not None else guard.state is not GuardState.DIFFERS
+    alike, absent = guard.state is not GuardState.DIFFERS, None
+    if len(graded) < 2:
+        absent = f"No verdict: a head-to-head needs two campaigns with a graded bench set. {len(graded)} here."
+    elif alike and (pending or refused):
+        absent = _pending(pending, refused)
+    verdict = alike if absent is None else None
     everywhere = frozenset.intersection(*(g.walks for g in read))
     contrasts = _contrasts(measured, record, evaluator, origins)
     return HeadToHead(
@@ -561,18 +541,14 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
         verdict=verdict,
         refused_roots=refused,
         contrasts=contrasts,
-        verdict_line=_verdict_line(guard, verdict_absent, len(graded), ungraded_arms, refused),
-        notes=_notes(
-            verdict,
-            guard,
-            sum(not isinstance(g.row.bench, ReadBench) for g in read) - len(ungraded_arms),
-            [g.row.campaign_id for g in read if any(_overlapped(g, o) for o in read if o is not g)],
-            uncontrolled=[g.row.campaign_id for g in read if g.row.guard.state is GuardState.UNCONTROLLED],
-            doubled=[(_called(g), _called(older)) for g, older in doubled],
-            elected_apart=[
-                g.row.campaign_id for g in graded if g.row.elects_on is not None and g.row.elects_on != g.fitness_part
-            ],
+        # An unknown verdict warns like a refused one.
+        verdict_line=Said(
+            key="verdict",
+            tone="success" if verdict else "warn",
+            label="Bench head-to-head" + ("" if guard.campaign is None else f" {guard.campaign}"),
+            sub=absent or guard.sentence,
         ),
+        notes=_notes(verdict, guard, read, graded, doubled, len(ungraded) - len(pending)),
     )
 
 
@@ -629,11 +605,6 @@ def _guard(graded: Sequence[_Entry], record: ReadCampaign | None, origins: _Orig
     return pair_guard([g.member for g in graded], record, origins=said)
 
 
-def _agree(a: _Entry, b: _Entry, origins: _Origins) -> bool:
-    """Unread origins differ on nothing read: the pair agrees as far as anything filed says."""
-    return _guard([a, b], None, origins).state is not GuardState.DIFFERS
-
-
 def _overlapped(a: _Entry, b: _Entry) -> bool:
     return any(sa < eb and sb < ea for sa, ea in a.windows for sb, eb in b.windows)
 
@@ -667,7 +638,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     selected = select_optimizer(config.optimization, stores.root)
     passes = line_passes(stores, campaign)
     run = live_cycle_run(stores, hop)
-    line, bench, (origin_pass, selected_pass) = read_bench(
+    line, bench, (_, selected_pass) = read_bench(
         stores, passes, evaluator, line=bench_line(stores, at, config, run=run)
     )
     drawn = line.drawn
@@ -748,7 +719,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         ),
         member=member,
         walks=frozenset(selected.member_nodes),
-        origin=origin_pass,
         selected=selected_pass,
         sample_keys=[] if passes is None else passes.origin.sample_keys,
         origin_pairings=stores.campaigns.read(hop, ORIGIN_PAIRINGS),
@@ -810,35 +780,27 @@ def _contrast(a: list[_Entry], b: list[_Entry], headline: Measurand, guard: Pair
     )
 
 
-def _verdict_line(
-    guard: PairGuard, absent: ReadingState | None, n_graded: int, ungraded_arms: list[str], refused: list[RefusedRoot]
-) -> Said:
-    """Its title names the head-to-head; an unknown verdict warns like a refused one."""
-    counted = [f"Ungraded: {', '.join(ungraded_arms)}."] if ungraded_arms else []
-    if refused:
-        counted.append(f"Refused: {', '.join(f'{root.label} ({root.refusal.code})' for root in refused)}.")
-    sentence = (
-        guard.sentence
-        if absent is None
-        else f"{VERDICT_ABSENT_INFO[absent]} {n_graded} here."
-        if absent is not ReadingState.PENDING
-        else " ".join([VERDICT_ABSENT_INFO[absent], *counted])
+def _pending(ungraded: list[str], refused: list[RefusedRoot]) -> str:
+    said = (
+        "No verdict yet: a declared root of this campaign has no bench headline or was never minted, so the graded "
+        "rows are not the comparison that was declared."
     )
-    held = absent is None and guard.state is not GuardState.DIFFERS
-    named = "" if guard.campaign is None else f" {guard.campaign}"
-    return Said(key="verdict", tone="success" if held else "warn", label=f"Bench head-to-head{named}", sub=sentence)
+    said += f" Ungraded: {', '.join(ungraded)}." if ungraded else ""
+    asked = ", ".join(f"{root.label} ({root.refusal.code})" for root in refused)
+    return f"{said} Refused: {asked}." if refused else said
 
 
 def _notes(
     verdict: bool | None,
     guard: PairGuard,
+    read: Sequence[_Entry],
+    graded: Sequence[_Entry],
+    doubled: Sequence[tuple[_Entry, _Entry]],
     n_outside: int,
-    concurrent: list[str],
-    *,
-    uncontrolled: list[str],
-    doubled: list[tuple[str, str]],
-    elected_apart: list[str],
 ) -> list[str]:
+    uncontrolled = [g.row.campaign_id for g in read if g.row.guard.state is GuardState.UNCONTROLLED]
+    elected_apart = [g.row.campaign_id for g in graded if g.row.elects_on not in (None, g.fitness_part)]
+    concurrent = [g.row.campaign_id for g in read if any(_overlapped(g, o) for o in read if o is not g)]
     notes = []
     if guard.campaign is not None:
         notes.append(f"Read against campaign {guard.campaign}'s declared bench set and budget.")
@@ -854,7 +816,7 @@ def _notes(
             "A row off the declared or most shared bench set is marked, and a contrast across two "
             "is read and labelled, outside the correction."
         )
-    notes += [f"{again}: same draw as {older}: no second measurement." for again, older in doubled]
+    notes += [f"{_called(g)}: same draw as {_called(older)}: no second measurement." for g, older in doubled]
     if elected_apart:
         notes.append(
             f"{', '.join(elected_apart)} elected its pick on another column than the bench's {BENCH_HEADLINE}: quote "

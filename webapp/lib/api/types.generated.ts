@@ -6037,9 +6037,6 @@ export type GuardDifference = 'instrument_id' | 'dataset_hash' | 'split' | 'benc
 // promptpotter.application.evidence.head_to_head::GuardState
 export type GuardState = 'controlled' | 'uncontrolled' | 'differs';
 
-// promptpotter.domain.paired_reading::ReadingState
-export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
-
 // promptpotter.application.jobs.capacity::SlotBound
 export type SlotBound = 'machine';
 
@@ -6111,6 +6108,9 @@ export type PanelTrigger = 'n_min';
 
 // promptpotter.domain.paired_reading::CellSetName
 export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | 'measured_by_both';
+
+// promptpotter.domain.paired_reading::ReadingState
+export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 
 // promptpotter.domain.phases::CampaignPhase
 export type CampaignPhase = 'init' | 'origin' | 'propose' | 'measure' | 'select' | 'adapt' | 'bench' | 'verify';
@@ -6401,12 +6401,6 @@ export const GUARD_STATE_INFO: Record<GuardState, GuardStateInfo> = {
   "controlled": { label: "controlled", sentence: "One quantity, and origin or optimizer alone apart: every search was fenced in one campaign, on its ruler version, budget, defaults and optimizer models, its draws paired, with no operator's steer or act." },
   "uncontrolled": { label: "not controlled", sentence: "One quantity, so its verdict is served, but the searches ran apart on more than one origin or optimizer: a gap between two headlines is not that one's alone." },
   "differs": { label: "differs", sentence: "Not one quantity: what graded these headlines differs, so no verdict is served." },
-};
-
-// Mirror of application/evidence/head_to_head.py::VERDICT_ABSENT_INFO, in display order.
-export const VERDICT_ABSENT_INFO: Partial<Record<ReadingState, string>> = {
-  "under_two_cells": "No verdict: a head-to-head needs two campaigns with a graded bench set.",
-  "pending": "No verdict yet: a declared root of this campaign has no bench headline or was never minted, so the graded rows are not the comparison that was declared.",
 };
 
 // Mirror of application/evidence/subjects.py::SUBJECT_KIND_LABELS, in display order.
@@ -7090,7 +7084,6 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [SETUP_STEP_TITLES, ["optimizer", "data", "scoring", "pipeline", "run"]],
   [GUARD_DIFFERENCE_INFO, ["instrument_id", "dataset_hash", "split", "bench_rows", "evaluator_id", "models", "origin_reading", "origin_and_optimizer", "bench_rows_seen", "unfenced", "ruler_version", "budget", "bench_trigger", "halt_at_fitness", "defaults", "optimizer_models", "human_intervened", "draws_unpaired"]],
   [GUARD_STATE_INFO, ["controlled", "uncontrolled", "differs"]],
-  [VERDICT_ABSENT_INFO, ["under_two_cells", "pending"]],
   [SUBJECT_KIND_LABELS, ["campaign", "cycle", "candidate"]],
   [SLOT_BOUND_WORDS, ["machine"]],
   [LAUNCH_REFUSAL_LABELS, ["used_up", "held", "over_declared", "no_key", "unpriced"]],
