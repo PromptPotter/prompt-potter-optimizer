@@ -9,10 +9,12 @@ campaign:
     elimination_n_min: 3
     nodes:
       adaptive_queue: {config: {sp_budget_round: 9}}
+      pobb: {config: {row_choice: random}}
 
 panel:
   inner_campaign:
     sp_budget_origin: 80
+    origin_panel_cells: 0
   inner_nodes:
     potter:
       adaptive_queue: {config: {sp_budget_round: 80}}

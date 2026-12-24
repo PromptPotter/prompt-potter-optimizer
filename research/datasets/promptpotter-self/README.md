@@ -12,7 +12,7 @@ Pick a member by the question:
 | `screen/` | is an idea promising | nine seats over three task families, a fourth family held out |
 | `confirm/` | is it really better | twenty-four seats over four families, on seeds `screen` never reads |
 
-`confirm` runs the shared geometry, `family.yaml::panel`; the other two state only what they shrink.
+`confirm` runs the shared geometry, `family.yaml::panel`; the other two state what they shrink.
 `smoke/` and `pin/` are the offline run's fixtures, never paid runs. Seeds and splits are fixed, so a
 second run replays every inner run of an optimizer nobody changed.
 

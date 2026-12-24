@@ -9,8 +9,10 @@ campaign:
     budget: {usd: 5.0, rounds: 1}
     nodes:
       adaptive_queue: {config: {sp_budget_round: 24}}
+      pobb: {config: {row_choice: random}}
 
 panel:
+  inner_campaign: {origin_panel_cells: 0}
   # Every family at every seed; `screen` holds seeds 1 to 3.
   axes:
     run_seed: [4, 5, 6, 7, 8, 9]

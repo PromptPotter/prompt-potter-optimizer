@@ -16,6 +16,7 @@ campaign:
 panel:
   inner_campaign:
     sp_budget_origin: 20
+    origin_panel_cells: 0
     dataset_split: {bench: 20, tolerance: 2}
     optimization:
       budget: {rounds: 2}

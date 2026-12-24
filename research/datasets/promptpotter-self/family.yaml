@@ -64,7 +64,9 @@ campaign:
     nodes:
       # A member names its `sp_budget_round`, all its search seats: every round reads each against
       # the adopted. The draw interleaves the families (`members.py::AdaptiveQueue.draw`), so every
-      # one is read once before any is read twice, whatever order a member lists its seats in.
+      # one is read once before any is read twice, whatever order a member lists its seats in. A
+      # member of several families also lays `pobb.row_choice: random`, the draw's own order:
+      # `informative`, the manifest's, picks seats by the ruler and may read one family twice first.
       adaptive_queue:
         config:
           strata: dataset
@@ -102,9 +104,6 @@ campaign:
           l1_patience: 1
       pobb:
         config:
-          # The race walks the draw in its own order: `informative`, the manifest's, would pick
-          # seats by the ruler and could read one family twice before another once.
-          row_choice: random
           # Per-campaign, NOT the manifest's 0.02: one candidate-cell is a whole inner campaign, so a
           # false survival (the rest of the panel spent on an arm already losing) costs more
           # than a false cut (one arm of a 3-variant round). p_best is a share of the field, tied
@@ -133,8 +132,8 @@ panel:
   # time of writing, pinned so tuning the manifest's moves no inner cell.
   inner_campaign:
     sp_budget_origin: 120
-    # The origin panel buys cells no decision reads.
-    origin_panel_cells: 0
+    # Each paid member lays `origin_panel_cells: 0`: that pass buys cells no decision reads. The
+    # offline fixtures keep it, since it is among what they check.
     # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. A 20-row bench
     # moved 5 points a row, under the spread of every inner crown it graded; tolerance holds its
     # one tenth of the bench.
