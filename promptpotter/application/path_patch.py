@@ -51,7 +51,8 @@ def _members(annotation: object) -> list[object]:
 def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str) -> Any:
     """*raw* laid at *rest* under a field typed *annotation*: a model by its fields, a mapping by
     any key, ``Any`` as it comes; at the leaf text keeps *raw*, or what it holds where it is one JSON string whole
-    (`spelled`), and a closed set naming the word keeps it."""
+    (`spelled`), a closed set naming the word keeps it, and ``Any`` keeps a word that is no JSON for its own model to
+    judge."""
     members = _members(annotation)
     if not rest:
         words = [w for m in members for w in _words(m)]
@@ -61,6 +62,8 @@ def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str
         try:
             return raw if raw in words else wire_value(raw, text=str in members)
         except ValueError as exc:
+            if Any in members:
+                return raw
             said = f"{raw!r} is none of {', '.join(map(str, words))}" if words else exc
             raise OperatorInputError(f"{path}: {said}") from None
     for member in members:
