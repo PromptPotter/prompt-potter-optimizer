@@ -330,6 +330,7 @@ def optimizer_setup(
         schema,
         rows,
         menu,
+        declared=schema,
         measurement_node=selected.plan.measurement,
         node_output_schema=schema.node_output_schemas(),
         model_capabilities=menu,
@@ -439,6 +440,7 @@ def _response(
         filtered,
         node_rows(stores, res, steer_bound=steer_bound),
         menu,
+        declared=res.declared,
         campaign_id=campaign_id,
         cycle_id=cycle_id,
         dataset_name=dataset_name,
@@ -534,6 +536,7 @@ async def resolve_pipeline_for_dataset(
         res.schema,
         res.schema.node_config_schema(steer_bound=False, laid=Folded()),
         resolve_schema_menu(stores.root.home, res.schema),
+        declared=res.declared,
         connector=source.connector.name,
         nests=[await _nested(stores, ref, above | {dataset_name}) for ref in _nests(res.declared)],
     )
