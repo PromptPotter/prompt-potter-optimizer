@@ -173,7 +173,13 @@ class LoopPayload(CyclePayload):
 
 
 class SkipSearchpointPayload(LoopPayload, kind=CommandKind.SKIP_SEARCHPOINT):
-    """Cut the candidate being scored at its next sample boundary; the round carries on with the rest."""
+    """Cut one candidate's walk at its next sample boundary; the round carries on with the rest."""
+
+    candidate_id: str = Field(
+        min_length=1,
+        max_length=128,
+        description="The candidate to skip, of the round being scored. Only its own walk takes the skip.",
+    )
 
 
 class PauseCyclePayload(ReasonedPayload, LoopPayload, kind=CommandKind.PAUSE):

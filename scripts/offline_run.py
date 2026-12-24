@@ -193,7 +193,7 @@ from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import Settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.arm_reading import ScoreboardRow
-from promptpotter.domain.arms import candidate_label
+from promptpotter.domain.arms import Measuring, candidate_label
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BenchScore, BenchTrigger, ReadBench
 from promptpotter.domain.campaign import Compare
@@ -1230,6 +1230,13 @@ def _walk_banked(stores: Stores, at: int | None, from_round: int) -> bool:
     return stores.campaigns.standing_rounds(_run_hop(stores), moment=None).proposals.get(at) is not None
 
 
+def _skipped(stores: Stores, hop: CycleHop) -> SkipSearchpointPayload:
+    """A skip of the first arm of *hop*'s round with its walk open."""
+    arms = stores.campaigns.standing_rounds(hop, moment=None).arms
+    walking = next(key for (_, key), arm in arms.items() if isinstance(arm.state, Measuring))
+    return SkipSearchpointPayload(address=hop.address, candidate_id=walking)
+
+
 def _paused(hop: CycleHop, reason: str) -> PauseCyclePayload:
     return PauseCyclePayload(address=hop.address, reason=reason)
 
@@ -1305,7 +1312,7 @@ def skipping(stores: Stores, skip_at: int, *, then_pause: bool) -> Callable[[], 
         answered += 1
         hop = _run_hop(stores)
         if answered == skip_at:
-            await _pressed(stores, SkipSearchpointPayload(address=hop.address))
+            await _pressed(stores, _skipped(stores, hop))
             if then_pause:
                 await _pressed(stores, _paused(hop, "offline: past a skip"))
 
@@ -2473,7 +2480,7 @@ async def run_l4_mixed(workspace: Path, *, rows: int) -> None:
             _acted(lambda: _pressed(stores, abreast), None)
         holding.add(asker)
         if len(holding) == PRESS.cells and not skipped.is_set():
-            _acted(lambda: _pressed(stores, SkipSearchpointPayload(address=origin.address)), None)
+            _acted(lambda: _pressed(stores, _skipped(stores, origin)), None)
             skipped.set()
         return released(body) if asked_by("capo", 0) else _never()
 

@@ -5494,13 +5494,16 @@ export interface SetUserSettingsPayload {
   demo_mode_enabled: boolean;
 }
 
-/** Cut the candidate being scored at its next sample boundary; the round carries
- * on with the rest. */
+/** Cut one candidate's walk at its next sample boundary; the round carries on
+ * with the rest. */
 export interface SkipSearchpointPayload {
   /** The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows
    * its owner's, `~`-joined. A command takes a prefix of the last campaign's
    * id, and of its cycle's. */
   address: string;
+  /** The candidate to skip, of the round being scored. Only its own walk takes the
+   * skip. */
+  candidate_id: string;
 }
 
 /** A run of an existing cycle: what bounds it (``budget``, ``step_rounds``) and
@@ -5686,7 +5689,7 @@ export interface CommandPayloads {
   "set-limits": CommandSent<ChangeRunLimitsPayload, "address">;
   "set-sample-lookahead": CommandSent<SetSampleLookaheadPayload, "address" | "cells">;
   "set-user-settings": CommandSent<SetUserSettingsPayload, "demo_mode_enabled">;
-  "skip-searchpoint": CommandSent<SkipSearchpointPayload, "address">;
+  "skip-searchpoint": CommandSent<SkipSearchpointPayload, "address" | "candidate_id">;
   "start-checkin": CommandSent<StartCheckinPayload, "draft_id">;
   "start-run": CommandSent<StartRunPayload, "address">;
   "submit-arms": CommandSent<SubmitArmsPayload, "address">;
@@ -5802,7 +5805,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d996287eafa549be";
+export const SERVED_CONTRACT = "b2ede2cb77f1bb16";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

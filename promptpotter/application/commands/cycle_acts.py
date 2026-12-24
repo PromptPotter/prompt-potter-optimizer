@@ -35,7 +35,14 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import ArmedCaps
-from promptpotter.domain.phases import ARMS_NO_GATE, LOOKAHEAD_NO_RUN, PAUSE_NO_RUN, SKIP_NO_WALK, RunPhase
+from promptpotter.domain.phases import (
+    ARMS_NO_GATE,
+    LOOKAHEAD_NO_RUN,
+    PAUSE_NO_RUN,
+    SKIP_NO_WALK,
+    RunPhase,
+    skip_unwalked,
+)
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.spend import MONEY_AXES
@@ -164,8 +171,12 @@ async def arms_answered(replaying: Replaying[SubmitArmsPayload]) -> None:
 
 
 def skip_searchpoint(dispatched: DispatchedToLoop[SkipSearchpointPayload]) -> Handled[None]:
-    state = dispatched.dispatcher.stores.campaigns.run_state(dispatched.at.hop)
-    return accepted_standing(dispatched.hold, state.skip_refusal, SKIP_NO_WALK)
+    campaigns, hop = dispatched.dispatcher.stores.campaigns, dispatched.at.hop
+    named = dispatched.payload.candidate_id
+    refusal = campaigns.run_state(hop).skip_refusal
+    if refusal is None and not campaigns.standing_rounds(hop, moment=None).walks_on(named):
+        refusal = skip_unwalked(named)
+    return accepted_standing(dispatched.hold, refusal, SKIP_NO_WALK)
 
 
 def set_sample_lookahead(dispatched: DispatchedToLoop[SetSampleLookaheadPayload]) -> Handled[None]:

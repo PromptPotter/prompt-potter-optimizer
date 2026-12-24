@@ -19215,7 +19215,7 @@
       },
       "SkipSearchpointPayload": {
         "additionalProperties": false,
-        "description": "Cut the candidate being scored at its next sample boundary; the round carries on with the rest.",
+        "description": "Cut one candidate's walk at its next sample boundary; the round carries on with the rest.",
         "properties": {
           "address": {
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
@@ -19224,10 +19224,18 @@
             "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
+          },
+          "candidate_id": {
+            "description": "The candidate to skip, of the round being scored. Only its own walk takes the skip.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Candidate Id",
+            "type": "string"
           }
         },
         "required": [
-          "address"
+          "address",
+          "candidate_id"
         ],
         "title": "SkipSearchpointPayload",
         "type": "object"
