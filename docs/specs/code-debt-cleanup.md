@@ -465,8 +465,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 - **A connector's terms have no `on_error` statement of their own** (E1 landing, 12-23): an errored cell's measured
   report is read where the optimizer grades it. Root: it is read where the connector measures it. **Re-test:** a
   connector term on an errored cell states its own error value.
-- **A halted L4 seed cell's `rounds` and `final_lift` are unverified** (E1 landing, 12-23): no leg holds the case.
-  **Re-test:** a leg halting an L4 seed cell reads both.
 - **`optimizers/descriptors.py` holds no descriptor** (E1 landing, 12-23): rename it for what it holds, with its doc
   and `CLAUDE.md` row. **Re-test:** the file's name describes its contents.
 
@@ -507,7 +505,7 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 1 row stands · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -517,8 +515,7 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   seats one by hand; what no leg reaches, with the door it waits on:
   - **A cut at one named cell:** `World.campaign(cell_usd=, budget=)` cuts somewhere in a round, never at its nth
     cell; the election is `panel_gate_on`'s table. Door: `FakeBackend.before_answer` run as `World.campaign`'s act.
-  - **An L4 outer:** an inner run that rebases while its provider refuses credit; an L4 leg mixing potter and capo;
-    an L4 origin past 16k chars. Door: the parked outer above.
+  - **An L4 outer:** an inner run that rebases while its provider refuses credit; an L4 origin past 16k chars. Door: the parked outer above.
   - **The legs nobody wrote**, each a `run_one` knob on a standing leg first: a dataset with two prompt nodes; a
     parent on fewer rows than its frontier; the `replicated` leg with a row gone and a replicate that stops or
     raises; the `every-adoption` leg with a moved member and its set-aside; an `arm_gate=author` leg; a GEPA
@@ -535,23 +532,6 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   `potter/bench-refused`). **Re-test:**
   `git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
   is empty (it is, 12-24), and each leg named above stands.
-- **An L4 outer cell cut in flight names nothing it bought, and no L4 leg presses past one** (tw-j link 1;
-  7730e2dab; moved from R13 by r13c, the existing row at its root, not a new defect). A cut cell files no answer, so
-  `UntakenBoughtRecord` has none to name; what stands of it is its launch line, a `sample_started` with no
-  `sample_scored` (a discard on the ledger and the dashboard; a walk ended before its first seat files the launches it
-  held as it ends, `walk.py::Walk.end`, since r13e), and its nested sends, each on its inner ledger with a
-  `RootFiling` naming the outer round and arm, so on that arm's bill.
-  `run_walks` now awaits the cut cell's inner run before the phase returns (r13c link 2). Open: one `Leg` row in
-  `scripts/offline_run.py` (the `l4` family) pressed past one outer cell, and one `tests/journeys/` fact. r13c's
-  scratch press of `run_l4` at `PRESS` cut no outer cell (every walk took its four), so the leg also needs a round
-  whose race cuts. **Rides with:** wave 6 (L4). **Re-test:** on an L4 leg pressed past one outer cell, discards on
-  the ledger and the dashboard are equal and at least 1, each cut cell has its launch line, the cut
-  arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
-- **An admitted loss no leg reaches yet is held by an edge fact until its knob lands** (the suite cut, 12-12).
-  Each knob is a holdout change: briefed apart, landed before code. Each landing deletes the fact it names.
-  - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
-
-  **Re-test:** each knob landed and its fact deleted.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
