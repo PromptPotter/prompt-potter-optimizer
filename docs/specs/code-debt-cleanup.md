@@ -227,10 +227,11 @@ it asks past its own cell's reservation.
   $0.2367 → $0.0526 a cell at 16000). What stands is the paid re-test, which needs #100's definition, not built
   (the operator, 12-16: land without it). Size `context_limit` so `#cells × 16 × (0.0016896 + L×1e-7) ≤ 0.50`.
   **Re-test:** #100's definition at `--max-usd 0.50` sends its origin cells.
-- **A host spelled another way reads as one no rate prices** (ln19, 12-24): `DeepInfra` in `route_order` is refused with
-  "no rate prices" while `deepinfra/fp8` prices, since `pricing.py` matches a pinned host to a listed tag letter for
-  letter. Root: a host has one spelling, its listed tag's, and any other is refused by name where it is stated.
-  **Re-test:** a dataset pinning `DeepInfra` is refused naming `deepinfra`, never its price.
+- **The catalogue's own default hosts are spelled as names, not listed tags** (ln19, 12-24): `model_catalogue.yaml` ships
+  `default_route: [Groq]` and three like it, so where the list says `groq` a call on one is held at every host's
+  dearest price. A stated pin spelled so is refused by name (`preflight.py::route_refusal`). Root: a host has one
+  spelling, its listed tag's. The respelling moves a shipped default and re-keys its banked calls. **Re-test:** each
+  `default_route` serves a row of its model's OpenRouter list.
 - **A start's bound prices its held-out cells at the backend's own limit** (hb1, 12-24):
   `head_to_head_price.py::start_cost` asks `cell_bound` of unsized params, so it can read high where the prompt is ours
   whole. Root: a cell is priced as it is sent (`sample_measurement.py::sized`). **Re-test:** its cell is the one
