@@ -140,6 +140,12 @@ def billed_beside_incurred_text(
     return " · ".join(part for part in said if part is not None)
 
 
+def sends_text(spent: UserSpend) -> str:
+    """An account's sends: what providers billed, our rate's price of the rest beside it."""
+    bill = f"{bill_text(spent.used_usd, floor=spent.bill_floor)} {METERED_FIGURE_WORDS['billed']}"
+    return " + ".join(filter(None, [bill, rate_priced_text(spent.rate_priced_usd)]))
+
+
 class LifetimeSpend(StrictModel):
     """What an account, or one campaign's share of it, was billed over its whole life."""
 

@@ -269,12 +269,11 @@ export interface MachineStatusResponse {
   /** Launches waiting, in drain order: the caller's; all to the host or scope
    * `all`. */
   queue: MachineQueueEntry[];
-  /** Caller's refusals today, newest first. */
-  refused: MachineRefusal[];
-  /** Each box log line no fold takes and why: an `occupied` slot while it lives. */
-  unloadable: string[];
-  /** Each periodic step whose last pass left a fault. */
-  unswept: string[];
+  /** Caller's refusals today, newest first: what, its job and why. */
+  refused: Said[];
+  /** Each periodic step whose last pass left a fault (`unswept`), then each box log
+   * line no fold takes (`unloadable`: an `occupied` slot while it lives). */
+  faults: Said[];
   /** The NEXT launch's fact: a landing, `busy` or the caller's queue place. */
   notice: Said | null;
 }
@@ -346,18 +345,6 @@ export interface MachineQueueEntry {
   created_at: string;
   /** 1-based place in the machine-wide drain order now, not a countdown. */
   position: number;
-}
-
-export interface MachineRefusal {
-  job_id: string;
-  /** The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, a
-   * fork's campaign, or a pass's verb and target. */
-  what: string;
-  /** When the launch was refused; null where no release was stamped */
-  released_at: string | null;
-  /** The refusal, in the words the launch's own error carried, then what its exit
-   * could not do */
-  reason: string;
 }
 
 /** A command read afresh off the account's log: where it stands, in the words of
@@ -5789,7 +5776,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "88e277e659e2bade";
+export const SERVED_CONTRACT = "e70d958f2dda786b";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -11110,45 +11110,6 @@
         "title": "MachineQueueEntry",
         "type": "object"
       },
-      "MachineRefusal": {
-        "additionalProperties": false,
-        "properties": {
-          "job_id": {
-            "title": "Job Id",
-            "type": "string"
-          },
-          "reason": {
-            "description": "The refusal, in the words the launch's own error carried, then what its exit could not do",
-            "title": "Reason",
-            "type": "string"
-          },
-          "released_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When the launch was refused; null where no release was stamped",
-            "title": "Released At"
-          },
-          "what": {
-            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, a fork's campaign, or a pass's verb and target.",
-            "title": "What",
-            "type": "string"
-          }
-        },
-        "required": [
-          "job_id",
-          "what",
-          "released_at",
-          "reason"
-        ],
-        "title": "MachineRefusal",
-        "type": "object"
-      },
       "MachineStatusResponse": {
         "additionalProperties": false,
         "properties": {
@@ -11161,6 +11122,14 @@
             "description": "Campaigns the machine admits at once: the operator's `MACHINE_RUN_CAPACITY`, set in the server environment.",
             "title": "Ceiling",
             "type": "integer"
+          },
+          "faults": {
+            "description": "Each periodic step whose last pass left a fault (`unswept`), then each box log line no fold takes (`unloadable`: an `occupied` slot while it lives).",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Faults",
+            "type": "array"
           },
           "notice": {
             "anyOf": [
@@ -11192,9 +11161,9 @@
             "type": "integer"
           },
           "refused": {
-            "description": "Caller's refusals today, newest first.",
+            "description": "Caller's refusals today, newest first: what, its job and why.",
             "items": {
-              "$ref": "#/components/schemas/MachineRefusal"
+              "$ref": "#/components/schemas/Said"
             },
             "title": "Refused",
             "type": "array"
@@ -11206,22 +11175,6 @@
             },
             "title": "Running",
             "type": "array"
-          },
-          "unloadable": {
-            "description": "Each box log line no fold takes and why: an `occupied` slot while it lives.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Unloadable",
-            "type": "array"
-          },
-          "unswept": {
-            "description": "Each periodic step whose last pass left a fault.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Unswept",
-            "type": "array"
           }
         },
         "required": [
@@ -11230,6 +11183,8 @@
           "running",
           "queued",
           "busy",
+          "refused",
+          "faults",
           "notice"
         ],
         "title": "MachineStatusResponse",
