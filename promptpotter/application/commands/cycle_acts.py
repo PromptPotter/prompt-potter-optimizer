@@ -15,7 +15,7 @@ from promptpotter.application.commands.dispatcher import (
     Handled,
     Replaying,
 )
-from promptpotter.application.commands.launching import launch_cancels
+from promptpotter.application.commands.launching import cancel_launch
 from promptpotter.application.jobs.launcher.admission import campaign_sends, change_budget
 from promptpotter.application.jobs.launcher.opening import deletable_stubs, destroying
 from promptpotter.application.jobs.reaper import deaths_swept
@@ -47,7 +47,7 @@ from promptpotter.shared.identity import acting_principal
 
 async def cancel(dispatched: Dispatched[CancelPayload]) -> None:
     """A pass still acting: applied, it stands on the log until the pass ends, read by that pass alone
-    (`CommandBook.stop`). A launch: each job it launched, by its own act (`launching.py::launch_cancels`). A command
+    (`CommandBook.stop`). A launch: every job it launched, opened or not (`launching.py::cancel_launch`). A command
     that ended otherwise is left as it ended, and anything else acting is refused, nothing touched."""
     dispatcher, target = dispatched.dispatcher, dispatched.payload.command_id
     stores = dispatcher.stores
@@ -55,8 +55,7 @@ async def cancel(dispatched: Dispatched[CancelPayload]) -> None:
     kind = owned.filed.kind
     jobs = await asyncio.to_thread(launched_jobs, dispatcher.job_registry, owned)
     if jobs is not None:
-        for act in await asyncio.to_thread(launch_cancels, jobs, stores, dispatched.door):
-            await dispatcher.dispatch(act)
+        await cancel_launch(dispatcher, jobs, dispatched.door)
     elif owned.status == "filed" and not kind.cancellable_acting:
         raise ConflictError(f"{kind} acts to its end; ask again once it ends", code="task_uncancellable")
     elif owned.status == "accepted":
