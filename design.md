@@ -76,3 +76,10 @@ Kept: `lib/api`, the read cache, the live stream, `useRead/useCommand/useLaunch`
 - A prompt of 3,000 words is a long first screen; unchanged stretches fold, but then the page shows less of the prompt.
 - Pipelines that branch are drawn as an ordered list with "after …", not as a graph.
 - A run that changed settings and no words has a quiet text; the changed settings must then stand where the words would.
+
+## What building it changed
+- The prompt's changed fields stand first and the untouched ones small under "As you gave it": on a phone the result, its certainty and the first underlined sentence share one screen.
+- The bar never turns into *Run this*: typing in the prompt happens on its own sheet (`write`), where the old score turns to `?` and the server says what will run.
+- The race and the versions are one sheet; a finished run keeps it as its companion on a wide screen.
+- A step's sheet shows its calls folded, its prompt one press away and its settings open; a link to one call opens that call's answer.
+- Words for how a version ended, how a round went on and why a run stopped are the server's, in tables beside the engine's own.
