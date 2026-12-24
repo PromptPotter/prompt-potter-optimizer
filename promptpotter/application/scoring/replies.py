@@ -14,6 +14,7 @@ from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.openai_compat import request_bound
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
+from promptpotter.infrastructure.llm.reuse_cache import recorded_reply
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import CallLabel, bound_book, filed, room
@@ -88,14 +89,13 @@ async def _held(one: GraderAsk) -> str | None:
 
 async def ask_amount(one: GraderAsk) -> MeterAmount:
     """What sending *one* again is expected to cost, alike whether its reply was bought or replayed: what the kept
-    reply recorded, or the request's bound where none is kept."""
+    reply recorded, or the request's bound where none is kept or it reported no count."""
     request, store = one.request, account_stores(f"grader {one.part}")
     assert isinstance(request, ChatRequest)
-    kept = store.evaluator_reuse.recorded(
-        one.key, node=one.part, kind="judge", provider=one.provider, model=request.model
-    )
-    if kept is not None:
-        return NOTHING_METERED.plus(*(spend.amount for spend in kept))
+    kept = store.evaluator_reuse.banked(one.key)
+    if kept is not None and kept.usage is not None:
+        spent = recorded_reply(kept, node=one.part, kind="judge", provider=one.provider, model=request.model)
+        return NOTHING_METERED.plus(*(spend.amount for spend in spent))
     if (spec := openai_compat_spec(one.provider)) is None:
         return MeterAmount()
     bound = await request_bound(store.root.home, spec, one.provider, request)

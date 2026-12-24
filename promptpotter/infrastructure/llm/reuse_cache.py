@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -15,14 +16,8 @@ from promptpotter.domain.spend import TokenAccount, TokenUsageKind
 from promptpotter.domain.strict_model import filed_dump, filed_json
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.json_parse import try_parse_json
-from promptpotter.infrastructure.llm.spend_book import Booked, refuse_unbounded_replay
-from promptpotter.infrastructure.llm.telemetry import (
-    RecordedSpend,
-    call_priced,
-    claim_call_price,
-    emit_replay_usage,
-    replay_price,
-)
+from promptpotter.infrastructure.llm.spend_book import Booked, meter_replay
+from promptpotter.infrastructure.llm.telemetry import RecordedSpend, claim_campaign_price
 from promptpotter.infrastructure.store.io import read_bytes_optional, write_text
 from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 
@@ -93,7 +88,7 @@ def _read(request: ChatRequest, response: LLMResponse) -> tuple[BaseModel | None
     return landed, filed
 
 
-def _recorded(
+def recorded_reply(
     banked: LLMResponse, *, node: str, kind: TokenUsageKind, provider: str, model: str
 ) -> list[RecordedSpend]:
     """Its read sends at the price they were read at, its unread ones on one line more at the bounds they were sent
@@ -102,23 +97,12 @@ def _recorded(
         return []
     read = Booked(tuple(send for send in banked.sends if not send.closed_unread))
     unread = Booked(tuple(send for send in banked.sends if send.closed_unread))
-
-    def line(usage: TokenAccount, sends: Booked, *, unread: bool, within: Booked) -> RecordedSpend:
-        price = replay_price(
-            kind,
-            usage,
-            unread=unread,
-            model=banked.model or model,
-            provider=provider,
-            served_by=banked.served_by,
-            cost_usd=sends.usd,
-            recorded=None,
-        )
-        return RecordedSpend(node, usage, price, banked.served_by, within.bound if price.read == "unread" else None)
-
-    lines = [line(usage, read, unread=not read.sends, within=Booked(banked.sends))]
+    spent = partial(
+        RecordedSpend.of, kind, node, model=banked.model or model, provider=provider, served_by=banked.served_by
+    )
+    lines = [spent(usage, unread=not read.sends, within=Booked(banked.sends).bound, cost_usd=read.usd)]
     if unread.sends and lines[0].price.read != "unread":
-        lines.append(line(TokenAccount(), unread, unread=True, within=unread))
+        lines.append(spent(TokenAccount(), unread=True, within=unread.bound, cost_usd=None))
     return lines
 
 
@@ -160,15 +144,16 @@ class LLMReuseCache:
         once per campaign, so incurred cost stays invariant to cache history; a fresh reply is kept once
         its kind accepts it, unless empty, or a transient failure replays tenant-wide. A send that raises,
         or a reply its kind refuses (`OptimizerPromptParseError`), keeps nothing; the send metered itself.
-        A replay meters what the reply recorded (`_recorded`); a bound a dollar ceiling cannot count is refused
+        A replay meters what the reply recorded (`recorded_reply`); a bound a dollar ceiling cannot count is refused
         before the claim."""
         key = hash_call(request, provider=provider)
+        priced = f"call:{key}"
         started = time.monotonic()
         async with _claim(self._path(key)):
             if (replayed := self._replay(key, request)) is None:
                 response = await send()
                 # The send metered itself: a later replay of its reply in this campaign meters nothing.
-                claim_call_price(key)
+                claim_campaign_price(priced)
                 try:
                     reply, filed = _read(request, response)
                 except ValidationError as refused:
@@ -186,39 +171,20 @@ class LLMReuseCache:
                 return Answered(response, reply, filed, replayed=False, duration_s=round(time.monotonic() - started, 2))
         banked, reply, filed = replayed
         duration_s = round(time.monotonic() - started, 2)
-        # A reply that reported no count replays none, as its send filed none.
-        if banked.usage is not None and not call_priced(key):
-            replays = _recorded(banked, node=node, kind=kind, provider=provider, model=request.model)
-            for one in replays:
-                if one.price.read == "unread":
-                    refuse_unbounded_replay(
-                        one.price.kind, one.bound, f"the replay of {node}'s call {key}, its bill never read"
-                    )
-            if claim_call_price(key):
-                for one in replays:
-                    emit_replay_usage(one, duration_s=duration_s)
-        else:
-            claim_call_price(key)
+        spent = recorded_reply(banked, node=node, kind=kind, provider=provider, model=request.model)
+        meter_replay(priced, spent, f"{node}'s call {key}, its bill never read", {node: duration_s})
         return Answered(banked, reply, filed, replayed=True, duration_s=duration_s)
 
     def held(self, key: str) -> str | None:
         """The banked reply's text under *key*, read unmetered, or none: what a grade reads, never sends."""
-        return None if (banked := self._banked(key)) is None else banked.content
+        return None if (banked := self.banked(key)) is None else banked.content
 
-    def _banked(self, key: str) -> LLMResponse | None:
+    def banked(self, key: str) -> LLMResponse | None:
         try:
             raw = read_bytes_optional(self._path(key))
             return None if raw is None else LLMResponse.model_validate_json(raw)
         except OSError, ValueError:
             return None
-
-    def recorded(
-        self, key: str, *, node: str, kind: TokenUsageKind, provider: str, model: str
-    ) -> list[RecordedSpend] | None:
-        """What the banked reply under *key* recorded of its sends, metering nothing; ``None`` where none is banked."""
-        if (banked := self._banked(key)) is None:
-            return None
-        return _recorded(banked, node=node, kind=kind, provider=provider, model=model)
 
     def signature(self) -> tuple[int, int]:
         """The store as it stands: its entry count and its directory's ``st_mtime_ns``, which a landed reply moves."""

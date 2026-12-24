@@ -4,7 +4,7 @@ import re
 import sys
 import time
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import reduce
@@ -55,7 +55,15 @@ from promptpotter.domain.spend import (
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.send_pacing import _held
-from promptpotter.infrastructure.llm.telemetry import call_price, campaign_priced, filed_kind, token_usage_record
+from promptpotter.infrastructure.llm.telemetry import (
+    RecordedSpend,
+    call_price,
+    campaign_priced,
+    claim_campaign_price,
+    emit_replay_usage,
+    filed_kind,
+    token_usage_record,
+)
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
 from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
@@ -753,10 +761,19 @@ def _no_rate(what: str, unpriced: tuple[str, ...]) -> SendRefusedError:
     )
 
 
-def refuse_unbounded_replay(kind: TokenUsageKind, bound: Budget | None, what: str) -> None:
-    """`SpendBook.refuse_unbounded_replay` on the run's bound book; a run no book admits meters no ceiling."""
+def meter_replay(key: str, spent: Sequence[RecordedSpend], what: str, seconds: Mapping[str, float]) -> None:
+    """A replay meters what its answer recorded, on its campaign's first reading of *key* alone, in one order: refused
+    where a dollar ceiling cannot count it (a run no book admits meters none), then claimed, then filed, so a refusal
+    leaves its key unclaimed and no line behind."""
+    if campaign_priced(key):
+        return
     if (book := bound_book()) is not None:
-        book.refuse_unbounded_replay(kind, bound, what)
+        for one in spent:
+            if one.price.read == "unread":
+                book.refuse_unbounded_replay(one.price.kind, one.bound, f"the replay of {what}")
+    if claim_campaign_price(key):
+        for one in spent:
+            emit_replay_usage(one, duration_s=seconds.get(one.node, 0.0))
 
 
 def draws_on(book: SpendBook, money: Money) -> str:

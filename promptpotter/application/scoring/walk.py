@@ -42,7 +42,7 @@ from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import HeldOut, bound_book
 from promptpotter.infrastructure.llm.telemetry import bound_round, claim_campaign_price, current_round
-from promptpotter.infrastructure.run_scope import rescope, scope_context, scoped
+from promptpotter.infrastructure.run_scope import scope_context, scoped
 from promptpotter.infrastructure.store.command_log import LookaheadWindow
 from promptpotter.infrastructure.store.io import KeyHold, handed_unless
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
@@ -384,9 +384,7 @@ class Walk:
 
     def _for_cell(self, sid: int) -> contextvars.Context:
         """A copy of the walk's context, its sends billed to cell *sid*."""
-        context = self.context.copy()
-        context.run(rescope, call_id=self.ctx.call_id(sid))
-        return context
+        return self.context.run(scope_context, call_id=self.ctx.call_id(sid))
 
     def release(self) -> None:
         held, self.held = self.held or [], None

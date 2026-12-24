@@ -45,18 +45,10 @@ from promptpotter.infrastructure.llm.spend_book import (
     HeldOut,
     ReportedSpend,
     SendBound,
-    refuse_unbounded_replay,
+    meter_replay,
     require_spend_book,
 )
-from promptpotter.infrastructure.llm.telemetry import (
-    RecordedSpend,
-    call_price,
-    campaign_priced,
-    claim_campaign_price,
-    current_round,
-    emit_replay_usage,
-    replay_price,
-)
+from promptpotter.infrastructure.llm.telemetry import RecordedSpend, call_price, current_round
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.stores import Stores
@@ -192,40 +184,28 @@ def recorded_steps(pipeline: PipelineData, figures: NodeFigures | None) -> list[
     closed unread stands at no price (unread), whatever it counts, bounded by its node's figure once per send of the
     cell (none where the count is unknown)."""
     billed = _billed_steps(pipeline.step_tokens)
-    steps = []
-    for node_name, usage in pipeline.step_tokens.items():
-        unread = pipeline.step_closed_unread(usage)
-        if not (unread or node_name in billed):
-            continue
-        price = replay_price(
+    bounds = {} if figures is None else {n: pipeline.replay_bound(f.budget) for n, f in figures.by_node.items()}
+    return [
+        RecordedSpend.of(
             "backend",
+            node_name,
             usage.tokens,
-            unread=unread,
+            unread=pipeline.step_closed_unread(usage),
+            within=bounds.get(node_name),
             model=usage.model,
             provider=usage.provider,
             served_by=usage.served_by,
             cost_usd=usage.cost_usd,
             recorded=usage.rate_priced_usd,
         )
-        figure = None if figures is None else figures.by_node.get(node_name)
-        bound = None if figure is None or price.read != "unread" else pipeline.replay_bound(figure.budget)
-        steps.append(RecordedSpend(node_name, usage.tokens, price, usage.served_by, bound))
-    return steps
+        for node_name, usage in pipeline.step_tokens.items()
+        if pipeline.step_closed_unread(usage) or node_name in billed
+    ]
 
 
 def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | None, cell_key: str) -> None:
-    """A replay meters what its row recorded, on its campaign's first reading alone, in one order: refused where a
-    dollar ceiling cannot count it, then claimed, then filed, so a refusal leaves its key unclaimed and no line behind."""
-    if campaign_priced(cell_key):
-        return
-    steps = recorded_steps(pipeline, figures)
-    for one in steps:
-        if one.price.read == "unread":
-            what = f"the replay of cell {cell_key}, whose bill was never read"
-            refuse_unbounded_replay(one.price.kind, one.bound, what)
-    if claim_campaign_price(cell_key):
-        for one in steps:
-            emit_replay_usage(one, duration_s=pipeline.step_timings.get(one.node, 0.0))
+    what = f"cell {cell_key}, whose bill was never read"
+    meter_replay(cell_key, recorded_steps(pipeline, figures), what, pipeline.step_timings)
 
 
 def recorded_amount(facts: MeasuredCell, figures: NodeFigures | None) -> MeterAmount:
