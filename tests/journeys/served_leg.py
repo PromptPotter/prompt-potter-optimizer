@@ -46,6 +46,7 @@ from offline_run import (
     L4_LEVERS_REVERSED,
     L4_RENAMED_ROWS,
     L4_SEAT_REFUSED,
+    L4_SEAT_UNREACHED,
     PRESS,
     PRESSED,
     PRESSED_RESUMED,
@@ -60,6 +61,7 @@ from offline_run import (
     ROOT_REFUSED_ALIKE,
     ROW_RENAMES,
     ROWS_LAID_LAYOUT,
+    SEAT_HOLED,
     SEAT_PACK,
     SERVED,
     SERVED_PRESSES,
@@ -1708,6 +1710,43 @@ def a_seat_refusal_the_operator_owes_stops_the_outer(leg: ServedLeg) -> Iterator
         yield f"{where} banked the operator's refusal on {len(banked)} cells, at {sorted(set(banked))}"
 
 
+def a_seat_with_no_backend_is_a_hole(leg: ServedLeg) -> Iterator[str]:
+    """A seat whose start finds no backend measured nothing (`L4_SEAT_UNREACHED`): its cell is filed under a category
+    its arm is not charged for, the run stops inside that round naming the failure, and the resume buys that cell and
+    none the arm already answered. Judged on `L4_SEAT_UNREACHED` alone."""
+    if leg.workspace.name != L4_SEAT_UNREACHED:
+        return
+    read, own = leg_read(leg.workspace), leg_ledger(leg.workspace)
+    before, after = own[: read["lines"]], own[read["lines"] :]
+    failed = [line for line in own if line["record_type"] == "sample_scored" and line["result"]["error"] is not None]
+    if len(failed) != 1:
+        yield f"the leg files {len(failed)} failed cells, not the one seat its world broke"
+        return
+    (seat,) = failed
+    row = seat["result"]
+    if ERROR_CATEGORY_INFO[ErrorCategory(row["error_category"])].charged:
+        yield f"{row['query']} failed on {row['error']!r}, filed {row['error_category']}: its arm is charged for it"
+    if read["end"] not in SEAT_HOLED or row["error"] not in read["detail"]:
+        yield f"the run ended {read['end']} ({read['detail']}), naming no failed seat"
+    if any(line["record_type"] == "round_closed" and line["round"] == seat["round"] for line in before):
+        yield f"round {seat['round']} closed on the seat nobody measured"
+
+    def bought(lines: list[dict[str, Any]]) -> list[str]:
+        """The seats of the failed one's arm and round *lines* answered, unreplayed."""
+        scored = [line for line in lines if line["record_type"] == "sample_scored" and line["result"]["error"] is None]
+        at = (seat["round"], seat["individual_id"])
+        return [
+            line["result"]["query"]
+            for line in scored
+            if (line["round"], line["individual_id"]) == at and not line["result"]["cached"]
+        ]
+
+    if (again := bought(after)).count(row["query"]) != 1:
+        yield f"the resume bought {again} for the arm, never {row['query']} once"
+    if not (answered := set(bought(before))) or answered & set(again):
+        yield f"the arm had answered {sorted(answered)}, and the resume bought {again}"
+
+
 def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:
     """A compared root replaying cells no rate prices stops `spend_budget` under its ceiling, which counts at least its
     priced replays and, for each unread one, the bound the first root's hold of that cell took (D5): an unknown price
@@ -2094,6 +2133,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_fork_leaves_its_parent_and_replays_its_cells, ((FULL, L4_FORKED_RESUMED), (FULL, L4_FORKED_IN_WALK))),
     Invariant(an_outer_reads_a_renamed_rows_lever, ((FULL, L4_RENAMED_ROWS),)),
     Invariant(a_seat_refusal_the_operator_owes_stops_the_outer, ((FULL, L4_SEAT_REFUSED),)),
+    Invariant(a_seat_with_no_backend_is_a_hole, ((FULL, L4_SEAT_UNREACHED),)),
     Invariant(an_unread_replay_meters_at_its_bound, ((FULL, ARMS_UNREAD),)),
     Invariant(a_replay_of_a_dropped_send_reads_unread, ((FULL, DROPPED_REPLAYED),)),
     Invariant(a_replay_of_a_dropped_cell_reads_unread, ((FULL, DROPPED_REPLAYED),)),
