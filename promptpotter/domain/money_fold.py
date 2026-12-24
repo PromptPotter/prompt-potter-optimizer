@@ -109,11 +109,10 @@ NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), FiledM
 
 class UsageLine(NamedTuple):
     """A sent call's part or a replay as its ledger files it (*usage*, banked in its round); its
-    price is the account's book's (`BookedPrice`), fixed once the book files it; *nth* of its ledger's."""
+    price is the account's book's (`BookedPrice`), fixed once the book files it."""
 
     part: SentPart | ReplayPart
     usage: TokenUsageRecord
-    nth: int
 
 
 class NodeCalls(NamedTuple):
@@ -164,11 +163,10 @@ class Money(NamedTuple):
     coupon_refunded: UserSpend
     # Every landing's refund: the account's bill is less it (`account_spend.py::account_bill`).
     refunded: UserSpend
-    # On a ledger: its sent parts and replays by round, banked at their price on the book (`MoneyFold.bank`); those
-    # since, which the book prices at the read (`priced_by_round`); and how many it has filed.
+    # On a ledger: its sent parts and replays by round, banked at their price on the book (`MoneyFold.bank`); and those
+    # since, which the book prices at the read (`priced_by_round`).
     banked: dict[int, SpendRollup]
     unbanked: tuple[UsageLine, ...]
-    usage_lines: int
     calls: int
     worked_s: float
     # By (open job hold, node): what a call of the node holds at with `overshoot` on.
@@ -242,6 +240,11 @@ class Money(NamedTuple):
         if isinstance(part, SentPart):
             return self.parts.get((part.hold_id, part.part))
         return self.replays.get(part.replay_id)
+
+    def prices(self, own: Money) -> bool:
+        """Whether this book prices a line the ledger's *own* has not banked (`MoneyFold.bank`)."""
+        lines = (*own.unbanked, *(() if own.enclosed is None else own.enclosed.unbanked))
+        return any(self.booked(line.part) is not None for line in lines)
 
     def holding(self, hold_id: str) -> bool:
         above: str | None = hold_id
@@ -336,7 +339,6 @@ class MoneyFold:
         # Rounds' rollups each replaced, never mutated, once a view holds them; and the lines past them.
         self._banked: dict[int, SpendRollup] = {}
         self._unbanked: list[UsageLine] = []
-        self._usage_lines = 0
         self._overshot: dict[str, Overshoot] = {}
         self._granted: Granted | None = None
         # Each host bill and refund on the book, by time: a grant sums its window off them once.
@@ -535,8 +537,7 @@ class MoneyFold:
         return filings
 
     def _call(self, usage: TokenUsageRecord) -> None:
-        self._unbanked.append(UsageLine(usage.money, usage, self._usage_lines))
-        self._usage_lines += 1
+        self._unbanked.append(UsageLine(usage.money, usage))
         if usage.sent is not None:
             self._calls += 1
             self._worked_s += usage.duration_s
@@ -564,7 +565,6 @@ class MoneyFold:
                 UserSpend.sum(spend for _, spend in self._refunded),
                 dict(self._banked),
                 tuple(self._unbanked),
-                self._usage_lines,
                 self._calls,
                 self._worked_s,
                 dict(self._by_node),
@@ -573,30 +573,22 @@ class MoneyFold:
             )
         return self._view
 
-    def bank(self, book: Money, through: int, *, enclosed: bool) -> bool:
-        """This ledger's usage lines below *through* (`Money.usage_lines` as a read saw them) that the account's *book*,
-        read after them, prices, banked by round at that price (`priced_by_round`): a price once filed never moves, and a
-        line it prices nothing for yet stays unread until it does. *enclosed*, those its root files (`filed`). Whether
-        any was."""
-        if enclosed:
-            if self._enclosed is None or not self._enclosed.bank(book, through, enclosed=False):
-                return False
-            self._view = None
-            return True
+    def bank(self, book: Money) -> None:
+        """This ledger's usage lines that the account's *book* prices, banked by round at that price
+        (`priced_by_round`), and those its root files (`filed`) at its root's: a price once filed never moves, and a
+        line it prices nothing for yet stays unread until it does."""
+        self._view = None
+        if self._enclosed is not None:
+            self._enclosed.bank(book)
         lines: list[UsageLine] = []
         kept: list[UsageLine] = []
         for line in self._unbanked:
-            (lines if line.nth < through and book.booked(line.part) is not None else kept).append(line)
-        if not lines:
-            return False
+            (kept if book.booked(line.part) is None else lines).append(line)
         self._unbanked = kept
-        rounds = _banked_lines(lines, book, enclosed=self._root_filed)
-        self._view = None
-        for n, rollup in rounds.items():
+        for n, rollup in _banked_lines(lines, book, enclosed=self._root_filed).items():
             if (held := self._banked.get(n)) is not None:
                 rollup.absorb(held)
             self._banked[n] = rollup
-        return True
 
 
 def _root_kind(filings: list[tuple[str | None, TokenUsageKind | None]]) -> TokenUsageKind | None:
