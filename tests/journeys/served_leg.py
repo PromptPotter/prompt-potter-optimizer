@@ -40,6 +40,7 @@ from offline_run import (
     FORKED_ORIGINS,
     GATE_LOST,
     GATED,
+    GRADED_UNANSWERED,
     HEALED_CUT,
     INTERRUPTED,
     JOINED_NEEDS_ROWS,
@@ -2220,7 +2221,9 @@ INVARIANTS: tuple[Invariant, ...] = (
         (*_BILLED, (FULL, RESUMED), (FULL, PRESSED_RESUMED), (FULL, f"{SKIPPED}-{RESUMED}"), (FULL, STEPPED)),
     ),
     Invariant(cells_as_filed, ((FULL, WARM), (FULL, f"{CROSSED}-l2"), (FULL, CROSSED), (FULL, GATED))),
-    Invariant(stop_as_declared, ((FULL, f"{INTERRUPTED[1]}/new"), (FULL, CAPPED), (FULL, GATED), (FULL, REBASED))),
+    Invariant(
+        stop_as_declared, tuple((FULL, n) for n in (f"{INTERRUPTED[1]}/new", CAPPED, GATED, REBASED, GRADED_UNANSWERED))
+    ),
     Invariant(no_closed_round_reentered, ((FULL, GATE_LOST),)),
     Invariant(fork_stands_on_its_parents_partition, ((FULL, DIVERGED), (FULL, REBASED))),
     Invariant(
