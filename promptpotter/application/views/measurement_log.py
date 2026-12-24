@@ -14,7 +14,7 @@ from promptpotter.application.hierarchy_listing import FoldedLogs, definition_lo
 from promptpotter.application.intelligence.hard_sample_sorter import build_hard_samples, rank_hard_samples
 from promptpotter.application.intelligence.rasch import Observation, build_observations
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
-from promptpotter.application.scoring.closed_rounds import LineCells, closed_rounds, cycle_bank
+from promptpotter.application.scoring.closed_rounds import LineCells, closed_rounds, cycle_bank, walked_rows
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
@@ -100,6 +100,11 @@ def _row_cell(cell: GradedCell, evaluator: EvaluatorFacts, *, key: str, position
         cached=facts.cached,
         predicted=_trim(facts.predicted),
     )
+
+
+def _scope_cells(sheet: CellSheet, key: str, wanted: Mapping[str, int]) -> list[ScopeCell]:
+    held = (cell for cell in sheet if cell.key in wanted)
+    return [(_row_cell(cell, sheet.evaluator, key=key, position=wanted[cell.key]), cell) for cell in held]
 
 
 def _span(
@@ -383,8 +388,6 @@ class _LeaderboardPage:
     view: HardSamples
     candidates: list[CellCandidate]
     cells: list[ScopeCell]
-    # The ``(column, sample key)`` each round walked: a column's arm walks in every round that carries it.
-    walked: Mapping[int, set[tuple[str, str]]]
     order: HardSampleOrder
     ranked: list[int]
     """Page positions in served order; index + 1 IS each row's ``hard_sample_rank``."""
@@ -402,13 +405,12 @@ def _selected(view: HardSamples, members: Collection[int], max_unmeasured: int |
 
 
 def _leaderboard_page(
-    cells: CellsScope, *, limit: int, max_unmeasured: int | None, order: HardSampleOrder | None
+    cells: CellsScope, *, limit: int, max_unmeasured: int | None, order: HardSampleOrder | None, round: int | None
 ) -> _LeaderboardPage:
     """*Measured* is a GRADED cell in this scope, never a δ entry, which forks inherit. A cycle reads off its
     records, graded under its own evaluator, a fork's never its root's; a dataset, which no campaign scopes, under its measurements' makers."""
     art_store, hop = cells.art_store, cells.hop
     evaluator: Evaluator | None
-    walked: dict[int, set[tuple[str, str]]] = {}
     if hop is None:
         bank = _dataset_bank(cells.stores, runnable_definition(resolve_dataset(cells.stores.dataset_roots, cells.name)))
         with scoped(memory=OpenAt()):
@@ -422,7 +424,8 @@ def _leaderboard_page(
         selected = _selected(view, range(len(bank.samples)), max_unmeasured, limit)
         shown = {sid: bank.samples[sid] for sid in selected}
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, ungraded = _dataset_cells(art_store, populations, makers, wanted)
+        candidates, ranked_on, ungraded = _dataset_cells(art_store, populations, makers, wanted)
+        rows = ranked_on if round is None else []
         # A scope with no stamped ability is ranked by difficulty, whatever any campaign's display config says.
         order = order or "difficulty"
     else:
@@ -435,19 +438,18 @@ def _leaderboard_page(
         selected = _selected(view, drawn.bank_ids, max_unmeasured, limit)
         shown = _drawn_rows(cells, drawn, selected)
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, walked = _cycle_cells(art_store, hop, evaluator, wanted, cells.at)
+        candidates, ranked_on, rows = _cycle_cells(art_store, hop, evaluator, wanted, cells.at, round)
         ungraded, thresholds, unreadable = 0, (config.optimization.elimination_n_min,), {}
         order = order or config.hard_sample_order
 
     sorted_by, ranked = rank_hard_samples(
-        view, wanted, measured={shown[c.position].key for c, _ in rows if c.fitness is not None}, order=order
+        view, wanted, measured={shown[c.position].key for c, _ in ranked_on if c.fitness is not None}, order=order
     )
     return _LeaderboardPage(
         shown=shown,
         view=view,
         candidates=candidates,
         cells=rows,
-        walked=walked,
         order=sorted_by,
         ranked=[wanted[key] for key in ranked],
         evaluator=evaluator,
@@ -459,26 +461,28 @@ def _leaderboard_page(
 
 
 def _cycle_cells(
-    stores: Stores, hop: CycleHop, evaluator: Evaluator, wanted: Mapping[str, int], at: int | None
-) -> tuple[list[CellCandidate], list[ScopeCell], dict[int, set[tuple[str, str]]]]:
-    """A column is an INDIVIDUAL, named by the arm it first was, so one a later round carried is
-    served once; beside them, what each round walked (`_LeaderboardPage.walked`)."""
+    stores: Stores, hop: CycleHop, evaluator: Evaluator, wanted: Mapping[str, int], at: int | None, round: int | None
+) -> tuple[list[CellCandidate], list[ScopeCell], list[ScopeCell]]:
+    """A column is an INDIVIDUAL, named by the arm it first was, so one a later round carried is served once; its
+    cells over the line, then those *round* filed as it read them (the line's where none is asked)."""
     cycle_dir = cycle_dir_for(stores.base_dir, hop)
     moment = None if at is None else Moment(CycleLayout(cycle_dir).ledger, at)
     line = LineCells(stores, line_walks(cycle_dir, moment=moment), evaluator)
     standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
     candidates: dict[str, CellCandidate] = {}
     cells: list[ScopeCell] = []
-    walked: dict[int, set[tuple[str, str]]] = {}
+    own: list[ScopeCell] = []
     for (round_no, arm_key), arm in standing.arms.items():
         state = arm.state
         if state.invalid:
             continue
         label, individual_id = arm_name(arm_key, state, round_no).label, state.individual.id
         key = f"{hop.cycle_id}/{individual_id}"
-        closed = standing.rounds.get(round_no)
-        rows = arm.rows.addresses() if closed is None else closed.cells.get(arm_key, [])
-        walked.setdefault(round_no, set()).update((key, sample_key) for sample_key, _, _ in rows)
+        if round_no == round:
+            closed = standing.rounds.get(round_no)
+            filed = arm.rows.addresses() if closed is None else closed.cells.get(arm_key, [])
+            unanswered = () if closed is None else closed.unanswered.get(arm_key, ())
+            own += _scope_cells(walked_rows(stores, filed, evaluator, unanswered).standing(), key, wanted)
         live = isinstance(state, Proposed | Measuring)
         if (column := candidates.get(individual_id)) is not None:
             candidates[individual_id] = column.model_copy(update={"live": column.live or live})
@@ -486,13 +490,8 @@ def _cycle_cells(
         candidates[individual_id] = CellCandidate(
             key=key, label=str(label), candidate_id=individual_id, round=round_no, cycle_id=hop.cycle_id, live=live
         )
-        sheet = line.sheet(individual_id)
-        cells.extend(
-            (_row_cell(cell, sheet.evaluator, key=key, position=wanted[cell.key]), cell)
-            for cell in sheet
-            if cell.key in wanted
-        )
-    return list(candidates.values()), cells, walked
+        cells += _scope_cells(line.sheet(individual_id), key, wanted)
+    return list(candidates.values()), cells, cells if round is None else own
 
 
 def _dataset_cells(
@@ -528,11 +527,7 @@ def _dataset_cells(
         if not sheet:
             continue
         candidates.append(CellCandidate(key=key, label=f"{entry.name} {key[:8]}", created_at=entry.created_at))
-        cells.extend(
-            (_row_cell(cell, sheet.evaluator, key=key, position=wanted[cell.key]), cell)
-            for cell in sheet
-            if cell.key in wanted
-        )
+        cells += _scope_cells(sheet, key, wanted)
     return candidates, cells, ungraded
 
 
@@ -558,16 +553,14 @@ def measurement_log(
     status: SampleStatus | None,
 ) -> CellsResponse:
     """A cycle scope's ``at`` replays its ledger to that line, under the ranking as it stands NOW."""
-    page = _leaderboard_page(cells, limit=limit, max_unmeasured=max_unmeasured, order=order)
+    page = _leaderboard_page(cells, limit=limit, max_unmeasured=max_unmeasured, order=order, round=round)
     shown = page.shown
 
-    in_round = None if round is None else page.walked.get(round, set())
     individual_of = {c.key: c.candidate_id for c in page.candidates}
     kept = [
         (c, cell)
         for c, cell in page.cells
         if (candidate_id is None or individual_of.get(c.candidate) == candidate_id)
-        and (in_round is None or (c.candidate, cell.key) in in_round)
         and (status is None or c.status == status)
     ]
     rank_of = {sid: i for i, sid in enumerate(page.ranked)}
