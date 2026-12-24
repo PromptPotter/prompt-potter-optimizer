@@ -49,9 +49,10 @@ from promptpotter.domain.command_payloads import (
     ResolveOriginPayload,
     StartCheckinPayload,
     StartRunPayload,
+    sent,
 )
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.job import Job
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome, worst_exit
 from promptpotter.domain.records.box import Box
@@ -195,6 +196,18 @@ _SPLIT = "config.dataset_split"
 _SEED = "config.run_seed"
 
 
+def _task_text(args: argparse.Namespace) -> str | None:
+    typed: str | None = args.task_text
+    if args.task_file is None:
+        return typed
+    if typed is not None:
+        raise OperatorInputError("a task is given by --task-file or --task-text, one of them.")
+    try:
+        return Path(args.task_file).read_text(encoding="utf-8")
+    except (OSError, ValueError) as unread:
+        raise OperatorInputError(f"--task-file is not read: {unread}") from None
+
+
 def _draft_kept(args: argparse.Namespace, press: StartCheckinPayload, gaps: Sequence[FieldGap] = ()) -> str:
     """The line typed, on the check-in it kept: the press, what this terminal alone was asked, and each open field."""
     here = [flag for flag, asked in (("--preview", args.preview), ("--no-wait", args.no_wait)) if asked]
@@ -222,28 +235,40 @@ def _still_open(gaps: Sequence[FieldGap], turn: OriginResolution | None) -> str:
 
 
 async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> LaunchAnswer | StartPreview:
-    """A FILE ingested, or a kept `--draft`, edited by `--set` and resolved as the browser's Send
-    does, then started, or previewed and kept; a refusal past the ingest says the check-in is kept."""
+    """A FILE ingested, or a kept `--draft`, edited by `--config`, then by `--set` and `--task-*`, and resolved as the
+    browser's Send does, then started, or previewed and kept; a refusal past the ingest says the check-in is kept."""
     if args.draft and args.dataset:
         raise OperatorInputError("a check-in starts from a FILE or a kept --draft, one of them.")
+    if args.step_rounds is not None:
+        raise OperatorInputError("--step-rounds steps a dataset NAME's start; bound a check-in's by --max-rounds.")
+    block = campaign_file_block(Path(args.config)) if args.config else {}
+    stated = OperatorInputError.validating(CampaignLayer, block)
+    layer = stated.model_dump(mode="json", exclude_unset=True, exclude={"optimization": {"budget"}})
+    OperatorInputError.validating(OptimizationOverrides, layer.get("optimization") or {}, under=(_KNOBS,))
     start = {
-        "budget": budget_from_args(args),
+        # The launch's own bound, which no draft holds; its flags lay over the file's.
+        "budget": {**sent(stated.optimization and stated.optimization.budget), **sent(budget_from_args(args))},
         "lookahead": lookahead_from_args(args),
         "roots": [root_request(raw) for raw in args.roots],
         "into": args.into,
     }
-    if args.step_rounds is not None:
-        start["step_rounds"] = args.step_rounds
-    # Refused before the file is read, which then names the draft.
+    named = {"raw_task_description": _task_text(args), "slug": args.draft and args.slug}
+    typed = path_patch(EditDraftPatch, set_pairs(args.sets)) | {k: v for k, v in named.items() if v is not None}
+    # All refused before the file is read, which then names the draft.
+    layers = [{"config": layer} if layer else {}, typed]
+    edits = [OperatorInputError.validating(EditDraftPatch, patch) for patch in layers if patch]
     OperatorInputError.validating(StartCheckinPayload, {"draft_id": args.draft or "to-ingest", **start})
-    patch = OperatorInputError.validating(EditDraftPatch, path_patch(EditDraftPatch, set_pairs(args.sets)))
     draft_id = args.draft or await _ingested(args, dispatcher)
     payload, turn = StartCheckinPayload.model_validate({"draft_id": draft_id, **start}), None
     try:
         # Dispatched, as the browser's: a direct draft write records nothing and re-bills every retry.
-        if args.sets:
+        for patch in edits:
             edit = EditDraftCampaignPayload(draft_id=draft_id, patch=patch)
-            await dispatcher.answer(campaign_acts.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
+            try:
+                await dispatcher.answer(campaign_acts.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
+            except PotterError as refused:
+                refused.add_note("The refused edit is not on the check-in: state it again, corrected.")
+                raise
         # The draft's read decides whether a turn is owed; one turn, and a residual gap surfaces
         # below with --set instructions.
         opened = await reopen_draft(dispatcher.stores, draft_id)
@@ -284,6 +309,8 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
         refused = OperatorInputError("`new` requires a dataset name (`new justlogic/d234`).")
         refused.add_note(no_dataset_hint(dispatcher.stores))
         raise refused
+    if args.slug:
+        raise OperatorInputError("--slug names the dataset a FILE becomes; a dataset name has its own.")
     taken = (f"{_KNOBS}.", f"{_SPLIT}.", f"{_SEED}=")
     if stray := [s.partition("=")[0] for s in args.sets if not s.startswith(taken)]:
         raise OperatorInputError(
@@ -304,7 +331,7 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
             "run_seed": config.get("run_seed"),
             "optimization": config.get("optimization"),
             "campaign_config": args.config and campaign_file_block(Path(args.config)),
-            "task_text": Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task_text,
+            "task_text": _task_text(args),
             "budget": {**capped, **budget_from_args(args).model_dump(exclude_unset=True)},
             "step_rounds": args.step_rounds,
             "lookahead": lookahead_from_args(args),

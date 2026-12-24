@@ -380,7 +380,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         unspelled={
             "filename": "the FILE positional: its name",
             "blob": "the FILE positional: its bytes",
-            "patch": "`--set`, `--slug` and `--task-*`, folded into one patch",
+            "patch": "`--config`'s section, then `--set`, `--slug` and `--task-*`",
             "optimization": "`--set KNOB=VALUE`, folded per knob",
             "campaign_config": "`--config FILE`'s `campaign` section",
             "dataset_split": "`--set config.dataset_split.bench=N`, folded per count",
@@ -392,7 +392,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         args=(
             Arg("dataset", nargs="?", default=None, help="A dataset name, or a path to a raw file."),
             Arg(
-                "--config", default=None, help="A definition file whose `campaign` section replaces the dataset's own."
+                "--config",
+                default=None,
+                help="A definition file whose `campaign` section replaces the dataset's own, or is laid on the check-in.",
             ),
             Arg(
                 StartCheckinPayload.cli_spelling("draft_id"),
@@ -401,8 +403,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 help="A kept check-in (`open-dataset-draft`, `open-origin-draft`, a FILE form's) "
                 "to edit by `--set`, resolve and start, in place of a NAME or FILE.",
             ),
-            Arg("--task-file", default=None, help="Override the dataset's task.md"),
-            Arg("--task-text", default=None, help="Override the dataset's task.md inline"),
+            Arg("--task-file", default=None, help="The task, in place of the dataset's task.md or a check-in's guess."),
+            Arg("--task-text", default=None, help="The task, inline."),
             Arg(
                 "--slug",
                 default=None,
