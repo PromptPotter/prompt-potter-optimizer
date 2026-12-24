@@ -205,9 +205,12 @@ class _ProgramCalls:
         own tool, is no reply's fault, and a raise before any reply is nobody's yet."""
         from dspy import AdapterParseError
 
-        if (failed := self.ended or self.refused) is not None:
-            raise failed
         said, spent = f"{self.what}: its program raised {type(exc).__name__}: {exc}", self.step_tokens()
+        if self.ended is not None:
+            raise self.ended
+        if self.refused is not None:
+            self.refused.spent = spent
+            raise self.refused
         world = isinstance(exc, TimeoutError) or failed_send(exc).failure in NOT_THE_PROMPT
         if isinstance(exc, AdapterParseError) or (self.replied and not world):
             raise cell_failure(said, ErrorCategory.REPLY_UNPARSED, spent=spent) from exc
