@@ -11949,7 +11949,7 @@
                 "type": "null"
               }
             ],
-            "description": "The campaign its roots join, by name. Null: a copy joins its source's, any other named root a campaign named for this act, and an unnamed one none.",
+            "description": "The campaign its roots join, by name; it needs a named root. Null: a copy joins its source's, any other named root a campaign named for this act.",
             "title": "Into"
           },
           "lookahead": {
@@ -12085,7 +12085,7 @@
                 "type": "null"
               }
             ],
-            "description": "The campaign its roots join, by name. Null: a copy joins its source's, any other named root a campaign named for this act, and an unnamed one none.",
+            "description": "The campaign its roots join, by name; it needs a named root. Null: a copy joins its source's, any other named root a campaign named for this act.",
             "title": "Into"
           },
           "lookahead": {
@@ -12217,7 +12217,7 @@
                 "type": "null"
               }
             ],
-            "description": "The campaign its roots join, by name. Null: a copy joins its source's, any other named root a campaign named for this act, and an unnamed one none.",
+            "description": "The campaign its roots join, by name; it needs a named root. Null: a copy joins its source's, any other named root a campaign named for this act.",
             "title": "Into"
           },
           "lookahead": {
@@ -19759,7 +19759,7 @@
                 "type": "null"
               }
             ],
-            "description": "The campaign its roots join, by name. Null: a copy joins its source's, any other named root a campaign named for this act, and an unnamed one none.",
+            "description": "The campaign its roots join, by name; it needs a named root. Null: a copy joins its source's, any other named root a campaign named for this act.",
             "title": "Into"
           },
           "lookahead": {
@@ -19817,7 +19817,7 @@
                 "type": "null"
               }
             ],
-            "description": "The campaign its roots join, by name. Null: a copy joins its source's, any other named root a campaign named for this act, and an unnamed one none.",
+            "description": "The campaign its roots join, by name; it needs a named root. Null: a copy joins its source's, any other named root a campaign named for this act.",
             "title": "Into"
           },
           "lookahead": {
@@ -19946,7 +19946,7 @@
                 "type": "null"
               }
             ],
-            "description": "The campaign its roots join, by name. Null: a copy joins its source's, any other named root a campaign named for this act, and an unnamed one none.",
+            "description": "The campaign its roots join, by name; it needs a named root. Null: a copy joins its source's, any other named root a campaign named for this act.",
             "title": "Into"
           },
           "lookahead": {

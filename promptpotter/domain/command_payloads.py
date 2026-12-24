@@ -636,8 +636,8 @@ class RootsPayload(LaunchPayload):
     )
     into: RootName | None = Field(
         default=None,
-        description="The campaign its roots join, by name. Null: a copy joins its source's, any other named root a "
-        "campaign named for this act, and an unnamed one none.",
+        description="The campaign its roots join, by name; it needs a named root. Null: a copy joins its source's, any "
+        "other named root a campaign named for this act.",
     )
     budget: Budget = Field(
         default=Budget(),
@@ -656,6 +656,12 @@ class RootsPayload(LaunchPayload):
             raise ValueError("a label names one root")
         if len(self.roots) > 1 and self.lookahead is not None:
             raise ValueError("the roots of one act start one at a time; press each root's own look-ahead")
+        return self
+
+    @model_validator(mode="after")
+    def _joins_by_a_named_root(self) -> Self:
+        if self.into is not None and not self.roots:
+            raise ValueError("`into` names the campaign its roots join: name a root")
         return self
 
 
@@ -709,12 +715,6 @@ class MintCampaignPayload(RootsPayload, kind=CommandKind.MINT_CAMPAIGN):
                 whole = not root.patch.model_fields_set and all(part is None for part in laid)
                 return whole and not Subject.parse_address(address).candidate_id
         return False
-
-    @model_validator(mode="after")
-    def _joins_by_a_named_root(self) -> MintCampaignPayload:
-        if self.into is not None and not self.roots:
-            raise ValueError("`into` names the campaign its roots join: name a root")
-        return self
 
 
 class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):

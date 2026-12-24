@@ -427,9 +427,6 @@ keys: L. Roots never share a directory, so joining, leaving and copying move no 
 - **A comparison serves a field no screen reads** (hp1, 12-24): `HeadToHeadRow.purpose`, which `decisions.md` § 0009
   asks of every reading. Root: a served fact has the reader who acts on it. **Re-test:** it is read under `webapp/`, or
   is gone.
-- **A draft's Start into a campaign that names no root files no label** (jh1, 12-24), so the campaign's answer names it
-  neither while it waits nor once refused. Root: a start files the label its root will stand under. **Re-test:** such a
-  Start, refused, is named by `evidence` on that campaign.
 - **A start that mints a campaign of its own is offered again by the answer that offered it** (jw1, 12-24; a root into the
   same campaign and a held-out pass are closed by jh1): only its command id names it. Root: a start files which answer it
   acts on. **Re-test:** such a start, pressed, is not offered by an answer opened afresh.
