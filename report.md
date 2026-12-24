@@ -34,13 +34,13 @@ A root the base wrote (scratch copy) is refused: reads exit 1 naming `land-data`
 3. Ledger and CHANGELOG: **not done** (stopped first).
 
 ## Gate (`--py --web --against 64dd81841`, at `f8de4a29a`)
-28 of 32 green. Red: `offline-run` (would rewrite `behaviour_keys.json`), `served-values` (stale), `surface-ledger` (`package_lines` 111188 against 110992), `equals-main` (intended moves). The generated files and the ceiling are not committed: committing them accepts the keys.
+28 of 32 green. Red: `offline-run` (would rewrite `behaviour_keys.json`), `served-values` (stale), `surface-ledger` (`package_lines` 111188 against 110992), `equals-main` (intended moves). The generated files are on `wip/ln21` as `53d563b82`, on top of `f8de4a29a`, so nothing is lost: that is not an acceptance of the keys. The ceiling is not raised, and the gate was not run again.
 
 **Moved legs** (117 compared, 116 moved in derived files): ev3 `criterion_reads`, `evaluator_id`; wr1 `resolved_params.steps[]` gone from `dashboard.json`; wr2 `reading.end` null -> `halted` (8), ray wording (109), the "already run" warning (9); nt1 `issued_by` -> `layer` (6); mo1 the crossed pair; `readout.log` ev3 + wr2.
 
 ## Left, if you accept
 1. Own link 3. Ledger: mo1's `panels.py:1013` row under R16; R32 heading 9 -> 6 rows; restate R01's "Host's refusal" row; R24 names wr1 and wr2.
-2. Regenerate the generated files; raise `package_lines` with its reasons.
+2. Check the generated files are current; raise `package_lines` with its reasons.
 3. Fold `8c9e1af96` into `cce88d720`, run the full gate again, push `arc/ln21`.
 
 ## Net lines (added - deleted, `f8de4a29a`)
