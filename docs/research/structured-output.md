@@ -93,7 +93,7 @@ form) the field stays authored. Every door that would write it is refused by one
 
 **The form of a slot-asked reply is the slot's, never the matcher's text read.** A cell banks how its scored node was
 asked (`PipelineData.reply_slot`, by the rule `reply_at` reads, `pipeline_schema.py::reply_slot`), and
-`scoring.py::Scorer.grade` reads a span off a one-slot reply `in_form` wherever its backend found the slot.
+the grade reads a span off a one-slot reply `in_form` wherever its backend found the slot.
 
 ## Several graded fields — one item per call
 
@@ -103,8 +103,10 @@ the row does not grade), each field matched alone under one normalization, the c
 graded fields right. **The share, never one item per field**: θ is fit on graded responses in [0, 1] with a
 Pearson dispersion (`intelligence/rasch.py::_dispersion`); splitting a sample into (sample × field) items would
 treat K verdicts from ONE generation as independent, understating every θ SE and firing PoBB's cuts early.
-`hit` stays all-fields-right (`HIT_THRESHOLD` is 1.0); per-field verdicts ride the map-valued `fields` part into
-the arm fold's `levels.fields`, which the readout prints per arm and per round.
+`hit` stays all-fields-right. Which fields were right is a second part the dataset declares beside `fitness`,
+`fields: (same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`: one number per field, so
+potter's prompt names the fields each missed row got wrong and each arm's fold holds every field's share
+(`domain/fitness_fold.py::ArmFold.levels`). Without it neither is said.
 
 ## Shape-determinism ≠ content-determinism
 

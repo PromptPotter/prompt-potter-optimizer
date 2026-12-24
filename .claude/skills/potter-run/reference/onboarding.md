@@ -28,7 +28,9 @@ When the operator says the data is ready **and it loads cleanly**, author the or
    `POST /commands/open-dataset-draft`; a prior origin → `POST /commands/open-origin-draft`.
    **If the load fails, do NOT simulate.**
 2. **Author the origin** via `POST /commands/edit-draft-campaign`: prompt fields, `task_context`, the
-   column map, a plain `task_description`, and `fixed_answers` where the draft's `proposals` offer it.
+   column map, a plain `task_description`, and `fixed_answers` where the draft's `proposals` offer it. Where the gold is an object of fields the check-in
+   offers `fitness` as the share right; lay `config.evaluator.fields` beside it, or no miss names its fields:
+   `(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`.
 3. **Gate, then start**: `origin_readiness` complete, then `POST /commands/start-checkin` with `{draft_id}`.
 
 ## Cold machine
