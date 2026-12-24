@@ -9,7 +9,7 @@ from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.cycle_acts import read_payload_file
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_addressing import cycle_target
-from promptpotter.application.datasets.startability import offer_extras
+from promptpotter.application.datasets.startability import deployment_extras
 from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
 from promptpotter.application.maintenance.landing import Landing, holding_landing, land, last_landing
 from promptpotter.application.views.render.maintenance import render_compaction, render_landing
@@ -138,7 +138,7 @@ async def cmd_send_traces(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_offer_extras(args: argparse.Namespace) -> CommandResult:
-    extras = sorted(offer_extras(args.stores.root))
+    extras = sorted(deployment_extras(args.stores.root))
     return CommandResult(data={"extras": extras}, human="\n".join(extras))
 
 
