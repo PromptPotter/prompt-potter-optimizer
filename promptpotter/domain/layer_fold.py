@@ -215,7 +215,9 @@ def wire_value(raw: str, *, text: bool) -> Any:
     try:
         return json.loads(raw)
     except ValueError:
-        raise ValueError(f"{raw!r} is no JSON value (a string field keeps the word)") from None
+        raise ValueError(
+            f"{raw!r} is no value it takes: a number, true, false, null, or a JSON list or object"
+        ) from None
 
 
 def _unstamp(stamps: dict[tuple[str, ...], Any], path: tuple[str, ...], *, itself: bool) -> None:

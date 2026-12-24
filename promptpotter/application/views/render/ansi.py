@@ -40,6 +40,7 @@ from promptpotter.domain.phase_acts import (
     TextFact,
     fold_fitness,
 )
+from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.passes import PassGradedRecord
@@ -159,9 +160,12 @@ def _prompt_flat(individual: OptSearchPoint, schema: PipelineSchema) -> dict[str
     return loci_text(held) | rendered
 
 
-def _render_measure_enter(v: MeasureOpened) -> str:
+def _render_measure_enter(phase: str, v: MeasureOpened) -> str:
     chosen = "" if v.rows == "random" else f", rows {ROWS_RAN_LABELS[v.rows]}"
-    return "\n" + _node_top("MEASURE", f"{v.candidates} candidates on {v.cells} cells{chosen}")
+    # A round that proposed nothing still walks its reference.
+    alone = "the origin" if phase == CampaignPhase.ORIGIN else "no candidate, the parent alone,"
+    walked = f"{v.candidates} candidate{'' if v.candidates == 1 else 's'}" if v.candidates else alone
+    return "\n" + _node_top("MEASURE", f"{walked} on {v.cells} cells{chosen}")
 
 
 def render_round_verdict(
@@ -258,7 +262,7 @@ def to_text(phase: str, act: InitOpened | InitClosed | MeasureOpened | PassOpene
         case InitClosed():
             return _render_init_exit(act)
         case MeasureOpened():
-            return _render_measure_enter(act)
+            return _render_measure_enter(phase, act)
         case StepOpened():
             return _render_step_enter(phase, act)
         case StepClosed():

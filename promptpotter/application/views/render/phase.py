@@ -19,6 +19,7 @@ from promptpotter.application.views.render.primitives import (
     part_column,
     render_pipeline_overlay,
 )
+from promptpotter.config.paths import short_form
 from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_kinds import NextAct
@@ -271,13 +272,12 @@ def render_completion(
     if overlay_block := render_pipeline_overlay(result.final.result_pipeline_params, pipeline_schema):
         out.append("")
         out.append(overlay_block)
-    if campaign_dir is not None:
-        out += [
-            "",
-            f"Directory: {campaign_dir}",
-            "  campaign.json          — manifest",
-            f"  cycles/{result.final.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds + readout.log",
-        ]
+    out += [
+        "",
+        f"Directory: {short_form(campaign_dir)}",
+        "  campaign.json          — manifest",
+        f"  cycles/{result.final.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds + readout.log",
+    ]
     return "\n".join(out)
 
 
