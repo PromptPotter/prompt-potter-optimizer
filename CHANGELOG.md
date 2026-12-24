@@ -136,15 +136,18 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **API: the refusal codes follow.** `arm_taken` is `root_label_taken`, `arm_off_bench_set` is `root_off_bench_set`, `arm_unpriced` is `root_unpriced`, `arm_bench_unsplit` is `roots_hold_out_none` and `head_to_head_busy` is `campaign_busy`.
 - **API: `scorer_id` is `evaluator_id`** in every answer about a grading: the bench, noise-floor and verify readings, and the evidence.
 - **API: the dashboard's `composite_fitness_formula` is `composite_formula`**; its `composite_fitness_weights` and `composite_fitness_anchors` are gone, and `graded_parts` names the parts behind each score.
+- **API: four answer fields are renamed**: a candidate's reading (dashboard, round and hierarchy) names `criterion_reads` for `fitness_terms`, a campaign's or a draft's pipeline `cell_bindings` for `cell_terms`, a dataset's cells `unit` for `fitness_unit`, and the evidence's comparison `refused_roots` for `refused_arms`.
+- **API: `machine-status` no longer answers `capacity`, `bound`, `unloadable` and `unswept`**: `ceiling` is what the machine admits, and `faults` lists what the last two did. A `refused` row's `what`, `job_id` and `reason` are its `value`, `sub` and `detail`.
+- **API: a cycle's events no longer hold the kind `scoring_locked`; `evaluator_bound` is new**: the values an evaluator's formula read off its rows once, which every later read uses.
+- **API: the refusal code `search_split_holds_no_round` is gone**: a start whose search rows cannot fill one round answers `search_split_below_round`.
 - **API: a check-in draft answers what you uploaded and typed under `held`** (`slug`, `headers`, `origin_prompts` and the rest), where those stood at its top level.
-- **API: a fork serves `layer`**, the layer that asked for it, where it served `issued_by`.
 - **API: a cycle's event stream resumes on `since` alone**; a frame names no `landing`, and the read takes none.
 - **Python: `run_head_to_head` is `run_roots`.**
 - **Terminal: `measurement-log` takes `--address`**; `--campaign-id`, `--cycle-id` and `--inside` are gone.
 - **A plugin that adds a scoring matcher registers under `promptpotter.functions`** (was `promptpotter.matchers`), and its object is a `Function` whose `call` scores (was a `Matcher` with `score`).
 - **The `promptpotter.judges` plugin group is gone**: a judge is a model call you write inside an evaluator part.
 - **PromptPotter does not start while a plugin on a `promptpotter.*` group it does not read is installed**, `promptpotter.matchers` and `promptpotter.judges` among them: it names the package and where its entry goes now. Before, such a plugin was skipped in silence.
-- **More names belong to the formula language**, and a backend that reports a key by one of them is refused until the key is renamed: `answer`, `average`, `cache_hit`, `clamp`, `e_process`, `field`, `in_ranking`, `keep`, `keys`, `lift`, `losses`, `median`, `model`, `node_rankings`, `outscored_p`, `p_best`, `rank_within`, `render`, `same`, `score_of`, `sign_test`, `tail`, `trace` and `wins`.
+- **More names belong to the formula language or to the parts every campaign's evaluator ships with**, and a backend that reports a key by one of them is refused until the key is renamed: `answer`, `average`, `cache_hit`, `cache_hit_rate`, `clamp`, `degraded_rate`, `e_process`, `error_rate`, `field`, `in_ranking`, `keep`, `keys`, `lift`, `losses`, `mean_cost`, `mean_latency`, `mean_retrieval_shortfall`, `mean_tokens`, `median`, `model`, `node_rankings`, `node_recall`, `outscored_p`, `p_best`, `rank_within`, `recall_at`, `render`, `same`, `score_of`, `sign_test`, `tail`, `trace` and `wins`.
 - **An outside optimizer's `Selector.elects_on(selected, graded)` returns the name of a part**, a method given the campaign's `graded_parts`, where it was a `"fitness"` or `"composite"` constant.
 
 ### Fixed
@@ -230,8 +233,8 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **A candidate its run's cap or pause cut short says "halted"** instead of nothing.
 - **A round that measures only the origin or the parent says so**, not "0 candidates".
 - **A self-optimization run no longer stalls at a round's end to add up what its inner runs spent.**
-- **The host's first web sign-in while a terminal run is going is refused, saying to pause it or let it end**, and signing in afterwards takes over the terminal's campaigns. Before, it opened an empty account beside them that no later sign-in could join to them.
 - **Clearing "Halt at fitness" in a check-in now holds where the dataset states one.** Before, the dataset's own came back and the campaign still stopped on it. A config layer says it as `halt_at_fitness: unbounded`.
+- **The host's first web sign-in while a terminal run is going is refused, saying to pause it or let it end**, as it is on Windows while a file under the terminal's folder is open, and signing in afterwards takes over the terminal's campaigns. Before, it opened an empty account beside them that no later sign-in could join to them.
 - **A start's preview that is refused is asked once**, and the account's trail no longer lists refusals of previews nobody pressed.
 - **An account with many old campaigns starts a run and opens its pages as fast as a new one**, where each start and the first page after an upgrade read every old campaign again.
 - **One empty reply no longer stops a campaign at its origin.** It counts as a wrong answer, as it does in every later round. An origin that mostly gets empty replies still stops.
