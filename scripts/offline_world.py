@@ -85,6 +85,10 @@ WRITTEN = re.compile(r"Variant [\w.]+: [^.]*\.")
 # The round a structured call's prompt names (potter's `budget_state` panel), at a line's head: a row's text is
 # fenced or indented, so an L4 outer quoting an inner run's prompt names no second one.
 ROUND_NAMED = re.compile(r"^ROUND (\d+)\b", re.MULTILINE)
+# The STAND ON panel's row for the line's own arm, then an arm it offers a fork: its label, its level and the
+# line's on the cells both hold.
+STANDS = re.compile(r"^  (C\d+\.\d+): the arm the line stands on$", re.MULTILINE)
+STAND_ON = re.compile(r"^  (C\d+\.\d+): (\d+)% against (\d+)%", re.MULTILINE)
 # The layers whose reply the world scripts by round (`ByCallIdentity._shape`), each prompt naming its own.
 SCRIPTED = ("l1_generate", "l1_critique", "l2_context", "l3_plan")
 
@@ -504,6 +508,15 @@ def _recombine(obj: dict[str, Any], props: dict[str, Any], filler: SchemaFiller,
     obj["recombinations"] = children
 
 
+def _fork(fire: str, prompt: str) -> dict[str, Any]:
+    """A layer's fork: onto a later arm the STAND ON panel reads level with the line's, so behind its tip and never
+    back; else where the engine picks, for the unlock."""
+    line = STANDS.search(prompt)
+    level = next((m[1] for m in STAND_ON.finditer(prompt) if line and m[2] == m[3] and m[1] > line[1]), "")
+    why = f"{level} reads level with the pick" if level else "the stall is the output schema's names"
+    return {"reason": f"{fire}: {why}.", "stand_on": level, "unlock_schema_field_rename": not level}
+
+
 def inner_cell(stores: Stores, hop: CycleHop) -> str:
     """An L4 cell's inner campaign at *hop* by its seat's benchmark and `run_seed` and the arm laid
     into its overlay, so two seats of one arm never share it, never by its id, which hashes the code."""
@@ -531,8 +544,8 @@ class ByCallIdentity:
     """The offline run's `FakeLLM` policy: an answer follows what the REQUEST asks (its node, and the round
     its prompt names or the seed it sends), never who asked, how often, in what order or in what words, so
     two askers of one request read one reply, as off a bank. Each request is kept in *capture* (none: kept
-    nowhere). *rebasing*, every L2 fire steers L1 and proposes a fork. *crossing*, every variant
-    rewrites a second field, so any two arms differ on two loci a crossover swaps."""
+    nowhere). *rebasing*, every L2 fire steers L1, and it and every replan propose a fork (`_fork`).
+    *crossing*, every variant rewrites a second field, so any two arms differ on two loci a crossover swaps."""
 
     def __init__(
         self, capture: Path | None, templates: Mapping[str, Asked], *, rebasing: bool = False, crossing: bool = False
@@ -703,15 +716,14 @@ class ByCallIdentity:
             obj.pop("fork_proposal", None)
             if self.rebasing:
                 obj["l1_overrides"] = L2_STEER
-                obj["fork_proposal"] = {
-                    "reason": f"L2 fire {call}: the stall is the output schema's names.",
-                    "unlock_schema_field_rename": True,
-                }
+                obj["fork_proposal"] = _fork(f"L2 fire {call}", prompt)
         elif layer == "l3_plan":
             obj["plan"] = f"Replan {call}: L1 rewrites the instruction to track negation explicitly."
             obj["note"] = f"l3 note {call}"
             obj["rationale"] = f"L2 stalled twice (replan {call})"
             obj.pop("fork_proposal", None)
+            if self.rebasing:
+                obj["fork_proposal"] = _fork(f"L3 replan {call}", prompt)
         return obj
 
     def _variant_edit(

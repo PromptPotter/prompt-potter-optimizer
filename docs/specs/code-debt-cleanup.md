@@ -54,7 +54,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 6 rows | B | first: every chain pays it; next r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,818 · `test_facts` 229 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -596,7 +596,7 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 6 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -614,7 +614,7 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   - **The legs nobody wrote**, each a `run_one` knob on a standing leg first: a dataset with two prompt nodes; a
     parent on fewer rows than its frontier; the `replicated` leg with a row gone and a replicate that stops or
     raises; the `every-adoption` leg with a moved member and its set-aside; an `arm_gate=author` leg; a GEPA
-    round proposing two arms; a world LLM naming `stand_on`. Not an arm of a standing leg (pl1, 12-23; read by ln13),
+    round proposing two arms. Not an arm of a standing leg (pl1, 12-23; read by ln13),
     each with a fact of its own: a close whose first-ranked arm is eliminated, which needs a scripted trajectory
     (**re-test:** a leg's close where the cut arm ranks first and its uncut sibling leads); a rewind fork that
     discards a round on a bank with unread rows, which needs more rows than the legs' bank (**re-test:** the fork's
@@ -644,14 +644,6 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.
-- **A crossed leg's decisions move on a treatment move of a knob it never reads** (r30k, 12-17): capo's mating draw
-  (`optimizers/capo/members.py::cross_shots`'s `rng`) is seeded through the treatment digest, so a T move of an unread
-  knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
-  never reads, moved, leaves its decisions UNMOVED under `--against`.
-- **No leg holds an L2 fork that drops a round** (cv2, 12-24): `potter/rebased/` forks at its line's tip, so
-  `optimizer_contract.py::Dropped` is empty there and only an operator's rewind (`controlled`, `controlled-bare`) fills
-  it. Root: the scripted L2 never meets a line whose best node lies behind it. Keys: B. **Re-test:** an `L1GenerateOutput` request of
-  `potter/rebased/` holds "(off the line)".
 - **No offline leg shows a solver without a trace** (cv1, 12-23): the world always files the solver's reasoning apart,
   so the reply shown as the transcript (`dispatch/injections/panels.py::_run_said`, `MODEL REPLY`) stands on no gate.
   Root: the world's solver declares whether it keeps its reasoning apart, and one leg keeps none. Keys: B, and P if the
