@@ -21,6 +21,8 @@ interface Props {
   /** A control of its own, beside the press. */
   side?: ReactNode;
   to?: readonly [SheetId, (string | null)?] | undefined;
+  /** Another subject's page. */
+  href?: string | undefined;
   onPress?: (() => void) | undefined;
   /** Out of the race: still readable, no longer asking for the eye. */
   faded?: boolean;
@@ -28,7 +30,7 @@ interface Props {
 }
 
 /** The one row of the one list: mark, sentence, number. It opens a sheet, acts, or only says. */
-export function Line({ mark, title, sub, value, under, side, to, onPress, faded, disabled }: Props) {
+export function Line({ mark, title, sub, value, under, side, to, href, onPress, faded, disabled }: Props) {
   const open = useOpen();
   const { sheets } = useAddress();
   // The sheet beside shows this one.
@@ -49,6 +51,10 @@ export function Line({ mark, title, sub, value, under, side, to, onPress, faded,
     <li>
       {to ? (
         <a className={look} {...open(to[0], to[1] ?? null)} aria-current={on ? "true" : undefined}>
+          {body}
+        </a>
+      ) : href !== undefined ? (
+        <a className={look} href={href}>
           {body}
         </a>
       ) : onPress ? (

@@ -1,31 +1,21 @@
-import { useSyncExternalStore, type ReactNode } from "react";
-import { Button, DepthProvider, Failure, Reading, Sheet } from "@/components/ui";
+import type { ReactNode } from "react";
+import { Button, Failure, Reading, Sheet } from "@/components/ui";
 import { useAddress, go, type SheetAt } from "@/lib/nav";
-import { cx } from "@/lib/cx";
 import { RunProvider, useRun, useRunAt } from "@/lib/state/run";
 import { AccountSheet } from "./Account";
 import { ActsSheet } from "./Acts";
+import { Columns } from "./Columns";
 import { CompareSheet } from "./Compare";
 import { FilesSheet, LogSheet, TakeSheet } from "./Files";
 import { MoneySheet } from "./Money";
 import { AnswerSheet, ExamplesSheet } from "./Rows";
 import { RunPage } from "./Run";
-import { NewSheet, RunsPage } from "./Runs";
+import { Beside, HomeSheet, NewSheet, RunsPage } from "./Runs";
 import { DraftPage } from "./Setup";
 import { PipelineSheet, StepSheet } from "./Steps";
 import { VersionSheet } from "./Version";
 import { VersionsSheet } from "./Versions";
 import { WriteSheet } from "./Write";
-
-const WIDE = ["(min-width:900px)", "(min-width:1280px)"].map((q) => window.matchMedia(q));
-const onWide = (l: () => void) => {
-  for (const m of WIDE) m.addEventListener("change", l);
-  return () => {
-    for (const m of WIDE) m.removeEventListener("change", l);
-  };
-};
-/** How many sheets stand side by side. */
-const useCols = () => useSyncExternalStore(onWide, () => 1 + WIDE.filter((m) => m.matches).length);
 
 function RunSheet({ at: { id, key } }: { at: SheetAt }): ReactNode {
   switch (id) {
@@ -60,41 +50,6 @@ function RunSheet({ at: { id, key } }: { at: SheetAt }): ReactNode {
     case "account":
       return <AccountSheet tab={key} />;
   }
-}
-
-function HomeSheet({ at: { id, key } }: { at: SheetAt }): ReactNode {
-  if (id === "account") return <AccountSheet tab={key} />;
-  if (id === "new") return <NewSheet from={key} />;
-  return (
-    <Sheet title="Not here">
-      <p>This belongs to a run. Open one of your runs to see it.</p>
-    </Sheet>
-  );
-}
-
-/** The page and the sheets laid beside it: a phone shows the last, a wide screen the page and the last one or two.
- *  With nothing opened, *beside* stands where a wide screen has room. */
-function Columns({ page, beside, sheet }: { page: ReactNode; beside: ReactNode; sheet: (at: SheetAt) => ReactNode }) {
-  const { sheets } = useAddress();
-  const cols = useCols();
-  const kept = cols === 3 && sheets.length === 1 && sheets[0]?.id !== "versions";
-  const companion = cols > 1 && beside !== null && (sheets.length === 0 || kept);
-  const from = cols === 1 ? sheets.length : Math.max(1, sheets.length + 2 - cols);
-  return (
-    <div className={cx("cols", cols === 3 && (sheets.length > 1 || kept) && "three")}>
-      <main className={cx("col", cols === 1 && sheets.length > 0 && "hid")}>{page}</main>
-      {companion && (
-        <aside className="col" aria-label="Beside it">
-          {beside}
-        </aside>
-      )}
-      {sheets.map((at, i) => (
-        <aside key={`${i}${at.id}`} className={cx("col over", i + 1 < from && "hid")}>
-          <DepthProvider value={i}>{sheet(at)}</DepthProvider>
-        </aside>
-      ))}
-    </div>
-  );
 }
 
 function RunColumns() {
@@ -140,7 +95,7 @@ function AtRun({ address }: { address: string }) {
 export function App() {
   const { subject } = useAddress();
   if (subject === null)
-    return <Columns page={<RunsPage />} beside={<NewSheet from={null} />} sheet={(at) => <HomeSheet at={at} />} />;
-  if ("draft" in subject) return <DraftPage key={subject.draft} id={subject.draft} columns={Columns} />;
+    return <Columns page={<RunsPage />} beside={<Beside />} sheet={(at) => <HomeSheet at={at} />} />;
+  if ("draft" in subject) return <DraftPage key={subject.draft} id={subject.draft} />;
   return <AtRun address={subject.run} />;
 }
