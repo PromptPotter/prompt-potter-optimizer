@@ -12,9 +12,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import holds_run, word_tokens
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import STALL_EXPLORATION
-from promptpotter.application.scoring.paired import flipped_keys
 from promptpotter.domain.arms import Proposal
-from promptpotter.domain.candidate_diff import IDEA_MATCH_REJECT, candidate_idea, same_idea
 from promptpotter.domain.failures import (
     COLLAPSE_WORDS,
     RuntimeFailure,
@@ -23,10 +21,8 @@ from promptpotter.domain.failures import (
     fatal_validation_failures,
 )
 from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus, OptSearchPoint, candidate_delta
-from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.answer_text import truncate
@@ -175,42 +171,15 @@ def l1_text_free_of_markup(prompt_edit: Mapping[Locus, str], parent: Mapping[Loc
     return failures
 
 
-def lost_ideas(prior_rounds: Sequence[Round]) -> list[tuple[int, frozenset[str]]]:
-    """Measured losses only, for a finished arm and a cut one alike: the lift over its reference wholly
-    below, and still more cells lost than won once its replies out of form, which no idea was read off, are
-    set aside. The idea is what it changed in the parent it was made from."""
-    made = {arm.individual.id: arm.individual for rr in prior_rounds for arm in rr.arms.values()}
-    out: list[tuple[int, frozenset[str]]] = []
-    for rr in prior_rounds:
-        for key, arm in rr.proposed.items():
-            fold, reading = rr.folds.get(key), rr.vs_reference(key)
-            parent = next((made[i] for i in arm.individual.lineage.parent_ids[:1] if i in made), None)
-            if parent is None or not (fold and fold.total and reading and reading.state is ReadingState.READ):
-                continue
-            readable = rr.rows(key).where(lambda c: not c.grade.out_of_form)
-            flips = flipped_keys(rr.reference_rows(key), readable)
-            if reading.headline.side != "below" or len(flips.lost) <= len(flips.gained):
-                continue
-            if fp := candidate_idea(arm.individual, parent):
-                out.append((rr.round, fp))
-    return out
-
-
 def _collapse(reason: ValidationReason, value: str, allowed: list[str]) -> ValidationFailure:
     """A whole-candidate verdict: booked under `variant`, the one axis no param path names."""
     return ValidationFailure(axis=None, value=value, allowed=allowed, reason=reason)
 
 
-def detect_invariants(
-    proposals: list[Proposal], parent: OptSearchPoint, prior_rounds: Sequence[Round] = ()
-) -> list[Proposal]:
+def detect_invariants(proposals: list[Proposal], parent: OptSearchPoint) -> list[Proposal]:
     """Each proposal with its invariant failures re-derived: any it carried in are dropped first."""
     failures = [[vf for vf in cp.validation_failures if vf.reason not in COLLAPSE_WORDS] for cp in proposals]
     seen: dict[tuple[Any, ...], int] = {}
-    tried = lost_ideas(prior_rounds)
-    # Collected, not applied inline: rejecting depends on how many SURVIVE the other two gates.
-    repeats: list[tuple[int, int]] = []
-    n_live = 0
     for i, cp in enumerate(proposals):
         # Refused for its own reason, it is no collapse: a missed anchor is not also a no-op.
         if fatal_validation_failures(failures[i]):
@@ -226,23 +195,6 @@ def detect_invariants(
             )
             continue
         seen[sig] = i
-        n_live += 1
-        # The words ADDED to the parent, never field names or whole values (see `candidate_idea`).
-        fp = candidate_idea(cp.individual, parent)
-        echo = next((rnd for rnd, prev in tried if same_idea(fp, prev, threshold=IDEA_MATCH_REJECT)), None)
-        if echo is not None:
-            repeats.append((i, echo))
-
-    # A repeat may cost the round a candidate, never the whole round.
-    if len(repeats) < n_live:
-        for i, echo in repeats:
-            failures[i].append(
-                _collapse(
-                    ValidationReason.REPEAT_VARIANT,
-                    f"re-proposes the idea measured and lost in round {echo}",
-                    ["an idea this cycle has not already lost with"],
-                )
-            )
     return [cp.model_copy(update={"validation_failures": vfs}) for cp, vfs in zip(proposals, failures, strict=True)]
 
 
