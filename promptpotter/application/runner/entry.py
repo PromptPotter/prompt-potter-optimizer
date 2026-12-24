@@ -207,6 +207,7 @@ async def _run_line(
 ) -> tuple[Session, CycleResult]:
     """Each cycle of the line to its close, onto the fork a rebase cut until one ends it, the last it
     *entered* released on every exit. Answers the session the line ENDED on: run init may fork it."""
+    onto: CycleHop | None = None
     try:
         while True:
             cycle: Cycle | None = None
@@ -215,12 +216,14 @@ async def _run_line(
                 cycle, entered = await open_line(origin, session=session, entered=entered, mode=mode)
                 close_init(cycle)
                 session = cycle.session
-                declare_round_allowance(
-                    session.store,
-                    session.hop,
-                    resumed_from_round=session.store.campaigns.read(session.hop, RESUMED_FROM_ROUND),
-                    step_rounds=session.run_grant().step_rounds,
-                )
+                if onto is None:
+                    # The launch's own cycle: a rebase's cut stood what is left of it on its fork.
+                    declare_round_allowance(
+                        session.store,
+                        session.hop,
+                        resumed_from_round=session.store.campaigns.read(session.hop, RESUMED_FROM_ROUND),
+                        step_rounds=session.run_grant().step_rounds,
+                    )
                 book = require_spend_book("the bench's set-aside")
                 end = await run_round_loop(cycle)
             except RUN_ENDS as exc:
@@ -229,7 +232,7 @@ async def _run_line(
                 # A `rows=origin` binding replaced the session its cycle carries: the close reads that one.
                 session = cycle.session
 
-            onto: CycleHop | None = None
+            onto = None
             try:
                 if cycle is not None:
                     # Before the result is built: a decision made after the last round has no next
