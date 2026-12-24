@@ -2206,11 +2206,12 @@ export interface OriginQuestion {
 export interface L1CritiqueOutput {
   /** One per DISTINCT failure cluster, ≤3, largest first. */
   failure_highlights: FailureCluster[];
-  /** The single strongest steer, as `<axis>: <concrete change>`, any reason after
-   * it: one sentence of at most 35 words. The axis leads, before the colon,
-   * named VERBATIM from the axis list this node's prompt states. One you
-   * invent is dropped downstream and takes the steer's axis menu with it, so
-   * the next round reads a fix naming no lever it can pull. */
+  /** The axis `priority_fix` changes, VERBATIM from the axis list this node's
+   * prompt states. One you invent is dropped downstream, so the next round
+   * reads a fix naming no lever it can pull. */
+  fix_axis: string;
+  /** The single strongest steer on that axis: the concrete change, any reason after
+   * it, in one sentence of at most 35 words. */
   priority_fix: string;
   /** ≤4 axis names from the same list. */
   suggested_axes: string[];
@@ -5791,7 +5792,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "5bdbbc87ad22c1d3";
+export const SERVED_CONTRACT = "02a9fa117c8741f8";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -67,10 +67,9 @@ def _critique_line(critique: CritiqueReadout | None) -> str:
     """The axis its fix names and how many clusters it drew: its claims are about the task model."""
     if not critique:
         return "  acted on no critique"
-    axis, colon, _ = critique.get("priority_fix", "").partition(":")
-    named = colon and all(part.isidentifier() for part in axis.strip().split("."))
     clusters = len(critique.get("failure_highlights") or [])
-    return f"  critique: its fix names {axis.strip() if named else 'no axis'}; {clusters} cluster{'' if clusters == 1 else 's'}"
+    axis = critique.get("fix_axis") or "no axis"
+    return f"  critique: its fix names {axis}; {clusters} cluster{'' if clusters == 1 else 's'}"
 
 
 class _LocusEdit(NamedTuple):

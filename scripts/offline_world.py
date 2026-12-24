@@ -698,7 +698,8 @@ class ByCallIdentity:
             # Listing none, a model names the axis it guesses, which the parse drops.
             guess = axes[0] if axes else "instruction"
             lead = next((a for a in axes if a.endswith(".instruction")), guess)
-            obj["priority_fix"] = f"{lead}: track every negation explicitly (critique {call})"
+            obj["fix_axis"] = lead
+            obj["priority_fix"] = f"track every negation explicitly (critique {call})"
             obj["suggested_axes"] = axes[:2]
         elif layer == "l2_context":
             obj["axis_targeted"] = "instruction"

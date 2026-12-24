@@ -277,12 +277,12 @@ resolved_prompts:
       what TASK CONTEXT asks and what CURRENT PROMPTS already tell the solver.
 
 
-      priority_fix: <axis> is EXACTLY one of: {{critique_axes}}.
+      fix_axis is EXACTLY one of: {{critique_axes}}.
       Do not reflexively route every failure to thinking_style: an execution slip (a skipped step, a mis-read
       input) is usually fixed better by instruction; reserve thinking_style for when the reasoning
       STRATEGY itself is wrong. The reply form is GIVEN: a field marked held already states it to the
       solver, so a change that restates or contradicts it loses by it. For replies out of form, change
-      what leads the solver away from the form, never the form. <concrete change> is a specific edit ("add a
+      what leads the solver away from the form, never the form. priority_fix is a specific edit on that axis ("add a
       coordinate-verification step", not "improve reasoning") testing a mechanism no ALREADY TRIED row
       tested on replies in form — another axis or another kind of edit, never a tried one reworded or made "mandatory".
 
@@ -310,7 +310,8 @@ resolved_prompts:
       Return JSON with the fields in EXACTLY this order — failure_highlights FIRST so it is never dropped when the output runs long:
       {
         "failure_highlights": [{"mechanism": "<a few words>", "claim": "<one sentence of at most 35 words: why these rows land wrong>", "sample_ids": [<id>, <id>, ...]}, ...],
-        "priority_fix": "<axis>: <one sentence of at most 35 words, opening on the change>",
+        "fix_axis": "<axis>",
+        "priority_fix": "<one sentence of at most 35 words, opening on the change>",
         "suggested_axes": ["<axis>", ...]
       }
       failure_highlights: at most 3, each with >=2 sample_ids from the panels' `[#id]` marks; each id appears once in the whole reply. suggested_axes: at most 4.

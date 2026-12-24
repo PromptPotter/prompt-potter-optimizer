@@ -261,8 +261,9 @@ def _wire_variant(items: tuple[tuple[str, str], ...], rows: int) -> type[L1Varia
             kwargs["default_factory"] = info.default_factory
         elif not info.is_required():
             kwargs["default"] = info.default
-        annotation = Annotated[list[int], BeforeValidator(_truncate(rows))] if field == "targets_rows" else None
-        overrides[field] = (annotation or info.annotation, Field(**kwargs))
+        # Its own checks ride along: a renamed field is fenced as it was.
+        checks = [BeforeValidator(_truncate(rows))] if field == "targets_rows" else info.metadata
+        overrides[field] = (Annotated[info.annotation, *checks] if checks else info.annotation, Field(**kwargs))
     return create_model("L1Variant", __base__=L1Variant, **overrides)
 
 
@@ -301,15 +302,18 @@ class L1CritiqueOutput(OptimizerResponseModel):
         json_schema_extra={"maxItems": CLUSTERS_MAX},
         description="One per DISTINCT failure cluster, ≤3, largest first.",
     )
+    fix_axis: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _PROSE] = Field(
+        description=(
+            "The axis `priority_fix` changes, VERBATIM from the axis list this node's prompt states. One you "
+            "invent is dropped downstream, so the next round reads a fix naming no lever it can pull."
+        )
+    )
     priority_fix: Annotated[
         str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
     ] = Field(
         description=(
-            "The single strongest steer, as `<axis>: <concrete change>`, any reason after it: one sentence "
-            f"of at most {CRITIQUE_SENTENCE_WORDS} words. The axis leads, before "
-            "the colon, named VERBATIM from the axis list this node's prompt states. One you "
-            "invent is dropped downstream and takes the steer's axis menu with it, so the next "
-            "round reads a fix naming no lever it can pull."
+            "The single strongest steer on that axis: the concrete change, any reason after it, in one sentence "
+            f"of at most {CRITIQUE_SENTENCE_WORDS} words."
         )
     )
     suggested_axes: Annotated[list[str], BeforeValidator(_truncate(4))] = Field(
