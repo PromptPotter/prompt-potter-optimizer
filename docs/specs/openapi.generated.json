@@ -4104,7 +4104,7 @@
       },
       "ChangeRunLimitsPayload": {
         "additionalProperties": false,
-        "description": "Raise or lower an existing cycle's spend, token, round or wall-clock bound, or switch its\novershoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`.\nSpend is clamped against the account allowance. On a root of a comparison it moves that root\nalone, and leaves the comparison only when a ceiling or the switch moved.",
+        "description": "Raise or lower an existing cycle's spend, token, round or wall-clock bound, or switch its\novershoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`,\nbut beside a live cycle, which a raise goes to, by a `start-run` naming the higher ceiling.\nSpend is clamped against the account allowance. On a root of a comparison it moves that root\nalone, and leaves the comparison only when a ceiling or the switch moved.",
         "properties": {
           "address": {
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
