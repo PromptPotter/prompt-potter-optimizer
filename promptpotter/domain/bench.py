@@ -507,6 +507,17 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
     return Said(key="bench", tone="quiet", label="bench", value=value, detail=detail)
 
 
+def bench_figure(bench: BenchScore, campaign_id: str) -> Said:
+    """`bench_said` where, unlike a readout, no line above prints the origin's pass: standing alone, it says so."""
+    own = bench.origin
+    alone = bench.state is ReadingState.NO_SELECTION or bench.selected == own
+    if own is None or own.level is None or not alone:
+        return bench_said(bench, campaign_id)
+    label, sub = f"origin's bench {bench.headline}", "no other prompt is selected to compare"
+    detail = f"{own.graded_text}, {own.n} of {bench.bench_size} held-out rows"
+    return Said(key="bench", tone="quiet", label=label, value=own.level.point, sub=sub, detail=detail)
+
+
 class _Standing(TypedDict):
     bench_size: int
     evaluator_id: str
