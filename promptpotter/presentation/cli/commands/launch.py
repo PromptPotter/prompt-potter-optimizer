@@ -38,6 +38,7 @@ from promptpotter.application.views.render import answers
 from promptpotter.application.views.render.phase import refusal_text, render_completion, stop_next_lines
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.campaign import ceiling_meter
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import CommandKind, Door
@@ -55,6 +56,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.job import Job
+from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome, worst_exit
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import CycleStart
@@ -214,13 +216,13 @@ def _draft_kept(
     args: argparse.Namespace, press: StartCheckinPayload, gaps: Sequence[FieldGap] = (), *, preview: bool
 ) -> list[str]:
     """The check-in kept, where one is: what it cost, and the line typed on it: the press, a *preview* or its Start,
-    what this terminal alone was asked, and each open field."""
+    what this terminal alone was asked, each edit typed that it does not hold, and each open field."""
     if (draft := args.stores.drafts.read_draft(press.draft_id)) is None:
         return []
     (spent,) = unstarted_entry(args.stores, draft, start=None).figures
     here = [flag for flag, asked in (("--preview", preview), ("--no-wait", args.no_wait)) if asked]
     potter = "promptpotter" if args.tenant is None else shlex.join(["promptpotter", "--tenant", args.tenant])
-    line = [potter, start_command(press), *here]
+    line = [potter, start_command(press), *here, *map(shlex.quote, args.unlaid)]
     for gap in gaps:
         # A gap names a checklist row (`FieldGap.of`), which `--set` confirms by its patch path.
         row = checklist_field(gap.field)
@@ -283,22 +285,31 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     if twice := sorted(named.keys() & laid_sets.keys()):
         raise OperatorInputError(f"{', '.join(twice)} is given by --set and by its own flag, one of them.")
     typed = laid_sets | named
-    # All refused before the file is read, which then names the draft.
-    layers = [{"config": layer} if layer else {}, typed]
-    edits = [OperatorInputError.validating(EditDraftPatch, patch) for patch in layers if patch]
+    # All refused before the file is read, which then names the draft; one edit, so it is laid whole or not at all.
+    OperatorInputError.validating(EditDraftPatch, typed)
+    layers = [Layer("file", layer), Layer("typed", typed.get("config") or {})]
+    if config := fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document:
+        typed["config"] = config
+    patch = OperatorInputError.validating(EditDraftPatch, typed)
     OperatorInputError.validating(StartCheckinPayload, {"draft_id": args.draft or "to-ingest", **start})
     draft_id = args.draft or await _ingested(args, dispatcher)
     payload, turn = StartCheckinPayload.model_validate({"draft_id": draft_id, **start}), None
+    flags = {"config": args.config, "task-file": args.task_file, "task-text": args.task_text, "slug": flagged["slug"]}
+    stated_by = [(name, value) for name, value in flags.items() if value is not None]
+    args.unlaid = [
+        word for name, value in (*stated_by, *(("set", s) for s in args.sets)) for word in (f"--{name}", value)
+    ]
     args.checkin = payload
     try:
         # Dispatched, as the browser's: a direct draft write records nothing and re-bills every retry.
-        for patch in edits:
+        if typed:
             edit = EditDraftCampaignPayload(draft_id=draft_id, patch=patch)
             try:
                 await dispatcher.answer(campaign_acts.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
             except PotterError as refused:
-                refused.add_note("The refused edit is not on the check-in: state it again, corrected.")
+                refused.add_note("Nothing typed was laid on the check-in: correct the refused edit in the line below.")
                 raise
+        args.unlaid = []
         # The draft's read decides whether a turn is owed; one turn, and a residual gap surfaces
         # below with --set instructions.
         opened = await reopen_draft(dispatcher.stores, draft_id)
@@ -391,9 +402,16 @@ async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Co
         started = await _checkin(args, dispatcher)
     if isinstance(started, CommandResult):
         return started
-    if len(started.launches) == 1:
+    if len(started.launches) > 1:
+        return await _watch_all(args, dispatcher, started)
+    try:
         return await _watch(dispatcher, started)
-    return await _watch_all(args, dispatcher, started)
+    except PotterError as refused:
+        # Refused in its job: the check-in it started from still stands, where it started from one.
+        if (checkin := getattr(args, "checkin", None)) is not None:
+            for note in _draft_kept(args, checkin, preview=False):
+                refused.add_note(note)
+        raise
 
 
 async def _started(
