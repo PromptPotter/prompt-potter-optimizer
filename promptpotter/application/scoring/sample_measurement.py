@@ -206,10 +206,11 @@ def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | Non
 def recorded_amount(facts: MeasuredCell | None, figures: NodeFigures | None) -> MeterAmount:
     """What sending *facts*' row again is expected to cost, alike whether it was bought or replayed: what it recorded,
     or where it was never sent or errored its point's figure. A point with none (`node_figures`) has what its own run
-    counted, errored or not, unknown where no door counted its sends."""
+    counted, errored or not, unknown where no door counted its sends or it errored before one billed."""
     if figures is not None and (facts is None or facts.errored):
         return MeterAmount(usd=figures.cell.usd, tokens=figures.cell.tokens)
-    if facts is None or (figures is None and facts.pipeline.unread_sends is None):
+    unsent = facts is None or (facts.errored and not facts.pipeline.step_tokens)
+    if facts is None or (figures is None and (unsent or facts.pipeline.unread_sends is None)):
         return MeterAmount()
     return NOTHING_METERED.plus(*(one.amount for one in recorded_steps(facts.pipeline, figures)))
 
@@ -558,14 +559,13 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     ground_truth = sample.ground_truth or ""
     pipeline_schema = session.bound_resolution.chain
     chars = _prompt_chars(pipeline_schema, pipeline_params)
-    pairs: dict[str, PricedPair] = {}
-    bill = CellBill(pipeline_schema, pairs)
+    bill = CellBill(pipeline_schema, {})
     # Only a seat's door lays it, so any other connector's cell beats naming no inner run.
     line = CellLine()
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
-        pairs |= {name: connector.priced_as(cfg, session.store.root.home) for name, cfg in wire_params.nodes.items()}
+        bill.pairs = {n: connector.priced_as(cfg, session.store.root.home) for n, cfg in wire_params.nodes.items()}
         data, unread_sends, envelope = await _send_cell(sample, session, wire_params, bill, line)
 
         ranked = terminal_ranking(data, pipeline_schema)
