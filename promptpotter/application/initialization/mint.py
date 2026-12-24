@@ -563,6 +563,10 @@ async def root_plans(
         else:
             own, laid = root_lay(stores, layers, root, alone=len(roots) == 1 and not compared, start=start)
             armed, config = laid_session(session, own)
+            ran = None if source is None else stores.campaigns.read(source.root_hop, RESOLVED_RUN)
+            # The origin it starts from is sent under its campaign's framing, not its dataset's.
+            if ran is not None and ran.read.laid.framing and config.task_framing != "off":
+                armed = armed.framed(ran.read.laid.framing)
             held = Optimize() if source is None else source.declaration.purpose
             purpose = root_purpose(stores, campaign, held, compared=compared)
             if isinstance(purpose, Compare) and config.optimization.halt_at_fitness is not None:
