@@ -364,6 +364,18 @@
           "samples": {
             "$ref": "#/components/schemas/ArmSamples"
           },
+          "seats_said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An L4 arm's held-out lift alone over the origin's, beside what a seat of each costs, in words; null where they share no measured seat, on every other arm, and off the dashboard.",
+            "title": "Seats Said"
+          },
           "sp_hash": {
             "description": "What it sends; not a key, a re-proposal shares it. Empty before measured.",
             "title": "Sp Hash",
@@ -464,6 +476,7 @@
           "launches_unreplayed",
           "spend",
           "on_origin_panel",
+          "seats_said",
           "vs_reference_name",
           "partial_panel"
         ],

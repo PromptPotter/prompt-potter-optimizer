@@ -1441,6 +1441,10 @@ export interface ArmReading {
   spend: BilledSpend | null;
   /** Its rate on the origin panel, per the newest overlap reading. */
   on_origin_panel: LineRate | null;
+  /** An L4 arm's held-out lift alone over the origin's, beside what a seat of each
+   * costs, in words; null where they share no measured seat, on every other
+   * arm, and off the dashboard. */
+  seats_said: string | null;
   /** SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`. */
   vs_reference_name: string | null;
   /** SERVED: it holds less than its panel: still measuring, or its own walks drew
@@ -5792,7 +5796,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "bcc9e639b5a2d187";
+export const SERVED_CONTRACT = "7281f513c0ff5794";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

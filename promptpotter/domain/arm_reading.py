@@ -213,6 +213,10 @@ class ArmReading(FrozenModel):
     on_origin_panel: LineRate | None = Field(
         description="Its rate on the origin panel, per the newest overlap reading."
     )
+    seats_said: str | None = Field(
+        description="An L4 arm's held-out lift alone over the origin's, beside what a seat of each costs, in words; "
+        "null where they share no measured seat, on every other arm, and off the dashboard."
+    )
 
     @computed_field(description="SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`.")  # type: ignore[prop-decorator]
     @property
@@ -275,10 +279,11 @@ class ArmReading(FrozenModel):
             launches_unreplayed=None,
             spend=None,
             on_origin_panel=None,
+            seats_said=None,
         )
 
-    def on_line(self, line: Mapping[str, LineRate]) -> ArmReading:
-        return self.model_copy(update={"on_origin_panel": line.get(self.arm.key)})
+    def on_line(self, line: Mapping[str, LineRate], seats_said: str | None = None) -> ArmReading:
+        return self.model_copy(update={"on_origin_panel": line.get(self.arm.key), "seats_said": seats_said})
 
     def launches(self, unreplayed: int) -> ArmReading:
         """With its launch lines not answered replayed, as the dashboard's fold reads them."""

@@ -8,8 +8,10 @@ from pydantic import BaseModel, Field, create_model, model_validator
 from pydantic.fields import FieldInfo
 
 from promptpotter.domain.cell_bindings import CellBinding
+from promptpotter.domain.fitness_fold import step_cost
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
-from promptpotter.domain.paired_reading import READING_STATE_INFO
+from promptpotter.domain.money_text import usd_text
+from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
@@ -18,7 +20,7 @@ from promptpotter.domain.spend import StepUsage
 from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import CellUnscoreableError
-from promptpotter.shared.statistics import sample_sd
+from promptpotter.shared.statistics import paired_mean_t, sample_sd
 
 
 class OuterSampleProxies(FrozenModel):
@@ -350,8 +352,26 @@ def cell_values(rows: Iterable[GradedCell], read: Callable[[PipelineData], float
 
 
 def outer_cells(rows: Iterable[GradedCell]) -> tuple[GradedCell, ...]:
-    """The cells `panel_precision` reads: those an inner run's recursion wrote."""
+    """The cells `panel_precision` and `seat_contrast` read: those an inner run's recursion wrote."""
     return tuple(r for r in rows if outer_proxies_of(r.facts.pipeline) is not None)
+
+
+def seat_contrast(variant_rows: Sequence[GradedCell], origin_rows: Sequence[GradedCell]) -> str | None:
+    """The arm's held-out lift over the origin, no price in it, beside each one's mean dollars, replays included, on
+    the seats both hold them for; ``None`` where they share no measured seat."""
+
+    def paired(read: Callable[[PipelineData], float | None]) -> tuple[list[float], list[float]]:
+        held, origin = cell_values(variant_rows, read), cell_values(origin_rows, read)
+        seats = sorted(held.keys() & origin.keys())
+        return [held[s] for s in seats], [origin[s] for s in seats]
+
+    lifts, usd = paired(_lift), paired(lambda p: step_cost(p.step_tokens))
+    if not (n := len(lifts[0])):
+        return None
+    value, lo, hi, _, se = paired_mean_t(*lifts)
+    lift = Estimate(value=value, ci_lo=lo, ci_hi=hi, n=n, se=se, unit="score", form="lift")
+    held, origin = (usd_text(sum(u) / len(u)) if u else "unknown" for u in usd)
+    return f"held-out lift {lift.text} ({n} seats) · {held} a seat to the origin's {origin} ({len(usd[0])} seats)"
 
 
 def panel_precision(variant_rows: Sequence[GradedCell], origin_rows: Sequence[GradedCell]) -> PanelPrecision | None:

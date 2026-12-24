@@ -180,6 +180,7 @@ export const SERVED: ServedValues = {
     "unit": "rate",
     "n": 14
    },
+   "seats_said": null,
    "vs_reference_name": null,
    "partial_panel": false
   },
@@ -526,6 +527,7 @@ export const SERVED: ServedValues = {
        "reading": "$0.00 · connector $0.00"
       },
       "on_origin_panel": null,
+      "seats_said": null,
       "vs_reference_name": "vs parent on the round's cells",
       "partial_panel": false
      },
@@ -1003,6 +1005,7 @@ export const SERVED: ServedValues = {
      "unit": "rate",
      "n": 14
     },
+    "seats_said": null,
     "vs_reference_name": null,
     "partial_panel": false
    }
@@ -1806,6 +1809,7 @@ export const SERVED: ServedValues = {
       "unit": "rate",
       "n": 14
      },
+     "seats_said": null,
      "vs_reference_name": null,
      "partial_panel": false
     },
@@ -2526,6 +2530,7 @@ export const SERVED: ServedValues = {
         "unit": "rate",
         "n": 14
        },
+       "seats_said": null,
        "vs_reference_name": null,
        "partial_panel": false
       },
@@ -3057,6 +3062,7 @@ export const SERVED: ServedValues = {
      "reading": "$0.00 · connector $0.00"
     },
     "on_origin_panel": null,
+    "seats_said": null,
     "vs_reference_name": "vs parent on the round's cells",
     "partial_panel": false
    },
@@ -3640,6 +3646,7 @@ export const SERVED: ServedValues = {
       "launches_unreplayed": null,
       "spend": null,
       "on_origin_panel": null,
+      "seats_said": null,
       "vs_reference_name": null,
       "partial_panel": false
      },
@@ -3778,6 +3785,7 @@ export const SERVED: ServedValues = {
     "launches_unreplayed": null,
     "spend": null,
     "on_origin_panel": null,
+    "seats_said": null,
     "vs_reference_name": null,
     "partial_panel": false
    },
@@ -4030,6 +4038,7 @@ export const SERVED: ServedValues = {
     "launches_unreplayed": null,
     "spend": null,
     "on_origin_panel": null,
+    "seats_said": null,
     "vs_reference_name": null,
     "partial_panel": false
    },
@@ -4260,6 +4269,7 @@ export const SERVED: ServedValues = {
          "unit": "rate",
          "n": 14
         },
+        "seats_said": null,
         "vs_reference_name": null,
         "partial_panel": false
        }
@@ -4611,6 +4621,7 @@ export const SERVED: ServedValues = {
         "reading": "$0.00 · connector $0.00"
        },
        "on_origin_panel": null,
+       "seats_said": null,
        "vs_reference_name": "vs parent on the round's cells",
        "partial_panel": false
       },
@@ -5585,6 +5596,7 @@ export const SERVED: ServedValues = {
        "unit": "rate",
        "n": 14
       },
+      "seats_said": null,
       "vs_reference_name": null,
       "partial_panel": false
      },
@@ -5832,6 +5844,7 @@ export const SERVED: ServedValues = {
        "unit": "rate",
        "n": 14
       },
+      "seats_said": null,
       "vs_reference_name": null,
       "partial_panel": false
      }

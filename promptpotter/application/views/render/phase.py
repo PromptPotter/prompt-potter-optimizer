@@ -203,10 +203,11 @@ def render_advance_status(election: Election, stall: int) -> str:
 
 
 def render_round_block(served: ServedRound) -> list[str]:
-    """The round's text off the round as the dashboard serves it: the optimizer's stats and notes,
-    and its promotion's hold, or the caveat that withholds it."""
-    facts = served.optimizer_facts
-    lines = [f"{f.label}: {f.text}" for f in facts if f.kind == "stat"]
+    """The round's text off the round as the dashboard serves it: each L4 arm's lift and cost over the origin, the
+    optimizer's stats and notes, and its promotion's hold, or the caveat that withholds it."""
+    facts, arms = served.optimizer_facts, [c.reading for c in served.candidates]
+    lines = [f"{r.arm.label} over the origin: {r.seats_said}" for r in arms if r.seats_said is not None]
+    lines += [f"{f.label}: {f.text}" for f in facts if f.kind == "stat"]
     lines += [f"{f.label}: {line}" for f in facts if f.kind == "note" for line in f.text.splitlines()]
     if (hold := hold_line(served)) is not None:
         lines.append(hold)

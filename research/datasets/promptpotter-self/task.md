@@ -11,7 +11,8 @@ data_characteristics: >-
 optimization_goals: >-
   Maximize held_out_lift: the mean, over the round budget, of the held-out fitness of the prompt
   adopted by each round, minus the origin's. A crown in round 1 counts in every later round; one
-  that won only on its own search rows earns nothing. A spoiled run scores 0.
+  that won only on its own search rows earns nothing. A spoiled run scores 0. A small charge on what
+  a run costs decides between equal lifts: a run at twice the price must lift about one point more.
 key_challenges: >-
   Cells on one benchmark share its vocabulary, so its difficulty is the easiest thing to name and
   the wrong one: advice on answering it raises that benchmark alone, and an optimizer is used on
@@ -49,5 +50,6 @@ rounds are there to find it.
 
 ## Fitness
 
-`held_out_lift` alone. An inner run's lift on its own search rows, its seconds and its dollars are
-reported and score nothing.
+`held_out_lift`, less a small charge on the inner run's dollars, a replayed call priced as the call
+it stands for. An inner run's lift on its own search rows and its seconds are reported and score
+nothing.

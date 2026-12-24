@@ -32,7 +32,7 @@ campaign:
     l1_critique: *pp_self_narrowing
     l2_context: *pp_self_narrowing
     l3_plan: *pp_self_narrowing
-  # ONE measurand: what the inner search DELIVERED on rows it never searched — `held_out_lift`, the
+  # The objective: what the inner search DELIVERED on rows it never searched — `held_out_lift`, the
   # ADOPTED prompt's headline fitness on the cell's held-out bench minus the origin's, over the
   # round budget, so exploring costs nothing and a promotion that fits its own rows buys nothing.
   # Measured over a 39-cell panel, only a lift term discriminated between optimizer prompts; the
@@ -45,8 +45,18 @@ campaign:
   # by. The window is half a unit each side of zero: a 100-row bench moves in steps of 0.01, so a
   # cell clips only past fifty rows of lift or loss. A `floored` cell measured no lift and scores 0.0.
   # Re-check here, not by intuition, once a banked corpus exists under this measurand.
+  #
+  # `fitness` is that lift less a small charge on the inner run's dollars (operator, 2026-12-24: "optimized for
+  # cost and speed as well, a little bit"). Arms pair with the origin on one seat, so what the two share cancels
+  # and an arm is charged only for costing MORE than the origin's run there, and credited for less. A seat costs
+  # about $0.06, so 0.2 a dollar is 1.2 points a seat: a run at twice the price must lift 1.2 points more to tie,
+  # under the 5-point goal and the ~5 points one pair varies by, and enough to order equal lifts by price. At
+  # `price_weight: 0` the lift alone is elected on, a cell of unknown cost included; at any other an unknown
+  # cost leaves the cell unscored, never cheap. A floored cell is never charged.
   evaluator:
-    fitness: clamp(0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5)))
+    lift_alone: clamp(0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5)))
+    price_weight: "0.2"
+    fitness: clamp(lift_alone if floored or price_weight == 0 else max(0.0, lift_alone - price_weight * cost))
   display_metric: fitness
   # The bench is the seats a panel declares `held_out` (`defaults.yaml`'s zero split), which the
   # outer search never draws; the origin and each outer adoption are graded on them once.

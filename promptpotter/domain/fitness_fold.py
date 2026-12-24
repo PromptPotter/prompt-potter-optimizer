@@ -32,7 +32,7 @@ def _number(value: float | None) -> float | None:
     return None if value is None else float(value)
 
 
-def _step_cost(steps: Mapping[str, StepUsage]) -> float | None:
+def step_cost(steps: Mapping[str, StepUsage]) -> float | None:
     """A step at an unknown price makes the row's cost unknown (`usd_sum`)."""
     return usd_sum(*(usage.usd for usage in steps.values())) if steps else None
 
@@ -49,7 +49,7 @@ _CHANNEL_READERS: dict[str, ChannelReader] = {
     # `cost_s`, never `total_time`: a replayed row's `total_time` is zeroed.
     "latency": lambda facts, _grade: facts.cost_s,
     "unworked": lambda facts, _grade: facts.pipeline.unworked_s,
-    "cost": lambda facts, _grade: _step_cost(facts.pipeline.step_tokens),
+    "cost": lambda facts, _grade: step_cost(facts.pipeline.step_tokens),
     "tokens": lambda facts, _grade: _step_tokens(facts.pipeline.step_tokens),
 }
 

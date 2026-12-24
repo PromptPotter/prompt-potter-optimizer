@@ -26,7 +26,7 @@ from promptpotter.domain.dashboard_rows import (
     sample_status,
 )
 from promptpotter.domain.fitness_fold import FoldBasis, level_band
-from promptpotter.domain.l4.proxies import panel_precision
+from promptpotter.domain.l4.proxies import panel_precision, seat_contrast
 from promptpotter.domain.narration import Narration, row_basis
 from promptpotter.domain.origin_panel import line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, ArmName
@@ -139,8 +139,9 @@ def served_rounds(
     sends: ArmSends,
 ) -> list[ServedRound]:
     """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
-    *bench* reading of its round where its point is the one benched, its leader's precision
-    on the outer cells it and the origin hold (`narration.py::Narration.outer`), and how its rows ran."""
+    *bench* reading of its round where its point is the one benched, each arm's contrast
+    and its leader's precision on the outer cells it and the origin hold (`narration.py::Narration.outer`), and how
+    its rows ran."""
     ordered = sorted(closes, key=lambda r: r.round)
     head = ordered[0].election if ordered and ordered[0].round == 0 else None
     origin = () if head is None else narration.outer(0, head.ended_on)
@@ -163,7 +164,9 @@ def served_rounds(
             else panel_precision(narration.outer(close.round, leading), origin)
         )
         readings = [
-            r.on_line(line).launches(sends.unreplayed(close.round, r.arm.key))
+            r.on_line(
+                line, seat_contrast(narration.outer(close.round, r.arm.key), origin) if close.round else None
+            ).launches(sends.unreplayed(close.round, r.arm.key))
             for r in close.arm_readings()
             if r.role.is_proposal
         ]

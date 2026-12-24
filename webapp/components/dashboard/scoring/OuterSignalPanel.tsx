@@ -90,6 +90,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
   );
   const precision = precise?.panel_precision ?? null;
   const advice = precise?.panel_precision_verdict;
+  const seated = rounds.filter((r) => r.candidates.some((c) => c.reading.seats_said !== null)).at(-1) ?? null;
   const held = rounds.filter((r) => r.hold_up !== null || r.hold_withheld !== null).at(-1) ?? null;
 
   // Before a round completes there is no signal to show, and the time-ray already says a round runs.
@@ -123,6 +124,13 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
             </p>
           ) : null}
         </>
+      )}
+      {seated?.candidates.map(({ reading }) =>
+        reading.seats_said ? (
+          <p key={reading.arm.key} className="note-lede">
+            Round {seated.round}&rsquo;s {reading.arm.label} over the origin: {reading.seats_said}.
+          </p>
+        ) : null,
       )}
       {held?.hold_up ? (
         <p className="note-lede">
