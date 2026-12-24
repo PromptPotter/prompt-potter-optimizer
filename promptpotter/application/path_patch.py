@@ -18,8 +18,8 @@ from promptpotter.domain.command_payloads import (
     SET_GRAMMAR,
     MintCampaignPayload,
     RootPatch,
+    RootsPayload,
     RootStart,
-    StartCheckinPayload,
     StartRunPayload,
     sent,
 )
@@ -163,7 +163,7 @@ def evidence_command(campaign_ids: Iterable[str]) -> str:
     return shlex.join(["evidence", *(word for one in campaign_ids for word in ("--subject", one))])
 
 
-def start_command(press: MintCampaignPayload | StartCheckinPayload | StartRunPayload) -> str:
+def start_command(press: RootsPayload | StartRunPayload) -> str:
     """*press*, any start or a resume, as a terminal takes it, whole: the line parses back to the same press, but for a
     definition file's block, which no flag spells and its FILE is named for."""
     laid = sent(press)
