@@ -1,0 +1,16 @@
+# fx1: what fresh readers found in the last nine chains, repaired at the root
+
+You are chain **fx1**. Read `common.md` and `wave-9.md` (`git show origin/brief/wave-5:briefs/<file>`). This stub wins over all.
+
+- **Model: Opus. BASE: `baf4ba819`** (`origin/arc/cg1`: checkpoint 16 plus the rewritten changelog): `git fetch -q origin release/next arc/cg1 && git checkout -B arc/fx1 baf4ba819`.
+- **Your work is `briefs/fx1-findings.md`**: 16 findings, each with how it was seen and the root its second reader named. That root is a proposal by somebody who knew the code: check it against today's lines, take a better one if you find it, and say so. A finding that is no longer true at your base is named, not built.
+- **Four commits, by subject:**
+  1. **A cell is judged by what the prompt did** (13, 15, 16). 13 stops a release: a program's own tool that is down after a reply is no zero of the prompt. Red then green on the whole cell, for each error the finding names; the archive never holds a charge for the world's fault. 15: a rejected key is read off the status the harness or the host reports, by the one reader that
+     exists, never off a log's words.
+  2. **A race's text may name only what it can read** (14): refused at the start, by name, for the race, the crown and the gates alike; every shipped text and LEVI's own stay accepted. Red then green on the texts the finding lists.
+  3. **The reference is the last crowned candidate, and is called so** (1, 2, 5): one name, served once, read by every surface. Only the served name and the page's hints: texts that sit in a key or in a prompt (the race's reasons, the ruler's prompt line, the label of an arm the run never walked) stay as they are, and go into your report as one row. The family tree's dots get their ring back.
+  4. **The documents say what the program does** (3, 4, 6, 7, 8, 10, 17), with the two small code findings (11, 12). For 4 walk the README on a scratch copy up to the point where a real server is needed; for 6 print the block with the readout's own renderers. 17 and every changelog line your commits make stale are corrected in `CHANGELOG.md`, in the form its new text has: short, one line a thing.
+- **Not yours:** `application/optimizers/potter/dispatch/` and `docs/research/benchmarks.md` (`lc1` works there; of `docs/concepts/dispatch-hub.md` you change the one sentence of finding 10, of `.claude/skills/potter-self/SKILL.md` the two lines of finding 7), `infrastructure/store/` and `read_model.py` (`io1`).
+- **Shortest root fix.** No new concept, no new test unless it holds a silent loss nothing else reaches (13 may be one: say which charter line admits it). Lines under `promptpotter/` do not grow by more than 40 net.
+- **Proof:** `python scripts/gate.py --changed` a commit; at the tip the full gate `--py --web --against 276af8ceb` once. Name every digest that moves and why; no prompt text moves.
+- **Push** `wip/fx1` after every commit, `arc/fx1`, `out/fx1-report` (under 40 lines: finding by finding, fixed in which commit, or why not). No pull request, no paid call. The repository is public: a weakness somebody could use against a running installation is "one row, told apart", nothing more. Trailer: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
