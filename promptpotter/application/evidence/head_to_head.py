@@ -49,6 +49,7 @@ from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
 from promptpotter.domain.evaluator import Evaluator
+from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.paired_reading import (
     LIFT_SIDE_INFO,
     Measurand,
@@ -222,8 +223,7 @@ class GuardMember(FrozenModel):
     `purpose` and `bench_set`."""
 
     purpose: Purpose
-    # `None` where the line drew no partition: nothing is held out for it to be graded on.
-    bench_set: BenchSet | None
+    bench_set: BenchSet
     budget: Budget
     stopping: StoppingRule
     determinism: DeterminismClamp | None
@@ -316,10 +316,7 @@ def _uncontrolled(
 def pair_guard(
     members: Sequence[GuardMember], record: ReadCampaign | None, *, origins: OriginsRead | None
 ) -> PairGuard:
-    differs_on = [
-        GuardDifference(f)
-        for f in graded_apart([(m.bench_set, m.cell_identity) for m in members if m.bench_set is not None])
-    ]
+    differs_on = [GuardDifference(f) for f in graded_apart([(m.bench_set, m.cell_identity) for m in members])]
     if origins is OriginsRead.APART:
         differs_on.append(GuardDifference.ORIGIN_READING)
     uncontrolled_on = _searched_apart(members, record)
@@ -881,9 +878,9 @@ def _notes(
 
 
 class _Ask(NamedTuple):
-    """One command of an answer: the words before it, its payload, and the words its price is followed by."""
+    """One command of an answer: what it is for, its payload, and the words its price is followed by."""
 
-    before: str
+    need: str
     press: MintCampaignPayload | HeldOutPayload
     after: str = ""
     # What it leaves the reader to fill, so nothing prices it.
@@ -903,15 +900,18 @@ async def campaign_answer(stores: Stores, campaign: str | None) -> CampaignAnswe
         if isinstance(line, str):
             said.append(line)
             continue
-        command = " ".join(filter(None, (_typed(line.press), line.unfilled)))
-        price, admitted = ("", False) if line.unfilled else await _priced(stores, line.press)
-        # A command its preview refuses runs nothing, so what it would grade goes unsaid.
-        after = line.after.lstrip(":; ").capitalize() if line.unfilled else line.after if admitted else ""
-        ends = f" {price}{after}." if price or after else ""
-        said.append(f"{line.before}{command}.{ends}")
-        if admitted:
-            kind, press = line.press.kind, line.press.model_dump(mode="json", exclude_unset=True)
-            acts.append(NextAct(kind=kind, press=press))
+        if line.unfilled:
+            after = line.after.lstrip(":; ").capitalize()
+            said.append(f"{line.need} Run: {_typed(line.press)} {line.unfilled}. {after}.")
+            continue
+        price, admitted = await _priced(stores, line.press)
+        # A command its preview refuses runs nothing, so its reason stands in its place.
+        if not admitted:
+            said.append(f"{line.need} Its start is refused: {price}.")
+            continue
+        said.append(f"{line.need} Run: {_typed(line.press)}. {price}{line.after}.")
+        kind, press = line.press.kind, line.press.model_dump(mode="json", exclude_unset=True)
+        acts.append(NextAct(kind=kind, press=press))
     return CampaignAnswer(
         campaign=campaign, state=state, said="\n".join(said), next_acts=list(acts_filed(acts, filable(stores.identity)))
     )
@@ -932,8 +932,8 @@ def _typed(press: MintCampaignPayload | HeldOutPayload) -> str:
 
 
 async def _priced(stores: Stores, press: MintCampaignPayload | HeldOutPayload) -> tuple[str, bool]:
-    """The most *press* may cost as its preview serves it, or why nothing bounds it, unended; and whether it is admitted
-    as it stands."""
+    """The most *press* may cost as its preview serves it, or why nothing bounds it, or its refusal, unended; and
+    whether it is admitted as it stands."""
     if isinstance(press, HeldOutPayload):
         campaign = stores.campaigns.campaign(press.campaign_id)
         joined = stores.campaigns.standing(campaign)
@@ -942,10 +942,10 @@ async def _priced(stores: Stores, press: MintCampaignPayload | HeldOutPayload) -
     try:
         preview = await start_preview(stores, press)
     except PotterError as unread:
-        return f"Unpriced: {str(unread).rstrip('.')}", False
+        return str(unread).rstrip("."), False
     if preview.costs is None:
         assert preview.refusal is not None, "a preview serves a price or its refusal"
-        return f"Unpriced: {preview.refusal.message.rstrip('.')}", False
+        return preview.refusal.message.rstrip("."), False
     return preview.costs.rstrip("."), True
 
 
@@ -977,8 +977,8 @@ def _campaign_fold(stores: Stores, campaign: str) -> tuple[AnswerState, list[str
         if len(measured) == 1:
             again, older = doubled[0]
             ask = _Ask(
-                f"{campaign}: {_called(again)} is the same draw as {_called(older)}, so it is no second measurement. "
-                "For another draw, run: ",
+                f"{campaign}: {_called(again)} is the same draw as {_called(older)}, so it is no second measurement; a "
+                "copy takes another draw.",
                 MintCampaignPayload(
                     dataset_name=standing[_called(again)].dataset_name,
                     into=campaign,
@@ -1005,7 +1005,7 @@ def _campaign_fold(stores: Stores, campaign: str) -> tuple[AnswerState, list[str
             return "needs_rows", [*_rows_asks(stores, campaign, fact, measured, read, standing), *notes]
     if ungraded := [g for g in measured if not isinstance(g.row.bench, ReadBench)]:
         ask = _Ask(
-            f"Not comparable yet: {_called(ungraded[0])} has no bench reading. Run: ",
+            f"Not comparable yet: {_called(ungraded[0])} has no bench reading.",
             HeldOutPayload(campaign_id=ungraded[0].row.campaign_id),
         )
         return "needs_bench", [ask, *notes]
@@ -1046,21 +1046,27 @@ def _rows_asks(
     read: Sequence[_Entry],
     standing: Mapping[str, Campaign],
 ) -> list[str | _Ask]:
-    """Every root's elected candidate graded on one set of held-out rows, or every search again on rows held out of it."""
+    """Every root's elected candidate graded on one set of held-out rows, or every search again on rows held out of it,
+    each on the largest demo pool any drew, which holds every example a prompt quotes, and a search on the widest
+    budget any ran on."""
     names = {root.campaign_id: name for name, root in standing.items()}
     dataset = standing[_called(measured[0])].dataset_name
     declared = ConfigLayers.of(stores.root, offered_dataset(stores, dataset), None).folded().document
     rows = max(g.row.bench.bench_size for g in read) or declared.get("dataset_split", {}).get("bench", 0)
-    split = {"dataset_split": SplitLayer(bench=rows)} if rows else {}
+    demo = max(drawn_partition(stores.campaigns, root.root_hop).split.demo for root in standing.values())
+    split = SplitLayer.model_validate({"demo": demo} | ({"bench": rows} if rows else {}))
     unfilled = "" if rows else "--set config.dataset_split.bench=N"
     held: dict[str, RootStart] = {}
     again: dict[str, RootStart] = {}
+    ran = {g.row.campaign_id: g.member.budget for g in read}
+    budgets: list[Budget] = []
     for g in measured:
         label = _free(_called(g), "-held", [*standing, *held])
         held[label] = RootStart(label=label, from_=g.row.campaign_id if g.elected is None else g.elected.address)
         searched = g.sources[-1] if g.sources else g.row.campaign_id
         label = _free(names[searched], "", again)
         again[label] = RootStart(label=label, from_=searched)
+        budgets.append(ran[searched])
     unelected = [_called(g) for g in measured if g.elected is None]
     origins = (
         f"; {_listed(unelected)} elected no candidate, so {'its' if len(unelected) == 1 else 'each'} origin is graded"
@@ -1070,21 +1076,33 @@ def _rows_asks(
     two = len(measured) == 2
     return [
         _Ask(
-            f"Not comparable yet: {fact}. Run: ",
+            f"Not comparable yet: {fact}.",
             MintCampaignPayload(
-                dataset_name=dataset, into=campaign, roots=list(held.values()), budget=Budget(rounds=0), **split
+                dataset_name=dataset,
+                into=campaign,
+                roots=list(held.values()),
+                budget=Budget(rounds=0),
+                dataset_split=split,
             ),
             f": one bench pass per root on {rows or 'N'} rows, which {'both searches' if two else 'every search'} may have "
             f"seen{origins}",
             unfilled,
         ),
         _Ask(
-            f"For rows {'neither' if two else 'no'} search saw, start {'both' if two else 'them all'} again: ",
-            MintCampaignPayload(dataset_name=dataset, roots=list(again.values()), **split),
+            f"For rows {'neither' if two else 'no'} search saw, {'both' if two else 'all'} start again.",
+            MintCampaignPayload(
+                dataset_name=dataset, roots=list(again.values()), budget=_widest(budgets), dataset_split=split
+            ),
             "; only origin cells replay",
             unfilled,
         ),
     ]
+
+
+def _widest(budgets: Sequence[Budget]) -> Budget:
+    """Each axis any of *budgets* names at its largest, lifted where one of them does not bind it."""
+    held = {axis: [getattr(b, axis) for b in budgets] for axis in frozenset().union(*(b.named for b in budgets))}
+    return Budget(**{axis: UNBOUNDED if None in each else max(each) for axis, each in held.items()})
 
 
 def _listed(names: Sequence[str]) -> str:
