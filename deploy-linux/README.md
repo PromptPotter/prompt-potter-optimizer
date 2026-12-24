@@ -135,7 +135,7 @@ key with why it exists — the brand block included; this is the map:
 | `REPO_URL` | `…/CHANGE-ME/your-repo.git` | git clone source — **edit before bootstrap** |
 | `INSTALL_DIR` | `$HOME/$APP_NAME/your-repo` | where the repo lands |
 | `RUN_USER` | `$USER` | systemd `User=` |
-| `DATA_DIR` | unset (`$INSTALL_DIR`) | the one directory the service may write |
+| `DATA_DIR` | unset — **required** | the one directory the service may write, outside `$INSTALL_DIR` |
 | `BIND_HOST` | `127.0.0.1` | uvicorn host (don't change unless you also expose LAN) |
 | `BIND_PORT` | `8001` | uvicorn port |
 | `WEBAPP_DIR` | `webapp` | static frontend dir built by `npm run build` |
