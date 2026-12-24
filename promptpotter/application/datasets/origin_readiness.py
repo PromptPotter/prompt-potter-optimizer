@@ -45,9 +45,14 @@ CHECKLIST_FIELDS: dict[str, ChecklistField] = {
     "task_description": ChecklistField(("raw_task_description",), None, "Set the task: “{}”"),
 }
 _NODE_MODEL = re.compile(r"node\.(?P<node>.+)\.model")
+_EVALUATOR_PART = re.compile(r"evaluator\.(?P<part>.+)")
 
 
 def checklist_field(field: str) -> ChecklistField | None:
+    if part := _EVALUATOR_PART.fullmatch(field):
+        return ChecklistField(
+            ("config", "evaluator", part["part"]), SetupStep.SCORING, f"Score {part['part']} by “{{}}”"
+        )
     if node := _NODE_MODEL.fullmatch(field):
         return ChecklistField(
             ("config", "pipeline_overlay", node["node"], "model"), SetupStep.PIPELINE, f"Run {node['node']} on “{{}}”"

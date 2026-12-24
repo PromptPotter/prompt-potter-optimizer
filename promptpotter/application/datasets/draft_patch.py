@@ -2,6 +2,7 @@ import asyncio
 from typing import Any
 
 from promptpotter import connectors
+from promptpotter.application.datasets.draft_build import drafted_part
 from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions
 from promptpotter.application.datasets.startability import checkin_rows, draft_bank
 from promptpotter.application.datasets.tabular_ingest import answer_terms_from_rows, parse_answer_terms
@@ -13,8 +14,6 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
-from promptpotter.application.scoring.formula.compiler import fitness_rows
-from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, contracts, fitting_rows, is_object_gold
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit
@@ -125,22 +124,11 @@ def _columns(
 
 
 def _drafted_evaluator(stores: Stores, columned: DraftFile, config: dict[str, Any], was: Resolution) -> dict[str, Any]:
-    """An upload's `fitness` role part once its columns cut a bank: the running one while its rows grade the bank's
-    every truth (`fitting_rows`), else the first row that does, else a share per graded key of an object gold. A part
-    the operator laid (`evaluator.<name>` confirmed) is theirs, kept, and so is the running one where none grades it."""
-    part = was.cycle.config.graded_parts.fitness
-    if columned.field_provenance.get(f"evaluator.{part}") is Provenance.CONFIRMED:
+    """*config* with the `fitness` role part an upload's columns draft (`drafted_part`)."""
+    running = was.cycle.config
+    if (text := drafted_part(columned, running, draft_bank(stores, columned, None))) is None:
         return config
-    if (bank := draft_bank(stores, columned, None)) is None:
-        return config
-    truths = [s.ground_truth or "" for s in bank.samples]
-    fit = [name for name in fitting_rows(truths) if contracts((name,))[0].grades is not None]
-    if (running := fitness_rows(was.cycle.config)) and set(running) <= set(fit):
-        return config
-    if not fit and not all(is_object_gold(truth) for truth in truths):
-        return config
-    grade = f"{fit[0]}(predicted, ground_truth)" if fit else FIELD_SHARE
-    return {**config, "evaluator": {**_block(config.get("evaluator")), part: f"clamp({grade})"}}
+    return {**config, "evaluator": {**_block(config.get("evaluator")), running.graded_parts.fitness: text}}
 
 
 def _picked_mode(

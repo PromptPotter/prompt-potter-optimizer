@@ -4,7 +4,12 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError
 
 from promptpotter.application.bench.task_context import CheckinOutput, checkin_output, run_checkin
-from promptpotter.application.datasets.draft_build import checkin_provider, origin_readiness, proposed_labels
+from promptpotter.application.datasets.draft_build import (
+    checkin_provider,
+    origin_readiness,
+    part_refusal,
+    proposed_labels,
+)
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.jobs.launcher.admission import paid_call
@@ -94,7 +99,7 @@ async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Res
                 user_content=consultation.user_content,
                 stores=stores,
             )
-    raised, refused = raised_commands(draft, raw)
+    raised, refused = raised_commands(draft, raw, pipeline)
     updated = _apply_findings(draft, raw, raised, pipeline)
     questions = []
     for asked in raw.next_action.questions:
@@ -139,8 +144,10 @@ def _degraded_cause(output: CheckinOutput, applied: bool, repair_attempts: int, 
     return "; ".join(causes) or None
 
 
-def raised_commands(draft: DraftFile, output: CheckinOutput) -> tuple[list[OriginProposal], list[str]]:
-    """The turn's proposals, and each one whose patch the draft refuses, said by its reason."""
+def raised_commands(
+    draft: DraftFile, output: CheckinOutput, pipeline: Resolution
+) -> tuple[list[OriginProposal], list[str]]:
+    """The turn's proposals, and each one whose patch the draft or its *pipeline* refuses, said by its reason."""
     raised: list[OriginProposal] = []
     refused: list[str] = []
     for finding in output.findings:
@@ -166,6 +173,9 @@ def raised_commands(draft: DraftFile, output: CheckinOutput) -> tuple[list[Origi
             except ValidationError as fault:
                 refused.append(f"{finding.field} = {value!r} ({validation_reason(fault, shown=1)})")
                 continue
+            if (unproven := part_refusal(pipeline, patch)) is not None:
+                refused.append(f"{finding.field} = {value!r} ({unproven})")
+                continue
             raised.append(
                 OriginProposal(
                     finding.field, finding.confidence == "high", patch, row.proposal.format(value), finding.evidence
@@ -180,8 +190,8 @@ def _apply_findings(
     values: dict[str, Any] = {}
     provenance: dict[str, Provenance] = {}
     for proposal in raised:
-        # A node's model moves spend: it lands only as its raised edit, whose route refusal the
-        # draft serves (`draft_build.py::draft_wire`'s `launch_refusal`).
+        # A node's model moves spend and a part moves the score: each lands only as its raised edit, a model's
+        # route refusal served by the draft (`draft_build.py::draft_wire`'s `launch_refusal`).
         if proposal.patch.config is None:
             values.update(proposal.patch.model_dump(exclude_unset=True))
             provenance[proposal.field] = Provenance.CONFIRMED if proposal.confident else Provenance.PROPOSED

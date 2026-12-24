@@ -12,6 +12,7 @@ from promptpotter.application.datasets.origin_readiness import (
     SETUP_STEP_TITLES,
     FieldGap,
     OriginReadiness,
+    checklist_field,
     column_gaps,
 )
 from promptpotter.application.free_tier import tier_ceiling
@@ -29,24 +30,28 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
+from promptpotter.application.scoring.formula.compiler import fitness_rows
+from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, contracts, fitting_rows, is_object_gold
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, RaisedCommand, SetupStep, UploadBasis
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import declare_run_budget, launch_refusal
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.phases import LaunchStage
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS, PipelineDependency, dependencies_from_node_roles
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.scoring import RoleWord
+from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.wallet import provider_send
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import OperatorInputError, PotterError
 
 
 class DraftDependency(PipelineDependency):
@@ -172,13 +177,51 @@ def proposed_labels(draft: DraftFile, pipeline: Resolution) -> tuple[str, ...] |
     return replace(pipeline, closed_labels=bank.distinct_truths).labels if bank.repeats_answers else None
 
 
+def drafted_part(draft: DraftFile, config: CampaignConfig, bank: Bank | None) -> str | None:
+    """The text an upload's *bank* drafts for the `fitness` role part, ``None`` while *config*'s rows grade its every
+    truth (`fitting_rows`): the first row that does, else a share per graded key of an object gold. A part the
+    operator laid (`evaluator.<name>` confirmed) is theirs, kept, and so is the running one where none grades it."""
+    said = draft.field_provenance.get(f"evaluator.{config.graded_parts.fitness}")
+    if bank is None or not isinstance(draft.basis, UploadBasis) or said is Provenance.CONFIRMED:
+        return None
+    truths = [s.ground_truth or "" for s in bank.samples]
+    fit = [name for name in fitting_rows(truths) if contracts((name,))[0].grades is not None]
+    if (running := fitness_rows(config)) and set(running) <= set(fit):
+        return None
+    if not fit and not all(is_object_gold(truth) for truth in truths):
+        return None
+    return f"clamp({f'{fit[0]}(predicted, ground_truth)' if fit else FIELD_SHARE})"
+
+
 def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]:
     """What the upload's own rows propose, on the channel a resolver turn's proposals ride."""
-    if (labels := proposed_labels(draft, pipeline)) is None:
-        return []
-    label = CHECKLIST_FIELDS["fixed_answers"].proposal.format(" | ".join(labels))
-    evidence = f"{len(labels)} distinct answers over {draft.n_samples} rows"
-    return [RaisedCommand.of(draft.draft_id, EditDraftPatch(fixed_answers=True), label, evidence)]
+    offered: list[RaisedCommand] = []
+    if (labels := proposed_labels(draft, pipeline)) is not None:
+        label = CHECKLIST_FIELDS["fixed_answers"].proposal.format(" | ".join(labels))
+        evidence = f"{len(labels)} distinct answers over {draft.n_samples} rows"
+        offered.append(RaisedCommand.of(draft.draft_id, EditDraftPatch(fixed_answers=True), label, evidence))
+    config = pipeline.cycle.config
+    if (text := drafted_part(draft, config, pipeline.bank)) is not None:
+        part = config.graded_parts.fitness
+        patch = EditDraftPatch.model_validate({"config": {"evaluator": {part: text}}})
+        if part_refusal(pipeline, patch) is None and (row := checklist_field(f"evaluator.{part}")) is not None:
+            evidence = f"the running {config.evaluator.get(part)!r} does not grade every “{draft.column_ground_truth}”"
+            offered.append(RaisedCommand.of(draft.draft_id, patch, row.proposal.format(text), evidence))
+    return offered
+
+
+def part_refusal(pipeline: Resolution, patch: EditDraftPatch) -> PotterError | None:
+    """What refuses the evaluator parts *patch* lays over *pipeline*, answered, never raised: asked before a proposal
+    offers them, as the edit that applies them is."""
+    if patch.config is None or not (
+        sent := patch.config.model_dump(mode="json", include={"evaluator"}, exclude_unset=True)
+    ):
+        return None
+    try:
+        pipeline.overlaid(Layer("proposal", sent)).proven_evaluator()
+    except (OperatorInputError, ScoringFormulaError) as refused:
+        return refused
+    return None
 
 
 def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
