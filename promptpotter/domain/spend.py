@@ -417,8 +417,9 @@ class MeterAmount(FrozenModel):
     def token_amount(self) -> int:
         return Budget(tokens=self.tokens).token_amount
 
-    def plus(self, other: MeterAmount) -> MeterAmount:
-        return MeterAmount(usd=usd_sum(self.usd, other.usd), tokens=tokens_sum(self.tokens, other.tokens))
+    def plus(self, *others: MeterAmount) -> MeterAmount:
+        parts = (self, *others)
+        return MeterAmount(usd=usd_sum(*(p.usd for p in parts)), tokens=tokens_sum(*(p.tokens for p in parts)))
 
     @classmethod
     def of(cls, amount: Amount) -> MeterAmount:
