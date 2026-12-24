@@ -8,6 +8,7 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from promptpotter.domain.kinds import KindTable
+from promptpotter.domain.optimizer_template import FILED
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.strict_model import FrozenModel
@@ -16,6 +17,8 @@ from promptpotter.domain.strict_model import FrozenModel
 class ReplyKindTable(KindTable[BaseModel]):
     """A reply kind is stated once, as its member registers it: its shape, and the request model whose
     replies it files. A request model built per call files under its base's kind, found by its MRO."""
+
+    context = FILED
 
     def __init__(self) -> None:
         super().__init__("reply")
