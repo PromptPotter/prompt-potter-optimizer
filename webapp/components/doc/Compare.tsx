@@ -3,20 +3,23 @@
 
 import { useState } from "react";
 import { commands } from "@/lib/api";
-import { COST_ABSENCE_WORDS, STOP_REASON_INFO, THETA_CAVEAT_INFO, type BrowserKind, type CampaignAnswer, type CommandPayloads, type Evidence, type HeadToHead, type LaunchAnswer, type ServedDashboard } from "@/lib/api/types";
+import { ABORT_LENS_LABELS, COST_ABSENCE_WORDS, RANK_MOVE_INFO, STOP_REASON_INFO, THETA_CAVEAT_INFO, type BrowserKind, type CampaignAnswer, type CommandPayloads, type Evidence, type HeadToHead, type LaunchAnswer, type LensFork, type ServedDashboard } from "@/lib/api/types";
+import { wordRows } from "@/lib/api/words";
 import type { Pin } from "@/lib/address";
-import { readPaired, refusalText } from "@/lib/derivations";
+import { candidatesOf, readPaired, refusalText } from "@/lib/derivations";
 import { fmtDuration, fmtPValue } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import type { EvidenceAsk } from "@/lib/hooks/useEvidence";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { useLeaderEvidence, type RosterEntry } from "@/lib/hooks/useLeaderEvidence";
-import { readyData } from "@/lib/hooks/useRead";
+import { useFiles } from "@/lib/hooks/useFiles";
+import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
+import { useViewedLineage } from "@/lib/state/lineage";
 import type { ReadFailure } from "@/lib/read-cache";
 import { lensOf, sampleList } from "@/lib/state/scoring-mask";
 import { navigate, openDoc, pin, setViewKeys, useKeys, useViewed } from "@/lib/state/workspace";
-import { Button, CommitInput, FailureLine, Fold, ReadState, Rows, Said, Select } from "@/components/ui";
+import { Button, Check, CommitInput, FailureLine, Fold, ReadState, Rows, Said, Select } from "@/components/ui";
 import type { Scene } from "@/components/picture/useScene";
 import { Doc, Pair, Part, Span, level } from "./parts";
 
@@ -142,15 +145,50 @@ export function Mask({ lens, samples, failure, example, onApply }: { lens: strin
   );
 }
 
-// The whole run under another criterion, the address carrying it.
-export function RunMask({ dash }: { dash: ServedDashboard }) {
+// Going on for real where the what-if parts from the record: the served press, posted as served.
+function ForkUnder({ address, fork, live }: { address: string; fork: LensFork; live: boolean }) {
+  const { press } = fork;
+  const launch = useLaunch<"apply-scenario">("apply-scenario", `${address} ${JSON.stringify(press?.start.config_overrides.evaluator ?? null)}`, (cycle) => navigate({ cycle }, { resume: true }));
+  const may = useFiles(address)("fork-cycle");
+  return (
+    <>
+      <p><Said said={fork.lede} full /></p>
+      {press && may && (
+        <Button disabled={launch.sending !== null || launch.waiting} onClick={() => void launch.send("apply-scenario", () => commands["fork-cycle"](press))}>
+          {live ? `Stop, and go on this way from round ${fork.round}` : `Go on this way from round ${fork.round}`}
+        </Button>
+      )}
+      <FailureLine failure={launch.failure} />
+    </>
+  );
+}
+
+// The whole run under another criterion, the address carrying it: who would lead, and where the search would have turned.
+function RunMask({ scene, dash }: { scene: Scene; dash: ServedDashboard }) {
   const keys = useKeys();
+  const { answered, treeRead } = useViewedLineage();
   const served = { fitness: dash.graded_parts?.fitness ?? null, composite: dash.graded_parts?.composite ?? null, formula: dash.composite_formula };
   const example = served.composite && served.fitness ? `evaluator:${served.composite}=${served.fitness} * (1 - 0.1 * degraded)` : undefined;
+  const deep = answered ? scene.cycle?.facts.deep : null;
+  const asked = keys.lens !== null || keys.samples !== null;
   return (
-    <Fold title="What if it had been scored differently" glance={keys.lens ?? (keys.samples ? `${keys.samples.length} examples` : "as it was scored")}>
+    <Fold title="What if it had been scored differently" glance={keys.lens ?? (keys.samples ? `${keys.samples.length} examples` : "as it was scored")} open={asked}>
       {served.formula && <p className="mono">{served.formula}</p>}
-      <Mask lens={keys.lens} samples={(keys.samples ?? []).join(",")} example={example} onApply={(m) => setViewKeys({ lens: lensOf(m.lens ?? "", served), samples: m.samples })} />
+      <Mask lens={keys.lens} samples={(keys.samples ?? []).join(",")} failure={keys.lens === null ? null : failureOf(treeRead)} example={example} onApply={(m) => setViewKeys({ lens: lensOf(m.lens ?? "", served), samples: m.samples })} />
+      {wordRows(ABORT_LENS_LABELS).map(([lens, label]) => <Check key={lens} checked={keys.lens === lens} onChange={(on) => setViewKeys({ lens: on ? lens : null })}>{label}</Check>)}
+      {asked && deep?.lens_shift && <p><Said said={deep.lens_shift.top} full /> {deep.lens_shift.moves.map((m) => `${m.label} ${m.value ?? ""}`).join(" · ")}</p>}
+      {asked && deep?.lens_criterion && scene.cycle && (
+        <Rows
+          items={candidatesOf(scene.cycle).map((c) => ({
+            key: c.address,
+            mark: c.facts.lens_rank_move ? RANK_MOVE_INFO[c.facts.lens_rank_move].glyph : "",
+            label: c.facts.reading.arm.label,
+            value: c.facts.lens_value_text ?? "?",
+            note: `was ${c.facts.reading.own?.composite?.point ?? "?"}`,
+          }))}
+        />
+      )}
+      {asked && deep?.lens_fork && <ForkUnder address={scene.address} fork={deep.lens_fork} live={dash.live} />}
     </Fold>
   );
 }
@@ -336,7 +374,7 @@ export function CompareDoc({ scene }: { scene: Scene }) {
           </>
         )}
       </ReadState>
-      {scene.dash && <RunMask dash={scene.dash} />}
+      {scene.dash && <RunMask scene={scene} dash={scene.dash} />}
     </Doc>
   );
 }

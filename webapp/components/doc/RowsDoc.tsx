@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { HARD_SAMPLE_ORDER_LABELS, HEATMAP_SCOPE_LABELS, HIT_SPREAD_LABELS } from "@/lib/api/types";
+import { HARD_SAMPLE_ORDER_LABELS, HEATMAP_SCOPE_LABELS, HIT_SPREAD_LABELS, WALK_PLACE_LABELS } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
 import { fmtSampleTag } from "@/lib/format";
 import { useCells } from "@/lib/hooks/useCells";
@@ -13,7 +13,30 @@ import { answerText, rowItem } from "./Candidate";
 import { Doc, Part } from "./parts";
 
 const EVERY = {};
-type Show = "all" | "never" | "partly" | "always" | "unmeasured";
+const SPREADS = ["never", "partly", "always", "unmeasured"] as const;
+const STATUSES = ["HIT", "MISS", "ERR", "UNSC"] as const;
+const STATUS_SAID = { HIT: "Right", MISS: "Wrong", ERR: "Failed", UNSC: "Not graded" };
+type Show = "all" | (typeof SPREADS)[number] | (typeof STATUSES)[number];
+
+// The examples in the order the candidate at work takes them: the last ones in, the one out now, the next.
+function Asked({ scene }: { scene: Scene }) {
+  const { dash } = scene;
+  const walk = dash?.live ? dash.walk : null;
+  if (!walk || walk.ids.length === 0) return null;
+  const own = dash?.observed ? scene.field?.byColumn.get(dash.observed.key) : undefined;
+  const from = Math.max(0, walk.cursor - 2);
+  return (
+    <Part title={`${dash?.observed?.label ?? "A candidate"} is being asked, ${walk.cursor} of ${walk.ids.length} in`}>
+      <Rows
+        items={walk.ids.slice(from, walk.cursor + 3).map((position, i) => {
+          const place = walk.places[from + i];
+          const item = rowItem(scene, position, own?.get(position));
+          return { ...item, on: place === "now", note: `${place ? WALK_PLACE_LABELS[place] : ""} · ${item.note}` };
+        })}
+      />
+    </Part>
+  );
+}
 
 // Every example: how hard it is, and what the candidate in hand made of it. The picture stands in the same order.
 export function RowsDoc({ scene }: { scene: Scene }) {
@@ -21,10 +44,13 @@ export function RowsDoc({ scene }: { scene: Scene }) {
   const { read, view, setView } = useCells(EVERY);
   const order = useViewState(address, "rowOrder");
   const samples = useKeys().samples;
-  const [show, setShow] = useState<Show>("all");
+  const [asked, setShow] = useState<Show>("all");
   const cells = shownData(read);
   const own = picked ? scene.field?.byColumn.get(picked.arm) : undefined;
-  const seen = cells?.samples.filter((s) => show === "all" || s.hit_spread === show) ?? [];
+  // One candidate's rows part by what it answered, everybody's by how many got them.
+  const parts: readonly Show[] = picked ? STATUSES : SPREADS;
+  const show = parts.includes(asked) ? asked : "all";
+  const seen = cells?.samples.filter((s) => show === "all" || (picked ? own?.get(s.position)?.status : s.hit_spread) === show) ?? [];
   // Gathered as the picture gathers them; a row nobody was asked stands last.
   const place = scene.field?.rowOf;
   const rows = order === "served" || !place ? seen : [...seen.filter((s) => place.has(s.position)).sort((a, b) => place.get(a.position)! - place.get(b.position)!), ...seen.filter((s) => !place.has(s.position))];
@@ -53,10 +79,11 @@ export function RowsDoc({ scene }: { scene: Scene }) {
         <Segments
           label="Which rows"
           value={show}
-          options={[{ value: "all", label: "All" }, ...(["never", "partly", "always", "unmeasured"] as const).map((value) => ({ value, label: HIT_SPREAD_LABELS[value] }))]}
+          options={[{ value: "all", label: "All" }, ...(picked ? STATUSES.map((value) => ({ value, label: STATUS_SAID[value] })) : SPREADS.map((value) => ({ value, label: HIT_SPREAD_LABELS[value] })))]}
           onChange={setShow}
         />
       </div>
+      {!picked && <Asked scene={scene} />}
       <ReadState read={read} subject="the examples" gone={<p className="quiet">No example has been answered yet.</p>}>
         {() => (
           <Rows

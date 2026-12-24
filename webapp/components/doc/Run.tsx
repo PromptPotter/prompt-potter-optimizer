@@ -1,11 +1,13 @@
 import { useMemo } from "react";
-import { HEALTH_CAUSE_INFO, PRECISION_VERDICT_ADVICE, ROUND_ADVANCE_INFO, type ServedDashboard } from "@/lib/api/types";
+import { commands } from "@/lib/api";
+import { HEALTH_CAUSE_INFO, PRECISION_VERDICT_ADVICE, ROUND_ADVANCE_INFO, THETA_CAVEAT_INFO, type ServedDashboard } from "@/lib/api/types";
 import { refusalText, servedArm, stopNote } from "@/lib/derivations";
 import { fmtDuration } from "@/lib/format";
+import { useCommand } from "@/lib/hooks/useCommand";
 import { useRound } from "@/lib/hooks/useRound";
 import { navigate, openDoc, pickCandidate, setViewKeys, useAt } from "@/lib/state/workspace";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { Button, Fold, Rows, Said, type RowItem } from "@/components/ui";
+import { Button, FailureLine, Fold, Rows, Said, type RowItem } from "@/components/ui";
 import type { Column } from "@/components/picture/columns";
 import type { Scene } from "@/components/picture/useScene";
 import { movesOf } from "./Candidate";
@@ -40,6 +42,8 @@ export function RunDoc({ scene }: { scene: Scene }) {
   const spine = columns.filter((c) => c.spine);
   const cut = columns.filter((c) => c.reading.state === "cut").length;
   const { tree } = useViewedLineage();
+  const stubs = tree?.facts.deep?.deletable_stubs;
+  const cleanup = useCommand<"cleanup-empty-cycles">("lineage-cleanup", tree?.address ?? null);
   const kin = useMemo(() => (tree?.children ?? []).filter((c) => c.address !== address), [tree, address]);
 
   return (
@@ -73,6 +77,7 @@ export function RunDoc({ scene }: { scene: Scene }) {
       <Part title="Where the run stands">
         {dash?.stop && at === null && <p>{stopNote(dash.stop, dash.admission.stop_acts)}</p>}
         {cycle?.climb && <p><Said said={cycle.climb} full /></p>}
+        {cycle?.state.intervened && <p className="quiet">Somebody steered this run by hand, so it cannot be repeated exactly.</p>}
         <Rows
           items={[
             { key: "tried", label: "Candidates tried", value: columns.length, note: cut > 0 ? `${cut} stopped early, once the race had seen enough` : null },
@@ -85,6 +90,12 @@ export function RunDoc({ scene }: { scene: Scene }) {
       {kin.length > 0 && (
         <Part title="Other branches of this run">
           <Rows items={kin.map((c) => ({ key: c.address, label: c.label, value: c.state.status.label, note: c.climb?.label ?? c.facts.mint, onPress: () => navigate({ cycle: c.address }) }))} />
+          {tree && stubs !== undefined && stubs > 0 && (
+            <Button disabled={cleanup.pending !== null} onClick={() => void cleanup.run("cleanup-empty-cycles", () => commands["cleanup-empty-cycles"]({ address: tree.facts.root }))}>
+              Delete {stubs === 1 ? "the branch" : `the ${stubs} branches`} that never ran
+            </Button>
+          )}
+          <FailureLine failure={cleanup.failure} />
         </Part>
       )}
     </Doc>
@@ -125,6 +136,13 @@ export function RoundDoc({ scene, round }: { scene: Scene; round: number }) {
       }
     >
       {served && <Health round={served} />}
+      {served?.crown && (
+        <Part title="Its best against the one it had to beat">
+          <Pair pair={served.crown} from="before" to="with the change" />
+          {served.hold_up && <p>Read on every example the two have met since: <b>{served.hold_up.text}</b>.</p>}
+          {served.hold_withheld && <p className="quiet">{THETA_CAVEAT_INFO[served.hold_withheld].label}</p>}
+        </Part>
+      )}
       <Part title={round === 0 ? "The start" : `Its ${own.length} candidates`}>
         <Rows items={own.map((c) => columnItem(scene, c))} empty="Its candidates are still being written." />
       </Part>

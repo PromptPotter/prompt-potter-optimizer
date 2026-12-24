@@ -89,7 +89,7 @@ function Run({ campaign, here }: { campaign: ListedCampaign; here: boolean }) {
 }
 
 export function Runs() {
-  const { read, entries, running, unreadable } = useRegistry();
+  const { read, entries, running, unreadable, byAddress } = useRegistry();
   const filter = useDevice("listedFilter");
   const viewed = useViewed();
   const pins = usePins();
@@ -112,9 +112,11 @@ export function Runs() {
         </div>
       )}
       {running.length + passes.length > 0 && (
-        <p className="quiet" role="status">
-          {running.length} running{passes.length > 0 ? `, and ${passes.map((p) => p.what).join(", ")}` : ""}
-        </p>
+        <div className="acts" role="status">
+          <span className="quiet">{running.length} running{passes.length > 0 ? `, and ${passes.map((p) => p.what).join(", ")}` : ""}</span>
+          {running.map((r) => <Button key={r.address} variant="plain" onClick={() => navigate({ cycle: r.address })}>{(r.parent && byAddress.get(r.parent)?.label) || r.label}</Button>)}
+          {running.length > 0 && <Button onClick={() => navigate(null)}>Follow the newest</Button>}
+        </div>
       )}
       <ReadState read={read} subject="your runs">
         {() => (
@@ -137,7 +139,7 @@ export function Runs() {
                 ),
               )}
             </ul>
-            {unreadable.length > 0 && <p className="note-failure">{unreadable.length} runs could not be read: {unreadable.map((u) => JSON.stringify(u)).join(" ")}</p>}
+            {unreadable.map((u) => <p key={u.campaign_id} className="note-failure"><b>{u.campaign_id}</b> cannot be read. {u.fault}</p>)}
           </>
         )}
       </ReadState>
