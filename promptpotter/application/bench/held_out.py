@@ -51,6 +51,11 @@ def derive_verify_samples(*, round_cell_budget: int, rounds_unverified: int, unm
     return max(0, min(round_cell_budget * lift, unmeasured, MAX_PASS_ROWS))
 
 
+def verify_due(round_num: int, last: int | None) -> bool:
+    """A pick at full marks of *round_num* is owed a fresh check, its cycle's *last* one that many rounds behind it."""
+    return last is None or round_num - last >= _VERIFY_LIFT_CAP
+
+
 def _verified(stores: Stores, hop: CycleHop) -> list[int]:
     """The rounds of the cycle's OWN verify passes: a fork inherits its parent's measurements, not its assurance."""
     stores.campaigns.ledger(hop)
@@ -291,8 +296,7 @@ async def verify_on_saturation(
     # Asked here: the loop consults its own ceiling only at the next round boundary, after this.
     if budget_stop(require_spend_book("the saturation verify")) is not None:
         return
-    mine = _verified(session.store, session.hop)
-    if mine and round_num - max(mine) < _VERIFY_LIFT_CAP:
+    if not verify_due(round_num, max(_verified(session.store, session.hop), default=None)):
         return
     try:
         await verify_candidate(session, candidate_id=winner_id, samples=None, strategy="random", seed=seed)

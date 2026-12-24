@@ -10,7 +10,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field, computed_field
 
-from promptpotter.application.bench.held_out import derive_verify_samples
+from promptpotter.application.bench.held_out import derive_verify_samples, verify_due
 from promptpotter.application.bench.line import line_launches
 from promptpotter.application.command_reading import RefusedRoot, refused_roots
 from promptpotter.application.initialization.mint import CyclePlan
@@ -257,8 +257,7 @@ class _Passes(NamedTuple):
     # beside the walks its round's cells count.
     panel: int
     origin_bench: int
-    # The most each may be: every graded pick's held-out pass, and one saturation verify a round, since a rebased cycle
-    # counts its own (`held_out.py::verify_on_saturation`).
+    # The most each may be: every graded pick's held-out pass, and every saturation verify that may come due.
     elected_bench: int | None
     verified: int | None
 
@@ -270,8 +269,14 @@ class _Passes(NamedTuple):
         # An origin no round follows is what it elects, so one pass grades both.
         graded = rounds if config.bench_trigger == "every_adoption" or rounds == 0 else 1
         per_round, size = plan.session.optimizer.round_cells(search), config.origin_panel_cells
-        verified = rounds and rounds * derive_verify_samples(
-            round_cell_budget=per_round, rounds_unverified=rounds, unmeasured=search
+        # The last round's and back from it, the most and the widest a cycle sends; a line its controller may fork can be
+        # a new cycle each round, which counts its own.
+        due: list[int] = []
+        for at in range(rounds or 0, 0, -1):
+            if not due or plan.session.optimizer.plan.controller is not None or verify_due(due[-1], at):
+                due.append(at)
+        verified = rounds and sum(
+            derive_verify_samples(round_cell_budget=per_round, rounds_unverified=at, unmeasured=search) for at in due
         )
         return cls(
             origin=origin,

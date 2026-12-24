@@ -40,6 +40,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 
 ### Changed
 
+- **"It costs at most" counts the fresh checks a run can really send.** Before, it counted one for every round, where a cycle sends one every fifth round at most, so a long comparison read several times what it could bill.
 - **A raised campaign ceiling reaches every running cycle in the proportion it started with.** Before, a raise went by what each had left, so the one about to stop got next to nothing. Lowering a ceiling and raising it back leaves every cycle where it was, below what is already spent too.
 - **A skip names the candidate it skips** (`skip-searchpoint CANDIDATE_ID`), and the browser's button says which one. Before, a skip cut whichever candidate was being read when it arrived, so with several running side by side it could end another's. One whose candidate has finished is refused, saying so.
 - **A larger bench keeps your demo pool.** A dataset's example rows are set aside first and its held-out rows after them, so a prompt that quotes examples can be graded on more held-out rows. Every dataset with a demo pool holds out other rows than before, once; the rows a search draws from stay the same.
