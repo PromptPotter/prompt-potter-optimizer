@@ -254,7 +254,7 @@ GEPA (arXiv 2507.19457) races children against their parents, not each other: it
 | SELECTMODULE, round-robin (line 8, §3) | an individual renders one prompt, so the module is its whole prompt every round |
 | A minibatch of b from D_feedback (line 9), b = 3 (App. E.4) | `minibatch.size` 3, the panel's first block |
 | Feedback, scores and traces on M through μ_f (line 10) | `gepa_reflect` runs the parent on the minibatch through the scoring gateway, filed as a parent's reading; μ_f's text is `row_diagnostics.py::cell_feedback` |
-| UPDATEPROMPT (line 11, App. C) | `gepa_reflect/1`, verbatim; the reply's fenced block is the child's instruction |
+| UPDATEPROMPT (line 11, App. C) | `gepa_reflect/1`, verbatim but for the reply form the solver is also sent, shown as fixed; the reply's fenced block is the child's instruction |
 | σ′ improved on σ (lines 13-14) | `minibatch_gate`'s one stage `lift(objective, over=parent) > 0`: a child not strictly above its parent's mean objective on the minibatch cells both hold is cut — a `stage_gate` decision, REPLAYED off the child's and the parent's rows in the round, both regraded |
 | Φ′ added to P, scored on D_pareto (lines 15-18) | an accepted child walks the rest of the panel, the Pareto set; `pareto` admits it with its per-cell scores |
 | Return the best average on D_pareto (line 21) | the round selects the best aggregate unless it is the incumbent; a tie holds |

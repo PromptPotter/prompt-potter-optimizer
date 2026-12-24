@@ -132,6 +132,11 @@ class Minibatch(optimizer_contract.Sampler):
         return round_samples([*batch, *pareto], knobs.size)
 
 
+def _reply_form(form: str) -> str:
+    """What the solver is sent beside the instruction shown, which App. C's template has no slot for."""
+    return f"\n\nThe assistant is always sent this text too. It is fixed: do not restate or contradict it.\n```\n{form}\n```"
+
+
 class GepaReflect(Rewrite):
     """Alg. 1 lines 7-12; its module is the parent's next prompt node, round-robin per lineage (the reference's default selector)."""
 
@@ -139,7 +144,7 @@ class GepaReflect(Rewrite):
     prompt_arity: ClassVar[PromptArity] = "each"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
     form: ClassVar[ReplyForm] = "fence"
-    fills: ClassVar[frozenset[str]] = frozenset({"current_instruction", "examples"})
+    fills: ClassVar[frozenset[str]] = frozenset({"current_instruction", "reply_form", "examples"})
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoScores, ReflectionModules})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ReflectionModules})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Parent, Lineage, RoundPanel, Target})
@@ -164,8 +169,11 @@ class GepaReflect(Rewrite):
         parts = rows.evaluator.graded_parts
         examples = "\n\n".join(_example(n, row, parts) for n, row in enumerate(rows, start=1))
         calls = ctx.read(Calls)
+        instruction, form = shown(ctx, parent, node), parent.reply_asked(node)
         prompt = calls.prompt().compile_prompt(
-            current_instruction=shown(ctx, parent, node), examples=fence_untrusted(UntrustedText(examples))
+            current_instruction=instruction,
+            reply_form="" if not form or form in instruction else _reply_form(form),
+            examples=fence_untrusted(UntrustedText(examples)),
         )
         proposal = self.child(
             ctx, node, [parent], await calls.ask(prompt, 0), f"reflect on {parent.id[:6]}'s {node.name}"
