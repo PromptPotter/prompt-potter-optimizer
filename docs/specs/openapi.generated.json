@@ -7523,7 +7523,7 @@
             "type": "string"
           },
           "sample_ids": {
-            "description": "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the whole reply: never twice in a list, never in two clusters. Two rows that fail for different reasons are two clusters, never one.",
+            "description": "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, and every marked row that shows it. Each id appears ONCE in the whole reply: never twice in a list, never in two clusters. Two rows that fail for different reasons are two clusters, never one.",
             "items": {
               "type": "integer"
             },
@@ -7902,7 +7902,7 @@
                     "type": "array"
                   },
                   "priority_fix": {
-                    "description": "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
+                    "description": "The single strongest steer, as `<axis>: <concrete change>`, any reason after it: at most 320 characters, the rest is cut. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
                     "title": "Priority Fix",
                     "type": "string"
                   },
@@ -9997,7 +9997,7 @@
             ]
           },
           "mechanism": {
-            "description": "The failure mechanism this variant tests and the change that tests it.",
+            "description": "The change this variant makes, FIRST, then the failure mechanism it tests: at most 320 characters, the rest is cut.",
             "title": "Mechanism",
             "type": "string"
           },
