@@ -63,7 +63,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     admitted,
 )
 from promptpotter.infrastructure.llm.wallet import account_stores, coupon_terms, keyed_client
-from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.run_scope import held, scoped
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
@@ -105,8 +105,8 @@ def _held(
 
 
 def _room(book: SpendBook) -> Amount:
-    """What *book* still admits, as its account's money stands now."""
-    return book.left(book.charges.money())
+    count = book.count(book.charges.money())
+    return held(book.allotment.less(count.counted, count.out), Amount)
 
 
 def _share_of(stores: Stores, job: Job) -> Budget:
