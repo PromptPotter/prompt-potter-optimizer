@@ -21,8 +21,7 @@
 # construction. The HANDED copy builds, then holds the deploy lock for the landing alone.
 #
 # Exits 0 landed and healthy; 1 not landed (the old code runs, nothing changed) or a service down after a
-# landing; 3 stuck — a landing that may have written part of the data root, services stopped, with the
-# way back printed.
+# landing; 3 the services stopped, by this landing or one before it. The way back is printed wherever they are down.
 set -euo pipefail
 REF=""
 RESET=""
@@ -175,10 +174,13 @@ way_back() {
   fi
   bad "  sudo systemctl stop $units && ${root}ln -sfn $to $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl start $units"
 }
-# Not landed.
+# Not landed. Where the app is down all the same (a landing before this one stopped it), it says so and how to start it.
 refuse() {
   bad "not landed: $1 — nothing changed"
-  exit 1
+  if systemctl is-active --quiet "$SERVICE_NAME"; then exit 1; fi
+  bad "$SERVICE_NAME is stopped, and this deploy did not start it"
+  way_back
+  exit 3
 }
 # Every release but `current`'s, the one being built and those that wrote a copy, which its way back starts.
 prune_releases() {
