@@ -321,7 +321,7 @@ async def _planned(
             asked.over(opened.layers),
             asked.roots,
             session.bank.samples,
-            campaign=asked.campaign,
+            campaign_name=asked.campaign_name,
             compared=asked.compared,
             copies=asked.copies,
             only=only,
@@ -665,7 +665,7 @@ class _RootsAsked:
     """The roots one act starts, whichever command asked them: the campaign they join, and how they are read there."""
 
     roots: Sequence[RootStart]
-    campaign: str
+    campaign_name: str
     # One comparison, whatever its count: admitted all or none, each minted in its turn.
     compared: bool
     budget: Budget

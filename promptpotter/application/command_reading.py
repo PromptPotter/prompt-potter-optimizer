@@ -204,16 +204,16 @@ def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job] | None:
     return launched
 
 
-def campaign_roots(stores: Stores, campaign: str) -> dict[str, Campaign]:
-    """Each root standing in *campaign* by its name there (`CampaignRootRecord.name`), oldest first."""
-    return stores.campaigns.roots(campaign)
+def campaign_roots(stores: Stores, campaign_name: str) -> dict[str, Campaign]:
+    """Each root standing in *campaign_name* by its name there (`CampaignRootRecord.name`), oldest first."""
+    return stores.campaigns.roots(campaign_name)
 
 
 class RefusedRoot(FrozenModel):
-    """A root asked of *campaign* that was never minted, by the label its job filed: the refusal its job's END line
+    """A root asked of *campaign_name* that was never minted, by the label its job filed: the refusal its job's END line
     filed, whole, and the command that asked it."""
 
-    campaign: str
+    campaign_name: str
     label: str
     command_id: str
     refusal: Refusal
@@ -221,8 +221,9 @@ class RefusedRoot(FrozenModel):
     said: Said
 
 
-def _campaign_of(stores: Stores, asked: RootsPayload, command_id: str) -> str:
-    """The campaign its roots were asked of, as its act named it; a copy whose source is gone names its act's."""
+def _campaign_name_of(stores: Stores, asked: RootsPayload, command_id: str) -> str:
+    """The name of the campaign its roots were asked of, as its act named it; a copy whose source is gone names its
+    act's."""
     source = None
     if asked.copies and (address := asked.roots[0].from_) is not None:
         with contextlib.suppress(NotFoundError, OperatorInputError):
@@ -264,39 +265,40 @@ class CampaignRoots(NamedTuple):
         return held | self.opening
 
 
-def campaign_read(stores: Stores, campaign: str) -> CampaignRoots:
-    """THE reading of *campaign*'s roots: its answer, its verdict and every surface serving either read this one."""
+def campaign_read(stores: Stores, campaign_name: str) -> CampaignRoots:
+    """THE reading of *campaign_name*'s roots: its answer, its verdict and every surface
+    serving either read this one."""
     standing = {}
-    for name, root in campaign_roots(stores, campaign).items():
+    for name, root in campaign_roots(stores, campaign_name).items():
         live = stores.campaigns.live_cycle(root.root_hop)
         standing[name] = StandingRoot(root, live, stores.campaigns.run_state(live))
-    unminted = unminted_roots(stores, [campaign])
+    unminted = unminted_roots(stores, [campaign_name])
     opening = {label: stage for (_, label), stage in unminted.items() if not isinstance(stage, RefusedRoot)}
     return CampaignRoots(standing, opening, [root for root in unminted.values() if isinstance(root, RefusedRoot)])
 
 
-def refused_roots(stores: Stores, campaigns: Collection[str]) -> list[RefusedRoot]:
-    return [root for root in unminted_roots(stores, campaigns).values() if isinstance(root, RefusedRoot)]
+def refused_roots(stores: Stores, campaign_names: Collection[str]) -> list[RefusedRoot]:
+    return [root for root in unminted_roots(stores, campaign_names).values() if isinstance(root, RefusedRoot)]
 
 
-def unminted_roots(stores: Stores, campaigns: Collection[str]) -> dict[tuple[str, str], LaunchStage | RefusedRoot]:
-    """Each root of *campaigns* asked and standing nowhere, by campaign and label in the order asked, as its newest ask
-    reads off the account's filings and their jobs' lines: its stage while its job is in flight, else the refusal it
-    ended on before it minted. One withdrawn on request is none, nor is one whose label a job minted a root under that
-    stands there still, whatever its campaign calls that root now."""
+def unminted_roots(stores: Stores, campaign_names: Collection[str]) -> dict[tuple[str, str], LaunchStage | RefusedRoot]:
+    """Each root of *campaign_names* asked and standing nowhere, by campaign and label in the order asked, as its
+    newest ask reads off the account's filings and their jobs' lines: its stage while its job is in flight, else the
+    refusal it ended on before it minted. One withdrawn on request is none, nor is one whose label a job minted a root
+    under that stands there still, whatever its campaign calls that root now."""
     jobs, book = JobRegistry.attach(stores.jobs_dir), stores.commands.book()
     asked: dict[tuple[str, str], LaunchStage | RefusedRoot | None] = {}
     minted: dict[tuple[str, str], set[str]] = {}
     for _, filed in book.lines():
         if not isinstance(payload := filed.payload, RootsPayload) or not payload.roots:
             continue
-        if (campaign := _campaign_of(stores, payload, filed.command_id)) not in campaigns:
+        if (campaign_name := _campaign_name_of(stores, payload, filed.command_id)) not in campaign_names:
             continue
         end = book.end(filed.command_id)
         for launch in end.effect.launches if end is not None and isinstance(end.effect, LaunchedEffect) else ():
             if launch.label is None or (job := jobs.get(launch.job_id)) is None:
                 continue
-            seat = campaign, launch.label
+            seat = campaign_name, launch.label
             if job.hop is not None:
                 minted.setdefault(seat, set()).add(job.hop.campaign_id)
             asked[seat] = None
@@ -304,13 +306,13 @@ def unminted_roots(stores: Stores, campaigns: Collection[str]) -> dict[tuple[str
                 asked[seat] = RunPhase.QUEUED if job.queued else RunPhase.STARTING
             elif job.hop is None and (refusal := jobs.refusal(job)) is not None and refusal.code != "command_cancelled":
                 asked[seat] = RefusedRoot(
-                    campaign=campaign,
+                    campaign_name=campaign_name,
                     label=launch.label,
                     command_id=filed.command_id,
                     refusal=refusal,
                     said=Said(key="refused_root", tone="warn", label=f"Root {launch.label} was never minted"),
                 )
-    standing = {name: {root.campaign_id for root in campaign_roots(stores, name).values()} for name in campaigns}
+    standing = {name: {root.campaign_id for root in campaign_roots(stores, name).values()} for name in campaign_names}
     return {
         seat: root
         for seat, root in asked.items()

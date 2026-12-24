@@ -145,8 +145,9 @@ class CampaignRootRecord(FrozenModel):
     record_type: Literal["campaign_root"] = "campaign_root"
     # The root's own (`Subject.key`).
     subject: SpelledSubject
-    campaign: RootName
-    # What *campaign* calls it, always filed: no other root standing there is called so.
+    # The name its campaign's roots are filed under, never the label of a `campaign_id`.
+    campaign_name: RootName
+    # What that campaign calls it, always filed: no other root standing there is called so.
     name: str = Field(min_length=1)
     state: Literal["joined", "left"]
     origin: str

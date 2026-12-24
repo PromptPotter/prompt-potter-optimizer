@@ -567,7 +567,7 @@ def _beside(at: _Located) -> FoldedLogs:
     own = {at.campaign.campaign_id}
     if (line := at.stores.campaigns.standing(at.campaign)) is None:
         return spend_logs(at.stores, own)
-    roots = campaign_read(at.stores, line.campaign)
+    roots = campaign_read(at.stores, line.campaign_name)
     unminted = (*roots.opening.items(), *((root.label, root.command_id) for root in roots.refused))
     return FoldedLogs.of(
         (

@@ -78,15 +78,15 @@ def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> None:
 async def edit_campaign(dispatched: Dispatched[EditCampaignPayload]) -> CampaignAnswer:
     """Its write is the membership lines and the label alone: neither is in ``root_content_hash``, so an edit voids no
     banked origin. The answer reads once the gate is let go."""
-    campaign = await asyncio.to_thread(_edited_membership, dispatched)
-    return await campaign_answer(dispatched.dispatcher.stores, campaign)
+    campaign_name = await asyncio.to_thread(_edited_membership, dispatched)
+    return await campaign_answer(dispatched.dispatcher.stores, campaign_name)
 
 
 async def answered(replaying: Replaying[EditCampaignPayload]) -> CampaignAnswer:
     """The campaign the root stands in as it reads now."""
     campaigns = replaying.stores.campaigns
     line = campaigns.standing(campaigns.campaign(replaying.payload.campaign_id))
-    return await campaign_answer(replaying.stores, None if line is None else line.campaign)
+    return await campaign_answer(replaying.stores, None if line is None else line.campaign_name)
 
 
 def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | None:
@@ -99,12 +99,13 @@ def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | Non
         )
     with dispatched.dispatcher.job_registry.admission_gate():
         held = stores.campaigns.standing(root)
-        stood = None if held is None else (held.campaign, held.name)
-        stands_in = None if held is None else held.campaign
-        campaign = sent.into if "into" in sent.model_fields_set else stands_in
+        stood = None if held is None else (held.campaign_name, held.name)
+        campaign_name = None if held is None else held.campaign_name
+        if "into" in sent.model_fields_set:
+            campaign_name = sent.into
         own = root.label if sent.label is None else sent.label
         name = held.name if held is not None and sent.label is None else own or root.campaign_id
-        stands = None if campaign is None else (campaign, name)
+        stands = None if campaign_name is None else (campaign_name, name)
         if stands is not None and stands != stood:
             _refuse_membership(stores, root, *stands)
         if stood is not None and (stands is None or stands[0] != stood[0]):
@@ -113,31 +114,33 @@ def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | Non
             file_root(stores, root, *stands, command_id=dispatched.command_id)
         if sent.label is not None:
             stores.campaigns.update_campaign(root.campaign_id, label=sent.label)
-    return campaign
+    return campaign_name
 
 
-def _refuse_membership(stores: Stores, root: Campaign, campaign: str, name: str) -> None:
-    refuse_root_named(stores, campaign)
-    others = {label: r for label, r in stores.campaigns.roots(campaign).items() if r.campaign_id != root.campaign_id}
+def _refuse_membership(stores: Stores, root: Campaign, campaign_name: str, name: str) -> None:
+    refuse_root_named(stores, campaign_name)
+    others = {
+        label: r for label, r in stores.campaigns.roots(campaign_name).items() if r.campaign_id != root.campaign_id
+    }
     if any(other.dataset_name != root.dataset_name for other in others.values()):
         raise ConflictError(
-            f"{root.campaign_id} cannot join {campaign}: these measured different datasets; nothing in them reads side "
-            "by side",
+            f"{root.campaign_id} cannot join {campaign_name}: these measured different datasets; nothing in them reads "
+            "side by side",
             code="root_off_bench_set",
         )
     if name in others:
         raise ConflictError(
-            f"{name} of {campaign} is campaign {others[name].campaign_id} already; nothing was changed: send a `label` "
-            "no root there holds",
+            f"{name} of {campaign_name} is root {others[name].campaign_id} already; nothing was changed: send a "
+            "`label` no root there holds",
             code="root_label_taken",
         )
     # An act minting under the name read its roots before this one asks (`CampaignStore.hold_campaign`).
-    if (holder := stores.charges.claimer_of(campaign)) is not None:
+    if (holder := stores.charges.claimer_of(campaign_name)) is not None:
         money = stores.charges.money()
-        hold = money.of_subject("campaign_name", campaign, holder)
+        hold = money.of_subject("campaign_name", campaign_name, holder)
         if hold is not None and hold.hold_id in money.open:
             raise ConflictError(
-                f"another act is minting roots of {campaign}; nothing was changed, so retry once it ends",
+                f"another act is minting roots of {campaign_name}; nothing was changed, so retry once it ends",
                 code="campaign_busy",
                 details={"job_id": holder},
             )

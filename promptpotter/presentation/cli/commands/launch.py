@@ -437,7 +437,7 @@ async def _watch_all(args: argparse.Namespace, dispatcher: CommandDispatcher, an
     left = [] if hops else ["\n".join(interrupted_lines(args))]
     # The one campaign they stand in, whole: the roots it held before this start too.
     if hops and (stands := stores.campaigns.standing(stores.campaigns.campaign(hops[0].campaign_id))) is not None:
-        roots = stores.campaigns.roots(stands.campaign).values()
+        roots = stores.campaigns.roots(stands.campaign_name).values()
         left = [" ".join(["Read it: python -m promptpotter evidence", *(f"--subject {r.campaign_id}" for r in roots)])]
     return CommandResult(
         data=to_jsonable_python(LaunchAnswer(command_id=answer.command_id, launches=list(map(LaunchedJob.of, ended)))),

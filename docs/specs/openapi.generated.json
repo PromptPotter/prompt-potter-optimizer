@@ -1989,7 +1989,7 @@
         "additionalProperties": false,
         "description": "What a campaign's roots say side by side, or the one priced command that would let them: a fold over the roots\nit reads, each by its name there, never stored.",
         "properties": {
-          "campaign": {
+          "campaign_name": {
             "anyOf": [
               {
                 "type": "string"
@@ -1998,8 +1998,8 @@
                 "type": "null"
               }
             ],
-            "description": "Null where the root asked about stands in none.",
-            "title": "Campaign"
+            "description": "The name its roots are filed under, never the label of a `campaign_id`; null where the root asked about stands in none.",
+            "title": "Campaign Name"
           },
           "next_acts": {
             "description": "Each command `said` prices, its payload whole, posted as served; none its reader may not file.",
@@ -2027,7 +2027,7 @@
           }
         },
         "required": [
-          "campaign",
+          "campaign_name",
           "state",
           "said",
           "next_acts"
@@ -14837,7 +14837,7 @@
         "additionalProperties": false,
         "description": "Whether the bench headlines it is taken over are one quantity; it LABELS a comparison and refuses none.",
         "properties": {
-          "campaign": {
+          "campaign_name": {
             "anyOf": [
               {
                 "type": "string"
@@ -14846,8 +14846,8 @@
                 "type": "null"
               }
             ],
-            "description": "The campaign read against; `None` where no root here stands in one.",
-            "title": "Campaign"
+            "description": "The campaign read against, by the name its roots are filed under, never the label of a `campaign_id`; `None` where no root here stands in one.",
+            "title": "Campaign Name"
           },
           "differs_on": {
             "description": "What graded the headlines apart.",
@@ -14888,7 +14888,7 @@
         },
         "required": [
           "sentence",
-          "campaign",
+          "campaign_name",
           "state",
           "differs_on",
           "uncontrolled_on",
@@ -16383,10 +16383,10 @@
       },
       "RefusedRoot": {
         "additionalProperties": false,
-        "description": "A root asked of *campaign* that was never minted, by the label its job filed: the refusal its job's END line\nfiled, whole, and the command that asked it.",
+        "description": "A root asked of *campaign_name* that was never minted, by the label its job filed: the refusal its job's END line\nfiled, whole, and the command that asked it.",
         "properties": {
-          "campaign": {
-            "title": "Campaign",
+          "campaign_name": {
+            "title": "Campaign Name",
             "type": "string"
           },
           "command_id": {
@@ -16405,7 +16405,7 @@
           }
         },
         "required": [
-          "campaign",
+          "campaign_name",
           "label",
           "command_id",
           "refusal",
@@ -20744,7 +20744,7 @@
           "mint",
           "lifecycle",
           "self_optimization",
-          "campaign",
+          "campaign_name",
           "superseded",
           "untaken",
           "verdict"

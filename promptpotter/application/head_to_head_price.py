@@ -339,7 +339,7 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
     """One start's named roots, each off its own plan and run to *requested*; *on* is the dataset a campaign can buy its
     first cell on, none for an upload no Start committed."""
     first, stores = plans[0], plans[0].session.store
-    refused = refused_roots(stores, {plan.campaign for plan in plans if plan.campaign is not None})
+    refused = refused_roots(stores, {plan.campaign_name for plan in plans if plan.campaign_name is not None})
     ended = {root.label: root for root in refused}
     optimizers = {held: optimizer_round_price(stores, held) for held in sorted({p.treatment.digest for p in plans})}
     in_flight = first.session.backend_client.connector.max_cells_in_flight

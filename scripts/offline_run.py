@@ -3134,7 +3134,7 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     assert table is not None
     (workspace / "head_to_head.json").write_text(table.model_dump_json(indent=1), encoding="utf-8")
     print(
-        f"campaign {table.guard.campaign}: evaluator {ev.evaluator_id}, differs_on "
+        f"campaign {table.guard.campaign_name}: evaluator {ev.evaluator_id}, differs_on "
         f"{[d.value for d in table.guard.differs_on]}, contrasts "
         f"{[(c.a.optimizer, c.b.optimizer, c.guard.state.value) for c in table.contrasts]}, "
         f"guard {[(r.optimizer, r.guard.state.value) for r in table.rows]}"
@@ -3185,7 +3185,7 @@ def head_to_head_read(stores: Stores, roots: list[str], lone: str, beside: HeadT
     replicates, the act that takes a root out, and the command they were filed as."""
 
     def fail(what: str) -> NoReturn:
-        raise SystemExit(f"offline run: campaign {beside.guard.campaign} {what}")
+        raise SystemExit(f"offline run: campaign {beside.guard.campaign_name} {what}")
 
     filed = [
         r.kind for _, r in stores.commands.book().lines() if isinstance(r.payload, RootsPayload) and r.payload.roots
@@ -3210,7 +3210,7 @@ def head_to_head_read(stores: Stores, roots: list[str], lone: str, beside: HeadT
     [capo] = [c for c in beside.contrasts if {c.a.optimizer, c.b.optimizer} == {"capo", "gepa"}]
     if capo.a.replicates != [roots[1], lone]:
         fail(f"read capo's treatment over {capo.a.replicates}, not its root and the one outside")
-    print(f"campaign {beside.guard.campaign}: the root outside it joins capo's, contrasts {dict(read)}")
+    print(f"campaign {beside.guard.campaign_name}: the root outside it joins capo's, contrasts {dict(read)}")
     # Only the second and third roots: the first's fork already took it out.
     for cid, act in zip(roots[1:], (ArmAct.REWIND, ArmAct.SKIP), strict=True):
         campaign = stores.campaigns.load_campaign(cid)
@@ -3224,7 +3224,7 @@ def head_to_head_read(stores: Stores, roots: list[str], lone: str, beside: HeadT
         fail(f"read a rewound and a skipped root as {acted}")
     if (apart := guards[roots[2]].uncontrolled_on)[:1] != [GuardDifference.HUMAN_INTERVENED]:
         fail(f"read a skipped root uncontrolled on {apart}")
-    print(f"campaign {beside.guard.campaign}: a rewind takes a root out, a skipped step reads as not controlled")
+    print(f"campaign {beside.guard.campaign_name}: a rewind takes a root out, a skipped step reads as not controlled")
 
 
 async def run_plain(

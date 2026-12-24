@@ -169,10 +169,10 @@ class Hold(FrozenModel):
         return cls._drawing_none("cycle", bound, ledger, job_id, Budget())
 
     @classmethod
-    def campaign(cls, job_id: str, campaign: str) -> Hold:
-        """*job_id*'s hold of the campaign named *campaign*: the act minting its roots, which no other act passes
+    def campaign_name(cls, job_id: str, campaign_name: str) -> Hold:
+        """*job_id*'s hold of the campaign named *campaign_name*: the act minting its roots, which no other act passes
         while it holds."""
-        return cls._drawing_none("campaign_name", Budget(), campaign, job_id, Budget())
+        return cls._drawing_none("campaign_name", Budget(), campaign_name, job_id, Budget())
 
     @classmethod
     def _drawing_none(cls, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget) -> Hold:

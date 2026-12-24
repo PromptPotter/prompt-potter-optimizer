@@ -51,7 +51,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
     );
 
   const answered = useContext(AnswerContext);
-  const standsIn = tagValue(campaign, "campaign");
+  const standsIn = tagValue(campaign, "campaign_name");
   const runEdit = (edit: { label: string } | { into: string | null }) => {
     setEditing(null);
     void cmd.run(
@@ -59,7 +59,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       () => commands["edit-campaign"]({ campaign_id: campaign.address, ...edit }),
       // A rename outside any campaign compares nothing.
       (answer) => {
-        if ("into" in edit || answer.campaign !== null) answered(answer);
+        if ("into" in edit || answer.campaign_name !== null) answered(answer);
       },
     );
   };
