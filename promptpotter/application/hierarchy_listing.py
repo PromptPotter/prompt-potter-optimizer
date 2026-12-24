@@ -10,7 +10,7 @@ from promptpotter.application.initialization.roots import stands_in
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
+from promptpotter.application.pipeline_responses import ROOT_UNRESOLVED, Unread, campaign_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
@@ -64,11 +64,10 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
-from promptpotter.infrastructure.store.campaign_store import CampaignWalk, UnreadableCampaign
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.dataset_access import definition_names, definition_places, resolve_dataset
 from promptpotter.infrastructure.store.io import file_sig, stamp_files, stamp_of
 from promptpotter.infrastructure.store.layout import (
@@ -78,7 +77,7 @@ from promptpotter.infrastructure.store.layout import (
 )
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
-from promptpotter.shared.errors import BadRequestError, DatasetAccessError, FileUnreadableError
+from promptpotter.shared.errors import BadRequestError, DatasetAccessError
 
 _UNMINTED = "Its live cycle has no mint record, so its rounds and standing are unread."
 _UNSCORED = "Its config did not resolve, so its limits and bench are unread."
@@ -428,7 +427,7 @@ def campaign_entry(
     if moment is None and held_line.value is not None and held.cycles:
         try:
             bench = cycle_bench(stores, live_at)
-        except ScoringFormulaError as exc:
+        except ROOT_UNRESOLVED as exc:
             held_line = Unread(None, str(exc))
     cycles: dict[str, HierarchyCycle] = {}
     for hop, index, now in held.cycles:
@@ -674,17 +673,18 @@ def list_hierarchy(
     leaf = inner_tree(stores, inside)
     # No manifest holds an open check-in, so the store is asked only after a stored lifecycle.
     stored: LifecycleFilter | None = None if lifecycle == "unstarted" else lifecycle
-    walk = CampaignWalk([], []) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
+    walk = CampaignWalk([], {}) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
     built: list[tuple[str, HierarchyCampaign]] = []
     for campaign in walk.readable:
         if campaign_id not in (None, campaign.campaign_id):
             continue
-        # One ledger that does not fold hides none of the account's others, as one unreadable manifest hides none.
-        try:
+
+        def entered(campaign: Campaign = campaign) -> HierarchyCampaign:
             held = campaign_cycle_reads(leaf, campaign, moment=None)
-            built.append((campaign.root_cycle_id, campaign_entry(leaf, inside, campaign, held, depth=depth)))
-        except FileUnreadableError as exc:
-            walk.unreadable.append(UnreadableCampaign(campaign.campaign_id, exc))
+            return campaign_entry(leaf, inside, campaign, held, depth=depth)
+
+        if (listed := walk.read(campaign.campaign_id, entered)) is not None:
+            built.append((campaign.root_cycle_id, listed))
     rooted: dict[str, list[HierarchyCampaign]] = {}
     for root, entry in sorted(built, key=lambda pair: pair[1].span.last_at, reverse=True):
         if attached_only:
@@ -709,5 +709,5 @@ def list_hierarchy(
     return HierarchyResponse(
         entries=[*unstarted, *(StartedCampaign(**dict(entry)) for entry in started)],
         docked=[cycle.address for cycle in attached],
-        unreadable=[u.entry() for u in walk.unreadable if campaign_id in (None, u.campaign_id)],
+        unreadable=[u for u in walk.entries() if campaign_id in (None, u.campaign_id)],
     )

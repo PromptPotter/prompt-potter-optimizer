@@ -1,10 +1,9 @@
 """The measurement log and one cell opened; a cell is read from ONE place, the archive, and graded per read."""
 
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from functools import partial
-from itertools import groupby
 from typing import Any, NamedTuple
 
 from promptpotter.application.bench.difficulty import judging_ruler, restamped
@@ -59,13 +58,7 @@ from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
-from promptpotter.shared.errors import (
-    BadRequestError,
-    ConflictError,
-    FileUnreadableError,
-    NotFoundError,
-    OperatorInputError,
-)
+from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError
 from promptpotter.shared.measurement_context import RoleScope
 
 _SPAN_KEYS = frozenset({"step_tokens", "step_timings", "terminal_node", "total_time"})
@@ -327,11 +320,12 @@ class _Makers(NamedTuple):
 
 
 def _campaign_made(
-    stores: Stores, hops: Sequence[CycleHop], answers: Collection[str]
+    stores: Stores, campaign_id: str, answers: Collection[str]
 ) -> tuple[dict[str, tuple[CycleHop, Evaluator]], set[str], set[int]]:
     """What one campaign made of *answers*: the answers its cycles bought, and each buying cycle's own evaluator, by
     its id beside a cycle it grades, and `elimination_n_min` (a fork's start may override its root's)."""
     campaigns = stores.campaigns
+    hops = campaigns.campaign_cycle_hops(campaign_id)
     buying = {hop: held for hop in hops if (held := campaigns.read(hop, BOUGHT_ANSWERS).intersection(answers))}
     cycles = [campaigns.campaign_cycle(hop) for hop in buying]
     evaluators = {(evaluator := resolved(stores, at).evaluator).id: (at.hop, evaluator) for at in cycles}
@@ -346,13 +340,11 @@ def _dataset_makers(stores: Stores, name: str, answers: Collection[str]) -> _Mak
     under: dict[str, list[str]] = {}
     graded: set[str] = set()
     thresholds: set[int] = set()
-    unreadable: dict[str, str] = {}
-    for campaign_id, hops in groupby(stores.campaigns.cycle_hops(), key=lambda hop: hop.campaign_id):
-        try:
-            made, bought, n_mins = _campaign_made(stores, list(hops), answers)
-        except FileUnreadableError as exc:
-            unreadable[campaign_id] = exc.code
+    walk = stores.campaigns.walk_campaigns(lifecycle="all")
+    for campaign_id in (campaign.campaign_id for campaign in walk.foldable):
+        if (read := walk.read(campaign_id, partial(_campaign_made, stores, campaign_id, answers))) is None:
             continue
+        made, bought, n_mins = read
         evaluators |= made
         for evaluator_id in made:
             under.setdefault(evaluator_id, []).append(campaign_id)
@@ -367,7 +359,12 @@ def _dataset_makers(stores: Stores, name: str, answers: Collection[str]) -> _Mak
             details={"dataset_name": name, "campaigns_by_evaluator": under},
         )
     grader = next((_Grader(evaluator, at, 0) for at, evaluator in evaluators.values()), None)
-    return _Makers(grader, frozenset(graded), tuple(sorted(thresholds)), unreadable)
+    return _Makers(
+        grader,
+        frozenset(graded),
+        tuple(sorted(thresholds)),
+        {cid: fault.code for cid, fault in walk.unreadable.items()},
+    )
 
 
 def _dataset_view(stores: Stores, name: str, bank: Bank, makers: _Makers) -> HardSamples:

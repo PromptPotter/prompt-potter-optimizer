@@ -14576,7 +14576,7 @@
             "type": "integer"
           },
           "unreadable": {
-            "description": "Campaigns whose manifest is unreadable: the origin each was minted from is unknown, so `origins` counts none.",
+            "description": "Campaigns whose manifest or ledger is unreadable: `origins` counts none of the first and scores none.",
             "items": {
               "$ref": "#/components/schemas/UnreadableEntry"
             },

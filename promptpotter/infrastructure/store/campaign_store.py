@@ -1,8 +1,9 @@
 import logging
 import os
 import secrets
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar, NamedTuple, Unpack
 
@@ -96,22 +97,25 @@ from promptpotter.shared.errors import BadRequestError, ConflictError, FileKind,
 logger = logging.getLogger(__name__)
 
 
-class UnreadableCampaign(NamedTuple):
-    """A campaign directory whose manifest or ledger this build cannot read: its id is its directory's."""
-
-    campaign_id: str
-    fault: FileUnreadableError
-
-    def entry(self) -> UnreadableEntry:
-        return UnreadableEntry(campaign_id=self.campaign_id, fault=str(self.fault))
-
-
 class CampaignWalk(NamedTuple):
     """THE walk of a store's campaigns: those it read, as asked, and every one it could not, whatever was asked
-    (an unread manifest's dataset and lifecycle are unknown, so no filter drops it)."""
+    (an unread manifest's dataset and lifecycle are unknown, so no filter drops it), by its directory's id."""
 
     readable: list[Campaign]
-    unreadable: list[UnreadableCampaign]
+    unreadable: dict[str, FileUnreadableError]
+
+    def read[V](self, campaign_id: str, read: Callable[[], V]) -> V | None:
+        """*read* of one campaign's records: one ledger that does not fold joins `unreadable` and hides no other."""
+        if campaign_id in self.unreadable:
+            return None
+        try:
+            return read()
+        except FileUnreadableError as exc:
+            self.unreadable[campaign_id] = exc
+            return None
+
+    def entries(self) -> list[UnreadableEntry]:
+        return [UnreadableEntry(campaign_id=cid, fault=str(fault)) for cid, fault in self.unreadable.items()]
 
     @property
     def foldable(self) -> list[Campaign]:
@@ -496,15 +500,9 @@ class CampaignStore:
         return sorted(p.name for p in self.iter_campaign_dirs())
 
     def walk_campaigns(self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active") -> CampaignWalk:
-        walk = CampaignWalk([], [])
+        walk = CampaignWalk([], {})
         for cid in self.list_campaign_ids():
-            # One manifest this build cannot read hides none of the account's others, and is a row of its own.
-            try:
-                campaign = self.load_campaign(cid)
-            except FileUnreadableError as exc:
-                walk.unreadable.append(UnreadableCampaign(cid, exc))
-                continue
-            if campaign is None:
+            if (campaign := walk.read(cid, partial(self.load_campaign, cid))) is None:
                 continue
             if dataset_name and campaign.dataset_name != dataset_name:
                 continue

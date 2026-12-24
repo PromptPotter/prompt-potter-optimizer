@@ -105,5 +105,5 @@ def build_family_ray(family: Family, *, limit: int, before: RayCursor | None) ->
     return HierarchySteps(
         steps=steps,
         cursor_prev=_encode_ray_cursor(pool[0][0]) if truncated and pool else None,
-        unreadable_inner=[unread.entry() for unread in family.unreadable],
+        unreadable_inner=family.unreadable,
     )
