@@ -542,7 +542,7 @@ def change_budget(
     """Set-limits is an admission of the changed ceiling: the wallet read, the clamp, the reserve and the hold run under
     the one gate a launch admits under, so no admission between them goes unseen. Money moves the CAMPAIGN's ceiling,
     every live cycle's claim of it and its run's reserve, in one write on the account's book, before the cycle's own
-    axes land. Whether the ceiling *at*'s cycle runs under, or its overshoot, moved: a change restating them moves
+    axes land, under the gate too: a run cutting its fork takes them all along or none. Whether the ceiling *at*'s cycle runs under, or its overshoot, moved: a change restating them moves
     nothing."""
     campaigns, campaign, hop = stores.campaigns, at.campaign, at.hop
     armed = campaigns.armed_budget(at)
@@ -564,13 +564,13 @@ def change_budget(
             moved = [] if held is None else [held.restated(held.bound.over(reserve))]
             share = campaign_share(stores, campaign, running)
             stores.charges.file(*moved, *reshare(money, share, change, asked=requested))
-    cycle = change.only(CYCLE_AXES)
-    if overshoot == campaigns.read_standing_budget(hop).overshoot:
-        overshoot = None
-    if overshoot is not None:
-        campaigns.append(hop, StandingBudgetRecord(budget=cycle, overshoot=overshoot))
-    elif cycle.named:
-        campaigns.append(hop, StandingBudgetRecord(budget=cycle))
+        cycle = change.only(CYCLE_AXES)
+        if overshoot == campaigns.read_standing_budget(hop).overshoot:
+            overshoot = None
+        if overshoot is not None:
+            campaigns.append(hop, StandingBudgetRecord(budget=cycle, overshoot=overshoot))
+        elif cycle.named:
+            campaigns.append(hop, StandingBudgetRecord(budget=cycle))
     return overshoot is not None or campaigns.armed_budget(at) != armed
 
 
