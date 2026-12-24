@@ -12,7 +12,7 @@ from promptpotter.domain.hierarchy import HierarchyStep, HierarchySteps, StepFac
 from promptpotter.infrastructure.store.lineage_queries import Family, FamilyCycle
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 
-# `encoded_path`, not the walk's rank: a rank is request-relative, so cursors would not compare.
+# The cycle's `Subject.address`, not the walk's rank: a rank is request-relative, so cursors would not compare.
 RayCursor = tuple[float, str, int]
 
 

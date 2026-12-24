@@ -167,12 +167,9 @@ def render_round_stats(round_result: RoundClosedRecord, facts: EvaluatorFacts, u
 
             total, deprecated = best.n, 0
     suffix = f"  ({deprecated} deprecated)" if deprecated else ""
-    lines.append(
-        _node_line(
-            f"fitness: {fitness} of {unit_count(total, unit)}{suffix}  |  "
-            f"evaluated: {round_result.candidates_scored} candidates"
-        )
-    )
+    # A round that proposed nothing measured its origin alone.
+    evaluated = f"  |  evaluated: {round_result.candidates_scored} candidates" if round_result.proposed else ""
+    lines.append(_node_line(f"fitness: {fitness} of {unit_count(total, unit)}{suffix}{evaluated}"))
 
     h = round_result.health
     if (reading := health_reading(round_result.round, h)) is not None:
