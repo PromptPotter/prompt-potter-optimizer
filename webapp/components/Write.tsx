@@ -61,7 +61,7 @@ export function askOf(arm: Pick<ServedArm, "reading" | "prompts">, hand: Hand, d
       node_narrowing: hand.intents,
     },
     ...(Object.keys(budget).length > 0 && { budget }),
-  } as ForkAsk;
+  };
 }
 
 function Limits({ hand, put }: { hand: Hand; put: (limits: Record<string, string>) => void }) {
@@ -96,7 +96,7 @@ function Limits({ hand, put }: { hand: Hand; put: (limits: Record<string, string
           left?.parent_rounds != null ? `${left.rounds_closed} of ${left.parent_rounds} used so far.` : undefined,
         )}
         {field("wall_clock_s", "Time, in minutes", CAP_AXIS_INFO.wall_clock_s, "no limit")}
-        {dash?.run_limits?.optimizer.map((l) => field(limitKey(l), l.label, boundsOf(l), String(l.value ?? "as it comes")))}
+        {dash?.run_limits.optimizer.map((l) => field(limitKey(l), l.label, boundsOf(l), String(l.value ?? "as it comes")))}
       </div>
     </Fold>
   );
@@ -112,7 +112,7 @@ function Editor({ arm, at }: { arm: ServedArm; at: string }) {
     kept.set(key, next);
     setHand(next);
   };
-  const declared = run.dash?.run_limits?.optimizer;
+  const declared = run.dash?.run_limits.optimizer;
   const ask = useMemo(() => askOf(arm, hand, declared ?? []), [arm, hand, declared]);
   const preview = readyData(useRead(ask === null ? null : forkPreviewRead(run.address, ask)));
   const launch = useLaunch<"steer-fork">("steer-fork", run.address, (address) => {

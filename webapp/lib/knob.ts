@@ -2,7 +2,7 @@ import type { NodeConfigParam, NodeOutputSchema, ParamIntent } from "@/lib/api/t
 
 /** A served value as its box shows it. */
 export const knobText = (v: unknown): string =>
-  v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v, null, 1) : String(v as string | number | boolean);
+  v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v, null, 1) : String(v);
 
 const within = (p: NodeConfigParam, n: number): boolean =>
   (p.minimum === null || n >= p.minimum) &&

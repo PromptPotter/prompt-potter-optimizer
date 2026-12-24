@@ -25,7 +25,7 @@ function Result() {
         <div className="result">
           <div>
             <span className="giant">{own.point}</span>
-            <span className="quiet">your prompt, right on {count(own.n ?? 0, "example")}</span>
+            <span className="quiet">your prompt{own.n !== null && `, right on ${count(own.n, "example")}`}</span>
           </div>
         </div>
         <Axis est={own} span={[0, 1]} />
@@ -155,11 +155,13 @@ function Prompt() {
             ))}
           </Lines>
         )}
-        <p>
-          <a className="btn" {...open("write", below(leader.address))}>
-            Change it by hand
-          </a>
-        </p>
+        {run.may("fork-cycle") && (
+          <p>
+            <a className="btn" {...open("write", below(leader.address))}>
+              Change it by hand
+            </a>
+          </p>
+        )}
       </div>
     </Section>
   );
@@ -236,6 +238,7 @@ export function RunPage() {
       foot={<Bar />}
     >
       <Notices urgent />
+      {run.lost !== null && <Said tone="warn" label={run.lost} sub="These are the last figures it sent." />}
       <Seen />
       <State />
       {live && warned && (
@@ -243,12 +246,12 @@ export function RunPage() {
           <p className="quiet">{warned.detail}</p>
         </Fold>
       )}
+      <Result />
       {live && (
         <div className="phone">
           <Race />
         </div>
       )}
-      <Result />
       <Facts />
       {spawn && (
         <Said {...spawn.said}>
@@ -264,5 +267,37 @@ export function RunPage() {
         </p>
       )}
     </Sheet>
+  );
+}
+
+/** The run drawn inside a chat: its page without a press that would change it, each fact opening its sheet in place. */
+export function RunBox() {
+  const run = useRun();
+  const live = run.dash !== null && RUN_PHASE_INFO[run.cycle.state.status.run_phase].walks;
+  return (
+    <div className="sheet-body">
+      <h2>{run.campaign.label}</h2>
+      <State />
+      <Result />
+      {live && <Race />}
+      <Facts />
+      <Fold title="Read the prompt">
+        <Prompt />
+      </Fold>
+    </div>
+  );
+}
+
+/** The same three things from across a room. */
+export function RunLarge() {
+  const run = useRun();
+  const { climb } = run.cycle;
+  return (
+    <>
+      <h1>{run.campaign.label}</h1>
+      <Result />
+      <State />
+      {climb && <p className="quiet">{climb.label}</p>}
+    </>
   );
 }

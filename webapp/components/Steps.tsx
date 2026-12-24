@@ -1,4 +1,4 @@
-import { Button, Choice, Copy, Facts, Fold, Line, Lines, Plain, Reading, Said, Section, Sheet, useDepth, Text, useOpen } from "@/components/ui";
+import { Button, Choice, Copy, Facts, Fold, Line, Lines, Plain, Reading, Said, Section, Sheet, useDepth, Text, useOpen, Data } from "@/components/ui";
 import { backendHealthRead, campaignPipelineRead, configMapRead, nestedPipelinesRead, optimizerRosterRead, roundAuditRead } from "@/lib/api";
 import {
   BACKEND_REACHABILITY_INFO,
@@ -145,14 +145,14 @@ export function PipelineSheet({ version }: { version: string | null }) {
 }
 
 function Call({ call }: { call: NodeBlock }) {
-  const fields = Object.entries(call.input.template_fields ?? {});
+  const fields = Object.entries(call.input.template_fields);
   const said = call.output.content ?? call.output.reply;
   return (
     <>
       <p className="quiet num">{[call.model ?? call.asked_model, secs(call.duration_s), call.tokens_total !== null && `${call.tokens_total.toLocaleString()} tokens`, call.finish_reason].filter(Boolean).join(" · ")}</p>
       {call.output.error && <Said tone="danger" label={value(call.output.error)} />}
       <Fold title="What it answered" open>
-        <Plain text={typeof said === "string" ? said : JSON.stringify(said, null, 2)} mono={typeof said !== "string"} />
+        <Data of={said} />
       </Fold>
       {call.output.reasoning && (
         <Fold title="What it thought first">
@@ -164,10 +164,10 @@ function Call({ call }: { call: NodeBlock }) {
           ? fields.map(([k, v]) => (
               <div key={k}>
                 <h4 className="quiet">{PROMPT_FIELD_INFO[k]?.label ?? words(k)}</h4>
-                <Plain text={value(v)} />
+                <Data of={v} />
               </div>
             ))
-          : call.input.messages?.map((m, i) => <Plain key={i} text={value(m)} />)}
+          : call.input.messages.map((m, i) => <Plain key={i} text={value(m)} />)}
       </Fold>
       {call.schema_repair_errors.length > 0 && <p className="quiet">Asked again {count(call.schema_repair_errors.length, "time")}: its answer did not have the right shape.</p>}
       <Fold title="Settings of this call">
@@ -277,6 +277,7 @@ export function StepSheet({ at }: { at: string }) {
           const prompt = setup.prompts[node];
           const round = r !== null ? Number(r) : null;
           const moved = movedKnobs(setup, node);
+          const read = round ?? run.dash?.round ?? null;
           return (
             <>
               <p>{setup.does[node] ?? (own ? NODE_KIND_INFO[own.kind].role : "It is called when the others get stuck.")}</p>
@@ -286,7 +287,7 @@ export function StepSheet({ at }: { at: string }) {
                   <Line title="Every answer it got" to={["examples"]} />
                 </Lines>
               )}
-              {prompt && (round ?? run.dash?.round ?? 0) > 0 && <Calls node={node} round={round ?? run.dash?.round ?? 1} call={call} />}
+              {prompt && read !== null && read > 0 && <Calls node={node} round={read} call={call} />}
               {moved.length > 0 && (
                 <Section title="Changed from how it comes">
                   <Facts rows={moved.map((k) => [words(k.key), `${value(k.declared)} → ${value(k.value)}`] as const)} />
@@ -310,7 +311,7 @@ export function StepSheet({ at }: { at: string }) {
                     ))}
                 </Fold>
               )}
-              {prompt && round === null && (run.dash?.round ?? 0) === 0 && <Button disabled>No round has run yet</Button>}
+              {prompt && round === null && run.dash?.round === 0 && <Button disabled>No round has run yet</Button>}
             </>
           );
         }}
