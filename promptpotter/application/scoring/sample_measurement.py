@@ -535,7 +535,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
 
         ranked = terminal_ranking(data, pipeline_schema)
         predicted = _predicted(data, ranked, connector.answer_key)
-        pd =_observations(data, ranked, pipeline_schema, spent)
+        pd = _observations(data, ranked, pipeline_schema, spent)
         pd["cell_report"] = _cell_report(data, connector)
         # The envelope's final reading, taken AFTER its scope closed.
         pd["unworked_s"] = envelope.unworked
