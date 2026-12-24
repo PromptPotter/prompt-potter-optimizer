@@ -5297,7 +5297,7 @@
             "title": "Rests On"
           },
           "unreadable_inner": {
-            "description": "Inner campaigns under it whose manifest is unreadable.",
+            "description": "Inner campaigns under it whose manifest or ledger is unreadable.",
             "items": {
               "$ref": "#/components/schemas/UnreadableEntry"
             },
@@ -9381,7 +9381,7 @@
             "type": "array"
           },
           "unreadable": {
-            "description": "The campaigns no entry could be built for; under no filter, since theirs is unknown.",
+            "description": "The campaigns no entry could be built for; an unread manifest's under no filter, as its is unknown.",
             "items": {
               "$ref": "#/components/schemas/UnreadableEntry"
             },
@@ -21585,14 +21585,14 @@
       },
       "UnreadableEntry": {
         "additionalProperties": false,
-        "description": "A campaign whose manifest this build cannot read, listed by its directory: nothing else of it is known.",
+        "description": "A campaign whose manifest or ledger this build cannot read, listed by its directory: nothing else of it is\nknown.",
         "properties": {
           "campaign_id": {
             "title": "Campaign Id",
             "type": "string"
           },
           "fault": {
-            "description": "Why its manifest is unreadable, and its remedy.",
+            "description": "Why its manifest or ledger is unreadable, and its remedy.",
             "title": "Fault",
             "type": "string"
           }

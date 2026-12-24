@@ -97,7 +97,7 @@ logger = logging.getLogger(__name__)
 
 
 class UnreadableCampaign(NamedTuple):
-    """A campaign directory whose manifest this build cannot read: its id is its directory's, and nothing else is known."""
+    """A campaign directory whose manifest or ledger this build cannot read: its id is its directory's."""
 
     campaign_id: str
     fault: FileUnreadableError

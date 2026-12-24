@@ -518,8 +518,8 @@ export interface BackendHealthResponse {
  * first. */
 export interface HierarchyResponse {
   entries: (StartedCampaign | UnstartedCampaign)[];
-  /** The campaigns no entry could be built for; under no filter, since theirs is
-   * unknown. */
+  /** The campaigns no entry could be built for; an unread manifest's under no
+   * filter, as its is unknown. */
   unreadable: UnreadableEntry[];
   /** The attached cycles' addresses, in dock order. */
   docked: string[];
@@ -1120,7 +1120,7 @@ export interface CycleDeep {
    * candidate produced; null where its record names a producer this read does
    * not hold: unknown. */
   rests_on: string[] | null;
-  /** Inner campaigns under it whose manifest is unreadable. */
+  /** Inner campaigns under it whose manifest or ledger is unreadable. */
   unreadable_inner: UnreadableEntry[];
 }
 
@@ -1279,11 +1279,11 @@ export interface ParamIntent {
   allowed: string[];
 }
 
-/** A campaign whose manifest this build cannot read, listed by its directory:
- * nothing else of it is known. */
+/** A campaign whose manifest or ledger this build cannot read, listed by its
+ * directory: nothing else of it is known. */
 export interface UnreadableEntry {
   campaign_id: string;
-  /** Why its manifest is unreadable, and its remedy. */
+  /** Why its manifest or ledger is unreadable, and its remedy. */
   fault: string;
 }
 
@@ -5827,7 +5827,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d69549dca3cff779";
+export const SERVED_CONTRACT = "28a49d740a66fa42";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
