@@ -51,7 +51,6 @@ from promptpotter.domain.cycle_state import (
     LedgerClock,
     LineSaid,
 )
-from promptpotter.domain.earned_rounds import EarnedRounds
 from promptpotter.domain.money_fold import Claimants, Money, MoneyFold
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk, by_individual
@@ -1796,7 +1795,7 @@ def derived[T](
     return value
 
 
-LedgerIndex.readers(*SCREENED, EarnedRounds, MoneyFold, Claimants)
+LedgerIndex.readers(*SCREENED, MoneyFold, Claimants)
 
 
 def fork_line_owners(cycle_dir: Path, moment: Moment | None = None) -> LineOwners[LedgerSpan]:

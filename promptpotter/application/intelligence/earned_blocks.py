@@ -6,12 +6,11 @@ from typing import Any, assert_never
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.earned_rounds import EARNED, RoundsEarned
 from promptpotter.domain.paired_reading import MemberAddress
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.scoring import ANSWER_SPACE_CAP
 from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, memory_scope, walked_answers
-from promptpotter.infrastructure.store.campaign_store import CampaignStore, CampaignWalk
+from promptpotter.infrastructure.store.campaign_store import EARNED, CampaignStore, CampaignWalk, RoundsEarned
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import FileUnreadableError
 
