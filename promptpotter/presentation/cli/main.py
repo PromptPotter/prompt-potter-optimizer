@@ -835,8 +835,9 @@ def main() -> None:
                 )
                 _say_release()
                 return
-            # Appended to the ORIGINAL argv, so `resume`'s defaults populate without dropping the globals before the verb.
-            args = parser.parse_args([*sys.argv[1:], "resume"])
+            # Appended to the ORIGINAL argv, so `resume`'s defaults populate without dropping the globals before the verb,
+            # and read onto the account opened above.
+            args = parser.parse_args([*sys.argv[1:], "resume"], args)
         if args.command in _SAYS_RELEASE:
             _say_release()
         # A writer lands the root, a reader refuses one not landed, a deploy's verb takes it as it stands.
