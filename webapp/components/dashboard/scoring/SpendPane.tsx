@@ -40,6 +40,8 @@ export const SpendPane = memo(function SpendPane() {
   const laid = useMemo(() => (dash ? costAxis(dash) : null), [dash]);
   return (
     <Pane
+      read={read}
+      subject="this run’s spend"
       toolbar={
         <SegmentedControl
           ariaLabel="Spend grain"
