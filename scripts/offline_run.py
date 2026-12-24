@@ -1478,8 +1478,9 @@ def owned_install_tier(workspace: Path) -> Path:
 
 
 async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
-    """Potter resumed with `--from` under an L2 proposing the same fork at every fire: only the
-    first changes something, and the line's forks spend one round budget between them."""
+    """Potter resumed with `--from` under an L2 and an L3 proposing a fork at every fire (`offline_world.py::_fork`):
+    one stands behind its line's tip and drops a round, one at the tip unlocks the rename, one changes nothing and is
+    declined, and the line's forks spend one round budget between them."""
     # L2 fires every round, so the fork owes nothing to whether the fake replies happen to stall;
     # no arm stops short, so the ruler a rewind needs spans the rows whatever PoBB would cut.
     config = campaign_config(
@@ -1552,6 +1553,8 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         # The L1 sends L2's steer reached, and those offered the lever the node's wire withholds.
         steered=sum(L2_STEER.items() <= request.items() for request in sent),
         offered_rename=sum(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent),
+        # Those shown an arm of a round a fork dropped (`optimizer_contract.py::Dropped`).
+        shown_dropped=sum("(off the line)" in json.dumps(request) for request in sent),
         holds=await hold_up_doors(stores, session.hop, list(cycles)),
         spread=spread_reads_the_selection(
             stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)]
@@ -4735,8 +4738,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     paused = (l1_host, "--charged", paused_at)
     return [
         *table,
-        # Only potter's L2 proposes a fork.
-        Leg("potter", REBASED, ("--rebase",), "a line forking at every L2"),
+        # Only potter's L2 proposes a fork; its sixth round is the first whose fork is declined.
+        Leg("potter", REBASED, ("--rebase", "--rounds=6"), "a line forking at every L2"),
         # Only potter's nodes answer structured, so only its calls climb the client's repair ladder.
         Leg("potter", HEALED, ("--heal",), "scripted heals"),
         # The L4 fixture's outer and inner optimizer are potter's.
