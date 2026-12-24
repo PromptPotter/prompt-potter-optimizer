@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Decide what to do about the log line.
+  problem_description: ''
+  instruction: 'Answer with one word: page (wake someone now), ticket (fix in working hours), watch or ignore.'
+  thinking_style: ''

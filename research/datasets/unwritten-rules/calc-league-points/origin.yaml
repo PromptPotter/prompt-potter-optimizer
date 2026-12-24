@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Work out the league points the reporting team gets for the match (win 3, draw 1, defeat 0).
+  problem_description: ''
+  instruction: Say in one short sentence how many points the team gets; the answer is that number.
+  thinking_style: ''
