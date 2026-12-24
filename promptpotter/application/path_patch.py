@@ -97,7 +97,7 @@ def set_pairs(sets: Sequence[str]) -> list[tuple[str, str]]:
 
 
 # A comma opens a knob only where `name=` follows it.
-_NEXT_KNOB = re.compile(r",(?=[\w.]+=)")
+_NEXT_KNOB = re.compile(r",(?=[\w.-]+=)")
 
 
 def _knob_split(spec: str) -> list[str]:
