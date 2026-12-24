@@ -14,13 +14,15 @@ from promptpotter.domain.scoring import (
 
 
 def grader_readings(cell: GradedCell) -> list[tuple[str, str, str]]:
-    """Each grader's part, the one whose reading names its model (J21): its label and by whom, or why it is absent."""
+    """Each grader's part, the one whose reading names its model (J21): its label, or its value where its text reads the
+    reply by no label, and by whom, or why it is absent."""
     out: list[tuple[str, str, str]] = []
     for part, reading in cell.grade.readings.items():
         if (model := reading.get("model")) is None:
             continue
-        if cell.scored(part):
-            out.append((part, label := str(reading["label"]), f"graded {label} by {model}"))
+        if (value := cell.grade.parts.get(part)) is not None:
+            said = str(reading.get("label", value if isinstance(value, dict) else f"{value:.3f}"))
+            out.append((part, said, f"graded {said} by {model}"))
         elif why := cell.grade.unscored.get(part):
             out.append((part, "NOT GRADED", why))
     return out
