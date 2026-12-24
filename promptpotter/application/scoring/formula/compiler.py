@@ -6,8 +6,8 @@ import keyword
 import math
 import operator
 import types
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any, NamedTuple, NoReturn, cast, get_args
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from typing import Any, Literal, NamedTuple, NoReturn, cast, get_args
 
 from promptpotter.application.scoring.formula.functions import (
     FIELD_SCOPE_ROWS,
@@ -52,21 +52,23 @@ from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of, cell_
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode
 from promptpotter.domain.scoring import (
     PIPELINE_KEYS,
-    ROWS_FOLD_ROWS,
+    SERIES_FOLDS,
     TURN_SCALAR_KEYS,
     BindingAbsentError,
     CellSheet,
+    CombinedFold,
     EvaluatorFacts,
     Grade,
     GradedParts,
     MeasuredCell,
+    NonFiniteError,
     PartFacts,
     PartValue,
     ReplyAbsentError,
     RoleWord,
     RowsFold,
-    RowsFoldRow,
     ScoringFormulaError,
+    SeriesFold,
     carried_form,
 )
 from promptpotter.infrastructure.llm.reuse_cache import hash_call
@@ -548,10 +550,8 @@ class CompiledExpression(NamedTuple):
         except (TypeError, ValueError) as exc:
             self._refuse(f"returned non-numeric {raw!r} on {subject}: it must evaluate to a number", exc)
         if not math.isfinite(value):
-            self._refuse(
-                f"evaluated to {value!r} on {subject}: a non-finite result is missing data (a division by zero, or a "
-                "term that was never measured), not a perfect one"
-            )
+            said = f"evaluated to {value!r} on {subject}: a non-finite result is missing data, not a perfect one"
+            raise NonFiniteError(f"The {self.source} {said}.", details=self._said)
         return value
 
     @property
@@ -827,11 +827,11 @@ def _rows_scoped(
     part: CompiledExpression,
     parts: Mapping[str, CompiledExpression],
     bindings: Mapping[str, CellBinding],
-    scoped: Mapping[str, bool],
+    folds: Collection[str],
 ) -> bool:
     """B4: a part folding one number per cell over its reader's rows (a series row handed one, over no closed
-    selection) is rows scope, and so is a part reading one."""
-    return any(scoped.get(read, False) for read in part.names) or any(
+    selection) is rows scope, and so is a part reading one (*folds*)."""
+    return not part.names.isdisjoint(folds) or any(
         isinstance(node, ast.Call)
         and FUNCTIONS.get(ast.unparse(node.func)).series
         and not node.keywords
@@ -960,15 +960,16 @@ def compile_evaluator(
     _refuse_texts(parts, texts_held, knob)
     order = _order(parts)
     ranges = _ranges(order, parts, bindings)
-    scoped: dict[str, bool] = {}
+    folds: dict[str, RowsFold] = {}
     for name in order:
-        scoped[name] = _rows_scoped(parts[name], parts, bindings, scoped)
+        if _rows_scoped(parts[name], parts, bindings, folds):
+            folds[name] = _rows_fold(name, parts[name].tree.body, folds)
     closures = {name: _closure(name, parts) for name in order}
     reads = {n: frozenset().union(*(parts[p].names - parts.keys() for p in closures[n])) for n in order}
     if verifier_graded:
         for n in knob:
             _refuse_label_formula(parts[n], reads[n])
-    _refuse_roles(graded_parts, parts, scoped, ranges)
+    _refuse_roles(graded_parts, parts, folds, ranges)
     ranking = _ranking_row(parts)
     said = {
         name: _part_id(
@@ -991,7 +992,7 @@ def compile_evaluator(
     facts = {
         name: PartFacts(
             id=closure_id(said[name]),
-            rows_fold=_rows_fold(name, parts[name]) if scoped[name] else None,
+            rows_fold=folds.get(name),
             value_set=(span := ranges[name]).value_set,
             lo=span.lo if math.isfinite(span.lo) else None,
             hi=span.hi if math.isfinite(span.hi) else None,
@@ -1009,7 +1010,7 @@ def compile_evaluator(
         if text not in bound_values
     }
     read_cell = _cell_reader(
-        {n: parts[n].bound(bound_values) for n in numbered if not scoped[n]},
+        {n: parts[n].bound(bound_values) for n in numbered if n not in folds},
         {n: cast("str", cast("ast.Constant", parts[n].tree.body).value) for n in texts_held},
         replies,
         models,
@@ -1035,7 +1036,7 @@ def compile_evaluator(
         binds_rows=_row_binder(parts, pending, read_cell, closed_calls(labels)),
         sending=sending,
         reads_cold=any(row.cold for name in frozenset().union(*reads.values()) if (row := bindings.get(name))),
-        asks_cell=_asker({n: parts[n] for n in numbered if not scoped[n]}, read_cell),
+        asks_cell=_asker({n: parts[n] for n in numbered if n not in folds}, read_cell),
     )
 
 
@@ -1047,21 +1048,33 @@ def _ranking_row(parts: Mapping[str, CompiledExpression]) -> str | None:
     return held[0] if held else None
 
 
-def _rows_fold(name: str, part: CompiledExpression) -> RowsFold:
-    """A rows-scope part's fold (B20): one series row over one name; any other shape is refused."""
-    body = part.tree.body
+_FOLD_OPS: dict[type, Literal["+", "-", "*", "/"]] = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/"}
+
+
+def _rows_fold(name: str, node: ast.expr, folds: Mapping[str, RowsFold]) -> RowsFold:
+    """What *node* of the rows-scope part *name* folds (B20): arithmetic over numbers, series rows of one name each cell
+    holds, and the rows-scope parts it reads (*folds*); any other shape is refused."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, int | float):
+        return float(node.value)
+    if isinstance(node, ast.Name) and node.id in folds:
+        return folds[node.id]
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        return CombinedFold(op="*", left=-1.0, right=_rows_fold(name, node.operand, folds))
+    if isinstance(node, ast.BinOp) and (op := _FOLD_OPS.get(type(node.op))) is not None:
+        return CombinedFold(op=op, left=_rows_fold(name, node.left, folds), right=_rows_fold(name, node.right, folds))
     if (
-        isinstance(body, ast.Call)
-        and (row := ast.unparse(body.func)) in ROWS_FOLD_ROWS
-        and not body.keywords
-        and len(body.args) == 1
-        and isinstance(arg := body.args[0], ast.Name)
+        isinstance(node, ast.Call)
+        and (row := ast.unparse(node.func)) in SERIES_FOLDS
+        and not node.keywords
+        and len(node.args) == 1
+        and isinstance(arg := node.args[0], ast.Name)
+        and arg.id not in folds
     ):
-        return RowsFold(row=cast("RowsFoldRow", row), of=arg.id)
+        return SeriesFold(row=cast("Any", row), of=arg.id)
     _refused(
-        f"the part {name!r} folds one number per cell over an arm's rows, which only {sorted(ROWS_FOLD_ROWS)} of one "
-        "name does: write what it folds as a part of its own and fold that part, or fold a cell's own run as "
-        "`average(x for x in <binding>)`"
+        f"the part {name!r} folds an arm's rows, and {ast.unparse(node)!r} in it is no arithmetic over "
+        f"{sorted(SERIES_FOLDS)} of one name each cell holds: write what it folds as a part of its own and fold that "
+        "part, or fold a cell's own run as `average(x for x in <binding>)`"
     )
 
 
@@ -1147,18 +1160,15 @@ def proven_text(
     _refuse_selections(compiled, parts, bindings, closed=False, subject=f"the {subject}")
     if unread := sorted(compiled.aggregates.keys() - marker.references):
         _refused(f"the {subject} reads {unread}; this knob reads only {sorted(marker.references) or 'its own rows'}")
-    order = _order(parts)
-    scoped: dict[str, bool] = {}
-    for name in order:
-        scoped[name] = _rows_scoped(parts[name], parts, bindings, scoped)
+    folds = [name for name, facts in evaluator.facts.parts.items() if facts.rows_fold is not None]
     field = bool(compiled.calls & _FIELD_ROWS)
     pair = any(isinstance(n, ast.Call) and ast.unparse(n.func) in _PAIR_ROWS for n in ast.walk(compiled.tree))
     scope = (
-        "field" if field else "pair" if pair else "rows" if _rows_scoped(compiled, parts, bindings, scoped) else "cell"
+        "field" if field else "pair" if pair else "rows" if _rows_scoped(compiled, parts, bindings, folds) else "cell"
     )
     if scope not in marker.scopes:
         _refused(f"the {subject} reads at {scope} scope; this knob reads {sorted(marker.scopes)}")
-    answered = _range(compiled.tree.body, _ranges(order, parts, bindings))
+    answered = _range(compiled.tree.body, _ranges(_order(parts), parts, bindings))
     fits = {
         "flag": answered.binary,
         "probability": answered.lo >= 0.0 and answered.hi <= 1.0,
@@ -1211,12 +1221,12 @@ def _refuse_render(name: str, call: ast.Call, parts: Mapping[str, CompiledExpres
 def _refuse_roles(
     graded_parts: GradedParts,
     parts: Mapping[str, CompiledExpression],
-    scoped: Mapping[str, bool],
+    folds: Collection[str],
     ranges: Mapping[str, Range],
 ) -> None:
     for word in ("fitness", "composite", "hit"):
         name, held = graded_parts.part(word), ranges[graded_parts.part(word)]
-        if scoped[name] or parts[name].mapped:
+        if name in folds or parts[name].mapped:
             _refused(f"the {word} role's part {name!r} is not one number per cell")
         if not math.isfinite(held.lo) or not math.isfinite(held.hi):
             end = "top" if math.isfinite(held.lo) else "bottom"
@@ -1367,7 +1377,7 @@ def _cell_reader(
             try:
                 values[name] = part.evaluate({**record, **values}, _CELL, bound)
             except BindingAbsentError as exc:
-                if name in filed:
+                if name in filed or isinstance(exc, NonFiniteError):
                     unscored[name] = str(exc)
                     if isinstance(exc, ReplyAbsentError):
                         awaits.add(name)

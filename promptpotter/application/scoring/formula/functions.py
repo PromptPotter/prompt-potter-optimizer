@@ -5,7 +5,6 @@ reading an arm against a reference (`PAIR_ROWS`), and the rows reading a field o
 import itertools
 import math
 import re
-import statistics
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple, NoReturn, cast
@@ -13,7 +12,13 @@ from typing import NamedTuple, NoReturn, cast
 from promptpotter.application.intelligence.rasch import p_best_shares
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.scoring import BindingAbsentError, MeasuredCell, ScoringFormulaError
+from promptpotter.domain.scoring import (
+    SERIES_FOLDS,
+    BindingAbsentError,
+    MeasuredCell,
+    NonFiniteError,
+    ScoringFormulaError,
+)
 from promptpotter.shared.answer_text import AnswerSpan
 from promptpotter.shared.statistics import (
     TWO_VALUES,
@@ -224,22 +229,19 @@ def _run(values: tuple[object, ...]) -> list[float]:
     return [numeric(v) for v in (run.values() if isinstance(run, Mapping) else run)]
 
 
-def _average(*values: object) -> float:
-    if not (numbers := _run(values)):
-        raise ValueError("average of no values")
-    return sum(numbers) / len(numbers)
+def _series(name: str) -> Callable[..., float]:
+    def call(*values: object) -> float:
+        if not (numbers := _run(values)):
+            raise ValueError(f"{name} of no values")
+        return SERIES_FOLDS[name](numbers)
 
-
-def _median(*values: object) -> float:
-    if not (numbers := _run(values)):
-        raise ValueError("median of no values")
-    return float(statistics.median(numbers))
+    return call
 
 
 def _clamp(value: object) -> float:
     """Into 0..1; a non-finite value is missing data, never a perfect 1 (``min(1.0, nan)`` is 1.0)."""
     if not math.isfinite(number := numeric(value)):
-        raise ValueError(f"clamp of {number!r}")
+        raise NonFiniteError(f"clamp of {number!r}")
     return max(0.0, min(1.0, number))
 
 
@@ -321,8 +323,8 @@ TEXT_ROWS: tuple[Function, ...] = (
 )
 # The rows folding a run, each of which may read a selection's rows (`rows=`).
 SERIES_ROWS: tuple[Function, ...] = (
-    Function(name="average", call=_average, series=True, answers=_hull, revision=1),
-    Function(name="median", call=_median, series=True, answers=_median_of, revision=1),
+    Function(name="average", call=_series("average"), series=True, answers=_hull, revision=1),
+    Function(name="median", call=_series("median"), series=True, answers=_median_of, revision=1),
 )
 
 
