@@ -202,7 +202,8 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
 - **It refuses a box whose unit cannot run a verb**: no `DATA_DIR`, no `current`, no box key at `BOX_KEY`,
   a unit that does not run `current`, or an env file systemd loads over `.env`. Before anything moves it
   exits with nothing changed: run `./install-service.sh` (the first run builds the first release from the
-  checkout's `HEAD`, the code the box runs today).
+  checkout's `HEAD`, and restarts nothing unless that release loads the data root). A box from v0.9.1 has no
+  releases and its own `update.sh` has moved its checkout by then: the script says so, and the way to v0.9.2.
 - **A restart signals the API alone** (`KillMode=process`): a run is its own process, so one in
   flight finishes and the returning API reads it off its lock. The app's unit is rewritten only by
   `./install-service.sh`.

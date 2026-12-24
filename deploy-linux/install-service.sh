@@ -80,6 +80,7 @@ fi
 # --- the release tree: built beside the live code, switched in whole ------
 # A box without `current` gets its first release from the code the checkout holds (update.sh lands a target
 # under the deploy lock). A unit already there keeps serving until the one restart below, and a failed build leaves it untouched.
+release="$CURRENT"
 if [[ ! -e "$CURRENT" ]]; then
     first="$(git -C "$INSTALL_DIR" rev-parse HEAD)"
     say "no release yet: building the checkout's $first beside the running code"
@@ -87,8 +88,16 @@ if [[ ! -e "$CURRENT" ]]; then
     build_release "$first" "$release" || die "the first release did not build — the unit is untouched"
     "$release/venv/bin/python" -m promptpotter --help >/dev/null && "$release/venv/bin/python" -c "import uvicorn" \
         || { rm -rf "$release"; die "the first release does not run — the unit is untouched"; }
-    switch_current "$release"
 fi
+# The app lands its data root as it starts, or does not start, which it never does over a paid answer it would drop:
+# asked here, writing nothing, while the old one serves.
+if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run)" || grep -qE '^drop [0-9,]+ paid ' <<< "$dry_out"; then
+    printf '%s\n' "$dry_out"
+    [[ -e "$CURRENT" ]] || rm -rf "$release"
+    die "this code does not start on $DATA_DIR — the unit is untouched and nothing restarted. A box from v0.9.1 or older goes to v0.9.2 first:
+   git -C $INSTALL_DIR reset --hard v0.9.2 && $INSTALL_DIR/deploy-linux/install-service.sh"
+fi
+[[ -e "$CURRENT" ]] || switch_current "$release"
 
 UNIT_FILE=/etc/systemd/system/$SERVICE_NAME.service
 say "writing $UNIT_FILE (user=$RUN_USER, bind=$BIND_HOST:$BIND_PORT)"
