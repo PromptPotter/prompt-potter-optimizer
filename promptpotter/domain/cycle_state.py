@@ -1341,7 +1341,7 @@ class SpentSpan(NamedTuple):
 
 
 # Each spend line reads a cycle with its L4 inner cycles (`enclosing`): a send is filed once, and
-# priced by its bill on the account's book (`spans_by_round`, `CampaignStore.spend`).
+# priced by its bill on the account's book (`CampaignStore.spend`).
 LEDGER_SPEND: Line[Money, list[SpentSpan]] = Line(
     MoneyFold, list, lambda held, own, span: [*held, SpentSpan(filed(own, span), span.enclosed)], enclosing(CHAIN)
 )

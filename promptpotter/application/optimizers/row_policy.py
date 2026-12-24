@@ -43,13 +43,13 @@ class RowKnobs(StrictModel):
             "Which rows each surviving candidate answers next, chosen at every block's open. "
             "``random``: the sampler's draw in its own order. ``informative``: the rows of the "
             "draw an answer tells θ most about (Fisher information at the θ ``refit`` seats, off "
-            "the δ ruler, never off the parent's own grade on the row), so an arm cut short read "
+            "the δ ruler, never off the adopted's own grade on the row), so an arm cut short read "
             "the rows the race chose."
         )
     )
     refit: Annotated[Refit, Knob(Estimand.SELECTION)] = Field(
         description=(
-            "The θ ``informative`` chooses rows on. ``per_round``: the parent's, on the ruler "
+            "The θ ``informative`` chooses rows on. ``per_round``: the adopted's, on the ruler "
             "seated at the round's start. ``per_decision``: each survivor's in the field fit "
             "PoBB's last check made, moved onto that ruler's scale; the round's until a check "
             "first fits. Read under ``informative`` alone."
