@@ -384,11 +384,12 @@ async def run_inner_cycle(
     if refused is not None:
         # The inner run spends the outer's key and ceiling, so the refusal halts the walk for every later cell.
         raise CellSendRefusedError(said, category=refused, spent={})
+    step_tokens = {node: usage.wire() for node, usage in inner_step_tokens(result).items()}
     try:
         scored = compute_outer_proxies(result, rounds)
     except CellUnscoreableError as unscored:
-        # Every other no-evidence shape, which `measure_sample` resolves.
-        raise CellUnscoreableError(f"{unscored}; {said}", spent=unscored.spent) from unscored
+        # Every other no-evidence shape, which `measure_sample` resolves: its row says what the run spent all the same.
+        raise CellUnscoreableError(f"{unscored}; {said}", spent=step_tokens) from unscored
     lift, se = scored.held_out_lift, scored.held_out_lift_se
     held = "floored" if lift is None else f"B{lift:+.3f}" + ("" if se is None else f"±{se:.3f}")
 
@@ -400,7 +401,7 @@ async def run_inner_cycle(
         INNER_CAMPAIGN_KEY: cell.campaign_id,
         # An inner campaign consumes its optimizer's ENTIRE outer config, so the stamp is its terminal.
         "terminal_node": _cells(cell.ctx).terminal(cell.cell),
-        "step_tokens": {node: usage.wire() for node, usage in inner_step_tokens(result).items()},
+        "step_tokens": step_tokens,
     }
     return {"data": data}
 

@@ -99,6 +99,9 @@ class StepUsage:
     # What the provider REPORTED it billed; absent where it reported nothing, never our rate's price. On an L4 seat's
     # step, what its node's calls incurred, replays and our rate's prices included; absent where one held no price.
     cost_usd: float | None = None
+    # Where an L4 seat's step has no `cost_usd`: the most its node's calls may have cost, as its run's book counted
+    # them, each unread one at its hold's bound; absent where the book bounds one of them by nothing.
+    at_most_usd: float | None = None
     rate_priced_usd: float | None = None
     # The cost its reply said that reads as none, as `CallPrice.said` keeps one: its bill is unread, its count is not.
     said: str | None = None
