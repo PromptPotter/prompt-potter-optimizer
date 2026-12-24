@@ -41,11 +41,11 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
     built_stores: Stores, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Two writes would let a crash or another writer land between two parts' bills; a refusing ledger takes none back.
-    locked, fsyncs, real_lock, real_fsync = list[Path](), list[int](), io.write_lock, os.fsync
+    locked, fsyncs, real_lock, real_fsync = list[Path](), list[int](), io._locked, os.fsync
 
-    def spied_lock(path: Path) -> contextlib.AbstractContextManager[None]:
+    def spied_lock(path: Path, *file: Any) -> io.HeldLock:
         locked.append(path)
-        return real_lock(path)
+        return real_lock(path, *file)
 
     def spied_fsync(fd: int, *args: Any, **kwargs: Any) -> None:
         fsyncs.append(fd)
@@ -70,7 +70,7 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
             ) as parts,
         ):
             before, locked[:] = len(read_lines(built_stores.charges.path)), []
-            spy.setattr(io, "write_lock", spied_lock)
+            spy.setattr(io, "_locked", spied_lock)
             if ledger_refuses:
                 spy.setattr("promptpotter.infrastructure.ledger.CycleEventLog.append", unappendable)
             parts.close(

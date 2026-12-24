@@ -24,8 +24,9 @@ from promptpotter.infrastructure.store.io import (
     KeyedLocks,
     KeyHold,
     PairWrite,
-    appending,
+    Signature,
     archive_locks,
+    file_sig,
     file_stat,
     gzipped,
     iter_files,
@@ -35,7 +36,7 @@ from promptpotter.infrastructure.store.io import (
     rewrite_pair,
     write_json,
 )
-from promptpotter.infrastructure.store.read_model import KeptRows, Log, RowTail, Signature, file_sig, read_file
+from promptpotter.infrastructure.store.read_model import KeptRows, Log, RowTail, read_file
 from promptpotter.shared.hashing import ADDRESS_HEX, CANONICAL_PIN, stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -339,9 +340,8 @@ class MeasurementArchive:
         fold_key = _fold_key(entry.config_key, entry.dataset_hash)
         row = {_INDEX_FOLD_KEY: fold_key, **filed_dump(entry)}
         # Asked and appended under the index's write lock: two processes never both land one key.
-        with appending(self._index_path()) as put:
-            if fold_key not in self._live_rows():
-                put(json.dumps(row, ensure_ascii=False).encode("utf-8"))
+        index = Log[dict[str, Any]](self._index_path(), lambda line: json.dumps(line, ensure_ascii=False).encode())
+        index.append_made(lambda: () if fold_key in self._live_rows() else (row,))
 
     def answer(self, ref: str) -> FiledAnswer | None:
         file_key, _, _ = ref.partition(".")
@@ -386,7 +386,7 @@ class MeasurementArchive:
         return self._live_rows().get(_fold_key(key, dataset_hash))
 
     def cell_signatures(self) -> dict[str, Signature]:
-        """Each cell file's `read_model.py::file_sig`: an append moves its size, a rewrite its inode,
+        """Each cell file's `io.py::file_sig`: an append moves its size, a rewrite its inode,
         which a listing's stat does not carry on Windows."""
         out: dict[str, Signature] = {}
         with contextlib.suppress(OSError):

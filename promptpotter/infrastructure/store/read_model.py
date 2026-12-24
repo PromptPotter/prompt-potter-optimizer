@@ -68,11 +68,12 @@ from promptpotter.infrastructure.store.io import (
     ABSENT,
     Appended,
     FileMark,
-    appending,
+    Signature,
+    append_lines,
     checkpoints_of,
     complete_lines,
     drop_checkpoints,
-    file_stat,
+    file_sig,
     held_bytes,
     holds_mark,
     open_bytes_robust,
@@ -149,19 +150,6 @@ def read_file[R](path: Path, read: Callable[[bytes], R], kind: FileKind = FileKi
         return read(raw)
     except _ROW_ERRORS as exc:
         raise FileUnreadableError(kind, path=str(path), reason=read_fault(exc)) from exc
-
-
-Signature = tuple[int, int, int]
-
-
-def file_sig(path: Path) -> Signature | None:
-    """THE validator of a file a read stands on: its size moves on every append, where its mtime can
-    stand within one tick of a coarse clock (Windows') and serve a spurious 304."""
-    try:
-        st = file_stat(path)
-    except FileNotFoundError:
-        return None
-    return st.st_ino, st.st_size, st.st_mtime_ns
 
 
 class LineFold[V](Protocol):
@@ -378,24 +366,23 @@ class _LineTail:
         self._mark = tail.mark
         self._sig = None if tail.mark.inode is None else sig
 
-    def _take(self, raw: bytes, at: range) -> bool:
-        """Under the lock: whether *raw*, appended at *at*, was this tail's next line, now fed. A tail that met its
-        file absent takes an append landing at byte 0, the file's first line, its folds restarted on the file as it now
-        starts (a fork's mint names its parent), and the inode it landed in marks it: a mark with an inode is a file
-        read up to its end, whatever the signature, so a batch's later lines are taken too."""
-        sig = file_sig(self._path)
-        if self._mark.inode is None and sig is not None and not at.start:
+    def _take(self, appended: Appended) -> None:
+        """Under the lock: this process's append fed, where it landed at this tail's end. A tail that met its file
+        absent or empty takes one landing at byte 0, the file's first line, its folds restarted on the file as it now
+        starts (a fork's mint names its parent). The signature is the append's, so no line and no fold asks the disk."""
+        if (sig := appended.sig) is None:
+            return
+        if not appended.at.start and not self._mark.end:
             self._reset()
-            self._mark = FileMark(0, sig[0])
-        elif self._mark.inode is None or self._mark.end != at.start:
-            return False
-        self._feed(raw)
-        self._lines += 1
-        self._mark = FileMark(at.stop, self._mark.inode, raw + b"\n")
+        elif self._mark.end != appended.at.start or self._mark.inode != sig[0]:
+            return
+        for raw, at in appended.each():
+            self._feed(raw)
+            self._lines += 1
+            self._mark = FileMark(at.stop, sig[0], raw + b"\n")
         # Another process may have appended past ours already: a stale signature has the next view read it.
-        if sig is not None and sig[0] == self._mark.inode and sig[1] == at.stop:
+        if sig[1] == appended.at.stop:
             self._sig = sig
-        return True
 
 
 class RowTail[R](_LineTail):
@@ -1014,7 +1001,7 @@ class Log[R]:
     `BoxLog`, the archive, the ruler, bank labels and cuts, consent); one shown and decided on by nothing (notices,
     audits) or pruned by a rewrite (visits) keeps `io.py::append_jsonl`, whose spelling `model_line` is. *encode*
     is the row adapter, as the log's reader reads a line back. A batch is one locked write, landing past the torn tail
-    `io.py::appending` cuts; *check* runs under that lock, so what it raises refuses the rows inside the write; and a
+    `io.py::append_lines` cuts; *check* runs under that lock, so what it raises refuses the rows inside the write; and a
     batch holding a row *durable* names is fsynced before it returns."""
 
     def __init__(
@@ -1029,17 +1016,12 @@ class Log[R]:
 
     def append_made(self, make: Callable[[], Sequence[R]], *, durable: bool = False) -> Appended:
         """`append` of the rows *make* reads off the file under its lock, so no other writer's land between."""
-        with appending(self.path, durable=durable) as put:
-            if not (lines := tuple(map(self._encode, make()))):
-                return Appended((), range(0))
-            appended = Appended(lines, put(b"\n".join(lines)))
-        for held in _FED.get(self.path, ()):
+        appended = append_lines(self.path, lambda: map(self._encode, make()), durable=durable)
+        for held in _FED.get(self.path, ()) if appended.lines else ():
             if (tail := held()) is None:
                 continue
             with tail._lock:
-                for raw, at in appended.each():
-                    if not tail._take(raw, at):
-                        break
+                tail._take(appended)
                 tail._hold_kept()
                 tail._file()
         return appended
@@ -1323,16 +1305,17 @@ class LedgerIndex(_CheckpointedTail):
         """*records*, just appended as *appended*'s contiguous lines: the last one's offset, once its projections were
         handed every line up to it in append order, each record itself, so a fold keyed by identity knows its own
         append. Only another writer's lines past the batch are read back, to count them."""
-        *_, (raw, at) = appended.each()
+        end = appended.at.stop
         with self._lock:
-            if not self._take(raw, at):
+            # Taken as it landed (`Log.append_made`), unless another writer's lines land before it.
+            if self._mark.end < end or appended.sig is None or self._mark.inode != appended.sig[0]:
                 self._refresh()
-            self._file()
+                self._file()
             offset = self._lines - 1
-            if self._mark.end > at.stop:
+            if self._mark.end > end:
                 with open(self._path, "rb") as fh:
-                    fh.seek(at.stop)
-                    offset -= fh.read(self._mark.end - at.stop).count(b"\n")
+                    fh.seek(end)
+                    offset -= fh.read(self._mark.end - end).count(b"\n")
             ours = dict(zip(range(offset - len(records) + 1, offset + 1), records, strict=True))
             for i, (queued, line, held, _, told) in enumerate(self._queue):
                 if queued in ours:

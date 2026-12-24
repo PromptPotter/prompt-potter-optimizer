@@ -41,7 +41,7 @@ if sys.platform == "win32":
 
     _LOCK_VIOLATION = 33
 
-    def _lock_at(fd: int, at: int, *, block: bool = False, shared: bool = False) -> bool:
+    def _lock_at(fd: int, at: int = 0, *, block: bool = False, shared: bool = False) -> bool:
         """`LockFileEx`, whose wait blocks in the kernel until the holder lets go: the C runtime's
         blocking `_locking` retries once a second instead."""
         place = _Overlapped(offset=at & 0xFFFFFFFF, offset_high=at >> 32)
@@ -53,7 +53,7 @@ if sys.platform == "win32":
             raise ctypes.WinError(ctypes.get_last_error())
         return False
 
-    def _unlock_at(fd: int, at: int) -> None:
+    def _unlock_at(fd: int, at: int = 0) -> None:
         place = _Overlapped(offset=at & 0xFFFFFFFF, offset_high=at >> 32)
         if not _kernel32.UnlockFileEx(msvcrt.get_osfhandle(fd), 0, 1, 0, place):
             raise ctypes.WinError(ctypes.get_last_error())
@@ -64,11 +64,7 @@ if sys.platform == "win32":
         of this process behind a holder that may be waiting on one of them. A lock is its handle's here."""
         return os.open(name, os.O_RDWR | os.O_BINARY)
 
-    def _lock(fd: int, *, block: bool = False) -> bool:
-        return _lock_at(fd, 0, block=block)
-
-    def _unlock(fd: int) -> None:
-        _unlock_at(fd, 0)
+    _lock, _unlock = _lock_at, _unlock_at
 
     def _excluded(fd: int) -> bool:
         # The holder's byte-0 lock refuses a read of it, and a read takes no lock.
@@ -127,14 +123,15 @@ if sys.platform == "win32":
 else:
     import fcntl
 
-    def _lock(fd: int, *, block: bool = False) -> bool:
+    # `flock` holds the whole file, and no read of it asks: the byte a lock names is Windows' alone.
+    def _lock(fd: int, _at: int = 0, *, block: bool = False) -> bool:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX if block else fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return False
         return True
 
-    def _unlock(fd: int) -> None:
+    def _unlock(fd: int, _at: int = 0) -> None:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
     if sys.platform == "linux":
@@ -669,6 +666,19 @@ def file_stat(path: Path) -> os.stat_result:
     return os.stat(long_form(path))
 
 
+Signature = tuple[int, int, int]
+
+
+def file_sig(path: Path) -> Signature | None:
+    """THE validator of a file a read stands on: its size moves on every append, where its mtime can
+    stand within one tick of a coarse clock (Windows') and serve a spurious 304."""
+    try:
+        st = file_stat(path)
+    except FileNotFoundError:
+        return None
+    return st.st_ino, st.st_size, st.st_mtime_ns
+
+
 def read_bytes_optional(path: Path) -> bytes | None:
     try:
         with open_bytes_robust(path) as f:
@@ -808,20 +818,36 @@ def read_yaml_optional(path: Path) -> Any | None:
         return None
 
 
+class _Lockable(NamedTuple):
+    """How a file is opened to be locked, and the byte its lock holds."""
+
+    flags: int
+    mode: int
+    at: int
+
+
+_LOCK_FILE = _Lockable(os.O_RDWR | os.O_CREAT, 0o777, 0)
+# An append-only file is its own lock, on the one handle its append writes through. Its byte is past any file's end:
+# Windows refuses every read of a locked byte, and a reader waits on no append. Created 0600, as the atomic writer's
+# `mkstemp` is; `O_BINARY` keeps Windows from translating `\n`.
+_APPENDED_FILE = _Lockable(os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600, 1 << 62)
+
+
 class HeldLock:
     """An OS lock on a file: the kernel drops it with its holder, and it shuts out every other handle,
     this process's included. Released from any thread; never reentrant."""
 
-    def __init__(self, name: str, fd: int) -> None:
-        self._name = name
+    def __init__(self, name: str, fd: int, at: int) -> None:
+        self._name, self._at = name, at
         self._fd: int | None = fd
 
     @property
     def held(self) -> bool:
         return self._fd is not None
 
-    def __enter__(self) -> None:
-        return None
+    def __enter__(self) -> int:
+        assert self._fd is not None, "a lock let go holds no file"
+        return self._fd
 
     def __exit__(self, *_: object) -> None:
         self.release()
@@ -829,7 +855,7 @@ class HeldLock:
     def release(self) -> None:
         if self._fd is not None:
             fd, self._fd = self._fd, None
-            _unlock(fd)
+            _unlock(fd, self._at)
             os.close(fd)
 
     def retire(self) -> None:
@@ -857,30 +883,30 @@ def take_lock(path: Path, *, wait_s: float) -> HeldLock | None:
     return _taken(path, wait_s)
 
 
-def _take(path: Path, *, block: bool) -> HeldLock | None:
+def _take(path: Path, file: _Lockable = _LOCK_FILE, *, block: bool) -> HeldLock | None:
     name = long_form(path)
     while True:
-        fd = _created(path, lambda: os.open(name, os.O_RDWR | os.O_CREAT))
-        if not _lock(fd, block=block):
+        fd = _created(path, lambda: os.open(name, file.flags, file.mode))
+        if not _lock(fd, file.at, block=block):
             os.close(fd)
             return None
         # A retired file's waiter holds an unlinked inode: the name is reopened instead.
         if os.fstat(fd).st_nlink:
-            return HeldLock(name, fd)
-        _unlock(fd)
+            return HeldLock(name, fd, file.at)
+        _unlock(fd, file.at)
         os.close(fd)
 
 
-def _taken(path: Path, wait_s: float) -> HeldLock | None:
-    if (lock := _take(path, block=False)) is not None or wait_s <= 0:
+def _taken(path: Path, wait_s: float, file: _Lockable = _LOCK_FILE) -> HeldLock | None:
+    if (lock := _take(path, file, block=False)) is not None or wait_s <= 0:
         return lock
     if math.isinf(wait_s):
-        return _held_once_free(path)
-    return _waited(path.name, partial(_held_once_free, path), HeldLock.release, wait_s)
+        return _held_once_free(path, file)
+    return _waited(path.name, partial(_held_once_free, path, file), HeldLock.release, wait_s)
 
 
-def _held_once_free(path: Path) -> HeldLock:
-    lock = _take(path, block=True)
+def _held_once_free(path: Path, file: _Lockable = _LOCK_FILE) -> HeldLock:
+    lock = _take(path, file, block=True)
     assert lock is not None, "a blocking take returns its lock"
     return lock
 
@@ -1401,8 +1427,7 @@ def probe_lock(path: Path) -> Iterator[bool]:
 
 
 def write_lock_name(name: str) -> str:
-    """Dot-named, which the cycle file listing skips; a ledger's is never retired, since making it per line is the
-    cost, and a fold checkpoint's goes with it (`drop_checkpoints`)."""
+    """Dot-named, which the cycle file listing skips; a fold checkpoint's goes with it (`drop_checkpoints`)."""
     return f".{name}.lock"
 
 
@@ -1434,88 +1459,81 @@ def _archive_hold(path: Path) -> KeyHold | None:
 
 @contextlib.contextmanager
 def write_lock(path: Path) -> Iterator[None]:
-    """The file's one write lock. Windows runs `O_APPEND` as seek-then-write, so two unlocked appends overwrite one
-    record; a read-and-rewrite holds it too, so two edits never both read the file the other is about to replace. Held
-    for that one write, so its wait is that write's, never a gate's: the loop may take it."""
-    lock: KeyHold | HeldLock | None
-    if (lock := _archive_hold(path)) is None:
-        lock_path = path.with_name(write_lock_name(path.name))
-        if (lock := _taken(lock_path, LOCK_TIMEOUT)) is None:
-            raise TimeoutError(f"{lock_path} stayed locked past {LOCK_TIMEOUT} s")
-    with lock:
+    """The write lock of a file that is replaced whole: a read-and-rewrite holds it, so two edits never both read the
+    file the other is about to replace; one only appended to is its own lock (`append_lines`). Held for that one write,
+    so its wait is that write's, never a gate's: the loop may take it."""
+    with _archive_hold(path) or _locked(path.with_name(write_lock_name(path.name))):
         yield
 
 
-# Name → (inode, end, mtime) after this process's last append there, which landed whole: an inode
-# number outlives its file, the write time of a re-created one does not. Only a speed-up: a miss
-# costs one read-access open, which Windows' scanner answers by reading the whole file.
-_APPENDED: dict[str, tuple[int, int, int]] = {}
+def _locked(path: Path, file: _Lockable = _LOCK_FILE) -> HeldLock:
+    if (lock := _taken(path, LOCK_TIMEOUT, file)) is None:
+        raise TimeoutError(f"{path} stayed locked past {LOCK_TIMEOUT} s")
+    return lock
+
+
+# Name → its `file_sig` after this process's last append there, which landed whole (a re-created file's write time tells
+# it apart). Only a speed-up: a miss costs one read-access open, for which Windows' scanner reads the whole file.
+_APPENDED: dict[str, Signature] = {}
 _APPENDED_HELD = 4096
 
 
-def append_line(path: Path, line: bytes) -> range:
-    """Reopened per call, never held: a held handle blocks a stub fork's delete on Windows.
-
-    Under the lock no append is in flight, so an unterminated last line is a crashed one: it is cut back to the last
-    newline before this line lands. No reader counted those bytes (`complete_lines`, `FileMark.end`), and the append
-    that wrote them never returned. A file still ending where this process's last append left it is opened append-only:
-    it ends on a line written whole. A durable row's line is fsynced before it returns
-    (`write_bytes`); any other is flushed."""
-    with appending(path) as put:
-        return put(line)
-
-
-@contextlib.contextmanager
-def appending(path: Path, *, durable: bool = False) -> Iterator[Callable[[bytes], range]]:
-    """`append_line` held: what is read of *path* under it is what the line lands after, so a
-    writer refusing a line the file already holds refuses it inside the write."""
+def append_lines(
+    path: Path, make: Callable[[], Iterable[bytes]], *, durable: bool = False, rewritten: bool = False
+) -> Appended:
+    """THE append: the lines *make* reads off the file under its lock, so no other writer's land between and a writer
+    refusing a line the file already holds refuses it inside the write; none writes nothing. One open, whose handle is
+    the lock (Windows runs `O_APPEND` as seek-then-write, so two unlocked appends overwrite one record) and is closed
+    with it (a held one blocks a delete there), one write, one stamp. A file also replaced whole is held by its
+    rewriter's lock too: an archive's by its key, a *rewritten* one's `write_lock`. Durable lines are fsynced first."""
     name, durable = long_form(path), _durable(path) or durable
-    with write_lock(path):
+    outer = write_lock(path) if rewritten else _archive_hold(path) or contextlib.nullcontext()
+    with outer, (held := _locked(path, _APPENDED_FILE)) as fd:
+        if not (lines := tuple(make())):
+            return Appended((), range(0), None)
+        data = b"".join(line + b"\n" for line in lines)
         try:
-            yield lambda line: _append_held(name, line + b"\n", durable=durable)
+            size, written = _whole_end(name, fd), 0
+            while written < len(data):
+                written += os.write(fd, data[written:])
+            if durable:
+                os.fsync(fd)
         finally:
+            held.release()  # before the stamp: who it wakes reads these lines
             stamp(path)
+    at, sig = range(size, size + len(data)), file_sig(path)  # past the close, where Windows settles a write time
+    if sig is not None and sig[1] == at.stop:
+        if len(_APPENDED) >= _APPENDED_HELD:
+            _APPENDED.clear()
+        _APPENDED[name] = sig
+    return Appended(lines, at, sig)
 
 
-def _append_held(name: str, data: bytes, *, durable: bool) -> range:
-    with open_append(name) as f:
-        st = os.fstat(f.fileno())
-        if not st.st_size or _APPENDED.get(name) == (st.st_ino, st.st_size, st.st_mtime_ns):
-            return _landed(name, f, data, durable=durable)
+def _whole_end(name: str, fd: int) -> int:
+    """Where the file's last whole line ends, under its lock: no append is in flight, so an unterminated last line is a
+    crashed one, cut here. No reader counted those bytes (`complete_lines`, `FileMark.end`), and the append that wrote
+    them never returned. A file still ending where this process's last append left it is not read: it ends whole."""
+    st = os.fstat(fd)
+    if not (size := st.st_size) or _APPENDED.get(name) == (st.st_ino, size, st.st_mtime_ns):
+        return size
     with _created(Path(name), lambda: open(name, "r+b")) as f:
-        if size := f.seek(0, os.SEEK_END):
-            f.seek(size - 1)
-            if f.read(1) != b"\n":
-                f.truncate(size - len(_last_line(f, size)))
-    with open_append(name) as f:
-        return _landed(name, f, data, durable=durable)
+        f.seek(size - 1)
+        if f.read(1) != b"\n":
+            f.truncate(size := size - len(_last_line(f, size)))
+    return size
 
 
-def open_append(path: Path | str) -> IO[bytes]:
-    """Created 0600, as the atomic writer's `mkstemp` is; `O_BINARY` keeps Windows from translating `\\n`."""
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0)
-    return os.fdopen(_created(Path(path), lambda: os.open(long_form(path), flags, 0o600)), "ab")
-
-
-def _landed(name: str, f: IO[bytes], data: bytes, *, durable: bool) -> range:
-    f.write(data)
-    if durable:
-        _synced(f)
-    else:
-        f.flush()
-    end = f.tell()
-    if len(_APPENDED) >= _APPENDED_HELD:
-        _APPENDED.clear()
-    st = os.fstat(f.fileno())
-    _APPENDED[name] = (st.st_ino, end, st.st_mtime_ns)
-    return range(end - len(data), end)
+def open_append(path: Path) -> IO[bytes]:
+    opened = partial(os.open, long_form(path), _APPENDED_FILE.flags, _APPENDED_FILE.mode)
+    return os.fdopen(_created(path, opened), "ab")
 
 
 class Appended(NamedTuple):
-    """The lines a batch wrote, as written, and the bytes they landed at, each newline included."""
+    """A batch's lines as written, the bytes they landed at, newlines included, and the file's `file_sig` after them."""
 
     lines: tuple[bytes, ...]
     at: range
+    sig: Signature | None
 
     def each(self) -> Iterator[tuple[bytes, range]]:
         start = self.at.start
@@ -1525,8 +1543,7 @@ class Appended(NamedTuple):
 
 def append_jsonl(path: Path, *rows: dict[str, Any]) -> Appended:
     """A shown-only or prune-rewritten file's appender (`read_model.py::Log` takes the rest): one locked write."""
-    lines = tuple(json.dumps(row, ensure_ascii=False).encode("utf-8") for row in rows)
-    return Appended(lines, append_line(path, b"\n".join(lines)))
+    return append_lines(path, lambda: [json.dumps(r, ensure_ascii=False).encode() for r in rows], rewritten=True)
 
 
 class FileMark(NamedTuple):
@@ -1575,7 +1592,8 @@ def read_tail(path: Path, mark: FileMark) -> Tail:
     """Every line past *mark* while the file is the one *mark* read; every line otherwise."""
     try:
         with open_bytes_robust(path) as f:
-            whole, inode = mark == ABSENT or not holds_mark(f, mark), os.fstat(f.fileno()).st_ino
+            # A file read empty is read from its start: its folds start on its first line (a fork's names its parent).
+            whole, inode = not mark.end or not holds_mark(f, mark), os.fstat(f.fileno()).st_ino
             at = FileMark(0, inode) if whole else mark._replace(inode=inode)
             f.seek(at.end)
             lines: list[bytes] = []
