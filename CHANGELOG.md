@@ -167,6 +167,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A request still running when its account is deleted is refused** and leaves nothing behind.
 - **A queued launch starts as soon as a refused deploy ends.**
 - **A killed run is recorded as ended when it dies**, so the next run in line or in a head-to-head starts then, not at the next 15-minute check.
+- **A start's preview that is refused is asked once**, and the account's trail no longer lists refusals of previews nobody pressed.
 
 ## [0.9.2] — 2026-12-18
 
