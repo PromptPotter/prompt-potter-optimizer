@@ -308,11 +308,14 @@ class JobRegistry:
 
     def cancel_queued(self, job_id: str) -> Job | None:
         """The job withdrawn; ``None`` where it is no longer queued. Whose act it is, the caller asks."""
+        return self._unqueue(job_id, _withdrawn("withdrawn from the queue"))
+
+    def _unqueue(self, job_id: str, refusal: ConflictError) -> Job | None:
         with self.admission_gate():
             job = self.get(job_id)
             if job is None or not job.queued:
                 return None
-            self._end(job_id, _withdrawn("withdrawn from the queue"))
+            self._end(job_id, refusal)
             return job
 
     def withdraw(self, job_id: str) -> bool:
@@ -540,9 +543,10 @@ class JobRegistry:
         waited_from = iso_z(datetime.now(UTC) - timedelta(seconds=settings.QUEUE_MAX_WAIT_S))
         box = self._box()
         for job in [j for j in box.jobs.values() if not j.released]:
-            # A launch queued past the longest wait is withdrawn: nothing ran or was spent.
+            # A launch queued past the longest wait ends there, by nobody's act: nothing ran or was spent.
             if job.queued and job.created_at < waited_from and not box.faulted(job.job_id):
-                self.cancel_queued(job.job_id)
+                waited = f"no slot freed for it in {settings.QUEUE_MAX_WAIT_S / 3600:g} h, so it left the queue"
+                self._unqueue(job.job_id, ConflictError(waited, code="queue_expired"))
                 continue
             if self._holds(job, box):
                 continue

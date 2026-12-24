@@ -152,7 +152,7 @@ type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
     "file_unreadable", "graded", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
     "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "log_criteria_differ", "machine_busy",
-    "manifest_unreadable", "no_holdout", "no_manifest", "no_selection", "origin_unscored", "pass_stopped", "quota_exceeded",
+    "manifest_unreadable", "no_holdout", "no_manifest", "no_selection", "origin_unscored", "pass_stopped", "queue_expired", "quota_exceeded",
     "resolver_not_owed", "resume_diverged", "root_label_taken", "root_off_bench_set", "roster_unpinned", "ruler_unreadable", "run_declined", "run_detached",
     "run_ending", "run_held", "run_queued", "run_starting", "run_stopping", "selecting", "slug_collision",
     "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]
@@ -178,7 +178,7 @@ type ServedCode = (Served400 | Served401 | Served403 | Served404 | Served405 | S
 #: A code this build raises no more, kept under the status it was served with: a home that filed it
 #: reads, and a kept refusal is served again as it was. Retiring a code MOVES its literal here from
 #: its served group; none is ever deleted.
-type Retired409 = Literal["job_unreadable", "producer_live", "queue_expired", "queue_withdrawn", "repair_refused"]
+type Retired409 = Literal["job_unreadable", "producer_live", "queue_withdrawn", "repair_refused"]
 type Retired422 = Literal["arms_unbound", "concurrency_above_machine", "concurrency_set_by_host", "mint_undeclared",
     "search_split_holds_no_round"]
 type RetiredCode = Retired409 | Retired422
