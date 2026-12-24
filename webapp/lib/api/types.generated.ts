@@ -2343,11 +2343,6 @@ export interface L1Overrides {
 export interface L3PlanReply {
   fork_proposal: StandingForkProposal | null;
   terminate_proposal: TerminateProposal | null;
-  /** The strategy every later prompt reads until the next replan. Say what L2 and
-   * L1 should DO with the levers they hold — L2 moves which panels L1 sees
-   * and how wide it explores; L1 rewrites the target prompt's fields. A plan
-   * written in the solver's vocabulary instructs neither, and rides every
-   * downstream call regardless. */
   plan: string;
   note: string;
   rationale: string;
@@ -5796,7 +5791,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "98c614869320ac3f";
+export const SERVED_CONTRACT = "5bdbbc87ad22c1d3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

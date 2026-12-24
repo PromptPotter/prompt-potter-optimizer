@@ -182,7 +182,8 @@ class TransitionResult:
     # The layer's own, whole; empty where it gave none.
     rationale: str
     steer: dict[str, Any] = field(default_factory=dict)
-    plan: str = ""
+    # None where L3 answered a control alone: the standing plan stays.
+    plan: str | None = None
     l3_note: str = ""
     axis_targeted: str = ""
     l1_layout: L1Layout | None = None

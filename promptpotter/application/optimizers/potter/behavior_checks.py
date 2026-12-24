@@ -19,6 +19,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1GenerateOutput,
     L1Variant,
     L2ContextReply,
+    control_alone,
 )
 from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
@@ -359,6 +360,6 @@ L2_CHECK_REGISTRY: dict[str, CheckFn[FiledReply]] = {
 
 
 def run_all_l2_checks(audit: RoundAudit, ctx: ValidatorContext) -> list[CheckResult]:
-    """EMPTY when L2 did not fire: an absent fire is not a conformance failure."""
+    """EMPTY where no steer was written, L2 not firing or answering a control alone: neither is a conformance failure."""
     reply = _l2_reply(audit, ctx.l2_row)
-    return [] if reply is None else judged(L2_CHECK_REGISTRY, reply, audit, ctx)
+    return [] if reply is None or control_alone(reply.said) else judged(L2_CHECK_REGISTRY, reply, audit, ctx)

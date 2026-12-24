@@ -3,7 +3,7 @@
 import functools
 import re
 from collections.abc import Callable, Mapping
-from typing import Annotated, Any, Literal, Self, cast
+from typing import Annotated, Any, ClassVar, Literal, Self, Union, cast
 
 from pydantic import (
     AfterValidator,
@@ -529,16 +529,51 @@ def _recombinations_field(offer: RecombinationOffer) -> tuple[Any, Any]:
     return held, Field(default_factory=list)
 
 
-def _controls(
-    base: type[OptimizerResponseModel], terminating: bool, forking: bool, stand_on: tuple[str, ...]
-) -> tuple[tuple[type[OptimizerResponseModel], ...], dict[str, Any]]:
-    """*base* with the terminate field where *terminating*, the fork field where *forking*, and the
-    override putting ``stand_on`` on the wire where *stand_on* offers a re-election."""
-    control: list[type[OptimizerResponseModel]] = [Terminating] if terminating else []
-    if not forking:
-        return (base, *control), {}
-    named = {"fork_proposal": (fork_proposal_model(stand_on) | None, None)} if stand_on else {}
-    return (base, *control, Forking), named
+class OneMove(OptimizerResponseModel):
+    """A layer's reply where a control is offered. Its wire is one ``reply``, the layer's steer or one control
+    alone: a control sent as a key ahead of the steer's required ones is closed by the model as its whole answer,
+    and a strict decoder pads to `max_tokens`. The union sits under a key since a strict host takes no union at the
+    root, and each arm opens on its own key. Its parse reads the fields of what ``reply`` holds."""
+
+    arms: ClassVar[tuple[type[OptimizerResponseModel], ...]]
+
+    @classmethod
+    def model_json_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        sent = create_model(cls.__name__, __base__=OptimizerResponseModel, reply=(Union[cls.arms], ...))  # noqa: UP007
+        return sent.model_json_schema(*args, **kwargs)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _opened(cls, data: object) -> object:
+        if isinstance(data, dict) and data.keys() != {"reply"}:
+            raise ValueError('answer {"reply": ...}, holding the steer or one proposal alone')
+        return data["reply"] if isinstance(data, dict) else data
+
+
+def _controls[M: OptimizerResponseModel](
+    steer: type[M], terminating: bool, forking: bool, stand_on: tuple[str, ...]
+) -> type[M]:
+    """*steer*, else the `OneMove` of it and of each control offered: the stop where *terminating*, the fork
+    where *forking*, its ``stand_on`` closed on the re-elections offered."""
+    fork = fork_proposal_model(stand_on) if stand_on else ForkProposal
+    offered = [(Terminating, "terminate_proposal", TerminateProposal)] if terminating else []
+    offered += [(Forking, "fork_proposal", fork)] if forking else []
+    if not offered:
+        return steer
+    fields: dict[str, Any] = {name: (proposal | None, None) for _, name, proposal in offered}
+    model = create_model(steer.__name__, __base__=(OneMove, steer, *(base for base, _, _ in offered)), **fields)
+    alone = [
+        create_model(proposal.__name__ + "Alone", __base__=OptimizerResponseModel, **{name: (proposal, ...)})
+        for _, name, proposal in offered
+    ]
+    model.arms = (steer, *alone)
+    return cast(type[M], model)
+
+
+def control_alone(reply: BaseModel) -> bool:
+    """Whether a layer's reply is a control and no steer: it holds nothing to land or to judge as one."""
+    said = {n for n, f in type(reply).model_fields.items() if getattr(reply, n) != f.get_default(call_default_factory=True)}
+    return bool(said) and said <= {*Terminating.model_fields, *Forking.model_fields}
 
 
 @functools.lru_cache(maxsize=4)
@@ -552,14 +587,13 @@ def build_l2_response_model(
     """``None`` *recombination* offers no field; no *forking*, no fork field; an empty *stand_on*
     offers no re-election."""
     base = L2ContextOutput if recombination is None else L2RecombiningOutput
-    bases, fields = _controls(base, terminating, forking, stand_on)
+    fields: dict[str, Any] = {}
     if withheld:
         fields["l1_layout"] = (Annotated[dict[str, list[str]], *_layout_edit(withheld)], Field(default_factory=dict))
     if recombination is not None:
         fields["recombinations"] = _recombinations_field(recombination)
-    if not fields and bases == (base,):
-        return base
-    return cast(type[L2ContextOutput], create_model("L2ContextOutput", __base__=bases, **fields))
+    steer = create_model("L2ContextOutput", __base__=base, **fields) if fields else base
+    return _controls(steer, terminating, forking, stand_on)
 
 
 # Potter's L2 reply as its line files it: the whole every model `build_l2_response_model` cuts is read by, stated once;
@@ -572,8 +606,11 @@ L2_REPLY_KIND = "potter.l2_context"
 REPLY_KINDS.files(L2_REPLY_KIND, L2ContextReply, request=L2ContextOutput)
 
 
+_Plan =Annotated[str, BeforeValidator(_truncate_marked(L3_PLAN_MAX_CHARS)), _PROSE]
+
+
 class L3PlanOutput(OptimizerResponseModel):
-    plan: Annotated[str, BeforeValidator(_truncate_marked(L3_PLAN_MAX_CHARS)), _PROSE] = Field(
+    plan: _Plan = Field(
         description=(
             "The strategy every later prompt reads until the next replan. Say what L2 and L1 "
             "should DO with the levers they hold — L2 moves which panels L1 sees and how wide it "
@@ -587,14 +624,26 @@ class L3PlanOutput(OptimizerResponseModel):
 
 @functools.lru_cache(maxsize=4)
 def build_l3_response_model(*, terminating: bool, forking: bool, stand_on: tuple[str, ...] = ()) -> type[L3PlanOutput]:
-    bases, fields = _controls(L3PlanOutput, terminating, forking, stand_on)
-    if not fields and bases == (L3PlanOutput,):
-        return L3PlanOutput
-    return cast(type[L3PlanOutput], create_model("L3PlanOutput", __base__=bases, **fields))
+    model = _controls(L3PlanOutput, terminating, forking, stand_on)
+    if model is L3PlanOutput:
+        return model
+    move = create_model("L3PlanOutput", __base__=model, __validators__=_PLAN_OR_CONTROL, plan=(_Plan, ""))
+    return move
+
+
+def _plan_or_control(reply: L3PlanOutput) -> L3PlanOutput:
+    if "plan" not in reply.model_fields_set and not control_alone(reply):
+        raise ValueError("no plan and no proposal: write one")
+    return reply
+
+
+_PLAN_OR_CONTROL: dict[str, Any] = {"_plan_or_control": model_validator(mode="after")(_plan_or_control)}
 
 
 # Potter's L3 reply as its line files it: the whole every model `build_l3_response_model` cuts is read by.
 class L3PlanReply(L3PlanOutput, Terminating, Forking):
+    # Empty where the reply is a control alone.
+    plan: _Plan = ""
     fork_proposal: StandingForkProposal | None = None
 
 

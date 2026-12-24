@@ -60,6 +60,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L3PlanOutput,
     build_l2_response_model,
     build_l3_response_model,
+    control_alone,
     proposed_fork,
     proposed_terminate,
 )
@@ -519,6 +520,10 @@ class L3Plan(LayoutNode):
 
     def parse(self, ctx: NodeContext, replied: Replied[L3PlanOutput]) -> TransitionResult:
         raw = replied.said
+        if control_alone(raw):
+            return TransitionResult(
+                rationale="", fork_proposal=proposed_fork(raw), terminate_proposal=proposed_terminate(raw)
+            )
         failures = l3_plan_breaches(raw.plan, prior_plan=ctx.slice(L3Memory).plan)
         return TransitionResult(
             rationale=raw.rationale,
@@ -530,7 +535,8 @@ class L3Plan(LayoutNode):
         )
 
     def land(self, ctx: NodeContext, result: TransitionResult) -> None:
-        ctx.put(L3Memory(plan=result.plan, note=result.l3_note, guard_breaches=list(result.l3_guard_breaches)))
+        if result.plan is not None:
+            ctx.put(L3Memory(plan=result.plan, note=result.l3_note, guard_breaches=list(result.l3_guard_breaches)))
 
     def record(self, _ladder: Ladder, fire: Fire) -> Ladder:
         return l3_fired(fire.ask.l3)
@@ -549,7 +555,11 @@ class L3Plan(LayoutNode):
 
     def exit_act(self, _ctx: NodeContext, result: TransitionResult) -> StepClosed:
         return StepClosed(
-            facts={"plan": TextFact(value=result.plan), "decided": TextFact(value=result.rationale)}, audit=None
+            facts={
+                "plan": None if result.plan is None else TextFact(value=result.plan),
+                "decided": TextFact(value=result.rationale),
+            },
+            audit=None,
         )
 
 

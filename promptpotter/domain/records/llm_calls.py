@@ -44,7 +44,8 @@ def _model_in(annotation: object) -> type[BaseModel] | None:
 def offered_paths(schema: Mapping[str, object], read_as: type[BaseModel] | None) -> list[str]:
     """Every property path a wire schema offers, dotted, through array items, ``anyOf`` and ``$ref``s, each
     property named as *read_as* names the field it validates into: a field renamed on the wire is offered
-    under the name its reply is filed by."""
+    under the name its reply is filed by, and a wire key *read_as* has no field for is the envelope its parse opens,
+    so what it holds is offered in its place."""
     defs = schema.get("$defs")
 
     def walk(node: object, at: str, model: type[BaseModel] | None) -> Iterator[str]:
@@ -58,6 +59,9 @@ def offered_paths(schema: Mapping[str, object], read_as: type[BaseModel] | None)
         fields = {} if model is None else model.model_fields
         for wire, held in (node.get("properties") or {}).items():
             name = next((n for n, f in fields.items() if f.validation_alias == wire), wire)
+            if model is not None and name not in fields:
+                yield from walk(held, at, model)
+                continue
             yield (path := f"{at}.{name}" if at else name)
             yield from walk(held, path, _model_in(fields[name].annotation) if name in fields else None)
 
