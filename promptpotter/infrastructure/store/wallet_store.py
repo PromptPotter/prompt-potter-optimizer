@@ -55,16 +55,6 @@ class GrantStore(Doc[CouponGrant]):
     def __init__(self, account_dir: Path) -> None:
         super().__init__(account_dir / GRANT_FILE, CouponGrant)
 
-    def set(self, face: Budget, *, afresh: bool, opened_at: str) -> CouponGrant:
-        """Only through `ChargeBook.grant`. It keeps the window the grant it replaces draws from (from *opened_at*, the
-        account's opening, where none stands); *afresh* starts it now, so nothing the account was charged before counts
-        against *face*."""
-        with self.editing() as held:
-            granted_at = utcnow_iso() if afresh else opened_at if held is None else held.granted_at
-            grant = CouponGrant(face=face, granted_at=granted_at)
-            self.save(grant)
-        return grant
-
 
 class HeldKey(FrozenModel):
     secret: SecretStr
@@ -224,10 +214,16 @@ class ChargeBook:
         return bills
 
     def grant(self, face: Budget, *, afresh: bool, opened_at: str) -> CouponGrant:
-        """THE door that moves the coupon (`GrantStore.set`): its face kept in `grant.json` and filed on the book, which
-        every coupon read takes it off (`Money.granted`)."""
-        grant = GrantStore(self.account_dir).set(face, afresh=afresh, opened_at=opened_at)
-        self._log.append(Granted(face=grant.face, since=grant.granted_at))
+        """THE door that moves the coupon: its face filed on the book, which every coupon read takes it off
+        (`Money.granted`), then restated in `grant.json`, so a crash between leaves the file stale, never the book. It
+        keeps the window the book draws from (from *opened_at*, the account's opening, where no grant stands); *afresh*
+        starts it now, so nothing the account was charged before counts against *face*."""
+        kept = GrantStore(self.account_dir)
+        with kept.editing():
+            standing = self.folded.granted
+            since = utcnow_iso() if afresh else opened_at if standing is None else standing.since
+            self._log.append(Granted(face=face, since=since))
+            kept.save(grant := CouponGrant(face=face, granted_at=since))
         return grant
 
     def release(self, hold_id: str) -> None:
