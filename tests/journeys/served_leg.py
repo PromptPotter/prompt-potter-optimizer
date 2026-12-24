@@ -935,7 +935,8 @@ def a_round_part_folds_its_arms_cells(leg: ServedLeg) -> Iterator[str]:
     erred = 0
     for close, arm in ((line, arm) for line in closes for arm, filed in line["cells"].items() if filed):
         held = [rows[answer] for _, answer, _ in close["cells"][arm]]
-        steps = [s for row in held for s in row["pipeline_data"]["step_tokens"].values()]
+        billed = [row for row in held if row["error"] is None or "step_tokens" in row["pipeline_data"]]
+        steps = [s for row in billed for s in row["pipeline_data"]["step_tokens"].values()]
         answered = sum(row["error"] is None for row in held)
         erred += len(held) - answered
         out = sum(s["output"] for s in steps)
