@@ -483,12 +483,10 @@ def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, Node
     return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions, "came_from": came_from})
 
 
-def root_purpose(stores: Stores, campaign: str | None, held: Purpose, *, compared: bool) -> Purpose:
+def root_purpose(stores: Stores, campaign: str, held: Purpose, *, compared: bool) -> Purpose:
     """The fence of a root that *held* its source's purpose: *compared* (its act's roots are one comparison, or the
     campaign it is started into holds a fenced one), a comparison whose version its mint names."""
-    fenced = campaign is not None and any(
-        isinstance(root.declaration.purpose, Compare) for root in stores.campaigns.roots(campaign).values()
-    )
+    fenced = any(isinstance(root.declaration.purpose, Compare) for root in stores.campaigns.roots(campaign).values())
     return Compare(ruler_version=None) if compared or fenced or isinstance(held, Compare) else held
 
 
@@ -530,7 +528,7 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
         beside = plan.copied is not None and plan.copied.campaign_id in taken.values()
         if not beside and (differs := graded_apart([root, own])):
             raise ConflictError(
-                f"{plan.label or 'this root'} is graded apart from {stood_by} of {name} on {', '.join(differs)}; "
+                f"{plan.label} is graded apart from {stood_by} of {name} on {', '.join(differs)}; "
                 "nothing was minted: declare them alike, or name a campaign that holds no root yet",
                 code="root_off_bench_set",
                 details={"differs_on": differs, "roots": taken},
@@ -637,7 +635,7 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
         bound = await point_bound(plan.session, plan.origin_point, plan.partition.search)
         measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
         refuse_root_below_round(
-            f"{plan.label or 'this root'} of {plan.campaign}",
+            f"{plan.label} of {plan.campaign}",
             plan.session.bound_resolution,
             search=len(plan.partition.search),
             cell_usd=None if bound is None else bound.usd,

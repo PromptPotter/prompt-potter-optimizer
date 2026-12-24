@@ -4322,8 +4322,8 @@ export interface StartCheckinPayload {
    * bench set. One from a root with nothing laid over it is a copy: that
    * root's own declaration and start, on the next draw. */
   roots: RootStart[];
-  /** The campaign its roots join, by name. Null: a copy joins its source's, any
-   * other named root a campaign named for this act, and an unnamed one none. */
+  /** The campaign its roots join, by name; it needs a named root. Null: a copy
+   * joins its source's, any other named root a campaign named for this act. */
   into: string | null;
   /** Each root's own: it spends up to it on its own book. An axis left out is the
    * dataset's. */
@@ -4363,8 +4363,8 @@ export interface MintCampaignPayload {
    * bench set. One from a root with nothing laid over it is a copy: that
    * root's own declaration and start, on the next draw. */
   roots: RootStart[];
-  /** The campaign its roots join, by name. Null: a copy joins its source's, any
-   * other named root a campaign named for this act, and an unnamed one none. */
+  /** The campaign its roots join, by name; it needs a named root. Null: a copy
+   * joins its source's, any other named root a campaign named for this act. */
   into: string | null;
   /** Each root's own: it spends up to it on its own book. An axis left out is the
    * dataset's. */
@@ -5818,7 +5818,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "b5d81322040ed0a1";
+export const SERVED_CONTRACT = "c7b04e131482dc70";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
