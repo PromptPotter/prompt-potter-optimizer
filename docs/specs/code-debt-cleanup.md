@@ -485,9 +485,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   `evaluator.<name>` field; `draft_patch.py::_drafted_evaluator` lays the map from an upload's columns. Root:
   proposable `evaluator.<name>` fields, each compiled before it is offered. **Re-test:** a check-in leg proposes
   and applies a part.
-- **No leg reads a round part over several folds** (er1, 12-24): `1 - average(errored)` and `average(tokens) /
-  average(latency)` compile and fold (`fitness_fold.py::rows_folded`). Root: a leg's map holds one, a holdout change.
-  **Re-test:** a leg's served levels name such a part.
 - **One level reader, and every printer reads it** (b1b3's link 3, dropped whole): a level reader with its own n
   where the served n is the fold's; an empty ranking is not a miss where a ranker ran; keyed levels do not print
   under their names; the readout asks `"composite"`; a bool binds as `float`; a stored answer is graded without

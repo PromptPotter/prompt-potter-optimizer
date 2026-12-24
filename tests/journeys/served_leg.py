@@ -69,6 +69,7 @@ from offline_run import (
     RESUMED_EDITED,
     RESUMED_TAIL,
     ROOT_REFUSED_ALIKE,
+    ROUND_PARTS,
     ROW_RENAMES,
     ROWS_LAID_LAYOUT,
     SEAT_HOLED,
@@ -917,6 +918,30 @@ def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
             drawn = (reading.samples.own, reading.samples.caught, reading.samples.count is not None)
             if drawn != (own, caught, said):
                 yield f"{where} draws (own, caught, said) {(own, caught, said)}, served {drawn}"
+
+
+def a_round_part_folds_its_arms_cells(leg: ServedLeg) -> Iterator[str]:
+    """The loss: a part over several folds of an arm's cells (`ROUND_PARTS`) files a number its rows do not hold. On
+    `CROSSED`, whose origin errs on some rows: each close's levels of them are the archive's rows folded by hand, the
+    errored ones no part of a fold of what they never measured."""
+    if leg.workspace.name != CROSSED:
+        return
+    cells = (leg.stores.root.projects_root.parent).glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
+    rows = {row["answer"]: row for path in cells for row in leg.logs[path]}
+    closes = [line for line in leg.ledger if line["record_type"] == "round_closed"]
+    erred = 0
+    for close, arm in ((line, arm) for line in closes for arm, filed in line["cells"].items() if filed):
+        held = [rows[answer] for _, answer, _ in close["cells"][arm]]
+        steps = [s for row in held if row["error"] is None for s in row["pipeline_data"]["step_tokens"].values()]
+        erred += len(held) - len(steps)
+        out = sum(s["output"] for s in steps)
+        want = (len(steps) / len(held), len(held)), (out / (out + sum(s["input"] for s in steps)), len(steps))
+        for name, (value, n) in zip(ROUND_PARTS, want, strict=True):
+            level = close["folds"][arm]["levels"].get(name) or {"value": -1.0, "n": 0}
+            if not isclose(level["value"], value, abs_tol=1e-9) or level["n"] != n:
+                yield f"r{close['round']}/{arm} files {name} {level['value']} over {level['n']}, its rows {value} over {n}"
+    if not erred:
+        yield "held vacuously: no close holds a cell that erred"
 
 
 def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
@@ -2343,6 +2368,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(
         stop_as_declared, tuple((FULL, n) for n in (f"{INTERRUPTED[1]}/new", CAPPED, GATED, REBASED, GRADED_UNANSWERED))
     ),
+    Invariant(a_round_part_folds_its_arms_cells, ((FULL, CROSSED),)),
     Invariant(a_limit_moved_mid_run_binds, ((FULL, LIMITS_MOVED),)),
     Invariant(no_closed_round_reentered, ((FULL, GATE_LOST),)),
     Invariant(fork_stands_on_its_parents_partition, ((FULL, DIVERGED), (FULL, REBASED))),
