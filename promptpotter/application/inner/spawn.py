@@ -259,7 +259,7 @@ def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | N
 def _keyed_plan(session: Launch, config: CampaignConfig) -> CyclePlan:
     """A seat's plan as keyed: under `Optimize` whether its outer optimizes or compares, so the two run one cell."""
     plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
-    refuse_untasked(plan, owed=None)
+    refuse_untasked(plan.session.bound_resolution, session.dataset)
     return plan
 
 
