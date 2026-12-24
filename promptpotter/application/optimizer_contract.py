@@ -257,11 +257,6 @@ class Lineage(CycleRead, Protocol):
         """Sealed: a round's optimizer state opens only through ``recall`` / ``slice``, which check what the node declares."""
 
     @property
-    def dropped(self) -> Sequence[Round]:
-        """The rounds a rebase cut off the line, sealed and oldest first (`bench/line.py::dropped_rounds`): paid for,
-        so an arm of theirs is tried, and none is stood on."""
-
-    @property
     def line_reads(self) -> Mapping[str, int]:
         """Each search row the line read, in the order last read (`bench/line.py::line_reads`)."""
 
@@ -273,6 +268,13 @@ class Lineage(CycleRead, Protocol):
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:
         """The closed round a fork of this line stands on (UCB over the campaign's lineage), else why none may."""
+
+
+class Dropped(CycleRead, Protocol):
+    @property
+    def rounds(self) -> Sequence[Round]:
+        """The rounds a cut left off the line, sealed and oldest first (`bench/line.py::dropped_rounds`): paid for,
+        so an arm of theirs is tried, and none is stood on. A read of its own: only a member that asks pays for it."""
 
 
 class Parent(CycleRead, Protocol):
@@ -362,10 +364,6 @@ class Target(CycleRead, Protocol):
 
     @property
     def contract_rows(self) -> tuple[str, ...]: ...
-    @property
-    def closed_labels(self) -> tuple[str, ...] | None:
-        """The bank's closed label set (`Bank.closed_labels`); ``None`` where its truths are open."""
-
     def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
         """The entries of packs *names* in the run's account that the run admits, by content id."""
 

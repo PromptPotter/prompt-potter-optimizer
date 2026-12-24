@@ -491,7 +491,7 @@ def _tally(counts: Counter[str], total: int, *, rows: int | None = None) -> str:
 def _r_answer_distribution(b: PotterView) -> list[Item]:
     rows = b.parent_rows
     # Mean fitness, never a `fitness >= 1.0` count, which reads 0.00 on every graded fitness part.
-    if b.target.closed_labels is None or (scored := level_band(rows, "fitness")) is None:
+    if not b.closed_set or (scored := level_band(rows, "fitness")) is None:
         return []
     said, n = _predicted_counts(rows.cells), len(rows)
     top_label, constant = constant_answer(Counter(c.facts.ground_truth for c in rows))
@@ -591,7 +591,7 @@ def holds_run(outer: tuple[str, ...], inner: tuple[str, ...]) -> bool:
 
 def _extent_can_miss(b: PotterView) -> bool:
     """A label answer has no extent to overlap."""
-    return not _no_labels(b) and b.target.closed_labels is None
+    return not _no_labels(b) and not b.closed_set
 
 
 def _span_near_miss(cell: GradedCell) -> bool:
@@ -724,7 +724,7 @@ class _Edit:
     key: ArmKey
     candidate: Concluded
     made_from: str
-    # Its round is one of `Lineage.dropped`.
+    # Its round is one of `PotterView.dropped`.
     dropped: bool
 
     @property
@@ -784,7 +784,7 @@ def _made_from(cand: Concluded, labels: Mapping[str, str]) -> str:
 def _edits(b: PotterView) -> list[_Edit]:
     """Windowed on rounds that EDITED, those a rebase dropped where they were run, before the line's own past its cut: a
     refused arm counts whatever it changed, its refusal being what the generator is told."""
-    rounds, dropped = b.lineage.rounds, b.lineage.dropped
+    rounds, dropped = b.lineage.rounds, b.dropped
     cut = min((rr.round for rr in dropped), default=0)
     ran = [
         *((rr, False) for rr in rounds if rr.round < cut),
@@ -846,7 +846,7 @@ def _theta_fit_on_formula(b: PotterView) -> bool:
 def _r_mutation_memory(b: PotterView) -> list[Item]:
     # This cycle alone under either purpose; an arm's own search is what is compared.
     lines = [f"  r{edit.round.round} {edit.name} {_edit_outcome(b, edit)}" for edit in reversed(_edits(b))]
-    fork = "an arm off the line ran on a branch a fork left, and its reading stands; " if b.lineage.dropped else ""
+    fork = "an arm off the line ran on a branch a fork left, and its reading stands; " if b.dropped else ""
     items = (
         [
             *trusted(
@@ -912,7 +912,7 @@ def _replies_read(b: PotterView, edit: _Edit) -> str:
 
 def _classes_moved(b: PotterView, edit: _Edit) -> str:
     """The true labels whose rows it won and lost, the most moved first; empty over an open answer set."""
-    if b.target.closed_labels is None:
+    if not b.closed_set:
         return ""
     truth, delta = {c.key: c.facts.ground_truth for c in edit.cells()}, edit.flipped()
     won, lost = (Counter(truth[key] for key in keys) for keys in (delta.gained, delta.lost))

@@ -25,6 +25,7 @@ from promptpotter.application.optimizer_contract import (
     Calls,
     Children,
     CycleRead,
+    Dropped,
     Lineage,
     NodeContext,
     Parent,
@@ -316,10 +317,6 @@ class BenchLineage(_BenchRead, Lineage):
         return self._cycle.sealed_rounds
 
     @property
-    def dropped(self) -> Sequence[Round]:
-        return [rr.model_copy(update={"optimizer_state": None}) for rr in dropped_rounds(self._cycle.session)]
-
-    @property
     def line_reads(self) -> Mapping[str, int]:
         return line_reads(self._cycle.session)
 
@@ -380,6 +377,12 @@ class BenchLineage(_BenchRead, Lineage):
             origin_id=self.origin.id,
             changing=changing,
         )
+
+
+class BenchDropped(_BenchRead, Dropped):
+    @property
+    def rounds(self) -> Sequence[Round]:
+        return [rr.model_copy(update={"optimizer_state": None}) for rr in dropped_rounds(self._cycle.session)]
 
 
 class BenchParent(_BenchRead, Parent):
@@ -494,10 +497,6 @@ class BenchTarget(_BenchRead, Target):
     @property
     def contract_rows(self) -> tuple[str, ...]:
         return self._cycle.session.evaluator_setup.evaluator.contract_rows
-
-    @property
-    def closed_labels(self) -> tuple[str, ...] | None:
-        return self._cycle.session.bank.closed_labels
 
     def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
         admitted = admits(self.schema, self.contract_rows)
@@ -828,6 +827,7 @@ class BenchParts(_BenchRead, Parts):
 _IMPLEMENTED: dict[type[CycleRead], type[_BenchRead]] = {
     Parts: BenchParts,
     Lineage: BenchLineage,
+    Dropped: BenchDropped,
     Parent: BenchParent,
     Ruler: BenchRuler,
     Bounds: BenchBounds,
