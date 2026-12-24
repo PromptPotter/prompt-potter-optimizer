@@ -459,15 +459,10 @@ each failing row as the solver met it (cv2, 12-24).
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
 Lane C, beside R27 · **PARTLY** · probe: `tests/rules/test_matchers.py`,
-0 matchers failing; 3 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
+0 matchers failing; 2 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `induced-judge.md` cites it.
 
-- **The start check does not see a gold one field of a reply is matched against** (rt1, 12-24): `compiler.py::_target_rows`
-  reads a contract off a call on `predicted` or on the gold alone, so `em_match(field(predicted, "label"), ground_truth)`
-  states none, and a gold it cannot grade is found cell by cell. Counted as it is, the row would also ask the whole reply
-  for its form. Root: the gold a contract grades and the form it asks are read apart. **Re-test:** a bank holding a bare
-  article as its gold is refused at Start by row under that text.
 - **A part grading one field files the whole reply's span and form** (rt1, 12-24; by reading): `compiler.py` picks the span
   reader by the row's name, not its argument. Root: a reading is of the text its function was handed. **Re-test:**
   `em_match(field(predicted, "label"), field(ground_truth, "label"))` files a span inside that field.
